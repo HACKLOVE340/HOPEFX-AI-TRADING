@@ -1222,6 +1222,39 @@ def build_extended_features_with_data_layer(
     return X, y
 
 
+def build_inference_features(
+    ohlcv: pd.DataFrame,
+    macro_df: pd.DataFrame | None = None,
+    as_of: pd.Timestamp | None = None,
+) -> pd.DataFrame:
+    """The feature matrix a live scorer hands the model: the TRAINING builder.
+
+    Training (``ml/train_advanced.py``) builds :func:`build_extended_features`.
+    The two live scorers used to build ``build_advanced_features`` — the base
+    100 — and zero-fill the rest, so 93 of the committed model's 193 features
+    were 0 on every live call (docs/audit/2026-09-25-prediction-component-audit.md).
+    This is the one definition both scorers now use, matching what
+    ``InferenceEngine._build_features`` already built for its own checks.
+
+    Returns the WHOLE window (every row), newest bar kept
+    (``drop_unlabelled=False``): callers need the window for data-quality
+    checks and score the last row. Data-layer features are appended when the
+    orchestrator is reachable; when it is not, the extended OHLCV features are
+    still built — never the base set.
+    """
+    kwargs = {"horizon": 1, "use_filtered_target": False, "drop_unlabelled": False, "min_move_atr": 0.0}
+    try:
+        X, _ = build_extended_features_with_data_layer(ohlcv, macro_df=macro_df, as_of=as_of, **kwargs)
+    except Exception as exc:  # noqa: BLE001 — degrade to the extended OHLCV set, loudly
+        logger.warning(
+            "build_inference_features: data-layer features unavailable (%s) — scoring the extended "
+            "OHLCV feature set without them",
+            exc,
+        )
+        X, _ = build_extended_features(ohlcv, macro_df=macro_df, **kwargs)
+    return X
+
+
 # ── Alias expected by brain/hopefx_brain.py ───────────────────────────────────
 
 

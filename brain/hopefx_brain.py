@@ -510,6 +510,30 @@ class HOPEFXBrain:
 
     # ── Strategy routing ──────────────────────────────────────────────────────
 
+    def _ml_skill(self):
+        """Measured OOS skill of the model the ML leg scores (the registry's active entry).
+
+        Zero until the registry records skill over the base rate for it — the
+        same rule promotion applies (ml.component_skill.active_model_weight).
+        """
+        from ml.component_skill import active_model_weight
+
+        return active_model_weight()
+
+    def _strategy_skill(self, strategy_name: str):
+        """Measured OOS skill of the routed strategy, bound to its source (0 if unknown)."""
+        from ml.component_skill import ComponentWeight, UNMEASURED, default_ledger
+
+        strategy = None
+        if self._strategy_manager is not None:
+            try:
+                strategy = getattr(self._strategy_manager, "get_strategy", lambda n: None)(strategy_name)
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("strategy lookup for skill failed: %s", exc)
+        if strategy is None:
+            return ComponentWeight(name=strategy_name, weight=0.0, passed=False, reason=UNMEASURED)
+        return default_ledger().weight_for(strategy)
+
     def _route_strategy(self, regime: Regime) -> str:
         """
         Select the best available strategy for the current regime.
@@ -775,20 +799,25 @@ class HOPEFXBrain:
         # When the HybridEnsemblePredictor is available and not abstaining, blend
         # its probability with the current ml_prob at a configurable weight.
         # Default weight is 0.20 (controllable via HYBRID_SIGNAL_WEIGHT env var).
-        _hybrid_weight = float(os.getenv("HYBRID_SIGNAL_WEIGHT", "0.20"))
+        # Skill-gated: HYBRID_SIGNAL_WEIGHT applies only once the ensemble has a
+        # measured OOS skill record over the base rate (ml.component_skill);
+        # until then it is 0 — the ensemble is not measured, and its XGB leg is
+        # the same refused artifact. It is fed the OHLCV window so its XGB leg
+        # builds the training features through the gated scorer, rather than a
+        # zero-filled array of whatever build_features_extended emitted.
+        from ml.component_skill import component_weight
+
+        _hybrid_skill = component_weight("HybridEnsemblePredictor")
+        _hybrid_weight = float(os.getenv("HYBRID_SIGNAL_WEIGHT", "0.20")) if _hybrid_skill.weight > 0 else 0.0
         if _hybrid_weight > 0.0 and not ml_abstain:
             try:
                 from ml.advanced_predictor import get_hybrid_predictor
-                from ml.features_extended import build_features_extended
 
                 _hybrid = get_hybrid_predictor()
-                # Build tabular feature row for XGBoost component
-                _feat_df = build_features_extended(ohlcv)
-                if _feat_df is not None and not _feat_df.empty:
+                _hybrid_prob = _hybrid.predict_proba(ohlcv)
+                if _hybrid_prob is not None:
                     import numpy as np
 
-                    _X = _feat_df.fillna(0.0).values[-1:].astype(np.float32)
-                    _hybrid_prob = _hybrid.predict_proba(_X)
                     _hybrid_conf = abs(_hybrid_prob - 0.5) * 2.0
                     # Only blend when hybrid is confident
                     if _hybrid_conf >= 0.10:
@@ -884,6 +913,23 @@ class HOPEFXBrain:
             strategy_name = self._route_strategy(regime)
         str_direction, str_confidence = self._get_strategy_signal(strategy_name, ohlcv, symbol)
 
+        # ── Skill gate ────────────────────────────────────────────────────────
+        # A leg with no measured out-of-sample skill over the base rate carries
+        # no weight: its view is kept on the decision record but does not act.
+        # _aggregate_signals used to act on an ML-only view at 0.8 and a
+        # strategy-only view at 0.7 of its confidence, by constant.
+        skill_tags: list[str] = []
+        if ml_direction != "neutral":
+            _ml_w = self._ml_skill()
+            if _ml_w.weight <= 0.0:
+                skill_tags.append(f"ml_no_skill({ml_direction})")
+                ml_direction, ml_conf = "neutral", 0.0
+        if str_direction != "neutral":
+            _st_w = self._strategy_skill(strategy_name)
+            if _st_w.weight <= 0.0:
+                skill_tags.append(f"strategy_no_skill({strategy_name}:{str_direction})")
+                str_direction, str_confidence = "neutral", 0.0
+
         # ── Signal aggregation ────────────────────────────────────────────────
         final_direction, final_confidence, reason = self._aggregate_signals(
             ml_direction=ml_direction,
@@ -891,6 +937,8 @@ class HOPEFXBrain:
             strategy_direction=str_direction,
             strategy_confidence=str_confidence,
         )
+        if skill_tags:
+            reason += "+" + "+".join(skill_tags)
 
         # ── Edge selector confidence boost ────────────────────────────────────
         if _edge_conf_boost > 0.0 and final_direction != "hold":

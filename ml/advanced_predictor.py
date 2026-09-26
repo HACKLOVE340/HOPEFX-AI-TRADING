@@ -337,30 +337,43 @@ class AdvancedPredictor:
 
     def _is_stale(self) -> bool:
         """
-        Return True when the model artifact is older than _MAX_AGE_HOURS.
+        Return True when the model's TRAINING age exceeds its limit — fail closed.
 
-        Compares the file's mtime against now.  If the file cannot be stat-ed
-        or the max-age is 0 (disabled), returns False so inference proceeds.
-        Emits CRITICAL log and Sentry alert on first detection.
+        Age comes from the timestamp the model registry binds to the artifact's
+        sha256 (``ml.inference_engine._model_training_time``), the same
+        measurement ``InferenceEngine`` gates on. This used to read the file's
+        mtime: a clone, a copy or a restored backup rewrites that, so the
+        177-day-old committed artifact read as fresh here while the inference
+        engine blocked it — the MODEL-AGE-IS-MTIME defect, still live on the
+        scorer the paper engine uses (prediction-component audit).
+
+        Stale when the age exceeds ``MODEL_MAX_AGE_DAYS`` (the platform gate) or
+        ``PREDICTOR_MAX_AGE_HOURS`` (this scorer's own, stricter limit), and
+        when the age cannot be established at all. ``MODEL_MAX_AGE_DAYS=0``
+        disables the platform limit exactly as it does for the inference engine.
         """
-        if self._MAX_AGE_HOURS <= 0:
+        from ml.inference_engine import _MODEL_MAX_AGE_DAYS, _model_training_time
+
+        limits_h = [h for h in (_MODEL_MAX_AGE_DAYS * 24.0, float(self._MAX_AGE_HOURS)) if h > 0]
+        if not limits_h:
             return False
-        try:
-            mtime = self._model_path.stat().st_mtime
-        except OSError:
+        trained_at, why = _model_training_time(self._model_path)
+        if trained_at is None:
+            age_hours = float("inf")
+            detail = why
+        else:
+            age_hours = (time.time() - trained_at) / 3600.0
+            detail = f"{age_hours:.1f}h since training"
+        limit_h = min(limits_h)
+        if age_hours <= limit_h:
+            self._model_mtime = trained_at
             return False
 
-        age_hours = (time.time() - mtime) / 3600.0
-        if age_hours <= self._MAX_AGE_HOURS:
-            self._model_mtime = mtime
-            return False
-
-        # Only log/alert once per process (mtime won't change until retrained)
-        if self._model_mtime != mtime:
-            self._model_mtime = mtime
+        # Only log/alert once per process for the same provenance
+        if self._model_mtime != (trained_at or -1.0):
+            self._model_mtime = trained_at or -1.0
             msg = (
-                f"AdvancedPredictor: model artifact is STALE "
-                f"({age_hours:.1f}h old, limit={self._MAX_AGE_HOURS:.0f}h). "
+                f"AdvancedPredictor: model artifact is STALE ({detail}, limit={limit_h:.0f}h). "
                 f"Predictions blocked until model is retrained and redeployed."
             )
             logger.critical(msg)
@@ -458,50 +471,25 @@ class AdvancedPredictor:
         as_of: pd.Timestamp | None = None,
     ) -> pd.DataFrame | None:
         """
-        Build the feature matrix from a rolling OHLCV window.
+        Build the feature matrix for the rolling OHLCV window.
 
-        Appends 26 data layer features from the orchestrator after the
-        base OHLCV features. The as_of parameter enforces causal filtering
-        for backtesting — only data available at as_of is used.
+        Uses the TRAINING builder (``build_inference_features`` →
+        ``build_extended_features`` + data-layer features); this built the base
+        set and zero-filled the rest. ``as_of`` is the causal cutoff for the
+        data-layer features.
 
-        Returns the last row as a single-row DataFrame, or None on failure.
+        Returns EVERY row of the window: ``predict`` checks feature variance
+        across the window and scores the last row. Returning only the last row
+        made the variance check read one row, where every std is 0, so every
+        call abstained as ``flat_market_low_variance``. ``None`` on failure.
         """
         try:
-            from ml.advanced_features import build_advanced_features
+            from ml.features_extended import build_inference_features
 
-            X, _ = build_advanced_features(
-                ohlcv,
-                macro_df=macro_df,
-                horizon=1,
-                use_filtered_target=False,
-                drop_unlabelled=False,  # A0 D1: keep the newest bar, whose label is unknowable
-                min_move_atr=0.0,
-            )
+            X = build_inference_features(ohlcv, macro_df=macro_df, as_of=as_of)
             if X is None or X.empty:
                 return None
-
-            # Inject data layer features (microstructure, sentiment, macro calendar)
-            try:
-                from ml.features_extended import add_data_layer_features
-
-                X = add_data_layer_features(X, as_of=as_of)
-                self._dl_failure_count = 0  # reset on success
-            except Exception as exc:
-                self._dl_failure_count += 1
-                if self._dl_failure_count % 10 == 1:
-                    logger.warning(
-                        "AdvancedPredictor: data layer unavailable for %d predictions — "
-                        "signal quality may be degraded: %s",
-                        self._dl_failure_count,
-                        exc,
-                    )
-                else:
-                    logger.debug(
-                        "AdvancedPredictor: data layer injection failed (non-fatal): %s",
-                        exc,
-                    )
-
-            return X.iloc[[-1]]
+            return X
         except Exception as exc:
             logger.warning("Feature build failed for %s: %s", symbol, exc)
             return None
@@ -567,6 +555,17 @@ class AdvancedPredictor:
         if not self._load():
             return self._neutral(ohlcv, reason="model_unavailable", t0=t0)
 
+        # ── Feature-set refusal (A0 fix #5), as on the InferenceEngine path ──
+        # A model trained on feature definitions that have since changed is
+        # refused before any column is built or zero-filled.
+        try:
+            from ml.feature_set import assert_feature_set_compatible
+
+            assert_feature_set_compatible(self._model)
+        except Exception as fs_exc:  # FeatureSetMismatchError — a refusal, reported
+            logger.error("AdvancedPredictor: REFUSING %s — %s", symbol, fs_exc)
+            return self._neutral(ohlcv, reason="feature_set_mismatch", t0=t0)
+
         if len(ohlcv) < self._min_bars:
             return self._neutral(
                 ohlcv,
@@ -606,8 +605,11 @@ class AdvancedPredictor:
         X = self._align_features(X)
         X = X.replace([np.inf, -np.inf], np.nan).fillna(0.0)
 
-        # ── Per-feature variance check — detect data quality issues ──────────
-        feat_stds = X.values.std(axis=0)
+        # ── Per-feature variance check — across the WINDOW, not one row ──────
+        # `X` holds every row of the window here; the model scores the last.
+        window = X.iloc[-min(len(X), 20) :]
+        X = X.iloc[[-1]]
+        feat_stds = window.values.std(axis=0)
         zero_var_mask = feat_stds < 1e-8
         zero_var_count = int(zero_var_mask.sum())
         if zero_var_count == X.shape[1]:
@@ -752,7 +754,8 @@ class AdvancedPredictor:
         X = X.replace([np.inf, -np.inf], np.nan).fillna(0.0)
 
         if self._adapter is not None:
-            self._adapter.update(X.values[0], int(label))
+            # The newest bar: _build_features returns the whole window.
+            self._adapter.update(X.values[-1], int(label))
             return True
         return False
 
@@ -903,33 +906,55 @@ class HybridEnsemblePredictor:
             return 1.0, 0.0, 0.0
         return w_xgb / total, w_lstm / total, w_rl / total
 
-    def _xgb_predict(self, X: np.ndarray) -> float:
-        """XGBoost probability via AdvancedPredictor base model."""
+    def _xgb_predict(self, X: Any) -> float | None:
+        """XGBoost probability through the GATED AdvancedPredictor, or ``None``.
+
+        ``None`` means the leg did not score (stale artifact, feature-set
+        mismatch, missing model, bad input, failure). It used to return 0.5,
+        which the meta-blender then read as a real input.
+
+        Given an OHLCV DataFrame, the leg runs ``AdvancedPredictor.predict`` —
+        the training features, the sha-bound staleness gate and the feature-set
+        refusal. Given a pre-built feature array, it applies the same two gates
+        before scoring it.
+        """
         try:
             pred = get_predictor()
-            # _load() acquires pred._lock internally — do not hold it here to
-            # avoid a deadlock (threading.Lock is not reentrant).
+            if isinstance(X, pd.DataFrame) and {"open", "high", "low", "close"} <= set(X.columns):
+                res = pred.predict(X)
+                return None if res.get("abstain", True) else float(res["base_probability"])
+            if pred._is_stale():
+                return None
             if pred._model is None:
                 pred._load()
             if pred._model is None:
-                return 0.5
+                return None
+            from ml.feature_set import assert_feature_set_compatible
+
+            assert_feature_set_compatible(pred._model)
+            X = np.asarray(X, dtype=float).reshape(1, -1)
+            names = pred._feature_names or [f"f{i}" for i in range(X.shape[1])]
+            if X.shape[1] != len(names):
+                logger.warning(
+                    "HybridEnsemble: XGB leg given %d features, model expects %d — not scoring",
+                    X.shape[1],
+                    len(names),
+                )
+                return None
             with pred._lock:
-                X_df = pd.DataFrame(X, columns=pred._feature_names or [f"f{i}" for i in range(X.shape[1])])
+                X_df = pd.DataFrame(X, columns=names)
                 X_df = pred._align_features(X_df)
                 X_df = X_df.replace([np.inf, -np.inf], np.nan).fillna(0.0)
-                if np.any(np.isnan(X_df.values)):
-                    logger.warning("HybridEnsemble: NaN in features after fillna — abstaining")
-                    return 0.5
                 proba = pred._model.predict_proba(X_df)
             return float(proba[0][1]) if proba.shape[1] > 1 else float(proba[0][0])
         except Exception as exc:
-            logger.debug("HybridEnsemble XGB predict failed: %s", exc)
-            return 0.5
+            logger.debug("HybridEnsemble XGB leg did not score: %s", exc)
+            return None
 
-    def _lstm_predict(self, X_seq: np.ndarray) -> float:
-        """LSTM probability via DeepPredictor (requires torch)."""
+    def _lstm_predict(self, X_seq: Any) -> float | None:
+        """LSTM probability via DeepPredictor (requires torch), or ``None``."""
         if not self._has_lstm:
-            return 0.5
+            return None
         try:
             from research.pipeline.models_deep import DeepPredictor
 
@@ -938,66 +963,87 @@ class HybridEnsemblePredictor:
             _lstm_env = _os.getenv("LSTM_MODEL_PATH", "")
             model_path = Path(_lstm_env) if _lstm_env else Path(__file__).parent / "saved_models" / "lstm_signal.pt"
             if not model_path.exists():
-                return 0.5
+                return None
             dp = DeepPredictor.load(model_path)
-            proba = dp.predict(X_seq.reshape(1, self._seq_len, -1))
+            proba = dp.predict(np.asarray(X_seq, dtype=float).reshape(1, self._seq_len, -1))
             return float(np.clip(proba[0], 0.0, 1.0))
         except Exception as exc:
-            logger.debug("HybridEnsemble LSTM predict failed: %s", exc)
-            return 0.5
+            logger.debug("HybridEnsemble LSTM leg did not score: %s", exc)
+            return None
 
-    def _rl_predict(self, obs: np.ndarray) -> float:
-        """RL agent action confidence (maps discrete action to probability)."""
+    def _rl_predict(self, obs: Any) -> float | None:
+        """RL agent action mapped to a probability, or ``None``."""
         if not self._has_rl:
-            return 0.5
+            return None
         try:
             from ml.rl_agent import get_rl_agent
 
             agent = get_rl_agent()
             if agent is None:
-                return 0.5
+                return None
             action, _confidence = agent.predict(obs)
             # Action space: 0=HOLD, 1=BUY, 2=SELL → map to probability
             action_map = {0: 0.5, 1: 0.8, 2: 0.2}
             return float(action_map.get(int(action), 0.5))
         except Exception as exc:
-            logger.debug("HybridEnsemble RL predict failed: %s", exc)
-            return 0.5
+            logger.debug("HybridEnsemble RL leg did not score: %s", exc)
+            return None
 
     def predict_proba(
         self,
-        X: np.ndarray,
+        X: Any,
         X_seq: np.ndarray | None = None,
-    ) -> float:
+    ) -> float | None:
         """
-        Return blended probability P(up) from all available components.
+        Blended probability P(up) from the components that SCORED, or ``None``.
 
         Parameters
         ----------
-        X     : (1, n_features) tabular feature row for XGBoost
+        X     : an OHLCV DataFrame (preferred — the XGB leg then builds the
+                training features through the gated scorer), or a
+                (1, n_features) tabular feature row
         X_seq : (1, seq_len, n_features) sequence for LSTM — optional
+
+        ``None`` when no component scored. Three failed components used to
+        return 0.5 each, and the Ridge meta-blender turned (0.5, 0.5, 0.5) into
+        a constant 0.5532 served as the ensemble's probability
+        (prediction-component audit). The meta-blender is used only when every
+        component it was fitted on scored; otherwise the weighted average of
+        the components that did.
         """
         with self._lock:
             self._predict_count += 1
 
         w_xgb, w_lstm, w_rl = self._effective_weights()
 
-        p_xgb = self._xgb_predict(X) if w_xgb > 0 else 0.5
-        p_lstm = self._lstm_predict(X_seq if X_seq is not None else X) if w_lstm > 0 else 0.5
-        p_rl = self._rl_predict(X.flatten()) if w_rl > 0 else 0.5
+        tabular = X
+        if isinstance(X, pd.DataFrame) and w_rl > 0:
+            tabular = None  # the RL leg needs an observation vector, not an OHLCV frame
+        p_xgb = self._xgb_predict(X) if w_xgb > 0 else None
+        p_lstm = self._lstm_predict(X_seq if X_seq is not None else X) if w_lstm > 0 else None
+        p_rl = self._rl_predict(np.asarray(tabular, dtype=float).flatten()) if (w_rl > 0 and tabular is not None) else None
+
+        scored = [(p, w) for p, w in ((p_xgb, w_xgb), (p_lstm, w_lstm), (p_rl, w_rl)) if p is not None and w > 0]
+        if not scored:
+            return None
 
         # Ensemble disagreement penalty: when components strongly disagree the
-        # blended confidence is less trustworthy. Compute std of active components
-        # and apply a discount proportional to disagreement.
-        _active_preds = [p for p, w in ((p_xgb, w_xgb), (p_lstm, w_lstm), (p_rl, w_rl)) if w > 0]
+        # blended confidence is less trustworthy. Compute std of the scored
+        # components and apply a discount proportional to disagreement.
+        _active_preds = [p for p, _ in scored]
         if len(_active_preds) > 1:
             _disagree_std = float(np.std(_active_preds))
             # discount blended result by up to 20% towards 0.5 when std > 0.15
             _disagree_penalty = min(1.0, _disagree_std / 0.15) * 0.20
         else:
-            _disagree_std = 0.0
             _disagree_penalty = 0.0
 
+        all_scored = len(scored) == sum(1 for w in (w_xgb, w_lstm, w_rl) if w > 0) == 3
+        if not all_scored:
+            total = sum(w for _, w in scored)
+            blended = sum(p * w for p, w in scored) / total
+            blended = blended + (0.5 - blended) * _disagree_penalty
+            return float(np.clip(blended, 0.0, 1.0))
         return self._blend_probabilities(
             p_xgb,
             p_lstm,

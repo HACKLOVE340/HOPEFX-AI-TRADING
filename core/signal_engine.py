@@ -808,6 +808,15 @@ def _apply_lstm_signal_blend(
             logger.debug("Phase4b LSTM abstained for %s — keeping XGBoost prob %.4f", symbol, prob)
             return prob
         lstm_prob = float(result["probability"])
+        # LSTM_SIGNAL_WEIGHT applies only once the layer has a measured OOS
+        # skill record over the base rate; until then its weight is 0 and its
+        # view is logged, not blended (ml.component_skill).
+        from ml.component_skill import component_weight
+
+        skill = component_weight("LSTMSignalLayer")
+        if skill.weight <= 0.0:
+            logger.debug("Phase4b LSTM view %.4f for %s not blended — %s", lstm_prob, symbol, skill.reason)
+            return prob
         w = _LSTM_SIGNAL_WEIGHT
         blended = (1.0 - w) * prob + w * lstm_prob
         blended = float(np.clip(blended, 0.0, 1.0))
@@ -995,8 +1004,13 @@ def _compute_ml_probability(
         return base_confidence, "none"
 
     try:
-        # Path 1: Full hybrid ensemble (XGBoost + LSTM + RL)
-        hybrid = _get_hybrid_predictor()
+        # Path 1: Full hybrid ensemble (XGBoost + LSTM + RL) — served only when
+        # it has a measured OOS skill record over the base rate. It used to be
+        # served first whenever it loaded; with its components failing it
+        # returned a constant 0.5532 (prediction-component audit).
+        from ml.component_skill import component_weight
+
+        hybrid = _get_hybrid_predictor() if component_weight("HybridEnsemblePredictor").weight > 0 else None
         if hybrid is not None:
             adv_predictor = get_advanced_predictor()
             if adv_predictor is not None and adv_predictor.is_available:

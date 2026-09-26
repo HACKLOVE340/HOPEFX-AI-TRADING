@@ -2166,7 +2166,14 @@ async def init_strategy_brain(s: Any) -> Any:
     def _cfg(name: str) -> StrategyConfig:
         return StrategyConfig(name=name, symbol="XAUUSD", timeframe="1h")
 
-    brain = StrategyBrain()
+    from ml.component_skill import default_ledger
+
+    # Votes are weighted by measured out-of-sample skill over the base rate
+    # (ml/component_skill_ledger.json, scripts/measure_component_skill.py),
+    # zero until a strategy passes — not by a 50% win-rate prior. The four
+    # strategies stay IDLE here: live strategy signals are off until A0 is
+    # fixed (MASTER_OUTSTANDING §A18), and none of them has measured skill.
+    brain = StrategyBrain(skill_ledger=default_ledger())
     brain.register_strategy(MovingAverageCrossover(_cfg("MA_Crossover")))
     brain.register_strategy(RSIStrategy(_cfg("RSI")))
     brain.register_strategy(MACDStrategy(_cfg("MACD")))

@@ -15,6 +15,20 @@ import pandas as pd
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _fresh_by_provenance(monkeypatch):
+    """Hold the staleness gate open: these tests cover the branches after it.
+
+    Their model paths live under tmp_path with no registry record. The gate
+    now reads the sha256-bound training time and fails closed on a file with
+    none (it read the file's mtime, which a just-written file passes). It is
+    tested in test_prediction_components_use_right_inputs.py.
+    """
+    from ml.advanced_predictor import AdvancedPredictor
+
+    monkeypatch.setattr(AdvancedPredictor, "_is_stale", lambda self: False)
+
+
 def _ohlcv(n: int = 150) -> pd.DataFrame:
     np.random.seed(42)
     c = 2000.0 + np.cumsum(np.random.randn(n))

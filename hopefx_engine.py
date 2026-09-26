@@ -702,6 +702,30 @@ class HopeFXEngine:
                 )
                 return
 
+            # Skill gate. The agent's approval is its own shadow backtest of
+            # the last 30 ticks and 5 bars — not an out-of-sample skill test —
+            # and every approved signal used to be executed. A signal source
+            # acts only once it has measured OOS skill over the base rate
+            # (ml.component_skill, the promotion rule); until then its signal is
+            # recorded and dropped. Fail closed: any error reading the weight
+            # drops the signal too.
+            try:
+                from ml.component_skill import component_weight
+
+                _nuc_skill = component_weight("NuclearStrategyAgent")
+            except Exception as _sk_err:  # noqa: BLE001
+                logger.error("Nuclear skill weight unreadable (%s) — dropping signal (fail-safe)", _sk_err)
+                return
+            if _nuc_skill.weight <= 0.0:
+                logger.info(
+                    "NuclearSignal %s %s conf=%.3f NOT executed — no measured skill: %s",
+                    getattr(signal, "direction", "?"),
+                    getattr(signal, "symbol", self.primary_symbol),
+                    float(getattr(signal, "confidence", 0.0) or 0.0),
+                    _nuc_skill.reason,
+                )
+                return
+
             direction = getattr(signal, "direction", "long")
             side = "BUY" if direction == "long" else "SELL"
             symbol = getattr(signal, "symbol", self.primary_symbol).replace("_", "/")

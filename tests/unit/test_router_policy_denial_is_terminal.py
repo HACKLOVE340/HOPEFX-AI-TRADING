@@ -323,7 +323,17 @@ class TestCanonicalDecisionIsTerminal:
         import kill_switch
         from execution.engine import ExecutionReport, ExecutionStatus
 
+        import ml.component_skill as component_skill
+
         monkeypatch.setattr(kill_switch, "kill_switch", SimpleNamespace(is_active=lambda: False))
+        # This test is about what a PENDING order does, so the signal must reach
+        # execution: hold the skill gate open (tested in
+        # test_component_skill_weighting.py — nuclear signals need measured skill).
+        monkeypatch.setattr(
+            component_skill,
+            "component_weight",
+            lambda name, component=None: component_skill.ComponentWeight(name, 0.1, True, "held open by test"),
+        )
         engine = _engine(None, _Spy())
         engine.primary_symbol = "XAUUSD"
         engine._execution_engine = _Canonical(

@@ -26,6 +26,19 @@ from ml.advanced_predictor import (
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 
+@pytest.fixture(autouse=True)
+def _fresh_by_provenance(monkeypatch):
+    """These tests exercise the branches AFTER the staleness gate.
+
+    Their model files are written to tmp_path with no registry record. The
+    gate used to read the file's mtime, so a just-written file passed; it now
+    reads the sha256-bound training time and fails closed on a file with none
+    (prediction-component audit). The gate itself is tested in
+    test_prediction_components_use_right_inputs.py; here it is held open.
+    """
+    monkeypatch.setattr(AdvancedPredictor, "_is_stale", lambda self: False)
+
+
 def _make_ohlcv(n=200, seed=42):
     rng = np.random.default_rng(seed)
     close = 2000.0 + np.cumsum(rng.normal(0, 5, n))
