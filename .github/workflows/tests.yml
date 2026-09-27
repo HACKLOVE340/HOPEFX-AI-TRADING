@@ -251,7 +251,7 @@ jobs:
           BROKER_TYPE: paper
           PAPER_TRADING: "true"
         run: |
-          pytest tests/unit/test_auth_coverage.py \
+          pytest tests/unit/test_auth_coverage_ext.py \
             --asyncio-mode=auto \
             --timeout=120 \
             -v \
