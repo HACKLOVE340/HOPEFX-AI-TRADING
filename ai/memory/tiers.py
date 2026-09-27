@@ -92,6 +92,7 @@ def remember(
     kind: str,
     value: Any,
     source: str,
+    session_id: str | None = None,
     **extra: Any,
 ) -> dict[str, Any]:
     """Store one thing at one tier, and return the stored entry."""
@@ -105,6 +106,8 @@ def remember(
         # An unattributable memory is one nobody can check, and it will be
         # handed back to a model later as though somebody had.
         raise ValueError("a memory entry needs a source; provenance is not optional")
+    if session_id is not None and not session_id.strip():
+        raise ValueError("a scoped memory entry needs a session id")
 
     try:
         encoded = json.dumps(value, sort_keys=True, default=str)
@@ -125,6 +128,8 @@ def remember(
         "at": datetime.now(UTC).isoformat(),
         **extra,
     }
+    if session_id is not None:
+        entry["session_id"] = session_id
     with _LOCK:
         _bucket(operator, tier).append(entry)
     return entry
@@ -146,24 +151,36 @@ def recall_all(*, operator: str) -> dict[str, list[dict[str, Any]]]:
     return {tier: recall(tier, operator=operator, limit=LIMITS[tier]) for tier in TIERS}
 
 
-def end_turn(operator: str) -> int:
-    """A turn ended. Returns how many entries that discarded."""
-    return _clear(operator, _TURN_SCOPED)
+def end_turn(operator: str, *, session_id: str | None = None) -> int:
+    """End a turn, optionally restricting cleanup to its authenticated session.
+
+    Existing operator-wide callers keep their behaviour. A session-scoped
+    caller cannot clear another tab's entries or unscoped legacy entries.
+    """
+    return _clear(operator, _TURN_SCOPED, session_id=session_id)
 
 
-def end_session(operator: str) -> int:
-    """A session ended. Ends the turn inside it too."""
-    return _clear(operator, _SESSION_SCOPED)
+def end_session(operator: str, *, session_id: str | None = None) -> int:
+    """A session ended. Ends the turn inside it too, for that session only."""
+    return _clear(operator, _SESSION_SCOPED, session_id=session_id)
 
 
-def _clear(operator: str, scoped: tuple[str, ...]) -> int:
+def _clear(operator: str, scoped: tuple[str, ...], *, session_id: str | None = None) -> int:
+    if session_id is not None and not session_id.strip():
+        raise ValueError("session cleanup needs an identified session")
     removed = 0
     with _LOCK:
         for tier in scoped:
             bucket = _ENTRIES.get((operator, tier))
             if bucket:
-                removed += len(bucket)
-                bucket.clear()
+                if session_id is None:
+                    removed += len(bucket)
+                    bucket.clear()
+                else:
+                    kept = [entry for entry in bucket if entry.get("session_id") != session_id]
+                    removed += len(bucket) - len(kept)
+                    bucket.clear()
+                    bucket.extend(kept)
     return removed
 
 

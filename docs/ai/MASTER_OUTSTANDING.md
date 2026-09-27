@@ -831,8 +831,8 @@ is skipped, so the behaviour is pinned while the decision is open.
 >   **Also found and fixed:** the repo-wide scanners (the gateway-bypass
 >   check, the superseded-component check, and 9 more tests plus 8 CI
 >   scripts) were walking the whole directory tree with `rglob`/`os.walk`,
->   which reached the `.claude/worktrees/` copies other agents were working
->   in during this session and produced false failures. They now read only
+>   which reached worktree copies other agents were working in under `.claude/`
+>   during this session and produced false failures. They now read only
 >   `git ls-files` via `scripts/repo_scan.py::iter_tracked_files`.
 >
 >   The text below describes the state before the fix: when the upgrade

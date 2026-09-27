@@ -114,29 +114,35 @@ async def ai_chat(
     # Accept either Claude (Anthropic) or OpenAI. When neither is configured,
     # degrade to the offline rule-based assistant instead of returning 503 so
     # the chat stays usable out of the box.
+    from ai.memory import tiers
     from api.brain import _detect_llm_backend, _keyless_chat_reply
 
-    backend, _ = _detect_llm_backend()
     session_key = f"{user.sub}:{body.session_id}" if body.session_id else user.sub
-
-    if not backend:
-        return ChatResponse(response=_keyless_chat_reply(body.message), session_id=session_key)
-
-    # Scope session key to the authenticated user so histories never bleed
-    # across accounts even when callers omit session_id.
-    agent, key = _get_agent(session_key)
-
     try:
-        # Cap the LLM round-trip so a slow/unreachable provider returns a clean
-        # response instead of hanging until the client's request timeout fires.
-        response_text = await asyncio.wait_for(agent.chat(body.message), timeout=25.0)
-    except Exception as exc:
-        # Slow/failed provider (timeout, bad key, rate limit) — fall back to the
-        # offline assistant so the user still gets a useful reply.
-        logger.warning("LLM chat unavailable (%s) — using offline assistant", exc)
-        return ChatResponse(response=_keyless_chat_reply(body.message), session_id=key)
+        backend, _ = _detect_llm_backend()
+        if not backend:
+            return ChatResponse(response=_keyless_chat_reply(body.message), session_id=session_key)
 
-    return ChatResponse(response=response_text, session_id=key)
+        # Scope session key to the authenticated user so histories never bleed
+        # across accounts even when callers omit session_id.
+        agent, key = _get_agent(session_key)
+
+        try:
+            # Cap the LLM round-trip so a slow/unreachable provider returns a clean
+            # response instead of hanging until the client's request timeout fires.
+            response_text = await asyncio.wait_for(agent.chat(body.message), timeout=25.0)
+        except Exception as exc:
+            # Slow/failed provider (timeout, bad key, rate limit) — fall back to the
+            # offline assistant so the user still gets a useful reply.
+            logger.warning("LLM chat unavailable (%s) — using offline assistant", exc)
+            return ChatResponse(response=_keyless_chat_reply(body.message), session_id=key)
+
+        return ChatResponse(response=response_text, session_id=key)
+    finally:
+        # Only the authenticated caller's current session: another tab may
+        # still be mid-turn. The unscoped memory entries belong to other
+        # lifecycles and are not part of this endpoint's cleanup.
+        tiers.end_turn(user.sub, session_id=session_key)
 
 
 @router.delete("/history", summary="Clear conversation history for a session")
@@ -154,8 +160,17 @@ async def clear_chat_history(
         try:
             _agents[key]._history = []
         except Exception as exc:
-            logger.debug("Chat history clear failed for session %s: %s", key, exc)
+            # The session label is client supplied and may itself contain a
+            # secret. Do not print it (or an exception that may include it)
+            # during a routine cleanup failure.
+            logger.debug("Chat history clear failed (%s)", type(exc).__name__)
         del _agents[key]
+    # Clearing this conversation ends exactly this session's short-lived
+    # memory, including any turn it was in. Episodic, project, long-term and
+    # another tab's memory are unaffected.
+    from ai.memory import tiers
+
+    tiers.end_session(user.sub, session_id=key)
     return {"cleared": True, "session_id": key}
 
 

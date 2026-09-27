@@ -7,31 +7,21 @@
 """
 scripts/retrain_horizon5.py
 ============================
-Retrain the production model with --horizon 5 to fix the accuracy/P&L disconnect.
+Train a horizon-5 research candidate without assuming a tradeable edge.
 
-Root cause
-----------
-The existing advanced_oos.pkl was trained with --horizon 1 (predict next-bar
-direction) but the execution engine holds positions for ~5 bars.  This creates
-a systematic disconnect:
-
-  - Model accuracy (66%) is measured on 1-bar direction
-  - P&L is realised over 5 bars (accumulates mean-reversion noise)
-  - Result: model appears accurate but P&L is flat or negative
-
-Fix
----
+Purpose
+-------
 Train with --horizon 5 so the target label is:
   y = 1 if close[t+5] > close[t] else 0
 
-This aligns the model's optimisation objective with the actual hold period,
-so accuracy and P&L measure the same thing.
+The label covers the configured hold period. Classification accuracy over bars
+does not measure execution costs, realised trade P&L or a tradeable edge.
 
-Expected outcome
-----------------
-- OOS accuracy may drop slightly (5-bar direction is harder to predict)
-- P&L should improve because the model is now optimised for the right horizon
-- Sharpe ratio should increase as the accuracy/P&L disconnect closes
+Evidence needed
+---------------
+- Measure OOS classification performance on a chronological holdout.
+- Realised trading P&L and Sharpe remain unmeasured until a model-bound,
+  cost-adjusted trade ledger passes the separate promotion and live gates.
 
 Usage
 -----
@@ -143,18 +133,17 @@ def _output_dir(args: argparse.Namespace) -> Path:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Retrain production model with --horizon 5 to fix accuracy/P&L disconnect.\n\n"
-            "The existing model was trained with --horizon 1 (next-bar direction) but\n"
-            "the execution engine holds for ~5 bars.  This script retrains with the\n"
-            "correct horizon so accuracy and P&L measure the same objective."
+            "Train a horizon-5 candidate from the selected cached CSV.\n\n"
+            "The label spans the configured hold period. Classification accuracy\n"
+            "does not establish realised trade P&L or authorization to promote."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Examples:\n"
-            "  python scripts/retrain_horizon5.py                    # production\n"
+            "  python scripts/retrain_horizon5.py --output-dir /tmp/model-candidate  # isolated candidate\n"
             "  python scripts/retrain_horizon5.py --years 8          # quick run\n"
             "  python scripts/retrain_horizon5.py --dry-run          # validate only\n"
-            "  python scripts/retrain_horizon5.py --smoke            # CI smoke test\n"
+            "  python scripts/retrain_horizon5.py --smoke --output-dir /tmp/model-smoke  # CI smoke test\n"
             "  python scripts/retrain_horizon5.py --horizon 3        # 3-bar hold\n"
         ),
     )
@@ -184,7 +173,7 @@ def parse_args() -> argparse.Namespace:
         "--stacking",
         action="store_true",
         default=_DEFAULT_STACKING,
-        help="Use full stacking ensemble (slower, more accurate)",
+        help="Use full stacking ensemble (slower; verify accuracy on holdout)",
     )
     parser.add_argument(
         "--no-macro",
@@ -240,7 +229,7 @@ def parse_args() -> argparse.Namespace:
         "--smoke",
         action="store_true",
         help=(
-            "Smoke-test mode: 2 years, no OOS, no macro, 2 CV splits. "
+            "Smoke-test mode: 2 years, 1-year OOS, no macro, 2 CV splits. "
             "Completes in ~30 s. For CI and quick sanity checks."
         ),
     )
@@ -456,8 +445,8 @@ def write_horizon_meta(args: argparse.Namespace, report: dict) -> None:
         "stacking": args.stacking,
         "trained_at": now_iso,
         "note": (
-            f"Model trained with horizon={args.horizon} to match execution engine "
-            f"hold period. Fixes accuracy/P&L disconnect from horizon=1 training."
+            f"Candidate trained with horizon={args.horizon} to match the configured "
+            "hold period. Trade P&L and Sharpe remain unmeasured."
         ),
         # Pull key metrics from the training report
         "oos_accuracy": report.get("oos", {}).get("accuracy"),
@@ -761,16 +750,17 @@ def run_training(args: argparse.Namespace) -> dict:
 
 
 def print_horizon_summary(args: argparse.Namespace, report: dict) -> None:
-    """Print a concise summary of the horizon-alignment fix."""
+    """Summarise classification evidence without claiming a trading edge."""
     oos = report.get("oos", {})
     wf = report.get("walkforward", {})
 
     logger.info("\n" + "=" * 65)
     logger.info("HORIZON-5 RETRAIN SUMMARY")
     logger.info("=" * 65)
-    logger.info("  Training horizon : %s bars  (was: 1 bar)", args.horizon)
+    logger.info("  Training horizon : %s bars", args.horizon)
     logger.info("  Hold period      : %s bars  (execution engine)", args.horizon)
-    logger.info("  Horizon aligned  : YES — accuracy/P&L now measure same objective")
+    logger.info("  Horizon aligned  : YES — labels cover the configured hold period")
+    logger.info("  Trade P&L/Sharpe : UNMEASURED — requires verified model-bound trade rows")
     logger.info("")
     logger.info("  Years of data    : %s", args.years)
     logger.info("  OOS period       : %.1f years", args.oos_years)
@@ -789,11 +779,12 @@ def print_horizon_summary(args: argparse.Namespace, report: dict) -> None:
     logger.info("  Model saved → %s", _output_dir(args) / "advanced_oos.pkl")
     logger.info("  Meta  saved → %s", _output_dir(args) / "horizon5_meta.json")
     logger.info("")
-    logger.info("  Next steps:")
-    logger.info("  1. Restart the inference engine (or it will auto-reload on next predict)")
-    logger.info("  2. Monitor /api/ml/health — last_trained_at should update")
-    logger.info("  3. Run 30-day paper trading to validate P&L improvement")
-    logger.info("  4. Compare OOS accuracy vs previous horizon=1 model (66.35%)")
+    if args.smoke:
+        logger.info("  SMOKE ONLY: the isolated artifact is not promoted or live-ready")
+        logger.info("  Next step: inspect this run's output and keep the active model unchanged")
+    else:
+        logger.info("  Next steps: verify the candidate and collect model-bound paper trades")
+        logger.info("  Promotion remains blocked until all trade and operational gates pass")
     logger.info("=" * 65)
 
 
@@ -815,11 +806,9 @@ def main() -> None:
         args.use_cached = True
 
     logger.info(
-        "=== HORIZON-5 RETRAIN: fixing accuracy/P&L disconnect ===\n"
-        "  Previous model: horizon=1 (next-bar direction)\n"
+        "=== HORIZON-5 CANDIDATE: aligning the label with the hold period ===\n"
         "  This run:       horizon=%d (matches %d-bar hold period)\n"
-        "  Root cause: 66%% 1-bar accuracy ≠ tradeable edge over 5 bars\n"
-        "  Fix: align training objective with execution hold period",
+        "  Training objective: align labels with the execution hold period; trading edge remains unverified",
         args.horizon,
         args.horizon,
     )

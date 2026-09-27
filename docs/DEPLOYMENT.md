@@ -1,5 +1,8 @@
 # Deployment Guide
 
+> **Superseded:** The canonical deployment guide is [DEPLOYMENT.md](../DEPLOYMENT.md).
+> This copy is retained for historical context; follow the root document for current guidance.
+
 > Current version: **v1.17** — Python 3.12 required (matches the `python:3.12-slim` Docker image).
 > API server listens on port **8000**.
 >
