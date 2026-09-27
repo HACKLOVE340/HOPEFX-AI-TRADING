@@ -22,11 +22,14 @@ from unittest.mock import patch
 import pytest
 
 from ml.model_registry import ModelRegistry, StaleTrainingDataError
+from tests.unit.model_trade_fixture import bind_trades
 
 _GOOD = {
     "oos_accuracy": 0.9,
     "oos_p_value": 0.001,
     "sharpe_gate_passed": True,
+    "n_trades": 700,
+    "sharpe": 1.5,
     # A0 fix #1: skill over the base rate of its own OOS window.
     "oos_majority_baseline_accuracy": 0.55,
     "oos_auc_ci_low": 0.56,
@@ -40,6 +43,7 @@ def reg(tmp_path, monkeypatch):
     art.write_bytes(b"x")
     r = ModelRegistry(tmp_path / "registry.json")
     with patch.object(ModelRegistry, "_pnl_reconciliation_check", return_value=(True, "ok")):
+        bind_trades(r._path, art)
         yield r, art
 
 

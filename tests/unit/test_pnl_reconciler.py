@@ -526,6 +526,9 @@ class TestModelRegistryPnLGate:
         return p
 
     def _register_good(self, registry, artifact, name="v1"):
+        from tests.unit.model_trade_fixture import bind_trades
+
+        bind_trades(registry._path, artifact)
         return registry.register(
             name=name,
             file_path=artifact,
@@ -533,6 +536,8 @@ class TestModelRegistryPnLGate:
             oos_auc=0.72,
             oos_p_value=0.001,
             sharpe_gate_passed=True,
+            n_trades=700,
+            sharpe=1.5,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
         )

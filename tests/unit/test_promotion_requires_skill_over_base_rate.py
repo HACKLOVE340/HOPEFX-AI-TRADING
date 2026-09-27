@@ -34,6 +34,7 @@ import pandas as pd
 import pytest
 
 from ml.model_registry import ModelRegistry, NoSkillOverBaseRateError, StaleTrainingDataError
+from tests.unit.model_trade_fixture import bind_trades
 
 _TODAY = dt.date.today().isoformat()
 
@@ -42,6 +43,8 @@ _PASSES_OLD_GATES = {
     "oos_p_value": 0.001,
     "sharpe_gate_passed": True,
     "data_end": _TODAY,
+    "n_trades": 700,
+    "sharpe": 1.5,
 }
 
 
@@ -52,6 +55,7 @@ def reg(tmp_path, monkeypatch):
     art.write_bytes(b"candidate")
     r = ModelRegistry(tmp_path / "registry.json")
     with patch.object(ModelRegistry, "_pnl_reconciliation_check", return_value=(True, "ok")):
+        bind_trades(r._path, art)
         yield r, art
 
 
@@ -312,6 +316,8 @@ def test_computed_metrics_flow_through_register_and_promote(reg):
         oos_auc_ci_low=m["oos_auc_ci_low"],
         oos_p_value=0.001,
         sharpe_gate_passed=True,
+        n_trades=700,
+        sharpe=1.5,
         data_end=_TODAY,
     )
     assert r.promote("cand")["state"] == "active"
@@ -361,7 +367,7 @@ def test_bootstrap_from_meta_carries_the_base_rate_metrics(reg, tmp_path):
                 "oos_balanced_accuracy": 0.66,
                 "oos_base_rate": 0.55,
                 "data_end": _TODAY,
-                "sharpe_gate": {"gate_passed": True},
+                "sharpe_gate": {"gate_passed": True, "n_trades": 700, "sharpe": 1.5},
             }
         )
     )

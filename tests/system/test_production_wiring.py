@@ -352,7 +352,8 @@ class TestMultiSymbolBacktest:
         from backtest.multi_symbol_backtest import compute_pooled_metrics
 
         # Simulate 600 trades with positive edge
-        trades = [{"pnl_pct": 0.001 + np.random.randn() * 0.01} for _ in range(600)]
+        rng = np.random.default_rng(42)
+        trades = [{"pnl_pct": 0.001 + float(value) * 0.01} for value in rng.standard_normal(600)]
         results = [{"symbol": "XAU/USD", "n_trades": 600, "trades": trades}]
         result = compute_pooled_metrics(results, target_n=600)
         assert result["n_total_trades"] == 600
@@ -366,15 +367,26 @@ class TestMultiSymbolBacktest:
         dd = _max_drawdown(pnls)
         assert abs(dd - 3.0) < 1e-9
 
-    def test_smoke_run_saves_report(self):
+    def test_smoke_run_saves_report(self, tmp_path):
+        from backtesting import multi_symbol_backtest as canonical
         from backtest.multi_symbol_backtest import run_backtest
 
-        # Run smoke test — uses synthetic data
-        report = run_backtest(smoke=True)
+        # Force synthetic inputs before fetch_ohlcv can consult caches or the
+        # network; keep the generated smoke report in this test's temp dir.
+        with (
+            patch.object(
+                canonical,
+                "fetch_ohlcv",
+                side_effect=lambda ticker, years, smoke: canonical._synthetic_ohlcv_smoke(ticker),
+            ),
+            patch.object(canonical, "RESULTS_DIR", tmp_path),
+        ):
+            report = run_backtest(smoke=True)
         assert "pooled" in report
         assert "symbols" in report
         assert len(report["symbols"]) == 3
         assert report["pooled"]["n_total_trades"] >= 0
+        assert (tmp_path / "multi_symbol_report.json").exists()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -390,9 +402,15 @@ class TestLiveTradingGate:
         with patch.dict(os.environ, {"FEATURE_LIVE_TRADING": ""}, clear=False):
             result = gate.check()
         assert result.allowed is False
-        # LiveTradingGate runs 6 checks: config_consistency, kill_switch,
-        # paper_clock, oos_accuracy, sharpe_gate, feature_flag.
-        assert len(result.checks) == 6
+        assert set(result.checks) == {
+            "config_consistency",
+            "kill_switch",
+            "paper_clock",
+            "oos_accuracy",
+            "sharpe_gate",
+            "model_evidence",
+            "feature_flag",
+        }
 
     def test_kill_switch_check_passes_when_inactive(self):
         from core.live_trading_gate import LiveTradingGate

@@ -338,9 +338,11 @@ def backtest_symbol(
     if n_trades == 0:
         return {"symbol": display_name, "n_trades": 0, "sharpe": 0.0, "accuracy": 0.5}
 
-    pnls = np.nan_to_num(np.array([t["pnl_pct"] for t in trades], dtype=float), nan=0.0)
-    raw_pnls = np.nan_to_num(np.array([t.get("raw_pnl_pct", t["pnl_pct"]) for t in trades], dtype=float), nan=0.0)
-    tc_costs = np.nan_to_num(np.array([t.get("tc_pct", 0.0) for t in trades], dtype=float), nan=0.0)
+    pnls = np.array([t["pnl_pct"] for t in trades], dtype=float)
+    raw_pnls = np.array([t.get("raw_pnl_pct", t["pnl_pct"]) for t in trades], dtype=float)
+    tc_costs = np.array([t.get("tc_pct", 0.0) for t in trades], dtype=float)
+    if not (np.isfinite(pnls).all() and np.isfinite(raw_pnls).all() and np.isfinite(tc_costs).all()):
+        raise ValueError(f"{display_name}: non-finite trade returns or costs cannot be used as evidence")
     wins = (pnls > 0).sum()
     win_rate = wins / n_trades
     mean_pnl = float(pnls.mean())
@@ -350,9 +352,8 @@ def backtest_symbol(
 
     # Transaction cost summary for this symbol
     mean_tc = float(tc_costs.mean()) if len(tc_costs) > 0 else 0.0
-    raw_safe = np.nan_to_num(raw_pnls, nan=0.0)
-    raw_std = float(raw_safe.std(ddof=1)) if len(raw_safe) > 1 else 1e-6
-    raw_sharpe = float(raw_safe.mean() / max(raw_std, 1e-6) * np.sqrt(252))
+    raw_std = float(raw_pnls.std(ddof=1)) if len(raw_pnls) > 1 else 1e-6
+    raw_sharpe = float(raw_pnls.mean() / max(raw_std, 1e-6) * np.sqrt(252))
 
     # Classification metrics
     acc = accuracy_score(y_oos, (proba >= 0.5).astype(int))
@@ -405,7 +406,7 @@ def backtest_symbol(
         "train_bars": len(X_train),
         "feature_count": X.shape[1],
         "transaction_costs": _tc_summary,
-        "trades": trades[:100],  # store first 100 for inspection
+        "trades": trades,  # preserve every record needed to reproduce count and Sharpe
     }
 
 
@@ -485,16 +486,19 @@ def _pool_pnls(symbol_results: list[dict], exclude: list[str] | None = None) -> 
         if n == 0:
             continue
 
-        if r.get("trades"):
-            # Exact per-trade P&Ls — only accepted path
-            all_pnls.extend([t["pnl_pct"] for t in r["trades"]])
-            n_total += n
+        trades = r.get("trades")
+        if isinstance(trades, list) and len(trades) == n:
+            returns = np.array([t["pnl_pct"] for t in trades], dtype=float)
+            if not np.isfinite(returns).all():
+                raise ValueError(f"_pool_pnls: {sym} contains non-finite trade returns")
+            all_pnls.extend(returns.tolist())
+            n_total += len(returns)
         else:
             # No exact trade list — skip rather than approximate.
             # Gaussian approximation was removed: it inflates effective sample
             # size and distorts Sharpe/drawdown when returns are fat-tailed.
             logger.warning(
-                "_pool_pnls: %s has n_trades=%d but no 'trades' list — "
+                "_pool_pnls: %s has n_trades=%d but no complete 'trades' list — "
                 "skipping. Re-run backtest to populate exact P&L records.",
                 sym,
                 n,
@@ -524,13 +528,16 @@ def _sharpe_stats(pnls: np.ndarray, n_total: int, target_n: int) -> dict:
             "n_required_for_se_010": 0,
             "message": "No trades.",
         }
-    pnls = np.nan_to_num(pnls, nan=0.0)
+    if len(pnls) != n_total or not np.isfinite(pnls).all():
+        raise ValueError("pooled trade returns must be finite and match the measured count")
     mean_pnl = float(pnls.mean())
     std_pnl = float(pnls.std(ddof=1)) if len(pnls) > 1 else 1e-6
     sharpe = mean_pnl / std_pnl * np.sqrt(252) if std_pnl > 0 else 0.0
+    if not np.isfinite(sharpe):
+        raise ValueError("pooled Sharpe is non-finite and cannot be used as evidence")
     sr = abs(sharpe)
     se = float(np.sqrt((1 + 0.5 * sr**2) / max(n_total, 1)))
-    gate_passed = n_total >= target_n
+    gate_passed = bool(n_total >= target_n and se <= 0.10 and sharpe >= 0.5)
     credible = se <= 0.10
     n_req = int(np.ceil((1 + 0.5 * sr**2) / 0.01))
     if gate_passed:
@@ -697,12 +704,11 @@ def run_backtest(
     # Save report — extended run gets its own file
     report_filename = "multi_symbol_report_extended.json" if extended else "multi_symbol_report.json"
     report_path = RESULTS_DIR / report_filename
-    # Strip trade-level data for the saved report (keep summary only)
-    report_slim = {
-        **report,
-        "symbols": [{k: v for k, v in r.items() if k != "trades"} for r in symbol_results],
-    }
-    report_path.write_text(json.dumps(report_slim, indent=2))
+    # Separate per-symbol research models cannot certify the active ensemble.
+    # Preserve all measured returns so the research statistics are reproducible.
+    report["model_sha256"] = None
+    report["live_model_evidence"] = False
+    report_path.write_text(json.dumps(report, indent=2))
     logger.info("Report saved → %s", report_path)
 
     # Print summary

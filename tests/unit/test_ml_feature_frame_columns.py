@@ -656,10 +656,16 @@ class TestModelRegistry:
             oos_p_value=0.03,
             sharpe_gate_passed=True,
             **_BEATS_BASE_RATE,
-            n_trades=100,
+            n_trades=700,
+            sharpe=1.5,
             data_end=_FRESH_DATA_END,
         )
-        result = reg.promote("v1")
+        from tests.unit.model_trade_fixture import bind_trades
+        from unittest.mock import patch
+
+        bind_trades(reg._path, model_file)
+        with patch.object(reg, "_pnl_reconciliation_check", return_value=(True, "fresh snapshot validated")):
+            result = reg.promote("v1")
         assert result is not None
         assert reg.active_version() is not None
 

@@ -61,6 +61,39 @@ def _make_features(n_rows=1, n_cols=10):
     return X, y
 
 
+@pytest.fixture(autouse=True)
+def _registered_temporary_models(monkeypatch, tmp_path):
+    """Old inference tests use a fake pickle; give it valid test provenance.
+
+    The production staleness gate still runs and must see a digest-bound date.
+    """
+    import hashlib
+    from datetime import datetime, timezone
+
+    from ml import model_registry
+
+    original = model_registry.get_registry
+
+    def registry_for_test():
+        real = original()
+        candidates = [tmp_path / "model.pkl", tmp_path / "advanced_oos.pkl"]
+        versions = dict(real.list_versions())
+        for candidate in candidates:
+            if candidate.exists():
+                versions[candidate.name] = {
+                    "name": candidate.name,
+                    "file": str(candidate),
+                    "sha256": hashlib.sha256(candidate.read_bytes()).hexdigest(),
+                    "trained_at": datetime.now(timezone.utc).isoformat(),
+                }
+        registry = MagicMock()
+        registry.active_version.return_value = real.active_version()
+        registry.list_versions.return_value = versions
+        return registry
+
+    monkeypatch.setattr(model_registry, "get_registry", registry_for_test)
+
+
 def _make_predictor(model_path=None, min_bars=50):
     path = model_path or Path("ml/saved_models/advanced_oos.pkl")
     return AdvancedPredictor(model_path=path, min_bars=min_bars)

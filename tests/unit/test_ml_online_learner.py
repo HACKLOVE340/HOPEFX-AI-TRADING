@@ -168,6 +168,7 @@ class TestLoadRefusesByDefault:
 
     def test_with_the_opt_in_a_persisted_learner_round_trips(self, monkeypatch):
         monkeypatch.setenv("HOPEFX_ALLOW_TRUSTED_MODEL_LOAD", "1")
+        monkeypatch.setenv("HOPEFX_MODEL_HMAC_KEY", "test-only-online-learner-integrity-key")
         ol._MODEL_ROOT.mkdir(parents=True, exist_ok=True)
         path = ol._MODEL_ROOT / "test_round_trip.pkl"
         original = SklearnOnlineLearner(symbol="TEST_RT", n_features=32, persist_path=str(path))
@@ -180,6 +181,7 @@ class TestLoadRefusesByDefault:
             assert loaded.n_features == 32
         finally:
             path.unlink(missing_ok=True)
+            path.with_suffix(path.suffix + ".sig").unlink(missing_ok=True)
 
 
 # ── symbol allowlist ──────────────────────────────────────────────────────────

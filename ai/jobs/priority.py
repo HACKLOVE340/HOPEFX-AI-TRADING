@@ -143,7 +143,7 @@ class AgeingPriorityQueue:
         with self._lock:
             return len(self._items)
 
-    def snapshot(self, *, now: float | None = None) -> dict[str, Any]:
+    def snapshot(self, *, operator: str | None = None, now: float | None = None) -> dict[str, Any]:
         """Depth AND the longest wait.
 
         Depth alone hides starvation: three waiting items could be three seconds
@@ -151,12 +151,13 @@ class AgeingPriorityQueue:
         """
         moment = now if now is not None else time.time()
         with self._lock:
+            items = [item for item in self._items if operator is None or item.operator == operator]
             by_priority: dict[str, int] = {}
-            for item in self._items:
+            for item in items:
                 by_priority[item.priority] = by_priority.get(item.priority, 0) + 1
-            longest = max((moment - i.enqueued_at for i in self._items), default=0.0)
+            longest = max((moment - i.enqueued_at for i in items), default=0.0)
             return {
-                "waiting": len(self._items),
+                "waiting": len(items),
                 "by_priority": by_priority,
                 "longest_wait_s": round(longest, 3),
                 "ageing_s": self.ageing_s,

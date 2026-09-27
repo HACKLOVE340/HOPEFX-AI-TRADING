@@ -509,22 +509,30 @@ class JobRunner:
                     finished_at=job.finished_at,
                 )
 
-        stored: list[JobRecord] = []
-        store = self._store
-        if store is not None:
-            try:
-                stored = store.read_for(operator)
-            except Exception:
-                # An unreachable store recovers nothing. It must not take down
-                # the screen that asked, and it must not hide the live jobs.
-                logger.exception("ai.jobs: could not read stored jobs for this operator")
-                stored = []
-
         out = list(live.values())
-        for record in stored:
+        for record in self._read_stored_for(operator):
             if record.id in live:
                 continue
             out.append(interrupted(record))
+        return out
+
+    def _read_stored_for(self, operator: str) -> list[JobRecord]:
+        """Read one operator's records and reject mismatched store contents."""
+        store = self._store
+        if store is None:
+            return []
+        try:
+            stored = store.read_for(operator)
+        except Exception:
+            # A store outage must not hide work this process actually knows.
+            logger.exception("ai.jobs: could not read stored jobs for this operator")
+            return []
+        out: list[JobRecord] = []
+        for record in stored:
+            if not isinstance(record, JobRecord) or record.operator != operator:
+                logger.warning("ai.jobs: refusing a malformed or miskeyed stored job for %s", operator)
+                continue
+            out.append(record)
         return out
 
     @staticmethod
@@ -666,14 +674,41 @@ class JobRunner:
         other people's work would make "why is mine waiting" unanswerable, and
         would leak how busy somebody else is.
         """
+        # The store has only per-operator reads. A platform-wide snapshot stays
+        # a view of this process; it cannot enumerate other operators' keys.
+        stored = self._read_stored_for(operator) if operator is not None and operator.strip() else []
         with self._lock:
             self._reap()
             self._evict()
             mine = [j for j in self._jobs.values() if operator is None or j.operator == operator]
             jobs = [j.as_dict() for j in mine]
+            known = {j.id for j in mine}
+            for record in stored:
+                # A queued or running record belongs to a worker that is no
+                # longer here. Snapshot must not pretend it completed or can
+                # still be polled as live work.
+                if record.id in known or record.state not in TERMINAL_STATES:
+                    continue
+                known.add(record.id)
+                jobs.append(
+                    {
+                        "id": record.id,
+                        "prompt": record.prompt,
+                        "state": record.state,
+                        "result": record.result,
+                        "error": record.error,
+                        "progress": list(record.progress),
+                        "submitted_at": record.submitted_at,
+                        "started_at": "",
+                        "finished_at": record.finished_at,
+                        "elapsed_s": 0.0,
+                        "rev": 0,
+                        "partial": record.partial,
+                    }
+                )
             running = sum(1 for j in mine if j.state == "running")
             queued = sum(1 for j in mine if j.state == "queued")
-            admission = self._admission.snapshot()
+            admission = self._admission.snapshot(operator=operator)
         return {
             "jobs": jobs,
             "running": running,

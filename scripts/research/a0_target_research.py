@@ -103,40 +103,51 @@ def load_macro(name: str) -> pd.Series:
     return m["value"].astype(float).sort_index()
 
 
+def _log_prices(close: pd.Series) -> pd.Series:
+    """Reject broken prices before any log feature or forward target is made."""
+    values = close.to_numpy(dtype=float)
+    if not np.isfinite(values).all() or (values <= 0).any():
+        raise ValueError("Gold close prices must be finite and strictly positive")
+    return np.log(close)
+
+
 def build_features(close: pd.Series) -> pd.DataFrame:
     """Stationary, close-only features. Row t uses closes <= t."""
-    lc = np.log(close)
+    lc = _log_prices(close)
     r = lc.diff()
     f = pd.DataFrame(index=close.index)
     for n in (1, 5, 20, 60, 120, 250):
         f[f"ret_{n}"] = lc - lc.shift(n)
     f["mom_12_1"] = lc.shift(21) - lc.shift(252)
     for n in (5, 20, 60):
-        f[f"logvol_{n}"] = np.log(r.rolling(n).std() + 1e-6)
+        f[f"logvol_{n}"] = np.log(r.rolling(n).std().fillna(0.0) + 1e-6)
     f["vol_ratio_20_60"] = f["logvol_20"] - f["logvol_60"]
-    f["logvol_ewma"] = np.log(np.sqrt((r**2).ewm(alpha=1 - EWMA_LAMBDA, adjust=False).mean()) + 1e-6)
-    f["dist_ma50"] = lc - lc.rolling(50).mean()
-    f["dist_ma200"] = lc - lc.rolling(200).mean()
+    f["logvol_ewma"] = np.log(np.sqrt((r**2).ewm(alpha=1 - EWMA_LAMBDA, adjust=False).mean().fillna(0.0)) + 1e-6)
+    f["dist_ma50"] = lc - lc.rolling(50).mean().fillna(0.0)
+    f["dist_ma200"] = lc - lc.rolling(200).mean().fillna(0.0)
     f["dist_hi250"] = lc - lc.rolling(250).max()
     f["dist_lo250"] = lc - lc.rolling(250).min()
-    f["ret20_z"] = f["ret_20"] / (r.rolling(20).std() * math.sqrt(20) + 1e-9)
+    f["ret20_z"] = f["ret_20"] / (r.rolling(20).std().fillna(0.0) * math.sqrt(20) + 1e-9)
     delta = close.diff()
-    gain = delta.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
-    loss = (-delta.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
+    gain = delta.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean().where(delta.notna())
+    loss = (-delta.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean().where(delta.notna())
     f["rsi_14"] = 100 - 100 / (1 + gain / (loss + 1e-12))
-    return f
+    # All early rolling-window placeholders are discarded (the 252-bar return
+    # sets the longest warm-up); never hand a partial feature row to a model.
+    return f.replace([np.inf, -np.inf], np.nan).dropna()
 
 
 def fwd_log_return(close: pd.Series, h: int) -> pd.Series:
-    lc = np.log(close)
+    lc = _log_prices(close)
     return lc.shift(-h) - lc
 
 
 def fwd_realised_vol(close: pd.Series, n: int) -> pd.Series:
     """log RMS of the daily log returns t+1..t+n (NaN where not yet known)."""
-    r2 = np.log(close).diff() ** 2
+    r2 = _log_prices(close).diff() ** 2
     fwd_mean = r2.rolling(n).mean().shift(-n)
-    return np.log(np.sqrt(fwd_mean) + 1e-6)
+    # Preserve unknown future labels as NaN so walk_forward excludes them.
+    return np.log(np.sqrt(fwd_mean.where(fwd_mean.notna())) + 1e-6)
 
 
 # ── bootstrap ─────────────────────────────────────────────────────────────────
@@ -224,7 +235,11 @@ def walk_forward(
             preds.append(pd.DataFrame(model.predict_proba(xt), index=dates[test], columns=model.classes_.astype(int)))
         else:
             preds.append(pd.Series(model.predict(xt), index=dates[test]))
-    pred = pd.concat(preds)
+    if not preds:
+        raise ValueError("No out-of-sample folds produced predictions")
+    if any(not np.isfinite(pred.to_numpy(dtype=float)).all() for pred in preds):
+        raise ValueError("Out-of-sample model predictions must be finite")
+    pred = pd.concat(preds).dropna()
     return pred, y.loc[pred.index]
 
 
@@ -314,8 +329,12 @@ def eval_multiclass(name: str, y: pd.Series, proba: pd.DataFrame, prior: pd.Seri
     recalls = [float(np.mean(pred[yv == c] == c)) for c in classes if np.any(yv == c)]
     # log-loss skill vs the training-prior climatology forecast
     col = {c: j for j, c in enumerate(classes)}
-    ll_m = -np.mean(np.log(np.clip(pv[np.arange(len(yv)), [col[v] for v in yv]], 1e-9, 1)))
-    ll_c = -np.mean(np.log(np.clip(prior.loc[yv].to_numpy(), 1e-9, 1)))
+    actual_p = pv[np.arange(len(yv)), [col[v] for v in yv]]
+    prior_p = prior.loc[yv].to_numpy()
+    if not np.isfinite(actual_p).all() or not np.isfinite(prior_p).all():
+        raise ValueError("Class and prior probabilities must be finite")
+    ll_m = -np.mean(np.log(np.clip(actual_p, 1e-9, 1)))
+    ll_c = -np.mean(np.log(np.clip(prior_p, 1e-9, 1)))
     return {
         "name": name,
         "family": "2 magnitude",
@@ -434,12 +453,12 @@ def run_volatility(df: pd.DataFrame, feats: pd.DataFrame, oos_start: pd.Timestam
     from sklearn.linear_model import LinearRegression
 
     close = df["close"]
-    r = np.log(close).diff()
+    r = _log_prices(close).diff()
     out: list[dict] = []
     for n in (5, 20):
         y = fwd_realised_vol(close, n)
         block = max(n, MIN_BLOCK)
-        persist = np.log(np.sqrt((r**2).rolling(n).mean()) + 1e-6)
+        persist = np.log(np.sqrt((r**2).rolling(n).mean().fillna(0.0)) + 1e-6)
         ewma = feats["logvol_ewma"]
         # Calibrated EWMA: log-vol target ~ a + b * log EWMA, fitted walk-forward
         # like the models, so the baseline gets the same chance to fix its bias.
@@ -472,6 +491,9 @@ def run_volatility(df: pd.DataFrame, feats: pd.DataFrame, oos_start: pd.Timestam
         ]
         for name, pm, pb, base in pairs:
             pm_v, pb_v = pm.loc[yy.index].to_numpy(), pb.loc[yy.index].to_numpy()
+            persistence = persist.loc[yy.index].to_numpy()
+            if not np.isfinite(persistence).all():
+                raise ValueError("Persistence baseline is missing on OOS rows")
             point, boots = r2_rel(pm_v, pb_v)
             is_const = base.startswith("constant")
             # Paired rank-IC difference (model - baseline), 200 draws; a per-fold
@@ -483,6 +505,16 @@ def run_volatility(df: pd.DataFrame, feats: pd.DataFrame, oos_start: pd.Timestam
                     [spearmanr(pm_v[i], yv[i]).statistic - spearmanr(pb_v[i], yv[i]).statistic for i in idx[:200]]
                 )
             )
+            # A perfect persistence baseline makes relative R² undefined.
+            persistence_error = yv - persistence
+            if not np.isfinite(persistence_error).all() or not np.isfinite(pm_v).all():
+                raise ValueError("Volatility forecasts or persistence baseline are non-finite")
+            persistence_sse = float((persistence_error**2).sum())
+            if persistence_sse <= 0:
+                raise ValueError("Persistence baseline has zero OOS squared error")
+            model_sse = float(((yv - pm_v) ** 2).sum())
+            if not math.isfinite(model_sse):
+                raise ValueError("Volatility forecast squared error is non-finite")
             out.append(
                 {
                     "name": name,
@@ -497,9 +529,7 @@ def run_volatility(df: pd.DataFrame, feats: pd.DataFrame, oos_start: pd.Timestam
                     "rank_ic_diff_ci_200": None
                     if ic_d is None
                     else [round(float(np.quantile(ic_d, q)), 4) for q in (0.025, 0.975)],
-                    "r2_vs_persistence": round(
-                        float(1 - ((yv - pm_v) ** 2).sum() / ((yv - persist.loc[yy.index].to_numpy()) ** 2).sum()), 4
-                    ),
+                    "r2_vs_persistence": round(1 - model_sse / persistence_sse, 4),
                     "repo_rule_pass": None,
                     "counted": True,
                 }
@@ -566,6 +596,10 @@ def eval_strategy(name: str, family: str, sret: pd.Series, bh: pd.Series, pos: p
     dd = float((eq / np.maximum.accumulate(eq) - 1).min())
     years = len(s) / TRADING_DAYS
     p = pos.loc[sret.index]
+    if not np.isfinite(p.to_numpy(dtype=float)).all():
+        raise ValueError("Strategy positions must be finite on OOS rows")
+    exposure = float(p.abs().mean())
+    turnover = float(p.diff().abs().sum() / years)
     return {
         "name": name,
         "family": family,
@@ -579,8 +613,8 @@ def eval_strategy(name: str, family: str, sret: pd.Series, bh: pd.Series, pos: p
         "cagr": round(float(eq[-1] ** (1 / years) - 1), 4),
         "cagr_bh": round(float(np.prod(1 + b) ** (1 / years) - 1), 4),
         "max_dd": round(dd, 4),
-        "exposure": round(float(p.abs().mean()), 4),
-        "turnover_per_year": round(float(p.diff().abs().sum() / years), 2),
+        "exposure": round(exposure, 4),
+        "turnover_per_year": round(turnover, 2),
         "daily_sr": float(s.mean() / s.std(ddof=1)),
         "skew": float(skew(s)),
         "kurt": float(kurtosis(s, fisher=False)),

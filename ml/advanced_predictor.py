@@ -58,12 +58,14 @@ Usage
 
 from __future__ import annotations
 
-import contextlib
 import json
+import hashlib
+import io
 import logging
 import os
 import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -196,8 +198,8 @@ class AdvancedPredictor:
     Maintains an SGD adapter for online incremental updates.
     """
 
-    # Max age before a loaded model is considered stale and predictions are
-    # blocked.  Default 7 days; override with PREDICTOR_MAX_AGE_HOURS env var.
+    # Age comes from the registered training timestamp bound to the artifact's
+    # SHA-256, never from its filesystem timestamp.
     _MAX_AGE_HOURS: float = float(os.getenv("PREDICTOR_MAX_AGE_HOURS", "168"))
 
     def __init__(
@@ -221,13 +223,14 @@ class AdvancedPredictor:
         # Integrity state: None = unchecked, True = passed, False = failed
         self._integrity_ok: bool | None = None
         self._integrity_msg: str = ""
-        # Staleness: timestamp when the artifact was last modified on disk
+        # Last provenance timestamp seen by the age gate (for alert deduplication).
         self._model_mtime: float | None = None
+        self._loaded_sha256: str | None = None
         self._load_meta()
 
     # ── Integrity check ───────────────────────────────────────────────────────
 
-    def _verify_integrity(self) -> bool:
+    def _verify_integrity(self, artifact_bytes: bytes | None = None) -> bool:
         """
         Verify the model artifact's SHA-256 digest before loading.
 
@@ -235,12 +238,10 @@ class AdvancedPredictor:
           1. Ask ModelRegistry for the registered digest of the active version.
           2. Fall back to scanning registry.json directly if the registry
              singleton is unavailable.
-          3. If no digest is recorded anywhere, emit a warning and allow load
-             (fail-open so a fresh deploy without a registry still works).
+          3. If no digest is recorded, refuse the artifact before deserialization.
 
         Sets ``self._integrity_ok`` and ``self._integrity_msg``.
-        Returns True when the check passes or is skipped (no digest on record).
-        Returns False only when a digest IS recorded and does NOT match.
+        Returns True only when a recorded digest matches the artifact bytes.
         """
         if not self._model_path.exists():
             self._integrity_ok = False
@@ -252,7 +253,6 @@ class AdvancedPredictor:
         source = "unknown"
         try:
             from ml.model_registry import get_registry
-            from ml.model_registry import sha256_file as _sha256
 
             reg = get_registry()
             # Check active version first
@@ -272,21 +272,24 @@ class AdvancedPredictor:
         except Exception as exc:
             logger.debug("Integrity check: registry lookup failed (%s)", exc)
 
-        # ── No digest on record — warn and allow ──────────────────────────────
+        # ── No digest on record — fail closed ────────────────────────────────
         if not expected_digest:
-            self._integrity_ok = True
+            self._integrity_ok = False
             self._integrity_msg = (
                 f"No SHA-256 on record for {self._model_path.name}; "
-                "skipping integrity check. Register the model via ModelRegistry."
+                "refusing unregistered model. Register the model via ModelRegistry."
             )
-            logger.warning("AdvancedPredictor: %s", self._integrity_msg)
-            return True
+            logger.error("AdvancedPredictor: %s", self._integrity_msg)
+            return False
 
         # ── Compute actual digest ─────────────────────────────────────────────
         try:
-            from ml.model_registry import sha256_file as _sha256
+            if artifact_bytes is None:
+                from ml.model_registry import sha256_file as _sha256
 
-            actual = _sha256(self._model_path)
+                actual = _sha256(self._model_path)
+            else:
+                actual = hashlib.sha256(artifact_bytes).hexdigest()
         except Exception as exc:
             self._integrity_ok = False
             self._integrity_msg = f"SHA-256 computation failed: {exc}"
@@ -337,27 +340,55 @@ class AdvancedPredictor:
 
     def _is_stale(self) -> bool:
         """
-        Return True when the model artifact is older than _MAX_AGE_HOURS.
+        Return True when artifact provenance is absent, invalid, or too old.
 
-        Compares the file's mtime against now.  If the file cannot be stat-ed
-        or the max-age is 0 (disabled), returns False so inference proceeds.
-        Emits CRITICAL log and Sentry alert on first detection.
+        Match the file's actual SHA-256 to its registered versions and use the
+        earliest trained_at (registered_at for older registry entries). A file
+        touch or re-registration of identical bytes cannot refresh the model.
         """
+        if not self._model_path.exists():
+            # A previously loaded model loses its provenance if its artifact
+            # disappears. A never-loaded model is handled as unavailable below.
+            return self._model is not None
         if self._MAX_AGE_HOURS <= 0:
             return False
         try:
-            mtime = self._model_path.stat().st_mtime
-        except OSError:
-            return False
+            from ml.model_registry import get_registry, sha256_file
 
-        age_hours = (time.time() - mtime) / 3600.0
+            digest = sha256_file(self._model_path)
+            if self._model is not None and self._loaded_sha256 is not None and digest != self._loaded_sha256:
+                raise ValueError("artifact bytes changed since the loaded model was verified")
+            versions = get_registry().list_versions()
+            stamps: list[float] = []
+            for entry in versions.values():
+                if not isinstance(entry, dict) or entry.get("sha256") != digest:
+                    continue
+                raw = entry.get("trained_at") or entry.get("registered_at")
+                if not isinstance(raw, str):
+                    continue
+                try:
+                    parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+                    if parsed.tzinfo is None:
+                        parsed = parsed.replace(tzinfo=timezone.utc)
+                    stamps.append(parsed.timestamp())
+                except (ValueError, OverflowError):
+                    continue
+            if not stamps:
+                raise ValueError("no matching SHA-256 with a usable training timestamp")
+            trained_at = min(stamps)
+            if trained_at > time.time() + 300:
+                raise ValueError("training timestamp is future-dated")
+            age_hours = (time.time() - trained_at) / 3600.0
+        except Exception as exc:
+            logger.error("AdvancedPredictor: cannot establish model age: %s", exc)
+            return True
+
         if age_hours <= self._MAX_AGE_HOURS:
-            self._model_mtime = mtime
+            self._model_mtime = trained_at
             return False
 
-        # Only log/alert once per process (mtime won't change until retrained)
-        if self._model_mtime != mtime:
-            self._model_mtime = mtime
+        if self._model_mtime != trained_at:
+            self._model_mtime = trained_at
             msg = (
                 f"AdvancedPredictor: model artifact is STALE "
                 f"({age_hours:.1f}h old, limit={self._MAX_AGE_HOURS:.0f}h). "
@@ -388,8 +419,14 @@ class AdvancedPredictor:
             if self._model is not None:
                 return True
 
-            # ── Pre-load integrity check ──────────────────────────────────────
-            if not self._verify_integrity():
+            # Load only the exact bytes verified here. A file replacement after
+            # verification cannot swap the pickle that joblib deserializes.
+            try:
+                artifact_bytes = self._model_path.read_bytes()
+            except OSError as exc:
+                logger.error("AdvancedPredictor: artifact read failed: %s", exc)
+                return False
+            if not self._verify_integrity(artifact_bytes):
                 logger.error(
                     "AdvancedPredictor: refusing to load — integrity check failed: %s",
                     self._integrity_msg,
@@ -399,11 +436,9 @@ class AdvancedPredictor:
             try:
                 import joblib
 
-                payload = joblib.load(self._model_path)  # nosec B301 - _model_path set from saved_models
+                payload = joblib.load(io.BytesIO(artifact_bytes))  # nosec B301 - digest verified above
                 self._model = payload
-                # Capture mtime so staleness checks can detect subsequent retraining
-                with contextlib.suppress(OSError):  # mtime is best-effort; missing it is non-fatal
-                    self._model_mtime = self._model_path.stat().st_mtime
+                self._loaded_sha256 = hashlib.sha256(artifact_bytes).hexdigest()
                 # Extract feature names from the pipeline
                 if hasattr(payload, "feature_names_in_"):
                     self._feature_names = list(payload.feature_names_in_)

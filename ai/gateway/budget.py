@@ -14,8 +14,11 @@ absent configuration must not mean an absent ceiling.
 from __future__ import annotations
 
 import logging
+import math
+import os
 import time
 from collections import defaultdict, deque
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol, runtime_checkable
 
@@ -108,10 +111,8 @@ _recent: deque[tuple[float, str, float]] = deque()
 class BudgetStore(Protocol):
     """A counter that outlives one process and is shared between workers.
 
-    Every method may raise. The caller treats a raise as an outage and falls
-    back locally -- loudly. It never lets a store fault refuse a call, because
-    a cost control taking the platform offline is a worse outcome than a cost
-    control briefly under-counting.
+    Deployed paid calls require an atomic reservation; a Redis outage blocks
+    dispatch rather than handing each worker its own fresh spending ceiling.
     """
 
     #: Reported by `store_is_shared()`. A store that is durable but per-process
@@ -123,6 +124,78 @@ class BudgetStore(Protocol):
     def add_spend(self, period: str, operator: str, cost: float) -> None: ...
     def record_event(self, ts: float, operator: str, cost: float) -> None: ...
     def window_events(self, since_ts: float) -> list[tuple[float, str, float]]: ...
+
+
+@dataclass(frozen=True)
+class Reservation:
+    """An admitted paid vendor attempt; its token can be settled exactly once."""
+
+    token: str
+    operator: str
+    estimated_usd: float
+    period: str
+
+
+def _requires_shared_store() -> bool:
+    """Deployed paid traffic must share a counter across workers and restarts."""
+    return os.getenv("APP_ENV", "development").strip().lower() in {"production", "staging"}
+
+
+def reserve(operator: str, estimated_usd: float) -> Reservation | None:
+    """Atomically admit and hold one paid attempt before contacting the vendor.
+
+    None is a development-only compatibility path for a local counter. A
+    deployed service refuses if Redis is absent, unhealthy or lacks the atomic
+    reservation contract; it cannot silently hand out a new budget per worker.
+    """
+    if not math.isfinite(estimated_usd) or estimated_usd <= 0:
+        raise ValueError("a paid attempt requires a positive finite reservation")
+    if _STORE is not None and getattr(_STORE, "shared", False) and hasattr(_STORE, "reserve"):
+        try:
+            period = _current_period()
+            per_operator, global_ceiling = limits()
+            per_velocity, global_velocity = velocity_limits()
+            result = _STORE.reserve(
+                period,
+                operator,
+                estimated_usd,
+                per_operator,
+                global_ceiling,
+                per_velocity,
+                global_velocity,
+                max_calls_per_window(),
+                VELOCITY_WINDOW_S,
+            )
+        except Exception as exc:
+            _store_failed("reserve", exc)
+            if _requires_shared_store():
+                raise RuntimeError("shared AI budget store unavailable") from exc
+        else:
+            if not result[0]:
+                raise ValueError(str(result[1]))
+            return Reservation(str(result[1]), operator, estimated_usd, period)
+    if _requires_shared_store():
+        raise RuntimeError("shared AI budget store unavailable")
+    allowed, reason = check(operator, estimated_usd)
+    if not allowed:
+        raise ValueError(reason)
+    return None
+
+
+def settle(reservation: Reservation | None, operator: str, actual_usd: float) -> None:
+    """Replace a held amount with billed usage, including uncertain failures."""
+    if not math.isfinite(actual_usd) or actual_usd < 0:
+        raise ValueError("billed usage must be finite and nonnegative")
+    if reservation is None:
+        charge(operator, actual_usd)
+        return
+    if reservation.operator != operator:
+        raise ValueError("reservation operator mismatch")
+    if _STORE is None:
+        raise RuntimeError("shared AI budget store unavailable during settlement")
+    # Redis implements an idempotent atomic transition. No local fallback can
+    # safely settle across processes; the pending hold remains conservative.
+    _STORE.settle(reservation.period, reservation.token, operator, actual_usd)
 
 
 def set_store(store: Any | None) -> None:
@@ -405,7 +478,9 @@ __all__ = [
     "max_calls_per_window",
     "recent_calls",
     "recent_spend",
+    "reserve",
     "reset_for_testing",
+    "settle",
     "set_limits",
     "set_store",
     "store_is_shared",

@@ -91,6 +91,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import math
 import os
 import tempfile
 from datetime import datetime, timezone
@@ -241,7 +242,7 @@ class ModelRegistry:
         oos_auc: float = 0.0,
         oos_p_value: float = 1.0,
         sharpe_gate_passed: bool = False,
-        n_trades: int = 0,
+        n_trades: int | None = None,
         feature_count: int = 0,
         notes: str = "",
         state: str = STATE_STAGING,
@@ -318,7 +319,7 @@ class ModelRegistry:
             "oos_auc": round(float(oos_auc), 6),
             "oos_p_value": round(float(oos_p_value), 8),
             "sharpe_gate_passed": bool(sharpe_gate_passed),
-            "n_trades": int(n_trades),
+            "n_trades": int(n_trades) if n_trades is not None else None,
             "feature_count": int(feature_count),
             "notes": notes,
             "data_end": data_end,
@@ -520,11 +521,33 @@ class ModelRegistry:
         if not pnl_passed:
             raise RuntimeError(f"Promotion gate BLOCKED for '{name}': {pnl_reason}")
 
+        artifact = self._require_artifact(name, entry)
+        if sha256_file(artifact) != entry.get("sha256"):
+            raise RuntimeError(f"Promotion gate BLOCKED for '{name}': model artifact checksum has changed")
+
+        # The classification holdout counts bars, not broker executions.
+        # Recompute the cost-adjusted Sharpe from an artifact-bound ledger
+        # before a manifest or serving pointer can be changed.
+        from ml.verify_model import validate_trade_evidence
+
+        evidence_path = self._path.parent / "trade_evidence.json"
+        verified, evidence_reason, metrics = validate_trade_evidence(evidence_path, entry.get("sha256", ""))
+        if not verified:
+            raise RuntimeError(f"Promotion gate BLOCKED for '{name}': {evidence_reason}")
+        claimed_n = entry.get("n_trades")
+        claimed_sharpe = entry.get("sharpe")
+        if (
+            claimed_n != metrics["n_trades"]
+            or claimed_sharpe is None
+            or not math.isclose(float(claimed_sharpe), metrics["sharpe"], rel_tol=0.005, abs_tol=0.005)
+        ):
+            raise RuntimeError(
+                f"Promotion gate BLOCKED for '{name}': reported trade count/Sharpe disagrees with verified evidence"
+            )
+
         # Resolve before mutating anything: an entry naming no artifact cannot
         # be served, and recording it as active would be a promotion that did
         # not happen.
-        artifact = self._require_artifact(name, entry)
-
         # Retire the currently serving model
         prev_active = manifest.get("active_version")
         if prev_active and prev_active != name:
@@ -991,7 +1014,8 @@ class ModelRegistry:
             oos_auc=float(meta.get("oos_auc", 0.0)),
             oos_p_value=float(meta.get("oos_p_value", 1.0)),
             sharpe_gate_passed=bool(sg.get("gate_passed", False)),
-            n_trades=int(sg.get("n_trades", meta.get("oos_n", 0))),
+            n_trades=int(sg["n_trades"]) if sg.get("n_trades") is not None else None,
+            sharpe=float(sg["sharpe"]) if sg.get("sharpe") is not None else None,
             feature_count=int(meta.get("feature_count", 0)),
             notes="Bootstrapped from advanced_oos_meta.json",
             data_end=meta.get("data_end"),

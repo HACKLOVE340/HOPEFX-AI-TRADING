@@ -67,6 +67,11 @@ _MODIFY = 'mutation { modifyOrder(orderId: "abc", stopLoss: 1.0) { modified mess
 def _env(monkeypatch):
     monkeypatch.setenv("SECURITY_JWT_SECRET", "graphql-orders-test-secret-min-32-chars")
     monkeypatch.setenv("APP_ENV", "test")
+    # The e2e app fixture installs a process-global paper broker. GraphQL
+    # refusal tests need the same broker-free state when run with the suite.
+    from api import trading
+
+    monkeypatch.setattr(trading, "app_state", None)
 
 
 @pytest.fixture

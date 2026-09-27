@@ -224,6 +224,17 @@ def test_redis_store_reports_an_empty_month_as_empty(redis_store):
     assert redis_store.get_spend("2026-01") == {}
 
 
+def test_redis_store_reports_corrupt_spend_instead_of_misrepresenting_it(redis_store, caplog):
+    redis_store._r.hset("hopefx:ai:budget:spend:2026-09", "owner", "corrupt")
+    redis_store.add_spend("2026-09", "analyst", 1.25)
+
+    with caplog.at_level(logging.ERROR):
+        result = redis_store.get_spend("2026-09")
+
+    assert result == {"analyst": pytest.approx(1.25)}
+    assert "non-numeric spend" in caplog.text
+
+
 def test_redis_store_round_trips_window_events_in_the_monotonic_frame(redis_store):
     """The clock conversion is the part most likely to be wrong.
 
@@ -253,6 +264,19 @@ def test_redis_store_excludes_events_older_than_the_window(redis_store):
     events = redis_store.window_events(time.monotonic() - 3600)
     assert len(events) == 1, "an event outside the window was counted"
     assert events[0][2] == pytest.approx(2.0)
+
+
+def test_redis_store_skips_malformed_events_without_losing_valid_calls(redis_store):
+    import time
+
+    at = time.time()
+    redis_store._r.zadd("hopefx:ai:budget:events", {"not-an-event": at, "wrong|owner|cost": at})
+    redis_store.record_event(time.monotonic(), "owner", 0.25)
+
+    events = redis_store.window_events(time.monotonic() - 60)
+
+    assert len(events) == 1
+    assert events[0][1:] == ("owner", pytest.approx(0.25))
 
 
 def test_redis_store_declares_itself_shared(redis_store):

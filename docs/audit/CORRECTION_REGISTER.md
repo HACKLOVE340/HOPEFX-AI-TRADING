@@ -243,7 +243,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### MODEL-166-DAYS-OLD · The model the platform ships is months past its own freshness limit
 
 - **Priority** OWNER · **Area** ML
-- **Measured now** the shipped model is 176 days old against a 30-day limit
+- **Measured now** the shipped model is 178 days old against a 30-day limit
 - **Fix** Not a new defect; a fact the old gate was hiding. With age read from the artifact's sha256-bound provenance rather than its mtime, the committed advanced_oos.pkl measures 166 days old against MODEL_MAX_AGE_DAYS=30, while the mtime the gate used to read said 0.69 days — the file having been written by the clone. Four registry versions (advanced_oos_v1/v2, xgb_horizon5_v1/v3) carry the SAME sha256, so the bytes have not changed since 2026-04-01 whatever they were re-registered as; even taking the latest of those four (2026-06-26) the model is 80 days old, so it is past the limit on any reading. STALE_MODEL_BLOCK defaults to true, so with this fix in place inference is refused until the situation is resolved. That is the gate doing its job, and it is why this is recorded rather than quietly worked around: lowering the check or raising MODEL_MAX_AGE_DAYS to make the platform trade again would restore exactly the behaviour the fix removed. Three ways out, and all three are the owner's to choose: retrain and register a model; decide 30 days is the wrong limit for this strategy and change it deliberately, with the reason recorded; or run with MODEL_MAX_AGE_DAYS=0 in a non-trading deployment. This entry reports OWNER until the measured age is inside the limit, and it cannot be closed by editing a document.
 - **Write this test first** No test — a test asserting the model is fresh would fail for a true reason and be deleted. The probe measures the shipped artifact directly, so it closes itself when a current model is registered.
 - **Verify** `python scripts/correction_register.py --id MODEL-166-DAYS-OLD`
@@ -624,7 +624,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### ENV-EXAMPLE-DEAD-KNOBS · Three risk limits an operator could set, and nothing read any of them
 
 - **Priority** P1 · **Area** Configuration
-- **Measured now** all 942 documented keys appear in the source
+- **Measured now** all 943 documented keys appear in the source
 - **Fix** `.env.example` is the only description of this platform's configuration an operator has, and 26 of its 969 keys appeared in NO source file. They were not random rot — almost every one was a near-miss of a live name: `SELF_HEAL_ENABLED` for `SELF_HEALER_ENABLED`, `SPREAD_SPIKE_THRESHOLD` for `SPREAD_SPIKE_MULTIPLIER`, `TWAP_DURATION_S` for `TWAP_DEFAULT_SECS`, `PAPER_SPREAD_BPS` for `PAPER_FALLBACK_SPREAD_PCT`. Three sat under a heading reading `# Risk limits` on a money-moving system: `RISK_DAILY_LOSS_LIMIT=500` (the live knob is `RISK_MAX_DAILY_LOSS_PCT`, a fraction rather than dollars), `RISK_MAX_LEVERAGE=10` (`MAX_LEVERAGE_RATIO`) and `RISK_PER_TRADE_PCT=0.01` (`MAX_RISK_PCT_PER_TRADE`). The last is the worst of them: 0.01 is also the DEFAULT of the live name, so an operator halving it to 0.005 saw a file that agreed with the risk actually in force and had no way to tell it had changed nothing. Each dead line is now a comment naming the live key, so the old spelling stays searchable. Two keys going the other way — `JWT_SECRET` and `REQUIRE_EMAIL_VERIFICATION`, written into every generated `.env` by `scripts/bootstrap_dev.py` — were documented for the first time; `JWT_SECRET` signs white-label tenant tokens and is now placeholder-guarded at startup.
 - **Write this test first** tests/unit/test_env_example_documents_real_variables.py fails with all 26 named and line-numbered on the pre-fix tree. Its rule is deliberately weak in the safe direction — a key must appear as a literal SOMEWHERE in the source — because the first version scanned for `os.getenv("X")` and would have reported eleven live trading-strategy knobs as dead: this codebase reads env through helpers (`_env_float("EDGE_SELECTOR_MAX_LOT", 0.01)`) and declarative tables (`_FeatureDef("FEATURE_COPY_TRADING", ...)`). The checker also excludes ITSELF: its docstring names seven dead keys to explain them, and on the first run that table was the only place they appeared, so it passed them — F257 committed by the checker written to prevent it.
 - **Verify** `python scripts/correction_register.py --id ENV-EXAMPLE-DEAD-KNOBS`
@@ -684,7 +684,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### F137 · `amount_crypto` was a `Float` and could not hold 18-decimal tokens
 
 - **Priority** P1 · **Area** Money
-- **Measured now** database/models.py:1229: amount_crypto = Column(Numeric(28, 8), nullable=False)
+- **Measured now** database/models.py:1238: amount_crypto = Column(Numeric(28, 8), nullable=False)
 - **Fix** Done: the column is `Numeric(28, 8)`.
 - **Write this test first** n/a
 - **Verify** `python scripts/correction_register.py --id F137`
@@ -984,7 +984,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### F108 · Test files that define tests and assert nothing
 
 - **Priority** P2 · **Area** Tests
-- **Measured now** all 934 unit-test files that define a test also assert
+- **Measured now** all 963 unit-test files that define a test also assert
 - **Fix** Two files remain. A test that cannot fail is a measurement that cannot fail — the defining defect of this codebase, in the suite that is supposed to catch it. Give each an assertion or delete it.
 - **Write this test first** The probe is the test: assert no unit-test file defines a test without asserting.
 - **Verify** `python scripts/correction_register.py --id F108`

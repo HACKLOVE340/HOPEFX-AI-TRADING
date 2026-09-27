@@ -72,7 +72,25 @@ class ModelTree:
                 }
             },
         }
-        self.meta: dict[str, Any] = {"horizon": 5, "sha256": PKL_SHA, "oos_accuracy": 0.61}
+        self.meta: dict[str, Any] = {"horizon": 5, "sha256": PKL_SHA, "model_sha256": PKL_SHA, "oos_accuracy": 0.61}
+        trades = [
+            {
+                "id": f"t-{i}",
+                "raw_return": (0.001252 if i % 2 else -0.000748),
+                "cost_return": 0.0001,
+                "net_return": (0.001152 if i % 2 else -0.000848),
+            }
+            for i in range(2016)
+        ]
+        (self.saved / "trade_evidence.json").write_text(
+            json.dumps(
+                {
+                    "model_sha256": PKL_SHA,
+                    "annualization_factor": 10,
+                    "symbols": [{"symbol": "XAUUSD", "trades": trades}],
+                }
+            )
+        )
         self.write()
 
     @property
@@ -267,7 +285,7 @@ class TestTheSharpeGateIsFailClosed:
 
     def test_an_absent_trade_count_is_refused(self, tree: ModelTree) -> None:
         del tree.entry["n_trades"]
-        assert "n_trades=0 < required 600" in _one(tree.verify(), "n_trades=")
+        assert "n_trades=None < required 600" in _one(tree.verify(), "n_trades=")
 
     @pytest.mark.parametrize("sharpe", [0.0, 0.5, 0.99, -2.0])
     def test_a_sharpe_below_the_floor_is_refused(self, tree: ModelTree, sharpe: float) -> None:
@@ -278,7 +296,7 @@ class TestTheSharpeGateIsFailClosed:
         """The comparison is `<`, so 1.0 is admitted. Pinned so the boundary is
         a decision rather than something that moves by one operator's reading."""
         tree.entry["sharpe"] = 1.0
-        assert tree.verify() == []
+        assert "registry trade count or Sharpe does not match" in _one(tree.verify(), "registry trade count")
 
     @pytest.mark.parametrize("n_trades", [0, 1, 599])
     def test_too_few_trades_makes_the_sharpe_not_credible(self, tree: ModelTree, n_trades: int) -> None:
@@ -289,6 +307,9 @@ class TestTheSharpeGateIsFailClosed:
 
     def test_exactly_six_hundred_trades_passes(self, tree: ModelTree) -> None:
         tree.entry["n_trades"] = 600
+        evidence = json.loads((tree.saved / "trade_evidence.json").read_text())
+        evidence["symbols"][0]["trades"] = evidence["symbols"][0]["trades"][:600]
+        (tree.saved / "trade_evidence.json").write_text(json.dumps(evidence))
         assert tree.verify() == []
 
     def test_a_high_sharpe_does_not_excuse_too_few_trades(self, tree: ModelTree) -> None:
@@ -396,7 +417,7 @@ class TestEverythingWrongIsReportedInOnePass:
         tree.entry["state"] = "staging"
         tree.entry["sharpe_gate_passed"] = False
         tree.meta["oos_accuracy"] = None
-        assert len(tree.verify()) == 5
+        assert len(tree.verify()) == 6
 
     def test_a_missing_symlink_does_not_hide_the_sharpe_gate(self, tree: ModelTree) -> None:
         """Checks 4 to 6 read the registry, not the file, so a broken symlink
@@ -442,7 +463,7 @@ class TestTheCommandLineSurface:
         module having a `__main__` entry point that returns an exit code."""
         assert callable(vm.main)
         source = pathlib.Path(vm.__file__).read_text()
-        assert "sys.exit(main())" in source
+        assert "sys.exit(main(sys.argv[1:]))" in source
 
 
 class TestWhereThisGateActuallyRuns:
@@ -475,7 +496,7 @@ class TestWhereThisGateActuallyRuns:
 
     def test_ci_runs_it_as_a_module(self) -> None:
         workflow = (REPO / ".github" / "workflows" / "ci.yml").read_text()
-        assert "python -m ml.verify_model" in workflow
+        assert "gate_d_model_accuracy.py --ci-quarantine" in workflow
 
     def test_the_deploy_script_refuses_to_deploy_when_it_fails(self) -> None:
         script = (REPO / "scripts" / "retrain.sh").read_text()

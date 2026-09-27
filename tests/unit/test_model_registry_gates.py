@@ -16,6 +16,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from tests.unit.model_trade_fixture import bind_trades
 
 # A0 fix #1: promote() also requires skill over the base rate of the candidate's
 # own OOS window (ml/oos_skill.py). A fixture that must reach promotion records
@@ -151,6 +152,7 @@ class TestRegister:
 
 class TestPromote:
     def _register_good(self, registry, artifact, name="v1"):
+        bind_trades(registry._path, artifact)
         return registry.register(
             name=name,
             file_path=artifact,
@@ -158,6 +160,8 @@ class TestPromote:
             oos_auc=0.72,
             oos_p_value=0.001,
             sharpe_gate_passed=True,
+            n_trades=700,
+            sharpe=1.5,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
         )
@@ -202,6 +206,8 @@ class TestPromote:
             oos_accuracy=0.70,
             oos_p_value=0.001,
             sharpe_gate_passed=True,
+            n_trades=700,
+            sharpe=1.5,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
         )
@@ -209,6 +215,7 @@ class TestPromote:
             patch.object(registry, "_update_symlink"),
             patch.object(registry, "_pnl_reconciliation_check", return_value=(True, "P&L gate passed")),
         ):
+            bind_trades(registry._path, a1)
             registry.promote("v1")
 
         # Register and promote v2
@@ -218,6 +225,8 @@ class TestPromote:
             oos_accuracy=0.72,
             oos_p_value=0.001,
             sharpe_gate_passed=True,
+            n_trades=700,
+            sharpe=1.5,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
         )
@@ -225,6 +234,7 @@ class TestPromote:
             patch.object(registry, "_update_symlink"),
             patch.object(registry, "_pnl_reconciliation_check", return_value=(True, "P&L gate passed")),
         ):
+            bind_trades(registry._path, a2)
             registry.promote("v2")
 
         versions = registry.list_versions()
@@ -367,12 +377,15 @@ class TestActiveVersion:
         assert registry.active_path() is None
 
     def test_active_version_returns_entry_after_promote(self, registry, artifact):
+        bind_trades(registry._path, artifact)
         registry.register(
             name="v1",
             file_path=artifact,
             oos_accuracy=0.70,
             oos_p_value=0.001,
             sharpe_gate_passed=True,
+            n_trades=700,
+            sharpe=1.5,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
         )
@@ -387,12 +400,15 @@ class TestActiveVersion:
         assert entry["name"] == "v1"
 
     def test_active_path_returns_path_after_promote(self, registry, artifact):
+        bind_trades(registry._path, artifact)
         registry.register(
             name="v1",
             file_path=artifact,
             oos_accuracy=0.70,
             oos_p_value=0.001,
             sharpe_gate_passed=True,
+            n_trades=700,
+            sharpe=1.5,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
         )
@@ -451,7 +467,7 @@ class TestBootstrapFromMeta:
             "oos_accuracy": 0.68,
             "oos_auc": 0.73,
             "oos_p_value": 0.002,
-            "sharpe_gate": {"gate_passed": True, "n_trades": 700},
+            "sharpe_gate": {"gate_passed": True, "n_trades": 700, "sharpe": 1.5},
             "feature_count": 40,
         }
         meta_path = tmp_path / "meta.json"
@@ -490,11 +506,12 @@ class TestBootstrapFromMeta:
         assert result is not None
 
     def test_bootstrap_with_promote_true(self, registry, artifact, tmp_path):
+        bind_trades(registry._path, artifact)
         meta = {
             "oos_accuracy": 0.70,
             "oos_auc": 0.73,
             "oos_p_value": 0.001,
-            "sharpe_gate": {"gate_passed": True, "n_trades": 700},
+            "sharpe_gate": {"gate_passed": True, "n_trades": 700, "sharpe": 1.5},
             **_BEATS_BASE_RATE,
             "data_end": _FRESH_DATA_END,
             "feature_count": 40,

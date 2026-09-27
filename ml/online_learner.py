@@ -821,9 +821,7 @@ def _model_hmac_key() -> bytes:
     """Return HMAC key bytes for model integrity checks."""
     key = os.getenv("HOPEFX_MODEL_HMAC_KEY", "").encode("utf-8")
     if not key:
-        raise RuntimeError(
-            "HOPEFX_MODEL_HMAC_KEY is required for persisted model integrity verification."
-        )
+        raise RuntimeError("HOPEFX_MODEL_HMAC_KEY is required for persisted model integrity verification.")
     return key
 
 

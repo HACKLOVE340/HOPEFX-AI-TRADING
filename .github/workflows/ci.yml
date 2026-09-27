@@ -388,14 +388,13 @@ jobs:
             api/ auth/ brokers/ cache/ celery_app.py config/ core/ \
             data_feed/ execution/ kill_switch.py ml/ risk/ strategies/ utils/
 
-      # Verify model integrity before running the full test suite.
-      # Fails fast if the saved model is missing, corrupt, or fails the
-      # Sharpe gate — prevents test noise from a broken ML stack.
-      - name: Verify ML model integrity (ml/verify_model.py)
+      # CI must prove strict live verification rejects only the documented
+      # missing evidence. Retrain/deploy keep the unflagged strict verifier.
+      - name: Verify model integrity and paper-only quarantine
         env:
           ENVIRONMENT: testing
           ML_CI_MODE: "true"
-        run: python -m ml.verify_model
+        run: python scripts/ci/gate_d_model_accuracy.py --ci-quarantine
 
       # Run the full suite once. Coverage data for all packages is collected
       # here and reused by the per-package gates below — no re-runs needed.

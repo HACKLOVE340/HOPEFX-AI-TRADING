@@ -13,8 +13,9 @@ Gate checks (all must pass)
 1. Kill-switch       — KillSwitch.is_active() must be False
 2. Paper clock       — 30-day OANDA paper run must be complete
 3. OOS accuracy      — advanced_oos_meta.json accuracy >= 0.60, p-value < 0.05
-4. Sharpe SE         — N >= 600 trades OR multi_symbol_report.json gate_passed
-5. Feature flag      — FEATURE_LIVE_TRADING=true must be set
+4. Sharpe SE         — verified N >= 600 realized, cost-adjusted trades
+5. Model evidence    — active artifact, serving pointer and trades reconcile
+6. Feature flag      — FEATURE_LIVE_TRADING=true must be set
 
 Any failing check blocks the order and fires a Sentry alert.
 All checks degrade gracefully — if a component is unavailable the gate
@@ -251,7 +252,7 @@ class LiveTradingGate:
           1. backtest/results/multi_symbol_report.json  (live backtest output)
           2. advanced_oos_meta.json sharpe_gate_authoritative  (pre-computed, authoritative)
           3. advanced_oos_meta.json multi_symbol_backtest_extended  (7-symbol extended run)
-          4. advanced_oos_meta.json sharpe_gate  (OOS bar count, last resort)
+          4. advanced_oos_meta.json sharpe_gate  (measured OOS trades only)
 
         The 3-symbol multi_symbol_backtest block (N=628, SE=0.121) is intentionally
         NOT used — it did not satisfy the SE<=0.10 requirement and its
@@ -279,15 +280,19 @@ class LiveTradingGate:
                         "contains no 'pooled' metrics. "
                         "Re-run: python backtest/multi_symbol_backtest.py --years 10"
                     )
-                n_total = int(pooled.get("n_total_trades", 0))
+                n_total = pooled.get("n_total_trades")
                 gate_passed = bool(pooled.get("sharpe_gate_passed", False))
-                se = float(pooled.get("pooled_sharpe_se", 999.0))
-                sharpe = float(pooled.get("pooled_sharpe", 0.0))
-                if not gate_passed:
+                se = pooled.get("pooled_sharpe_se")
+                sharpe = pooled.get("pooled_sharpe")
+                if n_total is None or se is None:
+                    return False, "Sharpe gate BLOCKED: trade count or Sharpe SE unmeasured."
+                n_total = int(n_total)
+                se = float(se)
+                if not gate_passed or n_total < _MIN_TRADES or not (0 <= se <= 0.10):
                     try:
                         from monitoring.sentry_config import capture_sharpe_gate_alert
 
-                        capture_sharpe_gate_alert(n_trades=n_total, sharpe=sharpe, se=se)
+                        capture_sharpe_gate_alert(n_trades=n_total, sharpe=float(sharpe or 0.0), se=se)
                     except Exception as _exc:
                         logger.debug("Suppressed exception: %s", _exc)
                     return False, (
@@ -309,31 +314,45 @@ class LiveTradingGate:
                 auth = meta.get("sharpe_gate_authoritative")
                 if auth and isinstance(auth, dict):
                     gate_passed = bool(auth.get("gate_passed", False))
-                    n = int(auth.get("pooled_n_trades", 0))
-                    se = float(auth.get("pooled_sharpe_se", 999.0))
+                    n = auth.get("pooled_n_trades")
+                    se = auth.get("pooled_sharpe_se")
                     msg = auth.get("message", "")
-                    if gate_passed:
+                    if n is None or se is None:
+                        return False, "Sharpe gate BLOCKED (authoritative): trade count or SE unmeasured."
+                    n, se = int(n), float(se)
+                    if gate_passed and n >= _MIN_TRADES and 0 <= se <= 0.10:
                         return True, f"Sharpe gate passed (authoritative): N={n}, SE={se:.3f}. {msg}"
-                    return False, f"Sharpe gate BLOCKED (authoritative): {msg}"
+                    return False, f"Sharpe gate BLOCKED (authoritative): N={n}, SE={se:.3f}. {msg}"
 
                 # 3. Extended 7-symbol backtest block
                 mse = meta.get("multi_symbol_backtest_extended", {})
                 if mse and isinstance(mse, dict):
                     gate_passed = bool(mse.get("sharpe_gate_passed", False))
-                    n = int(mse.get("pooled_n_trades", 0))
-                    se = float(mse.get("pooled_sharpe_se", 999.0))
-                    if gate_passed and se <= 0.10:
+                    n = mse.get("pooled_n_trades")
+                    se = mse.get("pooled_sharpe_se")
+                    if n is None or se is None:
+                        return False, "Sharpe gate BLOCKED (extended backtest): trade count or SE unmeasured."
+                    n, se = int(n), float(se)
+                    if gate_passed and n >= _MIN_TRADES and 0 <= se <= 0.10:
                         return True, (f"Sharpe gate passed (extended backtest): N={n}, SE={se:.3f}")
-                    return False, (f"Sharpe gate BLOCKED (extended backtest): N={n}, SE={se:.3f}. Need SE<=0.10.")
-
-                # 4. OOS bar count from primary sharpe_gate block
-                sg = meta.get("sharpe_gate", {})
-                n = int(sg.get("n_trades", meta.get("oos_n", 0)))
-                gate_passed = bool(sg.get("gate_passed", False))
-                se = float(sg.get("se", 999.0))
-                if not gate_passed:
                     return False, (
-                        f"Sharpe gate BLOCKED: N={n} OOS bars, SE={se:.3f}. "
+                        f"Sharpe gate BLOCKED (extended backtest): N={n}, SE={se:.3f}. Need N>={_MIN_TRADES}, SE<=0.10."
+                    )
+
+                # 4. Only measured trade evidence from the primary Sharpe gate.
+                sg = meta.get("sharpe_gate", {})
+                n = sg.get("n_trades")
+                gate_passed = bool(sg.get("gate_passed", False))
+                se = sg.get("se")
+                if n is None or se is None:
+                    return (
+                        False,
+                        "Sharpe gate BLOCKED: OOS trade count or Sharpe SE unmeasured. Run multi-symbol backtest.",
+                    )
+                n, se = int(n), float(se)
+                if not gate_passed or n < _MIN_TRADES or not (0 <= se <= 0.10):
+                    return False, (
+                        f"Sharpe gate BLOCKED: N={n} OOS trades, SE={se:.3f}. "
                         f"Need N>={_MIN_TRADES} trades. Run multi-symbol backtest."
                     )
                 return True, f"Sharpe gate passed via OOS meta: N={n}, SE={se:.3f}"
@@ -369,6 +388,24 @@ class LiveTradingGate:
             )
         return True, "FEATURE_LIVE_TRADING=true"
 
+    def _check_model_evidence(self) -> tuple[bool, str]:
+        """Check the deployed model and its realized trade evidence as one unit.
+
+        A report's claimed Sharpe or trade count cannot authorize live orders.
+        The verifier reads the active registry, serving pointer and digest-bound
+        cost-adjusted trade rows each time the gate is checked.
+        """
+        try:
+            from ml.verify_model import verify
+
+            failures = verify()
+            if failures:
+                return False, "Model evidence BLOCKED: " + "; ".join(failures)
+            return True, "Active model and realized trade evidence verified"
+        except Exception as exc:
+            logger.warning("Live model evidence verification unavailable: %s", exc)
+            return False, f"Model evidence unavailable: {exc}"
+
     # ── Master check ──────────────────────────────────────────────────────────
 
     def check(self) -> GateResult:
@@ -385,6 +422,7 @@ class LiveTradingGate:
             ("paper_clock", self._check_paper_clock),
             ("oos_accuracy", self._check_oos_accuracy),
             ("sharpe_gate", self._check_sharpe_gate),
+            ("model_evidence", self._check_model_evidence),
             ("feature_flag", self._check_feature_flag),
         ]
 

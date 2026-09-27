@@ -744,7 +744,10 @@ class FlutterwaveVerifyBody(BaseModel):
     plan: str = Field("professional", description="Plan purchased")
 
 
-@router.post("/payments/flutterwave/init", dependencies=[Depends(require_payments_configured)])
+@router.post(
+    "/payments/flutterwave/init",
+    dependencies=[Depends(get_current_user), Depends(require_payments_configured)],
+)
 async def flutterwave_init(
     body: FlutterwaveInitBody,
     user: TokenPayload = Depends(get_current_user),
@@ -792,7 +795,10 @@ async def flutterwave_init(
         raise HTTPException(status_code=500, detail="Payment init failed — check server logs") from exc
 
 
-@router.post("/payments/flutterwave/verify", dependencies=[Depends(require_payments_configured)])
+@router.post(
+    "/payments/flutterwave/verify",
+    dependencies=[Depends(get_current_user), Depends(require_payments_configured)],
+)
 async def flutterwave_verify(
     body: FlutterwaveVerifyBody,
     user: TokenPayload = Depends(get_current_user),

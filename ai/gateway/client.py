@@ -39,6 +39,37 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT_S = 60.0
 
+
+def _hold_paid_attempt(
+    operator: str, leg: ChainLeg, request: ModelRequest | None = None, *, texts: list[str] | None = None
+) -> budget.Reservation | None:
+    """Hold a conservative estimate before each paid vendor dispatch."""
+    from ai.gateway.adapters import DEFAULT_MAX_TOKENS, FREE_PROVIDERS, estimate_cost
+
+    if leg.provider in FREE_PROVIDERS:
+        return None
+    prompt = request.prompt if request is not None else "\n".join(texts or [])
+    # Tokenizers differ; character count is a conservative floor and output is
+    # bounded by the adapter's configured maximum. Operator estimates may be
+    # higher (e.g. for images) and are never reduced here.
+    tokens_in = max(1, len(prompt))
+    if request is not None:
+        # Vendor vision tokenization varies with resolution and cropping; a
+        # conservative 20k input tokens per accepted image reserves headroom
+        # before any image bytes leave this service.
+        tokens_in += 20_000 * len(request.images)
+    tokens_out = 0 if texts is not None else DEFAULT_MAX_TOKENS
+    estimate = max(
+        float(request.estimated_usd or 0.0) if request else 0.0,
+        estimate_cost(leg.model, tokens_in=tokens_in, tokens_out=tokens_out, provider=leg.provider),
+        0.000001,
+    )
+    try:
+        return budget.reserve(operator, estimate)
+    except (RuntimeError, ValueError) as exc:
+        raise BudgetExceeded(str(exc)) from exc
+
+
 #: Decoded ceiling for one image, before base64 expansion.
 #:
 #: A phone camera hands back a 4K frame. Reading a chart off one costs several
@@ -260,6 +291,8 @@ class GatewayClient:
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "provider_unavailable"})
                 logger.info("ai.gateway: %s cannot accept images; trying the next leg", leg.provider)
                 continue
+            reservation = _hold_paid_attempt(operator, leg, request)
+            billed = reservation.estimated_usd if reservation is not None else 0.0
             try:
                 kwargs: dict[str, Any] = {
                     "model": leg.model,
@@ -269,6 +302,7 @@ class GatewayClient:
                 if request.images:
                     kwargs["images"] = request.images
                 result = provider.complete(**kwargs)
+                billed = float(getattr(result, "cost_usd", 0.0) or 0.0)
             except ProviderError as exc:
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": exc.reason})
                 # Only a transport failure counts against the vendor. A refusal
@@ -285,6 +319,9 @@ class GatewayClient:
                 breakers.record_outcome(leg.provider, reason="adapter_error")
                 logger.exception("ai.gateway: adapter raised for %s: %s", leg.provider, exc)
                 continue
+            finally:
+                if reservation is not None:
+                    budget.settle(reservation, operator, billed)
 
             # Screen what came back before anything else happens to it.
             #
@@ -307,7 +344,8 @@ class GatewayClient:
             tokens_out = int(getattr(result, "tokens_out", 0) or 0)
             attempts.append({"provider": leg.provider, "model": leg.model, "reason": "served"})
             breakers.record_outcome(leg.provider, reason=None)
-            budget.charge(operator, cost)
+            if reservation is None:
+                budget.charge(operator, cost)
             self._audit(request, operator, attempts, leg, leg.model, started, cost, tokens_in, tokens_out)
             served = ModelResponse(
                 text=str(getattr(result, "text", "")),
@@ -412,8 +450,10 @@ class GatewayClient:
                 logger.info("ai.gateway: %s cannot accept images; trying the next leg", leg.provider)
                 continue
 
+            reservation = _hold_paid_attempt(operator, leg, request)
+
             served, fell_through = yield from self._stream_one_leg(
-                request, operator, provider, leg, attempts, started, on_complete
+                request, operator, provider, leg, attempts, started, on_complete, reservation
             )
             if served:
                 return
@@ -436,6 +476,7 @@ class GatewayClient:
         attempts: list[dict[str, Any]],
         started: float,
         on_complete: Callable[[ModelResponse], None] | None = None,
+        reservation: budget.Reservation | None = None,
     ) -> Any:
         """Run one leg. Yields text; returns (served, may_fall_through).
 
@@ -488,7 +529,7 @@ class GatewayClient:
             if cost <= 0.0 and reason == "partial":
                 cost = float(request.estimated_usd or 0.0)
             attempts.append({"provider": leg.provider, "model": leg.model, "reason": reason})
-            budget.charge(operator, cost)
+            budget.settle(reservation, operator, cost)
             self._audit(request, operator, attempts, leg, leg.model, started, cost, tokens_in, tokens_out)
 
         try:
@@ -569,6 +610,10 @@ class GatewayClient:
                 # vendor did work somebody has to pay for and compliance has to
                 # be able to see.
                 _settle("partial")
+            elif reservation is not None and not charged:
+                # The transport may have billed before raising without sending
+                # usage. Settle the held estimate before trying another vendor.
+                budget.settle(reservation, operator, reservation.estimated_usd)
 
         if completed:
             # Only a whole answer is cached. A partial one would be served
@@ -625,8 +670,11 @@ class GatewayClient:
             if embed is None:
                 attempts.append({"provider": leg.provider, "reason": "provider_unavailable"})
                 continue
+            reservation = _hold_paid_attempt(operator, leg, texts=texts)
+            billed = reservation.estimated_usd if reservation is not None else 0.0
             try:
                 result = embed(model=leg.model, texts=texts, timeout_s=timeout_s)
+                billed = float(getattr(result, "cost_usd", 0.0) or 0.0)
             except ProviderError as exc:
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": exc.reason})
                 if should_fall_through(exc.reason):
@@ -637,11 +685,15 @@ class GatewayClient:
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "adapter_error"})
                 logger.exception("ai.gateway: embedding adapter raised for %s: %s", leg.provider, exc)
                 continue
+            finally:
+                if reservation is not None:
+                    budget.settle(reservation, operator, billed)
 
             cost = float(getattr(result, "cost_usd", 0.0) or 0.0)
             tokens_in = int(getattr(result, "tokens_in", 0) or 0)
             attempts.append({"provider": leg.provider, "model": leg.model, "reason": "served"})
-            budget.charge(operator, cost)
+            if reservation is None:
+                budget.charge(operator, cost)
             self._audit_embedding(fingerprint, operator, attempts, leg, leg.model, started, cost, tokens_in)
             return result
 

@@ -228,14 +228,11 @@ def _payments_engine():
     initialised one. Raises when neither can be had -- the caller cannot know
     which index source is safe, so it must not guess.
     """
-    try:
-        from core.app_state import app_state
+    from core.app_state import app_state
 
-        engine = getattr(app_state, "db_engine", None)
-        if engine is not None:
-            return engine
-    except ImportError:  # pragma: no cover - core is part of every deployment
-        pass
+    engine = getattr(app_state, "db_engine", None)
+    if engine is not None:
+        return engine
     from database.connection import engine as lazy_engine
 
     return lazy_engine

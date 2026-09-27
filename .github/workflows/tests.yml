@@ -731,7 +731,7 @@ jobs:
         env:
           ENVIRONMENT: testing
           ML_CI_MODE: "true"
-        run: python scripts/ci/gate_d_model_accuracy.py
+        run: python scripts/ci/gate_d_model_accuracy.py --ci-quarantine
 
   gate-e-dead-files:
     name: Gate E — dead file detection

@@ -7209,3 +7209,21 @@ it to `PARTIAL`, so a green reading is a measurement rather than an agreement.
 PARTIAL 11 · OWNER 5 · UNVERIFIED 0 · FIXED 62. Eleven PARTIAL and five OWNER
 remain, and the two follow-ups above are new work that this entry created rather
 than closed.
+
+## 2026-09-25 — AI safety gates and remaining evidence
+
+The software admission path now requires an active registry pointer and artifact
+digest, current training data, and complete cost-adjusted realized trade records
+whose count, Sharpe, and standard error can be remeasured. The independent
+multi-symbol research backtest trains separate models; its report preserves all
+returns but does not attest to the active serving model. Claimed metrics or a
+report's `model_sha256` field alone cannot prove that the model generated the
+trades or that market data was authentic.
+
+The shipped model lacks real artifact-associated trade evidence. CI's explicit
+paper-only quarantine is a negative proof that live authorization stays refused,
+not proof of a working trading edge. A current licensed XAUUSD data source,
+genuine model-bound forward results, and operational validation remain required
+before a production promotion or live OANDA run. Paid external-model calls
+also require a shared atomic budget counter in production; missing Redis
+refuses those calls.

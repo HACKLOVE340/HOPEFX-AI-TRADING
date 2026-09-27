@@ -184,9 +184,9 @@ coverage>=7.0
 zipp>=3.19.1
 # aioresponses removed: incompatible with aiohttp >= 3.14. test_alpha_vantage_source
 #   and test_twelve_data_source now use tests/support/aioresponses_shim instead.
-# fakeredis: in-process Redis substitute for tests that need Redis without a
-#            running server (test_redis_tick_writer)
-fakeredis>=2.20.0
+# fakeredis[lua]: exercise the atomic Redis Lua budget reservation path in CI,
+#                 alongside tests that need Redis without a running server.
+fakeredis[lua]>=2.20.0
 
 # ── Linting ───────────────────────────────────────────────────────────────────
 # pylint: W1300 (bad-format-string) catches %-format mismatches that ruff/mypy

@@ -284,6 +284,7 @@ def test_check_allowed_when_all_pass():
     g._check_paper_clock = lambda: (True, "ok")
     g._check_oos_accuracy = lambda: (True, "ok")
     g._check_sharpe_gate = lambda: (True, "ok")
+    g._check_model_evidence = lambda: (True, "ok")
     g._check_feature_flag = lambda: (True, "ok")
     result = g.check()
     assert result.allowed
@@ -299,9 +300,8 @@ def test_check_all_checks_evaluated_even_after_first_failure():
     g._check_feature_flag = lambda: (False, "flag off")
     result = g.check()
     assert not result.allowed
-    # 6 checks: config_consistency, kill_switch, paper_clock, oos_accuracy,
-    # sharpe_gate, feature_flag.
-    assert len(result.checks) == 6
+    # 7 checks including active model and realized trade evidence.
+    assert len(result.checks) == 7
 
 
 def test_check_handles_exception_in_check_fn():

@@ -24,6 +24,7 @@ it by patching its module paths, never at ``ml/saved_models``.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import datetime as dt
 import json
 import os
@@ -34,6 +35,7 @@ import pytest
 
 from ml import model_registry, verify_model
 from ml.model_registry import ModelRegistry
+from tests.unit.model_trade_fixture import bind_trades
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -63,8 +65,15 @@ def two_versions(tmp_path, monkeypatch):
     b.write_bytes(b"model-B")
     reg = ModelRegistry(tmp_path / "registry.json")
     with patch.object(ModelRegistry, "_pnl_reconciliation_check", return_value=(True, "ok")):
-        reg.register("A", a, data_end=_today(), **_GOOD)
-        reg.register("B", b, data_end=_today(), **_GOOD)
+        original_promote = reg.promote
+
+        def promote_with_real_receipt(name):
+            bind_trades(reg._path, {"A": a, "B": b}[name])
+            return original_promote(name)
+
+        reg.promote = promote_with_real_receipt
+        reg.register("A", a, data_end=_today(), sharpe=1.5, **_GOOD)
+        reg.register("B", b, data_end=_today(), sharpe=1.5, **_GOOD)
         yield reg, a, b, tmp_path
 
 
@@ -230,6 +239,30 @@ def _point_verify_model_at(monkeypatch, directory: Path) -> None:
     monkeypatch.setattr(verify_model, "_META", directory / "advanced_oos_meta.json")
 
 
+def _bind_trade_receipt(directory: Path, artifact: Path) -> None:
+    """Install the release bundle's real rows for the selected artifact."""
+    digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+    (directory / "advanced_oos_meta.json").write_text(json.dumps({"oos_accuracy": 0.9, "model_sha256": digest}))
+    trades = [
+        {
+            "id": str(i),
+            "raw_return": 0.00125 if i % 2 else -0.00075,
+            "cost_return": 0.0001,
+            "net_return": 0.00115 if i % 2 else -0.00085,
+        }
+        for i in range(700)
+    ]
+    (directory / "trade_evidence.json").write_text(
+        json.dumps(
+            {
+                "model_sha256": digest,
+                "annualization_factor": 10,
+                "symbols": [{"symbol": "XAUUSD", "trades": trades}],
+            }
+        )
+    )
+
+
 def _register_with_sharpe(reg, a, b) -> None:
     reg.register("A", a, data_end=_today(), sharpe=1.5, **_GOOD)
     reg.register("B", b, data_end=_today(), sharpe=1.5, **_GOOD)
@@ -239,15 +272,17 @@ def test_register_promote_rollback_then_verify_model_passes(two_versions, monkey
     reg, a, b, tmp_path = two_versions
     _register_with_sharpe(reg, a, b)
     # The trainer writes this sidecar beside the artifact; verify_model reads it.
-    (tmp_path / "advanced_oos_meta.json").write_text(json.dumps({"oos_accuracy": 0.9}))
+    _bind_trade_receipt(tmp_path, a)
     _point_verify_model_at(monkeypatch, tmp_path)
 
     reg.promote("A")
     assert verify_model.verify() == []
     reg.promote("B")
+    _bind_trade_receipt(tmp_path, b)
     assert verify_model.verify() == []
 
     reg.rollback("A")
+    _bind_trade_receipt(tmp_path, a)
 
     assert verify_model.verify() == [], "verify_model refuses the registry rollback() leaves behind"
     assert _pointer(tmp_path) == a.resolve()
@@ -272,5 +307,6 @@ def test_verify_model_still_refuses_a_non_active_state(two_versions, monkeypatch
 
 
 def test_verify_model_passes_on_the_shipped_registry_unchanged():
-    """The real registry holds ``active`` and must keep passing without edits."""
-    assert verify_model.verify() == []
+    """The shipped registry has bar counts, so live validation refuses it."""
+    assert verify_model.verify(ci_quarantine=True) == []
+    assert any("model_sha256" in refusal for refusal in verify_model.verify())

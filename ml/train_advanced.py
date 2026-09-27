@@ -995,14 +995,14 @@ def sharpe_gate_check(n_trades: int, sharpe: float = 1.52, target_n: int = 600) 
       - se: current standard error
       - credible: True when SE <= 0.10 (requires ~N=600 at SR=1.52)
       - n_required: trades needed for SE <= 0.10
-      - gate_passed: True when n_trades >= target_n
+      - gate_passed: True when n_trades >= target_n and SE <= 0.10
       - message: human-readable summary
     """
     se = _sharpe_se(n_trades, sr_est=sharpe)
     # Solve for N where SE = 0.10: N = (1 + 0.5*SR²) / 0.01
     n_required = int(np.ceil((1 + 0.5 * sharpe**2) / 0.01))
-    gate_passed = n_trades >= target_n
     credible = se <= 0.10
+    gate_passed = n_trades >= target_n and credible
 
     if gate_passed and credible:
         msg = f"Sharpe gate PASSED: N={n_trades} >= {target_n}, SE={se:.3f} <= 0.10"
@@ -1298,14 +1298,27 @@ def oos_eval_advanced(
     joblib.dump(model, out_path)
     logger.info("Saved OOS model → %s", out_path)
 
-    # Sharpe SE gate — N=48 trades gives SE≈0.21; need N=600 for SE<=0.10
-    sharpe_gate = sharpe_gate_check(n_trades=n, sharpe=1.52, target_n=600)
+    # A classification holdout measures accuracy over bars, not executions.
+    # Without trade entries/exits and realised PnL, neither trade count nor
+    # trade-level Sharpe/SE can be inferred from this evaluation.
+    sharpe_gate = {
+        "status": "unmeasured",
+        "gate_passed": False,
+        "credible": False,
+        "target_n": 600,
+        "message": (
+            "Sharpe gate BLOCKED: unmeasured OOS trade outcomes. "
+            "Run a trade-level backtest with realised returns and verify "
+            "both N>=600 trades and SE<=0.10 before live deployment."
+        ),
+    }
     logger.info("Sharpe gate: %s", sharpe_gate["message"])
 
     # Write a lightweight metadata file alongside the model so loaders can
     # verify accuracy without unpickling the full pipeline.
     meta = {
         "model_file": "advanced_oos.pkl",
+        "model_sha256": hashlib.sha256(out_path.read_bytes()).hexdigest(),
         "trained_at": datetime.now(UTC).isoformat(),
         # ci_mode=True means the model was trained with HOPEFX_CI=1 (n_estimators=20,
         # fast CI build).  The live deployment gate in api/trading.py reads this field
@@ -1324,12 +1337,7 @@ def oos_eval_advanced(
         "feature_count": X_train.shape[1],
         "feature_set_version": FEATURE_SET_VERSION,
         "sharpe_gate": sharpe_gate,
-        "sharpe_note": (
-            f"N={n} OOS bars. Sharpe SE={sharpe_gate['se']:.3f}. "
-            f"Gate {'PASSED' if sharpe_gate['gate_passed'] else 'BLOCKED'}: "
-            f"need N>={sharpe_gate['target_n']} trades for credible Sharpe. "
-            "Run multi-symbol backtest (XAU+BTC+ETH) targeting N=600."
-        ),
+        "sharpe_note": f"N={n} OOS classification bars; {sharpe_gate['message']}",
     }
     # ── Calibration, measured on the held-out set ────────────────────────────
     #
@@ -1440,8 +1448,17 @@ def split_oos_by_date(
     }
     if oos_years <= 0 or len(X) == 0:
         return empty
+    if (
+        not isinstance(X.index, pd.DatetimeIndex)
+        or not X.index.is_monotonic_increasing
+        or X.index.has_duplicates
+        or not X.index.equals(y.index)
+    ):
+        raise ValueError("OOS split requires aligned, unique, increasing, non-null timestamp indices")
     last = pd.Timestamp(X.index[-1])
     cutoff = last - pd.Timedelta(days=round(float(oos_years) * 365.25))
+    if not X.index.notna().all():
+        raise ValueError("OOS split cannot compare missing timestamps to the cutoff")
     n_oos = int((X.index > cutoff).sum())
     capped = False
     cap = int(len(X) * max_fraction)
@@ -1845,7 +1862,13 @@ def main(argv: list[str] | None = None):
         sg = oos_metrics.get("sharpe_gate", {})
         gate_status = "PASSED ✓" if sg.get("gate_passed") else "BLOCKED ✗"
         logger.info("  ─── Sharpe SE Gate ────────────────────────────────────────")
-        logger.info("  N=%s OOS trades | SE=%s | Gate: %s", sg.get("n_trades", "?"), sg.get("se", "?"), gate_status)
+        logger.info(
+            "  N=%s OOS classification bars | Trades=%s | SE=%s | Gate: %s",
+            oos_metrics["oos_size"],
+            sg.get("n_trades", "unmeasured"),
+            sg.get("se", "unmeasured"),
+            gate_status,
+        )
         logger.info("  Need N>=%s for SE<=0.10 (credible Sharpe).", sg.get("target_n", 600))
         logger.info("  N_required for SE<=0.10: %s", sg.get("n_required_for_se_010", "?"))
         logger.info("  Run multi-symbol backtest (XAU+BTC+ETH) targeting N=600.")
