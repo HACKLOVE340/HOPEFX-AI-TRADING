@@ -409,6 +409,14 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
 
+      - id: package-ownership
+        name: Registered package boundaries and import edges
+        language: system
+        entry: python scripts/ci/gate_package_ownership.py
+        files: '^(package_register\.toml|scripts/ci/gate_package_ownership\.py|[a-z_][a-z0-9_]*/.*\.py)$'
+        pass_filenames: false
+        stages: [pre-commit]
+
 # pytest belongs in the CI test job, not in pre-commit hooks.
 # Running the full test suite on every commit is too slow and fails in
 # environments where test dependencies are not installed.

@@ -39,6 +39,7 @@ pytestmark = [pytest.mark.unit]
 
 REPO = Path(__file__).resolve().parents[2]
 GATE = REPO / "scripts" / "ci" / "gate_e_dead_files.py"
+REPO_SCAN = REPO / "scripts" / "repo_scan.py"
 
 
 @pytest.fixture
@@ -59,6 +60,10 @@ def mirror() -> Iterator[Path]:
     (root / "scripts" / "ci").mkdir(parents=True)
     (root / "execution").mkdir()
     shutil.copy2(GATE, root / "scripts" / "ci" / GATE.name)
+    # Gate E imports this production scanner. Keep the disposable mirror's
+    # dependencies faithful so an import failure cannot masquerade as a
+    # successful negative injection.
+    shutil.copy2(REPO_SCAN, root / "scripts" / REPO_SCAN.name)
     (root / "execution" / "__init__.py").write_text("", encoding="utf-8")
     (root / "execution" / "live.py").write_text("def f() -> int:\n    return 1\n", encoding="utf-8")
     # The importer lives outside every guarded package and every excluded

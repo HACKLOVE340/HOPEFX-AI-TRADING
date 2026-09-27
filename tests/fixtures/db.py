@@ -58,7 +58,13 @@ if _DATABASE_URL.startswith("postgresql"):
     _ASYNC_URL = _DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1).replace(
         "postgresql+psycopg2://", "postgresql+asyncpg://", 1
     )
-    _SYNC_URL = _DATABASE_URL.replace("postgresql+asyncpg://", "postgresql://", 1)
+    # SQLAlchemy's default PostgreSQL dialect can select psycopg v3. The CI
+    # requirements install psycopg2, so name that driver for sync fixtures.
+    _SYNC_URL = (
+        _DATABASE_URL.replace("postgresql+asyncpg://", "postgresql+psycopg2://", 1)
+        .replace("postgresql+psycopg://", "postgresql+psycopg2://", 1)
+        .replace("postgresql://", "postgresql+psycopg2://", 1)
+    )
 else:
     # SQLite in-memory for CI — uses aiosqlite for async
     _ASYNC_URL = "sqlite+aiosqlite:///:memory:"

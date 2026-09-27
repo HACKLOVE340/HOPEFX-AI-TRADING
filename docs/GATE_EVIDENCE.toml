@@ -31,6 +31,20 @@ evidence = "tests/unit/test_gate_broken_imports_baseline.py"
 injected = "A new broken import, and a stale baseline entry — both fail the gate"
 
 [[gate]]
+id = "gate_package_ownership"
+kind = "ci_gate"
+runs = "scripts/ci/gate_package_ownership.py"
+evidence = "tests/unit/test_package_ownership_gate.py"
+injected = "An unregistered Python package, a previously unlisted import edge, and a forbidden shim importer each fail with their package names and source locations"
+
+[[gate]]
+id = "package-ownership"
+kind = "precommit_hook"
+runs = "scripts/ci/gate_package_ownership.py"
+evidence = "tests/unit/test_package_ownership_gate.py"
+injected = "The pre-commit entry runs the same checked AST boundary; tests inject unregistered packages and unauthorized or forbidden imports and require rejection"
+
+[[gate]]
 id = "gate_c_docker_compose"
 kind = "ci_gate"
 runs = "scripts/ci/gate_c_docker_compose.py"

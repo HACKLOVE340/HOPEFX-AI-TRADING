@@ -11,6 +11,15 @@
 
 ## Canonical Module Map
 
+The measured Python package boundary is [`package_register.toml`](package_register.toml).
+Each top-level package declares its owning **domain**, tier, canonical or shim
+status, current permitted import edges, and forbidden importers. The AST gate in
+[`scripts/ci/gate_package_ownership.py`](scripts/ci/gate_package_ownership.py)
+rejects a new package, new cross-package import, or forbidden edge in pre-commit
+and CI; its tests inject each defect. Existing edges are a measured baseline,
+not an endorsement of each dependency. Individual maintainers are not assigned
+by this register and remain a governance decision.
+
 When two directories appear to serve the same purpose, use the **canonical** one.
 The legacy directory is kept as a compatibility shim and must not receive new code.
 

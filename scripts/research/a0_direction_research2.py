@@ -74,7 +74,17 @@ TB_WIDTH = 1.0  # barrier = TB_WIDTH * sigma20 * sqrt(TB_HORIZON), close-to-clos
 
 
 def sigmoid(x: pd.Series) -> pd.Series:
+    if not np.isfinite(x.to_numpy(dtype=float)).all():
+        raise ValueError("sigmoid requires finite scores")
     return 1.0 / (1.0 + np.exp(-x.clip(-50, 50)))
+
+
+def finite_mean(values: pd.Series, context: str) -> float:
+    """Never serialize a missing or non-finite research measurement as a number."""
+    data = values.to_numpy(dtype=float)
+    if not data.size or not np.isfinite(data).all():
+        raise ValueError(f"{context} requires finite, non-empty observations")
+    return float(data.mean())
 
 
 def direction_label(close: pd.Series, h: int) -> pd.Series:
@@ -110,6 +120,8 @@ def eval_strategy_vs_zero(name: str, family: str, sret: pd.Series, bh: pd.Series
     eq = np.cumprod(1 + s)
     years = len(s) / base.TRADING_DAYS
     p = pos.loc[sret.index]
+    if not np.isfinite(p.to_numpy(dtype=float)).all():
+        raise ValueError("Strategy positions must be finite on OOS rows")
     return {
         "name": name,
         "family": family,
@@ -122,8 +134,10 @@ def eval_strategy_vs_zero(name: str, family: str, sret: pd.Series, bh: pd.Series
         "sharpe_bh": round(float(base.sharpe(bh.to_numpy())), 4),
         "cagr": round(float(eq[-1] ** (1 / years) - 1), 4),
         "max_dd": round(float((eq / np.maximum.accumulate(eq) - 1).min()), 4),
-        "exposure": round(float(p.abs().mean()), 4),
-        "turnover_per_year": round(float(p.diff().abs().sum() / years), 2),
+        "exposure": round(finite_mean(p.abs(), "OOS exposure"), 4),
+        "turnover_per_year": round(
+            float(p.diff().abs().sum() / years), 2
+        ),  # healer: ignore - first diff is intentionally missing; sum skips it
         "daily_sr": float(s.mean() / s.std(ddof=1)),
         "skew": float(skew(s)),
         "kurt": float(kurtosis(s, fisher=False)),
@@ -179,7 +193,7 @@ def r2_vs(name: str, family: str, y: pd.Series, pm: pd.Series, pb: pd.Series, bl
 
 
 def regime_features(close: pd.Series) -> pd.DataFrame:
-    lc = np.log(close)
+    lc = base._log_prices(close)  # validates finite positive closes before any log feature
     r = lc.diff()
     f = pd.DataFrame(index=close.index)
     sig20 = r.rolling(20).std()
@@ -227,7 +241,7 @@ def calendar_expanding_feature(r: pd.Series, cat: pd.Series) -> pd.Series:
     num = dummies.mul(r.fillna(0.0), axis=0).cumsum()
     den = dummies.mul(r.notna().astype(float), axis=0).cumsum()
     means = (num / den.where(den >= 20)).sub((r.fillna(0.0).cumsum() / r.notna().cumsum()), axis=0)
-    nxt = cat.shift(-1)
+    nxt = cat.shift(-1)  # lookahead-ok: tomorrow's calendar category is known today; no future prices
     out = pd.Series(np.nan, index=r.index)
     for c in means.columns:
         m = nxt == c
@@ -362,8 +376,10 @@ def triple_barrier_events(close: pd.Series, positions: pd.DataFrame) -> pd.DataF
     close obs+1, so the position is decided long on bars t .. obs-1... and the
     exit is decided at obs.
     """
-    lc = np.log(close).to_numpy()
-    sig = np.log(close).diff().rolling(20).std().to_numpy()
+    lc = base._log_prices(close).to_numpy()
+    sig = (
+        base._log_prices(close).diff().rolling(20).std().to_numpy()
+    )  # healer: ignore - warm-up NaNs are excluded by np.isfinite(sig[t]) below
     n = len(close)
     rows = []
     for key in positions.columns:
@@ -416,7 +432,7 @@ def event_walk_forward(
         model = make_model()
         model.fit(x[train].to_numpy(), ev.loc[train, "label"].to_numpy())
         preds[test] = model.predict_proba(x[test].to_numpy())[:, 1]
-        thr[test] = float(ev.loc[train, "label"].mean())
+        thr[test] = finite_mean(ev.loc[train, "label"], "fold training win rate")
     return preds, thr
 
 
@@ -437,7 +453,9 @@ def run_meta(
     pos = positions.reindex(close.index)
     ev = triple_barrier_events(close, pos)
     x = feats.iloc[ev["t"].to_numpy()].reset_index(drop=True)
-    x = pd.concat([x, pd.get_dummies(ev["strategy"]).astype(float)], axis=1)
+    x = pd.concat(
+        [x, pd.get_dummies(ev["strategy"]).astype(float)], axis=1
+    )  # healer: ignore - incomplete rows are excluded by ok below
     ok = x.notna().all(axis=1)
     ev, x = ev[ok].reset_index(drop=True), x[ok].reset_index(drop=True)
     oos_start = oos.idxmax()
@@ -445,8 +463,8 @@ def run_meta(
     info = {
         "events_total": len(ev),
         "events_oos": int(in_oos.sum()),
-        "win_rate_train": round(float(ev.loc[~in_oos, "label"].mean()), 4),
-        "win_rate_oos": round(float(ev.loc[in_oos, "label"].mean()), 4),
+        "win_rate_train": round(finite_mean(ev.loc[~in_oos, "label"], "training win rate"), 4),
+        "win_rate_oos": round(finite_mean(ev.loc[in_oos, "label"], "OOS win rate"), 4),
         "per_strategy_oos": ev[in_oos].groupby("strategy")["label"].agg(["count", "mean"]).round(3).to_dict("index"),
     }
     out: list[dict] = []
@@ -471,7 +489,7 @@ def run_meta(
             filt_ret[oos],
             prim_ret[oos],
             filt,
-            {"kept_share_oos": round(float(keep[in_oos].mean()), 4)},
+            {"kept_share_oos": round(finite_mean(keep[in_oos], "OOS kept share"), 4)},
         )
         r["baseline"] = f"primary (all entries, same exits) Sharpe {r['sharpe_bh']:.3f}"
         out.append(r)
@@ -498,7 +516,7 @@ def run_meta(
 
 def run_calendar(df: pd.DataFrame, oos: pd.Series, cost: float) -> list[dict]:
     close = df["close"]
-    r = np.log(close).diff()
+    r = base._log_prices(close).diff()
     oos_start = oos.idxmax()
     out: list[dict] = []
     for cname, cat in calendar_categories(close.index).items():
@@ -529,7 +547,7 @@ def run_calendar(df: pd.DataFrame, oos: pd.Series, cost: float) -> list[dict]:
         # The flag for bar d is known at close d-2 (the calendar is), so the
         # decision series is the flag shifted back two bars.
         flag = (pred >= mean_fc).astype(float).where(pred.notna())
-        pos = flag.shift(-2)
+        pos = flag.shift(-2)  # lookahead-ok: shift the known calendar for bar d to its d-2 decision
         out.append(strat_vs_bh(f"calendar {cname}: long/flat", "8 calendar (strategy)", pos, close, oos, cost))
     return out
 
@@ -550,7 +568,7 @@ def macro_frame(index: pd.DatetimeIndex, extra_lag: int) -> pd.DataFrame:
     f = pd.DataFrame(index=index)
     for s in MACRO_PRIOR_SIGN:
         m = base.load_macro(s)
-        x = np.log(m) if s in ("dxy_daily", "vix_daily", "gold_etf_flow") else m
+        x = base._log_prices(m) if s in ("dxy_daily", "vix_daily", "gold_etf_flow") else m
         x = x.reindex(index, method="ffill").where(index >= MACRO_START)
         for n in (1, 5):
             f[f"{s}_chg{n}"] = (x - x.shift(n)).shift(extra_lag)
@@ -595,7 +613,9 @@ def run_cross_asset(df: pd.DataFrame, cost: float) -> list[dict]:
         p, yy = base.walk_forward(mf, direction_label(close, h), h, oos_start, base.logit_clf, "proba")
         out.append(base.eval_binary(f"macro logit (11 features), h={h}", fam, yy, p, max(h, base.MIN_BLOCK)))
         if h == 1:
-            thr = float(direction_label(close, 1)[(close.index < oos_start) & rows].mean())
+            thr = finite_mean(
+                direction_label(close, 1)[(close.index < oos_start) & rows].dropna(), "macro training threshold"
+            )
             pos = (p > thr).astype(float).reindex(close.index)
             win = pd.Series(close.index >= oos_start, index=close.index)
             out.append(strat_vs_bh("macro logit h=1 long/flat", fam + " (strategy)", pos, close, win, cost))
@@ -611,8 +631,12 @@ BASE_ASYM_COLS = ["dist_hi250", "dist_lo250", "ret_20", "logvol_20", "logvol_ewm
 def run_tails(df: pd.DataFrame, feats: pd.DataFrame, rf: pd.DataFrame, oos: pd.Series, cost: float) -> list[dict]:
     close = df["close"]
     fam = "10 tails"
-    x = pd.concat([rf[ASYM_COLS], feats[BASE_ASYM_COLS]], axis=1)
-    sig = np.log(close).diff().rolling(20).std()
+    x = pd.concat(
+        [rf[ASYM_COLS], feats[BASE_ASYM_COLS]], axis=1
+    )  # healer: ignore - walk_forward excludes incomplete warm-up rows
+    sig = (
+        base._log_prices(close).diff().rolling(20).std()
+    )  # healer: ignore - missing warm-up volatility is excluded by sig.notna() in y
     oos_start = oos.idxmax()
     out: list[dict | None] = []
     diag = "rows selected on the realised future move: not tradable"
@@ -669,8 +693,8 @@ def run_tails(df: pd.DataFrame, feats: pd.DataFrame, rf: pd.DataFrame, oos: pd.S
 
 
 def ensemble_features(close: pd.Series, feats: pd.DataFrame, rf: pd.DataFrame) -> pd.DataFrame:
-    r = np.log(close).diff()
-    x = pd.concat([feats, rf], axis=1)
+    r = base._log_prices(close).diff()
+    x = pd.concat([feats, rf], axis=1)  # healer: ignore - walk_forward excludes incomplete warm-up rows
     x["mom20_x_lowvol"] = feats["ret_20"] * (1 - rf["high_vol"])
     x["mom20_x_trend"] = feats["ret_20"] * (rf["vr5"] > 1)
     x["rev5_x_range"] = -feats["ret_5"] * (rf["vr5"] < 1)
@@ -723,11 +747,13 @@ def run_ensemble(
                 )
             )
         if mname == "L2":
-            thr = float(y[(close.index < oos_start)].mean())
+            thr = finite_mean(y[(close.index < oos_start)].dropna(), "ensemble training threshold")
             pos = (p > thr).astype(float).reindex(close.index)
             out.append(strat_vs_bh(f"ensemble L2 h={h} long/flat", fam + " (strategy)", pos, close, oos, cost))
     if with_macro:
-        xm = pd.concat([x, macro_frame(close.index, extra_lag=1)], axis=1)
+        xm = pd.concat(
+            [x, macro_frame(close.index, extra_lag=1)], axis=1
+        )  # healer: ignore - walk_forward excludes missing macro rows
         mo = close.index[-1] - pd.DateOffset(years=MACRO_OOS_YEARS) + pd.Timedelta(days=1)
         p, yy = base.walk_forward(xm, direction_label(close, 1), 1, mo, l2_logit, "proba")
         out.append(

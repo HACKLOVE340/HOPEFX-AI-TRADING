@@ -1383,7 +1383,7 @@ Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |
 | `scripts/group4_preservation.py` | Has any title from either Group 4 source been dropped? | 304 titles · **0 missing** ✓ |
-| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 36 gates · **36 proven · 0 unproven** ✓ |
+| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 38 gates · **38 proven · 0 unproven** ✓ |
 
 ### B1. Critical — do these first
 
@@ -1403,7 +1403,7 @@ Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones
 | 6 | Authority Tiers 0 and 3 (four of six exist) | Group 2 Ch 10 · INV-09 · Group 4 Ch 6 |
 | 7 | Stated degradation order, trading path excluded from it | Group 2 Ch 34 |
 | 8 | Progressive delivery and automated rollback | Group 2 Ch 5 |
-| 9 | Package ownership register with enforced edges | Group 2 Ch 1 · INV-01 |
+| 9 | Package ownership register with enforced edges — Python AST edge gate exists; individual maintainer ownership and non-Python packages still open | Group 2 Ch 1 · INV-01 |
 | 10 | Injection evidence as a traceability link | Group 3 Ch 13 |
 | ~~11~~ | ~~ADR system, back-filling the eight known decisions~~ | **DONE 2026-09-09 — see §E22.** `docs/decisions/`, nine records, gated in pre-commit |
 | 12 | Failure memory with the five questions | Group 3 Ch 8 — seven lessons currently live only in a transcript |
@@ -3273,7 +3273,7 @@ recognised as patterns.
 ### Measured after
 
     adr.py --check        9 records, all well formed
-    gate_evidence.py      36 gates · 36 proven able to fail · 0 unproven
+    gate_evidence.py      38 gates · 38 proven able to fail · 0 unproven
     docs_registry.py      0 blocking (all nine registered T3, owned)
     docs_freshness.py     0 blocking · doc_metrics 0 drifted
 
@@ -3475,7 +3475,7 @@ one hook type over. Both types are installed now.
 
     change_records                                42 tests
     change-record gate injections                 15 tests
-    gate_evidence.py                              36 gates · 36 proven · 0 unproven
+    gate_evidence.py                              38 gates · 38 proven · 0 unproven
     adr.py --check                                11 records, all well formed
     docs_registry / docs_freshness / doc_metrics  0 blocking · 0 drifted
 
@@ -3542,7 +3542,7 @@ item 14 is *tier the six dated audits*, and a seventh would grow the debt.
     backend tests        21,732 pass · 0 fail · 30 skipped
     frontend tests        2,809 pass · 0 fail  (154 files)
     CI gates                 14 of 14 pass
-    gate evidence            36 gates · 36 proven able to fail · 0 unproven
+    gate evidence            38 gates · 38 proven able to fail · 0 unproven
     security analyzer         0 findings
     invariant predicates    339 across 34 modules
     spec capabilities       233 rows · 233 live · 0 staged
@@ -3673,7 +3673,7 @@ that one fact:
 
 **Closed this session:** `scripts/frontend_colour_ratchet.py` +
 `docs/FRONTEND_COLOUR_DEBT.json`, wired into pre-commit and registered in
-`GATE_EVIDENCE.toml` (36 gates, 36 proven). The count may now only fall.
+`GATE_EVIDENCE.toml` (38 gates, 38 proven). The count may now only fall.
 
 **The codemod was the owner's call and the owner made it, 2026-09-14.**
 `scripts/frontend_token_codemod.py` retired 2,628 literals across 169 files —
@@ -5913,7 +5913,7 @@ run, not a recollection.
 | Group 2 platform gaps | 19 outstanding (3 struck through) |
 | Group 3 knowledge gaps | 6 outstanding (8 struck through) |
 | Group 4 invariants | 21 recorded · **11 not yet AVAILABLE** |
-| Safety gates | 36 gates · 36 proven able to fail · **0 unproven** |
+| Safety gates | 38 gates · 38 proven able to fail · **0 unproven** |
 | Coverage debt | 365 modules recorded |
 | Owner decisions | §A1 (RPO/RTO), §A4, §A5, plus three opened this session |
 

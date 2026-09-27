@@ -121,3 +121,21 @@ def test_smoke_job_never_calls_ml_verify_model(workflow_file, job_name, train_st
         assert "ml.verify_model" not in run and "verify_model.py" not in run, (
             f"{workflow_file}::{job_name}::{step.get('name')!r} calls ml.verify_model: {run!r}"
         )
+
+
+@pytest.mark.parametrize("workflow_file,job_name,train_step_name,check_step_name", _SMOKE_JOBS)
+def test_smoke_temp_path_uses_runner_context_only_at_step_scope(
+    workflow_file, job_name, train_step_name, check_step_name
+):
+    """GitHub rejects runner.temp in jobs.<job_id>.env before creating any jobs."""
+    doc = yaml.safe_load((_WORKFLOWS / workflow_file).read_text(encoding="utf-8"))
+    job = doc["jobs"][job_name]
+    assert all("runner." not in str(value) for value in job.get("env", {}).values())
+
+    train_dir = _step(job, train_step_name)["env"]["RETRAIN_SMOKE_DIR"]
+    check_dir = _step(job, check_step_name)["env"]["RETRAIN_SMOKE_DIR"]
+    assert train_dir == check_dir == "${{ runner.temp }}/retrain-smoke"
+
+    if workflow_file == "retrain.yml":
+        upload = _step(job, "Upload smoke artefacts")
+        assert "${{ runner.temp }}/retrain-smoke/" in upload["with"]["path"]
