@@ -162,7 +162,7 @@ jobs:
     - name: Upload coverage to Codecov
       # continue-on-error: CODECOV_TOKEN is optional; upload is best-effort.
       continue-on-error: true
-      uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5
       with:
         files: ./coverage.xml
         fail_ci_if_error: false
@@ -172,7 +172,7 @@ jobs:
       if: matrix.python-version == '3.11'
       # continue-on-error: QLTY_COVERAGE_TOKEN is optional; upload is best-effort.
       continue-on-error: true
-      uses: qltysh/qlty-action/coverage@08a0a862c159eae9b9003081da6663d96efef637  # v2
+      uses: qltysh/qlty-action/coverage@c9b09987143d1e4ac955f4803c7bea742102feb5  # v2
       with:
         token: ${{ secrets.QLTY_COVERAGE_TOKEN }}
         files: coverage.xml
