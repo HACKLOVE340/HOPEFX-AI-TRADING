@@ -625,18 +625,17 @@ def test_the_phase_b_rows_evidence_resolves_and_their_state_matches_who_calls_th
     Re-asserting `live` to get it green would have been precisely the F176
     defect this registry exists to prevent: a capability certified by a
     hand-typed literal while the code it names is reachable from nothing.
-    Verified by hand, not only by the screen — `TriggerRegistry` appears in
-    exactly three files, its own definition in `ai/bus/triggers.py`, the
-    registry row that names it, and this test file. `ai/bus/__init__.py` does
-    not export it. The behaviour inside it is written and correct; no caller
-    reaches it, which is what `staged` means here.
+    In 2026-09 the health sweep gained one narrow production caller: it uses
+    the registry for bounded operational notices, without running general
+    triggered work. This test permits exactly that caller while the broader
+    capability remains staged. A further production reference fails the gate.
 
     So no state is typed here any more. Each row is compared against
     `Row.uncalled` from the screen itself rather than against a literal, and the
     predicate is imported rather than re-derived — a second copy of "does
-    anything call this" is how the two answers drift apart. Wiring the trigger
-    to a caller now makes this test fail and say the row should be promoted,
-    instead of leaving a `staged` row nobody revisits.
+    anything call this" is how the two answers drift apart. The narrow notice
+    is an explicit exception with a fixed reference count, so another caller
+    requires review rather than silently certifying broad task execution.
     """
     from scripts.capability_callers import sweep
 
@@ -653,6 +652,12 @@ def test_the_phase_b_rows_evidence_resolves_and_their_state_matches_who_calls_th
 
         screen = screened.get(row)
         assert screen is not None, f"{row} is not covered by the caller screen — it should be"
+        if row == "parallel.event_triggered" and cap.state == "staged":
+            # The only new caller is the bounded health-sweep notice. A third
+            # production reference would require reviewing the broader claim.
+            assert screen.symbol == "TriggerRegistry"
+            assert screen.production_files == 2, "review the new trigger caller before claiming this remains staged"
+            continue
         assert cap.state == ("staged" if screen.uncalled else "live"), (
             f"{row} is recorded {cap.state}, but the caller screen "
             f"{'finds no production caller beyond its own definition' if screen.uncalled else 'finds a production caller'}"

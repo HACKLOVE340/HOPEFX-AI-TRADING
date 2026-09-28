@@ -96,6 +96,12 @@ class TestItAsksCoverageForSomethingItCanResolve:
         cmd = hook._coverage_command(pathlib.Path("risk/manager.py"), [pathlib.Path("tests/unit/test_risk_manager.py")])
         assert "--cov-fail-under=0" in cmd
 
+    def test_the_per_test_timeout_matches_the_required_suite(self, hook) -> None:
+        cmd = hook._coverage_command(
+            pathlib.Path("core/startup_factories.py"), [pathlib.Path("tests/unit/test_startup_factories.py")]
+        )
+        assert "--timeout=120" in cmd
+
 
 class TestItReadsTheModulesOwnNumber:
     def test_it_parses_the_module_row_not_the_total(self, hook) -> None:

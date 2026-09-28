@@ -909,6 +909,7 @@ async def init_ai_agent_sweep(s: Any) -> Any:
     a condition, it does not poll.
     """
     from ai.agent.sweep import run_health_sweep
+    from ai.bus.health_failure import create_health_failure_notice
     from api.admin import log_activity
 
     bus = getattr(s, "ai_tool_bus", None)
@@ -921,26 +922,54 @@ async def init_ai_agent_sweep(s: Any) -> Any:
     interval_s = float(os.getenv("AI_AGENT_SWEEP_INTERVAL_S", "") or 900.0)
     departments = [d.strip() for d in (os.getenv("AI_AGENT_SWEEP_DEPARTMENTS", "") or "system_ops").split(",")]
     departments = [d for d in departments if d]
+    agent_bus = getattr(s, "ai_agent_bus", None)
+    notice = create_health_failure_notice(agent_bus, log_activity) if agent_bus is not None else None
+    s.ai_health_failure_notice = notice
+
+    def _report_failure(department: str, reason: str) -> None:
+        nonlocal notice
+        try:
+            if notice is None:
+                # The sweep can start before the agent bus; keep measuring and
+                # attach the notice when the bus becomes available.
+                current_bus = getattr(s, "ai_agent_bus", None)
+                if current_bus is not None:
+                    notice = create_health_failure_notice(current_bus, log_activity)
+                    s.ai_health_failure_notice = notice
+            if notice is not None:
+                notice.publish(department, reason)
+                notice.drain()
+        except Exception:
+            logger.exception("AI health sweep notice refused for %s", department)
 
     async def _loop() -> None:
-        while True:
-            for department in departments:
-                try:
-                    run = await asyncio.to_thread(run_health_sweep, bus=bus, operator="system", department=department)
-                    logger.info(
-                        "AI agent sweep %s: %s, %d tool call(s) — %s",
-                        department,
-                        "completed" if run.completed else "stopped",
-                        run.tool_calls,
-                        run.stopped_reason,
-                    )
-                except asyncio.CancelledError:
-                    raise
-                except Exception:
-                    # One department's sweep failing must not stop the others,
-                    # nor end the schedule.
-                    logger.exception("AI agent sweep failed for %s; the schedule continues", department)
-            await asyncio.sleep(interval_s)
+        try:
+            while True:
+                for department in departments:
+                    try:
+                        run = await asyncio.to_thread(
+                            run_health_sweep, bus=bus, operator="system", department=department
+                        )
+                        logger.info(
+                            "AI agent sweep %s: %s, %d tool call(s) — %s",
+                            department,
+                            "completed" if run.completed else "stopped",
+                            run.tool_calls,
+                            run.stopped_reason,
+                        )
+                        if not run.completed:
+                            _report_failure(department, "stopped")
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception:
+                        # One department's sweep failing must not stop the others,
+                        # nor end the schedule.
+                        logger.exception("AI agent sweep failed for %s; the schedule continues", department)
+                        _report_failure(department, "raised")
+                await asyncio.sleep(interval_s)
+        finally:
+            if notice is not None:
+                notice.close()
 
     task = asyncio.create_task(_loop())
     s.background_tasks.append(task)

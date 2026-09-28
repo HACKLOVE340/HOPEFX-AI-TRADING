@@ -6140,6 +6140,21 @@ to ignore.
 
 ---
 
+**2026-09-28 follow-up:** `core/startup_factories.py` now publishes a failed
+health sweep to `ai.bus.health_failure` through `TriggerRegistry`. The trigger
+enqueues a bounded, system-scoped operational notice; the sweep drains it
+outside the bus callback. It attaches if the agent bus starts late and closes
+its subscription on cancellation. `tests/unit/test_health_sweep_trigger.py`
+exercises delivery, isolation, capacity refusal and late startup. The earlier
+"reached by nothing" observation above is historical. This narrow notice does
+not implement general event-triggered task execution, so
+`parallel.event_triggered` remains staged. The static caller screen now sees
+the narrow `TriggerRegistry` caller and clears its flag; it cannot infer
+whether broad event-triggered work has a production execution path.
+The Phase B state gate permits precisely the health-notice caller while the
+row stays staged; a further production reference fails its fixed caller count
+and requires a fresh scope review.
+
 ## §E49 — The omit list was an accumulation, not a policy (2026-09-10)
 
 Two exclusions had been found false under the same wording, each by accident —

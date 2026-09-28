@@ -1028,6 +1028,8 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "Event-triggered tasks",
         "staged",
         "ai.bus.triggers:TriggerRegistry",
+        # The production health sweep uses a bounded notice trigger. General
+        # event-triggered task execution still has no production caller.
         "A trigger ENQUEUES and never executes: running the task inside the "
         "subscriber callback would make the message bus an execution path, "
         "which is the one thing \u00a712 was built not to be. ai/bus/triggers.py "

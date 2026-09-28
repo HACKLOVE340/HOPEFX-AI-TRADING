@@ -370,7 +370,10 @@ def _coverage_command(module_path: Path, test_paths: list[Path]) -> list[str]:
         "-q",
         "--no-header",
         "--tb=no",
-        "--timeout=30",
+        # Router registration and macro-source fallbacks can exceed 30 seconds
+        # under branch coverage. Match the required CI suite's per-test limit;
+        # the module and total subprocess budgets still bound the hook.
+        "--timeout=120",
     ]
 
 
