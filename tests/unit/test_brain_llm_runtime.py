@@ -17,6 +17,7 @@ Locks in three fixes:
    falls through to OpenAI/Ollama or 503s with an accurate message.
 """
 
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -114,6 +115,15 @@ class TestCompleteAnthropicBranch:
         header, never in the body, and never in the response.
         """
         import ai.gateway.adapters as adapters_mod
+        from api.superadmin import platform
+
+        # Credentials alone do not authorize hosted inference: opt in via the
+        # durable platform policy read by the gateway on every request.
+        monkeypatch.setattr(
+            platform,
+            "_get_config_store",
+            lambda: SimpleNamespace(read_with_status=lambda key: ('{"llm_local_only": false}', True)),
+        )
 
         monkeypatch.setenv("ANTHROPIC_API_KEY", SECRET_KEY)
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)

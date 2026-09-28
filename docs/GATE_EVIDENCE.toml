@@ -9,6 +9,16 @@
 # injected — what defect was introduced. Rule 1's claim is about a
 #            specific failure, not about coverage.
 
+# Runtime guard (outside the script-gate census): the gateway re-reads the
+# durable egress policy on every model selection. An outage cannot turn a saved
+# local-only restriction into hosted fallbacks.
+[[gate]]
+id = "gateway_egress_policy"
+kind = "runtime_guard"
+runs = "ai/gateway/chain.py:resolve_chain"
+evidence = "tests/unit/test_gateway_egress_policy.py"
+injected = "After an explicit local-only policy, make the durable config store unavailable and offer credentialed hosted adapters for completion, streaming and embedding; none may be called. Delete the policy row and assert the same. Set HTTP_PROXY and clear NO_PROXY while calling local Ollama on all three paths; the proxy receives no prompt. A remote Ollama URL is also refused."
+
 [[gate]]
 id = "gate_a_auth_coverage"
 kind = "ci_gate"

@@ -23,6 +23,8 @@ These tests fail on the pre-fix tree: `ImageRef` does not exist there.
 from __future__ import annotations
 
 import base64
+import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -64,8 +66,16 @@ class _TextOnlyProvider:
 
 
 @pytest.fixture(autouse=True)
-def _clean():
+def _clean(monkeypatch):
     from ai.gateway import audit, budget
+    from api.superadmin import platform
+
+    # Hosted vision is explicitly authorized by a persisted platform policy.
+    monkeypatch.setattr(
+        platform,
+        "_get_config_store",
+        lambda: SimpleNamespace(read_with_status=lambda key: (json.dumps({"llm_local_only": False}), True)),
+    )
 
     budget.reset_for_testing()
     audit.reset_for_testing()

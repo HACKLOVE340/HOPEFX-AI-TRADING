@@ -267,6 +267,7 @@ class _HttpAdapter:
     #: works, rather than handed a streaming request and asked to cope. The
     #: gateway degrades to `complete()` for these rather than skipping the leg.
     supports_streaming: bool = False
+    trust_environment: bool = True
 
     def _stream_lines(
         self,
@@ -286,9 +287,17 @@ class _HttpAdapter:
         charged for and rendered as though the model had finished speaking.
         """
         try:
-            with httpx.stream("POST", url, headers=headers, json=json, timeout=timeout_s) as response:
-                _raise_for_status(response, provider=self.provider, model=model)
-                yield from response.iter_lines()
+            if self.trust_environment:
+                with httpx.stream("POST", url, headers=headers, json=json, timeout=timeout_s) as response:
+                    _raise_for_status(response, provider=self.provider, model=model)
+                    yield from response.iter_lines()
+            else:
+                with (
+                    httpx.Client(trust_env=False, follow_redirects=False) as client,
+                    client.stream("POST", url, headers=headers, json=json, timeout=timeout_s) as response,
+                ):
+                    _raise_for_status(response, provider=self.provider, model=model)
+                    yield from response.iter_lines()
         except ProviderError:
             raise
         except Exception as exc:
@@ -300,7 +309,11 @@ class _HttpAdapter:
 
     def _post(self, url: str, *, headers: dict[str, str], json: dict, timeout_s: float, model: str) -> Any:
         try:
-            response = httpx.post(url, headers=headers, json=json, timeout=timeout_s)
+            if self.trust_environment:
+                response = httpx.post(url, headers=headers, json=json, timeout=timeout_s)
+            else:
+                with httpx.Client(trust_env=False, follow_redirects=False) as client:
+                    response = client.post(url, headers=headers, json=json, timeout=timeout_s)
         except ProviderError:
             raise
         except Exception as exc:
@@ -337,7 +350,11 @@ class _HttpAdapter:
         if not self.probe_url:
             return False, f"{self.provider} exposes no probe endpoint"
         try:
-            response = httpx.get(self.probe_url, headers=self.probe_headers(), timeout=timeout_s)
+            if self.trust_environment:
+                response = httpx.get(self.probe_url, headers=self.probe_headers(), timeout=timeout_s)
+            else:
+                with httpx.Client(trust_env=False, follow_redirects=False) as client:
+                    response = client.get(self.probe_url, headers=self.probe_headers(), timeout=timeout_s)
         except Exception as exc:
             # The vendor exception can echo request headers; report our reason.
             return False, f"{self.provider} unreachable ({reason_for_exception(exc)})"
@@ -638,6 +655,8 @@ class GoogleAdapter(_HttpAdapter):
 
 class OllamaAdapter(_HttpAdapter):
     provider = "ollama"
+    # A proxy inherited from the process can receive the entire local prompt.
+    trust_environment = False
 
     @property
     def probe_url(self) -> str:  # type: ignore[override]

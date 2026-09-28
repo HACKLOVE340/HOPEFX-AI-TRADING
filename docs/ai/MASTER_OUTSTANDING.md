@@ -1397,7 +1397,7 @@ Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones
 | # | Item | Where |
 |---:|---|---|
 | 2 | Acceleration answer-invariance — cache age carried, downgrade always visible | Group 2 Ch 28, 32, 33 |
-| 3 | Data egress and sovereignty boundary | Group 2 Ch 13 — blocks Group 1 §23/§24 |
+| 3 | Data egress and sovereignty boundary — gateway policy read now refuses hosted dispatch on DB outage/corrupt policy and rejects unapproved local endpoints; deployment network policy and the wider non-gateway data paths remain open | Group 2 Ch 13 — blocks Group 1 §23/§24 |
 | 4 | Correlation key joining metrics, traces, logs and changes | Group 2 Ch 14 — blocks Group 1 §16 |
 | ~~5~~ | ~~Change records carrying their expected effect~~ | **DONE 2026-09-09 — see §E24.** `deployment/change_records.py`, enforced at `commit-msg`. Group 1 §16, §21 and §32 are unblocked |
 | 6 | Authority Tiers 0 and 3 (four of six exist) | Group 2 Ch 10 · INV-09 · Group 4 Ch 6 |
@@ -7242,3 +7242,23 @@ genuine model-bound forward results, and operational validation remain required
 before a production promotion or live OANDA run. Paid external-model calls
 also require a shared atomic budget counter in production; missing Redis
 refuses those calls.
+
+## 2026-09-28 — Gateway egress policy under configuration failure
+
+`ai/gateway/chain.py` previously called the superadmin config loader, which
+returned `llm_local_only=False` defaults when Redis and the database could not
+answer. A deployment with a saved local-only restriction could then send a
+prompt to a hosted fallback. The gateway now reads the durable database policy
+with an availability result. A missing row, unavailable database, corrupt or
+legacy record permits local inference only. Hosted inference requires a durable
+record with an explicit boolean egress policy. This applies to
+completion, streaming and embeddings, and a failed config save returns 503.
+
+Local-only mode accepts loopback Ollama by default. A cluster deployment must
+explicitly list its internal Ollama hostname in `OLLAMA_LOCAL_ONLY_HOSTS` (a
+comma-separated deployment setting); an arbitrary `OLLAMA_BASE_URL` is refused.
+The Ollama transport ignores process proxy settings, including for streams and
+embeddings. Regression tests inject DB failures and a capturing HTTP proxy.
+**This is a partial closure of
+the Group 2 boundary**, not a sovereignty attestation: deployment network
+egress rules and non-gateway data paths still need separate proof.

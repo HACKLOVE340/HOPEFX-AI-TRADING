@@ -98,10 +98,12 @@ class _Buffered:
 
 
 @pytest.fixture(autouse=True)
-def _clean():
-    from ai.gateway import audit, budget
+def _clean(monkeypatch):
+    from ai.gateway import audit, budget, chain
     from ai.guardrails import output
 
+    # Exercise vendor streaming with an explicit persisted hosted policy.
+    monkeypatch.setattr(chain, "_stored_config", lambda: {"llm_local_only": False})
     budget.reset_for_testing()
     audit.reset_for_testing()
     breakers.reset_for_testing()

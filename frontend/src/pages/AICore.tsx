@@ -168,7 +168,7 @@ interface ChainLeg { position: number; provider: string; model: string; reachabl
 interface ChainRole { role: string; legs: ChainLeg[]; usable_legs: number; fallback_available: boolean; primary_reachable: boolean }
 interface Chain {
   roles: ChainRole[]; providers: Record<string, boolean>;
-  embedding: { provider: string; model: string };
+  embedding: { provider: string; model: string } | null;
   local_provider: string; local_inference_enabled: boolean;
 }
 interface Budget {
@@ -456,7 +456,7 @@ export const AICore: React.FC = () => {
                   </div>
                 ))}
                 <p style={{ color: COLOR.muted, fontSize: 'var(--fs-label)', margin: '4px 0 0', lineHeight: 1.6, maxWidth: '72ch' }}>
-                  Embeddings: <strong style={{ color: COLOR.dim }}>{chain.data.embedding.provider} · {chain.data.embedding.model}</strong>.
+                  Embeddings: <strong style={{ color: COLOR.dim }}>{chain.data.embedding ? `${chain.data.embedding.provider} · ${chain.data.embedding.model}` : 'unavailable'}</strong>.
                   {' '}Credential presence is reported as a yes/no; the key itself never leaves the server.
                 </p>
               </>

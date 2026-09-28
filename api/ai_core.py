@@ -169,7 +169,7 @@ async def ai_core_chain(_: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
     return {
         "roles": rows,
         "providers": providers.reachability(),
-        "embedding": {"provider": embedding.provider, "model": embedding.model},
+        "embedding": {"provider": embedding.provider, "model": embedding.model} if embedding else None,
         "local_provider": LOCAL_PROVIDER,
         # Optional by design and never a primary: capability drops sharply, and
         # the page has to say so rather than presenting it as an equal choice.
@@ -180,7 +180,7 @@ async def ai_core_chain(_: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
         # An operator who sees "local: enabled" cannot tell from that alone
         # whether prompts are still leaving the building.
         "local_in_chain": routed_local,
-        "local_only": bool(rows) and all(all(leg["local"] for leg in row["legs"]) for row in rows if row["legs"]),
+        "local_only": routed_local and all(all(leg["local"] for leg in row["legs"]) for row in rows),
         # A FOURTH fact, and the one the other three cannot supply:
         # `local_inference_enabled` above is true because OLLAMA_BASE_URL is
         # SET, which is not evidence that anything is listening on the other end

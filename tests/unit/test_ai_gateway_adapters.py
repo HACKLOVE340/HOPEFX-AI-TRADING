@@ -129,7 +129,14 @@ def test_the_anthropic_adapter_reads_content_blocks(monkeypatch: pytest.MonkeyPa
 
 def test_the_ollama_adapter_reads_its_own_shape(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:11434")
-    monkeypatch.setattr(adapters.httpx, "post", lambda *_a, **_kw: _Response(200, {"response": "ranging"}))
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        adapters.httpx,
+        "Client",
+        lambda **kw: nullcontext(SimpleNamespace(post=lambda *_a, **_kw: _Response(200, {"response": "ranging"}))),
+    )
     result = adapters.OllamaAdapter().complete(model="llama3", prompt="regime?", timeout_s=5.0)
     assert result.text == "ranging"
     assert result.cost_usd == 0.0, "local inference has no vendor bill"
@@ -236,9 +243,11 @@ def test_embeddings_are_charged_and_audited(monkeypatch: pytest.MonkeyPatch) -> 
     """The budget and the record are the point of routing embeddings here at all."""
     from ai.gateway import audit, budget
     from ai.gateway.client import GatewayClient
+    from ai.gateway import chain
 
     budget.reset_for_testing()
     audit.reset_for_testing()
+    monkeypatch.setattr(chain, "_stored_config", lambda: {"llm_local_only": False})
 
     class _Embedder:
         def embed(self, *, model: str, texts: list[str], timeout_s: float) -> object:

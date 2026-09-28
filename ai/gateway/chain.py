@@ -29,8 +29,12 @@ vendor rather than a cheaper model from the same one.
 from __future__ import annotations
 
 import logging
+import json
+import os
+import ipaddress
 from dataclasses import dataclass
 from typing import Final
+from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 
@@ -136,18 +140,31 @@ def should_fall_through(reason: str) -> bool:
 
 
 def _stored_config() -> dict:
-    """The platform config as stored, or {} when it cannot be read.
+    """Read the durable egress policy, distinguishing absence from an outage.
 
-    Isolated so tests can substitute it, and so a config-store outage degrades
-    to the committed defaults rather than to no model at all.
+    A missing row can mean fresh install, deletion, or a restored DB. None
+    proves hosted egress was allowed. Only a valid, explicit saved boolean
+    policy permits the configured chain; all other states admit local only.
+    This is evaluated on every resolution.
     """
     try:
-        from api.superadmin.platform import _load_platform_config
+        from api.superadmin import platform
 
-        return _load_platform_config() or {}
-    except Exception as exc:  # a config read must never be fatal here
-        logger.warning("model chain: could not read stored config (%s); using defaults", exc)
-        return {}
+        store = platform._get_config_store()
+        if store is None:
+            raise RuntimeError("config store unavailable")
+        raw, available = store.read_with_status(platform._PLATFORM_CONFIG_KEY)
+        if not available:
+            raise RuntimeError("config read unavailable")
+        if raw is None:
+            raise ValueError("no saved egress policy")
+        saved = json.loads(raw) if isinstance(raw, str) else raw
+        if not isinstance(saved, dict) or type(saved.get("llm_local_only")) is not bool:
+            raise ValueError("saved egress policy missing or invalid")
+        return {**platform._PLATFORM_CONFIG_DEFAULTS, **saved}
+    except Exception as exc:
+        logger.warning("model chain: egress policy unavailable (%s); restricting to local inference", exc)
+        return {"llm_local_only": True}
 
 
 DEFAULT_LOCAL_MODEL: Final = "llama3"
@@ -229,6 +246,32 @@ def _local_leg(config: dict) -> ChainLeg:
     return ChainLeg(LOCAL_PROVIDER, model)
 
 
+def _sovereign_local_endpoint() -> bool:
+    """Local-only may reach loopback or an explicitly approved deployment host.
+
+    An arbitrary OLLAMA_BASE_URL is not proof of local inference. A cluster
+    operator may explicitly name its internal Ollama service via
+    OLLAMA_LOCAL_ONLY_HOSTS; wildcards and URL credentials are never accepted.
+    Network policy must still enforce the deployment boundary.
+    """
+    try:
+        parsed = urlsplit(os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"))
+        host = (parsed.hostname or "").lower()
+    except ValueError:
+        return False
+    if parsed.scheme not in {"http", "https"} or not host or parsed.username or parsed.password:
+        return False
+    if parsed.path not in {"", "/"} or parsed.query or parsed.fragment:
+        return False
+    try:
+        if ipaddress.ip_address(host).is_loopback:
+            return True
+    except ValueError:
+        pass
+    approved = {item.strip().lower() for item in os.getenv("OLLAMA_LOCAL_ONLY_HOSTS", "").split(",") if item.strip()}
+    return host == "localhost" or host in approved
+
+
 def _truthy(value: object) -> bool:
     """Config arrives from JSON, a form, or an env var; "false" is not True."""
     if isinstance(value, str):
@@ -266,6 +309,9 @@ def resolve_chain(role: str) -> tuple[ChainLeg, ...]:
     if _truthy(config.get("llm_local_only")):
         # No hosted leg at all -- not even as a fallback, which would egress
         # exactly when the operator is least watching.
+        if not _sovereign_local_endpoint():
+            logger.error("chain[%s]: local-only endpoint is not approved; refusing inference", role)
+            return ()
         return (_local_leg(config),)
 
     legs = _configured_legs(config, role)
@@ -338,9 +384,11 @@ def _leg_from(config: dict, provider_key: str, model_key: str) -> ChainLeg | Non
     return ChainLeg(provider, model)
 
 
-def resolve_embedding_model() -> ChainLeg:
-    """The embedding model, honouring `llm_embedding_model` when set."""
+def resolve_embedding_model() -> ChainLeg | None:
+    """The embedding model actually permitted by the egress policy."""
     config = _stored_config()
+    if _truthy(config.get("llm_local_only")):
+        return _local_leg(config) if _sovereign_local_endpoint() else None
     model = str(config.get("llm_embedding_model", "") or "").strip()
     default = DEFAULT_CHAINS["embedding"][0]
     return ChainLeg(default.provider, model) if model else default

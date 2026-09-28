@@ -25,7 +25,11 @@ from ai.gateway.client import (
 
 
 @pytest.fixture(autouse=True)
-def _clean() -> None:
+def _clean(monkeypatch) -> None:
+    from ai.gateway import chain
+
+    # These vendor-routing cases assume the operator explicitly saved hosted access.
+    monkeypatch.setattr(chain, "_stored_config", lambda: {"llm_local_only": False})
     audit_mod.reset_for_testing()
     budget_mod.reset_for_testing()
 

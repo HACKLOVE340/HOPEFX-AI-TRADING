@@ -68,6 +68,10 @@ def wire(monkeypatch):
         import httpx
 
         monkeypatch.setattr(httpx, "stream", fake_stream)
+        from contextlib import nullcontext
+        from types import SimpleNamespace
+
+        monkeypatch.setattr(httpx, "Client", lambda **kw: nullcontext(SimpleNamespace(stream=fake_stream)))
         return captured
 
     return install
