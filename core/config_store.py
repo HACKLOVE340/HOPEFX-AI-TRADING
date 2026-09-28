@@ -211,6 +211,9 @@ class ConfigStore:
         """
         # Write to DB first (source of truth)
         db_ok = self._db_set(key, value, changed_by=changed_by)
+        if not db_ok:
+            logger.error("ConfigStore.set: DB write failed for key=%s", key)
+            return False
 
         # Write to Redis (best-effort)
         r = self._redis()
@@ -225,12 +228,8 @@ class ConfigStore:
             except Exception as exc:
                 logger.warning("ConfigStore.set Redis write failed (DB write succeeded): %s", exc)
 
-        if db_ok:
-            logger.info("ConfigStore.set: key=%s changed_by=%s", key, changed_by)
-        else:
-            logger.error("ConfigStore.set: DB write failed for key=%s", key)
-
-        return db_ok
+        logger.info("ConfigStore.set: key=%s changed_by=%s", key, changed_by)
+        return True
 
     def delete(self, key: str) -> bool:
         """Remove a config value from Redis and DB."""

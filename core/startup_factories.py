@@ -23,7 +23,7 @@ import logging
 import math
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
 from pathlib import Path
@@ -3142,6 +3142,14 @@ async def init_ml_predictions(s: Any, app: Any, flags: Any) -> Any:
         return None
 
 
+def _seconds_until_next_ewc_run(now: datetime) -> float:
+    """Return delay to the next 00:05 UTC, including calendar rollover."""
+    next_run = now.replace(hour=0, minute=5, second=0, microsecond=0)
+    if next_run <= now:
+        next_run += timedelta(days=1)
+    return (next_run - now).total_seconds()
+
+
 async def init_daily_online_learner(s: Any) -> Any:
     """
     Wire ml/online_learner.py into the daily startup sequence.
@@ -3221,14 +3229,10 @@ async def init_daily_online_learner(s: Any) -> Any:
             try:
                 now = _dt.now(UTC)
                 # Sleep until next 00:05 UTC
-                next_run = now.replace(hour=0, minute=5, second=0, microsecond=0)
-                if next_run <= now:
-                    next_run = next_run.replace(day=next_run.day + 1)
-                wait_secs = (next_run - now).total_seconds()
+                wait_secs = _seconds_until_next_ewc_run(now)
                 logger.debug(
-                    "DailyOnlineLearner EWC loop: next run in %.0f s (%s UTC)",
+                    "DailyOnlineLearner EWC loop: next run in %.0f s",
                     wait_secs,
-                    next_run.strftime("%Y-%m-%d %H:%M"),
                 )
                 await asyncio.sleep(wait_secs)
             except asyncio.CancelledError:

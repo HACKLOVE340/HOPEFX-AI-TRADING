@@ -243,7 +243,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### MODEL-166-DAYS-OLD · The model the platform ships is months past its own freshness limit
 
 - **Priority** OWNER · **Area** ML
-- **Measured now** the shipped model is 178 days old against a 30-day limit
+- **Measured now** the shipped model is 180 days old against a 30-day limit
 - **Fix** Not a new defect; a fact the old gate was hiding. With age read from the artifact's sha256-bound provenance rather than its mtime, the committed advanced_oos.pkl measures 166 days old against MODEL_MAX_AGE_DAYS=30, while the mtime the gate used to read said 0.69 days — the file having been written by the clone. Four registry versions (advanced_oos_v1/v2, xgb_horizon5_v1/v3) carry the SAME sha256, so the bytes have not changed since 2026-04-01 whatever they were re-registered as; even taking the latest of those four (2026-06-26) the model is 80 days old, so it is past the limit on any reading. STALE_MODEL_BLOCK defaults to true, so with this fix in place inference is refused until the situation is resolved. That is the gate doing its job, and it is why this is recorded rather than quietly worked around: lowering the check or raising MODEL_MAX_AGE_DAYS to make the platform trade again would restore exactly the behaviour the fix removed. Three ways out, and all three are the owner's to choose: retrain and register a model; decide 30 days is the wrong limit for this strategy and change it deliberately, with the reason recorded; or run with MODEL_MAX_AGE_DAYS=0 in a non-trading deployment. This entry reports OWNER until the measured age is inside the limit, and it cannot be closed by editing a document.
 - **Write this test first** No test — a test asserting the model is fresh would fail for a true reason and be deleted. The probe measures the shipped artifact directly, so it closes itself when a current model is registered.
 - **Verify** `python scripts/correction_register.py --id MODEL-166-DAYS-OLD`
@@ -684,7 +684,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### F137 · `amount_crypto` was a `Float` and could not hold 18-decimal tokens
 
 - **Priority** P1 · **Area** Money
-- **Measured now** database/models.py:1238: amount_crypto = Column(Numeric(28, 8), nullable=False)
+- **Measured now** database/models.py:1278: amount_crypto = Column(Numeric(28, 8), nullable=False)
 - **Fix** Done: the column is `Numeric(28, 8)`.
 - **Write this test first** n/a
 - **Verify** `python scripts/correction_register.py --id F137`
@@ -984,7 +984,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### F108 · Test files that define tests and assert nothing
 
 - **Priority** P2 · **Area** Tests
-- **Measured now** all 963 unit-test files that define a test also assert
+- **Measured now** all 982 unit-test files that define a test also assert
 - **Fix** Two files remain. A test that cannot fail is a measurement that cannot fail — the defining defect of this codebase, in the suite that is supposed to catch it. Give each an assertion or delete it.
 - **Write this test first** The probe is the test: assert no unit-test file defines a test without asserting.
 - **Verify** `python scripts/correction_register.py --id F108`

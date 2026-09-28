@@ -79,32 +79,33 @@ class TestTheListDescribesReality:
         Otherwise the registry stops being a to-do and becomes scenery, and the
         next reader cannot tell which entries still describe something true.
         """
+        wanted = {rel.removesuffix(".py").replace("/", "."): rel for rel in gate.KNOWN_UNWIRED}
         wired = []
+        found = set()
         # `iter_tracked_files`, not `REPO.rglob()`: a filesystem walk also
         # descends into `.claude/worktrees/agent-*/`, an untracked copy of
         # this repository another agent's worktree may have checked out.
-        for rel in sorted(gate.KNOWN_UNWIRED):
-            dotted = rel.removesuffix(".py").replace("/", ".")
-            for path in iter_tracked_files(REPO, "*.py"):
-                r = path.relative_to(REPO).as_posix()
-                if r == rel or r.startswith(("tests/", ".venv/", "scripts/")) or "__pycache__" in r:
+        # Parse each tracked source once, even as KNOWN_UNWIRED grows.
+        for path in iter_tracked_files(REPO, "*.py"):
+            r = path.relative_to(REPO).as_posix()
+            if r.startswith(("tests/", ".venv/", "scripts/")) or "__pycache__" in r:
+                continue
+            try:
+                tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+            except SyntaxError:
+                continue
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.module:
+                    names = {node.module} | {f"{node.module}.{a.name}" for a in node.names if a.name != "*"}
+                elif isinstance(node, ast.Import):
+                    names = {a.name for a in node.names}
+                else:
                     continue
-                try:
-                    tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
-                except SyntaxError:
-                    continue
-                for node in ast.walk(tree):
-                    if isinstance(node, ast.ImportFrom) and node.module:
-                        names = {node.module} | {f"{node.module}.{a.name}" for a in node.names if a.name != "*"}
-                    elif isinstance(node, ast.Import):
-                        names = {a.name for a in node.names}
-                    else:
-                        continue
-                    if dotted in names:
+                for name in names & wanted.keys() - found:
+                    rel = wanted[name]
+                    if rel != r:
                         wired.append(f"{rel} (imported by {r})")
-                        break
-                if wired and wired[-1].startswith(rel):
-                    break
+                        found.add(name)
         assert not wired, "these are wired now and should be removed from KNOWN_UNWIRED: " + "; ".join(wired)
 
 
