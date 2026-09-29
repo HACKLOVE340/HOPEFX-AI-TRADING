@@ -1396,7 +1396,7 @@ Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones
 
 | # | Item | Where |
 |---:|---|---|
-| 2 | Acceleration answer-invariance — cache age carried, downgrade always visible | Group 2 Ch 28, 32, 33 |
+| 2 | Acceleration answer-invariance — AI gateway now carries cache age, honors caller freshness and reports fallback reason; market-data caches, other routers and end-to-end answer invariance remain | Group 2 Ch 28, 32, 33 |
 | 3 | Data egress and sovereignty boundary — gateway policy read now refuses hosted dispatch on DB outage/corrupt policy and rejects unapproved local endpoints; deployment network policy and the wider non-gateway data paths remain open | Group 2 Ch 13 — blocks Group 1 §23/§24 |
 | 4 | Correlation key joining metrics, traces, logs and changes | Group 2 Ch 14 — blocks Group 1 §16 |
 | ~~5~~ | ~~Change records carrying their expected effect~~ | **DONE 2026-09-09 — see §E24.** `deployment/change_records.py`, enforced at `commit-msg`. Group 1 §16, §21 and §32 are unblocked |
@@ -7262,3 +7262,19 @@ embeddings. Regression tests inject DB failures and a capturing HTTP proxy.
 **This is a partial closure of
 the Group 2 boundary**, not a sovereignty attestation: deployment network
 egress rules and non-gateway data paths still need separate proof.
+
+## 2026-09-29 — AI answer freshness and visible fallback
+
+The gateway's response cache now returns a measured monotonic age with every
+hit. A model request can set `max_cache_age_s`; an entry older than that limit
+takes the live model path even if its TTL has not expired. Cache statistics
+record `absent`, `expired`, `age_exceeded` and missing-value miss reasons.
+Buffered and streamed model responses carry the first attempted model and the
+reason for a fallback. The `/api/brain/complete` response exposes those fields
+alongside cache age when available. A cache hit retains the fallback explanation
+and reports the age measured on that lookup, not the original generation's
+latency. Tests advance a controlled clock and inject a provider timeout.
+
+This closes the AI gateway portion of the Group 2 acceleration gap only. The
+market-data caches, other routing surfaces, predictive preloading and a
+system-wide answer-invariance proof still need their own work.

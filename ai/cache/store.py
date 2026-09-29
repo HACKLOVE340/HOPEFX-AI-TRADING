@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import math
 import threading
 import time
 from dataclasses import dataclass
@@ -84,6 +85,14 @@ class CacheEntry:
         return now < self.expires_at
 
 
+@dataclass(frozen=True)
+class CacheHit:
+    """A value plus its measured age at the instant of the lookup."""
+
+    value: Any
+    age_s: float
+
+
 class ResponseCache:
     """Keyed on (prompt digest, model, tool-state digest), bounded and expiring."""
 
@@ -99,6 +108,7 @@ class ResponseCache:
         self._values: dict[str, Any] = {}
         self._hits = 0
         self._misses = 0
+        self._miss_reasons: dict[str, int] = {}
 
     # ── keying ────────────────────────────────────────────────────────────────
 
@@ -110,6 +120,15 @@ class ResponseCache:
 
     def get(self, *, prompt: str, model: str, tool_state: str = "") -> Any | None:
         """The cached value, or None on a miss or an expired entry."""
+        hit = self.get_with_age(prompt=prompt, model=model, tool_state=tool_state)
+        return hit.value if hit is not None else None
+
+    def get_with_age(
+        self, *, prompt: str, model: str, tool_state: str = "", max_age_s: float | None = None
+    ) -> CacheHit | None:
+        """Return only a live answer within the caller's explicit age tolerance."""
+        if max_age_s is not None and (not math.isfinite(max_age_s) or max_age_s < 0):
+            raise ValueError("max_age_s must be finite and non-negative")
         if not _is_cacheable(tool_state):
             # Not counted as a miss: nothing was ever eligible to be stored.
             return None
@@ -118,17 +137,31 @@ class ResponseCache:
         with self._lock:
             entry = self._entries.get(key)
             if entry is None:
-                self._misses += 1
+                self._record_miss("absent")
                 return None
             if not entry.is_live(now):
                 # Drop rather than serve: an expired answer is a miss, and
                 # leaving it in place would keep the store growing.
                 self._entries.pop(key, None)
                 self._values.pop(key, None)
-                self._misses += 1
+                self._record_miss("expired")
+                return None
+            age_s = max(0.0, now - entry.stored_at)
+            if max_age_s is not None and age_s > max_age_s:
+                self._record_miss("age_exceeded")
+                return None
+            value = self._values.get(key)
+            if value is None:
+                self._entries.pop(key, None)
+                self._record_miss("missing_value")
                 return None
             self._hits += 1
-            return self._values.get(key)
+            return CacheHit(value=value, age_s=age_s)
+
+    def _record_miss(self, reason: str) -> None:
+        """Called while holding the cache lock."""
+        self._misses += 1
+        self._miss_reasons[reason] = self._miss_reasons.get(reason, 0) + 1
 
     def entries(self) -> tuple[CacheEntry, ...]:
         """Metadata for every live entry. Deliberately excludes prompts and values."""
@@ -143,6 +176,7 @@ class ResponseCache:
                 "entries": len(self._entries),
                 "hits": self._hits,
                 "misses": self._misses,
+                "miss_reasons": dict(self._miss_reasons),
                 "hit_rate": (self._hits / total) if total else 0.0,
                 "ttl_s": self._ttl_s,
                 "max_entries": self._max_entries,
@@ -242,6 +276,7 @@ __all__ = [
     "STATELESS",
     "DEFAULT_TTL_S",
     "CacheEntry",
+    "CacheHit",
     "ResponseCache",
     "install_shared_cache",
     "shared_cache",

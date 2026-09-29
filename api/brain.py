@@ -739,6 +739,10 @@ class CompleteResponse(BaseModel):
     model: str | None
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    cached: bool = False
+    cache_age_s: float | None = None
+    downgraded_from: str | None = None
+    downgrade_reason: str | None = None
 
 
 @router.post("/complete", response_model=CompleteResponse, summary="Raw LLM completion")
@@ -789,6 +793,10 @@ async def brain_complete(
         model=response.model,
         prompt_tokens=response.tokens_in or None,
         completion_tokens=response.tokens_out or None,
+        cached=response.cached,
+        cache_age_s=response.cache_age_s,
+        downgraded_from=response.downgraded_from,
+        downgrade_reason=response.downgrade_reason,
     )
 
 

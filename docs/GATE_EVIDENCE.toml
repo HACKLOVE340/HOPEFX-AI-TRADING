@@ -9,6 +9,15 @@
 # injected — what defect was introduced. Rule 1's claim is about a
 #            specific failure, not about coverage.
 
+# Runtime guard: a cached AI answer serves only within the caller's measured
+# age tolerance, and a fallback route is disclosed with its reason.
+[[gate]]
+id = "ai_answer_freshness_and_downgrade"
+kind = "runtime_guard"
+runs = "ai/gateway/client.py:GatewayClient.call_sync"
+evidence = "tests/unit/test_ai_cache.py"
+injected = "Advance the clock past max_cache_age_s before TTL expiry: the gateway calls the live provider and records age_exceeded. Make the primary vendor time out: the answer names its model and the reason, retained for a cached fallback."
+
 # Runtime guard (outside the script-gate census): the gateway re-reads the
 # durable egress policy on every model selection. An outage cannot turn a saved
 # local-only restriction into hosted fallbacks.

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import math
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
@@ -151,10 +152,15 @@ class ModelRequest:
     #: Images for the `vision` role. Empty for every text call, so the text path
     #: is byte-for-byte what it was.
     images: tuple[ImageRef, ...] = ()
+    #: A caller can require fresher evidence than the cache's TTL. An aged
+    #: entry then misses and takes the ordinary live model path.
+    max_cache_age_s: float | None = None
 
     def __post_init__(self) -> None:
         if not self.prompt.strip():
             raise ValueError("a model request needs a prompt")
+        if self.max_cache_age_s is not None and (not math.isfinite(self.max_cache_age_s) or self.max_cache_age_s < 0):
+            raise ValueError("max_cache_age_s must be finite and non-negative")
 
     def image_fingerprint(self) -> str:
         """A stable digest of the attached images, or "" when there are none.
@@ -185,6 +191,9 @@ class ModelResponse:
     #: answer costs nothing and charges nothing; callers that report spend
     #: need to be able to tell the two apart.
     cached: bool = False
+    cache_age_s: float | None = None
+    downgraded_from: str | None = None
+    downgrade_reason: str | None = None
 
 
 class Provider(Protocol):
@@ -270,7 +279,8 @@ class GatewayClient:
         attempts: list[dict[str, Any]] = []
         started = time.perf_counter()
 
-        for leg in resolve_chain(request.role):
+        chain_legs = resolve_chain(request.role)
+        for leg in chain_legs:
             provider = self._providers.get(leg.provider)
             if provider is None:
                 attempts.append({"provider": leg.provider, "reason": "no_credentials", "skipped": True})
@@ -356,6 +366,8 @@ class GatewayClient:
                 tokens_in=tokens_in,
                 tokens_out=tokens_out,
                 attempts=tuple(attempts),
+                downgraded_from=chain_legs[0].model if leg != chain_legs[0] else None,
+                downgrade_reason=attempts[0]["reason"] if leg != chain_legs[0] else None,
             )
             self._cache_store(request, served)
             return served
@@ -437,7 +449,8 @@ class GatewayClient:
         attempts: list[dict[str, Any]] = []
         started = time.perf_counter()
 
-        for leg in resolve_chain(request.role):
+        chain_legs = resolve_chain(request.role)
+        for leg in chain_legs:
             provider = self._providers.get(leg.provider)
             if provider is None:
                 attempts.append({"provider": leg.provider, "reason": "no_credentials", "skipped": True})
@@ -453,7 +466,15 @@ class GatewayClient:
             reservation = _hold_paid_attempt(operator, leg, request)
 
             served, fell_through = yield from self._stream_one_leg(
-                request, operator, provider, leg, attempts, started, on_complete, reservation
+                request,
+                operator,
+                provider,
+                leg,
+                attempts,
+                started,
+                on_complete,
+                reservation,
+                chain_legs[0] if chain_legs else None,
             )
             if served:
                 return
@@ -477,6 +498,7 @@ class GatewayClient:
         started: float,
         on_complete: Callable[[ModelResponse], None] | None = None,
         reservation: budget.Reservation | None = None,
+        primary_leg: ChainLeg | None = None,
     ) -> Any:
         """Run one leg. Yields text; returns (served, may_fall_through).
 
@@ -627,6 +649,8 @@ class GatewayClient:
                 tokens_in=tokens_in,
                 tokens_out=tokens_out,
                 attempts=tuple(attempts),
+                downgraded_from=primary_leg.model if primary_leg is not None and leg != primary_leg else None,
+                downgrade_reason=attempts[0]["reason"] if primary_leg is not None and leg != primary_leg else None,
             )
             self._cache_store(request, response)
             if on_complete is not None:
@@ -799,22 +823,25 @@ class GatewayClient:
         if self._cache is None or not cache_model:
             return None
         try:
-            hit = self._cache.get(
+            lookup = self._cache.get_with_age(
                 prompt=request.prompt,
                 model=cache_model,
                 tool_state=self._cache_state(request),
+                max_age_s=request.max_cache_age_s,
             )
         except Exception:  # a cache fault must never fail a call
             logger.exception("ai.gateway: cache lookup failed; treating as a miss")
             return None
-        if not isinstance(hit, ModelResponse):
+        if lookup is None or not isinstance(lookup.value, ModelResponse):
             return None
+        hit = lookup.value
         # Reported as free and as cached. A cached answer that still reported
         # its original cost would double-count spend in every operator report.
         return replace(
             hit,
             cost_usd=0.0,
             cached=True,
+            cache_age_s=lookup.age_s,
             attempts=({"provider": hit.provider, "model": hit.model, "reason": "cache_hit"},),
         )
 
