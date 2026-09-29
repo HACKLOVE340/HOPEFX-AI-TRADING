@@ -1,0 +1,122 @@
+"""A queued AI job retains its own request ID across worker boundaries."""
+
+from threading import Event
+import json
+
+import pytest
+
+from ai.gateway import audit
+from ai.jobs.runner import JobRunner
+from ai.jobs.store import InMemoryJobStore, JobRecord, RedisJobStore, build_from_env, interrupted
+from core.request_correlation import request_id
+
+pytestmark = pytest.mark.unit
+
+
+def _audit():
+    return audit.record_call(
+        operator="alice",
+        role="reasoning",
+        prompt="research",
+        attempts=[],
+        served_by=None,
+        model=None,
+        latency_ms=0,
+        cost_usd=0,
+        tokens_in=0,
+        tokens_out=0,
+    )["correlation_id"]
+
+
+@pytest.mark.asyncio
+async def test_queued_jobs_keep_their_request_ids_and_recover_them():
+    gate = Event()
+    entered = Event()
+    store = InMemoryJobStore()
+    runner = JobRunner(max_concurrent=1, store=store)
+
+    def first(_report):
+        entered.set()
+        assert gate.wait(5)
+        return _audit()
+
+    token = request_id.set("req-first")
+    try:
+        first_id = runner.submit(prompt="first", work=first, operator="alice")
+    finally:
+        request_id.reset(token)
+    assert entered.wait(5)
+    token = request_id.set("req-second")
+    try:
+        second_id = runner.submit(prompt="second", work=lambda _report: _audit(), operator="alice")
+    finally:
+        request_id.reset(token)
+    gate.set()
+    try:
+        await runner.wait_for([first_id, second_id], timeout=5)
+        assert runner.get(first_id).result == "req-first"
+        assert runner.get(second_id).result == "req-second"
+        assert runner.get(second_id).as_dict()["correlation_id"] == "req-second"
+    finally:
+        runner.shutdown()
+
+    recovered = JobRunner(store=store)
+    try:
+        assert {r.id: r.correlation_id for r in recovered.recover("alice")} == {
+            first_id: "req-first",
+            second_id: "req-second",
+        }
+        assert recovered.recover("bob") == []
+    finally:
+        recovered.shutdown()
+
+
+def test_older_job_record_without_correlation_key_remains_readable():
+    record = JobRecord.from_dict({"id": "old", "operator": "alice", "prompt": "p", "state": "succeeded"})
+    assert record.correlation_id == ""
+
+
+def test_redis_store_keeps_correlation_private_and_skips_bad_records():
+    class FakeRedis:
+        def __init__(self):
+            self.rows = {}
+            self.ttls = {}
+
+        def hset(self, key, name, value):
+            self.rows.setdefault(key, {})[name] = value
+
+        def hgetall(self, key):
+            return self.rows.get(key, {})
+
+        def expire(self, key, seconds):
+            self.ttls[key] = seconds
+
+    client = FakeRedis()
+    store = RedisJobStore(client)
+    record = JobRecord(id="j1", operator="alice", prompt="p", state="running", correlation_id="req-alice")
+    store.write(record)
+    key = "hopefx:ai:jobs:alice"
+    assert json.loads(client.rows[key]["j1"])["correlation_id"] == "req-alice"
+    assert client.ttls[key] > 0
+    client.rows[key]["bad"] = "{broken"
+    assert store.read_for("alice") == [record]
+    assert store.read_for("bob") == []
+    assert interrupted(record).correlation_id == "req-alice"
+
+
+def test_job_store_declines_to_claim_durability_without_reachable_redis(monkeypatch):
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    assert build_from_env() is None
+    monkeypatch.setenv("REDIS_URL", "invalid://unreachable")
+    assert build_from_env() is None
+
+
+@pytest.mark.parametrize(
+    "payload", [None, {"id": ""}, {"id": "j", "operator": "a", "prompt": "p", "state": "s", "progress": 42}]
+)
+def test_corrupt_or_legacy_records_are_handled_explicitly(payload):
+    if payload is None or not payload.get("id"):
+        with pytest.raises(ValueError):
+            JobRecord.from_dict(payload)
+    else:
+        assert JobRecord.from_dict(payload).progress == []

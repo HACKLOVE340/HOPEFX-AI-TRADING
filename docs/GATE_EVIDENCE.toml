@@ -10,6 +10,16 @@
 #            specific failure, not about coverage.
 
 # Runtime guard: a caller supplied request ID must be safe before it enters
+# Runtime guard: queued AI jobs must keep their own request correlation when
+# dispatched from an unrelated worker and when recovered after a restart.
+[[gate]]
+id = "ai_job_correlation"
+kind = "runtime_guard"
+runs = "ai/jobs/runner.py:JobRunner.submit"
+evidence = "tests/unit/test_ai_job_correlation.py"
+injected = "Saturate a one-worker runner with a first request, enqueue a second request with a distinct ID, then release the first. Both gateway audits must carry their own ID, the recovered records retain them, and a legacy record without the field remains readable."
+
+# Runtime guard: a caller supplied request ID must be safe before it enters
 # the response header or the durable AI audit trail.
 [[gate]]
 id = "ai_audit_request_correlation"

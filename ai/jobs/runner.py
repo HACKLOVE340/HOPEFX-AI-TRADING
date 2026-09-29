@@ -137,6 +137,7 @@ class Job:
     id: str
     prompt: str
     operator: str
+    correlation_id: str = ""
     state: str = "queued"
     result: Any = None
     error: str = ""
@@ -164,6 +165,7 @@ class Job:
         truncated here — the caller decides what a panel shows."""
         return {
             "id": self.id,
+            "correlation_id": self.correlation_id,
             "prompt": self.prompt,
             "state": self.state,
             "result": self.result,
@@ -257,7 +259,9 @@ class JobRunner:
             raise ValueError("a job needs a prompt")
 
         with self._lock:
-            job = Job(id=str(uuid.uuid4()), prompt=prompt, operator=operator)
+            from core.request_correlation import correlation_id
+
+            job = Job(id=str(uuid.uuid4()), prompt=prompt, operator=operator, correlation_id=correlation_id())
             start_now = self._running < self.max_concurrent
             if start_now:
                 self._running += 1
@@ -333,7 +337,7 @@ class JobRunner:
         on_change: Callable[[Job], None] | None,
     ) -> None:
         """Hand one job to the pool. The caller has already taken its slot."""
-        future = self.executor.submit(self._run, job, work, timeout_s, on_change)
+        future = self.executor.submit(self._run_with_correlation, job, work, timeout_s, on_change)
         with self._lock:
             self._futures[job.id] = future
 
@@ -360,6 +364,22 @@ class JobRunner:
         self._start(job, work, timeout_s, on_change)
 
     # -- running ---------------------------------------------------------------
+
+    def _run_with_correlation(
+        self,
+        job: Job,
+        work: Callable[[Callable[[str], None]], Any],
+        timeout_s: float,
+        on_change: Callable[[Job], None] | None,
+    ) -> None:
+        """Restore the submitting request across the dedicated worker pool."""
+        from core.request_correlation import request_id
+
+        token = request_id.set(job.correlation_id)
+        try:
+            self._run(job, work, timeout_s, on_change)
+        finally:
+            request_id.reset(token)
 
     def _run(
         self,
@@ -461,6 +481,7 @@ class JobRunner:
             store.write(
                 JobRecord(
                     id=job.id,
+                    correlation_id=job.correlation_id,
                     operator=job.operator,
                     prompt=job.prompt,
                     state=job.state,
@@ -498,6 +519,7 @@ class JobRunner:
                     continue
                 live[job.id] = JobRecord(
                     id=job.id,
+                    correlation_id=job.correlation_id,
                     operator=job.operator,
                     prompt=job.prompt,
                     state=job.state,

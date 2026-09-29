@@ -1186,6 +1186,13 @@ property a monitoring system can have.
 | AI-specific telemetry | `ai/telemetry/` — host, agents, security, neural, reading | AVAILABLE |
 | **Correlation across pillars** | one identifier joining a metric spike to its traces to its logs | **PARTIAL** |
 
+The HTTP middleware now validates and propagates `X-Request-ID` into gateway
+audit records. The dedicated AI job runner captures that identifier at submission,
+restores it for each worker (including queued jobs), and persists it with job
+records for recovery. This is a verified HTTP → job → model-audit join; metric
+exemplars, general log enrichment, traces, broker adapters and deploy change
+records still need their own joins before the pillar-join target is measurable.
+
 ### The gap that matters
 
 The three pillars exist and are **not reliably joined**. A latency spike in Grafana
