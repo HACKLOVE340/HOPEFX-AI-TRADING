@@ -9,6 +9,15 @@
 # injected — what defect was introduced. Rule 1's claim is about a
 #            specific failure, not about coverage.
 
+# Runtime guard: a caller supplied request ID must be safe before it enters
+# the response header or the durable AI audit trail.
+[[gate]]
+id = "ai_audit_request_correlation"
+kind = "runtime_guard"
+runs = "core/middleware.py:setup_security_headers"
+evidence = "tests/unit/test_ai_request_correlation.py"
+injected = "Supply an unsafe X-Request-ID containing whitespace; assert it is replaced before HTTP response and gateway audit. A safe ID survives the async worker boundary, while separate out-of-band calls get separate IDs."
+
 # Runtime guard: a cached AI answer serves only within the caller's measured
 # age tolerance, and a fallback route is disclosed with its reason.
 [[gate]]
