@@ -131,3 +131,45 @@ def test_no_generated_value_needs_shell_quoting(gen_env_output):
     """No value may carry a character the shell readers of this file would misread."""
     bad = {k: v for k, v in gen_env_output.items() if re.search(r"[\s#$`\"'\\]", v)}
     assert not bad, json.dumps(sorted(bad))
+
+
+def test_the_documented_seed_step_accepts_gen_env_output(gen_env_output, tmp_path):
+    """DEPLOYMENT.md's next step after generating is `scripts/bootstrap_prod.py`.
+
+    Measured 2026-10-01 on a live stack: with gen_env.sh's output it exited 1 with
+    "BOOTSTRAP_SUPERADMIN_EMAIL is not set", because .env.production.example (its
+    template) lacked the key that .env.example (bootstrap_env.py's template) has.
+    """
+    env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME")}
+    env.update(gen_env_output)
+    env["DATABASE_URL"] = f"sqlite:///{tmp_path / 'seed.db'}"
+    env["APP_ENV"] = "development"  # sqlite is refused in production; the seed logic is identical
+    # In a deployment preflight.sh has already migrated; create the schema the
+    # way scripts/bootstrap_dev.py does so this test exercises only the seed step.
+    schema = (
+        "import os, sys; sys.path.insert(0, sys.argv[1])\n"
+        "from sqlalchemy import create_engine\n"
+        "from database.models import Base\n"
+        "import database.user_models  # noqa: F401 -- registers the users table\n"
+        "Base.metadata.create_all(create_engine(os.environ['DATABASE_URL']))\n"
+    )
+    made = subprocess.run(  # nosec B603 -- fixed argv
+        [sys.executable, "-c", schema, str(ROOT)],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+    assert made.returncode == 0, made.stderr[-1500:]
+    proc = subprocess.run(  # nosec B603 -- fixed argv
+        [sys.executable, str(ROOT / "scripts" / "bootstrap_prod.py")],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+    assert proc.returncode == 0, (proc.stdout + proc.stderr)[-1500:]
