@@ -88,6 +88,20 @@ UNMEASURABLE: dict[str, tuple[str, str]] = {
     "SklearnOnlineLearner": ("model", "learns only from live fills; no persisted state and no OOS record"),
     "OnlineLearnerStore": ("model", "signal-engine online store; not initialised without FEATURE_ONLINE_LEARNING"),
     "DeepEnsembleStore": ("model", "signal-engine deep-ensemble store; no trained artifact"),
+    "AdaptiveEdgeSelector": (
+        "signal",
+        "HOPEFXBrain's optional edge selector (+0.10 confidence boost by constant); injected nowhere in "
+        "production and no historical decision series",
+    ),
+    "MTFAlignment": (
+        "signal",
+        "HOPEFXBrain's multi-timeframe alignment boost (x1.15 by constant); no out-of-sample record",
+    ),
+    "DataLayerNudge": (
+        "signal",
+        "InferenceEngine's sentiment / order-flow / trade-pressure nudge (±0.022 at fixed coefficients); "
+        "needs the live data-layer orchestrator and has no historical series to score",
+    ),
     "RLAgent": ("model", "PPO artifact exists but has no out-of-sample directional record"),
     "NuclearStrategyAgent": (
         "agent",
@@ -166,7 +180,7 @@ def _series_for(cls: type, mode: str, df: Any, idx: list[int]) -> tuple[list[flo
                 strategy.position = None  # entry view only; exits need a position (A18)
             try:
                 p = signal_to_probability(strategy.generate_signal(win))
-            except Exception:  # noqa: BLE001 — counted and reported
+            except Exception:
                 errors += 1
                 p = None
             out.append(0.5 if p is None else p)
@@ -202,7 +216,7 @@ def _series_for(cls: type, mode: str, df: Any, idx: list[int]) -> tuple[list[flo
         }
         try:
             p = signal_to_probability(strategy.on_bar(bar))
-        except Exception:  # noqa: BLE001
+        except Exception:
             errors += 1
             p = None
         if i in wanted:

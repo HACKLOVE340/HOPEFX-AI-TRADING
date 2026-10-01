@@ -73,6 +73,20 @@ UTC = timezone.utc
 logger = logging.getLogger(__name__)
 
 
+def _side(direction: Any) -> str | None:
+    """Normalise a direction label to ``"up"`` / ``"down"``; None when it has none.
+
+    Strategies say BUY/SELL, the inference engine long/short; Phase 2 compares
+    the two, so both vocabularies map to one.
+    """
+    d = str(getattr(direction, "value", direction) or "").strip().lower()
+    if d in ("buy", "long", "up", "bullish"):
+        return "up"
+    if d in ("sell", "short", "down", "bearish"):
+        return "down"
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Enums
 # ---------------------------------------------------------------------------
@@ -127,6 +141,8 @@ class DecisionResult:
     direction: str | None = None
     base_confidence: float = 0.0
     ml_probability: float = 0.0
+    #: The model's measured-skill weight (ml.component_skill); None = not consulted.
+    ml_skill_weight: float | None = None
     signal_strength: float = 0.0
 
     approved_size: float = 0.0
@@ -156,6 +172,7 @@ class DecisionResult:
             "direction": self.direction,
             "base_confidence": self.base_confidence,
             "ml_probability": self.ml_probability,
+            "ml_skill_weight": self.ml_skill_weight,
             "signal_strength": self.signal_strength,
             "approved_size": self.approved_size,
             "entry_price": self.entry_price,
@@ -390,16 +407,43 @@ class HOPEFXDecisionEngine:
             # [0,1]); legacy predictors may return a scalar or array. The previous
             # code only handled scalar/array, so on the dict path it hit
             # float(raw[-1]) -> KeyError and silently discarded every ML output.
+            ml_prob: float | None = None
             if isinstance(raw, dict):
-                # Only override base confidence with a REAL prediction; on the
-                # deterministic fallback (no model / too few bars) keep the base
-                # confidence instead of forcing the signal to a 0.0 confidence.
+                # Only use a REAL prediction; on the deterministic fallback (no
+                # model / too few bars) keep the base confidence instead of
+                # forcing the signal to a 0.0 confidence.
                 if not raw.get("fallback", False):
-                    prob = float(raw.get("confidence", raw.get("probability", prob)))
+                    # The model's view must be FOR the signal's direction. This
+                    # read ``confidence`` and never ``direction``, so a model
+                    # saying SHORT at 0.8 approved a BUY at 0.8 — the harder it
+                    # disagreed, the more certainly the trade went through
+                    # (docs/audit/2026-09-25-prediction-component-audit.md).
+                    ml_side = _side(raw.get("direction"))
+                    sig_side = _side(signal_info.get("direction"))
+                    if ml_side and sig_side and ml_side != sig_side:
+                        result.abstained = True
+                        result.abstention_reason = (
+                            f"ml_disagrees: model {raw.get('direction')} vs signal {signal_info.get('direction')}"
+                        )
+                        result.ml_probability = 0.0
+                        logger.info("Phase2 ML disagrees with the %s signal for %s — filtered", sig_side, ctx.symbol)
+                        return None
+                    ml_prob = float(raw.get("confidence", raw.get("probability", prob)))
             elif isinstance(raw, int | float):
-                prob = float(raw)
+                ml_prob = float(raw)
             elif raw is not None and hasattr(raw, "__len__") and len(raw) > 0:
-                prob = float(raw[-1])
+                ml_prob = float(raw[-1])
+
+            if ml_prob is not None:
+                # The model's view counts by its measured out-of-sample skill
+                # over the base rate (ml.component_skill), like every other
+                # component. It used to REPLACE the skill-weighted strategy
+                # confidence unconditionally — weight 1 by fiat. An unskilled
+                # model may still veto (this filter is not loosened), but it may
+                # not lift a signal above the confidence the strategies earned.
+                skill = self._ml_skill()
+                result.ml_skill_weight = skill.weight
+                prob = ml_prob if skill.weight > 0.0 else min(prob, ml_prob)
 
         prob = self._apply_phase_stores(prob, ctx)
         result.ml_probability = prob
@@ -414,6 +458,17 @@ class HOPEFXDecisionEngine:
             )
             return None
         return prob
+
+    def _ml_skill(self) -> Any:
+        """The active model's measured-skill weight (``ml.component_skill``); 0 on any failure."""
+        try:
+            from ml.component_skill import active_model_weight
+
+            return active_model_weight()
+        except Exception as exc:
+            from ml.component_skill import ComponentWeight
+
+            return ComponentWeight(name="model", weight=0.0, passed=False, reason=f"skill unreadable: {exc}")
 
     def _apply_phase_stores(self, prob: float, ctx: DecisionContext) -> float:
         """Apply anomaly weighting, online blend, and deep ensemble blend."""
@@ -775,7 +830,23 @@ class HOPEFXDecisionEngine:
     def status(self) -> dict[str, Any]:
         """Return a health-check dict for monitoring and /status endpoints."""
         exec_rate = (self._executed / self._cycles) if self._cycles > 0 else 0.0
+        # Every signal component's measured-skill weight and the reason for it,
+        # so /api/decision/status shows WHY a component carries no vote.
+        skill: dict[str, Any] = {}
+        try:
+            stats = self._brain.get_statistics()
+            skill["strategies"] = stats.get("skill_weights", [])
+            skill["ledger"] = stats.get("skill_ledger")
+        except Exception as exc:
+            skill["strategies_error"] = str(exc)[:200]
+        try:
+            from ml.component_skill import active_model_weight
+
+            skill["model"] = active_model_weight().to_dict()
+        except Exception as exc:
+            skill["model_error"] = str(exc)[:200]
         return {
+            "component_skill": skill,
             "engine": "HOPEFXDecisionEngine",
             "ml_threshold": self.ML_THRESHOLD,
             "cycles_total": self._cycles,

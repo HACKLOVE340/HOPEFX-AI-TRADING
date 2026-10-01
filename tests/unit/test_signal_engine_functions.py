@@ -304,7 +304,12 @@ class TestApplyOnlineBlend:
         store = MagicMock()
         store.is_ready = True
         store.blend.return_value = 0.72
-        with patch("core.signal_engine._get_online_learner_store", return_value=store):
+        with (
+            patch("core.signal_engine._get_online_learner_store", return_value=store),
+            # Skill gate held open: this tests the blend arithmetic; the gate
+            # itself is tested in test_component_skill_weighting.py.
+            patch("core.signal_engine._store_has_skill", return_value=True),
+        ):
             result = _apply_online_blend(0.65, MagicMock(), "XAUUSD")
         assert result == 0.72
 
@@ -347,7 +352,12 @@ class TestApplyDeepEnsembleBlend:
         store = MagicMock()
         store.is_active = True
         store.blend.return_value = 0.68
-        with patch("core.signal_engine._get_deep_ensemble_store", return_value=store):
+        with (
+            patch("core.signal_engine._get_deep_ensemble_store", return_value=store),
+            # Skill gate held open: this tests the blend arithmetic; the gate
+            # itself is tested in test_component_skill_weighting.py.
+            patch("core.signal_engine._store_has_skill", return_value=True),
+        ):
             result = _apply_deep_ensemble_blend(0.65, MagicMock(), "XAUUSD")
         assert result == 0.68
 

@@ -158,7 +158,7 @@ class SkillLedger:
             ledger = cls(raw["components"], source=str(p))
             ledger.window = raw.get("window")
             return ledger
-        except Exception as exc:  # noqa: BLE001 — any failure means no measured weight
+        except Exception as exc:
             ledger = cls({}, source=str(p))
             ledger.load_error = f"{type(exc).__name__}: {exc}"
             logger.error(
@@ -248,7 +248,7 @@ def active_model_weight() -> ComponentWeight:
 
         entry = get_registry().active_version()
         return registry_model_weight(entry, name=(entry or {}).get("name"))
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return ComponentWeight(name="model", weight=0.0, passed=False, reason=f"registry unreadable: {exc}")
 
 

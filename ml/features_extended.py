@@ -1245,7 +1245,7 @@ def build_inference_features(
     kwargs = {"horizon": 1, "use_filtered_target": False, "drop_unlabelled": False, "min_move_atr": 0.0}
     try:
         X, _ = build_extended_features_with_data_layer(ohlcv, macro_df=macro_df, as_of=as_of, **kwargs)
-    except Exception as exc:  # noqa: BLE001 — degrade to the extended OHLCV set, loudly
+    except Exception as exc:
         logger.warning(
             "build_inference_features: data-layer features unavailable (%s) — scoring the extended "
             "OHLCV feature set without them",

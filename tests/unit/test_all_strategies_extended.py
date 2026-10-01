@@ -1316,7 +1316,21 @@ class TestStrategyBrain:
 
     @pytest.fixture
     def brain(self):
+        """A brain whose ledger grants every test strategy the same measured skill.
+
+        Weights are measured out-of-sample skill now (ml.component_skill); an
+        unmeasured strategy weighs 0 and never votes. These tests exercise the
+        consensus arithmetic, so each stand-in strategy is given identical,
+        passing skill; the zero-skill case is tested in
+        test_component_skill_weighting.py.
+        """
+        from ml.component_skill import SkillLedger
         from strategies.strategy_brain import StrategyBrain
+
+        class _EqualSkill(SkillLedger):
+            def weight(self, name, *, identity=None):
+                metrics = {"oos_accuracy": 0.6, "oos_majority_baseline_accuracy": 0.55, "oos_auc_ci_low": 0.56}
+                return SkillLedger({name: {"metrics": metrics}}).weight(name)
 
         return StrategyBrain(
             config={
@@ -1324,7 +1338,8 @@ class TestStrategyBrain:
                 "consensus_threshold": 0.6,
                 "performance_weight": 0.4,
                 "confidence_weight": 0.6,
-            }
+            },
+            skill_ledger=_EqualSkill(),
         )
 
     @pytest.fixture
@@ -1419,11 +1434,13 @@ class TestStrategyBrain:
         brain.unregister_strategy("BuyAlways")
         assert "BuyAlways" not in brain.strategies
 
-    def test_weights_sum_to_one(self, brain, buy_strategy, sell_strategy):
+    def test_weights_are_measured_skill_not_normalised_shares(self, brain, buy_strategy, sell_strategy):
+        """Was test_weights_sum_to_one: weights were win-rate shares normalised
+        to 1. They are now each strategy's measured skill (AUC lower bound − 0.5),
+        which does not sum to anything in particular."""
         brain.register_strategy(buy_strategy)
         brain.register_strategy(sell_strategy)
-        total = sum(brain.strategy_weights.values())
-        assert abs(total - 1.0) < 1e-9
+        assert brain.strategy_weights == {"BuyAlways": pytest.approx(0.06), "SellAlways": pytest.approx(0.06)}
 
     # Consensus analysis
 
@@ -1658,5 +1675,10 @@ class TestStrategyBrain:
         for _ in range(5):
             brain.update_strategy_performance("BA2c", signal_correct=False, pnl=-100.0)
 
+        # Was: the winner's weight rose above the loser's. Live win rate (on a
+        # window where gold rose most days, a raw win rate rewards nothing) no
+        # longer sets a weight; it is tracked and reported, and only a new
+        # out-of-sample measurement can change a weight.
         w = brain.strategy_weights
-        assert w["BuyAlways"] > w["BA2c"]
+        assert w["BuyAlways"] == w["BA2c"]
+        assert brain.strategy_performance["BuyAlways"]["win_rate"] == 1.0

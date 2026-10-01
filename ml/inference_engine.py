@@ -1702,7 +1702,23 @@ class InferenceEngine:
         # Step 6b: Data-layer sentiment + macro adjustment
         # Inject news sentiment and macro calendar signals as a soft prior.
         # This does NOT override the model — it nudges cal_prob by ±2% max.
-        dl_nudge = self._get_data_layer_nudge()
+        #
+        # The nudge is a directional vote from three components (news sentiment,
+        # order-flow imbalance, trade pressure) at fixed coefficients — up to
+        # ±0.022, enough to carry a 0.54 across a 0.55 threshold — and none has
+        # an out-of-sample record. It is computed and reported every time, and
+        # applied only once "DataLayerNudge" has measured skill over the base
+        # rate (ml.component_skill; prediction-component audit 2026-09-25).
+        dl_nudge_view = self._get_data_layer_nudge()
+        try:
+            from ml.component_skill import component_weight
+
+            dl_skill = component_weight("DataLayerNudge")
+            dl_skill_reason = dl_skill.reason
+            dl_nudge = dl_nudge_view if dl_skill.weight > 0.0 else 0.0
+        except Exception as _dl_exc:
+            dl_skill_reason = f"skill unreadable: {_dl_exc}"
+            dl_nudge = 0.0
         cal_prob = max(0.01, min(0.99, cal_prob + dl_nudge))
 
         # Step 7: Thresholding
@@ -1828,6 +1844,8 @@ class InferenceEngine:
             "online_weight": round(online_share, 6),
             "online_weight_reason": online_skill.reason,
             "dl_nudge": round(dl_nudge, 4),
+            "dl_nudge_view": round(dl_nudge_view, 4),
+            "dl_nudge_weight_reason": dl_skill_reason,
             "sentiment_score": self._last_sentiment_score,
             "macro_impact": self._last_macro_impact,
             # None when the orchestrator had no tick — reported as unmeasured

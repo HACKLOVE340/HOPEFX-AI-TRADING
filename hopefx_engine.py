@@ -713,7 +713,7 @@ class HopeFXEngine:
                 from ml.component_skill import component_weight
 
                 _nuc_skill = component_weight("NuclearStrategyAgent")
-            except Exception as _sk_err:  # noqa: BLE001
+            except Exception as _sk_err:
                 logger.error("Nuclear skill weight unreadable (%s) — dropping signal (fail-safe)", _sk_err)
                 return
             if _nuc_skill.weight <= 0.0:

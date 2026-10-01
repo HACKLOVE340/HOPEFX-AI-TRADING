@@ -217,6 +217,7 @@ class AdvancedPredictor:
         self._predict_count: int = 0
         self._abstain_count: int = 0
         self._dl_failure_count: int = 0  # consecutive data layer injection failures
+        self._last_feature_window: pd.DataFrame | None = None  # set by _build_features
         self._version: str = "advanced_oos_v1"
         # Integrity state: None = unchecked, True = passed, False = failed
         self._integrity_ok: bool | None = None
@@ -471,25 +472,56 @@ class AdvancedPredictor:
         as_of: pd.Timestamp | None = None,
     ) -> pd.DataFrame | None:
         """
-        Build the feature matrix for the rolling OHLCV window.
+        Build the feature row for the newest bar from a rolling OHLCV window.
 
-        Uses the TRAINING builder (``build_inference_features`` →
-        ``build_extended_features`` + data-layer features); this built the base
-        set and zero-filled the rest. ``as_of`` is the causal cutoff for the
-        data-layer features.
+        Uses the TRAINING builder, ``build_extended_features`` — this built
+        ``build_advanced_features`` (the base 100) and the model's other 93
+        features were zero-filled (prediction-component audit) — then appends
+        the 26 data-layer features. ``as_of`` enforces causal filtering for
+        backtesting — only data available at as_of is used.
 
-        Returns EVERY row of the window: ``predict`` checks feature variance
-        across the window and scores the last row. Returning only the last row
-        made the variance check read one row, where every std is 0, so every
-        call abstained as ``flat_market_low_variance``. ``None`` on failure.
+        Returns the last row as a single-row DataFrame (a prediction is
+        point-in-time), or None on failure. The whole window is kept on
+        ``self._last_feature_window`` for ``predict``'s variance check, which
+        used to read the single row — where every std is 0 — and so abstained
+        as ``flat_market_low_variance`` on every call.
         """
+        self._last_feature_window = None
         try:
-            from ml.features_extended import build_inference_features
+            from ml import features_extended as _fe
 
-            X = build_inference_features(ohlcv, macro_df=macro_df, as_of=as_of)
+            X, _ = _fe.build_extended_features(
+                ohlcv,
+                macro_df=macro_df,
+                horizon=1,
+                use_filtered_target=False,
+                drop_unlabelled=False,  # A0 D1: keep the newest bar, whose label is unknowable
+                min_move_atr=0.0,
+            )
             if X is None or X.empty:
                 return None
-            return X
+
+            # Inject data layer features (microstructure, sentiment, macro calendar)
+            try:
+                X = _fe.add_data_layer_features(X, as_of=as_of)
+                self._dl_failure_count = 0  # reset on success
+            except Exception as exc:
+                self._dl_failure_count += 1
+                if self._dl_failure_count % 10 == 1:
+                    logger.warning(
+                        "AdvancedPredictor: data layer unavailable for %d predictions — "
+                        "signal quality may be degraded: %s",
+                        self._dl_failure_count,
+                        exc,
+                    )
+                else:
+                    logger.debug(
+                        "AdvancedPredictor: data layer injection failed (non-fatal): %s",
+                        exc,
+                    )
+
+            self._last_feature_window = X
+            return X.iloc[[-1]]
         except Exception as exc:
             logger.warning("Feature build failed for %s: %s", symbol, exc)
             return None
@@ -546,6 +578,7 @@ class AdvancedPredictor:
         """
         t0 = time.perf_counter()
         self._predict_count += 1
+        self._last_feature_window = None  # never judge this call on a previous window
 
         # ── Staleness gate — block predictions from an aged artifact ─────────
         if self._is_stale():
@@ -606,8 +639,15 @@ class AdvancedPredictor:
         X = X.replace([np.inf, -np.inf], np.nan).fillna(0.0)
 
         # ── Per-feature variance check — across the WINDOW, not one row ──────
-        # `X` holds every row of the window here; the model scores the last.
-        window = X.iloc[-min(len(X), 20) :]
+        # The model scores the newest row; data quality is judged on the last
+        # 20 rows of the window it came from. A one-row frame has zero std in
+        # every column, which made this check abstain on every call.
+        window = getattr(self, "_last_feature_window", None)
+        if window is not None and len(window) > 1:
+            window = self._align_features(window.copy()).replace([np.inf, -np.inf], np.nan).fillna(0.0)
+        else:
+            window = X
+        window = window.iloc[-min(len(window), 20) :]
         X = X.iloc[[-1]]
         feat_stds = window.values.std(axis=0)
         zero_var_mask = feat_stds < 1e-8
@@ -754,7 +794,6 @@ class AdvancedPredictor:
         X = X.replace([np.inf, -np.inf], np.nan).fillna(0.0)
 
         if self._adapter is not None:
-            # The newest bar: _build_features returns the whole window.
             self._adapter.update(X.values[-1], int(label))
             return True
         return False
@@ -1021,7 +1060,9 @@ class HybridEnsemblePredictor:
             tabular = None  # the RL leg needs an observation vector, not an OHLCV frame
         p_xgb = self._xgb_predict(X) if w_xgb > 0 else None
         p_lstm = self._lstm_predict(X_seq if X_seq is not None else X) if w_lstm > 0 else None
-        p_rl = self._rl_predict(np.asarray(tabular, dtype=float).flatten()) if (w_rl > 0 and tabular is not None) else None
+        p_rl = (
+            self._rl_predict(np.asarray(tabular, dtype=float).flatten()) if (w_rl > 0 and tabular is not None) else None
+        )
 
         scored = [(p, w) for p, w in ((p_xgb, w_xgb), (p_lstm, w_lstm), (p_rl, w_rl)) if p is not None and w > 0]
         if not scored:

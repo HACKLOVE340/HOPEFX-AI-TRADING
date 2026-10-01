@@ -177,6 +177,11 @@ class TestLoadRefusesByDefault:
         real_root = ol._MODEL_ROOT
         before = {p.name for p in real_root.iterdir()} if real_root.exists() else set()
         monkeypatch.setenv("HOPEFX_ALLOW_TRUSTED_MODEL_LOAD", "1")
+        # A persisted learner is HMAC-signed on save and verified on load; the
+        # key is required (ml/online_learner.py::_model_hmac_key), so the round
+        # trip needs one. Without it this test failed on every machine that did
+        # not happen to export HOPEFX_MODEL_HMAC_KEY.
+        monkeypatch.setenv("HOPEFX_MODEL_HMAC_KEY", "test-only-round-trip-key")  # pragma: allowlist secret
         root = tmp_path.resolve()
         monkeypatch.setattr(ol, "_MODEL_ROOT", root)
         path = root / "test_round_trip.pkl"

@@ -123,6 +123,9 @@ def test_every_live_strategy_and_model_component_is_in_the_ledger():
         "LSTMSignalLayer",
         "SklearnOnlineLearner",
         "AdvancedPredictor",
+        "OnlineLearnerStore",
+        "DeepEnsembleStore",
+        "DataLayerNudge",
     ):
         assert required in names, required
 
@@ -196,6 +199,23 @@ def test_strategy_brain_weights_a_skilled_strategy_by_its_measured_skill():
     assert {r["component"] for r in stats["skill_weights"]} == {"A", "B"}
 
 
+def test_a_default_brain_has_no_win_rate_prior_and_no_weight_floor():
+    """StrategyBrain() weighted by win rate (starting at 0.5) and floored every
+    member at 0.1, so a strategy with no measured skill always voted. The
+    default is now the committed skill ledger; an unmeasured strategy has
+    weight exactly 0 (docs/audit/2026-09-25-direction-research-2.md agrees)."""
+    from strategies.strategy_brain import StrategyBrain
+
+    brain = StrategyBrain()
+    brain.register_strategy(_Always("A"))
+    brain.register_strategy(_Always("B"))
+    brain.update_strategy_performance("A", signal_correct=True, pnl=5000.0)
+
+    assert brain.skill_ledger is not None
+    assert brain.strategy_weights == {"A": 0.0, "B": 0.0}
+    assert brain.analyze_joint({"close": 2000.0})["consensus_reached"] is False
+
+
 def test_the_production_brain_is_skill_weighted():
     from core.startup_factories import init_strategy_brain
 
@@ -205,6 +225,18 @@ def test_the_production_brain_is_skill_weighted():
     assert set(brain.strategy_weights.values()) == {0.0}, brain.strategy_weights
     reasons = {r["component"]: r["reason"] for r in brain.get_statistics()["skill_weights"]}
     assert set(reasons) == {"MA_Crossover", "RSI", "MACD", "BB"}
+
+
+def test_decision_engine_status_reports_every_weight_and_why():
+    from core.decision.HOPEFXDecisionEngine import HOPEFXDecisionEngine
+    from core.startup_factories import init_strategy_brain
+
+    brain = asyncio.run(init_strategy_brain(None))
+    engine = HOPEFXDecisionEngine(brain, None, None, None, None, allow_concurrent=True)
+    skill = engine.status()["component_skill"]
+    assert {r["component"] for r in skill["strategies"]} == {"MA_Crossover", "RSI", "MACD", "BB"}
+    assert all(r["weight"] == 0.0 and r["reason"] for r in skill["strategies"])
+    assert skill["model"]["weight"] == 0.0 and "oos_auc_ci_low" in skill["model"]["reason"]
 
 
 # ── HOPEFXBrain (the paper engine): no fiat ML-only / strategy-only trades ────
@@ -242,6 +274,168 @@ def test_hopefx_brain_acts_on_a_skilled_model():
     b._ml_skill = lambda: ComponentWeight("model", 0.1, True, "skilled")  # type: ignore[method-assign]
     d = b.process_bar(_ohlcv(), symbol="XAUUSD")
     assert d.action == "long", d.to_dict()
+
+
+def test_hopefx_brain_reads_the_real_registry_for_ml_skill():
+    """No stub: the registry's active entry records no AUC bound, so weight 0."""
+    import brain.hopefx_brain as hb
+
+    b = hb.HOPEFXBrain()
+    b.inject(ml_predictor=_LongPredictor())
+    d = b.process_bar(_ohlcv(), symbol="XAUUSD")
+    assert d.action == "hold" and "ml_no_skill(long)" in d.reason, d.to_dict()
+
+
+class _Manager:
+    """A StrategyManager holding one strategy that always says BUY."""
+
+    def __init__(self, strategy):
+        self._s = strategy
+
+    def list_strategies(self):
+        return ["mean_reversion", "breakout", "smc_ict", "ema_crossover"]
+
+    def get_strategy(self, name):
+        return self._s
+
+
+class _BuyNow:
+    def generate_signal(self, ohlcv):
+        return {"type": "BUY", "confidence": 0.95}
+
+
+def test_hopefx_brain_does_not_trade_an_unskilled_strategy():
+    import brain.hopefx_brain as hb
+
+    b = hb.HOPEFXBrain()
+    b.inject(strategy_manager=_Manager(_BuyNow()))
+    b._get_predictor = lambda: None  # type: ignore[method-assign]
+    d = b.process_bar(_ohlcv(), symbol="XAUUSD")
+    assert d.action == "hold", d.to_dict()
+    assert "strategy_no_skill" in d.reason, d.reason
+    assert d.strategy_signal == "neutral"
+
+
+def test_hopefx_brain_strategy_skill_is_zero_without_a_manager():
+    import brain.hopefx_brain as hb
+
+    cw = hb.HOPEFXBrain()._strategy_skill("rsi_strategy")
+    assert cw.weight == 0.0 and "unmeasured" in cw.reason
+
+
+class _NeutralPredictor:
+    def predict(self, ohlcv, macro_df=None, symbol="XAUUSD"):
+        return {"probability": 0.5, "confidence": 0.0, "abstain": True, "direction": "neutral"}
+
+
+class _ConfidentLSTM:
+    def is_available(self):
+        return True
+
+    def predict(self, ohlcv, macro_df=None, symbol="XAUUSD"):
+        return {"probability": 0.95, "abstain": False}
+
+
+def test_hopefx_brain_lstm_blend_needs_measured_skill(monkeypatch):
+    """HOPEFXBrain had its OWN LSTM blend at LSTM_SIGNAL_WEIGHT — the signal
+    engine's was skill-gated in the first pass, this one was not. With the
+    weight at 0.5, an unmeasured LSTM saying 0.95 turned a neutral model
+    into a LONG."""
+    import brain.hopefx_brain as hb
+    import ml.lstm_signal_layer as lsl
+    from ml.component_skill import ComponentWeight
+
+    monkeypatch.setattr(lsl, "LSTM_SIGNAL_WEIGHT", 0.5)
+    b = hb.HOPEFXBrain()
+    b.inject(ml_predictor=_NeutralPredictor(), lstm_layer=_ConfidentLSTM())
+    b._ml_skill = lambda: ComponentWeight("model", 0.1, True, "skilled")  # type: ignore[method-assign]
+    d = b.process_bar(_ohlcv(), symbol="XAUUSD")
+    assert d.action == "hold", d.to_dict()
+    assert d.ml_probability == pytest.approx(0.5), d.to_dict()
+
+
+def test_hopefx_brain_lstm_blend_applies_with_measured_skill(monkeypatch):
+    import brain.hopefx_brain as hb
+    import ml.lstm_signal_layer as lsl
+    from ml.component_skill import ComponentWeight
+
+    monkeypatch.setattr(lsl, "LSTM_SIGNAL_WEIGHT", 0.5)
+    b = hb.HOPEFXBrain()
+    b.inject(ml_predictor=_NeutralPredictor(), lstm_layer=_ConfidentLSTM())
+    b._ml_skill = lambda: ComponentWeight("model", 0.1, True, "skilled")  # type: ignore[method-assign]
+    b._component_skill = lambda name: ComponentWeight(name, 0.1, True, "skilled")  # type: ignore[method-assign]
+    d = b.process_bar(_ohlcv(), symbol="XAUUSD")
+    assert d.ml_probability == pytest.approx(0.725), d.to_dict()
+
+
+class _SpySelector:
+    """Wraps a real AdaptiveEdgeSelector and records every snapshot it is given."""
+
+    def __init__(self):
+        from strategies.adaptive_edge_selector import AdaptiveEdgeSelector
+
+        self.inner = AdaptiveEdgeSelector()
+        self.snaps: list = []
+        self.decisions: list = []
+
+    def select(self, snap):
+        self.snaps.append(snap)
+        d = self.inner.select(snap)
+        self.decisions.append(d)
+        return d
+
+
+def _trend(n=200):
+    close = 2000 + np.arange(n) * 3.0 + np.random.default_rng(0).normal(0, 1, n)
+    return pd.DataFrame(
+        {"open": close - 1, "high": close + 2, "low": close - 2, "close": close, "volume": np.linspace(1e3, 3e3, n)}
+    )
+
+
+def test_edge_selector_is_fed_the_bar_s_indicators_not_placeholders():
+    """HOPEFXBrain built the selector's snapshot with adx=0, rsi=50 and
+    volume_delta=0 for every bar, so the selector's first gate ("cone low and
+    ADX weak") skipped on every call — on a series rising 3/bar for 200 bars
+    it reported ``adx_weak=0.0``. A component that cannot see the market
+    returns a constant."""
+    import brain.hopefx_brain as hb
+
+    spy = _SpySelector()
+    b = hb.HOPEFXBrain()
+    b.inject(edge_selector=spy)
+    b.process_bar(_trend(), symbol="XAUUSD")
+
+    assert spy.snaps, "the edge selector was never consulted"
+    snap = spy.snaps[-1]
+    assert snap.adx > spy.inner.adx_trend, snap
+    assert snap.rsi > 70.0, snap
+    assert snap.volume_delta > 0.0, snap
+
+
+def test_edge_selector_confidence_boost_needs_measured_skill():
+    """The selector's confidence above 80 added up to +0.10 to the final
+    confidence by constant; it has no out-of-sample record, so weight 0."""
+    import brain.hopefx_brain as hb
+    from ml.component_skill import ComponentWeight
+    from strategies.adaptive_edge_selector import EdgeDecision
+
+    class _Confident:
+        def select(self, snap):
+            return EdgeDecision(
+                regime="trending_up",
+                edge="sniper",
+                confidence=100,
+                reason="test",
+                action="buy",
+                strategy_name="breakout",
+            )
+
+    b = hb.HOPEFXBrain()
+    b.inject(ml_predictor=_LongPredictor(), edge_selector=_Confident())
+    b._ml_skill = lambda: ComponentWeight("model", 0.1, True, "skilled")  # type: ignore[method-assign]
+    d = b.process_bar(_ohlcv(), symbol="XAUUSD")
+    assert "edge_boost" not in d.reason, d.reason
+    assert "edge_no_skill" in d.reason, d.reason
 
 
 # ── HybridEnsemblePredictor: failed components are not a prediction ───────────
@@ -302,6 +496,44 @@ def test_inference_engine_does_not_blend_an_unmeasured_online_learner():
     assert res["online_weight"] == 0.0
 
 
+def test_inference_engine_does_not_apply_an_unmeasured_data_layer_nudge():
+    """News sentiment, order-flow imbalance and trade pressure were added to the
+    calibrated probability at fixed coefficients (up to ±0.022) — enough to
+    move a 0.54 across a 0.55 long threshold — with no out-of-sample record.
+    The nudge is still computed and reported; it is applied only by skill."""
+    from ml.inference_engine import InferenceEngine
+
+    class _Scorer:
+        is_available = True
+        version = "v"
+        last_scored_features = pd.DataFrame({"f": [1.0]})
+
+        def predict_proba(self, *a, **k):
+            return 0.5
+
+    rng = np.random.default_rng(1)
+    close = 2000 + np.cumsum(rng.normal(0, 5, 150))
+    daily = pd.DataFrame(
+        {"open": close, "high": close + 3, "low": close - 3, "close": close, "volume": 1000.0},
+        index=pd.bdate_range("2024-01-01", periods=150, tz="UTC"),
+    )
+    engine = InferenceEngine()
+    engine._predictor = _Scorer()
+    engine._get_online_learner = lambda: None  # type: ignore[method-assign]
+    engine._check_model_staleness = lambda: False  # type: ignore[method-assign]
+    engine._get_data_layer_nudge = lambda: 0.022  # type: ignore[method-assign]
+    engine._build_features = (  # type: ignore[method-assign]
+        lambda ohlcv, macro_df, mtf_df, symbol: pd.DataFrame({"f": [1.0]}, index=ohlcv.index[-1:])
+    )
+
+    res = engine.predict(daily, symbol="XAU_USD")
+
+    assert res["dl_nudge"] == 0.0, res
+    assert res["dl_nudge_view"] == pytest.approx(0.022)
+    assert "unmeasured" in res["dl_nudge_weight_reason"]
+    assert res["direction"] == "neutral" and res["confidence"] == 0.0
+
+
 # ── signal engine: env-weighted blends need measured skill too ────────────────
 
 
@@ -358,3 +590,117 @@ def test_an_unmeasured_nuclear_signal_is_not_executed(monkeypatch):
     asyncio.run(engine._on_nuclear_signal(signal))
 
     assert calls == []
+
+
+# ── HOPEFXDecisionEngine Phase 2: the ML view is a vote, not an override ──────
+
+
+def _phase2_engine(ml_view: dict, ml_weight: float):
+    """A decision engine whose Phase 2 sees ``ml_view`` from a model of weight ``ml_weight``."""
+    from unittest.mock import MagicMock
+
+    from core.decision.HOPEFXDecisionEngine import HOPEFXDecisionEngine
+    from ml.component_skill import ComponentWeight
+
+    ml = MagicMock()
+    ml.predict.return_value = ml_view
+    eng = HOPEFXDecisionEngine(MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock(), ml_predictor=ml)
+    eng._build_ohlcv_df = lambda data: MagicMock()  # type: ignore[method-assign]
+    eng._apply_phase_stores = lambda prob, ctx: prob  # type: ignore[method-assign]
+    eng._ml_skill = lambda: ComponentWeight(  # type: ignore[method-assign]
+        "model", ml_weight, ml_weight > 0, "skilled" if ml_weight > 0 else "no skill"
+    )
+    return eng
+
+
+def _phase2(eng, direction: str, base_conf: float):
+    import datetime as _dt
+
+    from core.decision.HOPEFXDecisionEngine import DecisionContext, DecisionOutcome, DecisionPhase, DecisionResult
+
+    res = DecisionResult(
+        decision_id="t",
+        symbol="XAUUSD",
+        timestamp=_dt.datetime.now(_dt.timezone.utc),
+        phase_reached=list(DecisionPhase)[0],
+        outcome=list(DecisionOutcome)[0],
+    )
+    out = asyncio.run(
+        eng._phase2_ml(
+            DecisionContext(symbol="XAUUSD", data={}), {"direction": direction, "confidence": base_conf}, res
+        )
+    )
+    return out, res
+
+
+def test_phase2_an_ml_view_against_the_signal_does_not_approve_it():
+    """The model saying SHORT with confidence 0.8 used to set prob = 0.8 and
+    approve a BUY: Phase 2 read ``confidence`` and never ``direction``, so the
+    stronger the model disagreed, the more certainly the trade went through."""
+    eng = _phase2_engine({"direction": "short", "confidence": 0.8, "probability": 0.1, "fallback": False}, 0.1)
+    out, res = _phase2(eng, "BUY", 0.7)
+    assert out is None, res
+    assert "ml_disagrees" in (res.abstention_reason or ""), res.abstention_reason
+
+
+def test_phase2_an_unskilled_model_cannot_raise_confidence():
+    """An unmeasured model replaced the skill-weighted strategy confidence
+    with its own — a weight of 1 by fiat. It may still veto (a filter is not
+    loosened), but it may not lift a signal above what earned it."""
+    eng = _phase2_engine({"direction": "long", "confidence": 0.95, "probability": 0.9, "fallback": False}, 0.0)
+    out, res = _phase2(eng, "BUY", 0.6)
+    assert out == pytest.approx(0.6), res
+    assert res.ml_probability == pytest.approx(0.6)
+
+
+def test_phase2_an_unskilled_model_can_still_veto():
+    eng = _phase2_engine({"direction": "long", "confidence": 0.05, "probability": 0.53, "fallback": False}, 0.0)
+    out, _ = _phase2(eng, "BUY", 0.9)
+    assert out is None
+
+
+def test_phase2_a_skilled_agreeing_model_sets_the_probability():
+    eng = _phase2_engine({"direction": "long", "confidence": 0.91, "probability": 0.9, "fallback": False}, 0.1)
+    out, _ = _phase2(eng, "BUY", 0.6)
+    assert out == pytest.approx(0.91)
+
+
+def test_phase2_reads_the_real_registry_for_ml_skill():
+    """No stub: the active registry entry records no AUC bound, so weight 0."""
+    from unittest.mock import MagicMock
+
+    from core.decision.HOPEFXDecisionEngine import HOPEFXDecisionEngine
+
+    eng = HOPEFXDecisionEngine(MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock(), ml_predictor=None)
+    cw = eng._ml_skill()
+    assert cw.weight == 0.0 and cw.reason
+
+
+# ── signal-engine stores: online and deep-ensemble blends need skill too ──────
+
+
+@pytest.mark.parametrize(
+    ("getter", "fn", "attr"),
+    [
+        ("_get_online_learner_store", "_apply_online_blend", "is_ready"),
+        ("_get_deep_ensemble_store", "_apply_deep_ensemble_blend", "is_active"),
+    ],
+)
+def test_signal_engine_store_blends_need_measured_skill(monkeypatch, getter, fn, attr):
+    """With their feature flag on, both stores blended by their own fixed
+    internal weight; neither has an out-of-sample record, so weight 0."""
+    import core.signal_engine as se
+
+    store = SimpleNamespace(blend=lambda prob, df: 0.95, **{attr: True})
+    monkeypatch.setattr(se, getter, lambda: store)
+
+    assert getattr(se, fn)(0.6, None, "XAUUSD") == pytest.approx(0.6)
+
+
+def test_signal_engine_anomaly_weighting_is_not_skill_gated(monkeypatch):
+    """Anomaly weighting only shrinks toward neutral — a dampener, not a
+    directional vote — so it keeps working without a skill record."""
+    import core.signal_engine as se
+
+    monkeypatch.setattr(se, "_get_anomaly_store", lambda: SimpleNamespace(update_and_score=lambda df: 0.5))
+    assert se._apply_anomaly_weighting(0.7, None, "XAUUSD") == pytest.approx(0.6)

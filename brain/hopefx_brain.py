@@ -184,6 +184,43 @@ class BrainDecision:
 # ── HOPEFXBrain ───────────────────────────────────────────────────────────────
 
 
+def _edge_indicators(ohlcv: Any) -> tuple[float, float, float]:
+    """ADX(14), RSI(14) and volume delta (% vs the 20-bar mean) of the last bar.
+
+    Neutral values (0, 50, 0) only when the window is too short or a column is
+    missing — never as a substitute for a window that has them.
+    """
+    try:
+        import math
+
+        import pandas as pd
+
+        from ml.mtf_features import _adx
+
+        h = pd.Series(ohlcv["high"], dtype=float).reset_index(drop=True)
+        lo = pd.Series(ohlcv["low"], dtype=float).reset_index(drop=True)
+        c = pd.Series(ohlcv["close"], dtype=float).reset_index(drop=True)
+        adx = float(_adx(h, lo, c, 14).iloc[-1])
+        # Not ml.mtf_features._rsi: it reads a window with no down-closes as 50
+        # (0/0 → NaN → filled with "neutral"), the opposite of what it is.
+        rsi = 50.0
+        if len(c) > 14:
+            delta = c.diff().iloc[-14:]
+            gain = float(delta.clip(lower=0).mean())
+            loss = float((-delta.clip(upper=0)).mean())
+            rsi = 100.0 - 100.0 / (1.0 + gain / loss) if loss > 0 else (100.0 if gain > 0 else 50.0)
+        vol_delta = 0.0
+        if "volume" in ohlcv:
+            v = pd.Series(ohlcv["volume"], dtype=float).reset_index(drop=True)
+            base = float(v.iloc[-21:-1].mean()) if len(v) > 1 else 0.0
+            if base > 0:
+                vol_delta = (float(v.iloc[-1]) / base - 1.0) * 100.0
+        return (0.0 if math.isnan(adx) else adx, 50.0 if math.isnan(rsi) else rsi, vol_delta)
+    except Exception as exc:
+        logger.debug("edge indicators unavailable: %s", exc)
+        return 0.0, 50.0, 0.0
+
+
 class HOPEFXBrain:
     """
     Centralized intelligence hub.
@@ -520,6 +557,17 @@ class HOPEFXBrain:
 
         return active_model_weight()
 
+    def _component_skill(self, name: str) -> Any:
+        """Measured-skill weight for a named non-strategy component; 0 on any failure."""
+        try:
+            from ml.component_skill import component_weight
+
+            return component_weight(name)
+        except Exception as exc:
+            from ml.component_skill import ComponentWeight
+
+            return ComponentWeight(name=name, weight=0.0, passed=False, reason=f"skill unreadable: {exc}")
+
     def _strategy_skill(self, strategy_name: str):
         """Measured OOS skill of the routed strategy, bound to its source (0 if unknown)."""
         from ml.component_skill import ComponentWeight, UNMEASURED, default_ledger
@@ -528,7 +576,7 @@ class HOPEFXBrain:
         if self._strategy_manager is not None:
             try:
                 strategy = getattr(self._strategy_manager, "get_strategy", lambda n: None)(strategy_name)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.debug("strategy lookup for skill failed: %s", exc)
         if strategy is None:
             return ComponentWeight(name=strategy_name, weight=0.0, passed=False, reason=UNMEASURED)
@@ -766,7 +814,14 @@ class HOPEFXBrain:
                 lstm_prob = float(lstm_result.get("probability", 0.5))
                 lstm_abstain = bool(lstm_result.get("abstain", True))
 
-                if not lstm_abstain:
+                # LSTM_SIGNAL_WEIGHT applies only once the layer has measured
+                # out-of-sample skill over the base rate. This blend was missed
+                # when the signal engine's copy was gated: an unmeasured LSTM
+                # could turn a neutral model into a trade by constant.
+                _lstm_skill = self._component_skill("LSTMSignalLayer")
+                if not lstm_abstain and _lstm_skill.weight <= 0.0:
+                    logger.debug("LSTM view %.3f for %s not blended — %s", lstm_prob, symbol, _lstm_skill.reason)
+                elif not lstm_abstain:
                     # Blend probabilities
                     w = float(LSTM_SIGNAL_WEIGHT)
                     blended_prob = (1.0 - w) * ml_prob + w * lstm_prob
@@ -875,13 +930,20 @@ class HOPEFXBrain:
                 except Exception as _exc:  # non-fatal: ATR defaults to 0.0
                     logger.debug("ATR computation failed for %s: %s", symbol, _exc)
 
+                # ADX, RSI and the volume delta used to be the constants 0 / 50
+                # / 0, so the selector's first gate ("cone low and ADX weak")
+                # skipped on every bar, trending or not. They are computed from
+                # the bar window now. cone_strength has no source on this path
+                # (it is the ITOS cone score) and stays 0, which the selector
+                # treats as "no cone" — ADX alone can now qualify a trend.
+                _adx_val, _rsi_val, _vol_delta = _edge_indicators(ohlcv)
                 _snap = MarketSnapshot(
                     symbol=symbol,
                     price=_price,
                     atr=_atr_val,
-                    adx=0.0,  # not computed here; edge selector falls back gracefully
-                    rsi=50.0,
-                    volume_delta=0.0,
+                    adx=_adx_val,
+                    rsi=_rsi_val,
+                    volume_delta=_vol_delta,
                     cone_strength=0.0,
                 )
                 _edge_decision = self._edge_selector.select(_snap)
@@ -941,9 +1003,15 @@ class HOPEFXBrain:
             reason += "+" + "+".join(skill_tags)
 
         # ── Edge selector confidence boost ────────────────────────────────────
+        # Up to +0.10 by constant, from a selector with no out-of-sample
+        # record. Applied only once "AdaptiveEdgeSelector" has measured skill
+        # over the base rate; until then it is recorded, not added.
         if _edge_conf_boost > 0.0 and final_direction != "hold":
-            final_confidence = min(1.0, final_confidence + _edge_conf_boost)
-            reason += f"+edge_boost={_edge_conf_boost:.3f}"
+            if self._component_skill("AdaptiveEdgeSelector").weight > 0.0:
+                final_confidence = min(1.0, final_confidence + _edge_conf_boost)
+                reason += f"+edge_boost={_edge_conf_boost:.3f}"
+            else:
+                reason += f"+edge_no_skill({_edge_conf_boost:.3f})"
 
         # ── MTF alignment boost/veto ──────────────────────────────────────────
         alignment = mtf.get("mtf_alignment", "unknown")
@@ -952,8 +1020,13 @@ class HOPEFXBrain:
             if (aligned_dir == "trending_up" and final_direction == "long") or (
                 aligned_dir == "trending_down" and final_direction == "short"
             ):
-                final_confidence = min(1.0, final_confidence * 1.15)
-                reason += "+mtf_aligned"
+                # A ×1.15 boost by constant: applied only with measured skill.
+                # The divergence cut below is a damper, not a vote, and stays.
+                if self._component_skill("MTFAlignment").weight > 0.0:
+                    final_confidence = min(1.0, final_confidence * 1.15)
+                    reason += "+mtf_aligned"
+                else:
+                    reason += "+mtf_aligned_no_skill"
         elif alignment == "divergent" and final_direction != "hold":
             # MTF divergence reduces confidence
             final_confidence *= 0.80

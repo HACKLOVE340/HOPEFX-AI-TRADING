@@ -61,13 +61,25 @@ def _ohlcv(n: int = 320, seed: int = 11) -> pd.DataFrame:
     )
 
 
+_LAST_ROW_CACHE: dict[int, pd.Series] = {}
+
+
 def _extended_last_row(ohlcv: pd.DataFrame) -> pd.Series:
+    """The extended feature set's last row, built once per distinct frame.
+
+    Several tests need the same reference row for the same synthetic frame;
+    building it once keeps this file inside the per-module coverage gate's
+    time budget for ``ml/features_extended.py``.
+    """
     from ml.features_extended import build_extended_features
 
-    X, _ = build_extended_features(
-        ohlcv, horizon=1, use_filtered_target=False, drop_unlabelled=False, min_move_atr=0.0
-    )
-    return X.iloc[-1]
+    key = int(pd.util.hash_pandas_object(ohlcv, index=True).sum())
+    if key not in _LAST_ROW_CACHE:
+        X, _ = build_extended_features(
+            ohlcv, horizon=1, use_filtered_target=False, drop_unlabelled=False, min_move_atr=0.0
+        )
+        _LAST_ROW_CACHE[key] = X.iloc[-1]
+    return _LAST_ROW_CACHE[key].copy()
 
 
 def _model_names(ohlcv: pd.DataFrame) -> list[str]:

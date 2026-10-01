@@ -14,10 +14,19 @@
   "auc_bound_level": 0.995455
  },
  "components": {
+  "AdaptiveEdgeSelector": {
+   "kind": "signal",
+   "identity": null,
+   "measured_at": "2026-10-01T14:53:40+00:00",
+   "metrics": null,
+   "weight": 0.0,
+   "passed": false,
+   "reason": "HOPEFXBrain's optional edge selector (+0.10 confidence boost by constant); injected nowhere in production and no historical decision series"
+  },
   "AdvancedAIEnsemble": {
    "kind": "model",
    "identity": null,
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": null,
    "weight": 0.0,
    "passed": false,
@@ -26,7 +35,7 @@
   "AdvancedModelPredictor": {
    "kind": "model",
    "identity": null,
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": null,
    "weight": 0.0,
    "passed": false,
@@ -35,7 +44,7 @@
   "AdvancedPredictor": {
    "kind": "model",
    "identity": null,
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": null,
    "weight": 0.0,
    "passed": false,
@@ -45,7 +54,7 @@
    "kind": "strategy",
    "driven_by": "frame",
    "identity": "58403f1fb204e2a29b13eee4531e9bade0876daea62ccc0bcff5c43af766464e",
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": {
     "oos_n": 2008,
     "oos_accuracy": 0.5324,
@@ -75,7 +84,7 @@
    "kind": "strategy",
    "driven_by": "frame",
    "identity": "828a31c4106e23bce3f17b270dff4ff028664f97621a9c24f1b1d7882a4910c5",
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": {
     "oos_n": 2008,
     "oos_accuracy": 0.5627,
@@ -101,10 +110,19 @@
    "passed": false,
    "reason": "OOS accuracy 0.5627 is not above the always-majority baseline 0.5792 on the same window \u2014 a constant predictor does at least as well"
   },
+  "DataLayerNudge": {
+   "kind": "signal",
+   "identity": null,
+   "measured_at": "2026-10-01T14:53:40+00:00",
+   "metrics": null,
+   "weight": 0.0,
+   "passed": false,
+   "reason": "InferenceEngine's sentiment / order-flow / trade-pressure nudge (\u00b10.022 at fixed coefficients); needs the live data-layer orchestrator and has no historical series to score"
+  },
   "DeepEnsembleStore": {
    "kind": "model",
    "identity": null,
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": null,
    "weight": 0.0,
    "passed": false,
@@ -114,7 +132,7 @@
    "kind": "strategy",
    "driven_by": "frame",
    "identity": "c6d9b318c9545131909a3ef5cffd29563b85393e257da4d83fb96d336b728d00",
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": {
     "oos_n": 2008,
     "oos_accuracy": 0.5035,
@@ -143,7 +161,7 @@
   "HybridEnsemblePredictor": {
    "kind": "model",
    "identity": null,
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": null,
    "weight": 0.0,
    "passed": false,
@@ -153,7 +171,7 @@
    "kind": "strategy",
    "driven_by": "stream",
    "identity": "970d327aa1d75304b1cb8e509a77167c6d4394d08dedc9d6c7dfaaf0576ab02c",
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": {
     "oos_n": 2008,
     "oos_accuracy": 0.5792,
@@ -182,7 +200,7 @@
   "InferenceEngine": {
    "kind": "model",
    "identity": null,
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": null,
    "weight": 0.0,
    "passed": false,
@@ -191,7 +209,7 @@
   "LSTMSignalLayer": {
    "kind": "model",
    "identity": null,
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": null,
    "weight": 0.0,
    "passed": false,
@@ -201,7 +219,7 @@
    "kind": "strategy",
    "driven_by": "frame",
    "identity": "fe34ec55824ec61221d6b7abd26daa1a79933f959ed7e0d94edd918be097af48",
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": {
     "oos_n": 2008,
     "oos_accuracy": 0.4861,
@@ -230,17 +248,26 @@
   "MLPipeline": {
    "kind": "model",
    "identity": null,
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": null,
    "weight": 0.0,
    "passed": false,
    "reason": "no fitted model: predict() raises 'Model not fitted'"
   },
+  "MTFAlignment": {
+   "kind": "signal",
+   "identity": null,
+   "measured_at": "2026-10-01T14:53:40+00:00",
+   "metrics": null,
+   "weight": 0.0,
+   "passed": false,
+   "reason": "HOPEFXBrain's multi-timeframe alignment boost (x1.15 by constant); no out-of-sample record"
+  },
   "MeanReversionStrategy": {
    "kind": "strategy",
    "driven_by": "frame",
    "identity": "c69f0a667aa31cd45ee3fd0aab4c16bb6af30861e78adb6d594f902cd4a53255",
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": {
     "oos_n": 2008,
     "oos_accuracy": 0.5578,
@@ -270,7 +297,7 @@
    "kind": "strategy",
    "driven_by": "stream",
    "identity": "beacbf6dec32618b185d4030a5df1c8eab4af1b020d94267b2d440de51bcaa54",
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": {
     "oos_n": 2008,
     "oos_accuracy": 0.5792,
@@ -299,7 +326,7 @@
   "NuclearStrategyAgent": {
    "kind": "agent",
    "identity": null,
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": null,
    "weight": 0.0,
    "passed": false,
@@ -308,7 +335,7 @@
   "OnlineLearnerStore": {
    "kind": "model",
    "identity": null,
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": null,
    "weight": 0.0,
    "passed": false,
@@ -318,7 +345,7 @@
    "kind": "strategy",
    "driven_by": "frame",
    "identity": "a3944902bfb5e975158f23356ed609853aa72a77ba7349c3b72d7cbeb8853567",
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": {
     "oos_n": 2008,
     "oos_accuracy": 0.5792,
@@ -347,7 +374,7 @@
   "RLAgent": {
    "kind": "model",
    "identity": null,
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": null,
    "weight": 0.0,
    "passed": false,
@@ -357,7 +384,7 @@
    "kind": "strategy",
    "driven_by": "frame",
    "identity": "6fb0f5d382b124716e81d84b9944f9396046ccfe1c264db8f1aee28480ab01c0",
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": {
     "oos_n": 2008,
     "oos_accuracy": 0.5448,
@@ -386,7 +413,7 @@
   "RegimeConditionalModel": {
    "kind": "model",
    "identity": null,
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": null,
    "weight": 0.0,
    "passed": false,
@@ -395,7 +422,7 @@
   "RobustPredictor": {
    "kind": "model",
    "identity": null,
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": null,
    "weight": 0.0,
    "passed": false,
@@ -405,7 +432,7 @@
    "kind": "strategy",
    "driven_by": "stream",
    "identity": "8e21e965d21ee1616abe427dfe4867b814f626d40302761cc1dba8238037895f",
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": {
     "oos_n": 2008,
     "oos_accuracy": 0.5812,
@@ -434,7 +461,7 @@
   "SklearnOnlineLearner": {
    "kind": "model",
    "identity": null,
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": null,
    "weight": 0.0,
    "passed": false,
@@ -444,7 +471,7 @@
    "kind": "strategy",
    "driven_by": "frame",
    "identity": "36d215ca9e3dd5c004be56916ea05bc800bbbc7157eb0984638ab27a665e3544",
-   "measured_at": "2026-09-26T01:08:02+00:00",
+   "measured_at": "2026-10-01T14:53:40+00:00",
    "metrics": {
     "oos_n": 2008,
     "oos_accuracy": 0.5428,
