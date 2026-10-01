@@ -256,6 +256,10 @@ else
   # base64 translated to the urlsafe alphabet instead.
   env_set HOPEFX_MASTER_KEY "$(openssl rand -base64 32 | tr '+/' '-_')"
   env_set HOPEFX_ENCRYPTION_KEY "$(openssl rand -base64 32 | tr '+/' '-_')"
+  # Column-level AES-256-GCM for EncryptedString (User.totp_secret); fail-open
+  # when absent. Same reasoning and same caveat as deployments/gen_env.sh: fresh
+  # .env only -- never add it by hand to a deployment with 2FA-enrolled users.
+  env_set DB_ENCRYPTION_KEY "$(openssl rand -base64 32 | tr '+/' '-_')"
   env_set SECRET_KEY "$(openssl rand -hex 32)"
   env_set JWT_SECRET "$(openssl rand -hex 32)"
   env_set JWT_SECRET_KEY "$(openssl rand -hex 32)"
