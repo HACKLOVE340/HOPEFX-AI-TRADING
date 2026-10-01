@@ -530,7 +530,10 @@ def main(argv: list[str] | None = None) -> int:
 
     _warn_if_containers_will_not_read_it(output_path)
 
-    output_path.write_text(text, encoding="utf-8")
+    # newline="\n": text mode otherwise writes os.linesep, so a file generated on
+    # Windows (then copied to the server) is CRLF, and `set -a; source .env` in
+    # scripts/start_prod.sh keeps a "\r" on every value. LF reads correctly everywhere.
+    output_path.write_text(text, encoding="utf-8", newline="\n")
     try:
         os.chmod(output_path, 0o600)
     except OSError as exc:

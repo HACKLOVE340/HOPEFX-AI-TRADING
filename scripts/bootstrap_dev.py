@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import os
 import platform
+import re
 import secrets
 import subprocess  # nosec B404 — runs `pre-commit install`, fixed args
 import sys
@@ -83,6 +84,43 @@ def _urlsafe(n: int = 32) -> str:
 
 def _password(n: int = 16) -> str:
     return secrets.token_urlsafe(n)
+
+
+# Every value this file writes is read by four parsers: python-dotenv (the app),
+# Docker Compose, bash `source` (start.sh, scripts/start_prod.sh) and start.ps1's
+# own loader. A value made only of these characters means the same thing to all
+# four unquoted. The generated secrets always are; the one value derived from
+# the machine -- the repository path inside DATABASE_URL -- often is not
+# (`C:/Users/John Smith/...`, `.../OneDrive - Company/...`).
+_UNQUOTED_SAFE = re.compile(r"[A-Za-z0-9_@%+=:,./-]*")
+
+
+def _env_value(value: str) -> str:
+    """Return *value* as it must appear after ``KEY=`` to survive every reader.
+
+    Unchanged when it needs no quoting, so the common case is byte-identical to
+    what every launcher has always read. Otherwise single quotes, which all four
+    parsers treat as literal; double quotes when the value holds an apostrophe
+    and none of the characters a double-quoted value would expand or escape.
+    """
+    if _UNQUOTED_SAFE.fullmatch(value):
+        return value
+    if "'" not in value and "\n" not in value:
+        return f"'{value}'"
+    if not any(ch in value for ch in '"$`\\\n'):
+        return f'"{value}"'
+    raise ValueError(
+        f"cannot write {value!r} to .env so that python-dotenv, Docker Compose, bash and "
+        "PowerShell all read it the same way. Move the repository to a path without "
+        "quotes, '$', backticks or backslashes, or set DATABASE_URL yourself."
+    )
+
+
+def _unquote(value: str) -> str:
+    """Strip one pair of matching surrounding quotes, as python-dotenv does."""
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        return value[1:-1]
+    return value
 
 
 def _generate_env() -> bool:
@@ -148,7 +186,7 @@ AUTH_RATE_LIMIT_WINDOW_SECONDS=60
 {_TRADER_PASSWORD_KEY}={trader_pw}
 
 # -- Database (SQLite for dev) -------------------------------------------------
-DATABASE_URL=sqlite:///{_DB_URL_PATH}
+DATABASE_URL={_env_value(f"sqlite:///{_DB_URL_PATH}")}
 POSTGRES_USER=hopefx
 POSTGRES_PASSWORD={_password(20)}
 POSTGRES_DB=hopefx
@@ -393,7 +431,10 @@ VITE_NUCLEAR_WS_URL=
 HOPEFX_KILL_SWITCH=0
 """
 
-    ENV_PATH.write_text(content, encoding="utf-8")
+    # newline="\n": without it, text mode writes os.linesep, so on Windows every
+    # line ends CRLF and bash `source .env` keeps a "\r" on every value
+    # (API_PORT=$'8000\r'). LF is read correctly by every consumer on every OS.
+    ENV_PATH.write_text(content, encoding="utf-8", newline="\n")
     try:
         ENV_PATH.chmod(0o600)
     except (NotImplementedError, OSError) as exc:
@@ -413,11 +454,11 @@ def _load_env() -> None:
 
         load_dotenv(ENV_PATH, override=False)
     except ImportError:
-        for _line in ENV_PATH.read_text().splitlines():
+        for _line in ENV_PATH.read_text(encoding="utf-8").splitlines():
             line = _line.strip()
             if line and not line.startswith("#") and "=" in line:
                 k, _, v = line.partition("=")
-                os.environ.setdefault(k.strip(), v.strip())
+                os.environ.setdefault(k.strip(), _unquote(v.strip()))
     os.environ.setdefault("SECURITY_JWT_SECRET", secrets.token_urlsafe(48))
 
 

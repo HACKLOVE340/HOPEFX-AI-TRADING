@@ -111,9 +111,18 @@ if (-not (Test-Path ".env")) {
 }
 
 # ── 8. Load .env into process environment ─────────────────────────────────────
-Get-Content ".env" | Where-Object { $_ -notmatch "^\s*#" -and $_ -match "=" } | ForEach-Object {
+# Strip one pair of surrounding quotes, as python-dotenv and Docker Compose do.
+# Without this a quoted value -- scripts\bootstrap_dev.py quotes DATABASE_URL
+# when the repo path has a space, e.g. C:\Users\John Smith -- reached the app
+# with its quotes on, and the process environment wins over the app's own
+# load_dotenv(override=False), so the app could not open its database.
+Get-Content ".env" -Encoding UTF8 | Where-Object { $_ -notmatch "^\s*#" -and $_ -match "=" } | ForEach-Object {
     $kv = $_ -split "=", 2
-    [System.Environment]::SetEnvironmentVariable($kv[0].Trim(), $kv[1].Trim(), "Process")
+    $val = $kv[1].Trim()
+    if ($val.Length -ge 2 -and (($val.StartsWith("'") -and $val.EndsWith("'")) -or ($val.StartsWith('"') -and $val.EndsWith('"')))) {
+        $val = $val.Substring(1, $val.Length - 2)
+    }
+    [System.Environment]::SetEnvironmentVariable($kv[0].Trim(), $val, "Process")
 }
 
 # ── 9. Build frontend if missing OR stale (code changed since last build) ──────
