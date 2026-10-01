@@ -35,6 +35,7 @@ repos:
         exclude: ^\.devcontainer/
       - id: check-toml
       - id: check-merge-conflict
+      - id: check-symlinks
       - id: mixed-line-ending
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
