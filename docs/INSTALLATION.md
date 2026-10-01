@@ -1,5 +1,9 @@
 # Installation
 
+> **Setting up a machine?** [`docs/LOCAL_DEVELOPMENT.md`](LOCAL_DEVELOPMENT.md) is the
+> authoritative, execution-verified guide for macOS and Windows; servers go
+> through [`DEPLOYMENT.md`](../DEPLOYMENT.md). Where the setup steps below differ, those win.
+
 > Full installation guide for Linux, macOS, and Windows.
 > Last updated: 2026-04-01
 
@@ -70,10 +74,10 @@ pip install -r requirements-dev.txt
 ### 5. Configure Environment
 
 ```bash
-cp .env.example .env
+python scripts/bootstrap_dev.py   # writes .env with every secret generated (docs/LOCAL_DEVELOPMENT.md)
 ```
 
-Edit `.env` — at minimum set these four values:
+Every secret below is already generated. Change one only if you need a specific value:
 ```bash
 # Generate with: python -c "import secrets; print(secrets.token_hex(32))"
 SECURITY_JWT_SECRET=<48-char random hex>
@@ -136,9 +140,8 @@ sudo apt install docker-compose-plugin -y
 git clone https://github.com/HACKLOVE340/HOPEFX-AI-TRADING.git
 cd HOPEFX-AI-TRADING
 
-# Configure environment
-cp .env.example .env
-# Edit .env with your secrets and broker credentials
+# Configure environment (never copy .env.example — startup validation rejects it)
+python3 scripts/bootstrap_env.py --domain your-domain.com   # writes .env with every secret generated (DEPLOYMENT.md)
 
 # Start everything (app + PostgreSQL + Redis)
 docker compose up -d

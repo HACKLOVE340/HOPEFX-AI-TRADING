@@ -176,9 +176,8 @@ docker pull hopefx/ai-trading:v1.17.0
 ### Run with Docker Compose
 
 ```bash
-# Copy and configure environment
-cp .env.example .env
-# Edit .env — set SECURITY_JWT_SECRET, HOPEFX_LICENSE_KEY, etc.
+# Generate the environment (never copy .env.example — startup validation rejects it)
+python3 scripts/bootstrap_env.py --domain your-domain.com   # writes .env with every secret generated (DEPLOYMENT.md)
 
 # Start full stack
 docker compose up -d

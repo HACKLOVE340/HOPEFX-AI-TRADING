@@ -10,7 +10,7 @@
 adopted = "2026-09-08"
 # The ratchet. These record what was already wrong at adoption so that NEW
 # violations fail while existing debt is paid down. They may only shrink.
-unowned_count = 197
+unowned_count = 196
 known_duplicate_subjects = []
 
 [[document]]
@@ -73,8 +73,9 @@ state = "draft"
 path = "DEPLOYMENT.md"
 tier = "T2"
 subject = "deployment"
-owner = ""
-state = "draft"
+owner = "hacklove340"
+state = "active"
+note = "The one deployment guide: routes macOS/Windows to docs/LOCAL_DEVELOPMENT.md, VPS paths, CI deploy (deployments/DEPLOY_VPS.md), updates (docs/UPDATE_RUNBOOK.md). docs/DEPLOYMENT.md is a pointer here since 2026-10-01."
 
 [[document]]
 path = "LICENSE-COMMERCIAL.md"
@@ -343,6 +344,14 @@ tier = "T2"
 subject = "kelly_sizing_comparison"
 owner = ""
 state = "draft"
+
+[[document]]
+path = "docs/LOCAL_DEVELOPMENT.md"
+tier = "T2"
+subject = "local_development"
+owner = "hacklove340"
+state = "active"
+note = "Authoritative for macOS and Windows (and Linux desktop) local runs; DEPLOYMENT.md routes to it. Execution evidence 2026-10-01 is in its own table."
 
 [[document]]
 path = "docs/LIVE_DATA_SETUP.md"

@@ -47,7 +47,7 @@ sysctl net.ipv4.tcp_slow_start_after_idle net.ipv4.tcp_low_latency
 
 ### 4. Configure .env
 ```bash
-cp .env.example .env
+python3 scripts/bootstrap_env.py --domain your-domain.com   # writes .env with every secret generated (DEPLOYMENT.md)
 # Set CME, ZMQ, and low-latency vars — see .env.example [Low-Latency] section
 ```
 

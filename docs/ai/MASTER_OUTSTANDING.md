@@ -9,7 +9,7 @@
 This is the single place that answers "what is outstanding". It has two halves and
 they are not equally trustworthy, so they are separated:
 
-* **§A — Decisions only the owner can make.** 19 of them. Nothing below them
+* **§A — Decisions only the owner can make.** 20 of them. Nothing below them
   moves until they are picked, and each is stated with what it costs either way.
   This read "Four of them" until 2026-09-13, when there were already seventeen —
   a reader who trusted it would have believed the owner's queue was a quarter of
@@ -1368,6 +1368,45 @@ disburses nothing. That is precisely why it is worth closing now: the day
 without ever touching the gate, and the gate will still look wired to anyone
 who reads startup.
 
+### A21. Deployment: seven dead artifacts, two generators, and what SIGTERM should mean *(new, 2026-10-01)*
+
+The deployment consolidation (§E60) made one guide per target and fixed what it
+could prove. Five things need an owner, because each has more than one honest
+answer.
+
+1. **Remove seven artifacts that belong to no supported path?** Listed with the
+   measurement against each in `DEPLOYMENT.md` → *Not part of any supported
+   path*: root `deploy.sh`, `deploy.py`, `deployment_guide.py`,
+   `docker/docker-compose.yml`, `deployment/docker-compose.yml` +
+   `deployment/Dockerfile`, `quickstart.py`, `scripts/start_dev.bat`. Nothing
+   was deleted. `quickstart.py` and `deploy.py` are named in
+   `tests/unit/test_dead_file_detection.py`'s allow-list, which would change
+   with them.
+2. **One production `.env` generator or two?** `scripts/bootstrap_env.py`
+   (from `.env.example`, 943 keys) and `deployments/gen_env.sh` (from
+   `.env.production.example`, 126 keys; also inlined in `vps_bootstrap.sh`) both
+   pass production startup validation, and `test_vps_env_generators_agree.py`
+   now keeps the two shell copies in step. Two templates is how
+   `BOOTSTRAP_SUPERADMIN_EMAIL` and `DB_ENCRYPTION_KEY` each went missing from
+   one side.
+3. **`DB_ENCRYPTION_KEY` on an existing deployment.** New `gen_env.sh` /
+   `vps_bootstrap.sh` deployments now get it. A running one that adds it by hand
+   locks out every 2FA-enrolled user (measured: the stored Fernet token fails
+   AES-GCM, reads back `None`, verification fails closed). Turning it on there
+   needs a re-encryption step, or re-enrolment.
+4. **What should SIGTERM do?** Measured on the production-mode app:
+   `risk.manager` halts trading and fires the kill switch, writes
+   `kill_switch.flag` into the working directory, and the process keeps serving.
+   Docker therefore SIGKILLs it after 10 s on every `stop`/redeploy, and the flag
+   lives in `/app`, which survives `docker compose restart` — so a restart can
+   come back halted. Halting on SIGTERM may be exactly right; exiting afterwards,
+   and whether the halt should outlive a restart, is the decision. Not changed:
+   it is a risk gate.
+5. **`deployments/docker-compose.hostinger.yml` says "GENERATED from
+   docker-compose.yml"**, and no generator exists in the repository. One drift
+   was measured (`ALERTMANAGER_PAGERDUTY_KEY` not passed to alertmanager).
+   Write the generator, or drop the claim and own it by hand.
+
 ## §B — Work, ranked
 
 Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones.
@@ -1378,7 +1417,7 @@ Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones
 |---|---|---|
 | `ai/hub/capabilities.py` | Specification capabilities and their evidence | 233 rows · 230 live · 3 staged · 233/233 evidence resolves |
 | `scripts/capability_callers.py` | Live rows with no production caller | 154 screened · **37 flagged** |
-| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 201 registered · **197 unowned** · 3 contested subjects |
+| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 263 registered · **196 unowned** · 3 contested subjects |
 | `docs/FRESHNESS_BASELINE.toml` | Stale references in living documents | **36 outstanding** |
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |
@@ -1530,7 +1569,7 @@ written and the evidence locator resolves, but the row is not claimed live.
 ## §E — Constitutional invariants not yet AVAILABLE
 
 Eleven of twenty-one. INV-03 (*every subsystem has an owner or governance
-authority*) is the only **NEW** one, and it is the same fact as the 197 unowned
+authority*) is the only **NEW** one, and it is the same fact as the 196 unowned
 documents in §C — one gap, two views. The other ten are PARTIAL: they exist and
 under-reach, with the shortfall named per row in `GROUP4_CONSTITUTION.md`.
 
@@ -3597,7 +3636,7 @@ INV-01 (purpose), INV-02 (inputs and outputs), INV-03 (owner — the only NEW
 one), INV-04 (KPIs), INV-07 (versioning and lifecycle) and INV-14 (retirement
 dependencies) are all per-subsystem declarations, which is what Group 2 Chapter
 1's **package ownership register** is. It also retires ADR 0011's compromise,
-gives the 197 unowned documents an owner to follow, turns the caller screen's
+gives the 196 unowned documents an owner to follow, turns the caller screen's
 "inspect this" into "ask this person", and is the input Group 2 item 18 (debt
 budget) and item 22 (`data/` ÷ `data_layer/`) both need.
 
@@ -7278,3 +7317,45 @@ latency. Tests advance a controlled clock and inject a provider timeout.
 This closes the AI gateway portion of the Group 2 acceleration gap only. The
 market-data caches, other routing surfaces, predictive preloading and a
 system-wide answer-invariance proof still need their own work.
+
+## §E60 — One deployment guide per target, and the five defects behind "the env file doesn't generate correctly" (2026-10-01)
+
+Owner report: "I want deployment that works on Mac, Windows and a VPS, and the
+env file doesn't generate correctly." Every claim below was measured by
+executing the generator or script and loading its output with the program that
+consumes it; what could not be executed is named.
+
+**Defects found and fixed, each with a test that failed first**
+
+| Defect | Where | Test |
+|---|---|---|
+| A repo path with a space wrote `DATABASE_URL` unquoted; `start.sh` exited 127 at `source .env`. An apostrophe exited 2 | `scripts/bootstrap_dev.py` | `test_generated_env_loads_identically_everywhere.py` |
+| A `.env` written on Windows was CRLF; bash kept `\r` on every value | `bootstrap_dev.py`, `bootstrap_env.py` | same |
+| `start.ps1` kept quotes python-dotenv strips, and the process env beats `load_dotenv(override=False)` | `start.ps1` (run in PowerShell 7.4.6) | same |
+| `gen_env.sh`'s advisory compose check aborted the script under `pipefail`, before the passwords were printed | `deployments/gen_env.sh` | `test_vps_env_generators_agree.py` |
+| `gen_env.sh` / `vps_bootstrap.sh` generated no `DB_ENCRYPTION_KEY` (the other two generators do) | both | same |
+| `bootstrap_prod.py` — DEPLOYMENT.md's seed step — exited 1 on a `gen_env.sh` deployment | `.env.production.example` | same |
+| `vps_bootstrap.sh` never enabled nginx's `standalone-proxy` profile, so certbot had nothing on port 80 | `deployments/vps_bootstrap.sh` | `test_vps_bootstrap_starts_the_proxy_it_needs.py` |
+| README's quickstart step ran `quickstart.py`, which exits 1; twenty instructions in seventeen files said to copy `.env.example` to `.env`, which startup validation rejects in both modes | docs | `test_setup_docs_name_a_working_env_generator.py` |
+
+**Ruled out by execution:** python-dotenv round-trips all 200 generated dev
+files; a `-`/`--`-leading Redis password starts `redis:7-alpine` with auth
+enforced; Compose reads CRLF and spaced values correctly; the Windows SQLite URL
+form opens; `hdwallet`'s Windows marker and `requirements.lock` are intact
+(11 tests).
+
+**VPS path, executed:** `docker-compose.yml` postgres + redis with `gen_env.sh`
+secrets → healthy; Dockerfile stage 1 built (738 packages); the image's CMD
+under Python 3.12 with the app service's resolved Compose environment →
+preflight 9/9 (migrations on Postgres), `/ready` true with 11/11 components,
+SPA routes byte-identical to the built shell, superadmin login 200. **Not
+executed:** Dockerfile stage 2 (egress policy denied `deb.debian.org`), and
+`vps_bootstrap.sh` / `deployments/deploy.sh` end to end (root, DNS, a real
+certificate). **macOS/Windows:** `start.sh` executed on Linux; `start.ps1`'s
+loader executed in PowerShell 7.4.6; Windows PowerShell 5.1, `start.bat` and a
+real Mac were not available.
+
+**Documents:** `DEPLOYMENT.md` is the hub and the VPS guide;
+`docs/LOCAL_DEVELOPMENT.md` (new) is macOS + Windows; `docs/DEPLOYMENT.md` is a
+pointer; `deployments/DEPLOY_VPS.md` (CI deploy) and `docs/UPDATE_RUNBOOK.md`
+stay as the specific how-tos the hub routes to. Owner decisions: §A21.

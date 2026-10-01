@@ -73,10 +73,10 @@ cd frontend && npx tsc --noEmit && echo "TS OK"
 ## 3. Environment Variables
 
 ```bash
-cp .env.example .env
+python scripts/bootstrap_dev.py   # writes .env with every secret generated (docs/LOCAL_DEVELOPMENT.md)
 ```
 
-Edit `.env` — the fields marked `CHANGE_ME` **must** be set before the app starts:
+`.env.example` documents every variable. Do not copy it: its `CHANGE_ME` placeholders fail startup validation. The generator fills these:
 
 | Variable | Description |
 |----------|-------------|
