@@ -120,11 +120,27 @@ def _keys_set_by(script: Path) -> set[str]:
     return direct | looped
 
 
+#: Keys that differ between the two on purpose. Each needs a reason; anything
+#: else that differs is drift between two copies of one generator.
+_DELIBERATE = {
+    # vps_bootstrap.sh terminates TLS with the bundled nginx and must keep its
+    # profile enabled; gen_env.sh is for servers whose proxy may be Traefik or
+    # Caddy, where starting nginx would fight for ports 80/443.
+    "COMPOSE_PROFILES": "vps_bootstrap.sh",
+}
+
+
 def test_vps_bootstrap_generates_every_key_gen_env_generates():
     gen, vps = _keys_set_by(GEN_ENV), _keys_set_by(VPS_BOOTSTRAP)
     assert len(gen) > 20, f"the parser found only {sorted(gen)} -- it is not reading gen_env.sh"
-    assert gen - vps == set(), f"vps_bootstrap.sh does not generate: {sorted(gen - vps)}"
-    assert vps - gen == set(), f"gen_env.sh does not generate: {sorted(vps - gen)}"
+    only_vps = {k for k in vps - gen if _DELIBERATE.get(k) != "vps_bootstrap.sh"}
+    only_gen = {k for k in gen - vps if _DELIBERATE.get(k) != "gen_env.sh"}
+    assert only_gen == set(), f"vps_bootstrap.sh does not generate: {sorted(only_gen)}"
+    assert only_vps == set(), f"gen_env.sh does not generate: {sorted(only_vps)}"
+    for key, owner in _DELIBERATE.items():
+        assert key in (vps if owner == "vps_bootstrap.sh" else gen), (
+            f"{key} is excused for {owner} but it no longer sets it"
+        )
 
 
 def test_no_generated_value_needs_shell_quoting(gen_env_output):

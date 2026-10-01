@@ -126,10 +126,16 @@ if [ -n "${SUDO}" ]; then
   $SUDO usermod -aG docker "$USER" || true
 fi
 
+# `--profile standalone-proxy`: this script terminates TLS with the BUNDLED
+# nginx, which docker-compose.yml keeps behind that profile (so it stays out of
+# the way where Traefik/Caddy own 80/443). Without it `up` never started nginx,
+# certbot's HTTP-01 webroot challenge had nothing on port 80, and step 7 died;
+# `restart nginx` even exited 0 having done nothing. Step 6 also writes
+# COMPOSE_PROFILES into .env so deployments/deploy.sh keeps nginx on every deploy.
 if [ -n "$SUDO" ]; then
-  COMPOSE=(sudo docker compose)
+  COMPOSE=(sudo docker compose --profile standalone-proxy)
 else
-  COMPOSE=(docker compose)
+  COMPOSE=(docker compose --profile standalone-proxy)
 fi
 "${COMPOSE[@]}" version >/dev/null 2>&1 || die "docker compose plugin not found even after Docker install — check the Docker install log above."
 ok "Docker Compose available: $("${COMPOSE[@]}" version --short 2>/dev/null || echo unknown)"
@@ -227,6 +233,10 @@ else
   cp .env.production.example .env
   chmod 600 .env
   env_set HOPEFX_DOMAIN "$DOMAIN"
+  # Persist the nginx profile for every later `docker compose` on this server --
+  # deployments/deploy.sh (CI), restarts, updates. Compose reads COMPOSE_PROFILES
+  # from .env; without it they run the stack without the proxy this script set up.
+  env_set COMPOSE_PROFILES standalone-proxy
   env_set ALLOWED_ORIGINS "https://${DOMAIN}"
   # Public origin embedded in outgoing links (email verification, password
   # reset, Stripe redirects). Without this the app falls back to
