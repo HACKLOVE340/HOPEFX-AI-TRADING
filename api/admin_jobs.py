@@ -104,6 +104,14 @@ JOBS: dict[str, Job] = {
             option_argv={"mode": {"smoke": ("--smoke",), "standard": (), "extended": ("--extended",)}},
         ),
         Job(
+            id="draft_improvement",
+            title="Draft an improvement (AI proposes, human applies)",
+            description="Asks the routed model for a patch and writes it to drafts/. "
+            "Never applied, run or committed — ADR 0022.",
+            script="",  # no child process: see _run_draft
+            timeout_s=300,
+        ),
+        Job(
             id="reports",
             title="Measurement reports",
             description="Backlog, model provenance or drift-guard report, measured from the code.",
@@ -177,6 +185,7 @@ class _Run:
     finished_at: datetime | None = None
     exit_code: int | None = None
     output_tail: str = ""
+    draft_path: str | None = None
     proc: subprocess.Popen | None = None
     cancel_requested: bool = False
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -190,6 +199,7 @@ class _Run:
             "finished_at": self.finished_at.isoformat() if self.finished_at else None,
             "exit_code": self.exit_code,
             "output_tail": self.output_tail,
+            "draft_path": self.draft_path,
         }
 
 
@@ -279,6 +289,9 @@ _spawn = _real_spawn
 class StartBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     options: dict[str, str] | None = None
+    #: Only for ``draft_improvement``. Free text is allowed because it is a
+    #: prompt to a model, not code; the model's answer is never executed.
+    prompt: str | None = None
 
 
 def _get_run(run_id: str) -> _Run:
@@ -308,6 +321,16 @@ def start_job(job_id: str, body: StartBody | None = None, user: TokenPayload = D
     job = JOBS.get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Unknown job")
+    prompt = body.prompt if body else None
+    if job_id == DRAFT_JOB_ID:
+        if not prompt or not prompt.strip():
+            raise HTTPException(status_code=422, detail="draft_improvement requires a non-empty 'prompt'")
+        if len(prompt) > MAX_PROMPT_CHARS:
+            raise HTTPException(status_code=422, detail="prompt too long")
+        build_argv(job, body.options if body else None)  # rejects any option
+        return _start_draft(prompt, user)
+    if prompt is not None:
+        raise HTTPException(status_code=422, detail="'prompt' is only accepted by draft_improvement")
     argv = build_argv(job, body.options if body else None)
     with _STATE_LOCK:
         if job_id in _ACTIVE:
@@ -341,3 +364,101 @@ def cancel_run(run_id: str, user: TokenPayload = Depends(require_superadmin_2fa)
                 _kill_group(run.proc)
     _audit(user, "admin_job.cancel", {"job_id": run.job_id, "run_id": run_id})
     return run.as_dict()
+
+
+# --- draft_improvement ---
+#
+# ADR 0022: the platform's AI may DRAFT a code change; a human does everything
+# else. This section has no process, VCS or apply path, by construction — the
+# model's text is written to a file and returned, and that is all.
+# tests/unit/test_admin_draft_improvement.py asserts the absence of each.
+
+DRAFT_JOB_ID = "draft_improvement"
+DRAFTS_DIR = REPO_ROOT / "drafts"
+MAX_PROMPT_CHARS = 8_000
+_TREE_DIRS = ("api", "ai", "core", "risk", "execution", "ml", "brokers", "data_layer", "scripts")
+_TREE_MAX = 400
+_draft_async = True
+
+_DRAFT_INSTRUCTIONS = (
+    "You are proposing a code change to the HOPEFX repository for HUMAN REVIEW.\n"
+    "Reply with a unified diff in a ```diff block, followed by a short rationale and the\n"
+    "tests a reviewer should run. Your reply will be saved as text only; it will not be\n"
+    "executed or applied. Do not include secrets.\n"
+)
+
+
+def _file_tree() -> str:
+    """A bounded list of top-level Python file paths — names only, no contents."""
+    paths: list[str] = []
+    for top in _TREE_DIRS:
+        base = REPO_ROOT / top
+        if not base.is_dir():
+            continue
+        for f in sorted(base.rglob("*.py")):
+            if "__pycache__" in f.parts:
+                continue
+            paths.append(str(f.relative_to(REPO_ROOT)))
+            if len(paths) >= _TREE_MAX:
+                return "\n".join(paths) + "\n... (truncated)"
+    return "\n".join(paths)
+
+
+def _build_draft_prompt(prompt: str) -> str:
+    return f"{_DRAFT_INSTRUCTIONS}\nRepository files (paths only):\n{_file_tree()}\n\nRequest:\n{prompt.strip()}\n"
+
+
+def _draft_ask(full_prompt: str) -> str:
+    """One call through the gateway chain, like every other model call."""
+    from ai.gateway.adapters import build_providers
+    from ai.gateway.client import GatewayClient, ModelRequest
+
+    client = GatewayClient(build_providers())
+    return client.call_sync(ModelRequest(role="reasoning", prompt=full_prompt), operator="admin_jobs.draft").text
+
+
+def _write_draft(run_id: str, prompt: str, text: str) -> Path:
+    DRAFTS_DIR.mkdir(parents=True, exist_ok=True)
+    path = DRAFTS_DIR / f"{run_id}.md"  # run_id is a uuid hex: no traversal
+    header = (
+        f"<!-- DRAFT — NOT APPLIED. AI-proposed text for human review only (ADR 0022). -->\n"
+        f"# Draft {run_id}\n\n"
+        f"Generated: {datetime.now(timezone.utc).isoformat()}\n\n"
+        "**Status: NOT APPLIED.** Read it, then apply it yourself in a real session; tests, CI\n"
+        "and review follow as for any change. Nothing on the platform applies it.\n\n"
+        f"## Request\n\n{prompt.strip()}\n\n## Model output (verbatim, untrusted)\n\n"
+    )
+    path.write_text(header + text, encoding="utf-8")
+    return path
+
+
+def _run_draft(run: _Run, prompt: str) -> None:
+    try:
+        text = _draft_ask(_build_draft_prompt(prompt))
+        path = _write_draft(run.run_id, prompt, text)
+        with run.lock:
+            run.draft_path = str(path)
+            run.output_tail = text[-OUTPUT_TAIL_CHARS:]
+            run.status, run.exit_code = "succeeded", 0
+    except Exception as exc:  # surfaced to the operator, not swallowed
+        logger.warning("draft_improvement %s failed: %s", run.run_id, exc)
+        with run.lock:
+            run.output_tail = f"draft failed: {type(exc).__name__}: {exc}"
+            run.status, run.exit_code = "failed", 1
+    run.finished_at = datetime.now(timezone.utc)
+    _on_finish(run)
+
+
+def _start_draft(prompt: str, user: TokenPayload) -> dict:
+    with _STATE_LOCK:
+        if DRAFT_JOB_ID in _ACTIVE:
+            raise HTTPException(status_code=409, detail="Job already running")
+        run = _Run(run_id=uuid.uuid4().hex, job_id=DRAFT_JOB_ID)
+        _RUNS[run.run_id] = run
+        _ACTIVE[DRAFT_JOB_ID] = run.run_id
+    _audit(user, "admin_job.start", {"job_id": DRAFT_JOB_ID, "run_id": run.run_id, "prompt_chars": len(prompt)})
+    if _draft_async:
+        threading.Thread(target=_run_draft, args=(run, prompt), daemon=True, name=f"admin-draft-{run.run_id}").start()
+    else:
+        _run_draft(run, prompt)
+    return {"run_id": run.run_id}

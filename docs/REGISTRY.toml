@@ -1760,3 +1760,17 @@ tier = "T3"
 subject = "outcome-0021"
 owner = "hacklove340"
 state = "active"
+
+[[document]]
+path = "docs/decisions/0022-ai-drafts-code-changes-humans-apply-them.md"
+tier = "T3"
+subject = "decision-0022"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0022.md"
+tier = "T3"
+subject = "outcome-0022"
+owner = "hacklove340"
+state = "active"
