@@ -9,7 +9,7 @@
 This is the single place that answers "what is outstanding". It has two halves and
 they are not equally trustworthy, so they are separated:
 
-* **§A — Decisions only the owner can make.** 23 of them. Nothing below them
+* **§A — Decisions only the owner can make.** 24 of them. Nothing below them
   moves until they are picked, and each is stated with what it costs either way.
   This read "Four of them" until 2026-09-13, when there were already seventeen —
   a reader who trusted it would have believed the owner's queue was a quarter of
@@ -1515,6 +1515,27 @@ not deployment.
 
 Not changed: tightening it would switch off a working feature without a
 decision, and loosening the generation gate was never on the table.
+
+### A25. Heavy work runs as fixed superadmin jobs; a free-form terminal is not built *(new, 2026-10-02)*
+
+Training, the multi-symbol backtest and the measurement reports run from
+`api/admin_jobs.py` (`/api/admin/jobs`) as **fixed** jobs: each is a constant
+argv with enumerated option values (422 on anything else), run with
+`sys.executable` in its own process group with a scrubbed environment
+(`PATH`, `LANG`, `LC_ALL`, `TZ`, `HOME`, plus `PYTHONPATH` = repo root — no
+`DATABASE_URL`, secrets or proxy URLs), killed as a group on timeout or cancel,
+behind `require_superadmin_2fa`, with start/finish in the superadmin audit chain.
+A free-form AI code terminal was considered and **not built**.
+
+Open for the owner:
+
+* **Egress proxy.** Proxy URLs can embed credentials, so they are not passed
+  on; a deployment that needs a proxy for yfinance will see `retrain_model` and
+  `full_backtest` fail with a network error. Allowlisting `HTTPS_PROXY` is a
+  decision, not a default.
+* **`reports` → `drift_guard`** exits 1 today: the stale-model gate (§A0)
+  refuses inference. That is the gate working; the job reports it as `failed`.
+* Run state is in-process memory — a restart forgets runs and kills children.
 
 ## §B — Work, ranked
 
