@@ -139,6 +139,32 @@ def should_fall_through(reason: str) -> bool:
     return False
 
 
+def _read_saved_policy() -> tuple[dict | None, str]:
+    """(saved policy, "") when a valid one is stored, else (None, why not).
+
+    Split out of `_stored_config` so the SAME read can be reported, not just
+    obeyed: `egress_policy_state` tells an operator why hosted models are not
+    being used, from the code path that decided it.
+    """
+    try:
+        from api.superadmin import platform
+
+        store = platform._get_config_store()
+        if store is None:
+            return None, "config store unavailable"
+        raw, available = store.read_with_status(platform._PLATFORM_CONFIG_KEY)
+        if not available:
+            return None, "config read unavailable"
+        if raw is None:
+            return None, "no saved egress policy"
+        saved = json.loads(raw) if isinstance(raw, str) else raw
+        if not isinstance(saved, dict) or type(saved.get("llm_local_only")) is not bool:
+            return None, "saved egress policy missing or invalid"
+        return {**platform._PLATFORM_CONFIG_DEFAULTS, **saved}, ""
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {exc}"
+
+
 def _stored_config() -> dict:
     """Read the durable egress policy, distinguishing absence from an outage.
 
@@ -147,24 +173,47 @@ def _stored_config() -> dict:
     policy permits the configured chain; all other states admit local only.
     This is evaluated on every resolution.
     """
-    try:
-        from api.superadmin import platform
+    saved, problem = _read_saved_policy()
+    if saved is not None:
+        return saved
+    logger.warning("model chain: egress policy unavailable (%s); restricting to local inference", problem)
+    return {"llm_local_only": True}
 
-        store = platform._get_config_store()
-        if store is None:
-            raise RuntimeError("config store unavailable")
-        raw, available = store.read_with_status(platform._PLATFORM_CONFIG_KEY)
-        if not available:
-            raise RuntimeError("config read unavailable")
-        if raw is None:
-            raise ValueError("no saved egress policy")
-        saved = json.loads(raw) if isinstance(raw, str) else raw
-        if not isinstance(saved, dict) or type(saved.get("llm_local_only")) is not bool:
-            raise ValueError("saved egress policy missing or invalid")
-        return {**platform._PLATFORM_CONFIG_DEFAULTS, **saved}
-    except Exception as exc:
-        logger.warning("model chain: egress policy unavailable (%s); restricting to local inference", exc)
-        return {"llm_local_only": True}
+
+def egress_policy_state() -> dict[str, object]:
+    """Why the chain is, or is not, allowed to reach hosted vendors — for display.
+
+    The fail-closed policy above is correct and stays; what was missing is any
+    way for an operator to SEE it. Measured 2026-10-01: a deployment with an
+    API key set and no saved policy resolved every role to the local leg only,
+    and every AI page reported "no backend configured" — while a key sat in the
+    environment. The fix for that is a superadmin saving the policy, not a
+    weaker gate, so this names the fix instead of hiding the cause.
+    """
+    saved, problem = _read_saved_policy()
+    if saved is None:
+        return {
+            "state": "local_only_unsaved",
+            "hosted_allowed": False,
+            "detail": (
+                f"Hosted AI vendors are blocked: {problem}. Only a local model may answer until a "
+                "superadmin saves the platform configuration with 'local only' switched off."
+            ),
+            "local_endpoint_approved": _sovereign_local_endpoint(),
+        }
+    if _truthy(saved.get("llm_local_only")):
+        return {
+            "state": "local_only_saved",
+            "hosted_allowed": False,
+            "detail": "Local-only mode is on: prompts never leave this deployment.",
+            "local_endpoint_approved": _sovereign_local_endpoint(),
+        }
+    return {
+        "state": "hosted_allowed",
+        "hosted_allowed": True,
+        "detail": "Hosted AI vendors are permitted by the saved platform configuration.",
+        "local_endpoint_approved": _sovereign_local_endpoint(),
+    }
 
 
 DEFAULT_LOCAL_MODEL: Final = "llama3"
@@ -240,9 +289,64 @@ def _local_is_ready() -> bool:
         return False
 
 
-def _local_leg(config: dict) -> ChainLeg:
-    """The optional on-hardware leg. Its identifier is configurable; its position is not."""
-    model = str(config.get("llm_local_model", "") or "").strip() or DEFAULT_LOCAL_MODEL
+#: What the `vision` role's local leg runs when nothing names one. The text
+#: model cannot see; handing it an image gets a confident answer about nothing.
+DEFAULT_LOCAL_VISION_MODEL: Final = "llava"
+
+
+def _models_told_to_pull() -> tuple[str, ...]:
+    """`LOCAL_MODEL_NAMES` — what `ai.local_model` pulls at startup, in order.
+
+    Read here rather than imported so the chain stays importable on its own;
+    the parsing is the same (comma-separated, blanks dropped).
+    """
+    import os
+
+    raw = os.getenv("LOCAL_MODEL_NAMES", "") or ""
+    return tuple(part.strip() for part in raw.split(",") if part.strip())
+
+
+def _is_vision_family(model: str) -> bool:
+    from ai.gateway.adapters import OLLAMA_VISION_FAMILIES
+
+    return model.split(":", 1)[0].strip().lower() in OLLAMA_VISION_FAMILIES
+
+
+def _local_leg(config: dict, role: str = "reasoning") -> ChainLeg:
+    """The optional on-hardware leg. Its identifier is configurable; its position is not.
+
+    Which model, most specific first:
+
+    * vision: `llm_local_vision_model`, then `OLLAMA_VISION_MODEL`, then the
+      first vision-capable name in `LOCAL_MODEL_NAMES`, then `llava`.
+    * every other role: `llm_local_model`, then `OLLAMA_MODEL`, then the first
+      text model in `LOCAL_MODEL_NAMES`, then `llama3`.
+
+    `LOCAL_MODEL_NAMES` is in the list because it is what the runtime PULLS. A
+    chain naming `llama3` on a box that pulled `qwen2.5:3b` asks Ollama for a
+    model it does not have, and every local answer is a 404.
+    """
+    import os
+
+    pulled = _models_told_to_pull()
+    if role == "vision":
+        model = (
+            str(config.get("llm_local_vision_model", "") or "").strip()
+            or (os.getenv("OLLAMA_VISION_MODEL", "") or "").strip()
+            or next((name for name in pulled if _is_vision_family(name)), "")
+            or DEFAULT_LOCAL_VISION_MODEL
+        )
+    else:
+        saved = str(config.get("llm_local_model", "") or "").strip()
+        from_env = (os.getenv("OLLAMA_MODEL", "") or "").strip() or next(
+            (name for name in pulled if not _is_vision_family(name)), ""
+        )
+        # The platform config merges its defaults in, so a saved "llama3" and
+        # an untouched default are indistinguishable. An operator who told the
+        # runtime to pull something else has said more than the default has,
+        # so the default yields to it; any OTHER saved value is a deliberate
+        # choice and wins.
+        model = saved if saved and saved != DEFAULT_LOCAL_MODEL else (from_env or saved or DEFAULT_LOCAL_MODEL)
     return ChainLeg(LOCAL_PROVIDER, model)
 
 
@@ -312,7 +416,7 @@ def resolve_chain(role: str) -> tuple[ChainLeg, ...]:
         if not _sovereign_local_endpoint():
             logger.error("chain[%s]: local-only endpoint is not approved; refusing inference", role)
             return ()
-        return (_local_leg(config),)
+        return (_local_leg(config, role),)
 
     legs = _configured_legs(config, role)
     if legs is None:
@@ -326,7 +430,7 @@ def resolve_chain(role: str) -> tuple[ChainLeg, ...]:
                 legs = [legs[0]] + [fallback] + [leg for leg in legs[1:] if leg != fallback]
 
     if _truthy(config.get("llm_local_enabled")) and not any(leg.provider == LOCAL_PROVIDER for leg in legs):
-        legs = [*legs, _local_leg(config)]
+        legs = [*legs, _local_leg(config, role)]
 
     # ── Local as primary ────────────────────────────────────────────────────
     #
@@ -356,13 +460,13 @@ def resolve_chain(role: str) -> tuple[ChainLeg, ...]:
     # set `llm_local_enabled`, so a deployment that never touched that setting
     # lost the AI entirely the moment its providers went down.
     if _local_is_ready() and not any(leg.provider == LOCAL_PROVIDER for leg in legs):
-        legs = [*legs, _local_leg(config)]
+        legs = [*legs, _local_leg(config, role)]
 
     wants_local_first = _truthy(config.get("llm_local_first"))
     nothing_else_can_answer = not any(leg.provider in _credentialed_providers() for leg in legs)
 
     if (wants_local_first or nothing_else_can_answer) and _local_is_ready():
-        local = _local_leg(config)
+        local = _local_leg(config, role)
         if not legs or legs[0] != local:
             legs = [local] + [leg for leg in legs if leg != local]
             if nothing_else_can_answer and not wants_local_first:
@@ -397,8 +501,10 @@ def resolve_embedding_model() -> ChainLeg | None:
 __all__ = [
     "DEFAULT_CHAINS",
     "DEFAULT_LOCAL_MODEL",
+    "DEFAULT_LOCAL_VISION_MODEL",
     "LOCAL_PROVIDER",
     "ChainLeg",
+    "egress_policy_state",
     "resolve_chain",
     "resolve_embedding_model",
     "should_fall_through",

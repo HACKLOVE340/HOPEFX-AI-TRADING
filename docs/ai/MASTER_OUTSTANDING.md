@@ -9,7 +9,7 @@
 This is the single place that answers "what is outstanding". It has two halves and
 they are not equally trustworthy, so they are separated:
 
-* **§A — Decisions only the owner can make.** 19 of them. Nothing below them
+* **§A — Decisions only the owner can make.** 22 of them. Nothing below them
   moves until they are picked, and each is stated with what it costs either way.
   This read "Four of them" until 2026-09-13, when there were already seventeen —
   a reader who trusted it would have believed the owner's queue was a quarter of
@@ -1368,6 +1368,59 @@ disburses nothing. That is precisely why it is worth closing now: the day
 without ever touching the gate, and the gate will still look wired to anyone
 who reads startup.
 
+### A22. Hosted AI models are blocked until a superadmin saves the egress policy *(new, 2026-10-02)*
+
+Since 2026-09-28 the gateway fails closed: with no saved platform configuration
+(fresh install, restored DB, missing row) every role resolves to the local
+Ollama leg only, whatever API keys are set. That is correct and stays. What it
+means in practice, measured 2026-10-01 on a dev server with no saved policy:
+every AI page answered from the local model, and a deployment with an
+`ANTHROPIC_API_KEY` but no Ollama would have had **no AI at all** while a key
+sat in the environment. `/api/chat/status`, `/api/brain/health` and the AI
+Assistant page now say so in words (`egress.state = local_only_unsaved`).
+
+* **Keep it** — the operator saves Platform Configuration once (AI Core or
+  Settings) with "local only" off. Costs one step per deployment; nothing leaks
+  by default.
+* **Seed a saved policy at bootstrap** (`scripts/bootstrap_dev.py` /
+  `bootstrap_env.py`) — hosted models work out of the box, but the decision to
+  allow egress is then made by an installer rather than by a person.
+
+### A23. AI Strategy is a "professional" page and an admin-only endpoint *(new, 2026-10-02)*
+
+`/ai-strategy` is plan-gated to `professional` in `navConfig.ts`, and
+`POST /api/brain/generate-strategy` requires role `admin` (each generation is up
+to three paid model calls; `tests/unit/test_auth_gates.py` pins it). A
+professional, non-admin user can open the page and every generation returns
+403. The page now shows the server's reason ("Role 'admin' required") instead of
+"Request failed with status code 403", but the mismatch is a product decision:
+
+* **Keep admin-only** and hide or label the page for non-admins; or
+* **Open it to the plan** behind the per-user AI quota (`core/ai_quota.py`) and
+  the gateway's spend ceiling — the controls that already bound chat.
+
+The gate was not changed.
+
+### A24. Model-written strategy code: generation is gated, deployment is not *(new, 2026-10-02)*
+
+`LLM_CODE_EXECUTION_ENABLED` (default **false**) stops `brain/llm_agent.py`
+from executing generated code, so with it off the generator now returns the
+code checked **statically** (parse, sandbox import/call screen, `GeneratedStrategy(BaseStrategy)`
+with `analyze` and `generate_signal`) and labelled `execution: "static_only"` —
+never presented as run or backtested. But `POST /api/brain/deploy-strategy`
+hands the same code to `strategies/dynamic_registry.py`, which `exec()`s it
+in-process (restricted builtins, admin-only) **regardless of that flag**. So the
+flag that keeps model code out of the trading process covers generation and
+not deployment.
+
+* **Make deploy honour the same flag** (or run its compile in `ai/sandbox`) —
+  consistent, but deployment of generated strategies stops by default; or
+* **Keep deploy as the deliberate human step** — an admin reviews the code and
+  chooses to deploy; document that the flag governs generation only.
+
+Not changed: tightening it would switch off a working feature without a
+decision, and loosening the generation gate was never on the table.
+
 ## §B — Work, ranked
 
 Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones.
@@ -1383,7 +1436,7 @@ Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |
 | `scripts/group4_preservation.py` | Has any title from either Group 4 source been dropped? | 304 titles · **0 missing** ✓ |
-| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 38 gates · **38 proven · 0 unproven** ✓ |
+| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 39 gates · **39 proven · 0 unproven** ✓ |
 
 ### B1. Critical — do these first
 
@@ -1483,7 +1536,7 @@ is the baseline, new violations block, and the baseline may only fall.
 | Stale references in living documents | 41 | `scripts/docs_freshness.py` |
 | Live capabilities with no production caller | 37 flagged of 154 | `scripts/capability_callers.py` |
 | Contested document subjects | 3 | named in `docs/REGISTRY.toml` |
-| Modules with recorded coverage debt | 219 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
+| Modules with recorded coverage debt | 218 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
 
 **The 223 is not 223 untested modules.** Every entry was recorded because
 measurement returned `None`, and until §E20 measurement returned `None` for
@@ -3273,7 +3326,7 @@ recognised as patterns.
 ### Measured after
 
     adr.py --check        9 records, all well formed
-    gate_evidence.py      38 gates · 38 proven able to fail · 0 unproven
+    gate_evidence.py      39 gates · 39 proven able to fail · 0 unproven
     docs_registry.py      0 blocking (all nine registered T3, owned)
     docs_freshness.py     0 blocking · doc_metrics 0 drifted
 
@@ -3475,7 +3528,7 @@ one hook type over. Both types are installed now.
 
     change_records                                42 tests
     change-record gate injections                 15 tests
-    gate_evidence.py                              38 gates · 38 proven · 0 unproven
+    gate_evidence.py                              39 gates · 39 proven · 0 unproven
     adr.py --check                                11 records, all well formed
     docs_registry / docs_freshness / doc_metrics  0 blocking · 0 drifted
 
@@ -3542,7 +3595,7 @@ item 14 is *tier the six dated audits*, and a seventh would grow the debt.
     backend tests        21,732 pass · 0 fail · 30 skipped
     frontend tests        2,809 pass · 0 fail  (154 files)
     CI gates                 14 of 14 pass
-    gate evidence            38 gates · 38 proven able to fail · 0 unproven
+    gate evidence            39 gates · 39 proven able to fail · 0 unproven
     security analyzer         0 findings
     invariant predicates    339 across 34 modules
     spec capabilities       233 rows · 233 live · 0 staged
@@ -3673,7 +3726,7 @@ that one fact:
 
 **Closed this session:** `scripts/frontend_colour_ratchet.py` +
 `docs/FRONTEND_COLOUR_DEBT.json`, wired into pre-commit and registered in
-`GATE_EVIDENCE.toml` (38 gates, 38 proven). The count may now only fall.
+`GATE_EVIDENCE.toml` (39 gates, 39 proven). The count may now only fall.
 
 **The codemod was the owner's call and the owner made it, 2026-09-14.**
 `scripts/frontend_token_codemod.py` retired 2,628 literals across 169 files —
@@ -5913,7 +5966,7 @@ run, not a recollection.
 | Group 2 platform gaps | 19 outstanding (3 struck through) |
 | Group 3 knowledge gaps | 6 outstanding (8 struck through) |
 | Group 4 invariants | 21 recorded · **11 not yet AVAILABLE** |
-| Safety gates | 38 gates · 38 proven able to fail · **0 unproven** |
+| Safety gates | 39 gates · 39 proven able to fail · **0 unproven** |
 | Coverage debt | 365 modules recorded |
 | Owner decisions | §A1 (RPO/RTO), §A4, §A5, plus three opened this session |
 
@@ -7278,3 +7331,72 @@ latency. Tests advance a controlled clock and inject a provider timeout.
 This closes the AI gateway portion of the Group 2 acceleration gap only. The
 market-data caches, other routing surfaces, predictive preloading and a
 system-wide answer-invariance proof still need their own work.
+
+## 2026-10-02 — Every AI page answers through the chain, knows the platform, and can see
+
+The owner reported: Ollama does not serve the AI pages, the model "doesn't
+recognize my platform", the AI chat "cannot chat", no page accepts an image,
+and AI Strategy "doesn't generate one". Each was reproduced on a live server
+(`run.py --mode api`, a trader and an admin login, CSRF double-submit) before it
+was fixed; the tests below fail on the pre-fix tree and pass after.
+
+**Routing.** `api/chat.py`, `api/brain.py` (chat, generate-strategy, health,
+status, insights) decided "is AI available" from `_detect_llm_backend()` —
+`ANTHROPIC_API_KEY`/`OPENAI_API_KEY` only — and `LLMAgent` refused to construct
+without one of them, although its calls already went through the gateway. A
+local-only, Google-only or OpenAI-compatible deployment got a canned offline
+paragraph. They now ask `ai/assistant/routing.py`, which answers from the same
+`resolve_chain` + `build_providers` the gateway dispatches on, and
+`LLMAgent(backend="gateway")` lets the chain decide. Switching the chain on AI
+Core switches every surface (`test_switching_the_chain_on_ai_core_switches_every_surface`).
+In the gateway itself: `build_providers()` omitted Ollama when the chain had just
+promoted it on the readiness probe (no `OLLAMA_BASE_URL` set) — the leg was
+skipped as `no_credentials`; an unpulled local model (HTTP 404) halted the chain
+instead of falling through; the local leg ignored `LOCAL_MODEL_NAMES`.
+`tests/unit/test_local_leg_is_reachable_and_can_see.py` (13),
+`tests/unit/test_every_ai_surface_routes_through_the_chain.py` (21).
+
+**Self-knowledge.** Nothing told a model what HOPEFX is. `ai/assistant/knowledge.py`
+builds a bounded platform reference for every chat turn: honesty rules, curated
+facts checked against the code (`ai/assistant/platform_facts.md`), the page
+catalogue DERIVED from the frontend navigation (`ai/assistant/platform_pages.json`,
+`python scripts/ai_platform_catalogue.py --check` fails on drift), the live
+model routing (names only — never a key or URL), and labelled documentation
+excerpts. The offline reply, which sent users to a "Risk page" and a "Positions
+page" that do not exist, now answers from the same reference.
+`tests/unit/test_the_assistant_knows_the_platform.py` (13).
+
+**Images.** The gateway could already carry images to hosted vision models;
+nothing in the UI or chat routes could send one. `/api/chat` and
+`/api/brain/chat` take up to four images; they go to the `vision` chain when a
+model there can see, and when none can the reply says the image was not read
+and the answering model is told it cannot see it. Ollama gained image support
+per MODEL (`accepts_images`: `/api/show` capabilities, then
+`OLLAMA_VISION_MODELS`, then known families) and the vision role's local leg is
+a vision model (`OLLAMA_VISION_MODEL`, default `llava`). The degraded
+(non-streaming) path no longer drops images. `<AIChat>` gained attach, paste
+and drop with previews and in-browser downscaling (`frontend/src/lib/imageAttach.ts`).
+
+**Strategy generation.** Three causes: the 503 above; with
+`LLM_CODE_EXECUTION_ENABLED=false` (the default, unchanged) every attempt was
+fed back to the model as a "compile error" three times and no code was
+returned; and the browser abandoned the request at axios's 30 s default. Now:
+static check and return (`execution: "static_only"`, with a notice), 420 s
+client budget, server reasons shown, best-attempt code kept. See §A23/§A24.
+
+**Also fixed on the way.** `GET /api/brain/status` returned the raw API key as
+`model` to any signed-in browser. `support/answering.py`, `ai/improve/patcher.py`
+and `ai/telemetry/neural.py` built `GatewayClient()` with an empty provider map,
+so support answers and the improvement cycle could reach no model and telemetry
+reported zero providers. The chat turn timeout was a fixed 25 s, too short for a
+local model on CPU (`CHAT_TIMEOUT_S`, default 90). `/api/chat`'s agent map was
+unbounded and unlocked; it now has a cap and a per-conversation lock.
+
+**Not verified here.** The sandbox cannot run Ollama (ollama.com, the model
+registry and GitHub release assets answer 403), so the live runs used an
+Ollama-protocol server and a real-HTTP test (`test_end_to_end_over_http_to_a_local_model`).
+Hosted vendors could not be reached either: a deliberately wrong OpenAI key
+failed at the transport (`connection_error`) and the chain fell through to the
+local leg; the 401 → `provider_unavailable` mapping is covered by the adapter
+tests. No browser binary could be installed, so the UI is proven by component
+tests (vitest) and the API by live requests, not by a driven browser.

@@ -207,9 +207,14 @@ def _call_gateway(*, prompt: str, operator: str, timeout_s: float) -> Any:
     One function so the tests patch a boundary rather than a vendor, and so
     every refusal above it is exercised against the real composition path.
     """
+    from ai.gateway.adapters import build_providers
     from ai.gateway.client import GatewayClient, ModelRequest
 
-    return GatewayClient().call_sync(
+    # `GatewayClient()` with no argument holds an EMPTY provider map — it does
+    # not discover vendors — so every support answer failed with
+    # NoProviderAvailable on a deployment with several. Built here, per call,
+    # so a key added or a local model started is picked up without a restart.
+    return GatewayClient(build_providers()).call_sync(
         ModelRequest(role="fast", prompt=prompt, timeout_s=timeout_s),
         operator=operator,
     )

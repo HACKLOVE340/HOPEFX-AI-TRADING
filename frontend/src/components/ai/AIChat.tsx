@@ -1,9 +1,19 @@
 /**
  * AIChat — reusable conversational UI wired to the HOPEFX AI assistant.
  *
- * Backend: POST /api/chat (api/chat.py). The backend works with Claude
- * (ANTHROPIC_API_KEY) or OpenAI, and falls back to a rule-based offline
- * assistant when no key is configured — so this component always gets a reply.
+ * Backend: POST /api/chat (api/chat.py). Which model answers is the gateway's
+ * chain — the one a superadmin edits on AI Core — so a hosted vendor or a
+ * local Ollama model can answer, with fall-through when one fails. When none
+ * can, the platform's own reference answers and says so. Every turn carries
+ * the platform reference, so the model can answer questions about the app.
+ *
+ * Images: attach (button), paste or drop up to four. They are validated and
+ * downscaled in the browser (lib/imageAttach.ts) and sent with the message to
+ * the vision chain. If no model that can see is configured the reply says the
+ * image was not read — it is never silently dropped.
+ *
+ * Every reply names the model that wrote it, and a refusal shows the server's
+ * reason (a quota, a role) rather than a blanket "check your connection".
  *
  * Shared by the full-page assistant (pages/AIAssistant.tsx) and the floating
  * support widget (components/ai/AISupportWidget.tsx); `sessionId` keeps their
@@ -14,14 +24,54 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { summonPresence, dismissPresence } from '../../hub/presenceSummons';
 import { aiAssistantApi } from '../../hooks/useApi';
 import { useVoice } from '../../hooks/useVoice';
-import { Bot, Mic, Square, User, Volume2, VolumeX } from 'lucide-react';
+import {
+  ACCEPTED_IMAGE_TYPES, MAX_ATTACHMENTS, AttachmentError, imageFilesFrom, readImageForUpload,
+  type ChatAttachment,
+} from '../../lib/imageAttach';
+import { Bot, Mic, Paperclip, Square, User, Volume2, VolumeX, X } from 'lucide-react';
 
 interface ChatTurn {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   ts: number;
+  /** Thumbnails of what was attached to this user turn. */
+  images?: { name: string; preview: string }[];
+  /** Who wrote an assistant turn: "provider · model", or "offline". */
+  servedBy?: string;
+  /** Something the user should know about this answer. */
+  notice?: string;
+  /** True when this turn reports a failure rather than an answer. */
+  failed?: boolean;
 }
+
+interface ChatReply {
+  response?: string;
+  provider?: string | null;
+  model?: string | null;
+  mode?: string;
+  notice?: string | null;
+  images_seen?: boolean | null;
+}
+
+/** The server's reason for a refusal, or a sentence that matches what happened. */
+function describeFailure(err: unknown): string {
+  const response = (err as { response?: { status?: number; data?: { detail?: unknown } } })?.response;
+  const detail = response?.data?.detail;
+  if (typeof detail === 'string' && detail) return detail;
+  if (detail && typeof detail === 'object') {
+    const msg = (detail as { msg?: string; message?: string }).msg ?? (detail as { message?: string }).message;
+    if (msg) return msg;
+  }
+  if (response?.status === 401) return 'Your session has expired — sign in again to keep chatting.';
+  if (response?.status === 429) return 'You have reached the AI usage limit for now. Try again later.';
+  if (response && (response.status ?? 0) >= 500) return 'The assistant hit a server error. Try again in a moment.';
+  const code = (err as { code?: unknown })?.code;
+  if (code === 'ECONNABORTED') return 'The model took too long to answer. A local model can be slow on a first request — try again.';
+  return "I couldn't reach the assistant just now. Please check your connection and try again.";
+}
+
+const DEFAULT_IMAGE_QUESTION = 'What does this image show?';
 
 interface AIChatProps {
   sessionId: string;
@@ -66,8 +116,11 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
   const [input, setInput]     = useState('');
   const [sending, setSending] = useState(false);
   const [speakReplies, setSpeakReplies] = useState(false);
+  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const [attachError, setAttachError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const inputRef  = useRef<HTMLTextAreaElement | null>(null);
+  const fileRef   = useRef<HTMLInputElement | null>(null);
   const mountedRef = useRef(true);
   const spokenRef  = useRef<string | null>(null);
 
@@ -118,30 +171,74 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
     if (!speakReplies) voice.cancelSpeak();
   }, [speakReplies, voice]);
 
+  /** Validate and add files, up to MAX_ATTACHMENTS; refuse the rest with a reason. */
+  const addFiles = useCallback(async (files: File[]) => {
+    if (!files.length) return;
+    setAttachError(null);
+    const room = MAX_ATTACHMENTS - attachments.length;
+    if (room <= 0) { setAttachError(`At most ${MAX_ATTACHMENTS} images per message.`); return; }
+    const accepted: ChatAttachment[] = [];
+    for (const file of files.slice(0, room)) {
+      try {
+        accepted.push(await readImageForUpload(file));
+      } catch (err) {
+        setAttachError(err instanceof AttachmentError ? err.message : 'That image could not be attached.');
+      }
+    }
+    if (files.length > room) setAttachError(`At most ${MAX_ATTACHMENTS} images per message — the rest were not added.`);
+    if (accepted.length && mountedRef.current) setAttachments(prev => [...prev, ...accepted].slice(0, MAX_ATTACHMENTS));
+  }, [attachments.length]);
+
+  const removeAttachment = useCallback((id: string) => {
+    setAttachments(prev => prev.filter(a => a.id !== id));
+    setAttachError(null);
+  }, []);
+
   const send = useCallback(async (text: string) => {
-    const content = text.trim();
+    const pending = attachments;
+    const content = text.trim() || (pending.length ? DEFAULT_IMAGE_QUESTION : '');
     if (!content || sending) return;
     setInput('');
-    const userTurn: ChatTurn = { id: `u-${Date.now()}`, role: 'user', content, ts: Date.now() };
+    setAttachments([]);
+    setAttachError(null);
+    const userTurn: ChatTurn = {
+      id: `u-${Date.now()}`, role: 'user', content, ts: Date.now(),
+      images: pending.map(a => ({ name: a.name, preview: a.preview })),
+    };
     setTurns(prev => [...prev, userTurn]);
     setSending(true);
     try {
-      const res = await aiAssistantApi.send(content, sessionId);
-      const reply = (res.data as { response?: string }).response ?? 'No response.';
-      if (!mountedRef.current) return;
-      setTurns(prev => [...prev, { id: `a-${Date.now()}`, role: 'assistant', content: reply, ts: Date.now() }]);
-    } catch {
+      const images = pending.map(a => ({ media_type: a.media_type, data_b64: a.data_b64 }));
+      const res = await aiAssistantApi.send(content, sessionId, images.length ? images : undefined);
+      const data = (res.data ?? {}) as ChatReply;
+      const reply = data.response ?? 'No response.';
+      const servedBy = data.mode === 'offline'
+        ? 'offline — platform reference'
+        : data.provider ? `${data.provider}${data.model ? ` · ${data.model}` : ''}` : undefined;
       if (!mountedRef.current) return;
       setTurns(prev => [...prev, {
-        id: `a-${Date.now()}`,
-        role: 'assistant',
-        content: "I couldn't reach the assistant just now. Please check your connection and try again.",
-        ts: Date.now(),
+        id: `a-${Date.now()}`, role: 'assistant', content: reply, ts: Date.now(),
+        servedBy, notice: data.notice ?? undefined,
+      }]);
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setTurns(prev => [...prev, {
+        id: `a-${Date.now()}`, role: 'assistant', content: describeFailure(err), ts: Date.now(), failed: true,
       }]);
     } finally {
       if (mountedRef.current) { setSending(false); inputRef.current?.focus(); }
     }
-  }, [sending, sessionId]);
+  }, [attachments, sending, sessionId]);
+
+  const onPaste = useCallback((e: React.ClipboardEvent) => {
+    const files = imageFilesFrom(e.clipboardData).filter(f => (f.type || '').startsWith('image/'));
+    if (files.length) { e.preventDefault(); void addFiles(files); }
+  }, [addFiles]);
+
+  const onDrop = useCallback((e: React.DragEvent) => {
+    const files = imageFilesFrom(e.dataTransfer);
+    if (files.length) { e.preventDefault(); void addFiles(files); }
+  }, [addFiles]);
 
   const clear = useCallback(async () => {
     setTurns([]);
@@ -152,6 +249,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); }
   };
+  // `Clear conversation` also drops anything attached but not yet sent.
 
   // Toggle hands-free dictation: start listening, and when the user stops
   // speaking auto-send the final transcript.
@@ -166,9 +264,14 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
   const fs = compact ? 13 : 14;
   const pad = compact ? '8px 12px' : '10px 14px';
   const empty = turns.length === 0;
+  const canSend = (input.trim().length > 0 || attachments.length > 0) && !sending;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+    <div
+      style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}
+      onDragOver={(e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); }}
+      onDrop={onDrop}
+    >
       {/* Messages */}
       <div style={{ flex: 1, overflowY: 'auto', padding: compact ? '12px 14px' : '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
         {empty && (
@@ -199,11 +302,33 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
               <div style={{
                 maxWidth: '78%',
                 background: own ? '#1e3a5f' : '#16233a',
-                border: `1px solid ${own ? '#1e4a7f' : '#243b5a'}`,
+                border: `1px solid ${own ? '#1e4a7f' : t.failed ? 'var(--warn)' : '#243b5a'}`,
                 borderRadius: own ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
                 padding: pad, fontSize: fs, color: 'var(--text)', lineHeight: 1.55, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
               }}>
+                {t.images && t.images.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)', marginBottom: 'var(--sp-2)' }}>
+                    {t.images.map((img, i) => (
+                      <img
+                        key={`${t.id}-img-${i}`}
+                        src={img.preview}
+                        alt={`Attached: ${img.name}`}
+                        style={{ maxWidth: 160, maxHeight: 120, borderRadius: 'var(--r-sm)', border: '1px solid var(--border)', objectFit: 'cover' }}
+                      />
+                    ))}
+                  </div>
+                )}
                 {renderText(t.content)}
+                {t.notice && (
+                  <div role="status" style={{ marginTop: 'var(--sp-2)', fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
+                    {t.notice}
+                  </div>
+                )}
+                {!own && t.servedBy && (
+                  <div style={{ marginTop: 'var(--sp-1)', fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>
+                    Answered by {t.servedBy}
+                  </div>
+                )}
               </div>
             </div>
           );
@@ -219,7 +344,67 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
 
       {/* Input */}
       <div style={{ borderTop: '1px solid var(--border)', padding: compact ? '10px 12px' : '12px 20px' }}>
+        {attachments.length > 0 && (
+          <div aria-label="Attached images" style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)', marginBottom: 'var(--sp-2)' }}>
+            {attachments.map(a => (
+              <div key={a.id} style={{ position: 'relative' }}>
+                <img
+                  src={a.preview}
+                  alt={a.name}
+                  style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-strong)' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => removeAttachment(a.id)}
+                  aria-label={`Remove ${a.name}`}
+                  title={`Remove ${a.name}`}
+                  style={{
+                    position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 'var(--r-pill)',
+                    border: '1px solid var(--border-strong)', background: 'var(--surface)', color: 'var(--text-dim)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0,
+                    fontSize: 'var(--fs-label)',
+                  }}
+                >
+                  <X size="1em" aria-hidden />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        {attachError && (
+          <div role="alert" style={{ marginBottom: 'var(--sp-2)', fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
+            {attachError}
+          </div>
+        )}
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+          <input
+            ref={fileRef}
+            type="file"
+            accept={ACCEPTED_IMAGE_TYPES.join(',')}
+            multiple
+            hidden
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? []);
+              e.target.value = '';
+              void addFiles(files);
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={sending || attachments.length >= MAX_ATTACHMENTS}
+            title="Attach image"
+            aria-label="Attach image"
+            style={{
+              background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10,
+              color: 'var(--text-dim)', cursor: sending ? 'not-allowed' : 'pointer',
+              fontSize: fs + 2, padding: compact ? '8px 11px' : '10px 13px',
+            }}
+          >
+            <Paperclip size="1em" aria-hidden />
+          </button>
           <textarea
             ref={inputRef}
             aria-label="Message"
@@ -227,6 +412,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
             rows={1}
             onChange={e => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
+            onPaste={onPaste}
             placeholder={placeholder ?? 'Ask the AI assistant…'}
             style={{
               flex: 1, resize: 'none', maxHeight: 120, background: 'var(--raised)', border: '1px solid var(--border-strong)',
@@ -269,10 +455,11 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
           )}
           <button
             onClick={() => void send(input)}
-            disabled={!input.trim() || sending}
+            disabled={!canSend}
+            aria-label="Send"
             style={{
-              background: input.trim() && !sending ? '#3b82f6' : 'var(--raised)', border: 'none', borderRadius: 10,
-              color: input.trim() && !sending ? '#fff' : 'var(--text-faint)', cursor: input.trim() && !sending ? 'pointer' : 'not-allowed',
+              background: canSend ? '#3b82f6' : 'var(--raised)', border: 'none', borderRadius: 10,
+              color: canSend ? '#fff' : 'var(--text-faint)', cursor: canSend ? 'pointer' : 'not-allowed',
               fontSize: fs, fontWeight: 700, padding: compact ? '8px 14px' : '10px 18px',
             }}
           >

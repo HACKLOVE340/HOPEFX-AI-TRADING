@@ -4,7 +4,9 @@
  *
  * Uses the shared <AIChat> core with a dedicated "support" session so its
  * history stays separate from the full-page assistant. Backed by POST /api/chat
- * (Claude/OpenAI, with offline fallback), so it always responds.
+ * (the gateway chain configured on AI Core — hosted or local Ollama — with an
+ * offline fallback that answers from the platform reference), so it always
+ * responds, can take an attached image, and names the model that answered.
  *
  * ## It can be moved and parked
  *

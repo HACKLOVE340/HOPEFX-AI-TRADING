@@ -1,58 +1,109 @@
-# Choosing the AI provider (Claude vs OpenAI)
+# Choosing which AI model answers
 
-HOPEFX's AI features — the chat assistant, the strategy-generation "brain", and
-the security-analysis agent — run through two entry points: `brain/llm_agent.py`,
-which selects the backend itself, and `security/llm_wrapper.py`, which is now a
-thin adapter onto `ai/gateway` and takes its backend from platform config rather
-than from the environment. For the brain and the chat assistant you pick the provider
-with **environment variables only** — there is **no code change** and no new
-integration to build. Both providers are already implemented.
+> **Rewritten 2026-10-02.** This page used to say the provider was chosen with
+> `LLM_BACKEND` and that only Claude and OpenAI were supported. That stopped
+> being true when every model call moved behind `ai/gateway`, and it was the
+> reason a local-only deployment saw "No LLM backend configured" on every AI
+> page: the chat and strategy routes still asked those two variables. They now
+> ask the gateway's own chain (`ai/assistant/routing.py`).
 
-## The three variables
+HOPEFX's AI features — the AI Assistant page, the support widget, the AI
+Strategy generator, the generation console on AI Core, support-ticket answers
+and the security-analysis agent — all reach a model through **one gateway**,
+`ai/gateway/`. It owns the routing, the fallback between models, the spend
+ceiling, the input/output guardrails and the audit record.
 
-| Variable | What it does | Example |
-|----------|--------------|---------|
-| `LLM_BACKEND` | Which provider to use: `anthropic` (default) or `openai` | `openai` |
-| `ANTHROPIC_API_KEY` | Claude key — required when `LLM_BACKEND=anthropic` | `sk-ant-...` |
-| `OPENAI_API_KEY` | OpenAI key — required when `LLM_BACKEND=openai` | `sk-...` |
-| `ANTHROPIC_MODEL` | (optional) Claude model | `claude-sonnet-4-5` |
-| `OPENAI_MODEL` | (optional) OpenAI model | `o4-mini` / `gpt-4o` |
+## Which model answers: the chain
 
-Set **one** provider and its matching key. The app reads these at startup.
+Each kind of work has an ordered **chain** of models:
 
-## Use Claude (default)
+| Role | Used by | Default chain |
+|------|---------|---------------|
+| `reasoning` | chat, strategy generation | Anthropic → OpenAI → Google |
+| `fast` | support answers, evals | Anthropic → Anthropic (smaller) → Google |
+| `vision` | images attached to a chat | Google → Anthropic |
+| `embedding` | vectors | OpenAI → Google |
 
-In your server's `.env`:
+If a model cannot answer — timeout, rate limit, outage, bad key, a local model
+that is not pulled — the **next** model in the chain is tried. A refusal, a
+guardrail rejection or a spend-limit denial is an answer and is not retried on
+another vendor. A model whose vendor has no key is skipped.
+
+A **superadmin changes the chain on AI Core** (`/ai-core`): the order per role,
+the local model, local-first or local-only. That one setting is what every AI
+page uses. **Hosted vendors are used only after the platform configuration has
+been saved with "local only" off** — until then the gateway fails closed to the
+local model (MASTER_OUTSTANDING §A22).
+
+To see what will answer right now: `GET /api/chat/status` (or the line under the
+AI Assistant title). It names the chat model, the image model, and — if nothing
+can answer — why.
+
+## Keys (hosted vendors)
+
+Set any of these in the server's `.env`; each makes that vendor's legs usable:
+
+| Variable | Vendor |
+|----------|--------|
+| `ANTHROPIC_API_KEY` | Anthropic (Claude) |
+| `OPENAI_API_KEY` | OpenAI |
+| `GOOGLE_API_KEY` (or `GEMINI_API_KEY`) | Google (Gemini) — leads the vision chain |
+| see `ai/gateway/vendors.py` | OpenAI-compatible vendors (Moonshot, Qwen, DeepSeek, Mistral, Groq, xAI, OpenRouter, Together) |
+
+`LLM_BACKEND`, `ANTHROPIC_MODEL` and `OPENAI_MODEL` still exist and are still read
+by `_detect_llm_backend` as a fallback label, but they no longer decide whether
+the AI is available or which model answers.
+
+## A local model with Ollama (no key, nothing leaves the machine)
 
 ```env
-LLM_BACKEND=anthropic
-ANTHROPIC_API_KEY=sk-ant-your-key
+LOCAL_MODEL_AUTOSTART=true          # start Ollama with the app and pull the models
+LOCAL_MODEL_NAMES=llama3,llava      # first text model = chat; a vision model for images
+# or, for a server on another host:
+OLLAMA_BASE_URL=http://ollama.internal:11434
+OLLAMA_LOCAL_ONLY_HOSTS=ollama.internal   # required for local-only mode on a non-loopback host
 ```
 
-## Use OpenAI
+`scripts/install_ollama.sh` (or `.ps1`) installs Ollama. When no hosted vendor has
+a key, a running local model **leads** every chain automatically. A local model
+that is not pulled answers HTTP 404, which now falls through to the next leg
+instead of stopping the chain.
 
-In your server's `.env`:
+**Images locally.** Only some local models can see. The gateway asks the server
+(`/api/show` capabilities), then `OLLAMA_VISION_MODELS`, then the known families
+(llava, llama3.2-vision, moondream, minicpm-v, qwen2.5vl, gemma3, …). A text-only
+model is never handed an image. The `vision` role's local model is
+`OLLAMA_VISION_MODEL`, else the first vision model in `LOCAL_MODEL_NAMES`, else
+`llava`. If no model in the vision chain can see, the assistant says the image
+was not read.
 
-```env
-LLM_BACKEND=openai
-OPENAI_API_KEY=sk-your-key
-# optional: OPENAI_MODEL=gpt-4o
-```
+A local 8B model on a CPU is slow: one chat turn may take up to `CHAT_TIMEOUT_S`
+(default 90 s).
 
-Then restart the app (`docker compose restart app`, or restart your process).
+## What the model is told about the platform
 
-## 🔒 Security — read this
+Every chat turn carries a bounded platform reference (`ai/assistant/knowledge.py`):
+rules for honest answers, curated facts (`ai/assistant/platform_facts.md`), the
+page list derived from the app's navigation (`ai/assistant/platform_pages.json`,
+regenerate with `python scripts/ai_platform_catalogue.py --write`), the live
+model routing (names only — never a key or a URL) and excerpts from the
+user-facing guides, labelled as possibly out of date.
+
+## Security — read this
 
 - **Never paste an API key into a chat, ticket, screenshot, or commit.** A key is
   full billable access to your account.
 - The key lives **only** in `.env` on the server. `.env` is gitignored — it is
   never committed and is not overwritten by deploys, so it's the correct place.
 - If a key was ever exposed, **revoke and regenerate it immediately**
-  (Anthropic console / OpenAI dashboard).
+  (Anthropic console / OpenAI dashboard / Google AI Studio).
+- No status endpoint returns a key: they report vendor names and booleans.
+  (`GET /api/brain/status` used to return the raw key as `model`; fixed 2026-10-02.)
 
 ## Where it's used in the code
 
-- `brain/llm_agent.py` — provider selection + client construction
-  (`LLM_BACKEND` → Anthropic Messages API or OpenAI Chat Completions).
+- `ai/gateway/` — chain, client (fallback, budget, guardrails, audit), adapters.
+- `ai/assistant/` — routing status, platform reference, the shared chat path.
+- `brain/llm_agent.py` — strategy generation and chat history (`backend="gateway"`).
 - `api/chat.py`, `api/brain.py` — the endpoints the UI calls.
-- The `.env.example` block (search `LLM_BACKEND`) documents every variable.
+- The `.env.example` block under `LLM_BACKEND` documents every variable.

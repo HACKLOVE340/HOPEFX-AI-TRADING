@@ -276,6 +276,16 @@ class AgentResult:
     conversation: list[dict[str, str]] = field(default_factory=list)
     error: str | None = None
     strategy_id: str = field(default_factory=lambda: str(uuid.uuid4())[:8])
+    #: "executed" — compiled in the sandbox (and backtested when candles were
+    #: available); "static_only" — model-written code execution is disabled,
+    #: so the code was checked without being run. The caller must be able to
+    #: tell an unbacktested strategy from a backtested one.
+    execution: str = "executed"
+    notice: str | None = None
+    #: Which vendor/model actually wrote the code — the chain decides, not
+    #: `LLMAgent.model`.
+    served_by: str | None = None
+    served_model: str | None = None
 
 
 # ── sandbox execution ─────────────────────────────────────────────────────────
@@ -432,6 +442,57 @@ def _ast_sandbox_check(tree: ast.AST) -> list[str]:
     return checker.violations
 
 
+#: What `_compile_strategy` answers when the execution gate is shut. A named
+#: constant so `generate_strategy` can tell "the gate is shut" apart from "the
+#: code is broken" — the two used to be the same string fed back to the model
+#: as a compile error, so with the gate shut (the default) every generation
+#: spent three model calls asking for a fix to code that had nothing wrong with
+#: it, then returned no strategy at all.
+_EXEC_DISABLED = (
+    "LLM code execution is disabled. Executing model-generated Python in "
+    "the trading process is off by default; set LLM_CODE_EXECUTION_ENABLED=true "
+    "in an isolated research environment to enable it."
+)
+
+#: Methods a strategy must define for `BaseStrategy`'s contract.
+_REQUIRED_STRATEGY_METHODS: frozenset[str] = frozenset({"analyze", "generate_signal"})
+
+
+def _static_check_strategy(code: str) -> str | None:
+    """Check generated code WITHOUT executing it. None when it passes.
+
+    The checks that need no execution, so they may run while the execution gate
+    is shut: it parses; it passes the same AST sandbox screen `_compile_strategy`
+    applies (banned imports and calls); it defines `GeneratedStrategy`, derived
+    from `BaseStrategy`; and that class defines `analyze` and `generate_signal`.
+    Each failure is phrased for the model, because it goes back to the model.
+    """
+    try:
+        tree = ast.parse(code)
+    except SyntaxError as exc:
+        return f"SyntaxError: {exc}"
+    violations = _ast_sandbox_check(tree)
+    if violations:
+        return "Generated code failed sandbox check:\n" + "\n".join(violations)
+    cls = next(
+        (node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "GeneratedStrategy"),
+        None,
+    )
+    if cls is None:
+        return "No class named 'GeneratedStrategy' found at module level"
+    base_names = {
+        base.id if isinstance(base, ast.Name) else base.attr if isinstance(base, ast.Attribute) else ""
+        for base in cls.bases
+    }
+    if "BaseStrategy" not in base_names:
+        return "GeneratedStrategy must subclass BaseStrategy (from strategies.base)"
+    methods = {node.name for node in cls.body if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)}
+    missing = sorted(_REQUIRED_STRATEGY_METHODS - methods)
+    if missing:
+        return f"GeneratedStrategy is missing required method(s): {', '.join(missing)}"
+    return None
+
+
 def _compile_strategy(code: str) -> tuple[Any | None, str | None]:
     """
     Compile and instantiate a GeneratedStrategy from raw source code.
@@ -460,12 +521,7 @@ def _compile_strategy(code: str) -> tuple[Any | None, str | None]:
     fails closed when the flag is unset.
     """
     if not _LLM_CODE_EXEC_ENABLED:
-        return (
-            None,
-            "LLM code execution is disabled. Executing model-generated Python in "
-            "the trading process is off by default; set LLM_CODE_EXECUTION_ENABLED=true "
-            "in an isolated research environment to enable it.",
-        )
+        return None, _EXEC_DISABLED
 
     try:
         tree = ast.parse(code)
@@ -666,6 +722,10 @@ def _run_backtest(
 
 # ── LLM agent ─────────────────────────────────────────────────────────────────
 
+#: Backend names meaning "let the gateway's chain decide". `auto` is accepted
+#: because it is what an operator types.
+_GATEWAY_BACKENDS: frozenset[str] = frozenset({"gateway", "auto", "chain"})
+
 
 class LLMAgent:
     """
@@ -694,6 +754,9 @@ class LLMAgent:
         target_sharpe: float = 1.5,
         candle_fetcher: Any | None = None,
         enable_rag: bool = True,
+        platform_context: Any | None = None,
+        operator: str | None = None,
+        timeout_s: float = 120.0,
     ):
         self._backend: str = (backend or _LLM_BACKEND).lower()
 
@@ -718,12 +781,32 @@ class LLMAgent:
                 raise ValueError("OpenAI API key required — set OPENAI_API_KEY env var or pass api_key= to LLMAgent()")
             self._anthropic_key = None
             self.model = model or _OPENAI_MODEL
+        elif self._backend in _GATEWAY_BACKENDS:
+            # The chain decides. Requiring an Anthropic or OpenAI key here made
+            # every deployment whose models are Ollama, Google or any of the
+            # OpenAI-compatible vendors unable to construct an agent at all —
+            # while every call it would have made already went through the
+            # gateway, which knows about all of them. No key is held here.
+            self._backend = "gateway"
+            self._anthropic_key = None
+            self.model = model or "chain"
         else:
-            raise ValueError(f"Unknown LLM backend '{self._backend}' — use 'anthropic' or 'openai'")
+            raise ValueError(f"Unknown LLM backend '{self._backend}' — use 'anthropic', 'openai' or 'gateway'")
 
         # Machine-initiated generation is billed and audited under its own
         # identity: a strategy-search loop must not exhaust a person's ceiling.
-        self.operator = "strategy-agent"
+        # A conversation, by contrast, is a person's spend: the chat routes pass
+        # the authenticated subject so their own ceiling and audit trail apply.
+        self.operator = operator or "strategy-agent"
+        self.timeout_s = float(timeout_s)
+        #: Callable(question) -> str. The platform reference handed to the model
+        #: with every chat turn (ai/assistant/knowledge.py). None keeps the
+        #: agent's prior behaviour for callers that never asked for it.
+        self._platform_context = platform_context
+        #: The gateway's last ModelResponse — which vendor/model served.
+        self.last_response: Any | None = None
+        #: The reason the last chat turn failed, or None when a model answered.
+        self.last_error: str | None = None
 
         self.max_iterations = max_iterations
         self.target_sharpe = target_sharpe
@@ -773,6 +856,7 @@ class LLMAgent:
         self._history.append({"role": "user", "content": prompt})
 
         best_result: AgentResult | None = None
+        last_compile_error: str | None = None
 
         for iteration in range(1, self.max_iterations + 1):
             logger.info("Iteration %d/%d", iteration, self.max_iterations)
@@ -780,19 +864,59 @@ class LLMAgent:
             # ── call LLM ─────────────────────────────────────────────────────
             code, llm_error = await self._call_llm()
             if llm_error:
-                return AgentResult(
-                    success=False,
-                    strategy_code="",
-                    strategy_name="GeneratedStrategy",
-                    backtest=None,
-                    iterations=iteration,
-                    conversation=list(self._history),
-                    error=llm_error,
+                return self._attribute(
+                    AgentResult(
+                        success=False,
+                        strategy_code="",
+                        strategy_name="GeneratedStrategy",
+                        backtest=None,
+                        iterations=iteration,
+                        conversation=list(self._history),
+                        error=llm_error,
+                    )
                 )
 
             # ── compile ───────────────────────────────────────────────────────
             instance, compile_error = _compile_strategy(code)
+            if instance is None and compile_error == _EXEC_DISABLED:
+                # The execution gate is shut (the default) and stays shut.
+                # What CAN still be checked without running anything is
+                # checked, and a strategy that passes is returned for review —
+                # labelled as unexecuted and unbacktested, never presented as
+                # tested. Before this, the gate's refusal was fed back to the
+                # model as a "compile error" three times and the user got no
+                # strategy at all.
+                static_error = _static_check_strategy(code)
+                if static_error:
+                    last_compile_error = static_error
+                    logger.warning("Static check failed (iter %d): %s", iteration, static_error)
+                    self._history.append(
+                        {
+                            "role": "user",
+                            "content": f"Your code had a compile error:\n{static_error}\n\nFix it and output only the corrected code.",
+                        }
+                    )
+                    continue
+                return self._attribute(
+                    AgentResult(
+                        success=True,
+                        strategy_code=code,
+                        strategy_name="GeneratedStrategy",
+                        backtest=None,
+                        iterations=iteration,
+                        conversation=list(self._history),
+                        execution="static_only",
+                        notice=(
+                            "Checked without running it: it parses, passes the sandbox import/call screen and "
+                            "defines GeneratedStrategy(BaseStrategy) with analyze() and generate_signal(). It was "
+                            "NOT executed or backtested, because running model-written code on this server is off "
+                            "(LLM_CODE_EXECUTION_ENABLED=false). Review it before deploying; deployment validates "
+                            "it again."
+                        ),
+                    )
+                )
             if compile_error:
+                last_compile_error = compile_error
                 logger.warning("Compile error (iter %d): %s", iteration, compile_error)
                 self._history.append(
                     {
@@ -825,7 +949,7 @@ class LLMAgent:
 
             if result.success:
                 logger.info("Target Sharpe reached on iteration %d", iteration)
-                return result
+                return self._attribute(result)
 
             # ── reflect and retry ─────────────────────────────────────────────
             if iteration < self.max_iterations:
@@ -839,18 +963,36 @@ class LLMAgent:
         # return best attempt even if target not met
         if best_result:
             best_result.success = False
-            return best_result
+            sharpe = best_result.backtest.sharpe if best_result.backtest else 0.0
+            best_result.notice = (
+                f"Best of {self.max_iterations} attempts shown: its backtest Sharpe ({sharpe:.2f}) did not reach "
+                f"the target ({self.target_sharpe:.2f}). The code is valid; treat it as a starting point."
+            )
+            return self._attribute(best_result)
 
-        return AgentResult(
-            success=False,
-            strategy_code="",
-            strategy_name="GeneratedStrategy",
-            backtest=None,
-            iterations=self.max_iterations,
-            error="All iterations exhausted without valid strategy",
+        return self._attribute(
+            AgentResult(
+                success=False,
+                strategy_code="",
+                strategy_name="GeneratedStrategy",
+                backtest=None,
+                iterations=self.max_iterations,
+                error=(
+                    "All iterations exhausted without valid strategy"
+                    + (f" — last problem: {last_compile_error[:400]}" if last_compile_error else "")
+                ),
+            )
         )
 
-    async def chat(self, message: str) -> str:
+    def _attribute(self, result: AgentResult) -> AgentResult:
+        """Stamp the result with the vendor/model that actually answered last."""
+        response = self.last_response
+        if response is not None:
+            result.served_by = getattr(response, "provider", None)
+            result.served_model = getattr(response, "model", None)
+        return result
+
+    async def chat(self, message: str, images: tuple[Any, ...] = ()) -> str:
         """
         Free-form chat with the trading assistant (maintains conversation history).
 
@@ -874,24 +1016,40 @@ class LLMAgent:
         # ── RAG context injection ─────────────────────────────────────────────
         rag_context = await self._fetch_rag_context()
 
+        # ── Platform self-knowledge ───────────────────────────────────────────
+        # What the platform is, its pages, its live model routing — so the
+        # model can answer questions about the app it is running inside rather
+        # than inventing one. Ephemeral like the snapshot: the routing can
+        # change between turns, and a stale copy in history would contradict
+        # the fresh one.
+        platform_context = self._platform_context_for(message)
+
         # Build ephemeral system additions (not persisted in history)
         ephemeral_parts: list[str] = []
+        if platform_context:
+            ephemeral_parts.append(platform_context)
         if live_context:
             ephemeral_parts.append(live_context)
         if rag_context:
             ephemeral_parts.append(rag_context)
 
-        if ephemeral_parts:
-            ephemeral_msg = "\n\n".join(ephemeral_parts)
-            messages_with_context = [
-                *list(self._history),
-                {"role": "system", "content": ephemeral_msg},
-                {"role": "user", "content": message},
-            ]
-            response_text, error = await self._call_llm_with_messages(messages_with_context)
+        # What history keeps of an image turn: that there WAS an image. The
+        # bytes are not stored — a later turn re-sending them would cost vision
+        # tokens on every message, and the platform promises frames are not kept.
+        remembered = message if not images else f"{message}\n[attached {len(images)} image(s)]"
+
+        if ephemeral_parts or images:
+            messages_with_context = [*list(self._history)]
+            if ephemeral_parts:
+                messages_with_context.append({"role": "system", "content": "\n\n".join(ephemeral_parts)})
+            messages_with_context.append({"role": "user", "content": message})
+            if images:
+                response_text, error = await self._call_llm_with_messages(messages_with_context, images=images)
+            else:
+                response_text, error = await self._call_llm_with_messages(messages_with_context)
             if not error:
                 # Persist the exchange without the ephemeral context
-                self._history.append({"role": "user", "content": message})
+                self._history.append({"role": "user", "content": remembered})
                 self._history.append({"role": "assistant", "content": response_text})
         else:
             self._history.append({"role": "user", "content": message})
@@ -899,9 +1057,22 @@ class LLMAgent:
             if not error:
                 self._history.append({"role": "assistant", "content": response_text})
 
+        # Recorded so a caller can tell a model's answer from this method's own
+        # apology sentence without parsing it.
+        self.last_error = error
         if error:
             return f"I'm unable to respond right now: {error}"
         return response_text
+
+    def _platform_context_for(self, message: str) -> str:
+        """The platform reference for this question, or "" — never raises."""
+        if self._platform_context is None:
+            return ""
+        try:
+            return str(self._platform_context(message) or "")
+        except Exception as exc:  # grounding is valuable, never load-bearing for a reply
+            logger.warning("LLM agent: platform context unavailable (%s); answering without it", exc)
+            return ""
 
     def _build_live_context(self) -> str:
         """
@@ -1000,8 +1171,16 @@ class LLMAgent:
             content = "\n".join(ln for ln in lines if not ln.startswith("```")).strip()
         return content
 
-    async def _call_llm_with_messages(self, messages: list[dict[str, str]]) -> tuple[str, str | None]:
-        """Call the model with an explicit message list (used for RAG injection)."""
+    async def _call_llm_with_messages(
+        self, messages: list[dict[str, str]], images: tuple[Any, ...] = ()
+    ) -> tuple[str, str | None]:
+        """Call the model with an explicit message list (used for context injection).
+
+        With images the request goes to the `vision` role, whose chain holds
+        the models that can see; without, to `reasoning` as before.
+        """
+        if images:
+            return await self._call_gateway(messages, update_history=False, role="vision", images=images)
         return await self._call_gateway(messages, update_history=False)
 
     async def _call_llm(self) -> tuple[str, str | None]:
@@ -1031,6 +1210,8 @@ class LLMAgent:
         messages: list[dict[str, str]],
         *,
         update_history: bool,
+        role: str = "reasoning",
+        images: tuple[Any, ...] = (),
     ) -> tuple[str, str | None]:
         """Call the model through `ai.gateway`, preserving this agent's contract.
 
@@ -1067,7 +1248,10 @@ class LLMAgent:
             return "", "No LLM vendor is configured"
 
         client = GatewayClient(providers)
-        request = ModelRequest(role="reasoning", prompt=prompt, timeout_s=120.0)
+        try:
+            request = ModelRequest(role=role, prompt=prompt, timeout_s=self.timeout_s, images=tuple(images))
+        except ValueError as exc:
+            return "", f"LLM call refused: {exc}"
         try:
             response = await asyncio.to_thread(client.call_sync, request, operator=self.operator)
         except GuardrailViolation as exc:
@@ -1082,6 +1266,9 @@ class LLMAgent:
         except (OSError, ValueError, RuntimeError, KeyError) as exc:
             return "", f"LLM call failed: {exc}"
 
+        # Kept so a caller can say WHICH model answered — the chain decides,
+        # and an answer whose author is unknown cannot be judged.
+        self.last_response = response
         content = self._strip_fences(response.text.strip())
         if update_history:
             self._history.append({"role": "assistant", "content": content})
@@ -1089,6 +1276,27 @@ class LLMAgent:
 
 
 # ── convenience factory ───────────────────────────────────────────────────────
+
+
+def make_chat_agent(*, operator: str) -> LLMAgent:
+    """The chat agent every AI chat route uses: chain-routed, grounded, billed to the person.
+
+    `backend="gateway"` lets the chain AI Core edits decide which model answers
+    (hosted or local, with fall-through); `platform_context` hands the model the
+    platform reference on every turn (`ai.assistant.knowledge.platform_brief`);
+    `operator` charges the turn to the person, not to the strategy agent. The
+    timeout sits just inside the route's own (`CHAT_TIMEOUT_S`), so the gateway
+    gives up before the route does and the reply can say so.
+    """
+    from ai.assistant.knowledge import platform_brief
+    from ai.assistant.service import chat_timeout_s
+
+    return LLMAgent(
+        backend="gateway",
+        platform_context=platform_brief,
+        operator=operator,
+        timeout_s=max(10.0, chat_timeout_s() - 5.0),
+    )
 
 
 def create_agent(
