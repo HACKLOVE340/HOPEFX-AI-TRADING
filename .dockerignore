@@ -84,3 +84,6 @@ diagnostics/
 .vscode/
 .idea/
 .DS_Store
+
+# ── Personal developer tooling — never part of the runtime image ──
+tooling/
