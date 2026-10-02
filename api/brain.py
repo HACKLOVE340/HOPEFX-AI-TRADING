@@ -25,7 +25,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone as _tz
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from api.auth import TokenPayload, get_current_user, require_role
@@ -217,6 +217,8 @@ class ChatResponse(BaseModel):
     grounded: bool = False
     notice: str | None = None
     images_seen: bool | None = None
+    #: Read-only lookups made this turn, as the user: [{tool, ok, data, error}].
+    tools: list[dict] = Field(default_factory=list)
 
 
 # ── Strategy-generation gate (§A23) ───────────────────────────────────────────
@@ -712,6 +714,9 @@ def _reset_chat_agents_for_test() -> None:
 @router.post("/chat", response_model=ChatResponse)
 async def chat(
     req: ChatRequest,
+    # Optional so the route can be called directly (tests do); FastAPI
+    # injects it by annotation either way. Without it, no tools this turn.
+    request: Request = None,  # type: ignore[assignment]
     user: TokenPayload = Depends(ai_quota(feature="chat")),
 ) -> ChatResponse:
     """
@@ -759,11 +764,15 @@ async def chat(
         # do not alternate. The lock is per conversation, so two users never
         # wait on each other.
         async with convo.lock:
+            from ai.assistant.caller import from_request
+
             reply = await asyncio.wait_for(
-                service.converse(convo.agent, req.message, images), timeout=service.chat_timeout_s()
+                service.converse(convo.agent, req.message, images, caller=from_request(request, key[0])),
+                timeout=service.chat_timeout_s(),
             )
         return ChatResponse(
             reply=reply.text,
+            tools=list(reply.tools),
             provider=reply.provider,
             model=reply.model,
             mode=reply.mode,

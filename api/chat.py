@@ -32,7 +32,7 @@ from datetime import timezone
 
 UTC = timezone.utc
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Request
 from pydantic import BaseModel, Field
 
 from api.auth import TokenPayload, get_current_user
@@ -83,6 +83,9 @@ class ChatResponse(BaseModel):
     notice: str | None = None
     #: True/False when images were attached — whether a model actually saw them.
     images_seen: bool | None = None
+    #: Read-only lookups the assistant made this turn, as the user, through the
+    #: platform's own endpoints: [{tool, ok, data, error}]. The page renders them.
+    tools: list[dict] = Field(default_factory=list)
 
 
 # ── per-session agent cache ───────────────────────────────────────────────────
@@ -141,6 +144,9 @@ def _get_agent(session_id: str | None = None):
 )
 async def ai_chat(
     body: ChatRequest,
+    # Optional so the route can be called directly (tests do); FastAPI
+    # injects it by annotation either way. Without it, no tools this turn.
+    request: Request = None,  # type: ignore[assignment]
     user: TokenPayload = Depends(ai_quota(feature="chat")),
 ):
     """
@@ -157,6 +163,7 @@ async def ai_chat(
     questions about the app itself. When no model can answer, the platform's
     own reference answers and says why.
     """
+    from ai.assistant import caller as caller_mod
     from ai.assistant import routing, service
     from ai.memory import tiers
     from api.brain import _keyless_chat_reply
@@ -192,7 +199,8 @@ async def ai_chat(
             # fires. Long enough for a local model on a CPU (CHAT_TIMEOUT_S).
             async with lock:
                 reply = await asyncio.wait_for(
-                    service.converse(agent, body.message, images), timeout=service.chat_timeout_s()
+                    service.converse(agent, body.message, images, caller=caller_mod.from_request(request, user.sub)),
+                    timeout=service.chat_timeout_s(),
                 )
         except Exception as exc:
             # Slow/failed provider (timeout, bad key, rate limit) — fall back to the
@@ -220,6 +228,7 @@ async def ai_chat(
             grounded=reply.grounded,
             notice=reply.notice,
             images_seen=reply.images_seen,
+            tools=list(reply.tools),
         )
     finally:
         # Only the authenticated caller's current session: another tab may

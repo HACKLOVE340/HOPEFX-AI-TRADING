@@ -29,6 +29,7 @@ import {
   type ChatAttachment,
 } from '../../lib/imageAttach';
 import { Bot, Mic, Paperclip, Square, User, Volume2, VolumeX, X } from 'lucide-react';
+import ChatToolResults, { type ChatToolOutcome } from './ChatToolResults';
 
 interface ChatTurn {
   id: string;
@@ -43,6 +44,8 @@ interface ChatTurn {
   notice?: string;
   /** True when this turn reports a failure rather than an answer. */
   failed?: boolean;
+  /** Read-only lookups the assistant made for this answer, rendered under it. */
+  tools?: ChatToolOutcome[];
 }
 
 interface ChatReply {
@@ -52,6 +55,7 @@ interface ChatReply {
   mode?: string;
   notice?: string | null;
   images_seen?: boolean | null;
+  tools?: ChatToolOutcome[];
 }
 
 /** The server's reason for a refusal, or a sentence that matches what happened. */
@@ -219,6 +223,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
       setTurns(prev => [...prev, {
         id: `a-${Date.now()}`, role: 'assistant', content: reply, ts: Date.now(),
         servedBy, notice: data.notice ?? undefined,
+        tools: Array.isArray(data.tools) ? data.tools : undefined,
       }]);
     } catch (err) {
       if (!mountedRef.current) return;
@@ -319,6 +324,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
                   </div>
                 )}
                 {renderText(t.content)}
+                {!own && <ChatToolResults tools={t.tools} />}
                 {t.notice && (
                   <div role="status" style={{ marginTop: 'var(--sp-2)', fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
                     {t.notice}

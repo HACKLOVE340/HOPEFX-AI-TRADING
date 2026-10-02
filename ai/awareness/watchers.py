@@ -527,6 +527,53 @@ def _watch_memory_not_durable() -> Observation | None:
     )
 
 
+#: Refusals of the assistant's lookups, within the bus's retained audit, that
+#: make the watcher speak. One refusal is a user asking for something they are
+#: not entitled to; several in an hour is a gate or a permission set that has
+#: stopped letting the assistant do its job.
+CHAT_REFUSALS_THRESHOLD = 3
+
+
+def _watch_chat_lookups_refused() -> Observation | None:
+    """The chat assistant's read-only lookups are being refused by the gates.
+
+    Reads the tool bus's own audit — tool name, reason codes, time; never a
+    user's message — for `assistant.*` refusals in the last hour. None when no
+    bus exists yet: unbuilt is not the same as refusing.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from core.app_state import app_state
+
+    bus = getattr(app_state, "ai_tool_bus", None)
+    if bus is None or not hasattr(bus, "audit"):
+        return None
+    since = datetime.now(UTC) - timedelta(hours=1)
+    refused = []
+    for entry in bus.audit():
+        if not str(entry.get("tool", "")).startswith("assistant.") or entry.get("allowed"):
+            continue
+        try:
+            at = datetime.fromisoformat(str(entry.get("at")))
+        except ValueError:
+            continue
+        if at >= since:
+            refused.append(entry)
+    if len(refused) < CHAT_REFUSALS_THRESHOLD:
+        return None
+    codes = sorted({code for entry in refused for code in entry.get("reason_codes", [])})
+    return Observation(
+        department="assistant",
+        trigger="chat_lookups_refused",
+        severity="warning",
+        summary=(
+            f"The chat assistant's lookups were refused {len(refused)} times in the last hour "
+            f"({', '.join(codes) or 'no reason recorded'}); users asking about their account get no figures."
+        ),
+        detail={"refusals": len(refused), "reason_codes": codes},
+    )
+
+
 def install_default_watchers() -> None:
     """Register one watcher per department, for the triggers spec §4 names."""
     register("markets_execution", "broker_connection", _watch_broker_connection)
@@ -547,6 +594,8 @@ def install_default_watchers() -> None:
     register("system_ops", "resource_pressure", _watch_host_pressure)
     register("vision_ops", "camera_consent_withdrawn", _watch_camera_consent_withdrawn)
     register("memory_ops", "memory_not_durable", _watch_memory_not_durable)
+    # The chat assistant's tools (2026-10-02).
+    register("assistant", "chat_lookups_refused", _watch_chat_lookups_refused)
 
 
 def reset_for_testing() -> None:

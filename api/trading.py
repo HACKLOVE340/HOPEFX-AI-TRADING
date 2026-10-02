@@ -3730,19 +3730,32 @@ except Exception:  # nosec B110 — strategy sub-router registration failure is 
 async def get_risk_alias(user: TokenPayload = Depends(get_current_user)):
     """
     Fast risk metrics snapshot — returns immediately from in-memory broker state.
-    No blocking I/O. Falls back to zeros when broker is not yet initialised.
+    No blocking I/O.
+
+    ``available`` says whether these are measurements. Until 2026-10-02 a failed
+    read (or no broker) returned all zeros, byte-identical to a flat account
+    with no positions, and a real balance of 0.0 was reported as 100,000
+    (``x or 100_000.0`` treats zero as missing). The AI assistant's
+    ``risk_status`` tool reads this route, so whatever it says is repeated to a
+    user as fact. The zero fields are kept on the unavailable path so nothing
+    that renders them breaks; ``available: false`` and ``reason`` say they are
+    not readings.
     """
 
     try:
         broker = getattr(app_state, "broker", None)
         if broker is None:
-            raise AttributeError("no broker")
+            raise LookupError("no broker is connected")
 
         # Use account info (always fast — in-memory for paper broker)
         _acct_coro = broker.get_account_info()
         account = await _acct_coro if asyncio.iscoroutine(_acct_coro) else _acct_coro
-        balance = float(getattr(account, "balance", 100_000.0) or 100_000.0)
-        equity = float(getattr(account, "equity", balance) or balance)
+        raw_balance = getattr(account, "balance", None)
+        if raw_balance is None:
+            raise LookupError("the broker account reports no balance")
+        balance = float(raw_balance)
+        raw_equity = getattr(account, "equity", None)
+        equity = balance if raw_equity is None else float(raw_equity)
         margin_used = float(getattr(account, "margin_used", 0.0) or 0.0)
         daily_pnl = float(getattr(account, "daily_pnl", 0.0) or 0.0)
         open_risk_pct = (margin_used / equity * 100) if equity > 0 else 0.0
@@ -3782,10 +3795,20 @@ async def get_risk_alias(user: TokenPayload = Depends(get_current_user)):
             "risk_score": min(100.0, round(max_dd * 100 * 2 + open_count * 5, 1)),
             "balance": round(balance, 2),
             "equity": round(equity, 2),
+            "available": True,
         }
     except Exception as exc:
-        logger.debug("GET /trading/risk fallback: %s", exc)
+        if isinstance(exc, LookupError):
+            # An API-only deployment has no broker by design; this route is
+            # polled, so that case is not a warning.
+            logger.debug("GET /trading/risk unavailable: %s", exc)
+            reason = str(exc)
+        else:
+            logger.warning("GET /trading/risk: risk snapshot could not be read (%s)", type(exc).__name__)
+            reason = f"risk snapshot unavailable ({type(exc).__name__})"
         return {
+            "available": False,
+            "reason": reason,
             "daily_pnl": 0.0,
             "daily_pnl_pct": 0.0,
             "max_drawdown": 0.0,

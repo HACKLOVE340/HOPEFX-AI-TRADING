@@ -72,6 +72,9 @@ The legacy directory is kept as a compatibility shim and must not receive new co
 | `backtesting/strategy_dry_run.py` | The dry run no strategy code goes live without (§A24). Called by `strategies/dynamic_registry.py::register_strategy` BEFORE the in-process compile, on every registration route; compiles through the registry's own namespace in `ai/sandbox` and backtests with `BacktestStrategyAdapter` + `backtesting.engine_config.BacktestEngine` on held-out committed XAUUSD bars. Independent of `LLM_CODE_EXECUTION_ENABLED` |
 | `core/strategy_dry_run.py` | Composes that dry run with `ai.sandbox` and the `security` screen — `backtesting` may not import `ai`/`security` and `strategies` may not import `backtesting` (`package_register.toml`), so the registry calls this |
 | `ai/sandbox/runner.py` | The shared process sandbox for agent-authored code: scrubbed env, no network, rlimits, wall-clock kill. `cpu_seconds` / `address_space_bytes` raise a run's limits within fixed maxima (the backtesting engine hangs under the 512 MiB default) |
+| `ai/assistant/agentic.py` | Chat that can look things up: a model-driven planner for `ai/agent/loop.py::run_loop` over three READ-ONLY tools (`CHAT_TOOLS`), every call through `ToolBus.invoke`, results fenced. Textual `<tool_call>` protocol (the gateway has no native function calling). At most 3 lookups per turn; no mutating tools |
+| `ai/assistant/caller.py` | The signed-in user as the chat tools reach the platform: an in-process HTTP request to the running app with the user's own token, bound per turn by the route — never supplied by the model |
+| `ai/departments/assistant_ops.py` | The three chat tools: `market_chart` (`/api/trading/ohlcv`, with the last bar's date and `stale`), `risk_status` (`/api/trading/risk`), `account_balance` (`/api/billing/balance`) |
 | `invariants/registry.py` | Discovers the 339 `verify_*` / `catastrophic_*` predicates |
 
 ---

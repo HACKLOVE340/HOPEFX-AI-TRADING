@@ -7684,3 +7684,58 @@ Re-attempted in a later session, 2026-10-02, rather than assumed still blocked.
 * **Real Ollama — still not.** `ollama.com` and `registry.ollama.ai` are refused
   by the egress policy, so no model can be pulled; the stand-in remains the
   evidence.
+
+## 2026-10-02 — The chat assistant can look things up (Tier 3.1)
+
+Owner-approved roadmap, item 1. The assistant could only talk. It now calls
+three READ-ONLY tools mid-conversation — `market_chart`, `risk_status`,
+`account_balance` — and each is an HTTP `GET` to the route the UI itself reads
+(`/api/trading/ohlcv/{symbol}`, `/api/trading/risk`, `/api/billing/balance`),
+made **in-process as the signed-in user** with their own token
+(`ai/assistant/caller.py`): the same middleware, auth, plan gate and rate limit
+a browser hits. A free user's assistant gets the free user's 403 on balances.
+
+Built on what existed rather than beside it: a new `assistant` department in
+`ai/departments` (the one table behind the directory, the permission registry
+and the bus), a **model-driven planner** for `ai/agent/loop.py::run_loop`
+(`ai/assistant/agentic.py` — the loop's docstring anticipated it), every call
+through `ToolBus.invoke` (permission registry, then constitutional
+invariants), results fenced into the prompt with `ToolResult.as_prompt_data`.
+The gateway has no native function calling, so the protocol is textual: the
+model answers, or replies with one `<tool_call>{...}</tool_call>`. A turn that
+needs no tool costs the one model call it cost before; a tool turn at most
+four (three lookups, then an answer with no tools offered).
+
+**Refused by construction, and tested:** anything but the three chat tools —
+`markets_execution.place_order`, and `assistant.recall_memory`, which would read
+other users' remembered turns — never reaches the bus; a tool with no bound
+caller, or a caller for another user, refuses; tool scaffolding never enters the
+conversation history (`LLMAgent.chat(persist=False)` + `remember_exchange`);
+`run_loop` remembers tool names, never message text. **No mutating tool exists**
+— `run_loop` offers READ_ONLY actions only, so an order from chat would need a
+separate, confirmed step that is not built. `CHAT_TOOLS_ENABLED=false` turns
+the tools off. A watcher (`assistant/chat_lookups_refused`) notices when the
+gates keep refusing the assistant.
+
+**Found and fixed on the way:** `GET /api/trading/risk` reported a real balance
+of **0 as 100,000** (`x or 100_000.0`) and answered every failure with zeros
+byte-identical to a flat, healthy account. It now carries `available`, and a
+failed read says so (`test_the_risk_snapshot_never_invents_a_balance.py`, 4 —
+red on the pre-fix tree with `assert 100000.0 == 0.0`).
+
+**Evidence.** `tests/unit/test_the_assistant_can_look_things_up.py` (15; all red
+pre-fix), `test_assistant_tools_refuse_honestly.py` (22: bad arguments refused
+before any request, failed/placeholder/unread readings never become numbers,
+the caller only from the request's own token),
+`test_every_watcher_tells_unmeasured_from_fine.py` (22: every department
+watcher's unmeasured/fine/finding rule, which had never run under a test —
+`ai/awareness/watchers.py` was below the coverage gate before this change),
+`frontend/src/test/ai_chat_shows_what_it_looked_up.test.tsx` (4; 3 red pre-fix).
+The chat/agent/department/AI regression set: **1623 passed, 1 skipped on both
+Python 3.11 and 3.12**. **Live, in a real Chromium** against `run.py --mode
+api` (model: the Ollama-protocol stand-in, which chose the tool): "what's my
+current risk?" → card from `/api/trading/risk` (the paper account's figures);
+"show me the gold chart" → 40 real daily bars with "Stale: the last bar is from
+2026-03-25 … not a live price"; "what's my balance?" → the Free plan's refusal,
+verbatim. The server log shows the lookups as in-process requests
+(`GET http://assistant.internal/api/trading/risk 200`).

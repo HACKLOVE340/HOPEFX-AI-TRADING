@@ -1,0 +1,157 @@
+# HOPEFX-AI-TRADING
+# Copyright (c) 2025-2026
+# Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
+"""The chat assistant's tools: three READ-ONLY lookups, each a real endpoint.
+
+Every handler reaches the platform the way the user's own browser does —
+``GET`` on the route the UI itself reads, carrying the user's token, through
+``ai.assistant.caller`` — so the answer the model sees is the answer the user
+would see, refusals included (a free plan's 403 on the balance route reaches
+the assistant as the same 403). None of them reads ``app_state`` directly; none
+of them can change anything.
+
+Each returns a dict, never raises for an endpoint's answer, and says plainly
+when it could not measure: ``available: false`` with a ``reason``. A tool that
+turns "I could not read it" into numbers is the defect this repository keeps
+finding in money paths, and a model would repeat the numbers as fact.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, datetime
+from typing import Any
+
+#: Timeframes the chart tool accepts — the ones `/api/trading/ohlcv` maps.
+CHART_TIMEFRAMES = ("15m", "1h", "4h", "1d", "1w")
+_SYMBOL = re.compile(r"^[A-Za-z]{3,6}[/_]?[A-Za-z]{3,6}$")
+
+#: An HTTP status at or above this is the endpoint refusing, not answering.
+_HTTP_ERROR = 400
+#: A timestamp larger than this is in milliseconds, not seconds (year 2286 in s).
+_MS_THRESHOLD = 10_000_000_000
+#: A change needs two closes.
+_MIN_CLOSES_FOR_CHANGE = 2
+
+#: Bars older than this are reported as stale, per timeframe (seconds).
+_STALE_AFTER_S = {"15m": 3 * 3600, "1h": 6 * 3600, "4h": 24 * 3600, "1d": 4 * 86400, "1w": 14 * 86400}
+
+
+def _caller(operator: str) -> tuple[Any, dict[str, Any] | None]:
+    from ai.assistant.caller import current
+
+    caller = current()
+    if caller is None:
+        return None, {"available": False, "reason": "no signed-in user is attached to this call"}
+    if caller.subject != operator:
+        # The bus passes the authenticated operator; the caller was bound by
+        # the route. They must be the same person, or this is a cross-user read.
+        return None, {"available": False, "reason": "refused: the bound caller is another user"}
+    return caller, None
+
+
+def _fetch(operator: str, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+    caller, refusal = _caller(operator)
+    if refusal is not None:
+        return refusal
+    try:
+        status, body = caller.get(path, params)
+    except Exception as exc:
+        return {"available": False, "endpoint": path, "reason": f"request failed ({type(exc).__name__})"}
+    out: dict[str, Any] = {"endpoint": path, "status": status}
+    if status >= _HTTP_ERROR:
+        detail = body.get("detail", body) if isinstance(body, dict) else body
+        out.update(available=False, reason=detail)
+        return out
+    out.update(available=True, result=body)
+    return out
+
+
+def risk_status(*, operator: str) -> dict[str, Any]:
+    """The user's risk snapshot — ``GET /api/trading/risk``, what the UI shows."""
+    out = _fetch(operator, "/api/trading/risk")
+    result = out.get("result")
+    if isinstance(result, dict) and result.get("available") is False:
+        # The route answered, but with a placeholder, not a reading.
+        out["available"] = False
+        out["reason"] = result.get("reason") or "the risk snapshot is not available"
+    return out
+
+
+def account_balance(*, operator: str) -> dict[str, Any]:
+    """The user's balance — ``GET /api/billing/balance``, with its source split.
+
+    That route already reports which store the figure came from and whether the
+    sources agree (`BALANCE-SOURCE-SPLIT`); it is passed through, not
+    re-derived, so the assistant cannot contradict the page.
+    """
+    out = _fetch(operator, "/api/billing/balance")
+    result = out.get("result")
+    if isinstance(result, dict) and result.get("balance_known") is False:
+        out["available"] = False
+        out["reason"] = "the balance could not be read; it is not zero"
+    return out
+
+
+def market_chart(*, operator: str, symbol: str = "XAUUSD", timeframe: str = "1d", limit: int = 60) -> dict[str, Any]:
+    """Recent candles — ``GET /api/trading/ohlcv/{symbol}`` — with their age.
+
+    That route can serve committed history when no live feed is configured,
+    and its bars carry no provenance flag. So the age is derived here from the
+    last bar and stated (`as_of`, `stale`): a months-old close presented as
+    "the current price" is the stale-value defect in its plainest form.
+    """
+    symbol = str(symbol or "XAUUSD").strip()
+    if not _SYMBOL.match(symbol):
+        return {"available": False, "reason": f"not a symbol: {symbol!r}"}
+    timeframe = str(timeframe or "1d").strip().lower()
+    if timeframe not in CHART_TIMEFRAMES:
+        return {"available": False, "reason": f"timeframe must be one of {', '.join(CHART_TIMEFRAMES)}"}
+    try:
+        limit = max(10, min(int(limit), 200))
+    except (TypeError, ValueError):
+        limit = 60
+    canonical = symbol.replace("/", "").replace("_", "").upper()
+    out = _fetch(operator, f"/api/trading/ohlcv/{canonical}", {"timeframe": timeframe, "limit": limit})
+    bars = out.pop("result", None)
+    if not out.get("available"):
+        return out
+    if not isinstance(bars, list) or not bars:
+        return {**out, "available": False, "reason": "the endpoint returned no bars"}
+    clean = [
+        {k: bar.get(k) for k in ("timestamp", "open", "high", "low", "close")}
+        for bar in bars[-limit:]
+        if isinstance(bar, dict)
+    ]
+    last_ts = _as_datetime(clean[-1]["timestamp"])
+    closes = [float(b["close"]) for b in clean if b.get("close") is not None]
+    age_s = (datetime.now(UTC) - last_ts).total_seconds() if last_ts else None
+    summary = {
+        "symbol": canonical,
+        "timeframe": timeframe,
+        "bars": len(clean),
+        "first_close": closes[0] if closes else None,
+        "last_close": closes[-1] if closes else None,
+        "change_pct": round((closes[-1] / closes[0] - 1) * 100, 3)
+        if len(closes) >= _MIN_CLOSES_FOR_CHANGE and closes[0]
+        else None,
+        "high": max(float(b["high"]) for b in clean),
+        "low": min(float(b["low"]) for b in clean),
+        "as_of": last_ts.isoformat() if last_ts else None,
+        "stale": age_s is None or age_s > _STALE_AFTER_S[timeframe],
+    }
+    return {**out, "summary": summary, "bars": clean}
+
+
+def _as_datetime(value: Any) -> datetime | None:
+    try:
+        if isinstance(value, int | float):
+            seconds = value / 1000 if value > _MS_THRESHOLD else value
+            return datetime.fromtimestamp(seconds, tz=UTC)
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+__all__ = ["CHART_TIMEFRAMES", "account_balance", "market_chart", "risk_status"]
