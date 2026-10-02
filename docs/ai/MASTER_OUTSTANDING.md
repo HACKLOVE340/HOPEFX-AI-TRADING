@@ -9,7 +9,7 @@
 This is the single place that answers "what is outstanding". It has two halves and
 they are not equally trustworthy, so they are separated:
 
-* **§A — Decisions only the owner can make.** 21 of them. Nothing below them
+* **§A — Decisions only the owner can make.** 22 of them. Nothing below them
   moves until they are picked, and each is stated with what it costs either way.
   This read "Four of them" until 2026-09-13, when there were already seventeen —
   a reader who trusted it would have believed the owner's queue was a quarter of
@@ -1618,6 +1618,39 @@ decision, and loosening the generation gate was never on the table.
    still sees only their own inbox), or retire the routes.
 8. **Proactive notices are per process** (Tier 3.2): persist them if unseen
    notices must survive a restart or be shared across workers.
+
+### A26. Heavy work runs as fixed superadmin jobs; a free-form terminal is not built *(new, 2026-10-02)*
+
+Training, the multi-symbol backtest and the measurement reports run from
+`api/admin_jobs.py` (`/api/admin/jobs`) as **fixed** jobs: each is a constant
+argv with enumerated option values (422 on anything else), run with
+`sys.executable` in its own process group with a scrubbed environment
+(`PATH`, `LANG`, `LC_ALL`, `TZ`, `HOME`, plus `PYTHONPATH` = repo root — no
+`DATABASE_URL`, secrets or proxy URLs), killed as a group on timeout or cancel,
+behind `require_superadmin_2fa`, with start/finish in the superadmin audit chain.
+A free-form AI code terminal was considered and **not built**.
+
+Open for the owner:
+
+* **Egress proxy.** Proxy URLs can embed credentials, so they are not passed
+  on; a deployment that needs a proxy for yfinance will see `retrain_model` and
+  `full_backtest` fail with a network error. Allowlisting `HTTPS_PROXY` is a
+  decision, not a default.
+* **`reports` → `drift_guard`** exits 1 today: the stale-model gate (§A0)
+  refuses inference. That is the gate working; the job reports it as `failed`.
+* Run state is in-process memory — a restart forgets runs and kills children.
+
+**Added 2026-10-02:** `monte_carlo` (`scripts/reconcile_backtest.py --mc-runs
+200|1000`, ~55s at 200, rewrites the tracked `data/monte_carlo_results.json` and
+`data/reconciled_backtest.json`), `doc_metrics` (`--check` default, `--sync`
+rewrites tracked docs) and `reports` → `schema_migrations`
+(`scripts/schema_migration_check.py`, static). **Not added, with reason:**
+dependency scan (`pip-audit` not installed; `npm audit` is not a Python entry
+point and needs registry egress), walk-forward sweep (`backtesting/walk_forward.py`
+has no CLI), DB reconciliation (`scripts/backfill_check.py` needs `DATABASE_URL`,
+which the scrubbed env withholds — forwarding it is an owner decision),
+provenance rebuild (`--adopt` re-baselines the ratchet, which loosens a gate),
+feed resync (no one-shot CLI in `data_layer/`).
 
 ## §B — Work, ranked
 
@@ -7809,3 +7842,31 @@ unseen ones, and on several workers each worker has its own feed. And
 `api/ai_notifications.py` gates every route on role `viewer`, which `api.auth`
 does not rank, so the AI notification inbox refuses every user, superadmin
 included.
+
+## 2026-10-02 — The research notebook executor is superadmin-only and sandboxed
+
+`research/__init__.py` executed notebook cells with an in-process
+`exec(compile(...))` and full `__builtins__` — inside the API worker that holds
+the broker keys, the Stripe secret and the database URL — under a docstring that
+claimed RestrictedPython. Any `trader` reached it through
+`POST /api/research/notebooks/{id}/cells/{cell_id}/execute`, `/execute` and the
+`/run` alias.
+
+Now: all three execution routes depend on `require_superadmin_2fa` (superadmin
+role AND a TOTP-verified token; the ownership check is unchanged), and a cell runs
+through `ai.sandbox.runner.run` — child process, allowlisted environment with no
+credentials, rlimits, wall-clock kill, socket block, static pre-filter — with its
+default limits unchanged. If the runner cannot load (e.g. no `resource` module)
+or does not complete, the cell is `ERROR`; there is no in-process fallback.
+Nothing was widened: no new endpoint, no network, no package install.
+
+What remains true and is not hidden: the runner is not a kernel jail — it can
+still read files the service user can read — which is why the superadmin gate
+stays in front of it. A trader using the Research page now gets 403 on Run; if
+traders should run research code again, that needs a real isolation boundary
+(container/seccomp) first, and is the owner's call. Also fixed: `GET
+/notebooks/{id}` and `/run` 500'd for any notebook with a cell
+(`NotebookCell.created_at` does not exist).
+`python scripts/correction_register.py --id NOTEBOOK-EXEC-IN-PROCESS` ·
+`tests/unit/test_research_notebook_executor_is_sandboxed.py` (15 of 21 fail on
+the pre-fix tree).

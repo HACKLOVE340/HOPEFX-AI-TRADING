@@ -3077,6 +3077,48 @@ def _p_chat_per_user() -> tuple[str, str]:
     return FIXED, "keyed on (authenticated sub, session label), serialised, bounded and expiring"
 
 
+def _p_notebook_exec() -> tuple[str, str]:
+    """Research notebook cells run out of process, behind superadmin + 2FA."""
+    rel = "research/__init__.py"
+    src = _read(rel)
+    if not src:
+        return UNVERIFIED, f"{rel} is not readable"
+    try:
+        tree = ast.parse(src)
+    except SyntaxError as exc:
+        return UNVERIFIED, f"{rel} does not parse ({exc})"
+    dynamic = [
+        f"{n.func.id}@{n.lineno}"
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in {"exec", "eval", "compile"}
+    ]
+    if dynamic:
+        return OPEN, f"in-process dynamic execution in {rel}: {', '.join(dynamic)}"
+    # Every route that executes cells, by the engine call it makes, not by name.
+    exec_routes: dict[str, set[str]] = {}
+    for fn in ast.walk(tree):
+        if not isinstance(fn, ast.AsyncFunctionDef | ast.FunctionDef):
+            continue
+        if not any(isinstance(d, ast.Call) and ast.unparse(d.func) == "router.post" for d in fn.decorator_list):
+            continue
+        calls = {ast.unparse(c.func) for c in ast.walk(fn) if isinstance(c, ast.Call)}
+        if not calls & {"engine.execute_cell", "engine.execute_all"}:
+            continue
+        defaults = list(fn.args.defaults) + [d for d in fn.args.kw_defaults if d is not None]
+        exec_routes[fn.name] = {ast.unparse(d) for d in defaults if ast.unparse(d).startswith("Depends(")}
+    if not exec_routes:
+        return UNVERIFIED, "no cell-executing route matched — the scan is broken, not the code"
+    weak = sorted(name for name, deps in exec_routes.items() if "Depends(require_superadmin_2fa)" not in deps)
+    if weak:
+        return OPEN, f"cell-executing routes not behind superadmin + 2FA: {', '.join(weak)}"
+    if "ai.sandbox.runner" not in _code(rel):
+        return OPEN, "cells are not run through ai.sandbox.runner"
+    return FIXED, (
+        f"{len(exec_routes)} cell-executing routes require superadmin + 2FA; cells run in "
+        "ai.sandbox.runner's child process; no exec/eval/compile in the module"
+    )
+
+
 def _p_model_age_from_provenance() -> tuple[str, str]:
     """Model staleness is measured from training provenance, not file mtime."""
     text = _code("ml/inference_engine.py")
@@ -3596,6 +3638,37 @@ FINDINGS: list[Finding] = [
         "shared or body-supplied identity.",
         "pytest tests/unit/test_chat_history_is_per_user.py -q",
         _p_chat_per_user,
+        [S_TDD, S_VBC, S_DEAD],
+    ),
+    Finding(
+        "NOTEBOOK-EXEC-IN-PROCESS",
+        "Any trader could run arbitrary Python inside the API process",
+        "P0",
+        "Security",
+        "Found by reading research/__init__.py, 2026-10-02 — reproduced by the tests before the fix",
+        "`ResearchNotebookEngine._simulate_execution` ran "
+        '`exec(compile(code, "<cell>", "exec"))` with the full `__builtins__` inside the API '
+        "worker — the process holding the broker keys, the Stripe secret and the database URL — "
+        "and its docstring said it used RestrictedPython, which it never did. Three routes "
+        "reached it (`/notebooks/{id}/cells/{cell_id}/execute`, `/notebooks/{id}/execute` and "
+        "the `/run` alias) behind only `require_role('trader')`, so any trader could print every "
+        "secret in the environment or rewrite a live module. A test file also asserted that cell "
+        "execution was 'sandboxed in a subprocess'. Narrowed on both sides: the three routes now "
+        "depend on `require_superadmin_2fa` (ownership check unchanged), and a cell runs through "
+        "`ai.sandbox.runner.run` — separate process, allowlisted environment, rlimits, wall-clock "
+        "kill, socket block, static pre-filter — with its default limits unchanged. If the runner "
+        "cannot be imported (no `resource` module) or does not complete, the cell is ERROR; there "
+        "is no in-process fallback. The runner is not a kernel jail and can still READ what the "
+        "service user can read, which is why the superadmin gate stays even with the sandbox. "
+        "Also fixed on the way: `GET /notebooks/{id}` and `/run` read a non-existent "
+        "`NotebookCell.created_at` and answered 500 for any notebook with a cell.",
+        "tests/unit/test_research_notebook_executor_is_sandboxed.py — 15 of its 21 tests fail on "
+        "the pre-fix tree (research/__init__.py stashed). The containment tests reach "
+        "`__import__` through `__builtins__`, a spelling the static pre-filter does not catch, "
+        "so they prove the process boundary and not just the denylist. The runner-unavailable "
+        "test records every `builtins.exec` call and asserts there were none.",
+        "python scripts/correction_register.py --id NOTEBOOK-EXEC-IN-PROCESS",
+        _p_notebook_exec,
         [S_TDD, S_VBC, S_DEAD],
     ),
     Finding(
