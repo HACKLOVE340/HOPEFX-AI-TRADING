@@ -7650,3 +7650,37 @@ Defects found on the way and fixed: the registry compiled no class at all
 libraries; generation was billed to one shared operator; the AI Strategy page
 reported refused deploys as deployed, and gave deploy axios's 30 s default.
 Found and left for the owner: §A25.
+
+### What the earlier "Not verified here" now has, and what it still lacks
+
+Re-attempted in a later session, 2026-10-02, rather than assumed still blocked.
+
+* **A real browser — now verified.** Playwright's CDN is refused by the egress
+  policy (`cdn.playwright.dev`, 403), but a Chromium build that ships inside an
+  npm package (`@sparticuz/chromium`, Chromium 153, from the allowlisted npm
+  registry) runs headless and drives the built app through `playwright-core`.
+  Against `run.py --mode api` serving the production build: **AIChat** — attach
+  via the file picker and a dispatched drag-and-drop both showed the preview,
+  and both replies came from the vision leg (`ollama · llava`) stating it
+  received 1 image, which the model server's own request log confirms;
+  **AI Strategy** as admin — generated (static-only notice shown), deployed,
+  and the page showed the server's dry-run verdict; as a free trader —
+  "Professional plan required". The model behind it was still an
+  Ollama-protocol stand-in (below). Nothing of this is committed as a test: the
+  browser comes from an npm package intended for Lambda, and a repo e2e suite
+  should not depend on it.
+* **Python 3.12 — now verified.** A 3.12.3 venv with `requirements-ci.txt`
+  constrained by `requirements.lock` (`-c`: the lock's pins without its CUDA
+  wheels, which the Dockerfile also avoids): the AI suite — `test_ai_*`,
+  `test_brain_*`, `test_gateway_*`, the chain/knowledge/local-leg files and
+  every §A22–A24 test — **689 passed, 1 skipped, 0 failed**. No committed model
+  artifact changed on either interpreter (`git status` clean).
+* **Hosted vendor — partly.** `api.anthropic.com` is reachable from this
+  sandbox: the live run above made a real round trip with a deliberately
+  invalid key, and the gateway mapped Anthropic's real 401 to
+  `provider_unavailable` and fell through — until now proven only by adapter
+  tests. No valid key exists here, so a successful hosted answer is still
+  unverified. `api.openai.com` is refused by the egress policy.
+* **Real Ollama — still not.** `ollama.com` and `registry.ollama.ai` are refused
+  by the egress policy, so no model can be pulled; the stand-in remains the
+  evidence.
