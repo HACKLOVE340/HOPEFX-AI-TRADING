@@ -321,7 +321,7 @@ forbidden_importers = []
 domain = "trading"
 status = "canonical"
 tier = "supporting"
-imports = ["api", "data"]
+imports = ["ai", "api", "data"]
 forbidden_importers = []
 
 [package.resilience]

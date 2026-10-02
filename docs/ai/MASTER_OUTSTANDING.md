@@ -7537,3 +7537,31 @@ failed at the transport (`connection_error`) and the chain fell through to the
 local leg; the 401 → `provider_unavailable` mapping is covered by the adapter
 tests. No browser binary could be installed, so the UI is proven by component
 tests (vitest) and the API by live requests, not by a driven browser.
+
+## 2026-10-02 — The research notebook executor is superadmin-only and sandboxed
+
+`research/__init__.py` executed notebook cells with an in-process
+`exec(compile(...))` and full `__builtins__` — inside the API worker that holds
+the broker keys, the Stripe secret and the database URL — under a docstring that
+claimed RestrictedPython. Any `trader` reached it through
+`POST /api/research/notebooks/{id}/cells/{cell_id}/execute`, `/execute` and the
+`/run` alias.
+
+Now: all three execution routes depend on `require_superadmin_2fa` (superadmin
+role AND a TOTP-verified token; the ownership check is unchanged), and a cell runs
+through `ai.sandbox.runner.run` — child process, allowlisted environment with no
+credentials, rlimits, wall-clock kill, socket block, static pre-filter — with its
+default limits unchanged. If the runner cannot load (e.g. no `resource` module)
+or does not complete, the cell is `ERROR`; there is no in-process fallback.
+Nothing was widened: no new endpoint, no network, no package install.
+
+What remains true and is not hidden: the runner is not a kernel jail — it can
+still read files the service user can read — which is why the superadmin gate
+stays in front of it. A trader using the Research page now gets 403 on Run; if
+traders should run research code again, that needs a real isolation boundary
+(container/seccomp) first, and is the owner's call. Also fixed: `GET
+/notebooks/{id}` and `/run` 500'd for any notebook with a cell
+(`NotebookCell.created_at` does not exist).
+`python scripts/correction_register.py --id NOTEBOOK-EXEC-IN-PROCESS` ·
+`tests/unit/test_research_notebook_executor_is_sandboxed.py` (15 of 21 fail on
+the pre-fix tree).

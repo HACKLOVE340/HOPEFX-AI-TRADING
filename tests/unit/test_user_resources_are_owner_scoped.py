@@ -29,8 +29,11 @@ claim any author, and nothing recorded the real owner. `list_notebooks`
 returned everyone's. `add_cell`, `execute_cell`, `execute_all`,
 `delete_notebook`, `run_notebook` acted on any id; `GET /notebooks/{id}` and
 `GET /notebooks/{id}/export` had no user parameter at all and returned full
-cell contents — the latter as runnable Python. (Cell execution itself is
-sandboxed in a subprocess, so this was disclosure and tampering, not RCE.)
+cell contents — the latter as runnable Python. (This file used to say cell
+execution was sandboxed in a subprocess. It was not: it was an in-process
+``exec`` — fixed as NOTEBOOK-EXEC-IN-PROCESS, see
+``test_research_notebook_executor_is_sandboxed.py``. The execution routes are
+now superadmin + 2FA, so the non-owner below is one.)
 
 **S-26 — chat message deletion (`api/community_chat.py`).**
 `DELETE /rooms/{room_id}/messages/{msg_id}` bound `user` and never looked at
@@ -59,10 +62,12 @@ def _env(monkeypatch):
     monkeypatch.setenv("APP_ENV", "test")
 
 
-def _headers(sub: str, role: str = "trader", email: str | None = None) -> dict[str, str]:
+def _headers(sub: str, role: str = "trader", email: str | None = None, two_factor: bool = False) -> dict[str, str]:
     from auth.jwt import ALGORITHM, _get_secret
 
     claims = {"sub": sub, "type": "access", "role": role, "exp": int(time.time()) + 600}
+    if two_factor:
+        claims["two_factor_verified"] = True
     if email:
         claims["email"] = email
     return {"Authorization": "Bearer " + pyjwt.encode(claims, _get_secret(), algorithm=ALGORITHM)}
@@ -212,8 +217,12 @@ class TestResearchNotebooksAreOwnerScoped:
     )
     def test_another_user_gets_404(self, research_client, alice, bob, method, suffix):
         notebook_id = _create_notebook(research_client, alice)
+        # The execution routes are superadmin + 2FA (NOTEBOOK-EXEC-IN-PROCESS);
+        # a trader is refused 403 before ownership is consulted, so the
+        # ownership check is exercised with a non-owning superadmin.
+        intruder = _headers("bob", role="superadmin", two_factor=True) if suffix in ("/run", "/execute") else bob
 
-        response = getattr(research_client, method)(f"/api/research/notebooks/{notebook_id}{suffix}", headers=bob)
+        response = getattr(research_client, method)(f"/api/research/notebooks/{notebook_id}{suffix}", headers=intruder)
 
         assert response.status_code == 404, (
             f"{method.upper()} {suffix or '(root)'} answered {response.status_code} for someone else's notebook (S-25)"
