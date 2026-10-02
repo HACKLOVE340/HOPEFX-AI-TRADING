@@ -1537,6 +1537,18 @@ Open for the owner:
   refuses inference. That is the gate working; the job reports it as `failed`.
 * Run state is in-process memory — a restart forgets runs and kills children.
 
+**Added 2026-10-02:** `monte_carlo` (`scripts/reconcile_backtest.py --mc-runs
+200|1000`, ~55s at 200, rewrites the tracked `data/monte_carlo_results.json` and
+`data/reconciled_backtest.json`), `doc_metrics` (`--check` default, `--sync`
+rewrites tracked docs) and `reports` → `schema_migrations`
+(`scripts/schema_migration_check.py`, static). **Not added, with reason:**
+dependency scan (`pip-audit` not installed; `npm audit` is not a Python entry
+point and needs registry egress), walk-forward sweep (`backtesting/walk_forward.py`
+has no CLI), DB reconciliation (`scripts/backfill_check.py` needs `DATABASE_URL`,
+which the scrubbed env withholds — forwarding it is an owner decision),
+provenance rebuild (`--adopt` re-baselines the ratchet, which loosens a gate),
+feed resync (no one-shot CLI in `data_layer/`).
+
 **Added 2026-10-02 — `draft_improvement` (ADR 0022): DRAFT-ONLY, NO AUTO-MERGE.**
 The platform's routed model can propose a patch to `drafts/<run_id>.md`
 (gitignored); nothing applies, runs, commits, branches, opens a PR or merges it.

@@ -26,6 +26,14 @@ argument anywhere on this surface:
   the superadmin audit chain via ``_log_superadmin_action``.
 * Every route requires ``require_superadmin_2fa``.
 
+Deliberately NOT here (2026-10-02): a dependency scan (``pip-audit`` is not
+installed; ``npm audit`` is not a Python entry point), walk-forward
+optimisation (``backtesting/walk_forward.py`` has no CLI), a database
+reconciliation (``scripts/backfill_check.py`` needs ``DATABASE_URL``, which
+this env withholds by design), a provenance "rebuild"
+(``model_provenance_report.py --adopt`` re-baselines a ratchet — loosening a
+gate, not rebuilding checksums) and a feed resync (no one-shot CLI exists).
+
 Run state is in-process memory: a restart forgets finished runs, and kills the
 children with the process. That is a deliberate limit, not persistence.
 """
@@ -114,8 +122,32 @@ JOBS: dict[str, Job] = {
                     "backlog": ("scripts/backlog_report.py",),
                     "model_provenance": ("scripts/model_provenance_report.py",),
                     "drift_guard": ("scripts/drift_guard_report.py",),
+                    "schema_migrations": ("scripts/schema_migration_check.py",),
                 }
             },
+        ),
+        Job(
+            id="monte_carlo",
+            title="Monte Carlo risk simulation",
+            description=(
+                "scripts/reconcile_backtest.py — reconciled OOS backtest plus Monte Carlo drawdown "
+                "distribution. Rewrites data/monte_carlo_results.json and data/reconciled_backtest.json "
+                "(tracked: review with git diff)."
+            ),
+            script="scripts/reconcile_backtest.py",
+            timeout_s=1800,
+            option_argv={"runs": {"200": ("--mc-runs", "200"), "1000": ("--mc-runs", "1000")}},
+        ),
+        Job(
+            id="doc_metrics",
+            title="Documentation figures",
+            description=(
+                "scripts/doc_metrics.py — check stated figures (default), or sync the per-commit "
+                "figures in the docs (rewrites tracked files: review with git diff)."
+            ),
+            script="scripts/doc_metrics.py",
+            timeout_s=600,
+            option_argv={"mode": {"check": ("--check",), "sync": ("--sync",)}},
         ),
     )
 }
