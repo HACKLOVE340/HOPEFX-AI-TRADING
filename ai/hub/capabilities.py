@@ -1028,8 +1028,12 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "Event-triggered tasks",
         "staged",
         "ai.bus.triggers:TriggerRegistry",
-        # The production health sweep uses a bounded notice trigger. General
-        # event-triggered task execution still has no production caller.
+        # Two production callers, both bounded NOTICE paths that enqueue and
+        # drain into a feed: the health sweep's failure notice, and (Tier 3.2,
+        # 2026-10-02) the risk-threshold notice that lets the AI speak first at
+        # the risk manager's amber warning or a halt (ai/bus/risk_threshold.py).
+        # General event-triggered task EXECUTION still has no production
+        # caller, so this stays staged.
         "A trigger ENQUEUES and never executes: running the task inside the "
         "subscriber callback would make the message bus an execution path, "
         "which is the one thing \u00a712 was built not to be. ai/bus/triggers.py "

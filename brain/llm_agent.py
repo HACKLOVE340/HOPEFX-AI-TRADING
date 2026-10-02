@@ -805,6 +805,13 @@ class LLMAgent:
         self._platform_context = platform_context
         #: The gateway's last ModelResponse — which vendor/model served.
         self.last_response: Any | None = None
+        #: Running totals across every model call this agent made — a strategy
+        #: generation is up to `max_iterations` calls, and `last_response` only
+        #: holds the last one. Read by the generate-strategy audit entry
+        #: (§A23), so "what did this request cost" has one answer. Cached
+        #: answers cost nothing and are not counted as spend.
+        self.spent_usd: float = 0.0
+        self.model_calls: int = 0
         #: The reason the last chat turn failed, or None when a model answered.
         self.last_error: str | None = None
 
@@ -992,7 +999,15 @@ class LLMAgent:
             result.served_model = getattr(response, "model", None)
         return result
 
-    async def chat(self, message: str, images: tuple[Any, ...] = ()) -> str:
+    async def chat(
+        self,
+        message: str,
+        images: tuple[Any, ...] = (),
+        *,
+        extra_context: str = "",
+        scratch: tuple[dict[str, str], ...] | list[dict[str, str]] = (),
+        persist: bool = True,
+    ) -> str:
         """
         Free-form chat with the trading assistant (maintains conversation history).
 
@@ -1032,22 +1047,31 @@ class LLMAgent:
             ephemeral_parts.append(live_context)
         if rag_context:
             ephemeral_parts.append(rag_context)
+        # Per-turn instructions from the caller — the chat tool protocol
+        # (`ai/assistant/agentic.py`). Ephemeral like the rest: an instruction
+        # kept in history would be re-sent, stale, on every later turn.
+        if extra_context:
+            ephemeral_parts.append(extra_context)
 
         # What history keeps of an image turn: that there WAS an image. The
         # bytes are not stored — a later turn re-sending them would cost vision
         # tokens on every message, and the platform promises frames are not kept.
         remembered = message if not images else f"{message}\n[attached {len(images)} image(s)]"
 
-        if ephemeral_parts or images:
+        if ephemeral_parts or images or scratch or not persist:
             messages_with_context = [*list(self._history)]
             if ephemeral_parts:
                 messages_with_context.append({"role": "system", "content": "\n\n".join(ephemeral_parts)})
             messages_with_context.append({"role": "user", "content": message})
+            # Intermediate steps of a tool-using turn: the model's tool call and
+            # the fenced result. Sent, never persisted — history keeps what the
+            # user asked and the answer they got (`remember_exchange`).
+            messages_with_context.extend(dict(m) for m in scratch)
             if images:
                 response_text, error = await self._call_llm_with_messages(messages_with_context, images=images)
             else:
                 response_text, error = await self._call_llm_with_messages(messages_with_context)
-            if not error:
+            if not error and persist:
                 # Persist the exchange without the ephemeral context
                 self._history.append({"role": "user", "content": remembered})
                 self._history.append({"role": "assistant", "content": response_text})
@@ -1063,6 +1087,19 @@ class LLMAgent:
         if error:
             return f"I'm unable to respond right now: {error}"
         return response_text
+
+    def remember_exchange(self, message: str, answer: str, *, images: int = 0) -> None:
+        """Persist one finished turn: what the user asked, and the final answer.
+
+        A tool-using turn calls the model with `persist=False` while it works,
+        so the tool calls and fenced results never enter history; this records
+        the turn once it is answered, in the same shape `chat` records one.
+        """
+        if not self._history:
+            self._history.append({"role": "system", "content": _CHAT_SYSTEM_PROMPT})
+        remembered = message if not images else f"{message}\n[attached {images} image(s)]"
+        self._history.append({"role": "user", "content": remembered})
+        self._history.append({"role": "assistant", "content": answer})
 
     def _platform_context_for(self, message: str) -> str:
         """The platform reference for this question, or "" — never raises."""
@@ -1269,6 +1306,9 @@ class LLMAgent:
         # Kept so a caller can say WHICH model answered — the chain decides,
         # and an answer whose author is unknown cannot be judged.
         self.last_response = response
+        self.model_calls += 1
+        if not getattr(response, "cached", False):
+            self.spent_usd += max(0.0, float(getattr(response, "cost_usd", 0.0) or 0.0))
         content = self._strip_fences(response.text.strip())
         if update_history:
             self._history.append({"role": "assistant", "content": content})

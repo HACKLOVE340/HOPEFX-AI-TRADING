@@ -1057,7 +1057,7 @@ export const observabilityApi = {
 
 export const brainApi = {
   generateStrategy: (payload: object)          => api.post('/brain/generate-strategy', payload, { timeout: 180_000 }),
-  deployStrategy:   (payload: object)          => api.post('/brain/deploy-strategy', payload),
+  deployStrategy:   (payload: object)          => api.post('/brain/deploy-strategy', payload, { timeout: 240_000 }), // dry run first (§A24)
 };
 
 // ── Macro Data ────────────────────────────────────────────────────────────────
@@ -1554,6 +1554,10 @@ export const aiAssistantApi = {
                   api.delete('/chat/history', { params: sessionId ? { session_id: sessionId } : {} }),
   /** Readiness / configured backend probe. */
   status:       () => api.get('/chat/status'),
+  /** What the assistant raised on its own (risk thresholds) that this user has not seen. */
+  notices:      () => api.get('/chat/notices'),
+  /** Mark proactive notices seen — for this user only. */
+  noticesSeen:  (ids: string[]) => api.post('/chat/notices/seen', { ids }),
 };
 
 // ── Cloud Voice API (optional) ──────────────────────────────────────────────────
@@ -1681,7 +1685,8 @@ export const aiStrategyApi = {
    *  time. The axios default (30 s) abandoned every real generation in the
    *  browser while the server was still working on it. */
   generate:         (payload: Record<string, unknown>)        => api.post('/brain/generate-strategy', payload, { timeout: 420_000 }),
-  deploy:           (payload: Record<string, unknown>)        => api.post('/brain/deploy-strategy', payload),
+  // Deploy runs a dry run before anything goes live (§A24): up to STRATEGY_DRY_RUN_TIMEOUT_S (180 s) server-side.
+  deploy:           (payload: Record<string, unknown>)        => api.post('/brain/deploy-strategy', payload, { timeout: 240_000 }),
   history:          (params?: Record<string, unknown>)        => api.get('/brain/strategies', { params }),
   strategy:         (strategyId: string)                      => api.get(`/brain/strategies/${strategyId}`),
   deleteStrategy:   (strategyId: string)                      => api.delete(`/brain/strategies/${strategyId}`),

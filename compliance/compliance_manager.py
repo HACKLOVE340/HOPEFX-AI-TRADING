@@ -174,6 +174,21 @@ class ComplianceManager:
         """
         self._log_audit("AI_GATEWAY", str(entry.get("operator") or "unknown"), "model_call", entry)
 
+    def log_ai_strategy_request(self, actor: str, data: dict):
+        """Record one AI strategy-generation request in the tamper-evident chain.
+
+        §A23 opened ``POST /api/brain/generate-strategy`` from admins to every
+        professional-plan user. Each request is up to three paid model calls,
+        and the per-call records (``log_ai_call``) say what each call cost but
+        not which request it belonged to or how it ended. This is that request
+        record: who, which chain role, which provider/model served it, the
+        summed cost, and the outcome — including refusals.
+
+        Same writer, same chain as ``log_ai_call``, for the reason given there.
+        ``data`` carries a prompt SHA-256 at most, never prompt text.
+        """
+        self._log_audit("AI_STRATEGY", str(actor or "unknown"), "generate_strategy", data)
+
     # ── Audit log ─────────────────────────────────────────────────────────────
 
     def _log_audit(self, category: str, actor: str, action: str, data: dict):

@@ -60,6 +60,9 @@ class AssistantReply:
     #: True — the image reached a model that can see; False — it did not;
     #: None — no image was attached.
     images_seen: bool | None = None
+    #: The tools this turn called (`ai/assistant/agentic.py`), in order:
+    #: {tool, ok, data, error}. Empty when none were called.
+    tools: tuple[dict[str, Any], ...] = ()
 
 
 def chat_timeout_s() -> float:
@@ -74,6 +77,11 @@ def chat_timeout_s() -> float:
         return max(5.0, float(os.getenv("CHAT_TIMEOUT_S", "90") or 90))
     except ValueError:
         return 90.0
+
+
+def chat_tools_enabled() -> bool:
+    """Whether chat may call its read-only lookup tools. On unless switched off."""
+    return os.getenv("CHAT_TOOLS_ENABLED", "true").strip().lower() not in ("0", "false", "no", "off")
 
 
 def parse_images(raw: list[Any] | None) -> tuple[Any, ...]:
@@ -120,8 +128,13 @@ def _unseen_image_note(count: int) -> str:
     )
 
 
-async def converse(agent: Any, message: str, images: tuple[Any, ...] = ()) -> AssistantReply:
+async def converse(agent: Any, message: str, images: tuple[Any, ...] = (), *, caller: Any = None) -> AssistantReply:
     """One turn on `agent`, routed, grounded and attributed.
+
+    `caller` (``ai.assistant.caller.UserCaller``, bound by the route from the
+    request it is serving) lets the model call the read-only chat tools as that
+    user (``ai.assistant.agentic``). Without one — or with
+    ``CHAT_TOOLS_ENABLED=false`` — the turn is exactly the plain chat it was.
 
     Never raises for a model failure: an unreachable chain becomes an offline
     reply that says so. The caller still owns the timeout and the per-turn lock.
@@ -130,19 +143,29 @@ async def converse(agent: Any, message: str, images: tuple[Any, ...] = ()) -> As
 
     notice: str | None = None
     images_seen: bool | None = None
+    tools: list[dict[str, Any]] = []
     agent.last_response = None
     agent.last_error = None
 
+    send_message, send_images = message, images
     if images:
         if vision_leg() is not None:
-            text = await agent.chat(message, images=images)
             images_seen = True
         else:
-            text = await agent.chat(message + _unseen_image_note(len(images)))
+            send_message, send_images = message + _unseen_image_note(len(images)), ()
             images_seen = False
             notice = f"Your image was not read. {VISION_HELP}"
+
+    if caller is not None and chat_tools_enabled() and hasattr(agent, "remember_exchange"):
+        from ai.assistant.agentic import converse_with_tools
+
+        text, tools = await converse_with_tools(
+            agent, send_message, send_images, caller, timeout_s=max(5.0, chat_timeout_s() - 5.0)
+        )
+    elif send_images:
+        text = await agent.chat(send_message, images=send_images)
     else:
-        text = await agent.chat(message)
+        text = await agent.chat(send_message)
 
     failure = getattr(agent, "last_error", None)
     if failure:
@@ -154,7 +177,7 @@ async def converse(agent: Any, message: str, images: tuple[Any, ...] = ()) -> As
     if response is None:
         # Something answered that does not report its author (a test double,
         # an older agent). Say so rather than inventing a provider.
-        return AssistantReply(text=text, mode="model", images_seen=images_seen, notice=notice)
+        return AssistantReply(text=text, mode="model", images_seen=images_seen, notice=notice, tools=tuple(tools))
 
     downgraded = getattr(response, "downgraded_from", None)
     if downgraded and not notice:
@@ -170,6 +193,7 @@ async def converse(agent: Any, message: str, images: tuple[Any, ...] = ()) -> As
         grounded=getattr(agent, "_platform_context", None) is not None,
         notice=notice,
         images_seen=images_seen,
+        tools=tuple(tools),
     )
 
 

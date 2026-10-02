@@ -29,6 +29,8 @@ import {
   type ChatAttachment,
 } from '../../lib/imageAttach';
 import { Bot, Mic, Paperclip, Square, User, Volume2, VolumeX, X } from 'lucide-react';
+import ChatToolResults, { type ChatToolOutcome } from './ChatToolResults';
+import { AI_NOTICE_EVENT, NOTICE_SOURCES, type ProactiveNotice } from './proactiveNotices';
 
 interface ChatTurn {
   id: string;
@@ -43,6 +45,8 @@ interface ChatTurn {
   notice?: string;
   /** True when this turn reports a failure rather than an answer. */
   failed?: boolean;
+  /** Read-only lookups the assistant made for this answer, rendered under it. */
+  tools?: ChatToolOutcome[];
 }
 
 interface ChatReply {
@@ -52,6 +56,7 @@ interface ChatReply {
   mode?: string;
   notice?: string | null;
   images_seen?: boolean | null;
+  tools?: ChatToolOutcome[];
 }
 
 /** The server's reason for a refusal, or a sentence that matches what happened. */
@@ -131,6 +136,28 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
   useEffect(() => {
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
+  }, []);
+
+  // What the assistant raised on its own since this user last looked (risk
+  // thresholds). Fetched on open and again whenever one arrives live; a failed
+  // fetch is quiet — the chat must work without it.
+  const [notices, setNotices] = useState<ProactiveNotice[]>([]);
+  const loadNotices = useCallback(async () => {
+    try {
+      const res = await aiAssistantApi.notices();
+      const list = (res?.data as { notices?: ProactiveNotice[] } | undefined)?.notices;
+      if (mountedRef.current && Array.isArray(list)) setNotices(list);
+    } catch { /* notices are an addition; the chat stands without them */ }
+  }, []);
+  useEffect(() => {
+    void loadNotices();
+    const onLive = () => { void loadNotices(); };
+    window.addEventListener(AI_NOTICE_EVENT, onLive);
+    return () => window.removeEventListener(AI_NOTICE_EVENT, onLive);
+  }, [loadNotices]);
+  const dismissNotice = useCallback(async (id: string) => {
+    setNotices(prev => prev.filter(n => n.id !== id));
+    try { await aiAssistantApi.noticesSeen([id]); } catch { /* shown again next visit — acceptable */ }
   }, []);
 
   // Call the presence while the assistant is open, and let it go on the way
@@ -219,6 +246,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
       setTurns(prev => [...prev, {
         id: `a-${Date.now()}`, role: 'assistant', content: reply, ts: Date.now(),
         servedBy, notice: data.notice ?? undefined,
+        tools: Array.isArray(data.tools) ? data.tools : undefined,
       }]);
     } catch (err) {
       if (!mountedRef.current) return;
@@ -292,6 +320,36 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
             ))}
           </div>
         )}
+        {notices.map(n => (
+          <div key={`notice-${n.id}`} style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+            <div style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: 'var(--surface)' }}>
+              <Bot size="1em" aria-hidden />
+            </div>
+            <div
+              role="status"
+              aria-label={n.title}
+              style={{
+                maxWidth: '78%', background: 'var(--surface)',
+                border: `1px solid ${n.level === 'halt' ? 'var(--loss)' : 'var(--warn)'}`,
+                borderRadius: '12px 12px 12px 2px', padding: pad, fontSize: fs, color: 'var(--text)', lineHeight: 1.55,
+              }}
+            >
+              <strong style={{ display: 'block', marginBottom: 'var(--sp-1)' }}>{n.title}</strong>
+              {renderText(n.text)}
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--sp-2)', marginTop: 'var(--sp-2)', fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>
+                <span>The assistant raised this without being asked · {NOTICE_SOURCES[n.source] ?? n.source} · {n.at.slice(0, 16).replace('T', ' ')} UTC</span>
+                <button
+                  type="button"
+                  onClick={() => { void dismissNotice(n.id); }}
+                  aria-label={`Dismiss notice: ${n.title}`}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-faint)', cursor: 'pointer', fontSize: 'var(--fs-micro)', padding: 0 }}
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
         {turns.map(t => {
           const own = t.role === 'user';
           return (
@@ -319,6 +377,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
                   </div>
                 )}
                 {renderText(t.content)}
+                {!own && <ChatToolResults tools={t.tools} />}
                 {t.notice && (
                   <div role="status" style={{ marginTop: 'var(--sp-2)', fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
                     {t.notice}

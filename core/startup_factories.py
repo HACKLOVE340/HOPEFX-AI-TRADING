@@ -886,6 +886,71 @@ async def init_ai_awareness(s: Any) -> Any:
     return task
 
 
+class _RiskNoticeWiring:
+    """What `init_ai_risk_notices` installed, so it can be taken down again."""
+
+    def __init__(self, notice: Any, listener: Any) -> None:
+        self.notice = notice
+        self.listener = listener
+
+    def close(self) -> None:
+        from ai.assistant import proactive
+        from risk import manager as risk_manager
+
+        risk_manager.remove_threshold_listener(self.listener)
+        proactive.set_pusher(None)
+        self.notice.close()
+
+
+async def init_ai_risk_notices(s: Any) -> Any:
+    """Tier 3.2: the AI speaks first when the account's risk crosses a threshold.
+
+    Wires the risk manager's threshold listeners (amber at 60% of the drawdown
+    limit, and any halt) to the agent bus through a trigger that only enqueues
+    (`ai/bus/risk_threshold.py`), drained into the proactive feed
+    (`ai/assistant/proactive.py`) that `GET /api/chat/notices` reads, and
+    pushed live on the private `alerts` WebSocket channel.
+
+    The listener only observes: `risk.manager._emit_threshold` calls it after
+    the decision and swallows anything it raises. required=False — a notice
+    path failing to start must never stop the platform starting.
+    """
+    from ai.assistant import proactive
+    from ai.bus.risk_threshold import create_risk_threshold_notice
+    from risk import manager as risk_manager
+
+    bus = getattr(s, "ai_agent_bus", None)
+    if bus is None:
+        logger.warning("AI risk notices not started — no agent bus on app state")
+        return None
+
+    notice = create_risk_threshold_notice(bus, proactive.post)
+
+    def _listener(event: dict) -> None:
+        if notice.publish(event):
+            notice.drain()
+
+    risk_manager.add_threshold_listener(_listener)
+
+    try:
+        loop = asyncio.get_running_loop()
+        from api.ws_live import _manager as ws_manager
+
+        def _push(message: dict) -> None:
+            if loop.is_closed():
+                return
+            asyncio.run_coroutine_threadsafe(ws_manager.broadcast("alerts", message), loop)
+
+        proactive.set_pusher(_push)
+    except Exception:
+        logger.warning("AI risk notices: no live push (they still queue for the next AI page visit)", exc_info=True)
+
+    wiring = _RiskNoticeWiring(notice, _listener)
+    s.ai_risk_notices = wiring
+    logger.info("AI risk notices wired: amber and halt thresholds reach the AI surfaces unprompted")
+    return wiring
+
+
 async def init_ai_agent_sweep(s: Any) -> Any:
     """Schedule the agentic loop's health sweep. Spec §2's `agent/`, wired.
 
@@ -3621,6 +3686,14 @@ def build_component_registry(app, feature_flags):
         # The agentic loop's caller. required=False for the same reason as the
         # rest of Cluster A: a health sweep failing to start must never stop
         # the trading platform from starting.
+        # Tier 3.2: the AI speaks first when risk crosses a threshold. After the
+        # agent bus because the trigger it installs subscribes to it.
+        .register(
+            "ai_risk_notices",
+            F.init_ai_risk_notices,
+            required=False,
+            deps=["ai_agent_bus"],
+        )
         .register(
             "ai_agent_sweep",
             F.init_ai_agent_sweep,

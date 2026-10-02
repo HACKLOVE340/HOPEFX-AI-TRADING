@@ -174,14 +174,22 @@ const AIStrategyGenerator: React.FC = () => {
     setDeployMsg('');
 
     try {
-      await aiStrategyApi.deploy({
+      const res = await aiStrategyApi.deploy({
         strategy_name: result.strategy_name,
         strategy_code: result.strategy_code,
         symbol,
         mode: 'paper',
       });
-      setDeployMsg('Strategy deployed to paper trading.');
-      loadHistory();
+      // The server answers a refusal with HTTP 200 and `success: false`
+      // (validation_failed, dry_run_failed, validated_not_activated), so a
+      // resolved request is not a deployment. Show the server's own words.
+      const body = (res?.data ?? {}) as { success?: boolean; message?: string };
+      if (body.success === false) {
+        setDeployMsg(`Deploy failed: ${body.message || 'the server refused the deployment'}`);
+      } else {
+        setDeployMsg(body.message || 'Strategy deployed to paper trading.');
+        loadHistory();
+      }
     } catch (err: unknown) {
       setDeployMsg(`Deploy failed: ${extractApiError(err, 'Unknown error')}`);
     } finally {

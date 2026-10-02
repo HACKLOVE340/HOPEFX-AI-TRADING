@@ -250,6 +250,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/chat/dm/{target_user_id}` | JWT |  | Community Chat |
 | `POST` | `/api/chat/dm/{target_user_id}` | JWT |  | Community Chat |
 | `DELETE` | `/api/chat/history` | JWT | Clear conversation history for a session | AI Chat |
+| `GET` | `/api/chat/notices` | JWT | What the assistant raised on its own since you last looked | AI Chat |
+| `POST` | `/api/chat/notices/seen` | JWT | Mark proactive notices seen | AI Chat |
 | `GET` | `/api/chat/online` | JWT |  | Community Chat |
 | `GET` | `/api/chat/rooms` | JWT |  | Community Chat |
 | `POST` | `/api/chat/rooms` | JWT |  | Community Chat |

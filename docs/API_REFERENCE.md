@@ -669,13 +669,20 @@ Get push notification registration status.
 ### POST /api/brain/generate-strategy
 Generate a new trading strategy using AI.
 
+**Access:** the `professional` plan (admins bypass); 3 units of the per-user
+daily AI quota; refused with 429 when the caller's gateway spend ceiling is
+exhausted. Billed to the caller; one audit entry per request (§A23).
+
 **Request:**
 ```json
-{ "description": "A mean reversion strategy for gold using RSI and Bollinger Bands" }
+{ "prompt": "A mean reversion strategy for gold using RSI and Bollinger Bands", "symbol": "XAU_USD", "timeframe": "H1" }
 ```
 
 ### POST /api/brain/deploy-strategy
-Deploy a generated strategy to the live engine.
+Deploy a generated strategy. Admin only. **The strategy must pass a dry run
+first** (§A24): compiled in the sandbox and backtested on held-out bars before
+it may run in the trading process. A refusal is HTTP 200 with
+`success: false`, `status: "dry_run_failed"` and the report in `dry_run`.
 
 ---
 

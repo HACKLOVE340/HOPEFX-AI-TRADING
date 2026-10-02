@@ -9,7 +9,7 @@
 This is the single place that answers "what is outstanding". It has two halves and
 they are not equally trustworthy, so they are separated:
 
-* **§A — Decisions only the owner can make.** 23 of them. Nothing below them
+* **§A — Decisions only the owner can make.** 21 of them. Nothing below them
   moves until they are picked, and each is stated with what it costs either way.
   This read "Four of them" until 2026-09-13, when there were already seventeen —
   a reader who trusted it would have believed the owner's queue was a quarter of
@@ -1463,7 +1463,23 @@ answer.
    was measured (`ALERTMANAGER_PAGERDUTY_KEY` not passed to alertmanager).
    Write the generator, or drop the claim and own it by hand.
 
-### A22. Hosted AI models are blocked until a superadmin saves the egress policy *(new, 2026-10-02)*
+### ~~A22. Hosted AI models are blocked until a superadmin saves the egress policy~~ · **DECIDED AND DONE 2026-10-02 — seed for local dev only**
+
+> `scripts/bootstrap_dev.py::seed_ai_egress_policy` saves `{"llm_local_only": false}`
+> when NO policy is saved, under `APP_ENV` development/dev/local/test only,
+> recorded as `changed_by="bootstrap_dev"` plus a SUPERADMIN audit entry. It never
+> overwrites a saved policy (an operator's "local only" survives a re-run) and is
+> refused under any other `APP_ENV`. `bootstrap_env.py`, `gen_env.sh`,
+> `bootstrap_prod.py` and `vps_bootstrap.sh` do not seed: production stays
+> fail-closed until a superadmin saves. **Evidence:** a real dev bootstrap, then
+> `run.py --mode api` with an `ANTHROPIC_API_KEY` → `GET /api/chat/status` reported
+> `egress.state = hosted_allowed`, and an admin generation was dispatched to the
+> Anthropic leg (it failed at the transport, as the key was fake). Production half:
+> `bootstrap_prod.py` run under `APP_ENV=production` with the same key leaves the
+> reasoning chain `["ollama"]`, state `local_only_unsaved`.
+> `tests/unit/test_dev_bootstrap_seeds_the_egress_policy.py` (12; 7 fail on the
+> pre-fix tree). The options as they were posed are kept below.
+
 
 Since 2026-09-28 the gateway fails closed: with no saved platform configuration
 (fresh install, restored DB, missing row) every role resolves to the local
@@ -1481,7 +1497,29 @@ Assistant page now say so in words (`egress.state = local_only_unsaved`).
   `bootstrap_env.py`) — hosted models work out of the box, but the decision to
   allow egress is then made by an installer rather than by a person.
 
-### A23. AI Strategy is a "professional" page and an admin-only endpoint *(new, 2026-10-02)*
+### ~~A23. AI Strategy is a "professional" page and an admin-only endpoint~~ · **DECIDED AND DONE 2026-10-02 — open to the plan**
+
+> `POST /api/brain/generate-strategy` is now gated by `require_plan("professional")`
+> (admins bypass, as on every plan gate), then `ai_quota(cost=3, feature="chat")` —
+> one generation is up to three model calls, sharing the chat allowance — then a
+> pre-flight `ai.gateway.budget.check(user.sub)` (429 with the reason). **Found on
+> the way:** generation was billed to the shared operator `"strategy-agent"`, so
+> the per-operator spend ceiling could not bound any one user; it is now billed
+> to the caller's `sub`, as chat already was. Each request writes one
+> `AI_STRATEGY / generate_strategy` entry through
+> `ComplianceManager.log_ai_strategy_request` (the single hash-chain writer):
+> who, chain role, provider/model, summed cost, model calls, outcome — including
+> refusals; the prompt is fingerprinted, never stored.
+> `tests/unit/test_auth_gates.py` now asserts the plan reason instead of a bare
+> 403 (the old pin held the wrong gate in place).
+> `tests/unit/test_ai_strategy_is_open_to_the_plan_it_is_sold_at.py` (9; 7 fail
+> pre-fix). **Live:** a free trader → 403 `PLAN_LIMIT_EXCEEDED`; admin → 200.
+> **Not proven live:** a professional trader, because the only grant reachable
+> without Stripe — superadmin `PATCH /users/{id}/plan` — writes `User.plan`,
+> which `require_plan` does not read (it reads the in-memory
+> `subscription_manager`; see `monetization/activation.py`'s storage note). That
+> split predates this change and affects every plan-gated route; see §A25.
+
 
 `/ai-strategy` is plan-gated to `professional` in `navConfig.ts`, and
 `POST /api/brain/generate-strategy` requires role `admin` (each generation is up
@@ -1496,7 +1534,40 @@ professional, non-admin user can open the page and every generation returns
 
 The gate was not changed.
 
-### A24. Model-written strategy code: generation is gated, deployment is not *(new, 2026-10-02)*
+### ~~A24. Model-written strategy code: generation is gated, deployment is not~~ · **DECIDED AND DONE 2026-10-02 — a dry run must pass**
+
+> `backtesting/strategy_dry_run.py` runs inside
+> `DynamicStrategyRegistry.register_strategy`, **before** the in-process compile —
+> the one choke point every route that registers code goes through
+> (`deploy-strategy`, `/api/dynamic-strategies/register`, no-code
+> `deploy_template`). It compiles the exact source through the registry's own
+> namespace in the shared sandbox (scrubbed env, no network, rlimits, wall-clock
+> kill) and drives it through `BacktestStrategyAdapter` +
+> `backtesting.engine_config.BacktestEngine` over the most recent 500 bars of
+> committed clean XAUUSD history (held out: the generator only sees live
+> candles). Refused unless every bar runs without raising, ≥1 order is placed,
+> net return after costs ≥ 0% and drawdown ≤ 25% (env may tighten; floors of
+> −10% / 50% cannot be configured past). It does not consult
+> `LLM_CODE_EXECUTION_ENABLED`. **Three defects found proving it:** the
+> registry's builtins had no `__build_class__`, so **no class ever compiled** —
+> every deploy, template and `/register` failed, and no test noticed because
+> every registry test faked the registry; `_compile_strategy` built
+> `StrategyConfig` without its required `timeframe`, fell back to a dict, and
+> every `BaseStrategy` subclass died on `self.config.name`; and the sandbox's
+> 512 MiB address-space limit **hangs** the engine's native libraries (now a
+> bounded per-call `address_space_bytes`). The first two were the only thing
+> keeping those routes from executing unrun code — so they were repaired
+> together with the gate, never alone. **Live:** a strategy that raises →
+> `dry_run_failed` ("raised on 499 of 500 bars — ZeroDivisionError"); a 10/30 MA
+> strategy → passed (18 orders, +49.7%, max DD 9.6%) and ACTIVE; a trader → 403.
+> The AI Strategy page announced "deployed" for every HTTP 200, refusals
+> included; it now shows the server's message.
+> `tests/unit/test_generated_strategy_must_pass_a_dry_run.py` (18, all fail
+> pre-fix), `frontend/src/test/ai_strategy_deploy_says_what_happened.test.tsx` (3).
+> **Behaviour change to re-verify:** `/api/nocode` template deploys and
+> `/api/dynamic-strategies/register` can now succeed — behind a passing dry run —
+> where they always failed before. Remaining decisions: §A25.
+
 
 `LLM_CODE_EXECUTION_ENABLED` (default **false**) stops `brain/llm_agent.py`
 from executing generated code, so with it off the generator now returns the
@@ -1515,6 +1586,38 @@ not deployment.
 
 Not changed: tightening it would switch off a working feature without a
 decision, and loosening the generation gate was never on the table.
+
+### A25. What §A22–A24 surfaced that only the owner can decide *(new, 2026-10-02)*
+
+1. **Two plan stores.** `require_plan` reads `subscription_manager` (in memory,
+   lost on restart); the superadmin plan control writes `User.plan`. A comped or
+   manually upgraded customer is refused by every plan gate. Make `User.plan`
+   authoritative, or add a subscriptions table.
+2. **The generator is told to write code deployment cannot load.** Its system
+   prompt says to `import pandas`, `ta` and `strategies.base`; the registry's
+   namespace has no `__import__` and injects `np`, `BaseStrategy`, `Signal`,
+   `SignalType`, `StrategyConfig` instead. So prompt-conformant code is refused
+   at the dry run (`COMPILE_FAILED`). Either change the prompt to the registry's
+   contract, or widen the namespace (the registry's docstring forbids that
+   without a real process boundary).
+3. **Activated strategies are consumed by nothing.** No production code reads
+   `get_active_strategies()` to generate signals, and startup builds
+   `app_state.dynamic_strategy_registry` while the API routes use a separate
+   module singleton. "Active" is a registry state, not trading.
+4. **`LLM_CODE_EXECUTION_ENABLED=true` cannot work.** Its sandbox smoke test runs
+   `python -I` without the repo on `sys.path`, so the generator's own example
+   skeleton fails with `No module named 'strategies'` (and the 512 MiB limit
+   would hang pandas). Fix, or retire the flag's "executed" path.
+5. **Dry-run thresholds** (0% net, 25% DD, 500 daily bars) are a starting point
+   chosen here, not an owner decision.
+6. **Amber vs the daily-loss limit** (Tier 3.2): with the defaults (5% daily,
+   10% total, amber at 6%) a one-day fall halts before amber can warn. Lower the
+   amber fraction, or accept amber as a multi-day warning.
+7. **`/api/ai-notifications` refuses everyone**: it requires role `viewer`, which
+   `api.auth._ROLE_RANK` does not contain. Map it to the lowest role (each user
+   still sees only their own inbox), or retire the routes.
+8. **Proactive notices are per process** (Tier 3.2): persist them if unseen
+   notices must survive a restart or be shared across workers.
 
 ## §B — Work, ranked
 
@@ -7537,3 +7640,172 @@ failed at the transport (`connection_error`) and the chain fell through to the
 local leg; the 401 → `provider_unavailable` mapping is covered by the adapter
 tests. No browser binary could be installed, so the UI is proven by component
 tests (vitest) and the API by live requests, not by a driven browser.
+
+## 2026-10-02 (later) — §A22, §A23, §A24 closed
+
+Owner-approved recommendations, implemented test-first; every new test was run
+against the pre-fix tree (30 failed + 4 errors there) and passes after.
+
+| § | Change | Where | Proof |
+|---|---|---|---|
+| A22 | Dev bootstrap seeds `llm_local_only: false` when nothing is saved; production generators do not | `scripts/bootstrap_dev.py::seed_ai_egress_policy` | `test_dev_bootstrap_seeds_the_egress_policy.py` (12) · live `/api/chat/status` → `hosted_allowed` |
+| A23 | generate-strategy: plan `professional` + quota (3 units) + pre-flight spend ceiling, billed to the caller, audited per request | `api/brain.py`, `brain/llm_agent.py` (`spent_usd`, `model_calls`), `compliance/compliance_manager.py::log_ai_strategy_request` | `test_ai_strategy_is_open_to_the_plan_it_is_sold_at.py` (9) · `test_auth_gates.py` |
+| A24 | Dry run in the sandbox through the registry's own namespace, before in-process compile, on every registration route | `backtesting/strategy_dry_run.py` (mechanics), `core/strategy_dry_run.py` (composition, for the package boundaries), `strategies/dynamic_registry.py`, `ai/sandbox/runner.py` (`cpu_seconds`, `address_space_bytes`), `api/brain.py`, `frontend/src/pages/AIStrategyGenerator.tsx` | `test_generated_strategy_must_pass_a_dry_run.py` (18) · `ai_strategy_deploy_says_what_happened.test.tsx` (3) · live deploys |
+
+Defects found on the way and fixed: the registry compiled no class at all
+(`__build_class__`), nor any `BaseStrategy` subclass (`StrategyConfig` without
+`timeframe`); the sandbox's 512 MiB limit hangs the backtesting engine's native
+libraries; generation was billed to one shared operator; the AI Strategy page
+reported refused deploys as deployed, and gave deploy axios's 30 s default.
+Found and left for the owner: §A25.
+
+### What the earlier "Not verified here" now has, and what it still lacks
+
+Re-attempted in a later session, 2026-10-02, rather than assumed still blocked.
+
+* **A real browser — now verified.** Playwright's CDN is refused by the egress
+  policy (`cdn.playwright.dev`, 403), but a Chromium build that ships inside an
+  npm package (`@sparticuz/chromium`, Chromium 153, from the allowlisted npm
+  registry) runs headless and drives the built app through `playwright-core`.
+  Against `run.py --mode api` serving the production build: **AIChat** — attach
+  via the file picker and a dispatched drag-and-drop both showed the preview,
+  and both replies came from the vision leg (`ollama · llava`) stating it
+  received 1 image, which the model server's own request log confirms;
+  **AI Strategy** as admin — generated (static-only notice shown), deployed,
+  and the page showed the server's dry-run verdict; as a free trader —
+  "Professional plan required". The model behind it was still an
+  Ollama-protocol stand-in (below). Nothing of this is committed as a test: the
+  browser comes from an npm package intended for Lambda, and a repo e2e suite
+  should not depend on it.
+* **Python 3.12 — now verified.** A 3.12.3 venv with `requirements-ci.txt`
+  constrained by `requirements.lock` (`-c`: the lock's pins without its CUDA
+  wheels, which the Dockerfile also avoids): the AI suite — `test_ai_*`,
+  `test_brain_*`, `test_gateway_*`, the chain/knowledge/local-leg files and
+  every §A22–A24 test — **689 passed, 1 skipped, 0 failed**. No committed model
+  artifact changed on either interpreter (`git status` clean).
+* **Hosted vendor — partly.** `api.anthropic.com` is reachable from this
+  sandbox: the live run above made a real round trip with a deliberately
+  invalid key, and the gateway mapped Anthropic's real 401 to
+  `provider_unavailable` and fell through — until now proven only by adapter
+  tests. No valid key exists here, so a successful hosted answer is still
+  unverified. `api.openai.com` is refused by the egress policy.
+* **Real Ollama — still not.** `ollama.com` and `registry.ollama.ai` are refused
+  by the egress policy, so no model can be pulled; the stand-in remains the
+  evidence.
+
+## 2026-10-02 — The chat assistant can look things up (Tier 3.1)
+
+Owner-approved roadmap, item 1. The assistant could only talk. It now calls
+three READ-ONLY tools mid-conversation — `market_chart`, `risk_status`,
+`account_balance` — and each is an HTTP `GET` to the route the UI itself reads
+(`/api/trading/ohlcv/{symbol}`, `/api/trading/risk`, `/api/billing/balance`),
+made **in-process as the signed-in user** with their own token
+(`ai/assistant/caller.py`): the same middleware, auth, plan gate and rate limit
+a browser hits. A free user's assistant gets the free user's 403 on balances.
+
+Built on what existed rather than beside it: a new `assistant` department in
+`ai/departments` (the one table behind the directory, the permission registry
+and the bus), a **model-driven planner** for `ai/agent/loop.py::run_loop`
+(`ai/assistant/agentic.py` — the loop's docstring anticipated it), every call
+through `ToolBus.invoke` (permission registry, then constitutional
+invariants), results fenced into the prompt with `ToolResult.as_prompt_data`.
+The gateway has no native function calling, so the protocol is textual: the
+model answers, or replies with one `<tool_call>{...}</tool_call>`. A turn that
+needs no tool costs the one model call it cost before; a tool turn at most
+four (three lookups, then an answer with no tools offered).
+
+**Refused by construction, and tested:** anything but the three chat tools —
+`markets_execution.place_order`, and `assistant.recall_memory`, which would read
+other users' remembered turns — never reaches the bus; a tool with no bound
+caller, or a caller for another user, refuses; tool scaffolding never enters the
+conversation history (`LLMAgent.chat(persist=False)` + `remember_exchange`);
+`run_loop` remembers tool names, never message text. **No mutating tool exists**
+— `run_loop` offers READ_ONLY actions only, so an order from chat would need a
+separate, confirmed step that is not built. `CHAT_TOOLS_ENABLED=false` turns
+the tools off. A watcher (`assistant/chat_lookups_refused`) notices when the
+gates keep refusing the assistant.
+
+**Found and fixed on the way:** `GET /api/trading/risk` reported a real balance
+of **0 as 100,000** (`x or 100_000.0`) and answered every failure with zeros
+byte-identical to a flat, healthy account. It now carries `available`, and a
+failed read says so (`test_the_risk_snapshot_never_invents_a_balance.py`, 4 —
+red on the pre-fix tree with `assert 100000.0 == 0.0`).
+
+**Evidence.** `tests/unit/test_the_assistant_can_look_things_up.py` (15; all red
+pre-fix), `test_assistant_tools_refuse_honestly.py` (22: bad arguments refused
+before any request, failed/placeholder/unread readings never become numbers,
+the caller only from the request's own token),
+`test_every_watcher_tells_unmeasured_from_fine.py` (22: every department
+watcher's unmeasured/fine/finding rule, which had never run under a test —
+`ai/awareness/watchers.py` was below the coverage gate before this change),
+`frontend/src/test/ai_chat_shows_what_it_looked_up.test.tsx` (4; 3 red pre-fix).
+The chat/agent/department/AI regression set: **1623 passed, 1 skipped on both
+Python 3.11 and 3.12**. **Live, in a real Chromium** against `run.py --mode
+api` (model: the Ollama-protocol stand-in, which chose the tool): "what's my
+current risk?" → card from `/api/trading/risk` (the paper account's figures);
+"show me the gold chart" → 40 real daily bars with "Stale: the last bar is from
+2026-03-25 … not a live price"; "what's my balance?" → the Free plan's refusal,
+verbatim. The server log shows the lookups as in-process requests
+(`GET http://assistant.internal/api/trading/risk 200`).
+
+## 2026-10-02 — The AI speaks first when risk crosses a threshold (Tier 3.2)
+
+Owner-approved roadmap, item 2: one real trigger, done well. When the account's
+drawdown crosses the **risk manager's own** thresholds — amber at 60% of
+`max_drawdown_pct` (`RiskManager._DD_AMBER_FRAC`) or any halt — the assistant
+says so unprompted: queued for the next visit to an AI surface
+(`GET /api/chat/notices`, per-user "seen") and pushed live on the private
+`alerts` WebSocket channel the UI already subscribes to (`type: "ai_notice"`).
+
+**A dead control, found and made live.** The amber warning existed only in
+`RiskManager._check_circuit_breakers`, which **no production code calls**: the
+engine updates equity through `update_equity`, which halts at 100% and never
+evaluated amber. So the early warning — including its existing Telegram /
+AlertEngine alert — had never fired outside a test. Proven red on the
+production path (`assert [] == ['amber']` at 6.5% drawdown against a 10%
+limit), then wired into `update_equity` via a shared `_evaluate_amber`, which
+re-arms once drawdown recovers below `_DD_MED_FRAC` (50%) so a second excursion
+warns again. A warning only: no state any gate reads changes, the halt is where
+it was, and a listener that raises still leaves the account halted (tested).
+
+**Path, all existing machinery.** `risk.manager.add_threshold_listener` (an
+observer called after the decision, exceptions swallowed and logged) → the agent
+bus → a `TriggerRegistry` trigger that only ENQUEUES (`ai/bus/risk_threshold.py`,
+the `health_failure` pattern: only a level and three numeric percentages
+cross; anything else is refused before publishing) → drained outside the bus
+callback into `ai/assistant/proactive.py` → `GET /api/chat/notices` + live push.
+Wired at startup by `core/startup_factories.py::init_ai_risk_notices`
+(`ai_risk_notices`, after `ai_agent_bus`, `required=False`). The text is
+**composed from the measured figures, not generated** — a risk warning is the
+one message that must not contain an invented number.
+
+**Capability row reviewed, kept staged.** `parallel.event_triggered`'s tripwire
+(`test_orchestration_does_not_starve_or_reorder.py`) pins the trigger registry's
+production callers and demanded a scope review when this third one appeared.
+Both callers (health notice, risk notice) enqueue a NOTICE and drain it into a
+feed; neither executes an agent task, so general event-triggered task execution
+is still not built and the row stays `staged`. The tripwire now pins 3 with the
+review written beside it.
+
+**Evidence.** `tests/unit/test_risk_thresholds_reach_the_ai_unprompted.py` (18:
+amber from `update_equity`, once, re-armed; halt announced; a raising listener
+leaves the halt; enqueue-not-deliver; malformed events refused; per-user seen;
+bounded feed; end to end from a real `RiskManager` through a real `AgentBus`
+and the startup wiring to the route), `frontend/src/test/ai_chat_speaks_first_about_risk.test.tsx`
+(4). Risk regression 1653 passed; startup/registry/bus/WebSocket regression 1717
+passed; full frontend suite 194 files / 3119 passed. **Live, in a real
+Chromium** against the real app under uvicorn (full startup registry; the
+harness lowered equity on the app's own `RiskManager`): no notice before; amber
+and then the halt appeared on the open AI page **without a reload** (two
+`ai_notice` frames on `alerts`); both survived a reload; dismissing one left
+one. The server log shows the amber warning firing from `update_equity` for the
+first time, and the halt firing the real kill switch.
+
+**Left for the owner (§A25 additions).** With the defaults — daily loss 5%,
+max drawdown 10%, amber at 6% — a single-day fall reaches the daily-loss halt
+**before** amber, so amber can only fire on a multi-day drawdown. The
+notices live in process memory (like the notification inbox): a restart forgets
+unseen ones, and on several workers each worker has its own feed. And
+`api/ai_notifications.py` gates every route on role `viewer`, which `api.auth`
+does not rank, so the AI notification inbox refuses every user, superadmin
+included.

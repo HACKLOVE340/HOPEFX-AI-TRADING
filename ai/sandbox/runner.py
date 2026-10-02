@@ -44,6 +44,7 @@ the only barrier against hostile native code.
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 import resource
@@ -95,10 +96,23 @@ class SandboxResult:
     duration_ms: float = 0.0
 
 
-def _limits() -> None:
+#: Upper bound on `run(cpu_seconds=...)`. A caller may ask for more CPU than the
+#: default (a strategy dry run imports the backtesting engine, ~3 CPU-seconds by
+#: itself) but never an unbounded amount; the wall-clock timeout still applies.
+MAX_CPU_SECONDS = 300
+
+#: Upper bound on `run(address_space_bytes=...)`. Measured 2026-10-02: the
+#: backtesting engine's native libraries do not load under the 512 MiB
+#: default — single-threaded a shared object fails to map, and with a
+#: multi-threaded BLAS the child HANGS until the wall-clock kill, which reads as
+#: "the strategy timed out". 1 GiB loads in ~2.5 s. The default is unchanged.
+MAX_ADDRESS_SPACE_BYTES = 2 * 1024 * 1024 * 1024
+
+
+def _limits(cpu_seconds: int = DEFAULT_CPU_SECONDS, address_space: int = DEFAULT_ADDRESS_SPACE_BYTES) -> None:
     """Applied in the child, before exec. Never call this in the parent."""
-    resource.setrlimit(resource.RLIMIT_CPU, (DEFAULT_CPU_SECONDS, DEFAULT_CPU_SECONDS))
-    resource.setrlimit(resource.RLIMIT_AS, (DEFAULT_ADDRESS_SPACE_BYTES, DEFAULT_ADDRESS_SPACE_BYTES))
+    resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds))
+    resource.setrlimit(resource.RLIMIT_AS, (address_space, address_space))
     resource.setrlimit(resource.RLIMIT_NOFILE, (DEFAULT_MAX_FDS, DEFAULT_MAX_FDS))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     os.setsid()
@@ -111,8 +125,16 @@ def run(
     net: bool = False,
     extra_env: dict[str, str] | None = None,
     prefilter: bool = True,
+    cpu_seconds: int | None = None,
+    address_space_bytes: int | None = None,
 ) -> SandboxResult:
     """Execute `code` in a contained child process.
+
+    `cpu_seconds` raises the child's CPU rlimit above `DEFAULT_CPU_SECONDS`
+    for work that genuinely needs it, clamped to `MAX_CPU_SECONDS`. Omitted,
+    the limit is unchanged. `address_space_bytes` does the same for the
+    address-space rlimit, clamped to `MAX_ADDRESS_SPACE_BYTES`. Every other
+    containment measure is the same.
 
     `prefilter=False` skips the static screen and exercises the containment
     layer alone. The containment guarantees must hold WITHOUT the screen -- that
@@ -137,6 +159,13 @@ def run(
         except ImportError:  # the pre-filter is optional, the containment is not
             logger.warning("ai.sandbox: static pre-filter unavailable; continuing with containment only")
 
+    cpu_limit = DEFAULT_CPU_SECONDS if cpu_seconds is None else max(1, min(int(cpu_seconds), MAX_CPU_SECONDS))
+    as_limit = (
+        DEFAULT_ADDRESS_SPACE_BYTES
+        if address_space_bytes is None
+        else max(64 * 1024 * 1024, min(int(address_space_bytes), MAX_ADDRESS_SPACE_BYTES))
+    )
+
     env = {name: os.environ[name] for name in _ENV_ALLOWLIST if name in os.environ}
     env["PYTHONNOUSERSITE"] = "1"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -156,7 +185,7 @@ def run(
                 text=True,
                 timeout=timeout_s,
                 check=False,
-                preexec_fn=_limits,
+                preexec_fn=functools.partial(_limits, cpu_limit, as_limit),
             )
         except subprocess.TimeoutExpired as exc:
             return SandboxResult(
@@ -185,4 +214,4 @@ def _text(value: bytes | str | None) -> str:
     return value.decode("utf-8", "replace") if isinstance(value, bytes) else value
 
 
-__all__ = ["DEFAULT_TIMEOUT_S", "SandboxResult", "run"]
+__all__ = ["DEFAULT_TIMEOUT_S", "MAX_ADDRESS_SPACE_BYTES", "MAX_CPU_SECONDS", "SandboxResult", "run"]
