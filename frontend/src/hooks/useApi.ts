@@ -949,11 +949,18 @@ export const superadminApi = {
 
 // ── Research ──────────────────────────────────────────────────────────────────
 
+export const NOTEBOOK_RESTRICTED_MESSAGE = 'Running notebook code is restricted to super admins (2FA).';
+
 export const researchApi = {
   listNotebooks:  ()                           => api.get('/research/notebooks'),
   createNotebook: (body: object)               => api.post('/research/notebooks', body),
   getNotebook:    (id: string)                 => api.get(`/research/notebooks/${id}`),
-  runNotebook:    (id: string)                 => api.post(`/research/notebooks/${id}/run`, {}),
+  runNotebook:    (id: string)                 =>
+    api.post(`/research/notebooks/${id}/run`, {}).catch((err) => {
+      // Execution is superadmin + 2FA only; a bare 403 told a trader nothing.
+      if (err?.response?.status === 403) throw new Error(NOTEBOOK_RESTRICTED_MESSAGE);
+      throw err;
+    }),
   deleteNotebook: (id: string)                 => api.delete(`/research/notebooks/${id}`),
   getTemplates:   ()                           => api.get('/research/templates'),
 };
@@ -1742,4 +1749,14 @@ export const profilesListApi = {
   /** Paginated list of public trader profiles. */
   list:             (params?: { limit?: number; offset?: number; search?: string; sort_by?: string }) =>
                       api.get('/profiles', { params }),
+};
+
+// ── Admin Jobs (superadmin + 2FA) ────────────────────────────────────────────
+
+export const adminJobsApi = {
+  list:   ()                                   => api.get('/admin/jobs'),
+  start:  (id: string, options?: Record<string, string>) =>
+    api.post(`/admin/jobs/${id}/start`, options ? { options } : {}),
+  run:    (runId: string)                      => api.get(`/admin/jobs/runs/${runId}`),
+  cancel: (runId: string)                      => api.post(`/admin/jobs/runs/${runId}/cancel`),
 };
