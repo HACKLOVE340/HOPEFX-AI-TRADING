@@ -45,17 +45,44 @@ router = APIRouter(prefix="/api/chat", tags=["AI Chat"])
 # ── request / response models ─────────────────────────────────────────────────
 
 
+class ChatImage(BaseModel):
+    """One attached image. `data_b64` may be plain base64 or a `data:` URL."""
+
+    media_type: str = Field("", max_length=64, description="image/png, image/jpeg, image/webp or image/gif")
+    # 5 MB decoded is ~6.7M base64 characters; the data-URL prefix is allowed for.
+    data_b64: str = Field(..., min_length=1, max_length=7_200_000)
+
+
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=4096, description="User message")
     session_id: str | None = Field(
         None,
         description="Optional session ID for history isolation",
     )
+    images: list[ChatImage] = Field(
+        default_factory=list,
+        max_length=4,
+        description="Up to 4 images, routed to the vision model chain.",
+    )
 
 
 class ChatResponse(BaseModel):
     response: str
     session_id: str | None = None
+    #: Who answered. None when no model did (mode == "offline").
+    provider: str | None = None
+    model: str | None = None
+    #: "model" — a model in the chain answered; "offline" — none could, and the
+    #: platform's own reference answered instead.
+    mode: str = "model"
+    #: True when the platform reference (pages, facts, live routing) was sent
+    #: with the question.
+    grounded: bool = False
+    #: Something the user should know about this answer, e.g. that an attached
+    #: image could not be read, or that a fallback model answered.
+    notice: str | None = None
+    #: True/False when images were attached — whether a model actually saw them.
+    images_seen: bool | None = None
 
 
 # ── per-session agent cache ───────────────────────────────────────────────────
@@ -63,12 +90,27 @@ class ChatResponse(BaseModel):
 # One agent per session_id keeps histories isolated between users/tabs.
 
 _agents: dict[str, object] = {}
+#: One lock per conversation: `LLMAgent.chat` appends the user turn, awaits the
+#: model, then appends the reply, and two concurrent turns on one agent
+#: interleave those into a history whose turns do not alternate. Per key, so
+#: two users never wait on each other.
+_agent_locks: dict[str, asyncio.Lock] = {}
+#: Bound on live conversations. `_agents` grew forever with a client-chosen
+#: key — a memory leak anyone signed in could drive.
+_MAX_AGENTS = int(os.getenv("CHAT_MAX_CONVERSATIONS", "500"))
 
 
 def _get_agent(session_id: str | None = None):
-    """Return (or create) an LLMAgent for the given session."""
+    """Return (or create) the chat agent for the given session key.
+
+    Built by `brain.llm_agent.make_chat_agent`: routed by the gateway's chain
+    (so whatever AI Core configures answers here too), grounded in the platform
+    reference, and billed to the person whose key prefix this is. It used to be
+    built from `_detect_llm_backend()`, which knows two vendors — and on a
+    deployment with neither, fell back to `LLMAgent()`, which raised.
+    """
     try:
-        from brain.llm_agent import LLMAgent
+        from brain.llm_agent import make_chat_agent
     except ImportError as exc:
         logger.error("LLM agent module unavailable: %s", exc)
         raise HTTPException(
@@ -78,15 +120,14 @@ def _get_agent(session_id: str | None = None):
 
     key = session_id or "__default__"
     if key not in _agents:
-        # Use whichever backend is configured (Claude/Anthropic or OpenAI).
-        try:
-            from api.brain import _detect_llm_backend
-
-            backend, api_key = _detect_llm_backend()
-            _agents[key] = LLMAgent(api_key=api_key, backend=backend) if backend else LLMAgent()
-        except TypeError:
-            # Older LLMAgent signature without api_key/backend kwargs.
-            _agents[key] = LLMAgent()
+        operator = key.split(":", 1)[0] or "chat"
+        _agents[key] = make_chat_agent(operator=operator)
+        _agent_locks.setdefault(key, asyncio.Lock())
+        # Oldest first — dicts keep insertion order. Never the one just made.
+        while len(_agents) > max(1, _MAX_AGENTS):
+            oldest = next(iter(_agents))
+            _agents.pop(oldest, None)
+            _agent_locks.pop(oldest, None)
     return _agents[key], key
 
 
@@ -103,41 +144,83 @@ async def ai_chat(
     user: TokenPayload = Depends(ai_quota(feature="chat")),
 ):
     """
-    Send a free-form message to the HOPEFX AI assistant.
+    Send a free-form message (and optionally images) to the HOPEFX AI assistant.
 
     The assistant maintains conversation history per session_id so
     follow-up questions have full context. If no session_id is provided
     all requests share a single default history per authenticated user.
 
-    Requires a valid JWT bearer token and OPENAI_API_KEY in the environment.
+    Which model answers is the gateway's chain — the one a superadmin edits on
+    AI Core — so Anthropic, OpenAI, Google, the OpenAI-compatible vendors and a
+    local Ollama model all serve this page, with fall-through when one fails.
+    Every turn carries the platform reference, so the model can answer
+    questions about the app itself. When no model can answer, the platform's
+    own reference answers and says why.
     """
-    # Accept either Claude (Anthropic) or OpenAI. When neither is configured,
-    # degrade to the offline rule-based assistant instead of returning 503 so
-    # the chat stays usable out of the box.
+    from ai.assistant import routing, service
     from ai.memory import tiers
-    from api.brain import _detect_llm_backend, _keyless_chat_reply
+    from api.brain import _keyless_chat_reply
 
     session_key = f"{user.sub}:{body.session_id}" if body.session_id else user.sub
+
+    # Refused before anything is spent or any agent is built.
     try:
-        backend, _ = _detect_llm_backend()
-        if not backend:
-            return ChatResponse(response=_keyless_chat_reply(body.message), session_id=session_key)
+        images = service.parse_images(body.images)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+
+    try:
+        if not routing.can_answer("reasoning"):
+            status_now = routing.routing_status()
+            return ChatResponse(
+                response=_keyless_chat_reply(body.message),
+                session_id=session_key,
+                mode="offline",
+                grounded=True,
+                notice=status_now.get("detail") or routing.NO_MODEL_HELP,
+                images_seen=False if images else None,
+            )
 
         # Scope session key to the authenticated user so histories never bleed
         # across accounts even when callers omit session_id.
         agent, key = _get_agent(session_key)
+        lock = _agent_locks.setdefault(key, asyncio.Lock())
 
         try:
-            # Cap the LLM round-trip so a slow/unreachable provider returns a clean
-            # response instead of hanging until the client's request timeout fires.
-            response_text = await asyncio.wait_for(agent.chat(body.message), timeout=25.0)
+            # Cap the round-trip so a slow/unreachable provider returns a clean
+            # response instead of hanging until the client's request timeout
+            # fires. Long enough for a local model on a CPU (CHAT_TIMEOUT_S).
+            async with lock:
+                reply = await asyncio.wait_for(
+                    service.converse(agent, body.message, images), timeout=service.chat_timeout_s()
+                )
         except Exception as exc:
             # Slow/failed provider (timeout, bad key, rate limit) — fall back to the
-            # offline assistant so the user still gets a useful reply.
-            logger.warning("LLM chat unavailable (%s) — using offline assistant", exc)
-            return ChatResponse(response=_keyless_chat_reply(body.message), session_id=key)
+            # offline assistant so the user still gets a useful reply, and say why.
+            logger.warning("LLM chat unavailable (%s) — using offline assistant", type(exc).__name__)
+            return ChatResponse(
+                response=_keyless_chat_reply(body.message),
+                session_id=key,
+                mode="offline",
+                grounded=True,
+                notice=(
+                    f"The AI model did not answer within {service.chat_timeout_s():.0f}s."
+                    if isinstance(exc, TimeoutError | asyncio.TimeoutError)
+                    else "The AI model failed to answer; this is the platform's own reference."
+                ),
+                images_seen=False if images else None,
+            )
 
-        return ChatResponse(response=response_text, session_id=key)
+        return ChatResponse(
+            response=reply.text,
+            session_id=key,
+            provider=reply.provider,
+            model=reply.model,
+            mode=reply.mode,
+            grounded=reply.grounded,
+            notice=reply.notice,
+            images_seen=reply.images_seen,
+        )
     finally:
         # Only the authenticated caller's current session: another tab may
         # still be mid-turn. The unscoped memory entries belong to other
@@ -179,28 +262,21 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)):
     """
     Return the readiness state of the AI chat endpoint.
 
-    Checks:
-    - OPENAI_API_KEY is configured
-    - LLMAgent module is importable
-    - OpenAI model name in use
-    - Active session count for the authenticated user
+    Reports what the gateway would actually do: which model would answer chat,
+    whether a model that can see images is reachable, whether the local model
+    is up, and — when nothing can answer — why, in words an operator can act
+    on. Vendor names and booleans only; never a key or a URL.
 
-    Does not make a live API call — purely a configuration check.
+    Probes the local runtime; makes no paid model call.
     Any authenticated user may call this.
     """
     from datetime import datetime
 
-    from api.brain import _detect_llm_backend
+    from ai.assistant.routing import routing_status
 
-    backend, _ = _detect_llm_backend()
-    api_key_set = backend is not None
-    if backend == "anthropic":
-        model = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-6")
-    elif backend == "openai":
-        model = os.getenv("OPENAI_MODEL", "gpt-4o")
-    else:
-        # No backend configured — don't advertise a model that can't answer.
-        model = None
+    routing = routing_status()
+    api_key_set = bool(routing["available"])
+    model = routing["model"]
 
     llm_available = False
     llm_error: str | None = None
@@ -222,6 +298,12 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)):
         "api_key_configured": api_key_set,
         "llm_available": llm_available,
         "model": model,
+        "backend": routing["backend"],
+        "vision": routing["vision"],
+        "local": routing["local"],
+        "egress": routing["egress"],
+        "chain": routing["chain"].get("reasoning", []),
+        "detail": routing["detail"],
         "active_sessions": len(user_sessions),
         "max_history_turns": int(os.getenv("CHAT_MAX_HISTORY_TURNS", "20")),
         "error": llm_error,

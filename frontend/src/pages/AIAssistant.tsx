@@ -1,8 +1,11 @@
 /**
  * AI Assistant — full-page conversational trading assistant.
  *
- * Wraps the shared <AIChat> core (POST /api/chat). Works with Claude/OpenAI
- * when a key is configured, and with the built-in offline assistant otherwise.
+ * Wraps the shared <AIChat> core (POST /api/chat). The answering model is the
+ * gateway chain configured on AI Core — a hosted vendor or a local Ollama
+ * model, with fall-through — and <ModelRouteBadge> shows which, measured.
+ * Images can be attached; with no model able to answer, the platform's own
+ * reference answers and says so.
  */
 import { PageShell } from '../components/system/PageShell';
 import React from 'react';
@@ -11,6 +14,7 @@ import {
    BookOpen,
 } from 'lucide-react';
 import AIChat from '../components/ai/AIChat';
+import ModelRouteBadge from '../components/ai/ModelRouteBadge';
 
 const SUGGESTIONS = [
   'What is my account balance and P&L?',
@@ -18,11 +22,13 @@ const SUGGESTIONS = [
   'What are the latest trade signals?',
   'What economic events are coming up?',
   'Explain how the risk kill-switch works',
+  'Which AI model is answering me, and how do I change it?',
 ];
 
 const INTRO =
   '**HOPEFX AI Assistant.** Ask me about your account, open positions, live signals, ' +
-  'the gold market, risk controls, or how to use any part of the platform.';
+  'the gold market, risk controls, or how to use any part of the platform. ' +
+  'You can attach a chart screenshot with the paperclip, or paste one.';
 
 const AIAssistant: React.FC = () => {
   return (
@@ -37,6 +43,7 @@ const AIAssistant: React.FC = () => {
         <div>
           <h2 style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: 0 }}>AI Assistant</h2>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Your trading copilot — powered by HOPEFX AI</div>
+          <ModelRouteBadge />
         </div>
       </div>
       <div style={{ flex: 1, minHeight: 0 }}>

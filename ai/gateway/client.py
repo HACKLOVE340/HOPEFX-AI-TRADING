@@ -202,6 +202,26 @@ class Provider(Protocol):
     def complete(self, *, model: str, prompt: str, timeout_s: float) -> Any: ...
 
 
+def _leg_sees_images(provider: Any, model: str) -> bool:
+    """Whether this leg — vendor AND model — can be handed an image.
+
+    `supports_images` answers for the vendor. Some vendors (Ollama) serve blind
+    and sighted models from one endpoint, so an adapter may also answer per
+    model through `accepts_images(model)`. A blind leg is skipped, never handed
+    a picture: a text model asked "what is this?" answers anyway, about nothing.
+    """
+    if not getattr(provider, "supports_images", False):
+        return False
+    per_model = getattr(provider, "accepts_images", None)
+    if callable(per_model):
+        try:
+            return bool(per_model(model))
+        except Exception as exc:  # a capability probe must never fail the call
+            logger.warning("ai.gateway: could not tell whether %s sees images (%s); skipping it", model, exc)
+            return False
+    return True
+
+
 class GatewayClient:
     """Routes a request along its role's chain and records what happened."""
 
@@ -297,9 +317,9 @@ class GatewayClient:
             # confident answer about nothing at all, which is far worse than
             # falling through to a leg that can actually look. Mirrors how
             # `embed_sync` treats a vendor with no embeddings API.
-            if request.images and not getattr(provider, "supports_images", False):
+            if request.images and not _leg_sees_images(provider, leg.model):
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "provider_unavailable"})
-                logger.info("ai.gateway: %s cannot accept images; trying the next leg", leg.provider)
+                logger.info("ai.gateway: %s/%s cannot accept images; trying the next leg", leg.provider, leg.model)
                 continue
             reservation = _hold_paid_attempt(operator, leg, request)
             billed = reservation.estimated_usd if reservation is not None else 0.0
@@ -458,9 +478,9 @@ class GatewayClient:
             if breakers.is_open(leg.provider):
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "circuit_open"})
                 continue
-            if request.images and not getattr(provider, "supports_images", False):
+            if request.images and not _leg_sees_images(provider, leg.model):
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "provider_unavailable"})
-                logger.info("ai.gateway: %s cannot accept images; trying the next leg", leg.provider)
+                logger.info("ai.gateway: %s/%s cannot accept images; trying the next leg", leg.provider, leg.model)
                 continue
 
             reservation = _hold_paid_attempt(operator, leg, request)
@@ -583,7 +603,16 @@ class GatewayClient:
             else:
                 # Degrade, do not skip. The whole answer in one piece is still
                 # an answer, and it keeps the chain the same length for both.
-                result = provider.complete(model=leg.model, prompt=request.prompt, timeout_s=request.timeout_s)
+                buffered: dict[str, Any] = {
+                    "model": leg.model,
+                    "prompt": request.prompt,
+                    "timeout_s": request.timeout_s,
+                }
+                # The images travel on the degraded path too. Dropping them here
+                # asked a vision model about a picture it was never sent.
+                if request.images:
+                    buffered["images"] = request.images
+                result = provider.complete(**buffered)
                 text = str(getattr(result, "text", ""))
                 scan_output(text)
                 tokens_in = int(getattr(result, "tokens_in", 0) or 0)

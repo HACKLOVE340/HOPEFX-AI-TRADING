@@ -1530,12 +1530,25 @@ export const chatApi = {
 // Backend: api/chat.py — POST /api/chat (LLM agent with offline fallback).
 // Distinct from the community chatApi above (which is /api/chat/rooms/*).
 
+/** One image attached to an AI chat message: base64 without a data-URL prefix. */
+export interface ChatImagePayload {
+  media_type: string;
+  data_b64: string;
+}
+
 export const aiAssistantApi = {
-  /** Send a message to the AI assistant. `session_id` isolates conversation
-   *  history (e.g. "assistant" vs "support"). Backend caps the round-trip at
-   *  25s, so allow a little headroom on the client. */
-  send:         (message: string, sessionId?: string) =>
-                  api.post('/chat', { message, session_id: sessionId }, { timeout: 35_000 }),
+  /** Send a message (and optionally images) to the AI assistant. `session_id`
+   *  isolates conversation history (e.g. "assistant" vs "support"). The model
+   *  is whatever the gateway chain on AI Core resolves to — possibly a local
+   *  model on a CPU — and the backend caps a turn at CHAT_TIMEOUT_S (90 s by
+   *  default), so the client allows that plus headroom. Images go to the
+   *  vision chain; each is `{ media_type, data_b64 }`, at most four. */
+  send:         (message: string, sessionId?: string, images?: ChatImagePayload[]) =>
+                  api.post(
+                    '/chat',
+                    { message, session_id: sessionId, ...(images && images.length ? { images } : {}) },
+                    { timeout: 130_000 },
+                  ),
   /** Clear conversation history for a session. */
   clearHistory: (sessionId?: string) =>
                   api.delete('/chat/history', { params: sessionId ? { session_id: sessionId } : {} }),
@@ -1664,7 +1677,10 @@ export const pnlApi = {
 // Backend: /api/brain/*
 
 export const aiStrategyApi = {
-  generate:         (payload: Record<string, unknown>)        => api.post('/brain/generate-strategy', payload),
+  /** Up to three model calls of up to 120 s each, plus sandbox and backtest
+   *  time. The axios default (30 s) abandoned every real generation in the
+   *  browser while the server was still working on it. */
+  generate:         (payload: Record<string, unknown>)        => api.post('/brain/generate-strategy', payload, { timeout: 420_000 }),
   deploy:           (payload: Record<string, unknown>)        => api.post('/brain/deploy-strategy', payload),
   history:          (params?: Record<string, unknown>)        => api.get('/brain/strategies', { params }),
   strategy:         (strategyId: string)                      => api.get(`/brain/strategies/${strategyId}`),

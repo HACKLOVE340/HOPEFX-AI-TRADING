@@ -179,9 +179,14 @@ class GatewayPatcher:
 
             self.operator = CYCLE_OPERATOR
         if self.gateway is None:
+            from ai.gateway.adapters import build_providers
             from ai.gateway.client import GatewayClient
 
-            self.gateway = GatewayClient()
+            # With no argument the client's provider map is EMPTY (it does not
+            # discover vendors), so the improvement cycle's patcher could reach
+            # no model at all. Every guard on this path — the vault review, the
+            # suggestion-only output — is unchanged; only the vendors are real.
+            self.gateway = GatewayClient(build_providers())
 
     def __call__(self, finding: Any) -> str:
         """Candidate source, or "" with the reason recorded."""

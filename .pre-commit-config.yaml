@@ -356,6 +356,18 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
 
+      # The AI assistant names only pages that exist because its page list is
+      # DERIVED from the navigation source. A renamed or new page with a stale
+      # snapshot would have it describe a page that is gone, so the snapshot is
+      # checked whenever either navigation file or the snapshot changes.
+      - id: ai-platform-catalogue
+        name: AI assistant page catalogue matches the navigation
+        language: system
+        entry: python scripts/ai_platform_catalogue.py --check
+        files: '^(frontend/src/components/sidebar/nav(Config|Descriptions)\.ts|ai/assistant/platform_pages\.json|scripts/ai_platform_catalogue\.py)$'
+        pass_filenames: false
+        stages: [pre-commit]
+
       # 2 of 14 ml/ modules that load a model reach any integrity check, and
       # ml/__init__.py::_verify_checksum gates a pickle.load -- so what the
       # other twelve permit is arbitrary code execution, not merely a wrong

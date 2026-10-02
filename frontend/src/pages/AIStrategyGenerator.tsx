@@ -4,6 +4,14 @@
  *
  * Wires to: POST /api/brain/generate-strategy
  *           POST /api/brain/deploy-strategy
+ *           GET  /api/brain/health   (which model the chain would use)
+ *
+ * The model is whatever the gateway chain on AI Core resolves to — a hosted
+ * vendor or a local Ollama model. A generation can take minutes (up to three
+ * model calls), so the request is allowed that long and the page shows the
+ * elapsed time. A strategy that was checked but not run (model-code execution
+ * is off by default) or that missed its Sharpe target is still SHOWN, with
+ * the server's notice, rather than reported as a failure.
  */
 
 import { Check, ClipboardList, Hourglass, Rocket, TrendingUp } from 'lucide-react';
@@ -15,6 +23,7 @@ import {
    Activity,
 } from 'lucide-react';
 import { aiStrategyApi, llmApi } from '../hooks/useApi';
+import { AlertTriangle } from 'lucide-react';
 import { extractApiError } from '../lib/utils';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
@@ -36,6 +45,11 @@ interface GenerateResponse {
   backtest: BacktestResult | null;
   iterations: number;
   error?: string;
+  /** "executed" or "static_only" (checked, never run). */
+  execution?: string | null;
+  notice?: string | null;
+  provider?: string | null;
+  model?: string | null;
 }
 
 type Stage = 'idle' | 'generating' | 'done' | 'error';
@@ -83,6 +97,18 @@ const AIStrategyGenerator: React.FC = () => {
   const [activeTab, setActiveTab]   = useState<'generate' | 'history'>('generate');
   const [llmStatus, setLlmStatus]   = useState<'checking' | 'ok' | 'unavailable'>('checking');
   const [llmBackend, setLlmBackend] = useState<string>('');
+  const [llmModel, setLlmModel]     = useState<string>('');
+  const [llmDetail, setLlmDetail]   = useState<string>('');
+  const [elapsed, setElapsed]       = useState(0);
+
+  // A generation can take minutes; a still spinner reads as a hang.
+  useEffect(() => {
+    if (stage !== 'generating') return undefined;
+    setElapsed(0);
+    const started = Date.now();
+    const id = window.setInterval(() => setElapsed(Math.round((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(id);
+  }, [stage]);
 
   // Pre-flight LLM health check — shows a clear banner when no LLM is configured
   // instead of letting the user wait 3 minutes for a timeout.
@@ -92,9 +118,11 @@ const AIStrategyGenerator: React.FC = () => {
         // GET /brain/health returns { available, backend, model, detail } — there
         // is no `status` field, so the old `status === 'ok'` check was always
         // false and the page was permanently stuck on "AI not configured".
-        const d = res.data as { available?: boolean; backend?: string };
+        const d = res.data as { available?: boolean; backend?: string | null; model?: string | null; detail?: string | null };
         setLlmStatus(d?.available === true ? 'ok' : 'unavailable');
         setLlmBackend(d?.backend ?? '');
+        setLlmModel(d?.model ?? '');
+        setLlmDetail(d?.detail ?? '');
       })
       .catch(() => setLlmStatus('unavailable'));
   }, []);
@@ -121,8 +149,10 @@ const AIStrategyGenerator: React.FC = () => {
       const res = await aiStrategyApi.generate({ prompt, symbol, timeframe });
       const d = res.data as GenerateResponse;
       setResult(d);
-      setStage(d.success ? 'done' : 'error');
-      if (d.success) loadHistory();
+      // Code is the deliverable. A best attempt that missed its Sharpe target
+      // still has code worth showing; only "no code at all" is an error.
+      setStage(d.success || d.strategy_code ? 'done' : 'error');
+      if (d.strategy_code) loadHistory();
     } catch (err: unknown) {
       setResult({
         success: false,
@@ -130,7 +160,9 @@ const AIStrategyGenerator: React.FC = () => {
         strategy_code: '',
         backtest: null,
         iterations: 0,
-        error: (err as { message?: string })?.message ?? 'Unknown error',
+        // The server's reason (an admin gate, no model configured) — not
+        // axios's "Request failed with status code 403".
+        error: extractApiError(err, 'Strategy generation failed.'),
       });
       setStage('error');
     }
@@ -214,13 +246,16 @@ const AIStrategyGenerator: React.FC = () => {
       )}
       {llmStatus === 'unavailable' && (
         <div style={{ background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: '#fca5a5' }}>
-          <strong>AI backend not configured.</strong> Set <code>ANTHROPIC_API_KEY</code> or <code>OPENAI_API_KEY</code> in your <code>.env</code> file to enable strategy generation.
-          Strategy generation will return an error until an LLM backend is available.
+          <strong>AI backend not configured.</strong>{' '}
+          {llmDetail
+            ? <span>{llmDetail}</span>
+            : <>Set <code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code> or <code>GOOGLE_API_KEY</code>, or run a local model with Ollama (<code>LOCAL_MODEL_AUTOSTART=true</code>), to enable strategy generation.</>}
+          {' '}Strategy generation will return an error until a model is available.
         </div>
       )}
       {llmStatus === 'ok' && llmBackend && (
         <div style={{ background: '#052e16', border: '1px solid #166534', borderRadius: 8, padding: '8px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: '#86efac' }}>
-          AI backend: <strong>{llmBackend}</strong> — ready
+          AI backend: <strong>{llmBackend}</strong>{llmModel ? ` · ${llmModel}` : ''} — ready
         </div>
       )}
       {/* ── History tab ── */}
@@ -324,7 +359,7 @@ const AIStrategyGenerator: React.FC = () => {
           }}
         >
           {stage === 'generating'
-              ? <><Loader2 size={14} strokeWidth={2} aria-hidden className="animate-spin" /> Generating…</>
+              ? <><Loader2 size={14} strokeWidth={2} aria-hidden className="animate-spin" /> {`Generating… ${elapsed}s`}</>
               : <><Sparkles size={14} strokeWidth={2} aria-hidden /> Generate strategy</>}
         </button>
       </div>
@@ -332,12 +367,24 @@ const AIStrategyGenerator: React.FC = () => {
       {/* Results */}
       {result && (
         <div style={s.card}>
-          {result.success ? (
+          {result.success || result.strategy_code ? (
             <>
               <div style={s.resultHeader}>
                 <span style={s.strategyName}>{result.strategy_name}</span>
-                <span style={s.badge}><Check size="1em" aria-hidden /> Generated in {result.iterations} iteration{result.iterations !== 1 ? 's' : ''}</span>
+                {result.success
+                  ? <span style={s.badge}><Check size="1em" aria-hidden /> Generated in {result.iterations} iteration{result.iterations !== 1 ? 's' : ''}</span>
+                  : <span style={{ ...s.badge, background: 'var(--raised)', color: 'var(--warn)' }}><AlertTriangle size="1em" aria-hidden /> Best attempt of {result.iterations}</span>}
               </div>
+              {(result.provider || result.model) && (
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginBottom: 'var(--sp-3)' }}>
+                  {`Written by ${[result.provider, result.model].filter(Boolean).join(' · ')}`}
+                </div>
+              )}
+              {result.notice && (
+                <div role="status" style={{ border: '1px solid var(--warn)', borderRadius: 'var(--r-md)', padding: 'var(--sp-3)', marginBottom: 'var(--sp-4)', fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
+                  {result.notice}
+                </div>
+              )}
 
               {/* Backtest metrics */}
               {result.backtest && (

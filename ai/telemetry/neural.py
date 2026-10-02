@@ -33,9 +33,16 @@ def neural_engine(
 ) -> dict[str, Any]:
     """Model-layer state, derived from real configuration rather than animation."""
     if providers is None:
-        from ai.gateway.client import GatewayClient
+        from ai.gateway.adapters import build_providers
 
-        providers = GatewayClient().available_providers()
+        # `GatewayClient().available_providers()` read an EMPTY map — the
+        # client does not discover vendors — so this reported "no provider is
+        # configured" on every deployment. The adapters the gateway would
+        # actually build are the truth, local runtime included.
+        try:
+            providers = frozenset(build_providers())
+        except Exception:  # telemetry must never fail the caller
+            providers = frozenset()
     if open_breakers is None:
         from ai.gateway import breakers
 
