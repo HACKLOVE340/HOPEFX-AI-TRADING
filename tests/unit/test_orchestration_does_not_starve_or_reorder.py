@@ -653,10 +653,15 @@ def test_the_phase_b_rows_evidence_resolves_and_their_state_matches_who_calls_th
         screen = screened.get(row)
         assert screen is not None, f"{row} is not covered by the caller screen — it should be"
         if row == "parallel.event_triggered" and cap.state == "staged":
-            # The only new caller is the bounded health-sweep notice. A third
-            # production reference would require reviewing the broader claim.
+            # Reviewed callers, each a bounded NOTICE path (enqueue, then drain
+            # outside the bus callback into a feed), neither executing an agent
+            # task: the health-sweep notice (ai/bus/health_failure.py) and, from
+            # 2026-10-02, the risk-threshold notice (ai/bus/risk_threshold.py,
+            # Tier 3.2 — the AI speaking first at amber/halt). General
+            # event-triggered task execution is still not built, so the row
+            # stays staged. A fourth production reference needs the same review.
             assert screen.symbol == "TriggerRegistry"
-            assert screen.production_files == 2, "review the new trigger caller before claiming this remains staged"
+            assert screen.production_files == 3, "review the new trigger caller before claiming this remains staged"
             continue
         assert cap.state == ("staged" if screen.uncalled else "live"), (
             f"{row} is recorded {cap.state}, but the caller screen "

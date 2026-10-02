@@ -318,3 +318,30 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)):
         "error": llm_error,
         "checked_at": datetime.now(UTC).isoformat(),
     }
+
+
+# ── proactive notices (Tier 3.2) ──────────────────────────────────────────────
+
+
+class NoticesSeenRequest(BaseModel):
+    ids: list[str] = Field(default_factory=list, max_length=100)
+
+
+@router.get("/notices", summary="What the assistant raised on its own since you last looked")
+async def chat_notices(user: TokenPayload = Depends(get_current_user)):
+    """Notices the AI posted unprompted — today, the risk manager's own amber
+    early warning (60% of the drawdown limit) and trading halts
+    (``ai/assistant/proactive.py``). Each user's "seen" is their own; the
+    audience matches ``GET /api/trading/risk``, which every signed-in user
+    can read.
+    """
+    from ai.assistant import proactive
+
+    return {"notices": proactive.unseen_for(user.sub)}
+
+
+@router.post("/notices/seen", summary="Mark proactive notices seen")
+async def chat_notices_seen(body: NoticesSeenRequest, user: TokenPayload = Depends(get_current_user)):
+    from ai.assistant import proactive
+
+    return {"marked": proactive.mark_seen(user.sub, list(body.ids))}

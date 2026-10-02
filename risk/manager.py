@@ -35,6 +35,7 @@ Position sizing formula
 from __future__ import annotations
 
 import json
+import contextlib
 import logging
 import math
 import os
@@ -62,6 +63,38 @@ logger = logging.getLogger(__name__)
 _ACCOUNT_EQUITY = float(os.getenv("RISK_ACCOUNT_EQUITY") or os.getenv("INITIAL_BALANCE") or "100000")
 _MAX_POSITION_PCT = float(os.getenv("RISK_MAX_POSITION_PCT", "0.05"))
 _MIN_POSITION_PCT = float(os.getenv("RISK_MIN_POSITION_PCT", "0.001"))
+
+
+# ── Threshold listeners ───────────────────────────────────────────────────────
+#: Callables told when the account crosses a risk threshold: the amber early
+#: warning (60% of `max_drawdown_pct`) and any halt. The AI assistant's
+#: proactive notices listen here (`core.startup_factories.init_ai_risk_notices`).
+#:
+#: A listener is an OBSERVER of a decision already taken, never part of it: it
+#: is called after the state change, every exception it raises is caught and
+#: logged here, and nothing it returns is read. A listener cannot delay, alter or
+#: prevent a halt.
+_THRESHOLD_LISTENERS: list[Any] = []
+
+
+def add_threshold_listener(listener: Any) -> None:
+    """Register `listener(event: dict)`. Idempotent per callable."""
+    if listener not in _THRESHOLD_LISTENERS:
+        _THRESHOLD_LISTENERS.append(listener)
+
+
+def remove_threshold_listener(listener: Any) -> None:
+    with contextlib.suppress(ValueError):
+        _THRESHOLD_LISTENERS.remove(listener)
+
+
+def _emit_threshold(event: dict[str, Any]) -> None:
+    """Tell every listener; a failing listener is logged and skipped."""
+    for listener in list(_THRESHOLD_LISTENERS):
+        try:
+            listener(dict(event))
+        except Exception:
+            logger.exception("RiskManager: a threshold listener raised; the risk decision stands")
 
 
 def _executable_lot_ceiling() -> float:
@@ -1448,6 +1481,13 @@ class RiskManager:
                 self._halt_trading(
                     f"auto_halt:daily_loss={daily_dd * 100:.2f}%>={self._config.max_daily_loss_pct * 100:.1f}%"
                 )
+            else:
+                # The amber early warning, on the path production actually
+                # takes. It lived only in `_check_circuit_breakers`, which no
+                # production code calls — the engine updates equity here — so
+                # the 60%-of-limit warning had never fired outside a test.
+                # A warning only: it changes no state the gates read.
+                self._evaluate_amber(dd)
 
     @property
     def current_drawdown(self) -> float:
@@ -1775,6 +1815,16 @@ class RiskManager:
             self._halt_reason = reason
         logger.critical("RiskManager: TRADING HALTED — reason=%s", reason)
         self._persist_halt_state()
+        with self._state_lock:
+            dd = self._state.current_drawdown
+        _emit_threshold(
+            {
+                "level": "halt",
+                "drawdown_pct": round(dd * 100, 4),
+                "limit_pct": round(self._config.max_drawdown_pct * 100, 4),
+                "reason": reason,
+            }
+        )
         # Fire the app-level kill switch so all subsystems see the halt.
         try:
             import app as _app  # late import to avoid circular dependency
@@ -1813,23 +1863,52 @@ class RiskManager:
 
         dd = self.current_drawdown
         limit = self._config.max_drawdown_pct
-        amber_threshold = limit * 0.60
 
         if dd >= limit:
             self._halt_trading(f"auto_halt:drawdown={dd * 100:.2f}%>={limit * 100:.1f}%")
-        elif dd >= amber_threshold and not self._amber_warned:
-            self._amber_warned = True
-            msg = (
-                f"AMBER drawdown warning: {dd * 100:.2f}%% >= {amber_threshold * 100:.2f}%% "
-                f"(60%% of {limit * 100:.1f}%% limit)"
-            )
-            logger.warning(
-                "AMBER drawdown warning: %.2f%% >= %.2f%% (60%% of %.1f%% limit)",
-                dd * 100,
-                amber_threshold * 100,
-                limit * 100,
-            )
+        else:
+            self._evaluate_amber(dd)
+
+    def _evaluate_amber(self, dd: float) -> None:
+        """The amber early warning: drawdown at or past 60% of the limit.
+
+        Fires once per excursion, and re-arms when drawdown recovers below
+        `_DD_MED_FRAC` (50%) of the limit — so a second excursion warns again,
+        and a drawdown hovering at the threshold does not warn on every tick.
+        Notifies Telegram (as before) and the threshold listeners (the AI's
+        proactive notices). Never halts and never blocks: a warning only.
+        """
+        limit = self._config.max_drawdown_pct
+        amber_threshold = limit * self._DD_AMBER_FRAC
+        if self._amber_warned and dd < limit * self._DD_MED_FRAC:
+            self._amber_warned = False
+            return
+        if dd < amber_threshold or self._amber_warned:
+            return
+        self._amber_warned = True
+        msg = (
+            f"AMBER drawdown warning: {dd * 100:.2f}%% >= {amber_threshold * 100:.2f}%% "
+            f"(60%% of {limit * 100:.1f}%% limit)"
+        )
+        logger.warning(
+            "AMBER drawdown warning: %.2f%% >= %.2f%% (60%% of %.1f%% limit)",
+            dd * 100,
+            amber_threshold * 100,
+            limit * 100,
+        )
+        try:
             self._send_telegram_alert("⚠️ AMBER WARNING", msg)
+        except Exception:
+            logger.exception("RiskManager: amber Telegram alert failed")
+        _emit_threshold(
+            {
+                "level": "amber",
+                "drawdown_pct": round(dd * 100, 4),
+                "limit_pct": round(limit * 100, 4),
+                "threshold_pct": round(amber_threshold * 100, 4),
+                "reason": "drawdown passed 60% of the limit",
+            }
+        )
 
     # ── Kelly / sizing helpers (used by property-based tests) ─────────────────
 

@@ -1554,6 +1554,10 @@ export const aiAssistantApi = {
                   api.delete('/chat/history', { params: sessionId ? { session_id: sessionId } : {} }),
   /** Readiness / configured backend probe. */
   status:       () => api.get('/chat/status'),
+  /** What the assistant raised on its own (risk thresholds) that this user has not seen. */
+  notices:      () => api.get('/chat/notices'),
+  /** Mark proactive notices seen — for this user only. */
+  noticesSeen:  (ids: string[]) => api.post('/chat/notices/seen', { ids }),
 };
 
 // ── Cloud Voice API (optional) ──────────────────────────────────────────────────

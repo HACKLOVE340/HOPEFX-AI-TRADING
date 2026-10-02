@@ -1610,6 +1610,14 @@ decision, and loosening the generation gate was never on the table.
    would hang pandas). Fix, or retire the flag's "executed" path.
 5. **Dry-run thresholds** (0% net, 25% DD, 500 daily bars) are a starting point
    chosen here, not an owner decision.
+6. **Amber vs the daily-loss limit** (Tier 3.2): with the defaults (5% daily,
+   10% total, amber at 6%) a one-day fall halts before amber can warn. Lower the
+   amber fraction, or accept amber as a multi-day warning.
+7. **`/api/ai-notifications` refuses everyone**: it requires role `viewer`, which
+   `api.auth._ROLE_RANK` does not contain. Map it to the lowest role (each user
+   still sees only their own inbox), or retire the routes.
+8. **Proactive notices are per process** (Tier 3.2): persist them if unseen
+   notices must survive a restart or be shared across workers.
 
 ## §B — Work, ranked
 
@@ -7739,3 +7747,65 @@ current risk?" → card from `/api/trading/risk` (the paper account's figures);
 2026-03-25 … not a live price"; "what's my balance?" → the Free plan's refusal,
 verbatim. The server log shows the lookups as in-process requests
 (`GET http://assistant.internal/api/trading/risk 200`).
+
+## 2026-10-02 — The AI speaks first when risk crosses a threshold (Tier 3.2)
+
+Owner-approved roadmap, item 2: one real trigger, done well. When the account's
+drawdown crosses the **risk manager's own** thresholds — amber at 60% of
+`max_drawdown_pct` (`RiskManager._DD_AMBER_FRAC`) or any halt — the assistant
+says so unprompted: queued for the next visit to an AI surface
+(`GET /api/chat/notices`, per-user "seen") and pushed live on the private
+`alerts` WebSocket channel the UI already subscribes to (`type: "ai_notice"`).
+
+**A dead control, found and made live.** The amber warning existed only in
+`RiskManager._check_circuit_breakers`, which **no production code calls**: the
+engine updates equity through `update_equity`, which halts at 100% and never
+evaluated amber. So the early warning — including its existing Telegram /
+AlertEngine alert — had never fired outside a test. Proven red on the
+production path (`assert [] == ['amber']` at 6.5% drawdown against a 10%
+limit), then wired into `update_equity` via a shared `_evaluate_amber`, which
+re-arms once drawdown recovers below `_DD_MED_FRAC` (50%) so a second excursion
+warns again. A warning only: no state any gate reads changes, the halt is where
+it was, and a listener that raises still leaves the account halted (tested).
+
+**Path, all existing machinery.** `risk.manager.add_threshold_listener` (an
+observer called after the decision, exceptions swallowed and logged) → the agent
+bus → a `TriggerRegistry` trigger that only ENQUEUES (`ai/bus/risk_threshold.py`,
+the `health_failure` pattern: only a level and three numeric percentages
+cross; anything else is refused before publishing) → drained outside the bus
+callback into `ai/assistant/proactive.py` → `GET /api/chat/notices` + live push.
+Wired at startup by `core/startup_factories.py::init_ai_risk_notices`
+(`ai_risk_notices`, after `ai_agent_bus`, `required=False`). The text is
+**composed from the measured figures, not generated** — a risk warning is the
+one message that must not contain an invented number.
+
+**Capability row reviewed, kept staged.** `parallel.event_triggered`'s tripwire
+(`test_orchestration_does_not_starve_or_reorder.py`) pins the trigger registry's
+production callers and demanded a scope review when this third one appeared.
+Both callers (health notice, risk notice) enqueue a NOTICE and drain it into a
+feed; neither executes an agent task, so general event-triggered task execution
+is still not built and the row stays `staged`. The tripwire now pins 3 with the
+review written beside it.
+
+**Evidence.** `tests/unit/test_risk_thresholds_reach_the_ai_unprompted.py` (18:
+amber from `update_equity`, once, re-armed; halt announced; a raising listener
+leaves the halt; enqueue-not-deliver; malformed events refused; per-user seen;
+bounded feed; end to end from a real `RiskManager` through a real `AgentBus`
+and the startup wiring to the route), `frontend/src/test/ai_chat_speaks_first_about_risk.test.tsx`
+(4). Risk regression 1653 passed; startup/registry/bus/WebSocket regression 1717
+passed; full frontend suite 194 files / 3119 passed. **Live, in a real
+Chromium** against the real app under uvicorn (full startup registry; the
+harness lowered equity on the app's own `RiskManager`): no notice before; amber
+and then the halt appeared on the open AI page **without a reload** (two
+`ai_notice` frames on `alerts`); both survived a reload; dismissing one left
+one. The server log shows the amber warning firing from `update_equity` for the
+first time, and the halt firing the real kill switch.
+
+**Left for the owner (§A25 additions).** With the defaults — daily loss 5%,
+max drawdown 10%, amber at 6% — a single-day fall reaches the daily-loss halt
+**before** amber, so amber can only fire on a multi-day drawdown. The
+notices live in process memory (like the notification inbox): a restart forgets
+unseen ones, and on several workers each worker has its own feed. And
+`api/ai_notifications.py` gates every route on role `viewer`, which `api.auth`
+does not rank, so the AI notification inbox refuses every user, superadmin
+included.

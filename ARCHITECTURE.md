@@ -57,7 +57,7 @@ The legacy directory is kept as a compatibility shim and must not receive new co
 | `ai/ledger/outcomes.py` | Outcome and failure memory (Group 3 Ch 8) — attaches what actually happened to a stated prediction, and feeds `ai/core/calibration.py` the `resolve()` it never had |
 | `DEPLOYMENT.md` · `docs/LOCAL_DEVELOPMENT.md` | The deployment hub (one guide per target) and the macOS/Windows guide. `.env` generators: `scripts/bootstrap_dev.py` (local), `scripts/bootstrap_env.py` and `deployments/gen_env.sh` (server, held equal to `deployments/vps_bootstrap.sh` by `test_vps_env_generators_agree.py`). CI deploys via `.github/workflows/deploy.yml` → `deployments/deploy.sh` → `docker-compose.yml` |
 | `deployment/change_records.py` | Change records (Group 2 Ch 6) — generated from git, risk tier derived from paths. A `core`-tier change should carry an `Expected-Effect:` commit trailer. **Warns, does not block** (ADR 0012); `CHANGE_RECORD_ENFORCE=1` makes it block. `--report` measures the KPI |
-| `risk/manager.py` | Pre-trade gate, GARCH VaR, CVaR, Kelly sizing, kill switch, prop firm enforcement |
+| `risk/manager.py` | Pre-trade gate, GARCH VaR, CVaR, Kelly sizing, kill switch, prop firm enforcement. `add_threshold_listener` lets observers hear the amber warning (60% of the drawdown limit, now evaluated on the production `update_equity` path) and any halt — after the decision, never part of it |
 | `execution/oms.py` | OMS: 9 order states, GTC/IOC/FOK/GTD/DAY, OCO/bracket |
 | `execution/smart_router.py` | Microstructure-aware broker routing with OFI alignment and circuit breakers |
 | `api/server.py` | FastAPI router aggregator — mounts all sub-routers |
@@ -75,6 +75,8 @@ The legacy directory is kept as a compatibility shim and must not receive new co
 | `ai/assistant/agentic.py` | Chat that can look things up: a model-driven planner for `ai/agent/loop.py::run_loop` over three READ-ONLY tools (`CHAT_TOOLS`), every call through `ToolBus.invoke`, results fenced. Textual `<tool_call>` protocol (the gateway has no native function calling). At most 3 lookups per turn; no mutating tools |
 | `ai/assistant/caller.py` | The signed-in user as the chat tools reach the platform: an in-process HTTP request to the running app with the user's own token, bound per turn by the route — never supplied by the model |
 | `ai/departments/assistant_ops.py` | The three chat tools: `market_chart` (`/api/trading/ohlcv`, with the last bar's date and `stale`), `risk_status` (`/api/trading/risk`), `account_balance` (`/api/billing/balance`) |
+| `ai/assistant/proactive.py` | What the AI says first: notices posted unprompted when the account crosses a risk threshold, composed from the measured figures (never generated), queued per user (`GET /api/chat/notices`) and pushed on the `alerts` WebSocket channel |
+| `ai/bus/risk_threshold.py` | The risk-threshold trigger: `RiskManager` listeners → agent bus → an enqueue-only trigger (`ai/bus/triggers.py`) → drained into the proactive feed. Wired by `core/startup_factories.py::init_ai_risk_notices` |
 | `invariants/registry.py` | Discovers the 339 `verify_*` / `catastrophic_*` predicates |
 
 ---
