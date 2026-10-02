@@ -170,3 +170,51 @@ def test_output_tail_is_capped():
 def test_router_is_registered_on_the_production_app():
     src = (REPO / "core" / "router_registry.py").read_text(encoding="utf-8")
     assert "from api.admin_jobs import router" in src
+
+
+# ── Jobs added 2026-10-02: Monte Carlo, documentation figures, schema check ──
+@pytest.mark.parametrize(
+    ("job_id", "options", "expected_tail"),
+    [
+        ("monte_carlo", {}, ["scripts/reconcile_backtest.py", "--mc-runs", "200"]),
+        ("monte_carlo", {"runs": "1000"}, ["scripts/reconcile_backtest.py", "--mc-runs", "1000"]),
+        ("doc_metrics", {}, ["scripts/doc_metrics.py", "--check"]),
+        ("doc_metrics", {"mode": "sync"}, ["scripts/doc_metrics.py", "--sync"]),
+        ("reports", {"report": "schema_migrations"}, ["scripts/schema_migration_check.py"]),
+    ],
+)
+def test_new_jobs_have_constant_argv_and_scrubbed_env(monkeypatch, _fake_spawn, job_id, options, expected_tail):
+    monkeypatch.setenv("SECURITY_JWT_SECRET", "s3cret")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@h/db")
+    r = _client().post(f"/api/admin/jobs/{job_id}/start", json={"options": options})
+    assert r.status_code == 200, r.text
+    call = _fake_spawn[0]
+    script, *flags = expected_tail
+    assert call["argv"] == [sys.executable, str(REPO / script), *flags]
+    from api.admin_jobs import _BASE_ENV_ALLOWLIST
+
+    assert set(call["env"]) <= set(_BASE_ENV_ALLOWLIST) | {"PYTHONPATH", "PYTHONNOUSERSITE", "PYTHONDONTWRITEBYTECODE"}
+    assert "s3cret" not in repr(call["env"]) and "postgresql" not in repr(call["env"])
+
+
+@pytest.mark.parametrize(
+    ("job_id", "options"),
+    [
+        ("monte_carlo", {"runs": "5000"}),
+        ("monte_carlo", {"runs": "200 --cost 0"}),
+        ("doc_metrics", {"mode": "refresh"}),
+        ("doc_metrics", {"mode": "--sync; id"}),
+        ("reports", {"report": "../../etc/passwd"}),
+    ],
+)
+def test_new_jobs_reject_unknown_options(_fake_spawn, job_id, options):
+    r = _client().post(f"/api/admin/jobs/{job_id}/start", json={"options": options})
+    assert r.status_code == 422, r.text
+    assert _fake_spawn == []
+
+
+def test_new_jobs_are_listed():
+    listed = {j["id"]: j for j in _client().get("/api/admin/jobs").json()}
+    assert listed["monte_carlo"]["options"] == {"runs": ["200", "1000"]}
+    assert listed["doc_metrics"]["options"] == {"mode": ["check", "sync"]}
+    assert "schema_migrations" in listed["reports"]["options"]["report"]
