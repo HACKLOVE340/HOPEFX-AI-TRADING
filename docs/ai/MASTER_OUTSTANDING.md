@@ -9,7 +9,7 @@
 This is the single place that answers "what is outstanding". It has two halves and
 they are not equally trustworthy, so they are separated:
 
-* **§A — Decisions only the owner can make.** 23 of them. Nothing below them
+* **§A — Decisions only the owner can make.** 21 of them. Nothing below them
   moves until they are picked, and each is stated with what it costs either way.
   This read "Four of them" until 2026-09-13, when there were already seventeen —
   a reader who trusted it would have believed the owner's queue was a quarter of
@@ -1463,7 +1463,23 @@ answer.
    was measured (`ALERTMANAGER_PAGERDUTY_KEY` not passed to alertmanager).
    Write the generator, or drop the claim and own it by hand.
 
-### A22. Hosted AI models are blocked until a superadmin saves the egress policy *(new, 2026-10-02)*
+### ~~A22. Hosted AI models are blocked until a superadmin saves the egress policy~~ · **DECIDED AND DONE 2026-10-02 — seed for local dev only**
+
+> `scripts/bootstrap_dev.py::seed_ai_egress_policy` saves `{"llm_local_only": false}`
+> when NO policy is saved, under `APP_ENV` development/dev/local/test only,
+> recorded as `changed_by="bootstrap_dev"` plus a SUPERADMIN audit entry. It never
+> overwrites a saved policy (an operator's "local only" survives a re-run) and is
+> refused under any other `APP_ENV`. `bootstrap_env.py`, `gen_env.sh`,
+> `bootstrap_prod.py` and `vps_bootstrap.sh` do not seed: production stays
+> fail-closed until a superadmin saves. **Evidence:** a real dev bootstrap, then
+> `run.py --mode api` with an `ANTHROPIC_API_KEY` → `GET /api/chat/status` reported
+> `egress.state = hosted_allowed`, and an admin generation was dispatched to the
+> Anthropic leg (it failed at the transport, as the key was fake). Production half:
+> `bootstrap_prod.py` run under `APP_ENV=production` with the same key leaves the
+> reasoning chain `["ollama"]`, state `local_only_unsaved`.
+> `tests/unit/test_dev_bootstrap_seeds_the_egress_policy.py` (12; 7 fail on the
+> pre-fix tree). The options as they were posed are kept below.
+
 
 Since 2026-09-28 the gateway fails closed: with no saved platform configuration
 (fresh install, restored DB, missing row) every role resolves to the local
@@ -1481,7 +1497,29 @@ Assistant page now say so in words (`egress.state = local_only_unsaved`).
   `bootstrap_env.py`) — hosted models work out of the box, but the decision to
   allow egress is then made by an installer rather than by a person.
 
-### A23. AI Strategy is a "professional" page and an admin-only endpoint *(new, 2026-10-02)*
+### ~~A23. AI Strategy is a "professional" page and an admin-only endpoint~~ · **DECIDED AND DONE 2026-10-02 — open to the plan**
+
+> `POST /api/brain/generate-strategy` is now gated by `require_plan("professional")`
+> (admins bypass, as on every plan gate), then `ai_quota(cost=3, feature="chat")` —
+> one generation is up to three model calls, sharing the chat allowance — then a
+> pre-flight `ai.gateway.budget.check(user.sub)` (429 with the reason). **Found on
+> the way:** generation was billed to the shared operator `"strategy-agent"`, so
+> the per-operator spend ceiling could not bound any one user; it is now billed
+> to the caller's `sub`, as chat already was. Each request writes one
+> `AI_STRATEGY / generate_strategy` entry through
+> `ComplianceManager.log_ai_strategy_request` (the single hash-chain writer):
+> who, chain role, provider/model, summed cost, model calls, outcome — including
+> refusals; the prompt is fingerprinted, never stored.
+> `tests/unit/test_auth_gates.py` now asserts the plan reason instead of a bare
+> 403 (the old pin held the wrong gate in place).
+> `tests/unit/test_ai_strategy_is_open_to_the_plan_it_is_sold_at.py` (9; 7 fail
+> pre-fix). **Live:** a free trader → 403 `PLAN_LIMIT_EXCEEDED`; admin → 200.
+> **Not proven live:** a professional trader, because the only grant reachable
+> without Stripe — superadmin `PATCH /users/{id}/plan` — writes `User.plan`,
+> which `require_plan` does not read (it reads the in-memory
+> `subscription_manager`; see `monetization/activation.py`'s storage note). That
+> split predates this change and affects every plan-gated route; see §A25.
+
 
 `/ai-strategy` is plan-gated to `professional` in `navConfig.ts`, and
 `POST /api/brain/generate-strategy` requires role `admin` (each generation is up
@@ -1496,7 +1534,40 @@ professional, non-admin user can open the page and every generation returns
 
 The gate was not changed.
 
-### A24. Model-written strategy code: generation is gated, deployment is not *(new, 2026-10-02)*
+### ~~A24. Model-written strategy code: generation is gated, deployment is not~~ · **DECIDED AND DONE 2026-10-02 — a dry run must pass**
+
+> `backtesting/strategy_dry_run.py` runs inside
+> `DynamicStrategyRegistry.register_strategy`, **before** the in-process compile —
+> the one choke point every route that registers code goes through
+> (`deploy-strategy`, `/api/dynamic-strategies/register`, no-code
+> `deploy_template`). It compiles the exact source through the registry's own
+> namespace in the shared sandbox (scrubbed env, no network, rlimits, wall-clock
+> kill) and drives it through `BacktestStrategyAdapter` +
+> `backtesting.engine_config.BacktestEngine` over the most recent 500 bars of
+> committed clean XAUUSD history (held out: the generator only sees live
+> candles). Refused unless every bar runs without raising, ≥1 order is placed,
+> net return after costs ≥ 0% and drawdown ≤ 25% (env may tighten; floors of
+> −10% / 50% cannot be configured past). It does not consult
+> `LLM_CODE_EXECUTION_ENABLED`. **Three defects found proving it:** the
+> registry's builtins had no `__build_class__`, so **no class ever compiled** —
+> every deploy, template and `/register` failed, and no test noticed because
+> every registry test faked the registry; `_compile_strategy` built
+> `StrategyConfig` without its required `timeframe`, fell back to a dict, and
+> every `BaseStrategy` subclass died on `self.config.name`; and the sandbox's
+> 512 MiB address-space limit **hangs** the engine's native libraries (now a
+> bounded per-call `address_space_bytes`). The first two were the only thing
+> keeping those routes from executing unrun code — so they were repaired
+> together with the gate, never alone. **Live:** a strategy that raises →
+> `dry_run_failed` ("raised on 499 of 500 bars — ZeroDivisionError"); a 10/30 MA
+> strategy → passed (18 orders, +49.7%, max DD 9.6%) and ACTIVE; a trader → 403.
+> The AI Strategy page announced "deployed" for every HTTP 200, refusals
+> included; it now shows the server's message.
+> `tests/unit/test_generated_strategy_must_pass_a_dry_run.py` (18, all fail
+> pre-fix), `frontend/src/test/ai_strategy_deploy_says_what_happened.test.tsx` (3).
+> **Behaviour change to re-verify:** `/api/nocode` template deploys and
+> `/api/dynamic-strategies/register` can now succeed — behind a passing dry run —
+> where they always failed before. Remaining decisions: §A25.
+
 
 `LLM_CODE_EXECUTION_ENABLED` (default **false**) stops `brain/llm_agent.py`
 from executing generated code, so with it off the generator now returns the
@@ -1515,6 +1586,30 @@ not deployment.
 
 Not changed: tightening it would switch off a working feature without a
 decision, and loosening the generation gate was never on the table.
+
+### A25. What §A22–A24 surfaced that only the owner can decide *(new, 2026-10-02)*
+
+1. **Two plan stores.** `require_plan` reads `subscription_manager` (in memory,
+   lost on restart); the superadmin plan control writes `User.plan`. A comped or
+   manually upgraded customer is refused by every plan gate. Make `User.plan`
+   authoritative, or add a subscriptions table.
+2. **The generator is told to write code deployment cannot load.** Its system
+   prompt says to `import pandas`, `ta` and `strategies.base`; the registry's
+   namespace has no `__import__` and injects `np`, `BaseStrategy`, `Signal`,
+   `SignalType`, `StrategyConfig` instead. So prompt-conformant code is refused
+   at the dry run (`COMPILE_FAILED`). Either change the prompt to the registry's
+   contract, or widen the namespace (the registry's docstring forbids that
+   without a real process boundary).
+3. **Activated strategies are consumed by nothing.** No production code reads
+   `get_active_strategies()` to generate signals, and startup builds
+   `app_state.dynamic_strategy_registry` while the API routes use a separate
+   module singleton. "Active" is a registry state, not trading.
+4. **`LLM_CODE_EXECUTION_ENABLED=true` cannot work.** Its sandbox smoke test runs
+   `python -I` without the repo on `sys.path`, so the generator's own example
+   skeleton fails with `No module named 'strategies'` (and the 512 MiB limit
+   would hang pandas). Fix, or retire the flag's "executed" path.
+5. **Dry-run thresholds** (0% net, 25% DD, 500 daily bars) are a starting point
+   chosen here, not an owner decision.
 
 ## §B — Work, ranked
 
@@ -7537,3 +7632,21 @@ failed at the transport (`connection_error`) and the chain fell through to the
 local leg; the 401 → `provider_unavailable` mapping is covered by the adapter
 tests. No browser binary could be installed, so the UI is proven by component
 tests (vitest) and the API by live requests, not by a driven browser.
+
+## 2026-10-02 (later) — §A22, §A23, §A24 closed
+
+Owner-approved recommendations, implemented test-first; every new test was run
+against the pre-fix tree (30 failed + 4 errors there) and passes after.
+
+| § | Change | Where | Proof |
+|---|---|---|---|
+| A22 | Dev bootstrap seeds `llm_local_only: false` when nothing is saved; production generators do not | `scripts/bootstrap_dev.py::seed_ai_egress_policy` | `test_dev_bootstrap_seeds_the_egress_policy.py` (12) · live `/api/chat/status` → `hosted_allowed` |
+| A23 | generate-strategy: plan `professional` + quota (3 units) + pre-flight spend ceiling, billed to the caller, audited per request | `api/brain.py`, `brain/llm_agent.py` (`spent_usd`, `model_calls`), `compliance/compliance_manager.py::log_ai_strategy_request` | `test_ai_strategy_is_open_to_the_plan_it_is_sold_at.py` (9) · `test_auth_gates.py` |
+| A24 | Dry run in the sandbox through the registry's own namespace, before in-process compile, on every registration route | `backtesting/strategy_dry_run.py` (mechanics), `core/strategy_dry_run.py` (composition, for the package boundaries), `strategies/dynamic_registry.py`, `ai/sandbox/runner.py` (`cpu_seconds`, `address_space_bytes`), `api/brain.py`, `frontend/src/pages/AIStrategyGenerator.tsx` | `test_generated_strategy_must_pass_a_dry_run.py` (18) · `ai_strategy_deploy_says_what_happened.test.tsx` (3) · live deploys |
+
+Defects found on the way and fixed: the registry compiled no class at all
+(`__build_class__`), nor any `BaseStrategy` subclass (`StrategyConfig` without
+`timeframe`); the sandbox's 512 MiB limit hangs the backtesting engine's native
+libraries; generation was billed to one shared operator; the AI Strategy page
+reported refused deploys as deployed, and gave deploy axios's 30 s default.
+Found and left for the owner: §A25.

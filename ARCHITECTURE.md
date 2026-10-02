@@ -69,6 +69,9 @@ The legacy directory is kept as a compatibility shim and must not receive new co
 | `ai/hub/capabilities.py` | The capability registry — 233 rows, each with an evidence locator `verify()` resolves |
 | `ai/gateway/` | The one door for every model call: `chain.py` (per-role ordered chains, egress policy, local Ollama leg), `client.py` (fall-through, budget, guardrails, audit, images), `adapters.py` (vendors; Ollama sees images per model) |
 | `ai/assistant/` | What every AI page shares on top of the gateway: `routing.py` (who would answer, and why not — from the gateway's own chain), `knowledge.py` (the platform reference sent with every chat turn: `platform_facts.md`, `platform_pages.json` derived by `scripts/ai_platform_catalogue.py`, live routing), `service.py` (the one chat path: routed, grounded, images, attribution) |
+| `backtesting/strategy_dry_run.py` | The dry run no strategy code goes live without (§A24). Called by `strategies/dynamic_registry.py::register_strategy` BEFORE the in-process compile, on every registration route; compiles through the registry's own namespace in `ai/sandbox` and backtests with `BacktestStrategyAdapter` + `backtesting.engine_config.BacktestEngine` on held-out committed XAUUSD bars. Independent of `LLM_CODE_EXECUTION_ENABLED` |
+| `core/strategy_dry_run.py` | Composes that dry run with `ai.sandbox` and the `security` screen — `backtesting` may not import `ai`/`security` and `strategies` may not import `backtesting` (`package_register.toml`), so the registry calls this |
+| `ai/sandbox/runner.py` | The shared process sandbox for agent-authored code: scrubbed env, no network, rlimits, wall-clock kill. `cpu_seconds` / `address_space_bytes` raise a run's limits within fixed maxima (the backtesting engine hangs under the 512 MiB default) |
 | `invariants/registry.py` | Discovers the 339 `verify_*` / `catastrophic_*` predicates |
 
 ---
@@ -228,7 +231,9 @@ and, on its twelve Articles, above code.
 | `WS_AUTH_REQUIRED` | `true` | Require JWT on WebSocket connections |
 | `REDIS_FORCE_TLS` | `false` | Auto-upgrade `redis://` → `rediss://` |
 | `APP_ENV` | `production` | `production` enforces Redis TLS, stale model block |
+| `STRATEGY_DRY_RUN_BARS` / `_MIN_TRADES` / `_MIN_RETURN_PCT` / `_MAX_DRAWDOWN_PCT` / `_TIMEOUT_S` | `500` / `1` / `0` / `25` / `180` | What a strategy's pre-deployment dry run must show. May tighten; may loosen only to fixed floors (≥1 order, ≥ −10% net, ≤ 50% drawdown) |
+| `LLM_CODE_EXECUTION_ENABLED` | `false` | Whether the strategy GENERATOR executes model code. Does not govern deployment: every deploy runs the dry run regardless |
 
 ---
 
-*Last updated: 2026-09-08 (v1.20 — removed two references to the deleted `websocket/` package, added the database, capability and invariant entry points, and routed programme state to the commands that measure it)*
+*Last updated: 2026-10-02 (v1.21 — strategy dry run, sandbox limits, dry-run and code-execution flags). Previously 2026-09-08 (v1.20 — removed two references to the deleted `websocket/` package, added the database, capability and invariant entry points, and routed programme state to the commands that measure it)*

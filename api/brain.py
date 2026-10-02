@@ -186,6 +186,9 @@ class DeployResponse(BaseModel):
     strategy_id: str | None = None
     status: str | None = None
     validation_errors: list[str] | None = None
+    #: The dry run this deployment was admitted (or refused) on — §A24. Present
+    #: whenever one ran: reason code, metrics, data provenance, source sha256.
+    dry_run: dict | None = None
 
 
 class ChatImage(BaseModel):
@@ -216,13 +219,90 @@ class ChatResponse(BaseModel):
     images_seen: bool | None = None
 
 
+# ── Strategy-generation gate (§A23) ───────────────────────────────────────────
+
+#: The plan `/ai-strategy` is sold at (`frontend/src/components/sidebar/navConfig.ts`).
+#: The route required role `admin` until 2026-10-02, so a paying professional
+#: trader opened the page and every generation answered 403.
+_STRATEGY_PLAN = "professional"
+
+#: Quota units one generation consumes. A generation is up to
+#: `LLMAgent.max_iterations` (3) model calls; charging 1 would let it cost three
+#: times a chat turn while counting the same. Shares the `chat` bucket so chat
+#: and generation draw on ONE daily allowance — "don't drain the account" is a
+#: per-person total, not a per-feature one.
+_STRATEGY_QUOTA_UNITS = 3
+_STRATEGY_QUOTA_BUCKET = "chat"
+
+
+def _strategy_generation_gate():
+    """Plan first, then quota: a refused plan must not consume quota units.
+
+    Admin and superadmin pass both (``require_plan`` and ``ai_quota`` exempt
+    them, as on every other AI route).
+    """
+    from monetization.subscription import require_plan
+
+    plan_dep = require_plan(_STRATEGY_PLAN)
+    quota_dep = ai_quota(cost=_STRATEGY_QUOTA_UNITS, feature=_STRATEGY_QUOTA_BUCKET)
+
+    async def _gate(user: TokenPayload = Depends(plan_dep)) -> TokenPayload:
+        return await quota_dep(user)
+
+    return _gate
+
+
+_require_strategy_generation = _strategy_generation_gate()
+
+
+def _audit_strategy_request(user: TokenPayload, req: GenerateRequest, *, outcome: str, **fields) -> None:
+    """One compliance-chain entry per generation request: who, model, cost, outcome.
+
+    Written through `ComplianceManager.log_ai_strategy_request` — the same
+    single hash-chain writer the gateway's per-call records use — so there is
+    one sequence. The prompt is fingerprinted, never stored. A missing or
+    failing writer is logged at ERROR: an audit failure must not fail the
+    request, and must not be silent either.
+    """
+    from ai.gateway.audit import prompt_fingerprint
+    from core.app_state import app_state
+
+    data = {
+        "chain_role": "reasoning",
+        "outcome": outcome,
+        "symbol": req.symbol,
+        "timeframe": req.timeframe,
+        "prompt_sha256": prompt_fingerprint(req.prompt),
+        "provider": fields.get("provider"),
+        "model": fields.get("model"),
+        "cost_usd": round(float(fields.get("cost_usd") or 0.0), 6),
+        "model_calls": int(fields.get("model_calls") or 0),
+        "iterations": int(fields.get("iterations") or 0),
+        "execution": fields.get("execution"),
+        "detail": fields.get("detail"),
+    }
+    logger.info("AI_STRATEGY request actor=%s %s", user.sub, data)
+    writer = getattr(getattr(app_state, "compliance_manager", None), "log_ai_strategy_request", None)
+    if writer is None:
+        logger.error(
+            "AI_STRATEGY request NOT in the durable audit chain (no compliance manager): actor=%s outcome=%s",
+            user.sub,
+            outcome,
+        )
+        return
+    try:
+        writer(user.sub, data)
+    except Exception:
+        logger.exception("AI_STRATEGY audit write FAILED: actor=%s outcome=%s", user.sub, outcome)
+
+
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 
 @router.post("/generate-strategy", response_model=GenerateResponse)
 async def generate_strategy(
     req: GenerateRequest,
-    user: TokenPayload = Depends(require_role("admin")),
+    user: TokenPayload = Depends(_require_strategy_generation),
 ) -> GenerateResponse:
     """
     Generate a trading strategy from a plain-English prompt.
@@ -239,21 +319,38 @@ async def generate_strategy(
     the generated code is now checked statically and returned, labelled as
     unexecuted (`execution="static_only"`).
 
-    Requires: role >= 'admin' (LLM calls cost money per invocation).
+    Requires the ``professional`` plan (admins bypass), the per-user daily AI
+    quota (3 units), and headroom under the caller's gateway spend ceiling —
+    every call is billed to the caller's ``sub``. Until 2026-10-02 this
+    required role ``admin`` while the page was sold at ``professional`` (§A23).
+    Each request writes one compliance-chain audit entry.
     """
     from ai.assistant import routing
+    from ai.gateway import budget
 
     if not routing.can_answer("reasoning"):
         detail = routing.routing_status().get("detail") or routing.NO_MODEL_HELP
+        _audit_strategy_request(user, req, outcome="refused_no_model", detail=str(detail)[:200])
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"No AI model can generate a strategy right now. {detail}",
         )
 
+    # The gateway checks this before every call too; checking once up front
+    # turns "three attempts that each fail on budget" into one clear refusal.
+    allowed, reason = budget.check(user.sub)
+    if not allowed:
+        _audit_strategy_request(user, req, outcome="refused_budget", detail=reason)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"AI spend limit reached — {reason}",
+        )
+
+    agent = None
     try:
         from brain.llm_agent import LLMAgent
 
-        agent = LLMAgent(backend="gateway", candle_fetcher=_strategy_candle_fetcher())
+        agent = LLMAgent(backend="gateway", candle_fetcher=_strategy_candle_fetcher(), operator=user.sub)
         result = await agent.generate_strategy(
             prompt=req.prompt,
             symbol=req.symbol,
@@ -310,9 +407,29 @@ async def generate_strategy(
             except Exception as _save_exc:
                 logger.debug("strategy history save: %s", _save_exc)
 
+        _audit_strategy_request(
+            user,
+            req,
+            outcome="generated" if result.success else "failed",
+            provider=response.provider,
+            model=response.model,
+            cost_usd=getattr(agent, "spent_usd", 0.0),
+            model_calls=getattr(agent, "model_calls", 0),
+            iterations=result.iterations,
+            execution=response.execution,
+            detail=(result.error or None) and str(result.error)[:200],
+        )
         return response
     except Exception as exc:
         logger.warning("LLM agent error: %s", exc, exc_info=True)
+        _audit_strategy_request(
+            user,
+            req,
+            outcome="error",
+            cost_usd=getattr(agent, "spent_usd", 0.0),
+            model_calls=getattr(agent, "model_calls", 0),
+            detail=type(exc).__name__,
+        )
         return GenerateResponse(
             success=False,
             strategy_name="",
@@ -362,6 +479,15 @@ async def deploy_strategy(
     If validation/compilation fails, an HONEST ``success=False`` response is
     returned with the validation errors — never a false "deployed" claim.
 
+    **No code goes live without a passing dry run (§A24).** Registration runs
+    ``backtesting.strategy_dry_run`` on the exact submitted source BEFORE it is
+    executed in this process: compiled through the registry's own namespace in
+    the shared sandbox and backtested on held-out bars. A strategy that raises,
+    never trades, loses money after costs, breaches the drawdown ceiling,
+    times out, or could not be dry-run at all is refused with
+    ``status="dry_run_failed"`` and the report. This holds whatever
+    ``LLM_CODE_EXECUTION_ENABLED`` says — that flag governs the generator.
+
     Requires: role >= 'admin' (deploys to live trading infrastructure).
     """
     if not req.strategy_code.strip():
@@ -371,7 +497,7 @@ async def deploy_strategy(
         )
 
     try:
-        from strategies.dynamic_registry import get_dynamic_registry
+        from strategies.dynamic_registry import DryRunRefused, get_dynamic_registry
     except Exception as exc:
         # Registry unavailable — do NOT claim a deployment happened.
         logger.warning("Deploy: dynamic registry import failed: %s", exc, exc_info=True)
@@ -391,6 +517,24 @@ async def deploy_strategy(
             symbol=req.symbol,
             timeframe=req.timeframe,
             author_id=user.sub,
+        )
+    except DryRunRefused as refused:
+        report = refused.report
+        logger.warning(
+            "Deploy: strategy '%s' REFUSED by its dry run (%s): %s",
+            req.strategy_name,
+            report.reason_code,
+            report.reason,
+        )
+        return DeployResponse(
+            success=False,
+            message=(
+                f"Strategy '{req.strategy_name}' was NOT deployed: its dry run did not pass "
+                f"({report.reason_code}). {report.reason}"
+            ),
+            status="dry_run_failed",
+            validation_errors=[report.reason, *list(report.errors)[:5]],
+            dry_run=report.to_dict(),
         )
     except ValueError as verr:
         # Validation/compilation rejected the strategy — return an honest failure
@@ -427,12 +571,18 @@ async def deploy_strategy(
             status="validated_not_activated",
         )
 
+    version = registry._versions.get(version_id)
+    dry_run = getattr(version, "dry_run", None)
     logger.info("Deployed AI strategy %s (version %s) to %s mode", req.strategy_name, version_id, req.mode)
     return DeployResponse(
         success=True,
-        message=f"Strategy '{req.strategy_name}' deployed and activated for {req.mode} trading.",
+        message=(
+            f"Strategy '{req.strategy_name}' passed its dry run and was deployed and activated for {req.mode} "
+            f"trading. Dry run: {dry_run.get('reason') if dry_run else 'n/a'}"
+        ),
         strategy_id=version_id,
         status="active",
+        dry_run=dry_run,
     )
 
 

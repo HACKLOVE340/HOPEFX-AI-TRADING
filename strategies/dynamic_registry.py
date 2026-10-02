@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import builtins
 import contextlib
 import hashlib
 import logging
@@ -151,6 +152,9 @@ class StrategyVersion:
     performance_metrics: dict[str, float] = field(default_factory=dict)
     candidate: ResearchCandidate | None = None
     instance: Any = None  # The compiled strategy instance
+    #: The dry-run report this version was admitted on (§A24) — bound to
+    #: `source_hash`, so the evidence describes exactly this code.
+    dry_run: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -165,7 +169,21 @@ class StrategyVersion:
             "activated_at": self.activated_at.isoformat() if self.activated_at else None,
             "validation_errors": self.validation_errors,
             "performance_metrics": self.performance_metrics,
+            "dry_run": self.dry_run,
         }
+
+
+class DryRunRefused(ValueError):
+    """Registration refused because the strategy's dry run did not pass (§A24).
+
+    A ``ValueError`` so every existing caller that maps a registry refusal to an
+    honest failure keeps doing so; carries ``report`` so a caller that wants to
+    show WHY (``api/brain.py::deploy_strategy``) can.
+    """
+
+    def __init__(self, report: Any) -> None:
+        self.report = report
+        super().__init__(f"Strategy dry run failed ({report.reason_code}): {report.reason}")
 
 
 class ASTSafetyValidator(ast.NodeVisitor):
@@ -333,9 +351,26 @@ class DynamicStrategyRegistry:
             self._versions[version_id] = version
             raise ValueError(f"Strategy sandbox validation failed: {'; '.join(sandbox_result.reason_codes)}")
 
+        # Phase 1c: dry run (§A24). Before Phase 2, because Phase 2 IS
+        # execution: `_compile_strategy` runs the module body in this process.
+        # The dry run compiles the same code through the same namespace in the
+        # shared sandbox, backtests it on held-out bars, and only a passing
+        # report lets the code reach this process at all. Every route that
+        # registers code comes through here, so none can skip it, and it does
+        # not consult LLM_CODE_EXECUTION_ENABLED — that flag governs whether
+        # the generator runs code, not whether unrun code may go live.
+        report = await asyncio.to_thread(self._dry_run, name, source_code, symbol, timeframe)
+        version.dry_run = report.to_dict()
+        if not report.passed:
+            version.state = StrategyState.FAILED
+            version.validation_errors = [f"dry run {report.reason_code}: {report.reason}", *report.errors[:5]]
+            self._versions[version_id] = version
+            raise DryRunRefused(report)
+        version.performance_metrics = {k: v for k, v in report.metrics.items() if isinstance(v, int | float)}
+
         # Phase 2: Compilation in isolated namespace
         try:
-            instance = self._compile_strategy(name, source_code)
+            instance = self._compile_strategy(name, source_code, symbol=symbol, timeframe=timeframe)
             version.instance = instance
             version.state = StrategyState.VALIDATED
         except Exception as exc:
@@ -453,6 +488,24 @@ class DynamicStrategyRegistry:
 
     # ── Validation ────────────────────────────────────────────────────────────
 
+    def _dry_run_bars(self, symbol: str) -> tuple[Any, dict[str, Any]]:
+        """Held-out bars for the dry run. A seam for tests that need a known market."""
+        from core.strategy_dry_run import held_out_bars
+
+        return held_out_bars(symbol)
+
+    def _dry_run(self, name: str, source_code: str, symbol: str, timeframe: str) -> Any:
+        """Run `core.strategy_dry_run.dry_run_strategy`; blocking, called off-loop.
+
+        Through `core`, not `backtesting`: `strategies` may not import
+        `backtesting` (the reverse edge exists; see package_register.toml).
+        """
+        from core.strategy_dry_run import dry_run_strategy
+
+        return dry_run_strategy(
+            source_code, name=name, symbol=symbol, timeframe=timeframe, bars_loader=self._dry_run_bars
+        )
+
     def _validate_safety(self, source_code: str) -> list[str]:
         """Run AST-based safety checks on the source code."""
         try:
@@ -464,7 +517,7 @@ class DynamicStrategyRegistry:
         validator.visit(tree)
         return validator.errors
 
-    def _compile_strategy(self, name: str, source_code: str) -> Any:
+    def _compile_strategy(self, name: str, source_code: str, *, symbol: str = "XAU_USD", timeframe: str = "H1") -> Any:
         """
         Compile strategy source code in an isolated namespace.
 
@@ -562,7 +615,16 @@ class DynamicStrategyRegistry:
                 "classmethod": classmethod,
                 "super": super,
                 "object": object,
+                # Required by every `class` statement. Absent until 2026-10-02,
+                # so NO class compiled here — every deploy, every no-code
+                # template and every /register failed with "NameError:
+                # __build_class__ not found", and no test noticed because every
+                # registry test faked the registry. It adds no capability the
+                # namespace lacked: `type` (three-argument form) is above.
+                "__build_class__": builtins.__build_class__,
             },
+            # A class body reads `__name__` to set `__module__`.
+            "__name__": f"hopefx_dynamic_{name}",
             "np": np,
             "numpy": np,
         }
@@ -594,13 +656,17 @@ class DynamicStrategyRegistry:
                 "No valid strategy class found. The code must define a class with a 'generate_signal' method."
             )
 
-        # Instantiate with default config
+        # Instantiate with the version's own config. `StrategyConfig` requires a
+        # timeframe; this call omitted it until 2026-10-02, so it ALWAYS raised
+        # TypeError and fell through to the dict below — and every
+        # BaseStrategy subclass then died on `self.config.name`. The dict path
+        # stays for classes that are not BaseStrategy subclasses.
         try:
             from strategies.base import StrategyConfig as _SC
 
-            instance = strategy_class(config=_SC(name=name, symbol="XAU_USD"))
+            instance = strategy_class(config=_SC(name=name, symbol=symbol, timeframe=timeframe))
         except Exception:
-            instance = strategy_class(config={"name": name, "symbol": "XAU_USD"})
+            instance = strategy_class(config={"name": name, "symbol": symbol, "timeframe": timeframe})
 
         return instance
 

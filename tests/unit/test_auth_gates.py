@@ -161,22 +161,44 @@ def test_generate_strategy_rejects_unauthenticated(client: TestClient):
     assert resp.status_code == 401
 
 
-def test_generate_strategy_rejects_user_role(client: TestClient):
+# generate-strategy is gated by PLAN, not role (§A23, owner decision 2026-10-02).
+#
+# These two tests used to assert a bare 403 for role 'user' and 'trader', which
+# pinned `require_role("admin")`. That pin was wrong, not merely stale: the page
+# that calls this route, `/ai-strategy`, is sold on the `professional` plan in
+# navConfig.ts, so the assertion held in place a gate that refused every paying
+# non-admin customer. A bare `== 403` also cannot tell the two gates apart — it
+# still passes under the plan gate, for a different reason. So they now assert
+# the REASON: a caller with no subscription is refused for its plan. The
+# positive case (a professional trader is let through, quota and spend ceiling
+# apply) is in test_ai_strategy_is_open_to_the_plan_it_is_sold_at.py.
+
+
+def _assert_refused_for_plan(resp) -> None:
+    assert resp.status_code == 403
+    detail = resp.json()["detail"]
+    assert isinstance(detail, dict) and detail.get("error") == "PLAN_LIMIT_EXCEEDED", (
+        f"refused, but not by the plan gate: {detail!r}"
+    )
+    assert detail.get("required_plan") == "professional"
+
+
+def test_generate_strategy_rejects_user_role_without_the_plan(client: TestClient):
     resp = client.post(
         "/api/brain/generate-strategy",
         json={"prompt": "RSI crossover strategy"},
         headers=auth("user"),
     )
-    assert resp.status_code == 403
+    _assert_refused_for_plan(resp)
 
 
-def test_generate_strategy_rejects_trader_role(client: TestClient):
+def test_generate_strategy_rejects_trader_role_without_the_plan(client: TestClient):
     resp = client.post(
         "/api/brain/generate-strategy",
         json={"prompt": "RSI crossover strategy"},
         headers=auth("trader"),
     )
-    assert resp.status_code == 403
+    _assert_refused_for_plan(resp)
 
 
 def test_generate_strategy_allows_admin(client: TestClient):

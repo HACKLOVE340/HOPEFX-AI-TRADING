@@ -805,6 +805,13 @@ class LLMAgent:
         self._platform_context = platform_context
         #: The gateway's last ModelResponse — which vendor/model served.
         self.last_response: Any | None = None
+        #: Running totals across every model call this agent made — a strategy
+        #: generation is up to `max_iterations` calls, and `last_response` only
+        #: holds the last one. Read by the generate-strategy audit entry
+        #: (§A23), so "what did this request cost" has one answer. Cached
+        #: answers cost nothing and are not counted as spend.
+        self.spent_usd: float = 0.0
+        self.model_calls: int = 0
         #: The reason the last chat turn failed, or None when a model answered.
         self.last_error: str | None = None
 
@@ -1269,6 +1276,9 @@ class LLMAgent:
         # Kept so a caller can say WHICH model answered — the chain decides,
         # and an answer whose author is unknown cannot be judged.
         self.last_response = response
+        self.model_calls += 1
+        if not getattr(response, "cached", False):
+            self.spent_usd += max(0.0, float(getattr(response, "cost_usd", 0.0) or 0.0))
         content = self._strip_fences(response.text.strip())
         if update_history:
             self._history.append({"role": "assistant", "content": content})
