@@ -127,7 +127,16 @@ def test_second_start_is_409_and_run_shape(_fake_spawn):
     run_id = c.post("/api/admin/jobs/reports/start", json={}).json()["run_id"]
     assert c.post("/api/admin/jobs/reports/start", json={}).status_code == 409
     run = c.get(f"/api/admin/jobs/runs/{run_id}").json()
-    assert set(run) == {"run_id", "job_id", "status", "started_at", "finished_at", "exit_code", "output_tail"}
+    assert set(run) == {
+        "run_id",
+        "job_id",
+        "status",
+        "started_at",
+        "finished_at",
+        "exit_code",
+        "output_tail",
+        "draft_path",
+    }
     assert run["status"] == "running" and run["job_id"] == "reports"
     listed = {j["id"]: j for j in c.get("/api/admin/jobs").json()}
     assert listed["reports"]["running_run_id"] == run_id

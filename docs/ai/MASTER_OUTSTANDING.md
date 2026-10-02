@@ -1537,6 +1537,13 @@ Open for the owner:
   refuses inference. That is the gate working; the job reports it as `failed`.
 * Run state is in-process memory — a restart forgets runs and kills children.
 
+**Added 2026-10-02 — `draft_improvement` (ADR 0022): DRAFT-ONLY, NO AUTO-MERGE.**
+The platform's routed model can propose a patch to `drafts/<run_id>.md`
+(gitignored); nothing applies, runs, commits, branches, opens a PR or merges it.
+A human reads it, applies it in a real session, and it goes through tests, CI and
+review like any change. Automating any of those steps is an owner decision that
+needs a new ADR superseding 0022 — not a follow-up task.
+
 ## §B — Work, ranked
 
 Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones.

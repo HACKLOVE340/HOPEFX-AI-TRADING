@@ -349,3 +349,4 @@ backups/
 
 # Agent worktrees (isolated sub-agent checkouts, never committed)
 .claude/worktrees/
+/drafts/
