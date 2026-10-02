@@ -370,7 +370,7 @@ forbidden_importers = []
 domain = "trading"
 status = "canonical"
 tier = "core"
-imports = ["core", "security"]
+imports = ["core", "ml", "security"]
 forbidden_importers = []
 
 [package.strategy]

@@ -492,3 +492,192 @@ class TestSingleton:
         b1 = get_brain()
         b2 = get_brain()
         assert b1 is b2
+
+
+# ── Skill-weighted legs and the paths around them ─────────────────────────────
+# (docs/audit/2026-09-25-prediction-component-audit.md). Each leg acts only
+# with measured out-of-sample skill; these pin the surrounding behaviour so the
+# gates are exercised on both sides.
+
+
+def _skilled(name="c"):
+    from ml.component_skill import ComponentWeight
+
+    return ComponentWeight(name, 0.1, True, "skilled")
+
+
+def _unskilled(name="c"):
+    from ml.component_skill import ComponentWeight
+
+    return ComponentWeight(name, 0.0, False, "no skill")
+
+
+class _LongML:
+    def predict(self, ohlcv, macro_df=None, symbol="XAUUSD"):
+        return {"probability": 0.9, "confidence": 0.8, "abstain": False, "direction": "long"}
+
+
+def _skilled_long_brain(**inject):
+    b = HOPEFXBrain()
+    b.inject(ml_predictor=_LongML(), **inject)
+    b._ml_skill = lambda: _skilled("model")
+    return b
+
+
+class TestComponentSkillLookup:
+    def test_component_skill_is_zero_when_the_ledger_cannot_be_read(self, monkeypatch):
+        import ml.component_skill as cs
+
+        def _boom(name, component=None):
+            raise RuntimeError("ledger gone")
+
+        monkeypatch.setattr(cs, "component_weight", _boom)
+        cw = HOPEFXBrain()._component_skill("LSTMSignalLayer")
+        assert cw.weight == 0.0 and "unreadable" in cw.reason
+
+    def test_strategy_skill_is_zero_when_the_lookup_raises(self):
+        mgr = MagicMock()
+        mgr.get_strategy.side_effect = RuntimeError("no such strategy")
+        b = HOPEFXBrain()
+        b.inject(strategy_manager=mgr)
+        assert b._strategy_skill("rsi").weight == 0.0
+
+    def test_route_strategy_survives_a_failing_manager(self):
+        mgr = MagicMock()
+        mgr.list_strategies.side_effect = RuntimeError("down")
+        b = HOPEFXBrain()
+        b.inject(strategy_manager=mgr)
+        assert isinstance(b._route_strategy(Regime.RANGING), str)
+
+
+class TestStrategySignalNormalisation:
+    def _brain(self, sig, *, analyze=False, raises=False):
+        strat = MagicMock(spec=["generate_signal", "analyze"] if analyze else ["generate_signal"])
+        if raises:
+            strat.generate_signal.side_effect = RuntimeError("bad")
+        else:
+            strat.generate_signal.return_value = sig
+        if analyze:
+            strat.analyze.return_value = {"a": 1}
+        mgr = MagicMock()
+        mgr.get_strategy.return_value = strat
+        b = HOPEFXBrain()
+        b.inject(strategy_manager=mgr)
+        return b
+
+    def test_object_with_direction(self):
+        sig = MagicMock(spec=["direction", "confidence"])
+        sig.direction, sig.confidence = "SELL", 0.7
+        assert self._brain(sig)._get_strategy_signal("x", _make_ohlcv(), "XAUUSD") == ("short", 0.7)
+
+    def test_object_with_signal_type(self):
+        sig = MagicMock(spec=["signal_type", "confidence"])
+        sig.signal_type, sig.confidence = "buy", 0.6
+        assert self._brain(sig, analyze=True)._get_strategy_signal("x", _make_ohlcv(), "XAUUSD") == ("long", 0.6)
+
+    def test_dict_and_unknown_and_none(self):
+        assert self._brain({"signal": "hold"})._get_strategy_signal("x", _make_ohlcv(), "X")[0] == "neutral"
+        assert self._brain(42)._get_strategy_signal("x", _make_ohlcv(), "X") == ("neutral", 0.0)
+        assert self._brain(None)._get_strategy_signal("x", _make_ohlcv(), "X") == ("neutral", 0.0)
+
+    def test_a_raising_strategy_is_neutral(self):
+        assert self._brain(None, raises=True)._get_strategy_signal("x", _make_ohlcv(), "X") == ("neutral", 0.0)
+
+
+class TestBoostsNeedSkill:
+    def _aligned(self, b):
+        b.update_mtf_context = lambda *a, **k: {  # type: ignore[method-assign]
+            "d1_regime": "trending_up",
+            "h4_regime": "trending_up",
+            "mtf_alignment": "aligned_trending_up",
+        }
+        return b
+
+    def test_mtf_alignment_boost_is_not_applied_without_skill(self):
+        b = self._aligned(_skilled_long_brain())
+        b._component_skill = lambda name: _unskilled(name)
+        d = b.process_bar(_make_ohlcv(120), symbol="XAUUSD")
+        assert "mtf_aligned_no_skill" in d.reason, d.reason
+
+    def test_mtf_alignment_boost_applies_with_skill(self):
+        b = self._aligned(_skilled_long_brain())
+        b._component_skill = lambda name: _skilled(name)
+        d = b.process_bar(_make_ohlcv(120), symbol="XAUUSD")
+        assert "+mtf_aligned" in d.reason and "no_skill" not in d.reason, d.reason
+
+    def test_edge_boost_applies_with_skill(self):
+        from strategies.adaptive_edge_selector import EdgeDecision
+
+        sel = MagicMock()
+        sel.select.return_value = EdgeDecision(
+            regime="trending_up", edge="sniper", confidence=100, reason="t", action="buy", strategy_name="breakout"
+        )
+        b = _skilled_long_brain(edge_selector=sel)
+        b._component_skill = lambda name: _skilled(name)
+        d = b.process_bar(_make_ohlcv(120), symbol="XAUUSD")
+        assert "edge_boost=0.100" in d.reason, d.reason
+
+    def test_hybrid_blend_applies_only_with_skill(self, monkeypatch):
+        import ml.advanced_predictor as ap
+        import ml.component_skill as cs
+
+        monkeypatch.setattr(ap, "get_hybrid_predictor", lambda: MagicMock(predict_proba=lambda o: 0.1))
+        monkeypatch.setattr(cs, "component_weight", lambda name, component=None: _skilled(name))
+        d = _skilled_long_brain().process_bar(_make_ohlcv(120), symbol="XAUUSD")
+        # 0.8 * 0.9 + 0.2 * 0.1 = 0.74
+        assert d.ml_probability == pytest.approx(0.74), d.to_dict()
+
+        monkeypatch.setattr(cs, "component_weight", lambda name, component=None: _unskilled(name))
+        d = _skilled_long_brain().process_bar(_make_ohlcv(120), symbol="XAUUSD")
+        assert d.ml_probability == pytest.approx(0.9), d.to_dict()
+
+
+class TestEdgeIndicators:
+    def test_short_or_broken_windows_fall_back_to_neutral(self):
+        from brain.hopefx_brain import _edge_indicators
+
+        adx, rsi, vol = _edge_indicators(_make_ohlcv(3))
+        assert adx == 0.0 and rsi == 50.0
+        assert _edge_indicators({"close": [1.0]}) == (0.0, 50.0, 0.0)
+
+    def test_a_falling_window_reads_oversold(self):
+        from brain.hopefx_brain import _edge_indicators
+
+        _, rsi, _ = _edge_indicators(_make_trending_ohlcv(60, "down"))
+        assert rsi == 0.0
+
+
+class TestGatesAroundTheDecision:
+    def test_a_halted_risk_manager_holds(self):
+        rm = MagicMock()
+        rm._trading_halted = True
+        d = _skilled_long_brain(risk_manager=rm).process_bar(_make_ohlcv(120), symbol="XAUUSD")
+        assert d.action == "hold" and "risk_halted" in d.reason
+
+    def test_a_risk_manager_that_raises_holds(self):
+        class _Bad:
+            """Readable at the entry check, then fails at the pre-decision gate."""
+
+            reads = 0
+
+            @property
+            def _trading_halted(self):
+                type(self).reads += 1
+                if type(self).reads > 1:
+                    raise RuntimeError("risk down")
+                return False
+
+        d = _skilled_long_brain(risk_manager=_Bad()).process_bar(_make_ohlcv(120), symbol="XAUUSD")
+        assert d.action == "hold" and "risk_gate_error" in d.reason
+
+    def test_horizon_hold_suppresses_a_reversal(self):
+        class _ShortML:
+            def predict(self, ohlcv, macro_df=None, symbol="XAUUSD"):
+                return {"probability": 0.1, "confidence": 0.8, "abstain": False, "direction": "short"}
+
+        b = _skilled_long_brain()
+        b._signal_horizon = 5
+        assert b.process_bar(_make_ohlcv(120), symbol="XAUUSD").action == "long"
+        b.inject(ml_predictor=_ShortML())
+        d = b.process_bar(_make_ohlcv(120), symbol="XAUUSD")
+        assert d.action == "hold" and "horizon_hold" in d.reason

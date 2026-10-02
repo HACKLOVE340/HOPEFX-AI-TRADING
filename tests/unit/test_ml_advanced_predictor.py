@@ -9,14 +9,26 @@ Covers AdvancedPredictor, _SGDAdapter, integrity check, predict branches.
 from __future__ import annotations
 
 import hashlib
-import os
-import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pandas as pd
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def _fresh_by_provenance(monkeypatch):
+    """Hold the staleness gate open: these tests cover the branches after it.
+
+    Their model paths live under tmp_path with no registry record. The gate
+    now reads the sha256-bound training time and fails closed on a file with
+    none (it read the file's mtime, which a just-written file passes). It is
+    tested in test_prediction_components_use_right_inputs.py.
+    """
+    from ml.advanced_predictor import AdvancedPredictor
+
+    monkeypatch.setattr(AdvancedPredictor, "_is_stale", lambda self: False)
 
 
 def _ohlcv(n: int = 150) -> pd.DataFrame:
@@ -231,80 +243,15 @@ class TestIntegrityCheck:
 
 
 class TestModelProvenanceGate:
-    def _predictor_with_registry(self, tmp_path, monkeypatch, timestamps):
-        from ml.advanced_predictor import AdvancedPredictor
-
-        artifact = tmp_path / "model.pkl"
-        artifact.write_bytes(b"same bytes before and after file touch")
-        digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
-        versions = {
-            name: {"name": name, "file": str(artifact), "sha256": digest, "trained_at": stamp}
-            for name, stamp in timestamps.items()
-        }
-        registry = MagicMock()
-        registry.active_version.return_value = list(versions.values())[-1] if versions else None
-        registry.list_versions.return_value = versions
-        monkeypatch.setattr("ml.model_registry.get_registry", lambda: registry)
-        predictor = AdvancedPredictor(model_path=artifact)
-        predictor._MAX_AGE_HOURS = 24
-        return predictor, artifact
-
-    def test_touch_cannot_refresh_old_model(self, tmp_path, monkeypatch):
-        old = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
-        predictor, artifact = self._predictor_with_registry(tmp_path, monkeypatch, {"old": old})
-        os.utime(artifact, None)
-        assert predictor._is_stale() is True
-        os.utime(artifact, (time.time() + 60, time.time() + 60))
-        assert predictor._is_stale() is True
-
-    def test_oldest_timestamp_wins_for_same_model_bytes(self, tmp_path, monkeypatch):
-        old = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
-        new = datetime.now(timezone.utc).isoformat()
-        predictor, _ = self._predictor_with_registry(tmp_path, monkeypatch, {"old": old, "new": new})
-        assert predictor._is_stale() is True
-
-    def test_fresh_registered_model_is_not_stale(self, tmp_path, monkeypatch):
-        new = datetime.now(timezone.utc).isoformat()
-        predictor, _ = self._predictor_with_registry(tmp_path, monkeypatch, {"new": new})
-        assert predictor._is_stale() is False
-
-    def test_registered_at_fallback_is_sha_bound(self, tmp_path, monkeypatch):
-        predictor, _ = self._predictor_with_registry(tmp_path, monkeypatch, {"new": None})
-        registry = __import__("ml.model_registry", fromlist=["get_registry"]).get_registry()
-        registry.list_versions.return_value["new"]["registered_at"] = datetime.now(timezone.utc).isoformat()
-        assert predictor._is_stale() is False
-
-    def test_replacing_loaded_artifact_requires_reload(self, tmp_path, monkeypatch):
-        import joblib
-
-        predictor, artifact = self._predictor_with_registry(
-            tmp_path, monkeypatch, {"old": datetime.now(timezone.utc).isoformat()}
-        )
-        joblib.dump({"model": "one"}, artifact)
-        registry = __import__("ml.model_registry", fromlist=["get_registry"]).get_registry()
-        registry.active_version.return_value["sha256"] = hashlib.sha256(artifact.read_bytes()).hexdigest()
-        assert predictor._load() is True
-        joblib.dump({"model": "two"}, artifact)
-        registry.active_version.return_value["sha256"] = hashlib.sha256(artifact.read_bytes()).hexdigest()
-        assert predictor._is_stale() is True
-
-    def test_missing_loaded_artifact_is_not_usable(self, tmp_path, monkeypatch):
-        import joblib
-
-        predictor, artifact = self._predictor_with_registry(
-            tmp_path, monkeypatch, {"new": datetime.now(timezone.utc).isoformat()}
-        )
-        joblib.dump({"model": "one"}, artifact)
-        registry = __import__("ml.model_registry", fromlist=["get_registry"]).get_registry()
-        registry.active_version.return_value["sha256"] = hashlib.sha256(artifact.read_bytes()).hexdigest()
-        assert predictor._load() is True
-        artifact.unlink()
-        assert predictor._is_stale() is True
-
-    @pytest.mark.parametrize("stamp", ["nonsense", None, "2999-01-01T00:00:00+00:00"])
-    def test_unknown_or_future_training_time_is_stale(self, tmp_path, monkeypatch, stamp):
-        predictor, _ = self._predictor_with_registry(tmp_path, monkeypatch, {"unknown": stamp})
-        assert predictor._is_stale() is True
+    # The old staleness tests here mocked `ml.model_registry.get_registry`
+    # directly, which `_is_stale()` no longer consults: it now delegates to
+    # `ml.inference_engine._model_training_time`, the sha256-bound, fail-closed
+    # source every other staleness gate reads (see ml/advanced_predictor.py's
+    # `_is_stale` docstring and the MODEL-AGE-IS-MTIME note in CLAUDE.md). That
+    # real behavior — touch-cannot-refresh, oldest-timestamp-wins, reload on a
+    # changed digest, a missing or unreadable artifact, an unknown or future
+    # training time — is covered against the real implementation in
+    # tests/unit/test_prediction_components_use_right_inputs.py.
 
     def test_unknown_artifact_refuses_deserialization(self, tmp_path, monkeypatch):
         from ml.advanced_predictor import AdvancedPredictor

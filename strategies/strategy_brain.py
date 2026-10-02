@@ -44,14 +44,27 @@ class StrategyBrain:
     - Risk-adjusted position sizing recommendations
     """
 
-    def __init__(self, config: dict[str, Any] | None = None):
+    def __init__(self, config: dict[str, Any] | None = None, skill_ledger: Any | None = None):
         """
         Initialize Strategy Brain.
 
         Args:
             config: Brain configuration
+            skill_ledger: A :class:`ml.component_skill.SkillLedger`; defaults to
+                the committed ledger. Every strategy's vote is weighted by its
+                measured out-of-sample skill over the base rate — 0 until it
+                passes the promotion rule. There is no other weighting: the
+                win-rate prior (every strategy starting at 50%, floored at 0.1)
+                it replaced was a weight by fiat.
         """
         self.config = config or {}
+        if skill_ledger is None:
+            from ml.component_skill import default_ledger
+
+            skill_ledger = default_ledger()
+        self.skill_ledger = skill_ledger
+        #: Per-strategy ComponentWeight (skill-weighted brains only).
+        self.skill_weights: dict[str, Any] = {}
 
         # Brain parameters
         self.min_strategies_required = self.config.get("min_strategies_required", 2)
@@ -155,6 +168,8 @@ class StrategyBrain:
                 except Exception as e:
                     logger.error("Error getting signal from %s: %s", name, e)
 
+            skill = self._skill_aggregate(strategy_signals)
+
             # If not enough strategies provided signals, return neutral
             if len(strategy_signals) < self.min_strategies_required:
                 self.stats["neutral_count"] += 1
@@ -162,10 +177,12 @@ class StrategyBrain:
                     "consensus_reached": False,
                     "reason": f"Insufficient strategies ({len(strategy_signals)} < {self.min_strategies_required})",
                     "signal": None,
+                    "skill": skill,
                 }
 
             # Analyze signals for consensus
             consensus_result = self._calculate_consensus(strategy_signals, data)
+            consensus_result["skill"] = skill
 
             if consensus_result["consensus_reached"]:
                 self.stats["consensus_reached"] += 1
@@ -265,9 +282,13 @@ class StrategyBrain:
             total_confidence = total_buy_confidence + total_sell_confidence
 
             if total_confidence == 0:
+                if buy_signals or sell_signals:
+                    reason = "No strategy that voted has measured out-of-sample skill over the base rate"
+                else:
+                    reason = "No directional signals"
                 return {
                     "consensus_reached": False,
-                    "reason": "No directional signals",
+                    "reason": reason,
                     "signal": None,
                 }
 
@@ -407,33 +428,38 @@ class StrategyBrain:
             "Updated performance for %s: Win rate: %s, PnL: $%s", strategy_name, perf["win_rate"], perf["total_pnl"]
         )
 
+    def _skill_aggregate(self, strategy_signals: dict[str, Signal]) -> dict[str, Any]:
+        """Skill-weighted P(up) over the strategies that voted, with every weight and reason."""
+        from ml.component_skill import aggregate, signal_to_probability
+
+        votes = {name: signal_to_probability(strategy_signals.get(name)) for name in self.strategies}
+        return aggregate(votes, self.skill_weights)
+
     def _recalculate_weights(self):
-        """Recalculate strategy weights based on performance"""
+        """Strategy weights = measured out-of-sample skill over the base rate.
+
+        Each weight comes from the skill ledger, bound to the strategy's source
+        file: 0.0 until the strategy passes ``ml.oos_skill``'s promotion rule,
+        never normalised up from zero and never floored. This used to combine a
+        win rate that STARTED at 0.5 with P&L, floor every member at 0.1 and
+        normalise — so a strategy with no measured skill always carried a vote,
+        and on a window where gold rose on most days a raw win rate rewards
+        nothing (docs/audit/2026-09-25-prediction-component-audit.md,
+        docs/audit/2026-09-25-direction-research-2.md). ``strategy_performance``
+        is still tracked and reported; it no longer sets a weight.
+        """
         if not self.strategies:
+            self.skill_weights = {}
+            self.strategy_weights = {}
             return
 
-        # Calculate weights based on win rate and PnL
-        total_performance = 0.0
-        strategy_scores = {}
+        from dataclasses import replace
 
-        for name in self.strategies:
-            if name in self.strategy_performance:
-                perf = self.strategy_performance[name]
-                # Combine win rate and normalized PnL for score
-                score = perf["win_rate"] * 0.7 + min(perf["total_pnl"] / 1000, 1.0) * 0.3
-            else:
-                score = 0.5  # Default score for new strategies
-
-            strategy_scores[name] = max(score, 0.1)  # Minimum weight of 0.1
-            total_performance += strategy_scores[name]
-
-        # Normalize weights
-        if total_performance > 0:
-            self.strategy_weights = {name: score / total_performance for name, score in strategy_scores.items()}
-        else:
-            # Equal weights if no performance data
-            equal_weight = 1.0 / len(self.strategies)
-            self.strategy_weights = dict.fromkeys(self.strategies.keys(), equal_weight)
+        self.skill_weights = {
+            name: replace(self.skill_ledger.weight_for(strategy), name=name)
+            for name, strategy in self.strategies.items()
+        }
+        self.strategy_weights = {name: cw.weight for name, cw in self.skill_weights.items()}
 
     def get_statistics(self) -> dict[str, Any]:
         """
@@ -457,6 +483,14 @@ class StrategyBrain:
             "registered_strategies": len(self.strategies),
             "strategy_weights": self.strategy_weights.copy(),
             "strategy_performance": self.strategy_performance.copy(),
+            # Skill-weighted brains: each strategy's weight, whether it passed
+            # the base-rate rule and why — what a dashboard shows beside it.
+            "skill_weighted": True,
+            "skill_ledger": getattr(self.skill_ledger, "source", None),
+            "skill_weights": [
+                {"component": name, **{k: v for k, v in cw.to_dict().items() if k != "name"}}
+                for name, cw in sorted(self.skill_weights.items())
+            ],
         }
 
     def get_strategy_correlations(self) -> dict[str, dict[str, float]]:

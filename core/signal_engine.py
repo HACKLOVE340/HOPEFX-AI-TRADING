@@ -750,6 +750,28 @@ def _apply_anomaly_weighting(prob: float, ohlcv_df: Any, symbol: str) -> float:
     return prob
 
 
+def _store_has_skill(name: str, blended: float, prob: float, symbol: str) -> bool:
+    """True only when ``name`` has measured out-of-sample skill over the base rate.
+
+    The online-learning and deep-ensemble stores blended by their own fixed
+    internal weights whenever their feature flag was on. Neither has an
+    out-of-sample record, so — like the LSTM and hybrid blends — their view is
+    computed and logged but not blended until one is measured
+    (ml.component_skill; docs/audit/2026-09-25-prediction-component-audit.md).
+    """
+    try:
+        from ml.component_skill import component_weight
+
+        skill = component_weight(name)
+    except Exception as exc:
+        logger.warning("%s skill weight unreadable (%s) — not blended", name, exc)
+        return False
+    if skill.weight <= 0.0:
+        logger.info("%s view %.4f for %s not blended (kept %.4f) — %s", name, blended, symbol, prob, skill.reason)
+        return False
+    return True
+
+
 def _apply_online_blend(prob: float, ohlcv_df: Any, symbol: str) -> float:
     """Phase 3: incremental XGBoost blend on confirmed fills."""
     store = _get_online_learner_store()
@@ -757,6 +779,8 @@ def _apply_online_blend(prob: float, ohlcv_df: Any, symbol: str) -> float:
         return prob
     try:
         blended = store.blend(prob, ohlcv_df)
+        if not _store_has_skill("OnlineLearnerStore", blended, prob, symbol):
+            return prob
         logger.debug("Phase3 online blend: %s → %.4f", symbol, blended)
         return blended
     except Exception as exc:
@@ -771,6 +795,8 @@ def _apply_deep_ensemble_blend(prob: float, ohlcv_df: Any, symbol: str) -> float
         return prob
     try:
         blended = store.blend(prob, ohlcv_df)
+        if not _store_has_skill("DeepEnsembleStore", blended, prob, symbol):
+            return prob
         logger.debug("Phase4 deep blend: %s → %.4f", symbol, blended)
         return blended
     except Exception as exc:
@@ -808,6 +834,15 @@ def _apply_lstm_signal_blend(
             logger.debug("Phase4b LSTM abstained for %s — keeping XGBoost prob %.4f", symbol, prob)
             return prob
         lstm_prob = float(result["probability"])
+        # LSTM_SIGNAL_WEIGHT applies only once the layer has a measured OOS
+        # skill record over the base rate; until then its weight is 0 and its
+        # view is logged, not blended (ml.component_skill).
+        from ml.component_skill import component_weight
+
+        skill = component_weight("LSTMSignalLayer")
+        if skill.weight <= 0.0:
+            logger.debug("Phase4b LSTM view %.4f for %s not blended — %s", lstm_prob, symbol, skill.reason)
+            return prob
         w = _LSTM_SIGNAL_WEIGHT
         blended = (1.0 - w) * prob + w * lstm_prob
         blended = float(np.clip(blended, 0.0, 1.0))
@@ -995,8 +1030,13 @@ def _compute_ml_probability(
         return base_confidence, "none"
 
     try:
-        # Path 1: Full hybrid ensemble (XGBoost + LSTM + RL)
-        hybrid = _get_hybrid_predictor()
+        # Path 1: Full hybrid ensemble (XGBoost + LSTM + RL) — served only when
+        # it has a measured OOS skill record over the base rate. It used to be
+        # served first whenever it loaded; with its components failing it
+        # returned a constant 0.5532 (prediction-component audit).
+        from ml.component_skill import component_weight
+
+        hybrid = _get_hybrid_predictor() if component_weight("HybridEnsemblePredictor").weight > 0 else None
         if hybrid is not None:
             adv_predictor = get_advanced_predictor()
             if adv_predictor is not None and adv_predictor.is_available:

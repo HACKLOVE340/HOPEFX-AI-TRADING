@@ -251,11 +251,14 @@ class TestCanonicalDecisionIsTerminal:
         assert router.calls == 0
         assert broker.orders == []
 
-    @pytest.mark.parametrize("status,filled,price,expected_fills", [
-        ("SUBMITTED", 0.0, 0.0, []),
-        ("PARTIAL", 0.4, 1.03, [(0.4, 1.03)]),
-        ("FILLED", 1.0, 1.03, [(1.0, 1.03)]),
-    ])
+    @pytest.mark.parametrize(
+        "status,filled,price,expected_fills",
+        [
+            ("SUBMITTED", 0.0, 0.0, []),
+            ("PARTIAL", 0.4, 1.03, [(0.4, 1.03)]),
+            ("FILLED", 1.0, 1.03, [(1.0, 1.03)]),
+        ],
+    )
     def test_only_confirmed_canonical_quantity_is_logged(self, status, filled, price, expected_fills):
         from execution.engine import ExecutionReport, ExecutionStatus
 
@@ -268,8 +271,11 @@ class TestCanonicalDecisionIsTerminal:
         engine._risk_manager.notify_position_opened = opened.append
         engine._execution_engine = _Canonical(
             ExecutionReport(
-                request_id="req-1", status=ExecutionStatus[status], order_id="broker-order-1",
-                filled_quantity=filled, average_price=price,
+                request_id="req-1",
+                status=ExecutionStatus[status],
+                order_id="broker-order-1",
+                filled_quantity=filled,
+                average_price=price,
             )
         )
 
@@ -323,7 +329,17 @@ class TestCanonicalDecisionIsTerminal:
         import kill_switch
         from execution.engine import ExecutionReport, ExecutionStatus
 
+        from ml import component_skill
+
         monkeypatch.setattr(kill_switch, "kill_switch", SimpleNamespace(is_active=lambda: False))
+        # This test is about what a PENDING order does, so the signal must reach
+        # execution: hold the skill gate open (tested in
+        # test_component_skill_weighting.py — nuclear signals need measured skill).
+        monkeypatch.setattr(
+            component_skill,
+            "component_weight",
+            lambda name, component=None: component_skill.ComponentWeight(name, 0.1, True, "held open by test"),
+        )
         engine = _engine(None, _Spy())
         engine.primary_symbol = "XAUUSD"
         engine._execution_engine = _Canonical(

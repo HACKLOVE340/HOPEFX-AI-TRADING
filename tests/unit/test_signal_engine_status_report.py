@@ -629,7 +629,12 @@ class TestPhaseBlends:
         mock_store = MagicMock()
         mock_store.is_ready = True
         mock_store.blend.return_value = 0.75
-        with patch("core.signal_engine._get_online_learner_store", return_value=mock_store):
+        with (
+            patch("core.signal_engine._get_online_learner_store", return_value=mock_store),
+            # Skill gate held open: this tests the blend arithmetic; the gate
+            # itself is tested in test_component_skill_weighting.py.
+            patch("core.signal_engine._store_has_skill", return_value=True),
+        ):
             assert se._apply_online_blend(0.7, self._df(), "XAUUSD") == pytest.approx(0.75)
 
     def test_online_blend_raises_returns_prob(self):
@@ -654,7 +659,12 @@ class TestPhaseBlends:
         mock_store = MagicMock()
         mock_store.is_active = True
         mock_store.blend.return_value = 0.80
-        with patch("core.signal_engine._get_deep_ensemble_store", return_value=mock_store):
+        with (
+            patch("core.signal_engine._get_deep_ensemble_store", return_value=mock_store),
+            # Skill gate held open: this tests the blend arithmetic; the gate
+            # itself is tested in test_component_skill_weighting.py.
+            patch("core.signal_engine._store_has_skill", return_value=True),
+        ):
             assert se._apply_deep_ensemble_blend(0.7, self._df(), "XAUUSD") == pytest.approx(0.80)
 
     def test_deep_blend_raises_returns_prob(self):

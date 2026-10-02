@@ -53,6 +53,10 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 from ml.feature_set import FeatureSetMismatchError
+
+#: A scorer that does not expose `last_scored_features` at all (a legacy or
+#: stub predictor) is distinguished from one that reports None ("did not score").
+_NOT_REPORTED = object()
 from ml.model_paths import model_dir as _model_dir
 from ml.model_paths import packaged_model_dir as _packaged_model_dir
 
@@ -1596,6 +1600,20 @@ class InferenceEngine:
                     base_result["feature_set_error"] = str(fs_exc)
                     self._fallback_count += 1
                     return _abstain(base_result, "feature_set_mismatch", str(fs_exc)[:160])
+                # The scorer returns 0.5 WITHOUT scoring on too few bars, a
+                # failed feature build or a failing model, and says so by
+                # leaving `last_scored_features` None. That 0.5 used to be
+                # served as a prediction under the model's version, and the
+                # online-learner blend below turned it into a LONG
+                # (prediction-component audit). A non-prediction abstains.
+                if getattr(predictor, "last_scored_features", _NOT_REPORTED) is None:
+                    base_result["model_version"] = "not_scored"
+                    self._fallback_count += 1
+                    return _abstain(
+                        base_result,
+                        "predictor_did_not_score",
+                        "the scorer returned without scoring (too few bars, feature build or model failure)",
+                    )
                 model_version = predictor.version
                 # Record success in ML circuit breaker (sync-safe)
                 try:
@@ -1635,14 +1653,32 @@ class InferenceEngine:
         # SklearnOnlineLearner.predict_proba() accepts the raw OHLCV DataFrame
         # (it extracts its own features internally).  Returns float P(up) or None.
         online_active = False
+        online_reported: float | None = None
+        # Skill-weighted, not a fixed 30%: the learner's influence is its
+        # measured out-of-sample skill over the base rate (ml.component_skill),
+        # 0 until it has passed. It still runs and its view is reported
+        # (`online_probability`, `online_weight`), so it is measured, never
+        # silently dropped.
+        from ml.component_skill import component_weight
+
+        online_skill = component_weight("SklearnOnlineLearner")
+        online_share = min(0.30, 2.0 * online_skill.weight) if online_skill.weight > 0 else 0.0
         learner = self._get_online_learner()
         if learner is not None:
             try:
                 online_prob = learner.predict_proba(ohlcv)
                 if online_prob is not None and np.isfinite(online_prob) and 0.0 <= online_prob <= 1.0:
+                    online_reported = float(online_prob)
+                if online_reported is not None and online_share <= 0.0:
+                    logger.debug(
+                        "Online learner view %.3f not blended — %s",
+                        online_reported,
+                        online_skill.reason,
+                    )
+                elif online_reported is not None:
                     base_before = raw_prob
-                    # Blend: 70% base model, 30% online learner
-                    raw_prob = 0.70 * raw_prob + 0.30 * online_prob
+                    # Blend by measured skill, capped at the old 30% share
+                    raw_prob = (1.0 - online_share) * raw_prob + online_share * online_prob
                     online_active = True
                     logger.debug(
                         "Online learner blended: base=%.3f online=%.3f blend=%.3f",
@@ -1666,7 +1702,23 @@ class InferenceEngine:
         # Step 6b: Data-layer sentiment + macro adjustment
         # Inject news sentiment and macro calendar signals as a soft prior.
         # This does NOT override the model — it nudges cal_prob by ±2% max.
-        dl_nudge = self._get_data_layer_nudge()
+        #
+        # The nudge is a directional vote from three components (news sentiment,
+        # order-flow imbalance, trade pressure) at fixed coefficients — up to
+        # ±0.022, enough to carry a 0.54 across a 0.55 threshold — and none has
+        # an out-of-sample record. It is computed and reported every time, and
+        # applied only once "DataLayerNudge" has measured skill over the base
+        # rate (ml.component_skill; prediction-component audit 2026-09-25).
+        dl_nudge_view = self._get_data_layer_nudge()
+        try:
+            from ml.component_skill import component_weight
+
+            dl_skill = component_weight("DataLayerNudge")
+            dl_skill_reason = dl_skill.reason
+            dl_nudge = dl_nudge_view if dl_skill.weight > 0.0 else 0.0
+        except Exception as _dl_exc:
+            dl_skill_reason = f"skill unreadable: {_dl_exc}"
+            dl_nudge = 0.0
         cal_prob = max(0.01, min(0.99, cal_prob + dl_nudge))
 
         # Step 7: Thresholding
@@ -1785,7 +1837,15 @@ class InferenceEngine:
             "macro_active": macro_active,
             "mtf_active": mtf_active,
             "online_active": online_active,
+            # The learner's own view and the weight it earned (0 until it has
+            # measured skill over the base rate) — reported whether or not it
+            # was blended, so it is visible rather than dropped.
+            "online_probability": None if online_reported is None else round(online_reported, 4),
+            "online_weight": round(online_share, 6),
+            "online_weight_reason": online_skill.reason,
             "dl_nudge": round(dl_nudge, 4),
+            "dl_nudge_view": round(dl_nudge_view, 4),
+            "dl_nudge_weight_reason": dl_skill_reason,
             "sentiment_score": self._last_sentiment_score,
             "macro_impact": self._last_macro_impact,
             # None when the orchestrator had no tick — reported as unmeasured

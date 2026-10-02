@@ -123,10 +123,66 @@ These are not blocked on engineering. They are blocked on someone deciding.
 > rethink (features/target), not more data.**
 >
 > **Still open:**
-> - The live scorer builds only base features, so a new model would still
+> - ~~The live scorer builds only base features, so a new model would still
 >   face zero-filled extended features unless it uses
->   `build_extended_features`.
+>   `build_extended_features`.~~ **Fixed 2026-09-25** by the
+>   prediction-component audit below:
+>   `ml.features_extended.build_inference_features` is the training builder,
+>   used by both live scorers. Test:
+>   `test_live_scorer_builds_extended_features_instead_of_zero_filling_them`.
 > - `train_final_model`'s 80/20 split has no purge gap.
+>
+> **Prediction-component audit, 2026-09-25 → 2026-10-01:
+> `docs/audit/2026-09-25-prediction-component-audit.md`.** The owner asked
+> that every prediction component work, use the right inputs and be used,
+> with nothing removed. 29 components and 3 aggregators were inventoried by
+> execution. **Every component is kept. Each one's influence is now its
+> measured out-of-sample skill over the base rate**
+> (`ml/component_skill.py`, ledger `ml/component_skill_ledger.json`, written
+> by `scripts/measure_component_skill.py` and verified by its `--check`).
+> That weight is 0 until `ml.oos_skill.skill_over_base_rate_check` passes. It
+> is never a constant and never a floor.
+> - **`StrategyBrain`'s win-rate weighting is gone.** It started every
+>   member at 0.5 and floored each at 0.1, so a strategy with no skill
+>   always voted. Weights now come from the ledger, bound to each strategy's
+>   source file. All 4 production members weigh 0. `strategy_performance`
+>   is still tracked and reported.
+> - **Live-path defects fixed test-first:**
+>   - The live scorer zero-filled 93 of 193 features. This closes the "still
+>     open" bullet above: `AdvancedModelPredictor` now builds
+>     `build_extended_features`, and only the 3 retired `inst_poc/vah/val`
+>     features are missing, which the feature-set refusal covers.
+>   - The paper engine's `AdvancedPredictor` bypassed the staleness gate
+>     (it used mtime) and the feature-set refusal, and abstained "flat" on
+>     every call.
+>   - The hybrid ensemble served a constant 0.5532 built from three failed
+>     legs.
+>   - `InferenceEngine` served a scorer that never scored. It also blended
+>     the online learner at a fixed 30% and applied a ±0.022
+>     sentiment/order-flow nudge by constant.
+>   - `HOPEFXBrain` acted on single legs at fixed fractions. It blended its
+>     own LSTM copy at `LSTM_SIGNAL_WEIGHT`. It fed its edge selector ADX 0
+>     and RSI 50 on every bar. It boosted confidence ×1.15 / +0.10 by
+>     constant.
+>   - Nuclear signals were executed on their own 30-tick approval.
+>   - **The authoritative decision engine's Phase 2 never read the model's
+>     direction.** A model saying SHORT at 0.8 approved a BUY at 0.8. A model
+>     that disagrees now filters the signal (`ml_disagrees`). An unskilled
+>     model may lower confidence but not raise it.
+> - **Measured on clean 2018–2026 data, nothing has usable skill.** 10 of 11
+>   strategies fail. SMC/ICT passes by a hair and weighs 0.0025. Every ML
+>   component is refused or unmeasured. The decision layer therefore
+>   abstains and says why (`/api/decision/status` → `component_skill`).
+> - **No gate was loosened.** Vetoes, dampers and filters still act at
+>   weight 0. Weight 0 only removes a component's power to add conviction.
+>   No model artifact, registry entry or manifest changed.
+> - **Still open:** see the audit's "Still open" list.
+>   - `MovingAverageCrossover` can never signal (owner decision, with A18).
+>   - SMC/ICT and ITS8OS receive floats where they need bar dicts.
+>   - Signal-engine path 3 feeds 9 features to a 193-feature model.
+>   - The edge selector has no cone input.
+>   - `ml.mtf_features._rsi` reads an all-up window as 50.
+>   - Phase 2's store blends mix scales.
 
 > **Target research, 2026-09-25: `docs/audit/2026-09-25-a0-target-research.md`.**
 > It tested 52 variants on clean data: OOS 2018-03 to 2026-03, purged yearly

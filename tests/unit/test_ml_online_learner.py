@@ -166,22 +166,34 @@ class TestLoadRefusesByDefault:
         with pytest.raises(ValueError, match="outside the permitted directory"):
             SklearnOnlineLearner.load(str(tmp_path / "evil.pkl"))
 
-    def test_with_the_opt_in_a_persisted_learner_round_trips(self, monkeypatch):
+    def test_with_the_opt_in_a_persisted_learner_round_trips(self, monkeypatch, tmp_path):
+        """Round-trips inside a temporary model root, never the real ml/saved_models.
+
+        This test used to write into ``ol._MODEL_ROOT`` itself and clean up only
+        the ``.pkl``, so every run left ``test_round_trip.pkl.sig`` behind in
+        production model storage. The confinement check reads ``_MODEL_ROOT`` at
+        call time, so pointing it at ``tmp_path`` exercises the same code.
+        """
+        real_root = ol._MODEL_ROOT
+        before = {p.name for p in real_root.iterdir()} if real_root.exists() else set()
         monkeypatch.setenv("HOPEFX_ALLOW_TRUSTED_MODEL_LOAD", "1")
-        monkeypatch.setenv("HOPEFX_MODEL_HMAC_KEY", "test-only-online-learner-integrity-key")
-        ol._MODEL_ROOT.mkdir(parents=True, exist_ok=True)
-        path = ol._MODEL_ROOT / "test_round_trip.pkl"
+        # A persisted learner is HMAC-signed on save and verified on load; the
+        # key is required (ml/online_learner.py::_model_hmac_key), so the round
+        # trip needs one. Without it this test failed on every machine that did
+        # not happen to export HOPEFX_MODEL_HMAC_KEY.
+        monkeypatch.setenv("HOPEFX_MODEL_HMAC_KEY", "test-only-round-trip-key")  # pragma: allowlist secret
+        root = tmp_path.resolve()
+        monkeypatch.setattr(ol, "_MODEL_ROOT", root)
+        path = root / "test_round_trip.pkl"
         original = SklearnOnlineLearner(symbol="TEST_RT", n_features=32, persist_path=str(path))
-        try:
-            original._save()
+        original._save()
 
-            loaded = SklearnOnlineLearner.load(str(path))
+        loaded = SklearnOnlineLearner.load(str(path))
 
-            assert loaded.symbol == "TEST_RT"
-            assert loaded.n_features == 32
-        finally:
-            path.unlink(missing_ok=True)
-            path.with_suffix(path.suffix + ".sig").unlink(missing_ok=True)
+        assert loaded.symbol == "TEST_RT"
+        assert loaded.n_features == 32
+        after = {p.name for p in real_root.iterdir()} if real_root.exists() else set()
+        assert after == before, f"test wrote into the real model directory: {sorted(after - before)}"
 
 
 # ── symbol allowlist ──────────────────────────────────────────────────────────
