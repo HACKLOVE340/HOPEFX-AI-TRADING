@@ -265,6 +265,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0  # full-suite tests read HEAD~1 and doc metrics compare origin/main
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
@@ -285,6 +286,12 @@ jobs:
         run: |
           python -m pip install --upgrade --retries 5 --timeout 60 pip
           pip install --retries 5 --timeout 60 -r requirements-ci.txt
+
+      - name: Install ripgrep for source-scanning tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ripgrep
+          rg --version
 
       # ── Dead-file gate ────────────────────────────────────────────────────
       # Scan root-level *.py files for STATUS: SUPERSEDED or
@@ -388,14 +395,13 @@ jobs:
             api/ auth/ brokers/ cache/ celery_app.py config/ core/ \
             data_feed/ execution/ kill_switch.py ml/ risk/ strategies/ utils/
 
-      # Verify model integrity before running the full test suite.
-      # Fails fast if the saved model is missing, corrupt, or fails the
-      # Sharpe gate — prevents test noise from a broken ML stack.
-      - name: Verify ML model integrity (ml/verify_model.py)
+      # CI must prove strict live verification rejects only the documented
+      # missing evidence. Retrain/deploy keep the unflagged strict verifier.
+      - name: Verify model integrity and paper-only quarantine
         env:
           ENVIRONMENT: testing
           ML_CI_MODE: "true"
-        run: python -m ml.verify_model
+        run: python scripts/ci/gate_d_model_accuracy.py --ci-quarantine
 
       # Run the full suite once. Coverage data for all packages is collected
       # here and reused by the per-package gates below — no re-runs needed.
@@ -416,6 +422,14 @@ jobs:
           STRATEGY_MIN_BARS: "100"
           STRATEGY_TICKS_PER_BAR: "10"
           FIX_CONFIG_FILE: fix.cfg
+          # tests/unit/test_migration_chain_runs_on_postgres.py runs the FULL
+          # Alembic chain (upgrade → downgrade base → upgrade) and compares
+          # create_all()'s primary keys against it, on the postgres service
+          # above via DATABASE_URL. Without a server it SKIPS; this makes that
+          # skip a failure here, so a broken service cannot turn the only
+          # PostgreSQL migration proof into a silent green (2026-09-25: the
+          # chain had not reached head on PostgreSQL since x3y4z5a6b7c8).
+          HOPEFX_REQUIRE_POSTGRES: "1"
         run: |
           pytest tests/ \
             -m "not slow and not e2e" \

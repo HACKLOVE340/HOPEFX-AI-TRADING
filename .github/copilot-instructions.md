@@ -28,10 +28,10 @@ pip install -r requirements.txt
 
 ### Configuration
 ```bash
-# Copy environment template
-cp .env.example .env
+# Generate .env (never copy .env.example — startup validation rejects it)
+python scripts/bootstrap_dev.py   # writes .env with every secret generated (docs/LOCAL_DEVELOPMENT.md)
 
-# Edit .env with your credentials and configuration
+# Then add your own credentials to .env
 # Set required environment variables:
 # - CONFIG_ENCRYPTION_KEY (for secure credential storage)
 # - Broker API credentials

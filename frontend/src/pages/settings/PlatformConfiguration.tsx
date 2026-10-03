@@ -8,6 +8,8 @@ import {
   StatusBadge, Divider, SaveBar,
 } from './ui';
 import { extractApiError } from '../../lib/utils';
+import AdminJobsPanel from './AdminJobsPanel';
+import { useStore, selectUser } from '../../store';
 import { ActionBanner } from '../../components/ActionBanner';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { AlertTriangle, ArrowLeftRight, BarChart3, Bell, Bot, Brain, Bug, CandlestickChart, ClipboardList, Construction, Container, Database, FileText, Flag, FlaskConical, Gamepad2, Gauge, Globe, Globe2, Hammer, Hash, HeartPulse, IdCard, Inbox, KeyRound, Landmark, Lightbulb, Link2, Lock, Mail, Map as MapIcon, Megaphone, Microscope, Monitor, OctagonAlert, Package, Plug, Puzzle, CircleCheck, CircleX, Loader2, Trash2, Radio, RadioTower, RefreshCw, Repeat, Ruler, Scale, Scroll, Search, Settings, Shield, Shuffle, Siren, Stethoscope, Target, Timer, TrafficCone, TrendingDown, TrendingUp, Trophy, Users, Wrench, Zap } from 'lucide-react';
@@ -835,14 +837,18 @@ const TABS = [
   { id: 'healing',        label: 'Auto-Healing', icon: Stethoscope,     },
   { id: 'infrastructure', label: 'Infrastructure', icon: Construction,   },
   { id: 'diagnostics',    label: 'Diagnostics', icon: Microscope,      },
+  { id: 'admin_jobs',     label: 'Admin Jobs', icon: Hammer,         },
 ];
 
-const TabBar: React.FC<{ active: string; onChange: (t: string) => void }> = ({ active, onChange }) => (
+const TabBar: React.FC<{ active: string; onChange: (t: string) => void }> = ({ active, onChange }) => {
+  const role = useStore(selectUser)?.role;
+  const tabs = TABS.filter((t) => t.id !== 'admin_jobs' || role === 'superadmin');
+  return (
   <div style={{
     display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 24,
     borderBottom: '1px solid var(--border)', paddingBottom: 12,
   }}>
-    {TABS.map((t) => (
+    {tabs.map((t) => (
       <button
         key={t.id}
         onClick={() => onChange(t.id)}
@@ -856,7 +862,8 @@ const TabBar: React.FC<{ active: string; onChange: (t: string) => void }> = ({ a
       ><t.icon size="1em" aria-hidden /> {t.label}</button>
     ))}
   </div>
-);
+  );
+};
 
 
 // ── Section renderers ─────────────────────────────────────────────────────────
@@ -2617,7 +2624,7 @@ const DiagnosticsTab: React.FC = () => {
         </p>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
           <Button onClick={runDiag} disabled={running}>{running ? 'Running…' : '▶ Run Full Diagnostics'}</Button>
-          <Button onClick={() => setConfirmRemediate(true)} disabled={remediating} variant="secondary">{remediating ? 'Remediating…' : '🔧 Auto-Remediate'}</Button>
+          <Button onClick={() => setConfirmRemediate(true)} disabled={remediating} variant="secondary">{remediating ? 'Remediating…' : <><Wrench size="1em" aria-hidden="true" /> Auto-Remediate</>}</Button>
           <Button onClick={loadSummary} variant="secondary">↻ Refresh</Button>
         </div>
         {confirmRemediate && (
@@ -2985,6 +2992,7 @@ const PlatformConfiguration: React.FC = () => {
       )}
       {activeTab === 'infrastructure' && <InfrastructureTab />}
       {activeTab === 'diagnostics' && <DiagnosticsTab />}
+      {activeTab === 'admin_jobs' && <AdminJobsPanel />}
     </div>
   );
 };

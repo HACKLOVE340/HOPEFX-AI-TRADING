@@ -20,6 +20,8 @@ from typing import Any
 
 import numpy as np
 
+from ml.model_artifact_integrity import record_artifact, verify_artifact as _verify_integrity
+
 warnings.filterwarnings("ignore")
 
 try:
@@ -147,6 +149,10 @@ class LSTMPredictor:
         Returns:
             X, y arrays ready for training
         """
+        # Predictions are normalized target prices; fit their inverse scaler
+        # on the same training window, never on a later inference window.
+        self.price_scaler.fit(np.asarray(data)[:, target_index].reshape(-1, 1))
+
         # Normalize features
         scaled_data = self.scaler.fit_transform(data)
 
@@ -317,9 +323,11 @@ class LSTMPredictor:
         """Save model to disk"""
         if self.model is not None:
             self.model.save(filepath)
+            record_artifact(filepath)
 
     def load(self, filepath: str):
         """Load model from disk"""
+        _verify_integrity(filepath)
         self.model = keras.models.load_model(filepath)
 
 

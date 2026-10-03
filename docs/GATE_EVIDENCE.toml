@@ -9,6 +9,44 @@
 # injected — what defect was introduced. Rule 1's claim is about a
 #            specific failure, not about coverage.
 
+# Runtime guard: a caller supplied request ID must be safe before it enters
+# Runtime guard: queued AI jobs must keep their own request correlation when
+# dispatched from an unrelated worker and when recovered after a restart.
+[[gate]]
+id = "ai_job_correlation"
+kind = "runtime_guard"
+runs = "ai/jobs/runner.py:JobRunner.submit"
+evidence = "tests/unit/test_ai_job_correlation.py"
+injected = "Saturate a one-worker runner with a first request, enqueue a second request with a distinct ID, then release the first. Both gateway audits must carry their own ID, the recovered records retain them, and a legacy record without the field remains readable."
+
+# Runtime guard: a caller supplied request ID must be safe before it enters
+# the response header or the durable AI audit trail.
+[[gate]]
+id = "ai_audit_request_correlation"
+kind = "runtime_guard"
+runs = "core/middleware.py:setup_security_headers"
+evidence = "tests/unit/test_ai_request_correlation.py"
+injected = "Supply an unsafe X-Request-ID containing whitespace; assert it is replaced before HTTP response and gateway audit. A safe ID survives the async worker boundary, while separate out-of-band calls get separate IDs."
+
+# Runtime guard: a cached AI answer serves only within the caller's measured
+# age tolerance, and a fallback route is disclosed with its reason.
+[[gate]]
+id = "ai_answer_freshness_and_downgrade"
+kind = "runtime_guard"
+runs = "ai/gateway/client.py:GatewayClient.call_sync"
+evidence = "tests/unit/test_ai_cache.py"
+injected = "Advance the clock past max_cache_age_s before TTL expiry: the gateway calls the live provider and records age_exceeded. Make the primary vendor time out: the answer names its model and the reason, retained for a cached fallback."
+
+# Runtime guard (outside the script-gate census): the gateway re-reads the
+# durable egress policy on every model selection. An outage cannot turn a saved
+# local-only restriction into hosted fallbacks.
+[[gate]]
+id = "gateway_egress_policy"
+kind = "runtime_guard"
+runs = "ai/gateway/chain.py:resolve_chain"
+evidence = "tests/unit/test_gateway_egress_policy.py"
+injected = "After an explicit local-only policy, make the durable config store unavailable and offer credentialed hosted adapters for completion, streaming and embedding; none may be called. Delete the policy row and assert the same. Set HTTP_PROXY and clear NO_PROXY while calling local Ollama on all three paths; the proxy receives no prompt. A remote Ollama URL is also refused."
+
 [[gate]]
 id = "gate_a_auth_coverage"
 kind = "ci_gate"
@@ -29,6 +67,20 @@ kind = "ci_gate"
 runs = "scripts/ci/gate_broken_imports.py"
 evidence = "tests/unit/test_gate_broken_imports_baseline.py"
 injected = "A new broken import, and a stale baseline entry — both fail the gate"
+
+[[gate]]
+id = "gate_package_ownership"
+kind = "ci_gate"
+runs = "scripts/ci/gate_package_ownership.py"
+evidence = "tests/unit/test_package_ownership_gate.py"
+injected = "An unregistered Python package, a previously unlisted import edge, and a forbidden shim importer each fail with their package names and source locations"
+
+[[gate]]
+id = "package-ownership"
+kind = "precommit_hook"
+runs = "scripts/ci/gate_package_ownership.py"
+evidence = "tests/unit/test_package_ownership_gate.py"
+injected = "The pre-commit entry runs the same checked AST boundary; tests inject unregistered packages and unauthorized or forbidden imports and require rejection"
 
 [[gate]]
 id = "gate_c_docker_compose"
@@ -229,6 +281,13 @@ kind = "pre_commit"
 runs = "scripts/frontend_emoji_ratchet.py --check"
 evidence = "tests/unit/test_frontend_emoji_ratchet.py"
 injected = "Five regressions refused on a throwaway tree: an extra emoji in a baselined file (2 -> 3, both counts named), a brand-new file carrying one, a file driven to zero while its baseline line remains ('delete the line'), a check with no baseline at all, and — the one that decides whether this gate survives contact — a file of box-drawing banners, arrows and `Cmd`+K glyphs, which must NOT be flagged. This repository holds 79,148 box-drawing characters; a gate that swept 'symbols' would report eighty thousand violations on its first run and be switched off the same hour. Proven against the real tree too: appending a rocket emoji to frontend/src/pages/NotFound.tsx took the total 1389 -> 1390 and the gate blocked naming that file and both counts; restoring it returned the gate to green. A sanity floor asserts the recorded total exceeds 900, so a glob or regex that stops matching reads as a broken counter rather than as a clean frontend"
+
+[[gate]]
+id = "ai-platform-catalogue"
+kind = "pre_commit"
+runs = "scripts/ai_platform_catalogue.py --check"
+evidence = "tests/unit/test_the_assistant_knows_the_platform.py"
+injected = "Two refusals on a throwaway snapshot: one page description altered (exit 1) and the snapshot deleted (exit 1, so a missing file never reads as fresh). Proven against the real tree on 2026-10-02: editing the /ai-strategy line in frontend/src/components/sidebar/navDescriptions.ts made --check exit 1 naming the stale snapshot and the command to regenerate it; restoring the line returned exit 0 with 61 pages. Without this gate the AI assistant would describe pages by names the navigation no longer uses"
 
 [[gate]]
 id = "gate_chroma_embedded_only"

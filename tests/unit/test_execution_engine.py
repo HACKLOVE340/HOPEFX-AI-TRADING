@@ -236,7 +236,9 @@ class TestExecutionEngine:
         engine = ExecutionEngine(broker, risk)
         await engine.start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         report = await engine.execute(req)
 
         assert report.success is True
@@ -259,7 +261,9 @@ class TestExecutionEngine:
         engine = ExecutionEngine(broker, _make_risk_manager())
         await engine.start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         report = await engine.execute(req)
 
         assert report.success is True
@@ -277,7 +281,9 @@ class TestExecutionEngine:
         engine = ExecutionEngine(broker, risk, kill_switch=ks)
         await engine.start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         report = await engine.execute(req)
 
         assert report.success is False
@@ -293,7 +299,9 @@ class TestExecutionEngine:
         engine = ExecutionEngine(broker, risk)
         # Do NOT call start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         report = await engine.execute(req)
 
         assert report.status == ExecutionStatus.BLOCKED
@@ -313,7 +321,9 @@ class TestExecutionEngine:
         engine._circuit_breaker = EngineCircuitBreaker(max_failures=2, window_sec=60.0, reset_sec=9999.0)
         await engine.start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         # First two failures open the circuit breaker
         await engine.execute(req)
         await engine.execute(req)
@@ -331,7 +341,9 @@ class TestExecutionEngine:
         engine = ExecutionEngine(broker, risk)
         await engine.start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         report = await engine.execute(req)
 
         assert report.success is False
@@ -348,7 +360,9 @@ class TestExecutionEngine:
         fills = []
         engine.add_fill_callback(fills.append)
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         await engine.execute(req)
 
         assert len(fills) == 1
@@ -361,7 +375,9 @@ class TestExecutionEngine:
         engine = ExecutionEngine(broker, risk)
         await engine.start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         await engine.execute(req)
 
         metrics = engine.get_metrics()
@@ -369,6 +385,32 @@ class TestExecutionEngine:
         assert metrics["total_fills"] == 1
         assert metrics["total_blocks"] == 0
         assert metrics["fill_rate"] == pytest.approx(1.0)
+
+    @pytest.mark.asyncio
+    async def test_pending_order_is_accepted_without_fill_side_effects(self):
+        broker = _make_broker_manager(OrderStatus.PENDING)
+        original_place_order = broker.place_order
+
+        def pending_order(*args, **kwargs):
+            order = original_place_order(*args, **kwargs)
+            order.filled_quantity = 0.0
+            order.average_price = None
+            return order
+
+        broker.place_order = pending_order
+        engine = ExecutionEngine(broker, _make_risk_manager())
+        await engine.start()
+        fills = []
+        engine.add_fill_callback(fills.append)
+
+        report = await engine.execute(
+            ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0)
+        )
+
+        assert report.status == ExecutionStatus.SUBMITTED
+        assert report.filled_quantity == 0
+        assert fills == []
+        assert engine.get_metrics()["total_fills"] == 0
 
     @pytest.mark.asyncio
     async def test_broker_error_returns_error_report(self):
@@ -383,7 +425,9 @@ class TestExecutionEngine:
         engine = ExecutionEngine(broker, risk)
         await engine.start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         report = await engine.execute(req)
 
         assert report.success is False
@@ -405,7 +449,9 @@ class TestExecutionEngine:
         engine = ExecutionEngine(broker, risk)
         await engine.start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         # Must not raise
         report = await engine.execute(req)
         assert isinstance(report, ExecutionReport)

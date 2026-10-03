@@ -38,17 +38,99 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import sys
 from pathlib import Path
+from statistics import mean, stdev
 
 _SAVED = Path(__file__).parent / "saved_models"
 _REGISTRY = _SAVED / "registry.json"
 _SYMLINK = _SAVED / "current.pkl"
 _META = _SAVED / "advanced_oos_meta.json"
+_TRADE_EVIDENCE = _SAVED / "trade_evidence.json"
 
 _REQUIRED_SHARPE = 1.0  # minimum credible Sharpe for production
 _REQUIRED_N = 600  # minimum OOS trades for credible Sharpe
+
+
+def validate_trade_evidence(path: Path, model_sha256: str) -> tuple[bool, str, dict]:
+    """Recompute the trade gate from an artifact-bound, cost-adjusted ledger.
+
+    A summary, a classification bar count, or a claimed Sharpe never counts as
+    evidence. Each trade carries its gross and cost fractions so the net P&L
+    can be reconciled independently. The schema is intentionally small enough
+    to inspect and archive alongside each promoted model.
+    """
+    empty: dict = {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return False, f"trade evidence unavailable or invalid at {path}: {exc}", empty
+    if not isinstance(data, dict) or data.get("model_sha256") != model_sha256:
+        return False, "trade evidence model_sha256 does not match the active artifact", empty
+    symbols = data.get("symbols")
+    if not isinstance(symbols, list) or not symbols:
+        return False, "trade evidence has no symbols with realized trades", empty
+    returns: list[float] = []
+    seen: set[tuple[str, str]] = set()
+    for group in symbols:
+        if not isinstance(group, dict) or not isinstance(group.get("symbol"), str) or not group["symbol"]:
+            return False, "trade evidence has an invalid symbol", empty
+        trades = group.get("trades")
+        if not isinstance(trades, list):
+            return False, "trade evidence symbol has no trade rows", empty
+        for row in trades:
+            if not isinstance(row, dict) or not isinstance(row.get("id"), (str, int)):
+                return False, "trade evidence row has no unique trade id", empty
+            key = (group["symbol"], str(row["id"]))
+            if key in seen:
+                return False, "trade evidence contains a duplicate trade id", empty
+            seen.add(key)
+            try:
+                raw, cost, net = (float(row[k]) for k in ("raw_return", "cost_return", "net_return"))
+            except (KeyError, TypeError, ValueError):
+                return False, "trade evidence row lacks numeric raw, cost, or net return", empty
+            if not all(math.isfinite(x) for x in (raw, cost, net)) or cost < 0:
+                return False, "trade evidence has non-finite returns or negative execution cost", empty
+            if not math.isclose(raw - cost, net, rel_tol=1e-9, abs_tol=1e-10):
+                return False, "trade evidence net return does not reconcile with raw return minus cost", empty
+            returns.append(net)
+    n = len(returns)
+    if n < _REQUIRED_N:
+        return False, f"trade evidence n_trades={n} < required {_REQUIRED_N}", {"n_trades": n}
+    volatility = stdev(returns)
+    if volatility <= 0:
+        return False, "trade evidence has zero trade-return dispersion", {"n_trades": n}
+    # A caller-supplied multiplier could manufacture a high Sharpe from weak
+    # returns. The current trade-gate convention is fixed at 100 periods/year
+    # (factor 10), so a report cannot choose a larger factor to pass.
+    factor = data.get("annualization_factor")
+    if isinstance(factor, bool) or not isinstance(factor, (int, float)) or not math.isfinite(factor):
+        return False, "trade evidence requires a finite annualization_factor", {"n_trades": n}
+    if factor != 10:
+        return False, "trade evidence annualization_factor must equal the gate's fixed factor 10", {"n_trades": n}
+    sharpe = mean(returns) / volatility * factor
+    se = math.sqrt((1 + 0.5 * sharpe**2) / n)
+    metrics = {"n_trades": n, "sharpe": sharpe, "sharpe_se": se}
+    if sharpe < _REQUIRED_SHARPE or se > 0.10:
+        return False, f"verified trade Sharpe={sharpe:.4f}, SE={se:.4f} does not meet gate", metrics
+    return True, f"verified {n} cost-adjusted trades (Sharpe={sharpe:.4f}, SE={se:.4f})", metrics
+
+
+def verify_live_evidence(model_path: Path, meta_path: Path, pointer_path: Path) -> tuple[bool, str]:
+    """Validate the exact serving artifact and its independently recomputed ledger."""
+    if not pointer_path.is_symlink() or not model_path.is_file() or pointer_path.resolve() != model_path.resolve():
+        return False, "serving pointer does not resolve to the active model"
+    digest = _sha256(model_path)
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return False, f"model metadata unavailable: {exc}"
+    if meta.get("model_sha256") != digest:
+        return False, "advanced_oos_meta.json model_sha256 is missing or disagrees with active artifact"
+    passed, reason, _metrics = validate_trade_evidence(meta_path.parent / "trade_evidence.json", digest)
+    return passed, reason
 
 
 def _sha256(path: Path) -> str:
@@ -59,8 +141,8 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def verify() -> list[str]:
-    """Return a list of failure messages. Empty list means all checks passed."""
+def verify(*, ci_quarantine: bool = False) -> list[str]:
+    """Return refusals; CI quarantine validates identity for paper builds only."""
     failures: list[str] = []
 
     # ── Load registry ─────────────────────────────────────────────────────────
@@ -114,7 +196,7 @@ def verify() -> list[str]:
     # ── Check 4: Sharpe gate ──────────────────────────────────────────────────
     sharpe = entry.get("sharpe", 0.0)
     gate_passed = entry.get("sharpe_gate_passed", False)
-    n_trades = entry.get("n_trades", 0)
+    n_trades = entry.get("n_trades")
 
     if not gate_passed:
         failures.append(
@@ -122,7 +204,7 @@ def verify() -> list[str]:
         )
     if sharpe < _REQUIRED_SHARPE:
         failures.append(f"active model '{active_key}' Sharpe={sharpe} < required {_REQUIRED_SHARPE}")
-    if n_trades < _REQUIRED_N:
+    if not isinstance(n_trades, int) or isinstance(n_trades, bool) or n_trades < _REQUIRED_N:
         failures.append(
             f"active model '{active_key}' n_trades={n_trades} < required {_REQUIRED_N} (Sharpe not credible)"
         )
@@ -152,6 +234,13 @@ def verify() -> list[str]:
         if meta_sha and reg_sha and meta_sha != reg_sha:
             failures.append(f"sha256 mismatch between meta ({meta_sha[:12]}…) and registry ({reg_sha[:12]}…)")
 
+        # A training summary with a valid classification holdout is useful for
+        # paper CI but cannot certify live trade outcomes. Legacy `sha256` is
+        # not an artifact-bound trade receipt: require the explicit new field.
+        model_sha = meta.get("model_sha256")
+        if (not ci_quarantine or model_sha is not None) and model_sha != reg_sha:
+            failures.append("advanced_oos_meta.json model_sha256 is missing or mismatches active artifact")
+
         # oos_accuracy must not be null for the active production model
         if meta.get("oos_accuracy") is None:
             failures.append(
@@ -162,17 +251,40 @@ def verify() -> list[str]:
     else:
         failures.append(f"advanced_oos_meta.json not found at {_META}")
 
+    evidence_path = _META.parent / "trade_evidence.json"
+    if ci_quarantine and evidence_path.exists():
+        passed, reason, _metrics = validate_trade_evidence(evidence_path, entry.get("sha256", ""))
+        if not passed:
+            failures.append(reason)
+    if not ci_quarantine and _SYMLINK.is_symlink() and _SYMLINK.exists():
+        passed, reason = verify_live_evidence(_SYMLINK.resolve(), _META, _SYMLINK)
+        if not passed:
+            failures.append(reason)
+        else:
+            _ok, _reason, metrics = validate_trade_evidence(evidence_path, entry.get("sha256", ""))
+            if _ok and (
+                n_trades != metrics["n_trades"]
+                or not isinstance(sharpe, (int, float))
+                or not math.isclose(sharpe, metrics["sharpe"], rel_tol=0.005, abs_tol=0.005)
+            ):
+                failures.append("registry trade count or Sharpe does not match verified realized trade evidence")
+
     return failures
 
 
-def main() -> int:
-    failures = verify()
+def main(argv: list[str] | None = None) -> int:
+    args = [] if argv is None else argv
+    ci_quarantine = args == ["--ci-quarantine"]
+    if args and not ci_quarantine:
+        print("usage: python -m ml.verify_model [--ci-quarantine]", file=sys.stderr)
+        return 2
+    failures = verify(ci_quarantine=ci_quarantine)
     if not failures:
         reg = json.loads(_REGISTRY.read_text())
         active_key = reg["active_version"]
         entry = reg["versions"][active_key]
         print(
-            f"[verify_model] OK — active={active_key} "
+            f"[verify_model] {'PAPER QUARANTINE (no live evidence)' if ci_quarantine else 'OK'} — active={active_key} "
             f"sharpe={entry.get('sharpe')} "
             f"n_trades={entry.get('n_trades')} "
             f"horizon={entry.get('horizon')} "
@@ -187,4 +299,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

@@ -35,12 +35,17 @@ What it does (idempotent — safe to re-run)
      superadmin@hopefx.io  ->  role=superadmin  ->  /superadmin
      admin@hopefx.io       ->  role=admin        ->  /admin
      trader@hopefx.io      ->  role=trader        ->  /dashboard
+4. Saves the AI egress policy with ``llm_local_only: false`` when none is saved
+   yet, so hosted models answer on a fresh clone once a key is in .env (§A22).
+   Development only: refused under any other APP_ENV, never overwrites a saved
+   policy, and the production generators do not do this.
 """
 
 from __future__ import annotations
 
 import os
 import platform
+import re
 import secrets
 import subprocess  # nosec B404 — runs `pre-commit install`, fixed args
 import sys
@@ -83,6 +88,43 @@ def _urlsafe(n: int = 32) -> str:
 
 def _password(n: int = 16) -> str:
     return secrets.token_urlsafe(n)
+
+
+# Every value this file writes is read by four parsers: python-dotenv (the app),
+# Docker Compose, bash `source` (start.sh, scripts/start_prod.sh) and start.ps1's
+# own loader. A value made only of these characters means the same thing to all
+# four unquoted. The generated secrets always are; the one value derived from
+# the machine -- the repository path inside DATABASE_URL -- often is not
+# (`C:/Users/John Smith/...`, `.../OneDrive - Company/...`).
+_UNQUOTED_SAFE = re.compile(r"[A-Za-z0-9_@%+=:,./-]*")
+
+
+def _env_value(value: str) -> str:
+    """Return *value* as it must appear after ``KEY=`` to survive every reader.
+
+    Unchanged when it needs no quoting, so the common case is byte-identical to
+    what every launcher has always read. Otherwise single quotes, which all four
+    parsers treat as literal; double quotes when the value holds an apostrophe
+    and none of the characters a double-quoted value would expand or escape.
+    """
+    if _UNQUOTED_SAFE.fullmatch(value):
+        return value
+    if "'" not in value and "\n" not in value:
+        return f"'{value}'"
+    if not any(ch in value for ch in '"$`\\\n'):
+        return f'"{value}"'
+    raise ValueError(
+        f"cannot write {value!r} to .env so that python-dotenv, Docker Compose, bash and "
+        "PowerShell all read it the same way. Move the repository to a path without "
+        "quotes, '$', backticks or backslashes, or set DATABASE_URL yourself."
+    )
+
+
+def _unquote(value: str) -> str:
+    """Strip one pair of matching surrounding quotes, as python-dotenv does."""
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        return value[1:-1]
+    return value
 
 
 def _generate_env() -> bool:
@@ -148,7 +190,7 @@ AUTH_RATE_LIMIT_WINDOW_SECONDS=60
 {_TRADER_PASSWORD_KEY}={trader_pw}
 
 # -- Database (SQLite for dev) -------------------------------------------------
-DATABASE_URL=sqlite:///{_DB_URL_PATH}
+DATABASE_URL={_env_value(f"sqlite:///{_DB_URL_PATH}")}
 POSTGRES_USER=hopefx
 POSTGRES_PASSWORD={_password(20)}
 POSTGRES_DB=hopefx
@@ -393,7 +435,10 @@ VITE_NUCLEAR_WS_URL=
 HOPEFX_KILL_SWITCH=0
 """
 
-    ENV_PATH.write_text(content, encoding="utf-8")
+    # newline="\n": without it, text mode writes os.linesep, so on Windows every
+    # line ends CRLF and bash `source .env` keeps a "\r" on every value
+    # (API_PORT=$'8000\r'). LF is read correctly by every consumer on every OS.
+    ENV_PATH.write_text(content, encoding="utf-8", newline="\n")
     try:
         ENV_PATH.chmod(0o600)
     except (NotImplementedError, OSError) as exc:
@@ -413,11 +458,11 @@ def _load_env() -> None:
 
         load_dotenv(ENV_PATH, override=False)
     except ImportError:
-        for _line in ENV_PATH.read_text().splitlines():
+        for _line in ENV_PATH.read_text(encoding="utf-8").splitlines():
             line = _line.strip()
             if line and not line.startswith("#") and "=" in line:
                 k, _, v = line.partition("=")
-                os.environ.setdefault(k.strip(), v.strip())
+                os.environ.setdefault(k.strip(), _unquote(v.strip()))
     os.environ.setdefault("SECURITY_JWT_SECRET", secrets.token_urlsafe(48))
 
 
@@ -536,6 +581,118 @@ def _seed_trader() -> str:
         kyc_status="approved",
     )
     return password
+
+
+#: APP_ENV values under which this DEVELOPMENT script may open AI egress. The
+#: list is closed on purpose: an unrecognised value (``production``, ``prod``,
+#: ``staging``, a typo) is refused, because the cost of refusing wrongly is one
+#: superadmin save and the cost of allowing wrongly is unattended paid egress.
+_EGRESS_SEED_ENVS = frozenset({"development", "dev", "local", "test", "testing"})
+
+#: Recorded as the row's ``changed_by`` and the audit entry's actor. The config
+#: KEY is deliberately not duplicated here: it is imported from
+#: ``api/superadmin/platform.py`` at call time, so a rename cannot leave the seed
+#: writing a row ``ai/gateway/chain.py::_read_saved_policy`` never reads.
+_EGRESS_SEED_ACTOR = "bootstrap_dev"
+
+
+def seed_ai_egress_policy(verbose: bool = True) -> str:
+    """Save ``llm_local_only: false`` on a fresh DEVELOPMENT database (§A22).
+
+    The gateway fails closed: with no saved platform configuration every model
+    role resolves to the local Ollama leg, whatever API keys are set. That
+    stays — it is what keeps a production deployment from egressing prompts to
+    a paid vendor until a person decides it should. On a developer's own
+    machine the same rule meant a key in ``.env`` did nothing until the
+    developer found Platform Configuration and saved it, so the owner decided
+    (2026-10-02) that THIS script — and only this script — saves the first
+    policy. ``bootstrap_env.py``, ``gen_env.sh`` and ``bootstrap_prod.py`` do
+    not, and ``test_dev_bootstrap_seeds_the_egress_policy.py`` holds both.
+
+    Returns one of:
+
+    * ``"seeded"``  — no policy was saved; one allowing hosted models now is.
+    * ``"kept"``    — a policy already exists (an operator's "local only" or an
+      earlier seed). It is never overwritten: re-running a bootstrap must not
+      undo a privacy choice.
+    * ``"refused"`` — ``APP_ENV`` is not a development value.
+    * ``"failed"``  — the database could not be read or written. Nothing was
+      saved, so the gateway stays local-only; the reason is logged.
+
+    Writing goes through ``core.config_store.ConfigStore.set`` with the same
+    serialisation ``api/superadmin/platform.py::_save_platform_config`` uses, so
+    the row is indistinguishable from a superadmin's save except for
+    ``changed_by="bootstrap_dev"`` — the record that an installer, not a
+    person, made this decision. Only ``llm_local_only`` is stored; every other
+    platform setting keeps following the code defaults.
+    """
+    import json
+
+    _load_env()
+    app_env = os.environ.get("APP_ENV", "development").strip().lower()
+    if app_env not in _EGRESS_SEED_ENVS:
+        logger.warning(
+            "  AI egress policy NOT seeded: APP_ENV=%s is not a development environment. "
+            "A superadmin must save Platform Configuration to allow hosted models.",
+            app_env,
+        )
+        return "refused"
+
+    try:
+        from sqlalchemy.orm import sessionmaker
+
+        from api.superadmin.platform import _PLATFORM_CONFIG_KEY
+        from core.config_store import ConfigStore
+        from database.models import Base
+
+        engine = _make_engine()
+        Base.metadata.create_all(engine, checkfirst=True)
+        factory = sessionmaker(bind=engine)
+
+        class _BootstrapConfigStore(ConfigStore):
+            """The shared store, bound to this script's engine.
+
+            ``ConfigStore._db_session`` reads ``app_state.db_session_factory``,
+            which exists only inside a running app; a bootstrap has none.
+            """
+
+            def _db_session(self):
+                return factory()
+
+        store = _BootstrapConfigStore()
+        raw, available = store.read_with_status(_PLATFORM_CONFIG_KEY)
+        if not available:
+            logger.warning("  AI egress policy NOT seeded: the database could not be read.")
+            return "failed"
+        if raw is not None:
+            if verbose:
+                logger.info("  AI egress policy already saved  ->  left unchanged")
+            return "kept"
+        if not store.set(_PLATFORM_CONFIG_KEY, json.dumps({"llm_local_only": False}), changed_by=_EGRESS_SEED_ACTOR):
+            logger.warning("  AI egress policy NOT seeded: the database write failed.")
+            return "failed"
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.warning("  AI egress policy NOT seeded: %s", exc)
+        return "failed"
+
+    # Audit trail, best effort (the writer never blocks on a DB error itself).
+    try:
+        from api.superadmin._shared import _log_superadmin_action
+
+        _log_superadmin_action(_EGRESS_SEED_ACTOR, "seed_ai_egress_policy", "llm_local_only=false (development)")
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.debug("egress seed audit entry skipped: %s", exc)
+
+    if verbose:
+        has_key = any(
+            os.environ.get(k, "").strip()
+            for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY")
+        )
+        logger.info(
+            "  AI egress policy seeded (development)  ->  hosted models %s",
+            "allowed and a key is set" if has_key else "allowed; set an API key in .env to use one",
+        )
+    return "seeded"
 
 
 def build_frontend(verbose: bool = True) -> bool:
@@ -687,6 +844,8 @@ def bootstrap(verbose: bool = True) -> None:
         except Exception as exc:  # pylint: disable=broad-exception-caught
             if verbose:
                 logger.warning("  %s seed skipped: %s", label, exc)
+
+    seed_ai_egress_policy(verbose=verbose)
 
     install_git_hooks(verbose=verbose)
 

@@ -211,8 +211,7 @@ git clone https://github.com/HACKLOVE340/HOPEFX-AI-TRADING.git
 cd HOPEFX-AI-TRADING
 python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
-# Edit .env — set SECURITY_JWT_SECRET and HOPEFX_LICENSE_KEY
+python scripts/bootstrap_dev.py   # writes .env with every secret generated (docs/LOCAL_DEVELOPMENT.md)
 alembic upgrade head
 uvicorn app:app --host 0.0.0.0 --port 8000
 ```

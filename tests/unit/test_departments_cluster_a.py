@@ -56,8 +56,10 @@ def test_all_four_cluster_a_departments_are_declared():
     cluster_a = {"markets_execution", "risk_compliance", "research_intelligence", "platform_engineering"}
     cluster_b = {"news_intelligence", "voice_interface", "notification_ops", "data_ops"}
     cluster_c = {"system_ops", "vision_ops", "memory_ops"}
+    # The chat assistant's read-only tools (owner-approved roadmap, 2026-10-02).
+    chat = {"assistant"}
     assert cluster_a <= set(departments.DEPARTMENTS)
-    assert set(departments.DEPARTMENTS) == cluster_a | cluster_b | cluster_c
+    assert set(departments.DEPARTMENTS) == cluster_a | cluster_b | cluster_c | chat
 
 
 @pytest.mark.parametrize(

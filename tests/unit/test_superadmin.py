@@ -373,21 +373,90 @@ class TestOverviewEndpoint:
 
 @pytest.mark.unit
 class TestPlatformConfigEndpoints:
-    def test_get_platform_config_200(self, sa_client):
+    def test_get_platform_config_refuses_when_policy_unavailable(self, sa_client):
         with patch("api.superadmin.platform._get_config_store", return_value=None):
             resp = sa_client.get("/api/superadmin/platform/config")
-        assert resp.status_code == 200
+        assert resp.status_code == 503
 
     def test_get_platform_config_has_defaults(self, sa_client):
-        with patch("api.superadmin.platform._get_config_store", return_value=None):
+        mock_store = MagicMock()
+        mock_store.read_with_status.return_value = (None, True)
+        with patch("api.superadmin.platform._get_config_store", return_value=mock_store):
             resp = sa_client.get("/api/superadmin/platform/config")
         body = resp.json()
         assert "platform_name" in body
         assert "max_users" in body
+        assert body["llm_local_only"] is True
+
+    @pytest.mark.parametrize(
+        "record",
+        [("{}", True), ("{broken", True), ('{"llm_local_only":"false"}', True), (None, False)],
+    )
+    def test_platform_editor_rejects_unverified_egress_policy(self, sa_client, record):
+        mock_store = MagicMock()
+        mock_store.read_with_status.return_value = record
+        with patch("api.superadmin.platform._get_config_store", return_value=mock_store):
+            assert sa_client.get("/api/superadmin/platform/config").status_code == 503
+            assert sa_client.patch("/api/superadmin/platform/config", json={"platform_name": "A"}).status_code == 503
+            assert sa_client.put("/api/superadmin/platform/config/full", json={"platform_name": "A"}).status_code == 503
+        mock_store.set.assert_not_called()
+
+    def test_partial_edit_preserves_saved_local_only_policy(self, sa_client):
+        mock_store = MagicMock()
+        mock_store.read_with_status.return_value = ('{"llm_local_only":true,"platform_name":"Old"}', True)
+        with (
+            patch("api.superadmin.platform._get_config_store", return_value=mock_store),
+            patch("api.admin.log_activity"),
+        ):
+            resp = sa_client.patch("/api/superadmin/platform/config", json={"platform_name": "New"})
+        assert resp.status_code == 200
+        saved = json.loads(mock_store.set.call_args.args[1])
+        assert saved["llm_local_only"] is True
+        assert saved["platform_name"] == "New"
+
+    def test_missing_record_partial_edit_persists_local_only(self, sa_client):
+        mock_store = MagicMock()
+        mock_store.read_with_status.return_value = (None, True)
+        with (
+            patch("api.superadmin.platform._get_config_store", return_value=mock_store),
+            patch("api.admin.log_activity"),
+        ):
+            resp = sa_client.patch("/api/superadmin/platform/config", json={"platform_name": "New"})
+        assert resp.status_code == 200
+        assert json.loads(mock_store.set.call_args.args[1])["llm_local_only"] is True
+
+    @pytest.mark.parametrize(
+        "method,path", [("patch", "/api/superadmin/platform/config"), ("put", "/api/superadmin/platform/config/full")]
+    )
+    def test_platform_edit_fails_when_durable_write_fails(self, sa_client, method, path):
+        mock_store = MagicMock()
+        mock_store.read_with_status.return_value = ('{"llm_local_only":true}', True)
+        mock_store.set.return_value = False
+        with (
+            patch("api.superadmin.platform._get_config_store", return_value=mock_store),
+            patch("api.admin.log_activity") as audit,
+        ):
+            resp = getattr(sa_client, method)(path, json={"platform_name": "Discarded"})
+        assert resp.status_code == 503
+        audit.assert_not_called()
+
+    def test_full_edit_merges_saved_config(self, sa_client):
+        mock_store = MagicMock()
+        mock_store.read_with_status.return_value = ('{"llm_local_only":true,"max_users":42}', True)
+        with (
+            patch("api.superadmin.platform._get_config_store", return_value=mock_store),
+            patch("api.admin.log_activity"),
+        ):
+            resp = sa_client.put("/api/superadmin/platform/config/full", json={"platform_name": "Full"})
+        assert resp.status_code == 200
+        assert resp.json()["saved_keys"] == 1
+        saved = json.loads(mock_store.set.call_args.args[1])
+        assert (saved["llm_local_only"], saved["max_users"], saved["platform_name"]) == (True, 42, "Full")
 
     def test_patch_platform_config_200(self, sa_client):
         mock_store = MagicMock()
         mock_store.get.return_value = None
+        mock_store.read_with_status.return_value = (None, True)
         with (
             patch("api.superadmin.platform._get_config_store", return_value=mock_store),
             patch("api.admin.log_activity"),
@@ -402,6 +471,7 @@ class TestPlatformConfigEndpoints:
     def test_patch_platform_config_saves_to_store(self, sa_client):
         mock_store = MagicMock()
         mock_store.get.return_value = None
+        mock_store.read_with_status.return_value = (None, True)
         with (
             patch("api.superadmin.platform._get_config_store", return_value=mock_store),
             patch("api.admin.log_activity"),
@@ -451,6 +521,94 @@ class TestPlatformConfigEndpoints:
         assert resp.status_code == 200
         assert resp.json()["ok"] is True
 
+    def test_broadcast_records_in_redis_and_caps_history(self, sa_client):
+        redis = MagicMock()
+        with patch("api.admin.log_activity"), patch("cache.redis_client.get_sync_redis_client", return_value=redis):
+            resp = sa_client.post(
+                "/api/superadmin/platform/broadcast",
+                json={"title": "Warning", "body": "Maintenance", "type": "warning"},
+            )
+        assert resp.status_code == 200
+        event = json.loads(redis.lpush.call_args.args[1])
+        assert (event["title"], event["body"], event["type"]) == ("Warning", "Maintenance", "warning")
+        redis.ltrim.assert_called_once_with("platform:broadcasts", 0, 49)
+
+    def test_smtp_requires_host(self, sa_client):
+        with patch("api.superadmin.platform._load_platform_config", return_value={"smtp_host": ""}):
+            resp = sa_client.post("/api/superadmin/platform/test-smtp", json={})
+        assert resp.json() == {"ok": False, "error": "SMTP host not configured"}
+
+    @pytest.mark.parametrize("tls", [True, False])
+    def test_smtp_connection_checks_override_and_credentials(self, sa_client, tls):
+        smtp = MagicMock()
+        with (
+            patch("api.superadmin.platform._load_platform_config", return_value={}),
+            patch("smtplib.SMTP", return_value=smtp) as connect,
+            patch("api.admin.log_activity"),
+        ):
+            resp = sa_client.post(
+                "/api/superadmin/platform/test-smtp",
+                json={"host": "mail.example", "port": 2525, "user": "u", "password": "p", "tls": tls},
+            )
+        assert resp.status_code == 200 and resp.json()["ok"] is True
+        connect.assert_called_once_with("mail.example", 2525, timeout=10)
+        assert smtp.starttls.called is tls
+        smtp.login.assert_called_once_with("u", "p")
+        smtp.quit.assert_called_once()
+
+    def test_smtp_failure_reports_safe_error(self, sa_client):
+        import smtplib
+
+        with (
+            patch("api.superadmin.platform._load_platform_config", return_value={"smtp_host": "mail.example"}),
+            patch("smtplib.SMTP", side_effect=smtplib.SMTPException("secret credential")),
+            patch("api.admin.log_activity"),
+        ):
+            resp = sa_client.post("/api/superadmin/platform/test-smtp", json={})
+        assert resp.status_code == 200
+        assert resp.json()["ok"] is False
+        assert "secret credential" not in resp.json()["error"]
+
+    def test_config_validation_reports_errors_and_warnings(self, sa_client):
+        config = {
+            "platform_name": "",
+            "support_email": "",
+            "debug": True,
+            "env": "production",
+            "access_token_expire_minutes": 1441,
+            "ml_drift_threshold": 0.3,
+            "signal_threshold_long": 0.4,
+            "risk_max_daily_loss_pct": 0.3,
+            "risk_max_drawdown_pct": 0.6,
+            "risk_kelly_fraction": 0.7,
+            "engine_tick_loop_hz": 101,
+            "hopefx_kill_switch": True,
+            "trading_mode": "live",
+            "smtp_enabled": True,
+            "smtp_host": "",
+            "kyc_required_for_live": False,
+        }
+        with patch("api.superadmin.platform._load_platform_config", return_value=config):
+            resp = sa_client.get("/api/superadmin/platform/config/validate")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["valid"] is False
+        assert body["error_count"] == 5
+        assert {i["field"] for i in body["issues"]} >= {
+            "platform_name",
+            "debug",
+            "risk_max_drawdown_pct",
+            "smtp_host",
+            "kyc_required_for_live",
+        }
+
+    def test_config_validation_accepts_safe_values(self, sa_client):
+        with patch("api.superadmin.platform._load_platform_config", return_value={"platform_name": "HOPEFX"}):
+            resp = sa_client.get("/api/superadmin/platform/config/validate")
+        assert resp.status_code == 200
+        assert resp.json()["valid"] is True
+        assert resp.json()["error_count"] == 0
+
 
 # ---------------------------------------------------------------------------
 # HTTP endpoints — engine
@@ -469,6 +627,105 @@ class TestEngineEndpoints:
         body = resp.json()
         assert "status" in body
         assert "kill_switch_active" in body
+
+    def test_engine_status_uses_live_snapshot_and_decision_counters(self, sa_client):
+        from api import admin
+
+        engine = MagicMock()
+        engine._running = True
+        engine._heartbeat = object()
+        engine._last_signal_at = datetime(2026, 1, 2, tzinfo=UTC)
+        engine._get_status.return_value = {
+            "open_positions": 3,
+            "last_signal": {"direction": "buy", "confidence": 0.8},
+            "mode": "live",
+        }
+        app_state = MagicMock(engine=engine)
+        app_state.decision_engine.status.return_value = {
+            "cycles_total": 9,
+            "executed": 3,
+            "blocked": 5,
+            "errors": 1,
+            "execution_rate": 0.33,
+        }
+        with (
+            patch("api.superadmin.platform._load_engine_config", return_value={"engine_status": "running"}),
+            patch.object(admin, "app_state", app_state, create=True),
+            patch.object(admin, "_start_time", 1.0, create=True),
+        ):
+            resp = sa_client.get("/api/superadmin/engine/status")
+        body = resp.json()
+        assert body["running"] and body["heartbeat_ok"]
+        assert body["positions_open"] == 3 and body["last_signal_direction"] == "buy"
+        assert body["last_signal_confidence"] == 0.8 and body["mode"] == "live"
+        assert body["decision_engine_cycles"] == 9 and body["decision_engine_blocked"] == 5
+        assert body["last_signal_at"].startswith("2026-01-02")
+
+    def test_engine_status_standby_and_redis_signal_fallback(self, sa_client):
+        from api import admin
+
+        engine = MagicMock(spec=["_running", "positions"])
+        engine._running = False
+        engine.positions = {"one": object()}
+        redis = MagicMock()
+        redis.get.return_value = b"2026-01-02T00:00:00Z"
+        with (
+            patch("api.superadmin.platform._load_engine_config", return_value={"engine_status": "running"}),
+            patch.object(admin, "app_state", MagicMock(engine=engine, spec=["engine"]), create=True),
+            patch("cache.redis_client.get_sync_redis_client", return_value=redis),
+        ):
+            resp = sa_client.get("/api/superadmin/engine/status")
+        body = resp.json()
+        assert body["status"] == "standby" and body["heartbeat_ok"] is True
+        assert body["positions_open"] == 1
+        assert body["last_signal_at"] == "2026-01-02T00:00:00Z"
+
+    def test_engine_status_preserves_stopped_config_when_idle(self, sa_client):
+        from api import admin
+
+        engine = MagicMock(spec=["_running", "positions"])
+        engine._running = False
+        engine.positions = {}
+        with (
+            patch(
+                "api.superadmin.platform._load_engine_config",
+                return_value={"engine_status": "stopped", "paper_trading_mode": True},
+            ),
+            patch.object(admin, "app_state", MagicMock(engine=engine, spec=["engine"]), create=True),
+            patch("cache.redis_client.get_sync_redis_client", return_value=None),
+        ):
+            resp = sa_client.get("/api/superadmin/engine/status")
+        assert resp.json()["status"] == "stopped"
+
+    def test_engine_metrics_combines_db_engine_and_redis(self, sa_client):
+        from api import admin
+        from database import connection
+
+        engine = MagicMock()
+        engine.rejected_orders = 2
+        engine.kill_switch_triggers = 1
+        engine._get_status.return_value = {"open_positions": 2}
+        closed_win = MagicMock(is_open=False, total_pnl=12.5)
+        closed_loss = MagicMock(is_open=False, total_pnl=-2.5)
+        opened = MagicMock(is_open=True, total_pnl=0)
+        db = MagicMock()
+        db.query.return_value.filter.return_value.all.return_value = [closed_win, closed_loss, opened]
+        redis = MagicMock()
+        redis.get.return_value = b'{"avg_execution_ms":41,"rejected_orders":4}'
+        with (
+            patch.object(admin, "app_state", MagicMock(engine=engine, spec=["engine"]), create=True),
+            patch.object(admin, "_start_time", 1.0, create=True),
+            patch.object(connection, "SessionLocal", return_value=db),
+            patch("cache.redis_client.get_sync_redis_client", return_value=redis),
+        ):
+            resp = sa_client.get("/api/superadmin/engine/metrics")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["trades_today"] == 3 and body["open_positions"] == 2
+        assert body["pnl_today"] == 10.0 and body["win_rate_today"] == 0.5
+        assert body["avg_execution_ms"] == 41 and body["rejected_orders"] == 4
+        assert body["kill_switch_triggers"] == 1
+        db.close.assert_called_once()
 
     def test_get_engine_config_200(self, sa_client):
         with (

@@ -26,6 +26,19 @@ from ml.advanced_predictor import (
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 
+@pytest.fixture(autouse=True)
+def _fresh_by_provenance(monkeypatch):
+    """These tests exercise the branches AFTER the staleness gate.
+
+    Their model files are written to tmp_path with no registry record. The
+    gate used to read the file's mtime, so a just-written file passed; it now
+    reads the sha256-bound training time and fails closed on a file with none
+    (prediction-component audit). The gate itself is tested in
+    test_prediction_components_use_right_inputs.py; here it is held open.
+    """
+    monkeypatch.setattr(AdvancedPredictor, "_is_stale", lambda self: False)
+
+
 def _make_ohlcv(n=200, seed=42):
     rng = np.random.default_rng(seed)
     close = 2000.0 + np.cumsum(rng.normal(0, 5, n))
@@ -59,6 +72,39 @@ def _make_features(n_rows=1, n_cols=10):
     )
     y = pd.Series(rng.integers(0, 2, actual_rows))
     return X, y
+
+
+@pytest.fixture(autouse=True)
+def _registered_temporary_models(monkeypatch, tmp_path):
+    """Old inference tests use a fake pickle; give it valid test provenance.
+
+    The production staleness gate still runs and must see a digest-bound date.
+    """
+    import hashlib
+    from datetime import datetime, timezone
+
+    from ml import model_registry
+
+    original = model_registry.get_registry
+
+    def registry_for_test():
+        real = original()
+        candidates = [tmp_path / "model.pkl", tmp_path / "advanced_oos.pkl"]
+        versions = dict(real.list_versions())
+        for candidate in candidates:
+            if candidate.exists():
+                versions[candidate.name] = {
+                    "name": candidate.name,
+                    "file": str(candidate),
+                    "sha256": hashlib.sha256(candidate.read_bytes()).hexdigest(),
+                    "trained_at": datetime.now(timezone.utc).isoformat(),
+                }
+        registry = MagicMock()
+        registry.active_version.return_value = real.active_version()
+        registry.list_versions.return_value = versions
+        return registry
+
+    monkeypatch.setattr(model_registry, "get_registry", registry_for_test)
 
 
 def _make_predictor(model_path=None, min_bars=50):
@@ -454,15 +500,15 @@ class TestHybridEnsemblePredictor:
         hybrid = HybridEnsemblePredictor()
         assert hybrid is not None
 
-    def test_hybrid_predict_proba_returns_float(self):
+    def test_hybrid_predict_proba_returns_none_when_no_component_scores(self):
+        """Was: returns a float. With no component able to score (a 10-feature
+        row for a 193-feature model), the ensemble has no view: None, not the
+        0.5 each failed leg used to feed its meta-blender."""
         from ml.advanced_predictor import HybridEnsemblePredictor
 
         hybrid = HybridEnsemblePredictor()
         X = np.random.randn(1, 10)
-        # _xgb_predict falls back to 0.5 when model not loaded
-        result = hybrid.predict_proba(X)
-        assert isinstance(result, float)
-        assert 0.0 <= result <= 1.0
+        assert hybrid.predict_proba(X) is None
 
     def test_hybrid_effective_weights_no_lstm_no_rl(self):
         from ml.advanced_predictor import HybridEnsemblePredictor
@@ -486,22 +532,21 @@ class TestHybridEnsemblePredictor:
         # Falls back to (1.0, 0.0, 0.0)
         assert w_xgb == pytest.approx(1.0)
 
-    def test_hybrid_xgb_predict_returns_05_when_no_model(self):
+    def test_hybrid_xgb_predict_returns_none_when_it_cannot_score(self):
+        """Was 0.5 — indistinguishable from a real 50/50 vote to the meta-blender."""
         from ml.advanced_predictor import HybridEnsemblePredictor
 
         hybrid = HybridEnsemblePredictor()
         X = np.random.randn(1, 10)
-        result = hybrid._xgb_predict(X)
-        assert result == pytest.approx(0.5)
+        assert hybrid._xgb_predict(X) is None
 
-    def test_hybrid_lstm_predict_returns_05_when_unavailable(self):
+    def test_hybrid_lstm_predict_returns_none_when_unavailable(self):
         from ml.advanced_predictor import HybridEnsemblePredictor
 
         hybrid = HybridEnsemblePredictor()
         hybrid._has_lstm = False
         X_seq = np.random.randn(1, 60, 10)
-        result = hybrid._lstm_predict(X_seq)
-        assert result == pytest.approx(0.5)
+        assert hybrid._lstm_predict(X_seq) is None
 
     def test_get_hybrid_predictor_singleton(self):
         from ml.advanced_predictor import get_hybrid_predictor

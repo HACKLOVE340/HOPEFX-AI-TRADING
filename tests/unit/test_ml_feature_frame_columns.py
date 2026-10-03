@@ -13,6 +13,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
+# A0 fix #1: promote() also requires skill over the base rate of the candidate's
+# own OOS window (ml/oos_skill.py). A fixture that must reach promotion records
+# a baseline below its accuracy and an AUC lower bound above 0.5.
+_BEATS_BASE_RATE = {"oos_majority_baseline_accuracy": 0.55, "oos_auc_ci_low": 0.56}
+
+
+# Promotion now requires a recent training-data end date (A0 Task 1).
+_FRESH_DATA_END = __import__("datetime").date.today().isoformat()
+
 UTC = timezone.utc
 
 
@@ -580,7 +589,9 @@ class TestModelRegistry:
             oos_auc=0.60,
             oos_p_value=0.03,
             sharpe_gate_passed=True,
+            **_BEATS_BASE_RATE,
             n_trades=100,
+            data_end=_FRESH_DATA_END,
         )
         assert entry is not None
         assert "v1" in reg.list_versions()
@@ -590,7 +601,15 @@ class TestModelRegistry:
         model_file = Path(tmp_path) / "model.joblib"
         model_file.write_bytes(b"dummy")
         reg.register(
-            "v1", model_file, oos_accuracy=0.65, oos_auc=0.70, oos_p_value=0.03, sharpe_gate_passed=True, n_trades=100
+            "v1",
+            model_file,
+            oos_accuracy=0.65,
+            oos_auc=0.70,
+            oos_p_value=0.03,
+            sharpe_gate_passed=True,
+            **_BEATS_BASE_RATE,
+            n_trades=100,
+            data_end=_FRESH_DATA_END,
         )
         v = reg.get_version("v1")
         assert v is not None
@@ -630,9 +649,23 @@ class TestModelRegistry:
         model_file = Path(tmp_path) / "model.joblib"
         model_file.write_bytes(b"dummy")
         reg.register(
-            "v1", model_file, oos_accuracy=0.65, oos_auc=0.70, oos_p_value=0.03, sharpe_gate_passed=True, n_trades=100
+            "v1",
+            model_file,
+            oos_accuracy=0.65,
+            oos_auc=0.70,
+            oos_p_value=0.03,
+            sharpe_gate_passed=True,
+            **_BEATS_BASE_RATE,
+            n_trades=700,
+            sharpe=1.5,
+            data_end=_FRESH_DATA_END,
         )
-        result = reg.promote("v1")
+        from tests.unit.model_trade_fixture import bind_trades
+        from unittest.mock import patch
+
+        bind_trades(reg._path, model_file)
+        with patch.object(reg, "_pnl_reconciliation_check", return_value=(True, "fresh snapshot validated")):
+            result = reg.promote("v1")
         assert result is not None
         assert reg.active_version() is not None
 
@@ -641,7 +674,15 @@ class TestModelRegistry:
         model_file = Path(tmp_path) / "model.joblib"
         model_file.write_bytes(b"dummy")
         reg.register(
-            "v1", model_file, oos_accuracy=0.65, oos_auc=0.70, oos_p_value=0.03, sharpe_gate_passed=True, n_trades=100
+            "v1",
+            model_file,
+            oos_accuracy=0.65,
+            oos_auc=0.70,
+            oos_p_value=0.03,
+            sharpe_gate_passed=True,
+            **_BEATS_BASE_RATE,
+            n_trades=100,
+            data_end=_FRESH_DATA_END,
         )
         reg.retire("v1")
         v = reg.get_version("v1")
@@ -652,7 +693,15 @@ class TestModelRegistry:
         model_file = Path(tmp_path) / "model.joblib"
         model_file.write_bytes(b"dummy")
         reg.register(
-            "v1", model_file, oos_accuracy=0.65, oos_auc=0.70, oos_p_value=0.03, sharpe_gate_passed=True, n_trades=100
+            "v1",
+            model_file,
+            oos_accuracy=0.65,
+            oos_auc=0.70,
+            oos_p_value=0.03,
+            sharpe_gate_passed=True,
+            **_BEATS_BASE_RATE,
+            n_trades=100,
+            data_end=_FRESH_DATA_END,
         )
         # Delete the file then verify
         model_file.unlink()
@@ -665,7 +714,14 @@ class TestModelRegistry:
         model_file.write_bytes(b"dummy")
         # oos_accuracy below threshold, sharpe_gate_passed=False
         reg.register(
-            "v_bad", model_file, oos_accuracy=0.40, oos_auc=0.45, oos_p_value=0.5, sharpe_gate_passed=False, n_trades=10
+            "v_bad",
+            model_file,
+            oos_accuracy=0.40,
+            oos_auc=0.45,
+            oos_p_value=0.5,
+            sharpe_gate_passed=False,
+            n_trades=10,
+            data_end=_FRESH_DATA_END,
         )
         # Should be in staging, not promoted
         v = reg.get_version("v_bad")

@@ -394,9 +394,7 @@ logger.info("Feature engineering functions ready")
         start_time = datetime.now(UTC)
 
         try:
-            # In production, this would use a sandboxed Python executor
-            # For now, we simulate execution
-            result = self._simulate_execution(cell.content)
+            result = self._run_in_sandbox(cell.content)
 
             cell.output = result
             cell.status = CellStatus.COMPLETED
@@ -418,30 +416,35 @@ logger.info("Feature engineering functions ready")
             "execution_count": cell.execution_count,
         }
 
-    def _simulate_execution(self, code: str) -> str:
-        """Execute *code* in a restricted subprocess sandbox.
+    def _run_in_sandbox(self, code: str) -> str:
+        """Run *code* in ``ai.sandbox.runner``'s child process; return its stdout.
 
-        Uses RestrictedPython when available; falls back to a plain exec()
-        with a captured stdout.  Network and filesystem access are not
-        blocked at the Python level — deploy behind a container/seccomp
-        boundary in production.
+        This used to ``exec`` the cell inside the API process with the full
+        builtins, under a docstring claiming RestrictedPython was used — it
+        never was. A cell could read every secret in the API's environment
+        (broker keys, Stripe secret, database URL) and rewrite live modules.
+
+        The runner gives a separate process, an allowlisted environment (no
+        credentials), rlimits, a wall-clock kill, a socket block and the static
+        pre-filter in front. Its limits are used unchanged. It is NOT a kernel
+        jail — see its module docstring — which is why the routes that reach
+        this are superadmin + 2FA only.
+
+        Fails closed: if the runner cannot be loaded or does not run, this
+        raises and the cell is an ERROR. There is no in-process fallback.
         """
-        import contextlib
-        import io
-
-        stdout_capture = io.StringIO()
-        exec_globals: dict = {
-            "__builtins__": __builtins__,
-            "__name__": "__research_cell__",
-        }
-
         try:
-            with contextlib.redirect_stdout(stdout_capture):
-                exec(compile(code, "<cell>", "exec"), exec_globals)  # nosec B102 - research notebook cell executor; code is user-authored research, not untrusted input
-            output = stdout_capture.getvalue()
-            return output or "Cell executed successfully (no output)"
-        except Exception as exc:
-            raise RuntimeError(f"Cell execution error: {exc}") from exc
+            import ai.sandbox.runner as sandbox_runner
+        except Exception as exc:  # e.g. no `resource` module on this platform
+            logger.error("research: sandbox runner unavailable; cell NOT executed: %s", exc)
+            raise RuntimeError(f"Sandbox unavailable ({exc}); cell not executed") from exc
+
+        outcome = sandbox_runner.run(code)
+        if not outcome.ok:
+            codes = ", ".join(outcome.reason_codes) or "refused"
+            detail = (outcome.stderr or "").strip()[-2000:]
+            raise RuntimeError(f"Cell execution error ({codes}): {detail}".rstrip(": "))
+        return outcome.stdout or "Cell executed successfully (no output)"
 
     def execute_all(self, notebook_id: str) -> list[dict[str, Any]]:
         """Execute all cells in order."""
@@ -594,6 +597,7 @@ def create_research_router(engine: "ResearchNotebookEngine"):
     from pydantic import BaseModel
 
     from api.auth import TokenPayload, require_role
+    from api.superadmin._shared import require_superadmin_2fa
 
     router = APIRouter(prefix="/api/research", tags=["Research"], dependencies=[Depends(require_role("trader"))])
 
@@ -706,9 +710,13 @@ def create_research_router(engine: "ResearchNotebookEngine"):
     async def execute_cell(
         notebook_id: str,
         cell_id: str,
-        user: TokenPayload = Depends(require_role("trader")),
+        user: TokenPayload = Depends(require_superadmin_2fa),
     ):
-        """Execute a single cell in one of the caller's notebooks."""
+        """Execute a single cell in one of the caller's notebooks.
+
+        Superadmin + 2FA only: a cell is arbitrary Python. It runs in the
+        ``ai.sandbox.runner`` child process, which is not a kernel jail.
+        """
         _owned_notebook(notebook_id, user.sub)
         result = engine.execute_cell(notebook_id, cell_id)
         if result is None:
@@ -718,9 +726,9 @@ def create_research_router(engine: "ResearchNotebookEngine"):
     @router.post("/notebooks/{notebook_id}/execute")
     async def execute_all(
         notebook_id: str,
-        user: TokenPayload = Depends(require_role("trader")),
+        user: TokenPayload = Depends(require_superadmin_2fa),
     ):
-        """Execute all cells in a notebook. Requires: role >= 'trader'."""
+        """Execute all cells in a notebook. Requires: superadmin + 2FA."""
         _owned_notebook(notebook_id, user.sub)
         results = engine.execute_all(notebook_id)
         return {"notebook_id": notebook_id, "results": results}
@@ -764,7 +772,10 @@ def create_research_router(engine: "ResearchNotebookEngine"):
                     "output": c.output,
                     "status": c.status.value,
                     "execution_count": c.execution_count,
-                    "created_at": c.created_at.isoformat(),
+                    # NotebookCell has no timestamp; `c.created_at` raised
+                    # AttributeError and 500'd this route for any notebook
+                    # with a cell.
+                    "created_at": None,
                 }
                 for c in cells
             ],
@@ -782,9 +793,9 @@ def create_research_router(engine: "ResearchNotebookEngine"):
     @router.post("/notebooks/{notebook_id}/run")
     async def run_notebook(
         notebook_id: str,
-        user: TokenPayload = Depends(require_role("trader")),
+        user: TokenPayload = Depends(require_superadmin_2fa),
     ):
-        """Execute all cells in a notebook (alias for /execute). Requires: role >= 'trader'."""
+        """Execute all cells in a notebook (alias for /execute). Requires: superadmin + 2FA."""
         nb = _owned_notebook(notebook_id, user.sub)
         results = engine.execute_all(notebook_id)
         cells = nb.cells
@@ -818,7 +829,7 @@ def create_research_router(engine: "ResearchNotebookEngine"):
                     "output": c.output,
                     "status": c.status.value,
                     "execution_count": c.execution_count,
-                    "created_at": c.created_at.isoformat(),
+                    "created_at": None,  # NotebookCell has no timestamp (see get_notebook)
                 }
                 for c in cells
             ],

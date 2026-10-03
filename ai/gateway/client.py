@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import math
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
@@ -38,6 +39,37 @@ from ai.guardrails.output import GuardrailViolation, StreamScanner, scan_output,
 logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT_S = 60.0
+
+
+def _hold_paid_attempt(
+    operator: str, leg: ChainLeg, request: ModelRequest | None = None, *, texts: list[str] | None = None
+) -> budget.Reservation | None:
+    """Hold a conservative estimate before each paid vendor dispatch."""
+    from ai.gateway.adapters import DEFAULT_MAX_TOKENS, FREE_PROVIDERS, estimate_cost
+
+    if leg.provider in FREE_PROVIDERS:
+        return None
+    prompt = request.prompt if request is not None else "\n".join(texts or [])
+    # Tokenizers differ; character count is a conservative floor and output is
+    # bounded by the adapter's configured maximum. Operator estimates may be
+    # higher (e.g. for images) and are never reduced here.
+    tokens_in = max(1, len(prompt))
+    if request is not None:
+        # Vendor vision tokenization varies with resolution and cropping; a
+        # conservative 20k input tokens per accepted image reserves headroom
+        # before any image bytes leave this service.
+        tokens_in += 20_000 * len(request.images)
+    tokens_out = 0 if texts is not None else DEFAULT_MAX_TOKENS
+    estimate = max(
+        float(request.estimated_usd or 0.0) if request else 0.0,
+        estimate_cost(leg.model, tokens_in=tokens_in, tokens_out=tokens_out, provider=leg.provider),
+        0.000001,
+    )
+    try:
+        return budget.reserve(operator, estimate)
+    except (RuntimeError, ValueError) as exc:
+        raise BudgetExceeded(str(exc)) from exc
+
 
 #: Decoded ceiling for one image, before base64 expansion.
 #:
@@ -120,10 +152,15 @@ class ModelRequest:
     #: Images for the `vision` role. Empty for every text call, so the text path
     #: is byte-for-byte what it was.
     images: tuple[ImageRef, ...] = ()
+    #: A caller can require fresher evidence than the cache's TTL. An aged
+    #: entry then misses and takes the ordinary live model path.
+    max_cache_age_s: float | None = None
 
     def __post_init__(self) -> None:
         if not self.prompt.strip():
             raise ValueError("a model request needs a prompt")
+        if self.max_cache_age_s is not None and (not math.isfinite(self.max_cache_age_s) or self.max_cache_age_s < 0):
+            raise ValueError("max_cache_age_s must be finite and non-negative")
 
     def image_fingerprint(self) -> str:
         """A stable digest of the attached images, or "" when there are none.
@@ -154,12 +191,35 @@ class ModelResponse:
     #: answer costs nothing and charges nothing; callers that report spend
     #: need to be able to tell the two apart.
     cached: bool = False
+    cache_age_s: float | None = None
+    downgraded_from: str | None = None
+    downgrade_reason: str | None = None
 
 
 class Provider(Protocol):
     """What the gateway needs from a vendor adapter."""
 
     def complete(self, *, model: str, prompt: str, timeout_s: float) -> Any: ...
+
+
+def _leg_sees_images(provider: Any, model: str) -> bool:
+    """Whether this leg — vendor AND model — can be handed an image.
+
+    `supports_images` answers for the vendor. Some vendors (Ollama) serve blind
+    and sighted models from one endpoint, so an adapter may also answer per
+    model through `accepts_images(model)`. A blind leg is skipped, never handed
+    a picture: a text model asked "what is this?" answers anyway, about nothing.
+    """
+    if not getattr(provider, "supports_images", False):
+        return False
+    per_model = getattr(provider, "accepts_images", None)
+    if callable(per_model):
+        try:
+            return bool(per_model(model))
+        except Exception as exc:  # a capability probe must never fail the call
+            logger.warning("ai.gateway: could not tell whether %s sees images (%s); skipping it", model, exc)
+            return False
+    return True
 
 
 class GatewayClient:
@@ -239,7 +299,8 @@ class GatewayClient:
         attempts: list[dict[str, Any]] = []
         started = time.perf_counter()
 
-        for leg in resolve_chain(request.role):
+        chain_legs = resolve_chain(request.role)
+        for leg in chain_legs:
             provider = self._providers.get(leg.provider)
             if provider is None:
                 attempts.append({"provider": leg.provider, "reason": "no_credentials", "skipped": True})
@@ -256,10 +317,12 @@ class GatewayClient:
             # confident answer about nothing at all, which is far worse than
             # falling through to a leg that can actually look. Mirrors how
             # `embed_sync` treats a vendor with no embeddings API.
-            if request.images and not getattr(provider, "supports_images", False):
+            if request.images and not _leg_sees_images(provider, leg.model):
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "provider_unavailable"})
-                logger.info("ai.gateway: %s cannot accept images; trying the next leg", leg.provider)
+                logger.info("ai.gateway: %s/%s cannot accept images; trying the next leg", leg.provider, leg.model)
                 continue
+            reservation = _hold_paid_attempt(operator, leg, request)
+            billed = reservation.estimated_usd if reservation is not None else 0.0
             try:
                 kwargs: dict[str, Any] = {
                     "model": leg.model,
@@ -269,6 +332,7 @@ class GatewayClient:
                 if request.images:
                     kwargs["images"] = request.images
                 result = provider.complete(**kwargs)
+                billed = float(getattr(result, "cost_usd", 0.0) or 0.0)
             except ProviderError as exc:
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": exc.reason})
                 # Only a transport failure counts against the vendor. A refusal
@@ -285,6 +349,9 @@ class GatewayClient:
                 breakers.record_outcome(leg.provider, reason="adapter_error")
                 logger.exception("ai.gateway: adapter raised for %s: %s", leg.provider, exc)
                 continue
+            finally:
+                if reservation is not None:
+                    budget.settle(reservation, operator, billed)
 
             # Screen what came back before anything else happens to it.
             #
@@ -307,7 +374,8 @@ class GatewayClient:
             tokens_out = int(getattr(result, "tokens_out", 0) or 0)
             attempts.append({"provider": leg.provider, "model": leg.model, "reason": "served"})
             breakers.record_outcome(leg.provider, reason=None)
-            budget.charge(operator, cost)
+            if reservation is None:
+                budget.charge(operator, cost)
             self._audit(request, operator, attempts, leg, leg.model, started, cost, tokens_in, tokens_out)
             served = ModelResponse(
                 text=str(getattr(result, "text", "")),
@@ -318,6 +386,8 @@ class GatewayClient:
                 tokens_in=tokens_in,
                 tokens_out=tokens_out,
                 attempts=tuple(attempts),
+                downgraded_from=chain_legs[0].model if leg != chain_legs[0] else None,
+                downgrade_reason=attempts[0]["reason"] if leg != chain_legs[0] else None,
             )
             self._cache_store(request, served)
             return served
@@ -399,7 +469,8 @@ class GatewayClient:
         attempts: list[dict[str, Any]] = []
         started = time.perf_counter()
 
-        for leg in resolve_chain(request.role):
+        chain_legs = resolve_chain(request.role)
+        for leg in chain_legs:
             provider = self._providers.get(leg.provider)
             if provider is None:
                 attempts.append({"provider": leg.provider, "reason": "no_credentials", "skipped": True})
@@ -407,13 +478,23 @@ class GatewayClient:
             if breakers.is_open(leg.provider):
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "circuit_open"})
                 continue
-            if request.images and not getattr(provider, "supports_images", False):
+            if request.images and not _leg_sees_images(provider, leg.model):
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "provider_unavailable"})
-                logger.info("ai.gateway: %s cannot accept images; trying the next leg", leg.provider)
+                logger.info("ai.gateway: %s/%s cannot accept images; trying the next leg", leg.provider, leg.model)
                 continue
 
+            reservation = _hold_paid_attempt(operator, leg, request)
+
             served, fell_through = yield from self._stream_one_leg(
-                request, operator, provider, leg, attempts, started, on_complete
+                request,
+                operator,
+                provider,
+                leg,
+                attempts,
+                started,
+                on_complete,
+                reservation,
+                chain_legs[0] if chain_legs else None,
             )
             if served:
                 return
@@ -436,6 +517,8 @@ class GatewayClient:
         attempts: list[dict[str, Any]],
         started: float,
         on_complete: Callable[[ModelResponse], None] | None = None,
+        reservation: budget.Reservation | None = None,
+        primary_leg: ChainLeg | None = None,
     ) -> Any:
         """Run one leg. Yields text; returns (served, may_fall_through).
 
@@ -488,7 +571,7 @@ class GatewayClient:
             if cost <= 0.0 and reason == "partial":
                 cost = float(request.estimated_usd or 0.0)
             attempts.append({"provider": leg.provider, "model": leg.model, "reason": reason})
-            budget.charge(operator, cost)
+            budget.settle(reservation, operator, cost)
             self._audit(request, operator, attempts, leg, leg.model, started, cost, tokens_in, tokens_out)
 
         try:
@@ -520,7 +603,16 @@ class GatewayClient:
             else:
                 # Degrade, do not skip. The whole answer in one piece is still
                 # an answer, and it keeps the chain the same length for both.
-                result = provider.complete(model=leg.model, prompt=request.prompt, timeout_s=request.timeout_s)
+                buffered: dict[str, Any] = {
+                    "model": leg.model,
+                    "prompt": request.prompt,
+                    "timeout_s": request.timeout_s,
+                }
+                # The images travel on the degraded path too. Dropping them here
+                # asked a vision model about a picture it was never sent.
+                if request.images:
+                    buffered["images"] = request.images
+                result = provider.complete(**buffered)
                 text = str(getattr(result, "text", ""))
                 scan_output(text)
                 tokens_in = int(getattr(result, "tokens_in", 0) or 0)
@@ -569,6 +661,10 @@ class GatewayClient:
                 # vendor did work somebody has to pay for and compliance has to
                 # be able to see.
                 _settle("partial")
+            elif reservation is not None and not charged:
+                # The transport may have billed before raising without sending
+                # usage. Settle the held estimate before trying another vendor.
+                budget.settle(reservation, operator, reservation.estimated_usd)
 
         if completed:
             # Only a whole answer is cached. A partial one would be served
@@ -582,6 +678,8 @@ class GatewayClient:
                 tokens_in=tokens_in,
                 tokens_out=tokens_out,
                 attempts=tuple(attempts),
+                downgraded_from=primary_leg.model if primary_leg is not None and leg != primary_leg else None,
+                downgrade_reason=attempts[0]["reason"] if primary_leg is not None and leg != primary_leg else None,
             )
             self._cache_store(request, response)
             if on_complete is not None:
@@ -625,8 +723,11 @@ class GatewayClient:
             if embed is None:
                 attempts.append({"provider": leg.provider, "reason": "provider_unavailable"})
                 continue
+            reservation = _hold_paid_attempt(operator, leg, texts=texts)
+            billed = reservation.estimated_usd if reservation is not None else 0.0
             try:
                 result = embed(model=leg.model, texts=texts, timeout_s=timeout_s)
+                billed = float(getattr(result, "cost_usd", 0.0) or 0.0)
             except ProviderError as exc:
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": exc.reason})
                 if should_fall_through(exc.reason):
@@ -637,11 +738,15 @@ class GatewayClient:
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "adapter_error"})
                 logger.exception("ai.gateway: embedding adapter raised for %s: %s", leg.provider, exc)
                 continue
+            finally:
+                if reservation is not None:
+                    budget.settle(reservation, operator, billed)
 
             cost = float(getattr(result, "cost_usd", 0.0) or 0.0)
             tokens_in = int(getattr(result, "tokens_in", 0) or 0)
             attempts.append({"provider": leg.provider, "model": leg.model, "reason": "served"})
-            budget.charge(operator, cost)
+            if reservation is None:
+                budget.charge(operator, cost)
             self._audit_embedding(fingerprint, operator, attempts, leg, leg.model, started, cost, tokens_in)
             return result
 
@@ -747,22 +852,25 @@ class GatewayClient:
         if self._cache is None or not cache_model:
             return None
         try:
-            hit = self._cache.get(
+            lookup = self._cache.get_with_age(
                 prompt=request.prompt,
                 model=cache_model,
                 tool_state=self._cache_state(request),
+                max_age_s=request.max_cache_age_s,
             )
         except Exception:  # a cache fault must never fail a call
             logger.exception("ai.gateway: cache lookup failed; treating as a miss")
             return None
-        if not isinstance(hit, ModelResponse):
+        if lookup is None or not isinstance(lookup.value, ModelResponse):
             return None
+        hit = lookup.value
         # Reported as free and as cached. A cached answer that still reported
         # its original cost would double-count spend in every operator report.
         return replace(
             hit,
             cost_usd=0.0,
             cached=True,
+            cache_age_s=lookup.age_s,
             attempts=({"provider": hit.provider, "model": hit.model, "reason": "cache_hit"},),
         )
 

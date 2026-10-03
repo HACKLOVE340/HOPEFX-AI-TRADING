@@ -16,8 +16,10 @@ import React, { useState, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { RelatedPages } from '../components';
-import { Bot, Cpu, FlaskConical, LineChart, Microscope, Sparkles, X } from 'lucide-react';
-import { researchApi } from '../hooks/useApi';
+import { Bot, Cpu, FlaskConical, Hourglass, LineChart, Microscope, Play, Sparkles, X } from 'lucide-react';
+import { researchApi, NOTEBOOK_RESTRICTED_MESSAGE } from '../hooks/useApi';
+import { useStore, selectUser } from '../store';
+import { isSuperAdmin } from '../lib/subscription';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -238,6 +240,8 @@ const ResearchPage: React.FC = () => {
   const qc = useQueryClient();
   const [selected, setSelected]   = useState<Notebook | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const user = useStore(selectUser);
+  const canRun = !!user && isSuperAdmin(user.role);
 
   const { data: nbData, isLoading: nbLoading } = useQuery({
     queryKey: ['research-notebooks'],
@@ -348,11 +352,13 @@ const ResearchPage: React.FC = () => {
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
                   onClick={() => runMut.mutate(selected.notebook_id)}
-                  disabled={runMut.isPending || selected.status === 'running'}
+                  aria-label="Run notebook"
+                  title={canRun ? undefined : NOTEBOOK_RESTRICTED_MESSAGE}
+                  disabled={!canRun || runMut.isPending || selected.status === 'running'}
                   style={{ padding: '7px 14px', background: '#22c55e', color: '#fff', border: 'none',
                     borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
-                    opacity: (runMut.isPending || selected.status === 'running') ? 0.5 : 1 }}>
-                  {selected.status === 'running' ? '⏳ Running…' : '▶ Run'}
+                    opacity: (!canRun || runMut.isPending || selected.status === 'running') ? 0.5 : 1 }}>
+                  {selected.status === 'running' ? <><Hourglass size="1em" aria-hidden="true" /> Running…</> : <><Play size="1em" aria-hidden="true" /> Run</>}
                 </button>
                 <button
                   onClick={() => deleteMut.mutate(selected.notebook_id)}
@@ -369,6 +375,16 @@ const ResearchPage: React.FC = () => {
               </div>
             </div>
 
+            {!canRun && (
+              <p role="note" style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 12 }}>
+                {NOTEBOOK_RESTRICTED_MESSAGE}
+              </p>
+            )}
+            {runMut.error && (
+              <p role="alert" style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: 12 }}>
+                {(runMut.error as Error).message}
+              </p>
+            )}
             {selected.description && (
               <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 20 }}>{selected.description}</p>
             )}
@@ -425,7 +441,7 @@ const ResearchPage: React.FC = () => {
             ) : (
               <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
                 {selected.status === 'running'
-                  ? '⏳ Analysis in progress…'
+                  ? <><Hourglass size="1em" aria-hidden="true" /> Analysis in progress…</>
                   : 'Click ▶ Run to execute this notebook'}
               </div>
             )}

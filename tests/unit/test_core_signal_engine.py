@@ -202,7 +202,12 @@ def test_apply_online_blend_with_store():
     mock_store = MagicMock()
     mock_store.is_ready = True
     mock_store.blend.return_value = 0.70
-    with patch.object(se, "_get_online_learner_store", return_value=mock_store):
+    with (
+        patch.object(se, "_get_online_learner_store", return_value=mock_store),
+        # Skill gate held open: this tests the blend arithmetic; the gate
+        # itself is tested in test_component_skill_weighting.py.
+        patch.object(se, "_store_has_skill", return_value=True),
+    ):
         result = se._apply_online_blend(0.65, MagicMock(), "XAUUSD")
     assert result == 0.70
 
@@ -237,7 +242,12 @@ def test_apply_deep_ensemble_blend_with_store():
     mock_store = MagicMock()
     mock_store.is_active = True
     mock_store.blend.return_value = 0.75
-    with patch.object(se, "_get_deep_ensemble_store", return_value=mock_store):
+    with (
+        patch.object(se, "_get_deep_ensemble_store", return_value=mock_store),
+        # Skill gate held open: this tests the blend arithmetic; the gate
+        # itself is tested in test_component_skill_weighting.py.
+        patch.object(se, "_store_has_skill", return_value=True),
+    ):
         result = se._apply_deep_ensemble_blend(0.65, MagicMock(), "XAUUSD")
     assert result == 0.75
 

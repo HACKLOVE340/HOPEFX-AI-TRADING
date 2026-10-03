@@ -212,7 +212,16 @@ def test_capabilities_tell_the_ui_what_this_role_may_do() -> None:
     assert admin["role"] == "admin" and superadmin["role"] == "superadmin"
 
 
-def test_the_chain_panel_reports_the_resolved_chain_and_reachability() -> None:
+def test_the_chain_panel_reports_the_resolved_chain_and_reachability(monkeypatch) -> None:
+    from api.superadmin import platform
+
+    # Hosted chains require a saved, explicit egress policy.
+    class SavedHostedPolicyStore:
+        def read_with_status(self, key):
+            assert key == platform._PLATFORM_CONFIG_KEY
+            return '{"llm_local_only": false}', True
+
+    monkeypatch.setattr(platform, "_get_config_store", SavedHostedPolicyStore)
     body = _client("admin").get("/api/ai-core/chain").json()
 
     reasoning = next(role for role in body["roles"] if role["role"] == "reasoning")
@@ -286,3 +295,8 @@ def test_the_chain_panel_separates_local_credential_from_local_routing(monkeypat
     assert body["local_only"] is True
     reasoning = next(role for role in body["roles"] if role["role"] == "reasoning")
     assert [leg["provider"] for leg in reasoning["legs"]] == ["ollama"]
+
+    monkeypatch.setenv("OLLAMA_BASE_URL", "https://external.example")
+    body = _client("admin").get("/api/ai-core/chain").json()
+    assert body["local_only"] is False, "no usable leg is not operational local inference"
+    assert all(not role["legs"] for role in body["roles"])

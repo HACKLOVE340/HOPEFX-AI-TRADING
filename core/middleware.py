@@ -19,6 +19,7 @@ import json as _json
 import os
 import sys
 import uuid
+import re
 from typing import ClassVar
 
 from fastapi import FastAPI
@@ -26,6 +27,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
+from core.request_correlation import request_id
 
 logger = logging.getLogger(__name__)
 
@@ -255,9 +257,13 @@ def setup_security_headers(app: FastAPI) -> None:
 
         async def dispatch(self, request: _Req, call_next):
             # Generate or propagate a request ID for distributed tracing
-            req_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
-
-            response = await call_next(request)
+            supplied = request.headers.get("X-Request-ID", "")
+            req_id = supplied if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", supplied) else str(uuid.uuid4())
+            token = request_id.set(req_id)
+            try:
+                response = await call_next(request)
+            finally:
+                request_id.reset(token)
 
             for header, value in self._headers.items():
                 response.headers[header] = value

@@ -17,6 +17,7 @@ Locks in three fixes:
    falls through to OpenAI/Ollama or 503s with an accurate message.
 """
 
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -104,6 +105,28 @@ class TestHealthNeverLeaksKey:
 
 
 class TestCompleteAnthropicBranch:
+    def test_completion_exposes_cache_age_and_fallback_reason(self, client, monkeypatch):
+        from ai.gateway import adapters, client as gateway
+
+        monkeypatch.setattr(adapters, "build_providers", lambda: {"openai": object()})
+        monkeypatch.setattr(
+            gateway.GatewayClient,
+            "call_sync",
+            lambda *args, **kwargs: gateway.ModelResponse(
+                text="fallback answer",
+                provider="openai",
+                model="gpt-5.5",
+                latency_ms=0.0,
+                cached=True,
+                cache_age_s=12.5,
+                downgraded_from="claude-opus-5",
+                downgrade_reason="timeout",
+            ),
+        )
+        data = client.post("/api/brain/complete", json={"prompt": "hi"}).json()
+        assert data["cached"] is True and data["cache_age_s"] == 12.5
+        assert data["downgraded_from"] == "claude-opus-5" and data["downgrade_reason"] == "timeout"
+
     def test_complete_goes_through_the_gateway_and_never_echoes_the_key(self, client, monkeypatch):
         """The endpoint no longer builds the vendor request itself.
 
@@ -114,6 +137,15 @@ class TestCompleteAnthropicBranch:
         header, never in the body, and never in the response.
         """
         import ai.gateway.adapters as adapters_mod
+        from api.superadmin import platform
+
+        # Credentials alone do not authorize hosted inference: opt in via the
+        # durable platform policy read by the gateway on every request.
+        monkeypatch.setattr(
+            platform,
+            "_get_config_store",
+            lambda: SimpleNamespace(read_with_status=lambda key: ('{"llm_local_only": false}', True)),
+        )
 
         monkeypatch.setenv("ANTHROPIC_API_KEY", SECRET_KEY)
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)

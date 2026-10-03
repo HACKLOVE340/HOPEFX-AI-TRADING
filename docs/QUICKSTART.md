@@ -1,5 +1,9 @@
 # Quick Start
 
+> **Setting up a machine?** [`docs/LOCAL_DEVELOPMENT.md`](LOCAL_DEVELOPMENT.md) is the
+> authoritative, execution-verified guide for macOS and Windows; servers go
+> through [`DEPLOYMENT.md`](../DEPLOYMENT.md). Where the setup steps below differ, those win.
+
 > Get HOPEFX running and producing your first signal in under 15 minutes.
 > A valid subscription license key is required for trading endpoints.
 > Last updated: 2026-04-01
@@ -39,10 +43,10 @@ pip install -r requirements-optional.txt
 ## Step 2 — Configure Environment
 
 ```bash
-cp .env.example .env
+python scripts/bootstrap_dev.py   # writes .env with every secret generated (docs/LOCAL_DEVELOPMENT.md)
 ```
 
-Open `.env` and set the minimum required values:
+The values below are already generated; edit `.env` only to change one:
 
 ```bash
 # Required — generate with: python -c "import secrets; print(secrets.token_hex(32))"

@@ -37,6 +37,7 @@ from core.ai_tool_permissions import ToolPermission, ToolPermissionRegistry, Too
 from ai import execution_shadow
 
 from . import (
+    assistant_ops,
     data_ops,
     markets_execution,
     memory_ops,
@@ -54,7 +55,8 @@ from . import (
 #: permission set cannot be audited after the fact.
 #: Bumped when the per-department `recall_memory` actions landed — spec §2's
 #: `memory/`, which had been a tuple of strings.
-PERMISSIONS_VERSION: Final = "departments-cluster-c-system-vision-memory-2026-09-07"
+#: Bumped again when the chat assistant's three read-only tools landed (2026-10-02).
+PERMISSIONS_VERSION: Final = "departments-cluster-c-system-vision-memory+assistant-chat-tools-2026-10-02"
 ACTION_VERSION: Final = "1.0.0"
 
 
@@ -506,6 +508,46 @@ DEPARTMENTS: Final[dict[str, Department]] = {
         ),
         memory=("recall_request",),
         awareness=("memory_not_durable",),
+    ),
+    # The chat assistant's tools (Tier 3.1, owner-approved 2026-10-02). Three
+    # READ-ONLY lookups, each an HTTP call to the route the UI itself reads,
+    # made as the signed-in user (`ai/assistant/caller.py`): the endpoint's own
+    # auth, plan gate and rate limit apply. There is deliberately no mutating
+    # action here — `run_loop` only offers READ_ONLY actions, and an order or a
+    # settings change from chat needs a separate, confirmed step that does not
+    # exist yet. The chat planner narrows further to exactly these three
+    # (`ai/assistant/agentic.py::CHAT_TOOLS`): this department's automatic
+    # `recall_memory` would read other users' remembered turns.
+    "assistant": Department(
+        key="assistant",
+        title="Assistant (chat tools)",
+        status="active",
+        agents=("Chat Assistant",),
+        actions=(
+            _action(
+                "assistant",
+                "market_chart",
+                ToolRisk.READ_ONLY,
+                "Recent candles for an instrument, with the date of the last bar and whether it is stale.",
+                assistant_ops.market_chart,
+            ),
+            _action(
+                "assistant",
+                "risk_status",
+                ToolRisk.READ_ONLY,
+                "The signed-in user's risk snapshot (GET /api/trading/risk), as their own UI shows it.",
+                assistant_ops.risk_status,
+            ),
+            _action(
+                "assistant",
+                "account_balance",
+                ToolRisk.READ_ONLY,
+                "The signed-in user's balance and where it came from (GET /api/billing/balance).",
+                assistant_ops.account_balance,
+            ),
+        ),
+        memory=("tool calls per turn (names only, never message text)",),
+        awareness=("chat_lookups_refused",),
     ),
 }
 

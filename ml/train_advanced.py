@@ -7,7 +7,9 @@
 """
 ml/train_advanced.py
 ====================
-Production XAUUSD direction model: 200+ features, 50-year data, 3-year OOS.
+Production XAUUSD direction model: 200+ features, clean 26-year data
+(data/XAUUSD_40Y.csv — the default; the uncapped 50-year file is not selected
+automatically, see ``_assert_price_history_is_plausible``), 3-year OOS.
 
 Architecture
 ------------
@@ -81,6 +83,8 @@ MODEL_DIR.mkdir(parents=True, exist_ok=True)
 import os as _os
 from typing import Any, ClassVar
 
+from ml.oos_skill import base_rate_baselines
+
 # When HOPEFX_CI=1 (set by tests/conftest.py) use minimal model params so
 # every test that trains a model finishes well within the 20 s timeout.
 _CI = _os.environ.get("HOPEFX_CI", "0") == "1"
@@ -98,28 +102,47 @@ class CorruptTrainingDataError(RuntimeError):
 
 
 def _assert_price_history_is_plausible(df, csv_path) -> None:
-    """Refuse to train on a price series containing impossible moves.
+    """Refuse to train on a price series containing impossible moves or
+    manufactured bars.
 
-    ``data/XAUUSD_50Y.csv`` is the first cache candidate below, and 23.5% of its
-    pre-2000 daily bars move more than 20% in a single day — one by 518%. Its
+    Two independent checks, either of which can refuse the whole window —
+    a window with zero single-bar spikes can still be mostly synthetic, and
+    the reverse. Neither implies the other.
+
+    **1. Single-bar spikes.** ``data/XAUUSD_50Y.csv``'s pre-2000 daily bars
+    move more than 20% in a single day 23.5% of the time — one by 518%. Its
     1990 rows dip to $81 in a year gold traded near $380; its 1999 rows dip to
     $56. ``api/trading.py`` already declines to serve this same file to charts,
     with a comment saying its "pre-2000 bars are corrupted (isolated bad prints,
     e.g. $43 when gold was ~$270), which would feed bad data into charts."
 
+    **2. Manufactured flat bars.** The same file's 2016+ bars are 37% flat
+    prints (open == high == low == close) priced at that month's mean close —
+    future information, since a month's mean is only knowable once the month
+    has finished, and those bars agree with the next 5-bar move 65.1% of the
+    time. No single-bar move is large enough to look like a spike, so check 1
+    passed on this window for years — which is exactly why the plausibility
+    gate used to accept any window of 10 years or less: the corruption it
+    protected against and the corruption actually there were different shapes.
+    See ``docs/audit/2026-09-24-a0-no-edge-investigation.md`` D2/Q4.3 and
+    ``data_layer.validation.detect_synthetic_bars``.
+
     So the corruption was known and the chart was defended from it, while
-    training loaded it by preference and no stage of the pipeline looked. The
-    model's reported 57.34% out-of-sample accuracy was measured over a history
-    a quarter of which never happened.
+    training loaded the file by preference and no stage of the pipeline
+    looked. The model's reported 57.34% out-of-sample accuracy was measured
+    over a history a third to a quarter of which never happened, depending on
+    the window.
 
-    This raises rather than filtering. Dropping a quarter of the bars would
-    leave a series with silent multi-year gaps and train on it anyway, which
-    replaces a visible problem with an invisible one. Choosing the data is the
-    operator's call — ``data/XAUUSD_40Y.csv`` covers 2000→2026 with zero
-    implausible moves — and the message says so.
+    This raises rather than filtering. Dropping a third of the bars would
+    leave a series with silent gaps and train on it anyway, which replaces a
+    visible problem with an invisible one. Choosing the data is the operator's
+    call — ``data/XAUUSD_40Y.csv`` covers 2000→2026 with zero implausible
+    moves and a flat-bar rate an order of magnitude below either gate's
+    threshold — and the message says so.
 
-    ``TRAIN_MAX_SPIKE_RATE`` raises the tolerance for a deliberate run;
-    ``TRAIN_ALLOW_CORRUPT_HISTORY=true`` disables the gate entirely.
+    ``TRAIN_MAX_SPIKE_RATE`` / ``TRAIN_MAX_FLAT_BAR_RATE`` raise the
+    respective tolerance for a deliberate run; ``TRAIN_ALLOW_CORRUPT_HISTORY=
+    true`` disables both gates entirely.
     """
     import os as _os
 
@@ -128,35 +151,61 @@ def _assert_price_history_is_plausible(df, csv_path) -> None:
         return
 
     try:
-        from data_layer.validation import detect_price_spikes
+        from data_layer.validation import (
+            MAX_PLAUSIBLE_FLAT_BAR_RATE,
+            SYNTHETIC_MEAN_TOLERANCE,
+            detect_price_spikes,
+            detect_synthetic_bars,
+        )
     except ImportError:  # pragma: no cover - data_layer is always present in-repo
         return
 
-    report = detect_price_spikes(df)
-    if not report["spike_count"]:
-        return
-
-    threshold = float(_os.getenv("TRAIN_MAX_SPIKE_RATE", "0.002"))
-    detail = (
-        f"{report['spike_count']} of {report['total_bars']} bars "
-        f"({report['spike_rate'] * 100:.2f}%) move more than 20% in one bar; "
-        f"largest move {report['max_abs_return'] * 100:.0f}%. "
-        f"Worst: {report['worst']}"
-    )
-    if report["spike_rate"] <= threshold:
+    # ── 1. Single-bar spikes ────────────────────────────────────────────────
+    spike_report = detect_price_spikes(df)
+    if spike_report["spike_count"]:
+        threshold = float(_os.getenv("TRAIN_MAX_SPIKE_RATE", "0.002"))
+        detail = (
+            f"{spike_report['spike_count']} of {spike_report['total_bars']} bars "
+            f"({spike_report['spike_rate'] * 100:.2f}%) move more than 20% in one bar; "
+            f"largest move {spike_report['max_abs_return'] * 100:.0f}%. "
+            f"Worst: {spike_report['worst']}"
+        )
+        if spike_report["spike_rate"] > threshold:
+            clean_hint = ""
+            if spike_report.get("first_clean_index"):
+                clean_hint = f" History appears clean from {spike_report['first_clean_index']} onward."
+            raise CorruptTrainingDataError(
+                f"Refusing to train on {csv_path}: {detail}.{clean_hint}\n"
+                "A bar that moves 500% in one session is not data.\n"
+                "  Clean source:  --cached-csv data/XAUUSD_40Y.csv --years 25\n"
+                "                 (2000→2026, zero implausible moves)\n"
+                "  Override:      TRAIN_MAX_SPIKE_RATE=<rate> or TRAIN_ALLOW_CORRUPT_HISTORY=true"
+            )
         logger.warning("Price history sanity: %s — %s", csv_path, detail)
-        return
 
-    clean_hint = ""
-    if report.get("first_clean_index"):
-        clean_hint = f" History appears clean from {report['first_clean_index']} onward."
-    raise CorruptTrainingDataError(
-        f"Refusing to train on {csv_path}: {detail}.{clean_hint}\n"
-        "A bar that moves 500% in one session is not data.\n"
-        "  Clean source:  --cached-csv data/XAUUSD_40Y.csv --years 25\n"
-        "                 (2000→2026, zero implausible moves)\n"
-        "  Override:      TRAIN_MAX_SPIKE_RATE=<rate> or TRAIN_ALLOW_CORRUPT_HISTORY=true"
-    )
+    # ── 2. Manufactured flat bars ───────────────────────────────────────────
+    flat_threshold = float(_os.getenv("TRAIN_MAX_FLAT_BAR_RATE", str(MAX_PLAUSIBLE_FLAT_BAR_RATE)))
+    synth_report = detect_synthetic_bars(df)
+    if synth_report["flat_count"]:
+        detail = (
+            f"{synth_report['flat_count']} of {synth_report['total_bars']} bars "
+            f"({synth_report['flat_rate'] * 100:.1f}%) are flat (open=high=low=close); "
+            f"{synth_report['mean_matched_count']} of those "
+            f"({synth_report['mean_matched_rate'] * 100:.1f}% of all bars) also sit within "
+            f"{SYNTHETIC_MEAN_TOLERANCE * 100:.1f}% of their calendar month's mean close — a "
+            "pattern consistent with a manufactured gap-fill, not a real thin session."
+        )
+        if synth_report["flat_rate"] > flat_threshold:
+            window = f"{df.index[0]} → {df.index[-1]}" if len(df) else "(empty)"
+            raise CorruptTrainingDataError(
+                f"Refusing to train on {csv_path} (window {window}): {detail}\n"
+                f"That exceeds the {flat_threshold * 100:.0f}% flat-bar threshold for plausible "
+                "real market data.\n"
+                "  Clean source:  --cached-csv data/XAUUSD_40Y.csv --years 25\n"
+                "                 (2000→2026, flat-bar rate well under the threshold)\n"
+                "  Override:      TRAIN_MAX_FLAT_BAR_RATE=<rate> or TRAIN_ALLOW_CORRUPT_HISTORY=true"
+            )
+        logger.warning("Price history sanity: %s — %s", csv_path, detail)
 
 
 def fetch_gold_ohlcv(
@@ -164,17 +213,23 @@ def fetch_gold_ohlcv(
     years: int,
     use_cached: bool = False,
     cached_csv: str | None = None,
+    allow_download: bool = True,
 ) -> pd.DataFrame:
     """Load XAUUSD OHLCV from the bundled long-history CSV, Yahoo Finance fallback.
 
     No broker dependency: the training data source is the local multi-decade CSV
-    (50 years of daily gold) so a full retrain is reproducible offline and does
+    (40+ years of daily gold) so a full retrain is reproducible offline and does
     not require OANDA (or any) credentials. Yahoo Finance (``GC=F``) remains a
     last-resort fallback only when the cache is missing.
 
     Priority order
     --------------
-    1. Cached CSV on disk — default ``data/XAUUSD_50Y.csv`` (≈50y daily).
+    1. Cached CSV on disk — default ``data/XAUUSD_40Y.csv`` (≈26y clean daily;
+       ``data/XAUUSD_50Y.csv`` is deliberately **not** an automatic candidate —
+       37% of its bars from 2016 onward are manufactured flat prints (see
+       ``_assert_price_history_is_plausible``). Passing it explicitly via
+       ``cached_csv`` still reaches the same plausibility gate, which refuses
+       a contaminated window rather than silently training on it.
     2. Yahoo Finance daily (``GC=F``) — last-resort long-history fallback.
 
     Parameters
@@ -182,15 +237,22 @@ def fetch_gold_ohlcv(
     symbol      : Yahoo Finance ticker used only for the fallback path (e.g. ``"GC=F"``).
     years       : Years of history to keep (date-filtered from the CSV).
     use_cached  : If True, load from ``cached_csv`` before any download (default path).
-    cached_csv  : Path to cached CSV (default: ``data/XAUUSD_50Y.csv`` then ``data/XAUUSD_40Y.csv``).
+    cached_csv  : Path to cached CSV. When given it is the ONLY file tried: the
+                  operator named it, and walking on to another file when it
+                  yields nothing is how the corrupt file got trained on.
+                  When omitted: ``data/XAUUSD_40Y.csv`` only.
+                  ``data/XAUUSD_50Y.csv`` is never selected automatically; named
+                  explicitly it still passes through the plausibility gate,
+                  which refuses its contaminated windows.
+    allow_download : When False, the Yahoo fallback is refused with
+                  ``FileNotFoundError`` instead of reached. ``GC=F`` is COMEX
+                  futures, not XAUUSD spot, so a retrain that must train on
+                  spot passes False (``--no-download``).
     """
     # ── 1. Cached CSV (the default, broker-free data source) ───────────────────
     if use_cached:
-        for csv_candidate in [
-            cached_csv,
-            str(ROOT / "data" / "XAUUSD_50Y.csv"),
-            str(ROOT / "data" / "XAUUSD_40Y.csv"),
-        ]:
+        candidates = [cached_csv] if cached_csv else [str(ROOT / "data" / "XAUUSD_40Y.csv")]
+        for csv_candidate in candidates:
             if not csv_candidate:
                 continue
             csv_path = Path(csv_candidate)
@@ -213,6 +275,12 @@ def fetch_gold_ohlcv(
                 logger.warning("Cached CSV empty after date filter — trying next source")
 
     # ── 2. Yahoo Finance daily fallback (only when the cache is unavailable) ───
+    if not allow_download:
+        tried = cached_csv if cached_csv else "data/XAUUSD_50Y.csv, data/XAUUSD_40Y.csv"
+        raise FileNotFoundError(
+            f"No usable cached OHLCV in {tried} for the last {years} years, and download is "
+            f"forbidden: refusing the Yahoo Finance fallback ({symbol}), which is futures, not XAUUSD spot."
+        )
     logger.info("Falling back to Yahoo Finance daily data for %s", symbol)
     import yfinance as yf
 
@@ -482,6 +550,10 @@ def walk_forward_eval(
                 "fold": fold + 1,
                 "train_size": len(train_idx),
                 "test_size": len(test_idx),
+                # Baselines on this fold's own window (A0 fix #8): fold base
+                # rates ranged 0.40-0.64 in the dry run, so bare accuracy
+                # across folds compared different bars.
+                **base_rate_baselines(y_test, preds),
                 "accuracy": round(acc, 4),
                 "f1": round(f1, 4),
                 "auc": round(auc, 4),
@@ -514,9 +586,15 @@ def walk_forward_eval(
     else:
         t_stat, p_value = 0.0, 1.0
 
+    balanced = [r["balanced_accuracy"] for r in fold_results if r["balanced_accuracy"] is not None]
+    majority = [r["majority_baseline_accuracy"] for r in fold_results]
     return {
         "folds": fold_results,
         "mean_accuracy": round(float(np.mean(accs)), 4),
+        "mean_balanced_accuracy": round(float(np.mean(balanced)), 4) if balanced else None,
+        "mean_majority_baseline_accuracy": round(float(np.mean(majority)), 4),
+        "folds_beating_majority": sum(r["accuracy"] > r["majority_baseline_accuracy"] for r in fold_results),
+        "folds_prior_shift_flagged": sum(bool(r["prior_shift_flagged"]) for r in fold_results),
         "std_accuracy": round(float(np.std(accs)), 4),
         "mean_f1": round(float(np.mean(f1s)), 4),
         "mean_auc": round(float(np.mean(aucs)), 4),
@@ -605,6 +683,9 @@ def train_final_model(
     # whether the full stacker or calibrated XGBoost was used, so downstream
     # loaders (ml/__init__.py) have a stable path.
     model_path = MODEL_DIR / "stacking_ensemble.pkl"
+    from ml.feature_set import stamp_feature_set_version
+
+    stamp_feature_set_version(model)
     joblib.dump(model, model_path)
     logger.info("Saved final model → %s", model_path)
 
@@ -621,6 +702,7 @@ def train_final_model(
     return model, {
         "train_size": len(X_train),
         "test_size": len(X_test),
+        **base_rate_baselines(y_test, preds),  # A0 fix #8
         "accuracy": round(acc, 4),
         "f1": round(f1, 4),
         "auc": round(auc, 4),
@@ -771,6 +853,28 @@ def archive_artifact_before_overwrite(path: Path, registry: Any | None = None) -
     return archive
 
 
+def _archival_registry():
+    """The registry whose entries describe the artifacts in ``MODEL_DIR``.
+
+    ``archive_artifact_before_overwrite`` rewrites registry entries by digest.
+    When ``--model-dir`` redirects a run, the shipped registry must not be
+    touched — a rehearsal output that happened to hold the served model's
+    bytes would otherwise repoint ``ml/saved_models/registry.json`` at a
+    temporary directory. So a redirected run archives against its own
+    ``registry.json``; only the packaged directory uses the singleton.
+    """
+    try:
+        from ml.model_registry import ModelRegistry, get_registry
+
+        packaged = (ROOT / "ml" / "saved_models").resolve()
+        if Path(MODEL_DIR).resolve() != packaged:
+            return ModelRegistry(Path(MODEL_DIR) / "registry.json")
+        return get_registry()
+    except Exception as _reg_exc:
+        logger.debug("registry unavailable for archival: %s", _reg_exc)
+        return None
+
+
 def write_feature_stats(X: pd.DataFrame, path: Path | None = None) -> dict[str, dict[str, float]]:
     """Write the per-feature training distribution the drift guard compares against.
 
@@ -891,14 +995,14 @@ def sharpe_gate_check(n_trades: int, sharpe: float = 1.52, target_n: int = 600) 
       - se: current standard error
       - credible: True when SE <= 0.10 (requires ~N=600 at SR=1.52)
       - n_required: trades needed for SE <= 0.10
-      - gate_passed: True when n_trades >= target_n
+      - gate_passed: True when n_trades >= target_n and SE <= 0.10
       - message: human-readable summary
     """
     se = _sharpe_se(n_trades, sr_est=sharpe)
     # Solve for N where SE = 0.10: N = (1 + 0.5*SR²) / 0.01
     n_required = int(np.ceil((1 + 0.5 * sharpe**2) / 0.01))
-    gate_passed = n_trades >= target_n
     credible = se <= 0.10
+    gate_passed = n_trades >= target_n and credible
 
     if gate_passed and credible:
         msg = f"Sharpe gate PASSED: N={n_trades} >= {target_n}, SE={se:.3f} <= 0.10"
@@ -1061,6 +1165,7 @@ def oos_eval_advanced(
     y_train: pd.Series,
     X_oos: pd.DataFrame,
     y_oos: pd.Series,
+    block_len: int | None = None,
 ) -> dict:
     """
     Train the production model on X_train/y_train; evaluate on held-out X_oos/y_oos.
@@ -1071,6 +1176,16 @@ def oos_eval_advanced(
 
     Returns accuracy, F1, AUC, and a one-sided binomial p-value testing
     H0: accuracy <= 0.5.
+
+    That p-value is NOT evidence of skill: on a window that is 65% up,
+    always-up passes it (A0, D5). The skill measurements are the ``oos_*``
+    keys from :func:`ml.oos_skill.oos_skill_metrics` -- accuracy of the
+    always-majority predictor on this same window, balanced accuracy, and a
+    moving-block bootstrap 95% CI on AUC (``block_len`` rows per block,
+    default the 5-bar label horizon). They are written into
+    ``advanced_oos_meta.json`` and the returned dict, and
+    ``ModelRegistry.promote`` refuses a model whose accuracy is not above that
+    baseline or whose AUC lower bound is not above 0.5.
 
     Statistical significance
     ------------------------
@@ -1126,6 +1241,27 @@ def oos_eval_advanced(
     binom_result = binomtest(k, n, p=0.5, alternative="greater")
     p_value = float(binom_result.pvalue)
 
+    # Skill against the base rate of THIS window (A0 fix #1). Measured on the
+    # same predictions and labels as acc/auc above, so the baseline and the
+    # accuracy describe one window. Recorded at oos_accuracy's precision.
+    from ml.oos_skill import DEFAULT_BLOCK_LEN, oos_skill_metrics
+
+    skill = oos_skill_metrics(
+        np.asarray(y_oos, dtype=int),
+        np.asarray(proba, dtype=float),
+        preds=np.asarray(preds, dtype=int),
+        block_len=block_len or DEFAULT_BLOCK_LEN,
+    )
+    skill_fields = {k: v for k, v in skill.items() if k not in ("oos_n", "oos_accuracy", "oos_auc")}
+    logger.info(
+        "OOS vs base rate  acc=%.4f  always-majority=%.4f  balanced=%s  AUC 95%% CI=[%s, %s]",
+        skill["oos_accuracy"],
+        skill["oos_majority_baseline_accuracy"],
+        skill["oos_balanced_accuracy"],
+        skill["oos_auc_ci_low"],
+        skill["oos_auc_ci_high"],
+    )
+
     # Accuracy SE: sqrt(p*(1-p)/n) — 95% CI half-width
     acc_se = float(np.sqrt(max(float(np.nan_to_num(acc * (1 - acc), nan=0.0)) / max(n, 1), 0.0)))
 
@@ -1152,26 +1288,37 @@ def oos_eval_advanced(
     # is what left older registry entries describing a model that no longer
     # existed there — the defect repaired by repair_model_registry.py --resync.
     out_path = MODEL_DIR / "advanced_oos.pkl"
-    try:
-        from ml.model_registry import get_registry
+    archive_artifact_before_overwrite(out_path, registry=_archival_registry())
 
-        _registry = get_registry()
-    except Exception as _reg_exc:
-        logger.debug("registry unavailable for archival: %s", _reg_exc)
-        _registry = None
-    archive_artifact_before_overwrite(out_path, registry=_registry)
+    # Bind the feature-definition version to the bytes, so the live scorer can
+    # refuse this artifact if the definitions later change (A0 fix #5).
+    from ml.feature_set import FEATURE_SET_VERSION, stamp_feature_set_version
 
+    stamp_feature_set_version(model)
     joblib.dump(model, out_path)
     logger.info("Saved OOS model → %s", out_path)
 
-    # Sharpe SE gate — N=48 trades gives SE≈0.21; need N=600 for SE<=0.10
-    sharpe_gate = sharpe_gate_check(n_trades=n, sharpe=1.52, target_n=600)
+    # A classification holdout measures accuracy over bars, not executions.
+    # Without trade entries/exits and realised PnL, neither trade count nor
+    # trade-level Sharpe/SE can be inferred from this evaluation.
+    sharpe_gate = {
+        "status": "unmeasured",
+        "gate_passed": False,
+        "credible": False,
+        "target_n": 600,
+        "message": (
+            "Sharpe gate BLOCKED: unmeasured OOS trade outcomes. "
+            "Run a trade-level backtest with realised returns and verify "
+            "both N>=600 trades and SE<=0.10 before live deployment."
+        ),
+    }
     logger.info("Sharpe gate: %s", sharpe_gate["message"])
 
     # Write a lightweight metadata file alongside the model so loaders can
     # verify accuracy without unpickling the full pipeline.
     meta = {
         "model_file": "advanced_oos.pkl",
+        "model_sha256": hashlib.sha256(out_path.read_bytes()).hexdigest(),
         "trained_at": datetime.now(UTC).isoformat(),
         # ci_mode=True means the model was trained with HOPEFX_CI=1 (n_estimators=20,
         # fast CI build).  The live deployment gate in api/trading.py reads this field
@@ -1185,15 +1332,12 @@ def oos_eval_advanced(
         "oos_significant": bool(p_value < 0.05),
         "oos_n": n,
         "oos_period": f"{oos_start} → {oos_end}",
+        **skill_fields,
         "train_size": len(X_train),
         "feature_count": X_train.shape[1],
+        "feature_set_version": FEATURE_SET_VERSION,
         "sharpe_gate": sharpe_gate,
-        "sharpe_note": (
-            f"N={n} OOS bars. Sharpe SE={sharpe_gate['se']:.3f}. "
-            f"Gate {'PASSED' if sharpe_gate['gate_passed'] else 'BLOCKED'}: "
-            f"need N>={sharpe_gate['target_n']} trades for credible Sharpe. "
-            "Run multi-symbol backtest (XAU+BTC+ETH) targeting N=600."
-        ),
+        "sharpe_note": f"N={n} OOS classification bars; {sharpe_gate['message']}",
     }
     # ── Calibration, measured on the held-out set ────────────────────────────
     #
@@ -1254,8 +1398,105 @@ def oos_eval_advanced(
         "significant": bool(p_value < 0.05),
         "oos_period": f"{oos_start} → {oos_end}",
         "test": "one-sided binomial (H0: accuracy <= 0.5)",
+        "feature_set_version": FEATURE_SET_VERSION,
+        # The keys the promotion gate reads, under the names it reads them.
+        "oos_accuracy": round(acc, 4),
+        **skill_fields,
         "sharpe_gate": sharpe_gate,
         "sharpe_note": sharpe_gate["message"],
+    }
+
+
+#: The OOS window may take at most this share of the labelled rows.
+OOS_MAX_FRACTION = 0.40
+#: Fewer OOS rows than this gives accuracy SE > ~0.05; no window is used.
+OOS_MIN_ROWS = 100
+
+
+def split_oos_by_date(
+    X: pd.DataFrame,
+    y: pd.Series,
+    oos_years: float,
+    horizon: int,
+    max_fraction: float = OOS_MAX_FRACTION,
+    min_rows: int = OOS_MIN_ROWS,
+) -> dict[str, Any]:
+    """Hold out every row dated after ``last_date - oos_years`` (A0 fix #7, D6).
+
+    ``--oos-years`` used to become ``oos_years * 252`` ROWS of the feature
+    frame. The filtered target drops ~9% of bars, so "8 years" covered 9.6.
+    The window is now defined by date, anchored on the last labelled row.
+
+    When the dated window holds more than ``max_fraction`` of the rows it is
+    shortened to that share — logged at WARNING and returned as
+    ``capped=True`` with the dates actually covered, never silently. Fewer than
+    ``min_rows`` OOS rows means no OOS window (``X_oos is None``).
+
+    The last ``horizon`` training rows are purged: their forward-return labels
+    reach into the OOS window.
+    """
+    empty = {
+        "X_cv": X,
+        "y_cv": y,
+        "X_oos": None,
+        "y_oos": None,
+        "oos_years_requested": float(oos_years),
+        "oos_start": None,
+        "oos_end": None,
+        "oos_calendar_years": 0.0,
+        "capped": False,
+    }
+    if oos_years <= 0 or len(X) == 0:
+        return empty
+    if (
+        not isinstance(X.index, pd.DatetimeIndex)
+        or not X.index.is_monotonic_increasing
+        or X.index.has_duplicates
+        or not X.index.equals(y.index)
+    ):
+        raise ValueError("OOS split requires aligned, unique, increasing, non-null timestamp indices")
+    last = pd.Timestamp(X.index[-1])
+    cutoff = last - pd.Timedelta(days=round(float(oos_years) * 365.25))
+    if not X.index.notna().all():
+        raise ValueError("OOS split cannot compare missing timestamps to the cutoff")
+    n_oos = int((X.index > cutoff).sum())
+    capped = False
+    cap = int(len(X) * max_fraction)
+    if n_oos > cap:
+        logger.warning(
+            "--oos-years %.2f covers %d of %d rows (> %.0f%%); shortening the OOS window to the last %d rows. "
+            "The report records the dates actually held out.",
+            oos_years,
+            n_oos,
+            len(X),
+            max_fraction * 100,
+            cap,
+        )
+        n_oos, capped = cap, True
+    if n_oos < min_rows:
+        logger.warning(
+            "--oos-years %.2f gives only %d OOS rows (need >= %d) — no OOS window", oos_years, n_oos, min_rows
+        )
+        return empty
+
+    X_cv, y_cv = X.iloc[:-n_oos], y.iloc[:-n_oos]
+    X_oos, y_oos = X.iloc[-n_oos:], y.iloc[-n_oos:]
+    purge = max(int(horizon), 0)
+    if purge > 0 and len(X_cv) > purge:
+        X_cv, y_cv = X_cv.iloc[:-purge], y_cv.iloc[:-purge]
+    start, end = pd.Timestamp(X_oos.index[0]), pd.Timestamp(X_oos.index[-1])
+    # Calendar span the window covers: from the day after the last bar before it.
+    prev = pd.Timestamp(X.index[-n_oos - 1]) if len(X) > n_oos else start
+    return {
+        "X_cv": X_cv,
+        "y_cv": y_cv,
+        "X_oos": X_oos,
+        "y_oos": y_oos,
+        "oos_years_requested": float(oos_years),
+        "oos_start": str(start.date()),
+        "oos_end": str(end.date()),
+        "oos_calendar_years": round((end - prev).days / 365.25, 3),
+        "capped": capped,
     }
 
 
@@ -1319,10 +1560,12 @@ def main(argv: list[str] | None = None):
         type=float,
         default=8.0,
         help=(
-            "Reserve the last N years as a completely held-out OOS period. "
-            "The model is trained on all data before this window and evaluated "
-            "on it with a one-sided binomial p-value test (H0: accuracy <= 0.5). "
-            "Default: 8.0 (8-year held-out OOS on 50-year dataset = 16%% of data). "
+            "Reserve the last N CALENDAR years (every row dated after last_date - N years) "
+            "as a completely held-out OOS period, capped at 40%% of rows (the cap is logged "
+            "and recorded). The model is trained on all data before this window and "
+            "evaluated on it against the window's own base rate. "
+            "Default: 8.0 (8-year held-out OOS on the ~26-year default dataset, "
+            "data/XAUUSD_40Y.csv, is ~31%% of data). "
             "Set to 0 to disable OOS and use walk-forward CV only."
         ),
     )
@@ -1331,7 +1574,7 @@ def main(argv: list[str] | None = None):
         action=argparse.BooleanOptionalAction,
         default=True,
         help=(
-            "Load OHLCV from the bundled long-history CSV (data/XAUUSD_50Y.csv) — the "
+            "Load OHLCV from the bundled long-history CSV (data/XAUUSD_40Y.csv) — the "
             "default, broker-free data source. Pass --no-use-cached to force a Yahoo download."
         ),
     )
@@ -1339,7 +1582,30 @@ def main(argv: list[str] | None = None):
         "--cached-csv",
         type=str,
         default=None,
-        help="Path to cached OHLCV CSV (used with --use-cached; default: data/XAUUSD_50Y.csv)",
+        help=(
+            "Path to cached OHLCV CSV (used with --use-cached). When given, it is the only file "
+            "tried. Default: data/XAUUSD_40Y.csv. data/XAUUSD_50Y.csv is never selected "
+            "automatically; named explicitly it still passes through the plausibility gate, "
+            "which refuses its contaminated windows."
+        ),
+    )
+    parser.add_argument(
+        "--no-download",
+        action="store_true",
+        help=(
+            "Refuse the Yahoo Finance fallback when the cache yields nothing (GC=F is futures, "
+            "not XAUUSD spot). scripts/retrain_horizon5.py always passes this."
+        ),
+    )
+    parser.add_argument(
+        "--model-dir",
+        type=str,
+        default=None,
+        help=(
+            "Write every artifact here instead of ml/saved_models, so a rehearsal cannot touch "
+            "the committed models. Deliberately NOT read from ML_MODEL_DIR, which deployments "
+            "already set for other purposes (docs/HARDENING_BACKLOG.md)."
+        ),
     )
     parser.add_argument(
         "--smoke",
@@ -1351,11 +1617,31 @@ def main(argv: list[str] | None = None):
     )
     args = parser.parse_args(argv)
 
+    if args.model_dir:
+        global MODEL_DIR
+        MODEL_DIR = Path(args.model_dir)
+        MODEL_DIR.mkdir(parents=True, exist_ok=True)
+        logger.info("Model output directory: %s", MODEL_DIR)
+
     # ── Smoke-test overrides ──────────────────────────────────────────────────
     if args.smoke:
-        logger.info("Smoke-test mode: overriding --years 2 --oos-years 0 --no-macro --splits 2")
+        # This used to force --oos-years to 0.0 unconditionally, discarding
+        # whatever the caller passed. scripts/retrain_horizon5.py computes
+        # oos_years=1.0 for its own --smoke path specifically so the CI smoke
+        # run produces a real OOS split (see its own docstring) and passes it
+        # explicitly on the command line — but this block silently overwrote
+        # it back to 0 every time. With oos_years=0, split_oos_by_date()
+        # always returns X_oos=None, so oos_eval_advanced() — the ONLY
+        # function that writes advanced_oos.pkl, advanced_oos_meta.json and
+        # calibration_report.json — was never called. The smoke CI step could
+        # then only ever "pass" by finding a committed artifact from an
+        # earlier, unrelated run, never one this run produced.
+        # docs/ai/MASTER_OUTSTANDING.md §A0 · --id RETRAIN-SMOKE-NO-OOS.
+        logger.info(
+            "Smoke-test mode: overriding --years 2 --no-macro --splits 2 (--oos-years left as given: %s)",
+            args.oos_years,
+        )
         args.years = 2
-        args.oos_years = 0.0
         args.no_macro = True
         args.splits = 2
         args.use_cached = True  # prefer cache in smoke mode
@@ -1376,6 +1662,7 @@ def main(argv: list[str] | None = None):
         args.years,
         use_cached=getattr(args, "use_cached", False),
         cached_csv=getattr(args, "cached_csv", None),
+        allow_download=not args.no_download,
     )
     end_dt = datetime.now(UTC)
     start_dt = end_dt - timedelta(days=args.years * 365)
@@ -1409,42 +1696,22 @@ def main(argv: list[str] | None = None):
     # Carve the OOS period off the END of the dataset before any model training.
     # This is the only valid way to estimate live performance — the OOS set is
     # never seen during training or hyperparameter selection.
-    oos_n = 0
-    X_cv, y_cv = X, y
-    X_oos, y_oos = None, None
-
-    if args.oos_years > 0:
-        oos_n = round(args.oos_years * 252)  # ~252 trading days/year
-        # Cap at 40% of data so the training set always has at least 60%.
-        # 8yr OOS on 50yr data = ~16%, well within this limit.
-        oos_n = min(oos_n, int(len(X) * 0.40))
-        if oos_n < 100:
-            # < 100 bars gives SE > ±0.5 on accuracy — not meaningful.
-            logger.warning(
-                "--oos-years %.1f produces only %d bars (need >= 100 for SE <= ±0.5). Increase --oos-years or --years.",
-                args.oos_years,
-                oos_n,
-            )
-            oos_n = 0
-        else:
-            X_cv, y_cv = X.iloc[:-oos_n], y.iloc[:-oos_n]
-            X_oos, y_oos = X.iloc[-oos_n:], y.iloc[-oos_n:]
-            # Purge the last `horizon` train bars: their forward-return labels
-            # (close[t+horizon]) reach into the OOS window, so keeping them
-            # leaks OOS price data into training. Drop them so the train/OOS
-            # boundary is clean.
-            _purge = max(int(args.horizon), 0)
-            if _purge > 0 and len(X_cv) > _purge:
-                X_cv, y_cv = X_cv.iloc[:-_purge], y_cv.iloc[:-_purge]
-                logger.info("Purged %d boundary bars between train/CV and OOS (horizon=%d)", _purge, args.horizon)
-            logger.info(
-                "OOS split: train/CV=%d bars, OOS=%d bars (last %.1f years, %s → %s)",
-                len(X_cv),
-                oos_n,
-                args.oos_years,
-                X_oos.index[0].date() if hasattr(X_oos.index[0], "date") else X_oos.index[0],
-                X_oos.index[-1].date() if hasattr(X_oos.index[-1], "date") else X_oos.index[-1],
-            )
+    # The window is defined by DATE (A0 fix #7): every row after
+    # last_date - oos_years, with the horizon purged from the end of training.
+    split = split_oos_by_date(X, y, args.oos_years, horizon=args.horizon)
+    X_cv, y_cv, X_oos, y_oos = split["X_cv"], split["y_cv"], split["X_oos"], split["y_oos"]
+    oos_n = 0 if X_oos is None else len(X_oos)
+    if X_oos is not None:
+        logger.info(
+            "OOS split: train/CV=%d rows, OOS=%d rows, %s → %s (%.2f calendar years; requested %.2f%s)",
+            len(X_cv),
+            oos_n,
+            split["oos_start"],
+            split["oos_end"],
+            split["oos_calendar_years"],
+            args.oos_years,
+            ", CAPPED at 40% of rows" if split["capped"] else "",
+        )
 
     # ── Walk-forward evaluation (on CV portion only) ──────────────────────────
     logger.info(
@@ -1502,7 +1769,12 @@ def main(argv: list[str] | None = None):
         "sample_count": len(X),
         "cv_sample_count": len(X_cv),
         "oos_sample_count": oos_n,
+        "oos_start": split["oos_start"],
+        "oos_end": split["oos_end"],
+        "oos_calendar_years": split["oos_calendar_years"],
+        "oos_window_capped": split["capped"],
         "feature_count": X.shape[1],
+        "feature_set_version": X.attrs.get("feature_set_version"),
         "trained_at": datetime.now(UTC).isoformat(),
         "walkforward": wf,
         "final": final_metrics,
@@ -1522,12 +1794,26 @@ def main(argv: list[str] | None = None):
     logger.info("  Symbol          : %s  (%s years)", args.symbol, args.years)
     logger.info("  Samples (total) : %s  (after filtered-target)", len(X))
     logger.info("  CV samples      : %s", len(X_cv))
-    logger.info("  OOS samples     : %s  (%.1f years held out)", oos_n, args.oos_years)
+    logger.info(
+        "  OOS samples     : %s  (%s → %s, %.2f calendar years held out; requested %.2f)",
+        oos_n,
+        split["oos_start"],
+        split["oos_end"],
+        split["oos_calendar_years"],
+        args.oos_years,
+    )
     logger.info("  Features        : %s", X.shape[1])
     logger.info("  Macro features  : %s", macro_df is not None)
     logger.info("")
     logger.info(
         f"  Walk-forward accuracy : {wf.get('mean_accuracy', 0):.3f} ± {wf.get('std_accuracy', 0):.3f}",
+    )
+    logger.info(
+        "  Walk-forward baselines: balanced=%s  always-majority=%s  folds beating majority=%s/%s",
+        wf.get("mean_balanced_accuracy"),
+        wf.get("mean_majority_baseline_accuracy"),
+        wf.get("folds_beating_majority"),
+        len(wf.get("folds", [])),
     )
     logger.info("  Walk-forward F1       : %.3f", wf.get("mean_f1", 0))
     logger.info("  Walk-forward AUC      : %.3f", wf.get("mean_auc", 0))
@@ -1537,6 +1823,11 @@ def main(argv: list[str] | None = None):
     )
     logger.info("")
     logger.info("  Final holdout accuracy: %.3f", final_metrics["accuracy"])
+    logger.info(
+        "  Final holdout baselines: balanced=%s  always-majority=%s",
+        final_metrics.get("balanced_accuracy"),
+        final_metrics.get("majority_baseline_accuracy"),
+    )
     logger.info("  Final holdout F1      : %.3f", final_metrics["f1"])
     logger.info("  Final holdout AUC     : %.3f", final_metrics["auc"])
 
@@ -1549,6 +1840,20 @@ def main(argv: list[str] | None = None):
         logger.info(
             f"  OOS accuracy          : {oos_metrics['accuracy']:.3f} ± {acc_se:.3f}  (n={oos_metrics['oos_size']})",
         )
+        logger.info(
+            "  OOS baselines         : balanced=%s  always-majority=%s  always-up=%s  always-down=%s",
+            oos_metrics.get("oos_balanced_accuracy"),
+            oos_metrics.get("oos_majority_baseline_accuracy"),
+            oos_metrics.get("oos_always_up_accuracy"),
+            oos_metrics.get("oos_always_down_accuracy"),
+        )
+        if oos_metrics.get("oos_prior_shift_flagged"):
+            logger.warning(
+                "  OOS PRIOR SHIFT: model predicts up on %s of bars, the window is up on %s — accuracy mostly "
+                "measures that gap, not skill.",
+                oos_metrics.get("oos_predicted_up_rate"),
+                oos_metrics.get("oos_base_rate"),
+            )
         logger.info("  OOS F1                : %.3f", oos_metrics["f1"])
         logger.info("  OOS AUC               : %.3f", oos_metrics["auc"])
         logger.info("  OOS p-value (binomial): %.4f  %s", oos_metrics["p_value_binomial"], sig)
@@ -1557,7 +1862,13 @@ def main(argv: list[str] | None = None):
         sg = oos_metrics.get("sharpe_gate", {})
         gate_status = "PASSED ✓" if sg.get("gate_passed") else "BLOCKED ✗"
         logger.info("  ─── Sharpe SE Gate ────────────────────────────────────────")
-        logger.info("  N=%s OOS trades | SE=%s | Gate: %s", sg.get("n_trades", "?"), sg.get("se", "?"), gate_status)
+        logger.info(
+            "  N=%s OOS classification bars | Trades=%s | SE=%s | Gate: %s",
+            oos_metrics["oos_size"],
+            sg.get("n_trades", "unmeasured"),
+            sg.get("se", "unmeasured"),
+            gate_status,
+        )
         logger.info("  Need N>=%s for SE<=0.10 (credible Sharpe).", sg.get("target_n", 600))
         logger.info("  N_required for SE<=0.10: %s", sg.get("n_required_for_se_010", "?"))
         logger.info("  Run multi-symbol backtest (XAU+BTC+ETH) targeting N=600.")
@@ -1679,8 +1990,7 @@ class AdvancedTrainer:
         X_all = feat_df.drop(columns=[target_col]).dropna()
         y_all = feat_df[target_col].loc[X_all.index]
 
-        # 2. Split in-sample / OOS by oos_years (trading days ≈ 252/year)
-        oos_n = round(self.config.oos_years * 252)
+        # 2. Split in-sample / OOS by DATE (A0 fix #7), same rule as the CLI.
         min_n = round(self.config.min_years * 252)
         if len(X_all) < min_n:
             raise ValueError(
@@ -1689,13 +1999,9 @@ class AdvancedTrainer:
             )
 
         _horizon = max(int(getattr(self.config, "horizon", 1)), 1)
-        if oos_n > 0 and len(X_all) > oos_n:
-            X_cv, X_oos = X_all.iloc[:-oos_n], X_all.iloc[-oos_n:]
-            y_cv, y_oos = y_all.iloc[:-oos_n], y_all.iloc[-oos_n:]
-            # Purge horizon boundary bars so forward-return labels don't leak
-            # OOS prices into training (matches the CLI OOS split).
-            if _horizon > 0 and len(X_cv) > _horizon:
-                X_cv, y_cv = X_cv.iloc[:-_horizon], y_cv.iloc[:-_horizon]
+        split = split_oos_by_date(X_all, y_all, float(self.config.oos_years), horizon=_horizon)
+        if split["X_oos"] is not None:
+            X_cv, y_cv, X_oos, y_oos = split["X_cv"], split["y_cv"], split["X_oos"], split["y_oos"]
         else:
             X_cv, X_oos = X_all, X_all.iloc[0:0]
             y_cv, y_oos = y_all, y_all.iloc[0:0]

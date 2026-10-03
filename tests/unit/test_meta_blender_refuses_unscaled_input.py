@@ -179,10 +179,13 @@ def test_an_untrained_blender_is_unaffected():
 
 # ── The component predictors abstain rather than propagate a failure ──────────
 #
-# `_xgb_predict`, `_lstm_predict` and `_rl_predict` each return 0.5 when their
-# model is unavailable or raises. 0.5 is "no opinion" for a P(up), so abstaining
-# is the right answer — an ensemble component that threw would take the whole
-# prediction down with it.
+# `_xgb_predict`, `_lstm_predict` and `_rl_predict` each return None when their
+# model is unavailable or raises — "did not score". They returned 0.5, and 0.5
+# is NOT "no opinion" to the Ridge meta-blender: it is an input, and three
+# failed components came out as a constant 0.5532 served as the ensemble's
+# probability (docs/audit/2026-09-25-prediction-component-audit.md). Abstaining
+# is still the answer — a component that threw must not take the prediction
+# down — but the abstention is now distinguishable from a vote.
 #
 # What is worth noticing while covering them: each logs the failure at DEBUG.
 # DEBUG is off in production, so a component that has been silently abstaining
@@ -214,7 +217,7 @@ def test_xgb_abstains_at_one_half_when_its_model_will_not_load(monkeypatch):
             return None
 
     monkeypatch.setattr(ap, "get_predictor", lambda: _NoModel())
-    assert _bare_ensemble()._xgb_predict(np.zeros((1, 4))) == 0.5
+    assert _bare_ensemble()._xgb_predict(np.zeros((1, 4))) is None
 
 
 def test_xgb_abstains_when_the_predictor_raises(monkeypatch):
@@ -225,13 +228,13 @@ def test_xgb_abstains_when_the_predictor_raises(monkeypatch):
         raise RuntimeError("model store unreachable")
 
     monkeypatch.setattr(ap, "get_predictor", _boom)
-    assert _bare_ensemble()._xgb_predict(np.zeros((1, 4))) == 0.5
+    assert _bare_ensemble()._xgb_predict(np.zeros((1, 4))) is None
 
 
 def test_lstm_abstains_when_the_component_is_unavailable():
     ens = _bare_ensemble()
     ens._has_lstm = False
-    assert ens._lstm_predict(np.zeros((1, 8, 4))) == 0.5
+    assert ens._lstm_predict(np.zeros((1, 8, 4))) is None
 
 
 def test_lstm_abstains_when_its_artifact_is_missing(monkeypatch, tmp_path):
@@ -239,13 +242,13 @@ def test_lstm_abstains_when_its_artifact_is_missing(monkeypatch, tmp_path):
     ens = _bare_ensemble()
     ens._has_lstm = True
     monkeypatch.setenv("LSTM_MODEL_PATH", str(tmp_path / "not_here.pt"))
-    assert ens._lstm_predict(np.zeros((1, 8, 4))) == 0.5
+    assert ens._lstm_predict(np.zeros((1, 8, 4))) is None
 
 
 def test_rl_abstains_when_the_component_is_unavailable():
     ens = _bare_ensemble()
     ens._has_rl = False
-    assert ens._rl_predict(np.zeros(4)) == 0.5
+    assert ens._rl_predict(np.zeros(4)) is None
 
 
 def test_rl_maps_each_action_to_a_probability(monkeypatch):
@@ -279,15 +282,16 @@ def test_rl_abstains_when_there_is_no_agent(monkeypatch):
     )
     ens = _bare_ensemble()
     ens._has_rl = True
-    assert ens._rl_predict(np.zeros(4)) == 0.5
+    assert ens._rl_predict(np.zeros(4)) is None
 
 
 def test_predict_proba_returns_a_probability_with_every_component_abstaining(monkeypatch):
-    """End to end: all three abstain, so the ensemble must say 0.5, not crash.
+    """End to end: all three abstain, so the ensemble must say None — no view — and not crash.
 
     This is the state a fresh deployment with no artifacts is in, and the
     ensemble has to survive it — an exception here takes down the decision
-    pipeline rather than declining to trade.
+    pipeline rather than declining to trade. It used to say 0.5, which a
+    caller could not tell from a real 50/50 forecast.
     """
     import ml.advanced_predictor as ap
 
@@ -300,7 +304,7 @@ def test_predict_proba_returns_a_probability_with_every_component_abstaining(mon
     ens._has_rl = False
 
     result = ens.predict_proba(np.zeros((1, 4)))
-    assert result == pytest.approx(0.5, abs=1e-9), f"abstaining components produced {result}"
+    assert result is None, f"abstaining components produced {result}"
 
 
 def test_predict_proba_counts_its_calls(monkeypatch):
@@ -320,7 +324,8 @@ def test_predict_proba_counts_its_calls(monkeypatch):
 
 # ── Feature building degrades visibly, or not at all ─────────────────────────
 #
-# `AdvancedPredictor._build_features` is the widest untested block in this
+# `AdvancedPredictor._build_features` (the extended — training — builder since the
+# prediction-component audit) is the widest untested block in this
 # module, and it carries the platform's only throttled degradation warning:
 # when the data layer is unreachable it keeps predicting on the base features
 # and logs at WARNING on the 1st, 11th, 21st failure and DEBUG in between.
@@ -362,11 +367,10 @@ def _features(rows: int = 5):
 
 def test_build_features_returns_only_the_last_row(monkeypatch):
     """Point-in-time: a prediction uses one row, the most recent."""
-    import ml.advanced_features as af
     import ml.features_extended as fe
 
     frame = _features(5)
-    monkeypatch.setattr(af, "build_advanced_features", lambda *a, **k: (frame, None))
+    monkeypatch.setattr(fe, "build_extended_features", lambda *a, **k: (frame, None))
     monkeypatch.setattr(fe, "add_data_layer_features", lambda X, **k: X)
 
     out = _predictor()._build_features(_ohlcv())
@@ -376,21 +380,21 @@ def test_build_features_returns_only_the_last_row(monkeypatch):
 
 
 def test_build_features_returns_none_when_there_are_no_features(monkeypatch):
-    import ml.advanced_features as af
+    import ml.features_extended as fe
     import pandas as pd
 
-    monkeypatch.setattr(af, "build_advanced_features", lambda *a, **k: (pd.DataFrame(), None))
+    monkeypatch.setattr(fe, "build_extended_features", lambda *a, **k: (pd.DataFrame(), None))
     assert _predictor()._build_features(_ohlcv()) is None
 
 
 def test_build_features_returns_none_when_the_build_raises(monkeypatch, caplog):
     """A failed build must not hand back a half-built frame."""
-    import ml.advanced_features as af
+    import ml.features_extended as fe
 
     def _boom(*a, **k):
         raise ValueError("indicator window longer than the data")
 
-    monkeypatch.setattr(af, "build_advanced_features", _boom)
+    monkeypatch.setattr(fe, "build_extended_features", _boom)
 
     with caplog.at_level(logging.WARNING):
         assert _predictor()._build_features(_ohlcv(), symbol="XAUUSD") is None
@@ -404,10 +408,9 @@ def test_an_unreachable_data_layer_degrades_visibly_rather_than_silently(monkeyp
     a caller reading the result has no way to know it is degraded, so the log is
     the only signal that exists.
     """
-    import ml.advanced_features as af
     import ml.features_extended as fe
 
-    monkeypatch.setattr(af, "build_advanced_features", lambda *a, **k: (_features(3), None))
+    monkeypatch.setattr(fe, "build_extended_features", lambda *a, **k: (_features(3), None))
 
     def _unreachable(X, **k):
         raise ConnectionError("tick store unreachable")
@@ -432,10 +435,9 @@ def test_the_degradation_warning_is_throttled_but_keeps_recurring(monkeypatch, c
     off-by-one would cost nine silent degraded predictions before the first
     warning, and both forms read correctly.
     """
-    import ml.advanced_features as af
     import ml.features_extended as fe
 
-    monkeypatch.setattr(af, "build_advanced_features", lambda *a, **k: (_features(3), None))
+    monkeypatch.setattr(fe, "build_extended_features", lambda *a, **k: (_features(3), None))
     monkeypatch.setattr(fe, "add_data_layer_features", lambda X, **k: (_ for _ in ()).throw(ConnectionError("down")))
 
     predictor = _predictor()
@@ -450,10 +452,9 @@ def test_the_degradation_warning_is_throttled_but_keeps_recurring(monkeypatch, c
 
 def test_the_failure_counter_resets_once_the_data_layer_returns(monkeypatch):
     """Otherwise the throttle drifts and the next outage is announced late."""
-    import ml.advanced_features as af
     import ml.features_extended as fe
 
-    monkeypatch.setattr(af, "build_advanced_features", lambda *a, **k: (_features(3), None))
+    monkeypatch.setattr(fe, "build_extended_features", lambda *a, **k: (_features(3), None))
 
     state = {"fail": True}
 

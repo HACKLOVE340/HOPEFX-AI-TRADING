@@ -11,6 +11,15 @@
 
 ## Canonical Module Map
 
+The measured Python package boundary is [`package_register.toml`](package_register.toml).
+Each top-level package declares its owning **domain**, tier, canonical or shim
+status, current permitted import edges, and forbidden importers. The AST gate in
+[`scripts/ci/gate_package_ownership.py`](scripts/ci/gate_package_ownership.py)
+rejects a new package, new cross-package import, or forbidden edge in pre-commit
+and CI; its tests inject each defect. Existing edges are a measured baseline,
+not an endorsement of each dependency. Individual maintainers are not assigned
+by this register and remain a governance decision.
+
 When two directories appear to serve the same purpose, use the **canonical** one.
 The legacy directory is kept as a compatibility shim and must not receive new code.
 
@@ -36,6 +45,8 @@ The legacy directory is kept as a compatibility shim and must not receive new co
 | `core/startup_factories.py` | Component factory functions wired into FastAPI startup sequence |
 | `ml/inference_engine.py` | Live inference: feature build → stale check → drift check → predict |
 | `ml/train_advanced.py` | Offline training: XGBoost + LightGBM + RF + ET stacking, walk-forward CV |
+| `ml/component_skill.py` | The one rule for how much any prediction component may influence a decision: its measured out-of-sample skill over the base rate (`ml.oos_skill`), **0 until it passes — never a constant, never a floor**. Weights come from `ml/component_skill_ledger.json` (strategies/agents, bound to source identity) or the model registry (`active_model_weight`). Used by `StrategyBrain`, `HOPEFXBrain`, `InferenceEngine`, the signal engine, `HOPEFXDecisionEngine` Phase 2 and the nuclear agent |
+| `scripts/measure_component_skill.py` | Writes that ledger by scoring every strategy on clean 2018–2026 daily XAUUSD (offline, ~50 s); `--check` verifies recorded weights match the rule and every strategy's source is unchanged since measurement (run by the test suite) |
 | `ml/cached_series.py` | The committed daily CSVs, loaded with their age and OHLC integrity attached. Returns `CachedSeries`, never a bare DataFrame — deliberately **not** wired into the live path, so cached history cannot satisfy a freshness check |
 | `scripts/predict_offline.py` | Run the model on that cached series with no market feed. Defaults to `CLEAN_SINCE` (2020+); `--full-history` opts into the pre-2020 bars |
 | `scripts/drift_guard_report.py` | Whether the feature-drift guard is live (stats loaded, coverage above floor, buffer filled) and what its z is made of. Splits features over the threshold into zero-filled and genuinely drifted, because `DRIFT_BLOCK` acting on the first halts trading for a feed outage. Reports; changes nothing |
@@ -44,16 +55,30 @@ The legacy directory is kept as a compatibility shim and must not receive new co
 | `scripts/adr.py` | Architecture Decision Records (Group 3 Ch 6) — numbered, immutable, two-options-minimum. `--check` runs in pre-commit; immutability is enforced against git |
 | `ai/ledger/decisions.py` | The Decision Ledger (Group 3 Ch 7) — one schema for every actor's operational decisions. **Refusals are entries, not absences**, and each names the control that refused |
 | `ai/ledger/outcomes.py` | Outcome and failure memory (Group 3 Ch 8) — attaches what actually happened to a stated prediction, and feeds `ai/core/calibration.py` the `resolve()` it never had |
+| `DEPLOYMENT.md` · `docs/LOCAL_DEVELOPMENT.md` | The deployment hub (one guide per target) and the macOS/Windows guide. `.env` generators: `scripts/bootstrap_dev.py` (local), `scripts/bootstrap_env.py` and `deployments/gen_env.sh` (server, held equal to `deployments/vps_bootstrap.sh` by `test_vps_env_generators_agree.py`). CI deploys via `.github/workflows/deploy.yml` → `deployments/deploy.sh` → `docker-compose.yml` |
 | `deployment/change_records.py` | Change records (Group 2 Ch 6) — generated from git, risk tier derived from paths. A `core`-tier change should carry an `Expected-Effect:` commit trailer. **Warns, does not block** (ADR 0012); `CHANGE_RECORD_ENFORCE=1` makes it block. `--report` measures the KPI |
-| `risk/manager.py` | Pre-trade gate, GARCH VaR, CVaR, Kelly sizing, kill switch, prop firm enforcement |
+| `risk/manager.py` | Pre-trade gate, GARCH VaR, CVaR, Kelly sizing, kill switch, prop firm enforcement. `add_threshold_listener` lets observers hear the amber warning (60% of the drawdown limit, now evaluated on the production `update_equity` path) and any halt — after the decision, never part of it |
 | `execution/oms.py` | OMS: 9 order states, GTC/IOC/FOK/GTD/DAY, OCO/bracket |
 | `execution/smart_router.py` | Microstructure-aware broker routing with OFI alignment and circuit breakers |
 | `api/server.py` | FastAPI router aggregator — mounts all sub-routers |
+| `api/admin_jobs.py` | Superadmin heavy jobs (`/api/admin/jobs`): a FIXED set — retrain (`ml/train_with_macro.py`), multi-symbol backtest (`backtesting/multi_symbol_backtest.py`), reports (`scripts/backlog_report.py`, `model_provenance_report.py`, `drift_guard_report.py`, `schema_migration_check.py`), Monte Carlo (`scripts/reconcile_backtest.py --mc-runs 200|1000`), documentation figures (`scripts/doc_metrics.py --check|--sync`). Constant argv, enumerated options only, scrubbed env, own process group killed on timeout/cancel, `require_superadmin_2fa` on every route, start/finish in the superadmin audit chain. Not a terminal: no free-form code or arguments |
+| `api/admin_jobs.py` → `draft_improvement` | AI-drafted code proposals (ADR 0022): the one job with free text (`prompt`). One gateway call (`reasoning` role, file paths only as context), reply written to gitignored `drafts/<run_id>.md` and returned. No subprocess, no apply, no git, no auto-merge — a human does everything after the draft |
 | `api/support.py` | Customer support desk: the customer's own thread and the operator queue. Router-level auth on both; every customer read checks ownership (an opaque ticket id authorises nothing) |
 | `api/ws_live.py` | The **only** WebSocket surface. Holds the JWT auth gate. Never create a top-level `websocket/` package |
+| `core/side.py` | The one side vocabulary (MASTER_OUTSTANDING §A9). `normalise_side()` maps every accepted spelling — `buy`/`long`, `sell`/`short` in any case, any `OrderSide`/`Side` enum member — to exactly `'BUY'` / `'SELL'` and **raises** on anything else, never defaulting. `database.models.TradeSide` applies it on every bind to `trades.side` (the `orderside` ENUM); the position reconciler, `brokers.base.Position` and the position repository's SQL read its alias sets rather than keeping copies |
 | `database/backup.py` | Scheduled snapshots. SQLite uses the online backup API — a file copy loses WAL content |
 | `database/restore.py` | Verify-before-restore, and six fail-closed refusals. See [`docs/runbooks/database-restore.md`](docs/runbooks/database-restore.md) |
 | `ai/hub/capabilities.py` | The capability registry — 233 rows, each with an evidence locator `verify()` resolves |
+| `ai/gateway/` | The one door for every model call: `chain.py` (per-role ordered chains, egress policy, local Ollama leg), `client.py` (fall-through, budget, guardrails, audit, images), `adapters.py` (vendors; Ollama sees images per model) |
+| `ai/assistant/` | What every AI page shares on top of the gateway: `routing.py` (who would answer, and why not — from the gateway's own chain), `knowledge.py` (the platform reference sent with every chat turn: `platform_facts.md`, `platform_pages.json` derived by `scripts/ai_platform_catalogue.py`, live routing), `service.py` (the one chat path: routed, grounded, images, attribution) |
+| `backtesting/strategy_dry_run.py` | The dry run no strategy code goes live without (§A24). Called by `strategies/dynamic_registry.py::register_strategy` BEFORE the in-process compile, on every registration route; compiles through the registry's own namespace in `ai/sandbox` and backtests with `BacktestStrategyAdapter` + `backtesting.engine_config.BacktestEngine` on held-out committed XAUUSD bars. Independent of `LLM_CODE_EXECUTION_ENABLED` |
+| `core/strategy_dry_run.py` | Composes that dry run with `ai.sandbox` and the `security` screen — `backtesting` may not import `ai`/`security` and `strategies` may not import `backtesting` (`package_register.toml`), so the registry calls this |
+| `ai/sandbox/runner.py` | The shared process sandbox for agent-authored code: scrubbed env, no network, rlimits, wall-clock kill. `cpu_seconds` / `address_space_bytes` raise a run's limits within fixed maxima (the backtesting engine hangs under the 512 MiB default) |
+| `ai/assistant/agentic.py` | Chat that can look things up: a model-driven planner for `ai/agent/loop.py::run_loop` over three READ-ONLY tools (`CHAT_TOOLS`), every call through `ToolBus.invoke`, results fenced. Textual `<tool_call>` protocol (the gateway has no native function calling). At most 3 lookups per turn; no mutating tools |
+| `ai/assistant/caller.py` | The signed-in user as the chat tools reach the platform: an in-process HTTP request to the running app with the user's own token, bound per turn by the route — never supplied by the model |
+| `ai/departments/assistant_ops.py` | The three chat tools: `market_chart` (`/api/trading/ohlcv`, with the last bar's date and `stale`), `risk_status` (`/api/trading/risk`), `account_balance` (`/api/billing/balance`) |
+| `ai/assistant/proactive.py` | What the AI says first: notices posted unprompted when the account crosses a risk threshold, composed from the measured figures (never generated), queued per user (`GET /api/chat/notices`) and pushed on the `alerts` WebSocket channel |
+| `ai/bus/risk_threshold.py` | The risk-threshold trigger: `RiskManager` listeners → agent bus → an enqueue-only trigger (`ai/bus/triggers.py`) → drained into the proactive feed. Wired by `core/startup_factories.py::init_ai_risk_notices` |
 | `invariants/registry.py` | Discovers the 339 `verify_*` / `catastrophic_*` predicates |
 
 ---
@@ -181,6 +206,7 @@ this file. Each is a **command**, so its answer is current rather than a snapsho
 | `python scripts/frontend_emoji_ratchet.py --check` | Emoji in `frontend/src`; the count may only fall. Emoji cannot inherit `currentColor`, so they ignore theme, hover and disabled state (F170, F175) |
 | `python scripts/model_provenance_report.py --check` | ml/ modules that load a model and reach no integrity check, and committed artifacts no baseline records; both lists may only fall (A8) |
 | `python scripts/schema_migration_check.py --check` | Every ORM `__tablename__` is created by a migration, not only by `create_all()` (F218) |
+| `python scripts/crypto_address_collision_report.py` | Read-only: which stored crypto deposit addresses (`crypto_payments` table and the billing order store) were issued to more than one payment/order — the BTC-index-0 and ETH/USDT_ERC20 derivation collisions fixed 2026-09-25 (MASTER_OUTSTANDING §A11). Never touches the network; matching an on-chain deposit to a listed payment by amount and time is a manual owner step |
 | `python scripts/frontend_page_shell_ratchet.py --check` | Pages not yet built on `PageShell` — may only fall, and a NEW page that skips it blocks |
 | `python scripts/frontend_data_reachability.py` | Which routed pages reach live data, through the import graph rather than the page file. Reports only — a static page is legitimate |
 | `python scripts/frontend_emoji_codemod.py --check` · `--apply` | Converts an emoji used as an icon to the Lucide element that means it, at `size="1em"` so it follows `data-density`. Only outside string literals, in `.tsx` |
@@ -212,7 +238,9 @@ and, on its twelve Articles, above code.
 | `WS_AUTH_REQUIRED` | `true` | Require JWT on WebSocket connections |
 | `REDIS_FORCE_TLS` | `false` | Auto-upgrade `redis://` → `rediss://` |
 | `APP_ENV` | `production` | `production` enforces Redis TLS, stale model block |
+| `STRATEGY_DRY_RUN_BARS` / `_MIN_TRADES` / `_MIN_RETURN_PCT` / `_MAX_DRAWDOWN_PCT` / `_TIMEOUT_S` | `500` / `1` / `0` / `25` / `180` | What a strategy's pre-deployment dry run must show. May tighten; may loosen only to fixed floors (≥1 order, ≥ −10% net, ≤ 50% drawdown) |
+| `LLM_CODE_EXECUTION_ENABLED` | `false` | Whether the strategy GENERATOR executes model code. Does not govern deployment: every deploy runs the dry run regardless |
 
 ---
 
-*Last updated: 2026-09-08 (v1.20 — removed two references to the deleted `websocket/` package, added the database, capability and invariant entry points, and routed programme state to the commands that measure it)*
+*Last updated: 2026-10-02 (v1.21 — strategy dry run, sandbox limits, dry-run and code-execution flags). Previously 2026-09-08 (v1.20 — removed two references to the deleted `websocket/` package, added the database, capability and invariant entry points, and routed programme state to the commands that measure it)*

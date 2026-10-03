@@ -131,7 +131,13 @@ def _build_test_app():
 @pytest.fixture(scope="module")
 def app():
     """Return the FastAPI app with all services pre-wired for tests."""
-    return _build_test_app()
+    from api import trading
+
+    previous_state = trading.app_state
+    try:
+        yield _build_test_app()
+    finally:
+        trading.set_state(previous_state)
 
 
 @pytest_asyncio.fixture(scope="module", loop_scope="module")
@@ -376,11 +382,17 @@ class TestBillingFlow:
         assert "plan" in body or "tier" in body
 
     @pytest.mark.asyncio
-    async def test_checkout_requires_auth(self, client: AsyncClient, anon_client: AsyncClient):
-        # Flutterwave checkout init requires auth (Depends(get_current_user))
-        res = await anon_client.post(
-            "/api/billing/payments/flutterwave/init", json={"plan": "professional", "interval": "monthly"}
-        )
+    @pytest.mark.parametrize(
+        ("path", "payload"),
+        [
+            ("/api/billing/payments/flutterwave/init", {"plan": "professional"}),
+            ("/api/billing/payments/flutterwave/verify", {"plan": "professional", "tx_ref": "missing"}),
+        ],
+    )
+    async def test_checkout_requires_auth(self, client: AsyncClient, anon_client: AsyncClient, path, payload):
+        # Authentication precedes the payments configuration check for both
+        # money-moving endpoints, even on deployments without provider keys.
+        res = await anon_client.post(path, json=payload)
         assert res.status_code in (401, 403)
 
     @pytest.mark.asyncio

@@ -91,8 +91,11 @@ repos:
           - "--baseline"
           - ".secrets.baseline"
           # Exclude files that legitimately contain placeholder/example values.
+          # ml/component_skill_ledger.json holds sha256 digests of measured
+          # source files and data (the identity each skill weight is bound to),
+          # the same content that has ml/saved_models/ excluded.
           - "--exclude-files"
-          - "(frontend/package-lock\\.json|\\.env\\.example|data/.*\\.csv|ml/saved_models/.*|docs/.*\\.md|docs/archive/.*|DEPLOYMENT\\.md|dashboard/dist/.*|.*\\.ipynb|test-results\\.xml)"
+          - "(frontend/package-lock\\.json|\\.env\\.example|data/.*\\.csv|ml/saved_models/.*|ml/component_skill_ledger\\.json|docs/.*\\.md|docs/archive/.*|DEPLOYMENT\\.md|dashboard/dist/.*|.*\\.ipynb|test-results\\.xml)"
         # Jupyter notebooks, lock files, markdown docs, and build artifacts are excluded.
         exclude: (\.ipynb$|package-lock\.json$|\.md$|dashboard/dist/|test-results\.xml$)
 
@@ -354,6 +357,18 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
 
+      # The AI assistant names only pages that exist because its page list is
+      # DERIVED from the navigation source. A renamed or new page with a stale
+      # snapshot would have it describe a page that is gone, so the snapshot is
+      # checked whenever either navigation file or the snapshot changes.
+      - id: ai-platform-catalogue
+        name: AI assistant page catalogue matches the navigation
+        language: system
+        entry: python scripts/ai_platform_catalogue.py --check
+        files: '^(frontend/src/components/sidebar/nav(Config|Descriptions)\.ts|ai/assistant/platform_pages\.json|scripts/ai_platform_catalogue\.py)$'
+        pass_filenames: false
+        stages: [pre-commit]
+
       # 2 of 14 ml/ modules that load a model reach any integrity check, and
       # ml/__init__.py::_verify_checksum gates a pickle.load -- so what the
       # other twelve permit is arbitrary code execution, not merely a wrong
@@ -407,6 +422,14 @@ repos:
         language: system
         entry: python scripts/aos_conformance.py --check
         files: '^(docs/ai/specs/AOS_INVARIANT_REGISTER\.toml|scripts/aos_conformance\.py|invariants/.*\.py)$'
+        pass_filenames: false
+        stages: [pre-commit]
+
+      - id: package-ownership
+        name: Registered package boundaries and import edges
+        language: system
+        entry: python scripts/ci/gate_package_ownership.py
+        files: '^(package_register\.toml|scripts/ci/gate_package_ownership\.py|[a-z_][a-z0-9_]*/.*\.py)$'
         pass_filenames: false
         stages: [pre-commit]
 

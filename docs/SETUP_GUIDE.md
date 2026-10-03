@@ -1,5 +1,9 @@
 # HOPEFX — Setup Guide
 
+> **Setting up a machine?** [`docs/LOCAL_DEVELOPMENT.md`](LOCAL_DEVELOPMENT.md) is the
+> authoritative, execution-verified guide for macOS and Windows; servers go
+> through [`DEPLOYMENT.md`](../DEPLOYMENT.md). Where the setup steps below differ, those win.
+
 > Last updated: 2026-07-14
 
 This guide covers setting up the full data layer and execution pipeline from scratch, including subscription activation, API keys, environment variables, Redis, and the startup sequence.
@@ -97,7 +101,7 @@ pip install ib_insync==0.9.86
 ## Step 2 — Environment Variables
 
 ```bash
-cp .env.example .env
+python scripts/bootstrap_dev.py   # writes .env with every secret generated (docs/LOCAL_DEVELOPMENT.md)
 ```
 
 ### Required: Redis

@@ -108,15 +108,15 @@ class TestModuleReachabilityIsReportedSeparately:
         assert row is not None
         assert row.module_reached is True
 
-    def test_a_genuinely_unreached_module_is_reported_as_such(self, screen):
-        """`ai/bus/triggers.py` is reached by nothing — not by symbol, not by
-        module, and `ai/bus/__init__.py` re-exports agent_bus, graph and
-        lifecycle and not triggers. The one real backend gap of the nine."""
+    def test_trigger_registry_is_reached_while_broad_capability_stays_staged(self, screen):
+        """The sweep's operational notice imports the registry, while broad
+        event-triggered task execution remains staged and without a caller."""
         rows = {r.capability: r for r in screen.sweep()}
         row = rows.get("parallel.event_triggered")
 
         assert row is not None
-        assert row.module_reached is False, "ai.bus.triggers now has an importer — good; update §E47"
+        assert row.module_reached is True
+        assert row.uncalled is False
 
     def test_reachability_does_not_silently_unflag_a_row(self, screen):
         """A module imported for one export says nothing about another. Keeping

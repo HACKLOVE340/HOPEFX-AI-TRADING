@@ -304,8 +304,10 @@ Enable:
 ML_HOURLY_ENABLED=true
 ```
 
-A daily EWC (Elastic Weight Consolidation) regime-adaptation loop runs at
-00:05 UTC, adjusting the model's plasticity based on the detected market regime.
+A daily regime-observation loop is scheduled for 00:05 UTC. Its next-run
+calculation crosses month and year boundaries safely. It preloads the sklearn
+learner and logs a detected regime; it does not adapt neural EWC weights because
+the neural learner is not loaded by this startup path.
 
 Learner state is persisted to `ml/saved_models/online_learner_{symbol}.pkl`.
 

@@ -72,10 +72,10 @@ Then restart the app before proceeding.
 
 ## Step 3 — Configure HOPEFX
 
-Copy `.env.example` to `.env` if you haven't already:
+Generate `.env` if you haven't already:
 
 ```bash
-cp .env.example .env
+python scripts/bootstrap_dev.py   # writes .env with every secret generated (docs/LOCAL_DEVELOPMENT.md)
 ```
 
 Set these values in `.env`:

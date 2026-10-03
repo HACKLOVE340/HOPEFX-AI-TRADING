@@ -1,6 +1,7 @@
 # HOPEFX AI Trading — full stack
 # Usage:
-#   cp .env.example .env && docker compose up -d
+#   python3 scripts/bootstrap_env.py --domain your-domain.com && docker compose up -d
+#   (full guide: DEPLOYMENT.md — never copy .env.example, startup validation rejects it)
 
 services:
 

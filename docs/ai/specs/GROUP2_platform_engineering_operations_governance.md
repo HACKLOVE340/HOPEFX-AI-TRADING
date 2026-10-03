@@ -152,9 +152,10 @@ resolution check.
 
 **Status: PARTIAL.** The platform has an architecture; it does not have an
 enforced statement of one. `ARCHITECTURE.md` is the canonical map and
-`CLAUDE.md`/`AGENTS.md` carry the conventions, but the boundary between
-`data/`, `data_layer/` and `market_data/` is explicitly undocumented (recorded as
-F217), and 70+ top-level packages have no stated ownership.
+`CLAUDE.md`/`AGENTS.md` carry the conventions. ADR 0013 now states the boundary
+between `data/`, `data_layer/` and `market_data/`; the Python package register
+now records owning domains and import edges. Individual maintainers and
+non-Python package ownership are still unassigned.
 
 ### Purpose and why it exists
 
@@ -186,9 +187,12 @@ Four artefacts, three of which exist:
 | `ARCHITECTURE.md` | Canonical module map, entry points, env flags | AVAILABLE |
 | `CLAUDE.md` / `AGENTS.md` | Conventions and the high-signal subset | AVAILABLE |
 | `.claude/skills/` (55 skills) | Encoded classes of mistake already made here | AVAILABLE |
-| **Package ownership register** | Owner, tier, stability, deprecation state per top-level package | **NEW** |
+| **Package ownership register** | Domain, tier, canonical/shim state and measured import edges per top-level Python package | **PARTIAL** — `package_register.toml` and AST gate; individual maintainer ownership unassigned |
 
-The ownership register is the missing piece. Each of the ~70 top-level packages
+The register now measures Python top-level packages and their existing import
+edges; `python scripts/ci/gate_package_ownership.py` refuses new packages and
+new or forbidden edges. Human maintainer assignment and non-Python packages
+remain open. Each registered Python package
 declares: owning domain, canonical-or-shim status, stability tier (`core`,
 `supporting`, `experimental`, `deprecated`), the packages it may import, and the
 packages forbidden to import it.
@@ -1182,6 +1186,13 @@ property a monitoring system can have.
 | AI-specific telemetry | `ai/telemetry/` — host, agents, security, neural, reading | AVAILABLE |
 | **Correlation across pillars** | one identifier joining a metric spike to its traces to its logs | **PARTIAL** |
 
+The HTTP middleware now validates and propagates `X-Request-ID` into gateway
+audit records. The dedicated AI job runner captures that identifier at submission,
+restores it for each worker (including queued jobs), and persists it with job
+records for recovery. This is a verified HTTP → job → model-audit join; metric
+exemplars, general log enrichment, traces, broker adapters and deploy change
+records still need their own joins before the pillar-join target is measurable.
+
 ### The gap that matters
 
 The three pillars exist and are **not reliably joined**. A latency spike in Grafana
@@ -2052,7 +2063,7 @@ of the whole specification.
 | 7 | Authority Tiers 0 and 3 | 10 | High | Group 1's premise needs an observe-only tier |
 | 8 | Stated degradation order, with the trading path excluded from it | 34 | High | Article IX is enforced in four places with no stated order of what is shed first |
 | 9 | Progressive delivery + automated rollback | 5 | High | A bad release reaches everyone at once |
-| 10 | Package ownership register with enforced edges | 1 | High | Depended on by 22, 23 and Group 1 §22/§56 |
+| 10 | Package ownership register with enforced edges — Python package boundary measured and gated; maintainer assignment and other languages open | 1 | High | Depended on by 22, 23 and Group 1 §22/§56 |
 | 11 | Incident declaration, timeline, postmortem | 15 | Medium | Triggers Group 1 §50 |
 | 12 | Capacity forecasting and load-shed policy | 7, 34 | Medium | Redis is currently unbounded on a bounded host |
 | 13 | Latency budgets per stage | 17 | Medium | Measurement exists; enforcement does not |

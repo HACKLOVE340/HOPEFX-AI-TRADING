@@ -24,6 +24,8 @@ import logging
 import os
 from datetime import datetime, timezone
 
+from core.side import LONG_SPELLINGS, SHORT_SPELLINGS
+
 UTC = timezone.utc
 
 logger = logging.getLogger(__name__)
@@ -32,10 +34,11 @@ _reconciler_task: asyncio.Task | None = None
 
 # Spellings of a position side that `database.models.Position.side` actually
 # holds. It is a free-text String(10); `database/repositories/position_repository.py`
-# nets quantity with a case for "long" and a case for "buy", which is the
-# evidence that both are written. Compared case-insensitively — see `_calc_pnl`.
-_LONG_SIDES = frozenset({"buy", "long"})
-_SHORT_SIDES = frozenset({"sell", "short"})
+# nets quantity for both "long" and "buy", which is the evidence that both are
+# written. Compared case-insensitively — see `_calc_pnl`. The sets are the ones
+# in core/side.py, the repository's single side vocabulary (MASTER_OUTSTANDING §A9).
+_LONG_SIDES = LONG_SPELLINGS
+_SHORT_SIDES = SHORT_SPELLINGS
 
 # How many consecutive mismatches for the same symbol before escalating to ERROR
 _MISMATCH_ALERT_THRESHOLD = 3
@@ -409,17 +412,47 @@ class PositionReconciler:
             logger.warning("Could not halt risk manager: %s", rm_exc)
 
     async def _get_price(self, symbol: str) -> float | None:
-        """Fetch latest price. Uses yfinance with a short timeout."""
-        try:
-            import yfinance as yf
+        """Fetch the latest price from the platform's own market-data feed.
 
-            ticker = yf.Ticker(symbol)
-            hist = ticker.history(period="1d", interval="1m")
-            if not hist.empty:
-                return float(hist["Close"].iloc[-1])
-        except Exception as _exc:
-            logger.debug("Suppressed exception: %s", _exc)
-        return None
+        Reads `data_layer.orchestrator` — the canonical public surface for
+        market data (see CLAUDE.md "Canonical vs. legacy directories") —
+        rather than a third-party feed. `data_layer.orchestrator.orchestrator`
+        is the module-level singleton the rest of the codebase reads.
+
+        Previously this pulled `XAUUSD` from yfinance, which does not quote
+        that symbol (its gold tickers are `GC=F` / `XAUUSD=X`) and failed
+        silently at `logger.debug`. See MASTER_OUTSTANDING A10. Do not add a
+        yfinance ticker for XAUUSD here or anywhere else — CLAUDE.md explains
+        why (Yahoo delisted XAUUSD spot; a previous hand-maintained copy
+        quietly served delisted `GC=F` futures as spot).
+
+        A `None` return means "refuse": the caller (`_reconcile_once`) skips
+        this position for the cycle rather than reconciling against a
+        fabricated price, and that refusal is now logged at ERROR — loud,
+        not swallowed — so a reconciler that cannot price a position leaves
+        a trace instead of a quietly healthy-looking cycle counter.
+        """
+        try:
+            from data_layer.orchestrator import orchestrator
+
+            tick = orchestrator.get_latest_tick(symbol)
+        except Exception as exc:
+            logger.error(
+                "RECONCILE_PRICE_UNAVAILABLE: data_layer.orchestrator raised fetching %s: %s",
+                symbol,
+                exc,
+            )
+            return None
+
+        if tick is None or getattr(tick, "mid", None) is None:
+            logger.error(
+                "RECONCILE_PRICE_UNAVAILABLE: no live price for %s from data_layer.orchestrator "
+                "— this position is skipped for the current reconciliation cycle",
+                symbol,
+            )
+            return None
+
+        return float(tick.mid)
 
     @staticmethod
     def _calc_pnl(pos, current_price: float) -> float:
@@ -437,12 +470,11 @@ class PositionReconciler:
         That number is not only displayed. `_reconcile_once` writes it back with
         `db_pos.unrealized_pnl = pnl` and broadcasts it over the WebSocket.
 
-        The alias sets are stated here rather than imported. `brokers/base.py`
-        holds the same two sets as `_SIDE_BUY_ALIASES` / `_SIDE_SELL_ALIASES`,
-        and importing them would execute `brokers/__init__.py` — the whole
+        The alias sets come from `core/side.py`, which `brokers/base.py` and the
+        position repository also read. They are not imported from
+        `brokers/base.py`: that would execute `brokers/__init__.py` — the whole
         broker package, optional-SDK guards and all — for a string comparison,
-        and invert the core-to-brokers dependency. Three encodings of one fact
-        is one too many; see MASTER_OUTSTANDING A9.
+        and invert the core-to-brokers dependency (MASTER_OUTSTANDING A9).
         """
         qty = pos.quantity or 0.0
         entry = pos.entry_price or 0.0

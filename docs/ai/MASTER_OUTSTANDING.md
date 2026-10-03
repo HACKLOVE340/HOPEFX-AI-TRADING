@@ -9,7 +9,7 @@
 This is the single place that answers "what is outstanding". It has two halves and
 they are not equally trustworthy, so they are separated:
 
-* **§A — Decisions only the owner can make.** 19 of them. Nothing below them
+* **§A — Decisions only the owner can make.** 22 of them. Nothing below them
   moves until they are picked, and each is stated with what it costs either way.
   This read "Four of them" until 2026-09-13, when there were already seventeen —
   a reader who trusted it would have believed the owner's queue was a quarter of
@@ -31,6 +31,244 @@ they are not equally trustworthy, so they are separated:
 These are not blocked on engineering. They are blocked on someone deciding.
 
 ### A0. The model the platform ships is 167 days old, and the gate now blocks it *(new, 2026-09-14)*
+
+> **Owner chose retrain, 2026-09-24. The plan is
+> `docs/audit/plans/2026-09-24-a0-model-retrain.md`.** The key finding:
+> **retraining on the bundled data would not produce a current model.** The
+> newest offline XAUUSD bar is 2026-03-25, and the macro CSVs also end then.
+> A retrain would pass the 30-day age gate while learning the same market
+> window, which is the mtime loophole again. The plan adds a guard first: the
+> registry records the date the training data ends, and refuses to promote a
+> model whose data is older than `MODEL_MAX_AGE_DAYS`.
+> **Owner-only blockers:** a source for XAUUSD spot data from 2026-03-26 onward
+> (OANDA/MT5 credentials or a licensed export), matching macro data, approval
+> to register and deploy, and a retrain schedule under 30 days.
+>
+> **Why there is no edge: investigated 2026-09-24, see
+> `docs/audit/2026-09-24-a0-no-edge-investigation.md`. This changes what A0 is.**
+> - **The labels are correct.** All 1,190 match an independent recomputation.
+> - **The dry run's 0.387 is a base-rate shift, not skill.** Gold went up on 50%
+>   of training bars and 65.5% of OOS bars, and the model called "down" 84.5% of
+>   the time, driven by raw price-level features. Always-up scores 0.655.
+> - **There is no signal underneath.** AUC is about 0.50 on every model tried,
+>   including tiny baselines, and matches training on shuffled labels.
+> - **The incumbent's recorded 0.5734 is base rate plus leakage.** 37% of
+>   `XAUUSD_50Y.csv` from 2016 onward is fake flat bars priced at the month's
+>   mean close. On clean data the incumbent scores 0.534 against always-up at
+>   0.558.
+> - **So the platform has not had a working model; the stale-age block hid
+>   that.** Recent data alone will not create an edge. It is needed only to pass
+>   the age gate.
+>
+> **Recommended fixes, in order:**
+> 1. Promote only a model that beats always-up, with an AUC confidence bound
+>    above 0.5.
+> 2. Retire 0.5734 as the comparison bar.
+> 3. Keep the 50Y file out of training and detect fake flat bars.
+> 4. Retrain on 26 years of clean data plus new bars.
+> 5. Fix the feature defects.
+> 6. Fix the unfiltered label.
+> 7. Define the OOS split by date.
+> 8. Report balanced accuracy and base-rate baselines.
+>
+> Each fix names a test that fails today.
+>
+> **Fixes 1–3 landed 2026-09-25.**
+> - **Fix 1: promotion requires skill over the base rate.** `promote()` refuses
+>   with `NoSkillOverBaseRateError` unless OOS accuracy is strictly above the
+>   always-majority baseline on the same window and a 95% moving-block
+>   bootstrap AUC lower bound (blocks of 5 = the label horizon, 1,000
+>   resamples) is above 0.5. A missing metric is a refusal. The rule lives in
+>   `ml/oos_skill.py`, and `oos_eval_advanced` now computes and records the
+>   metrics. `tests/unit/test_promotion_requires_skill_over_base_rate.py`:
+>   32 of 36 red before the fix.
+> - **Fix 2: 0.5734 is retired as the bar.** `retrain_with_ticks.py` had been
+>   comparing against a key the report never contains, so its bar was always
+>   0.0. The superadmin model API now reports `baseline_accuracy` and
+>   `beats_base_rate`. The four registry entries for `dc7454d8` now record the
+>   0.5516 baseline, the leakage flag and the clean-data figures, and the three
+>   stale metric sets are kept under `superseded_metrics`. No sha256, file,
+>   state, trained_at, sharpe or n_trades value changed, and `verify_model`
+>   passes.
+> - **Fix 3: fake bars stay out.** `data_layer/validation.py::detect_synthetic_bars`
+>   is the new check. Training refuses a window with more than 20% flat bars:
+>   clean data measures 3–7%, and the 50Y file measures 36–52%. The default
+>   loader never selects `XAUUSD_50Y.csv`.
+>
+> **Fixes 5–8 landed 2026-09-25.** 47 tests in `tests/unit/test_a0_*.py`,
+> 44 red before the fix.
+> - **#5 features.** The `ri_*` features are no longer constant 0.
+>   `inst_poc/vah/val` are replaced by `inst_*_dist_atr`, so no feature now
+>   correlates above 0.9 with close.
+> - **#6 labels.** The label drops its last `horizon` bars.
+> - **New look-ahead fixed:** swing levels were used 5 bars before they could
+>   be confirmed.
+> - **#7 OOS by date.** The OOS window is set by date (`split_oos_by_date`)
+>   and purged.
+> - **#8 reporting.** Every report carries balanced accuracy and base-rate
+>   baselines (`ml.oos_skill.base_rate_baselines`).
+>
+> **Two live-path defects fixed alongside:**
+> - (1) The active model was scored with 93 of its 193 features zero-filled.
+>   `ml/feature_set.py` (`FEATURE_SET_VERSION = 2`) now refuses a model built
+>   on another feature set before scoring, with `FeatureSetMismatchError`.
+>   `InferenceEngine` abstains with `feature_set_mismatch`.
+> - (2) A failing predictor left the probability at 0.5, and the online blend
+>   turned that into a **LONG** signal. It now abstains.
+>
+> **Retrain on clean 26-year data, after all fixes: still no edge.** OOS runs
+> 2018-03 to 2026-03 (1,791 rows). Accuracy is 0.5717, equal to always-up;
+> balanced accuracy is 0.50 and AUC 0.500, and the model predicts up on 100%
+> of bars. The promotion gate refuses it. **The pipeline needs a modelling
+> rethink (features/target), not more data.**
+>
+> **Still open:**
+> - ~~The live scorer builds only base features, so a new model would still
+>   face zero-filled extended features unless it uses
+>   `build_extended_features`.~~ **Fixed 2026-09-25** by the
+>   prediction-component audit below:
+>   `ml.features_extended.build_inference_features` is the training builder,
+>   used by both live scorers. Test:
+>   `test_live_scorer_builds_extended_features_instead_of_zero_filling_them`.
+> - `train_final_model`'s 80/20 split has no purge gap.
+>
+> **Prediction-component audit, 2026-09-25 → 2026-10-01:
+> `docs/audit/2026-09-25-prediction-component-audit.md`.** The owner asked
+> that every prediction component work, use the right inputs and be used,
+> with nothing removed. 29 components and 3 aggregators were inventoried by
+> execution. **Every component is kept. Each one's influence is now its
+> measured out-of-sample skill over the base rate**
+> (`ml/component_skill.py`, ledger `ml/component_skill_ledger.json`, written
+> by `scripts/measure_component_skill.py` and verified by its `--check`).
+> That weight is 0 until `ml.oos_skill.skill_over_base_rate_check` passes. It
+> is never a constant and never a floor.
+> - **`StrategyBrain`'s win-rate weighting is gone.** It started every
+>   member at 0.5 and floored each at 0.1, so a strategy with no skill
+>   always voted. Weights now come from the ledger, bound to each strategy's
+>   source file. All 4 production members weigh 0. `strategy_performance`
+>   is still tracked and reported.
+> - **Live-path defects fixed test-first:**
+>   - The live scorer zero-filled 93 of 193 features. This closes the "still
+>     open" bullet above: `AdvancedModelPredictor` now builds
+>     `build_extended_features`, and only the 3 retired `inst_poc/vah/val`
+>     features are missing, which the feature-set refusal covers.
+>   - The paper engine's `AdvancedPredictor` bypassed the staleness gate
+>     (it used mtime) and the feature-set refusal, and abstained "flat" on
+>     every call.
+>   - The hybrid ensemble served a constant 0.5532 built from three failed
+>     legs.
+>   - `InferenceEngine` served a scorer that never scored. It also blended
+>     the online learner at a fixed 30% and applied a ±0.022
+>     sentiment/order-flow nudge by constant.
+>   - `HOPEFXBrain` acted on single legs at fixed fractions. It blended its
+>     own LSTM copy at `LSTM_SIGNAL_WEIGHT`. It fed its edge selector ADX 0
+>     and RSI 50 on every bar. It boosted confidence ×1.15 / +0.10 by
+>     constant.
+>   - Nuclear signals were executed on their own 30-tick approval.
+>   - **The authoritative decision engine's Phase 2 never read the model's
+>     direction.** A model saying SHORT at 0.8 approved a BUY at 0.8. A model
+>     that disagrees now filters the signal (`ml_disagrees`). An unskilled
+>     model may lower confidence but not raise it.
+> - **Measured on clean 2018–2026 data, nothing has usable skill.** 10 of 11
+>   strategies fail. SMC/ICT passes by a hair and weighs 0.0025. Every ML
+>   component is refused or unmeasured. The decision layer therefore
+>   abstains and says why (`/api/decision/status` → `component_skill`).
+> - **No gate was loosened.** Vetoes, dampers and filters still act at
+>   weight 0. Weight 0 only removes a component's power to add conviction.
+>   No model artifact, registry entry or manifest changed.
+> - **Still open:** see the audit's "Still open" list.
+>   - `MovingAverageCrossover` can never signal (owner decision, with A18).
+>   - SMC/ICT and ITS8OS receive floats where they need bar dicts.
+>   - Signal-engine path 3 feeds 9 features to a 193-feature model.
+>   - The edge selector has no cone input.
+>   - `ml.mtf_features._rsi` reads an all-up window as 50.
+>   - Phase 2's store blends mix scales.
+
+> **Target research, 2026-09-25: `docs/audit/2026-09-25-a0-target-research.md`.**
+> It tested 52 variants on clean data: OOS 2018-03 to 2026-03, purged yearly
+> refits, a block bootstrap, 5bp costs, Bonferroni correction over all 52,
+> and a deflated Sharpe for strategies. Script:
+> `scripts/research/a0_target_research.py`.
+> - **No directional formulation has skill** at 5, 10, 20 or 60 bars. The best
+>   AUC is 0.530, with a CI that includes 0.5.
+> - **No trend, macro or repo strategy beats buy-and-hold** after costs. All 8
+>   repo strategies have Sharpe −0.16 to −0.62 relative to it.
+> - **The only signal is volatility.** An EWMA forecast gives OOS R² +0.24
+>   (5d) and +0.32 (20d), p < 1e-4, and replicates on 2010–2018. The large-move
+>   "wins" are that same volatility.
+>
+> **Second spike, 2026-09-25: `docs/audit/2026-09-25-direction-research-2.md`.**
+> 64 more variants (regime-gated direction, meta-labelling the 8 repo
+> strategies, calendar effects, cross-asset lead-lag, tail asymmetry, an
+> all-signal ensemble) — 116 tested in total. **Nothing passes** the
+> combined bar (Bonferroni-corrected significance, beats always-majority
+> with an AUC lower bound above 0.5, and replicates on 2010-18).
+> - **One lead, not yet usable:** daily returns show a small negative
+>   autocorrelation (reversal). It drives the ensemble's only near-miss, but
+>   its AUC on the return a one-bar-lagged strategy can actually trade is
+>   0.500, and it fails the repo's own pass bar. Logged as a shadow member —
+>   weight 0, tested once on data after 2026-03-25 — not traded.
+> - **Found: the live combiner itself is broken.** `strategies/strategy_brain.py`
+>   weights members by raw win rate and floors every member at 0.1, which
+>   rewards nothing in a market that rose 54% of days. Being fixed now as
+>   part of the prediction-component audit below: weight = the lower bound of
+>   measured OOS skill over the base rate, 0 for everything tested so far.
+> - **Data that would most likely help, in order:** intraday XAUUSD with a
+>   known close time (settles whether the reversal is real or a sampling
+>   artefact), real yields, longer macro history, CFTC positioning, real
+>   gold-ETF flow data (`data/macro/gold_etf_flow.csv` is GLD's price, not a
+>   flow — `ml/macro_features.py` and `ml/signal_scorer.py` consume it as
+>   one), implied vol/skew, macro event history, COMEX volume/OI, and
+>   physical-market premiums.
+>
+> **Recommendation:** stop building direction models. Use a calibrated EWMA
+> volatility forecast in risk sizing and stop distance, judged by a VaR
+> backtest (Kupiec and Christoffersen tests), not by Sharpe. **Owner decision
+> needed** on whether to repurpose the ML layer this way.
+
+> **Consequence:** the incumbent has no measured AUC bound, so it can return
+> only through `rollback()`, never through `promote()`. That is the intended
+> strictness.
+>
+> **Plan Tasks 1–6 done, 2026-09-24.**
+> - **The guard.** `ml/model_registry.py::promote()` now refuses a model with
+>   `StaleTrainingDataError` when its training data ends more than
+>   `MODEL_MAX_AGE_DAYS` ago, or when that date is missing.
+>   `tests/unit/test_registry_refuses_stale_training_data.py` was red on the
+>   pre-fix code. The current active entry, `xgb_horizon5_v3`, loads and
+>   verifies as before, and rollback is not gated.
+> - **Dry run.** A candidate was trained end to end on Python 3.12, from
+>   `XAUUSD_40Y.csv` for 2020-09 to 2026-03, with yfinance blocked. It is
+>   poor: walk-forward accuracy 0.474 (AUC 0.483), out-of-sample accuracy
+>   0.387 (AUC 0.499), and the Sharpe gate refused it on too few trades. The
+>   new guard refused to promote it. **The retrain pipeline has no edge on
+>   current features even before the data problem, so recent data alone may
+>   not produce a promotable model.**
+> - **Model files untouched.** The committed artifacts match their sha256
+>   snapshot, and 11 of 11 manifest entries verify.
+> - **Defects found, all three fixed test-first the same day:**
+>   - (1) `rollback()` now restores `current.pkl` from `file`, the field
+>     `register()` writes, as a relative link.
+>   - (2) There is now one state vocabulary, `"active"` (`STATE_ACTIVE`).
+>     `ml/verify_model.py` is unchanged. Readers go through `is_active_state()`,
+>     which also fixed three things: `promote()` leaving two entries active,
+>     the Sharpe circuit breaker never retiring the shipped model, and the
+>     superadmin page labelling it "staged".
+>   - (3) `retrain_horizon5.py` now takes `--cached-csv` (default the clean
+>     `XAUUSD_40Y.csv`) and `--output-dir`/`RETRAIN_OUTPUT_DIR`, and never
+>     downloads.
+>
+>   `tests/unit/test_registry_rollback_restores_pointer.py` runs an end-to-end
+>   register → promote → rollback → verify. The shipped artifacts' sha256 are
+>   unchanged. **New, still open:** ~~`retrain_horizon5.py --smoke` writes no
+>   `advanced_oos.pkl`, so the smoke step in `retrain.yml` has only ever passed
+>   on the committed file.~~ **Fixed 2026-09-25.** `train_advanced.py --smoke`
+>   had been forcing `--oos-years` to 0, so the OOS evaluation that writes
+>   the artifact never ran. Both retrain workflows now smoke-train into
+>   `${{ runner.temp }}/retrain-smoke` and verify that directory with
+>   `--verify-only`, which loads the new artifact, scores rows, and checks
+>   that its feature-set version and metrics were recorded. 13 new tests,
+>   including an end-to-end smoke run; the committed artifacts are untouched.
 
 **Not a new defect — a fact the old gate was hiding, and it is now load-bearing.**
 
@@ -387,6 +625,34 @@ Python `float` or an `np.float64` from `fit`.
 
 ### A9. Three encodings of "which spellings mean long"
 
+> **Decided and resolved 2026-09-25 — owner chose one vocabulary, enforced at
+> persistence.** Executing real inserts against SQLite and a real PostgreSQL
+> 16 server proved this was not a style inconsistency: every current
+> trade-persist path was failing against the DB's `orderside`
+> ENUM('BUY','SELL') — `brokers/__init__.py` and `brokers/paper_trading.py`
+> passed a raw `OrderSide` enum member, `scripts/seed_demo_trades.py` wrote
+> lowercase 'buy'/'sell', and relying on the model's declared
+> `server_default="unknown"` hit a NOT NULL violation because no migration
+> ever added that default to the real column. **Paper trades were not being
+> saved.**
+>
+> `core/side.py::normalise_side()` is now the one function that produces a
+> side value — it accepts every spelling found (buy/long/sell/short in any
+> case, enum members by value or name, `OrderSide.BUY`-style text) and
+> raises on anything else, never defaulting. `database.models.TradeSide` runs
+> it on every ORM write, so `Trade.side` cannot diverge from the DB's enum
+> again. `server_default="unknown"` is gone. Readers (`Trade.to_dict`,
+> `__repr__`, the position reconciler, `brokers.base.Position`, the position
+> repository's net-exposure query) were fixed to match.
+> `tests/unit/test_trade_side_is_one_vocabulary.py`: 29 failures on the
+> pre-fix tree.
+>
+> **Found on the way:** `brokers/__init__.py`'s `_persist_trade_record` sits
+> on a class that is replaced at import and garbage-collected, so that path
+> cannot run in production at all. Fixed anyway, and now pinned unreachable
+> by a test. `_trade_log_from_db` in `api/pnl_dashboard.py` also cannot run — it
+> raises earlier on `TradeRepository(_db)` — left alone as out of scope.
+
 `database.models.Position.side` is a free-text `String(10)`. Three places in
 this repository independently answer the question "does this value mean long?",
 and they do not agree:
@@ -422,6 +688,16 @@ programme, which found the defect it caused.
 ---
 
 ### A10. The position reconciler prices XAUUSD off Yahoo Finance, and skips the cycle when it cannot
+
+> **Decided and resolved 2026-09-24 — owner chose "read `data_layer.orchestrator`".**
+> `_get_price` now reads `data_layer.orchestrator.orchestrator.get_latest_tick()`
+> and returns `tick.mid`. `XAUUSD` resolves through the orchestrator's gold-alias
+> fallback. An unreachable feed or empty tick logs ERROR
+> (`RECONCILE_PRICE_UNAVAILABLE`) instead of DEBUG. No yfinance ticker was added.
+> The position is still skipped for that cycle, but the skip is now visible.
+> `tests/unit/test_position_reconciler_gates.py::TestGetPrice` pins this,
+> including a test that fails if yfinance is ever consulted. The text below
+> describes the state before the fix.
 
 `PositionReconciler._get_price` is the only price source the reconciliation loop
 has:
@@ -486,6 +762,170 @@ is skipped, so the behaviour is pinned while the decision is open.
 ---
 
 ### A11. `outbox_events.idempotency_key` has two schemas, and the code only works under one
+
+> **Decided and resolved 2026-09-24 — owner chose "enforce UNIQUE".** Migration
+> `a6b7c8d9e0f1` (revises `z5a6b7c8d9e0`) adds `uq_outbox_events_idempotency_key`,
+> so the database now enforces what the ORM model already declared. If duplicate
+> keys already exist, the migration **refuses to run** (a `RuntimeError` naming the
+> count and a sample of the keys) instead of deleting rows. An operator must
+> reconcile duplicates by hand before upgrading such a database. NULL keys stay
+> unconstrained. This is proven against a schema built by `alembic upgrade head`,
+> not `create_all()`: `tests/unit/test_outbox_idempotency_key_unique_migration.py`.
+> **Found on the way, fixed the same day:** on a SQLite database built from
+> migrations, `outbox_events.id` **and `crypto_payments.id`** did not
+> autoincrement, so every ORM insert failed with `NOT NULL constraint failed`.
+> Both tables were created by `b2c3d4e5f6a7`, before `r1s2t3u4v5w6`'s table
+> list. Migration `b7c8d9e0f1g2` (revises `a6b7c8d9e0f1`) fixes both. It
+> preserves existing ids and is a no-op on PostgreSQL, where the column already
+> compiles to `BIGSERIAL`. `tests/unit/test_outbox_and_crypto_payments_autoincrement_migration.py`
+> was red before the fix and green after.
+> **Still open, found by the same work:**
+> - (1) ~~`api/payments.py::_save_payment` catches a failed insert, logs at
+>   WARNING and carries on.~~ **Fixed 2026-09-24. Owner chose fail-closed.**
+>   `_save_payment` now catches only `SQLAlchemyError`, logs at ERROR, and
+>   raises `PaymentNotPersistedError`. `POST /api/payments/crypto/address` then
+>   returns **503** with no address or amount. The HD index for ETH/USDT
+>   is left skipped, never reused. `tests/unit/test_crypto_payment_unpersisted_is_not_issued.py`
+>   was red before the fix. **Found alongside it, both fixed 2026-09-25:**
+>   - `api/billing.py::create_crypto_order` swallowed the same failure. It now
+>     checks `db_set` and returns 503 with no address or amount
+>     (`tests/unit/test_crypto_order_unpersisted_is_not_issued.py`).
+>   - **Every BTC deposit request got the same address (HD index 0), for every
+>     user.** A new `BitcoinClient` was built per request and picked its index
+>     from an always-empty list. **ETH/USDT were broken too:** their counter was
+>     read once and incremented in memory, so separate workers reused indices.
+>     ETH and USDT_ERC20 also derive the same path from one mnemonic but had
+>     separate counters, so ETH index *n* and USDT index *n* were the same
+>     address. `payments/crypto/address_generator.py` now reserves every index
+>     from one shared counter under an exclusive OS file lock: it re-reads,
+>     advances and fsyncs before handing the index out. ETH and USDT share
+>     it, and BTC draws from it. A corrupt or regressed counter refuses to issue
+>     rather than restarting at 0. The payment record now stores the derivation
+>     index and path (migration `c8d9e0f1a2b3`).
+>     `tests/unit/test_crypto_deposit_address_is_unique_per_payment.py` has 15
+>     tests, all red before the fix, and the multi-process ones go red again with
+>     the lock disabled.
+>
+>   **Owner action needed:**
+>   - (a) Every BTC payment already issued shares one address, and early
+>     ETH/USDT payments may share addresses. Reconcile deposits to those
+>     addresses by amount and time.
+>     **Tool:** `python scripts/crypto_address_collision_report.py --database-url <prod URL>`
+>     is read-only (SQLite `mode=ro`, Postgres `READ ONLY` transaction) and
+>     reads both the `crypto_payments` table and the billing order store. It
+>     lists every address used by more than one payment, flags ETH/USDT-ERC20
+>     mixes, and exits 1 if it finds any. The local dev database has 0
+>     payments; the production run is the owner's.
+>   - (b) The counter is per host. Running more than one host needs a database
+>     sequence or a shared counter.
+>   - (c) `bitcoin.py::_load_mnemonic` still accepts a throwaway wallet in
+>     staging, so funds sent there are lost on restart.
+> - (b)–(d) **Fixed 2026-09-25.** Production runs `replicas: 3` (HPA to 12)
+>   with `API_WORKERS=4`, and each pod kept its own counter file, so
+>   cross-pod address reuse was live.
+>   - On PostgreSQL, indices now come from per-chain sequences
+>     (`crypto_hd_index_btc`, `_eth` shared by ETH and USDT_ERC20, `_trc20`;
+>     migration `d9e0f1a2b3c4`), each seeded past every index already
+>     recorded. Any sequence error refuses to issue; it never falls back to
+>     the file. SQLite and dev keep the file lock.
+>   - The wallet loaders refuse a throwaway mnemonic unless `APP_ENV` is
+>     development or test. Unset `APP_ENV` counts as production.
+>   - Both crypto routes issue through one function, `issue_deposit_address`,
+>     and both persist index and path.
+>   - 46 new tests, including tests against a real PostgreSQL 16.
+>
+>   **Owner must configure before deploying:**
+>   - (1) `BITCOIN_MNEMONIC`, `ETHEREUM_MNEMONIC` and `TRON_MNEMONIC` in
+>     staging and anywhere `APP_ENV` is unset.
+>   - (2) Copy the highest counter file from every pod to the host that runs
+>     `alembic upgrade head`, or point `HOPEFX_CRYPTO_COUNTER_PATH` at it, so
+>     the sequences start past it. Pre-2026-09-25 billing orders recorded no
+>     index.
+>   - (3) Address issuing returns 503 until the migration has run.
+>
+>   ~~**The full migration chain cannot run on a fresh PostgreSQL.**~~
+>   **Fixed 2026-09-25.** Five migrations broke on Postgres. The upgrades in
+>   `x3y4z5a6b7c8` and `y4z5a6b7c8d9` used a boolean default of `text("0")`,
+>   now `sa.false()`. The downgrades in `v1w2x3y4z5a6`, `p1q2r3s4t5u6` and
+>   `1b0666c43575` dropped objects that were absent or left enums behind.
+>   `alembic/env.py` runs the upgrade in one transaction, so no Postgres
+>   database can have applied the broken DDL, and the SQLite schema is
+>   unchanged. `outbox_events.id` and `crypto_payments.id` are now
+>   BigInteger in the models too.
+>   `tests/unit/test_migration_chain_runs_on_postgres.py` needs
+>   `TEST_POSTGRES_URL`. It skips loudly without one, and CI sets
+>   `HOPEFX_REQUIRE_POSTGRES=1` so that a skip becomes a failure. The
+>   runbook's §6a covers building from scratch.
+>
+>   **Decided and fixed 2026-09-25 — owner chose "refuse to start".**
+>   - A failed or unverifiable upgrade now logs CRITICAL and raises
+>     `SchemaRefused`. It is a `SystemExit`, so it reaches the existing
+>     `os._exit(1)`, the pod crash-loops, and nothing serves on a broken
+>     schema. Head is never stamped, and `create_all()` runs only in
+>     dev/test.
+>   - A Postgres database that claims head but lacks the `crypto_hd_index_*`
+>     sequences is also refused (`database/schema_state.py`).
+>   - `scripts/start_prod.sh` now runs `alembic upgrade head` instead of
+>     `create_all()`.
+>   - `/ready` returns 503 `schema_unverified`, and `/health` reports a
+>     `schema` component.
+>   - Runbook §6a covers recovering a database the old behaviour already
+>     stamped.
+>   - `tests/unit/test_failed_migration_refuses_to_start.py` has 30 tests; 21
+>     failed before the fix.
+>
+>   **Both fixed 2026-09-26.**
+>   - (a) `k8s/k8s-deployment.yaml` and `deployments/k8s/deployment.yaml`
+>     readiness probes now target `/ready`, not `/health`; liveness stays on
+>     `/health`. `test_readiness_probes_target_ready.py` parses every
+>     manifest and would fail if one regressed.
+>   - (b) `create_admin.py`/`create_superadmin.py` no longer force
+>     `APP_ENV=development`; they defer to `current_env()` like the rest of
+>     the platform, so an unset `APP_ENV` is production and refuses to build
+>     schema locally.
+>
+>   **Also found and fixed:** the repo-wide scanners (the gateway-bypass
+>   check, the superseded-component check, and 9 more tests plus 8 CI
+>   scripts) were walking the whole directory tree with `rglob`/`os.walk`,
+>   which reached worktree copies other agents were working in under `.claude/`
+>   during this session and produced false failures. They now read only
+>   `git ls-files` via `scripts/repo_scan.py::iter_tracked_files`.
+>
+>   The text below describes the state before the fix: when the upgrade
+>   failed at startup, `core/startup_factories.py` stamped the database at
+>   head and ran `create_all()`. So any Postgres first booted since 2026-09-10 may report
+>   head having run no migration: no `crypto_hd_index_*` sequences (address
+>   issuing then refuses with 503) and 32-bit ids. Runbook §6a has the SQL
+>   that detects this. The recommendation is to stop stamping head after a
+>   failed upgrade and refuse to start instead.
+>
+>   Four non-PK column widths were checked against the migrations, measured
+>   on real PostgreSQL, not just three as first thought. **Fixed 2026-09-25:**
+>   `accounts.user_id` → `String(50)` and `users.kyc_rejection_reason` → `Text`
+>   in the models, matching the DB. `trades.status` was never actually
+>   drifted — both sides already render the same `tradestatus` enum.
+>   `trades.side` was deliberately **not** widened: the DB's
+>   `orderside` ENUM(BUY,SELL) is a real constraint, and executing real
+>   inserts proved it is already the only thing catching every current
+>   trade-persist path, all of which write the wrong shape (a raw enum
+>   member, or lowercase text) — see A9 below, which fixes those writers
+>   instead of loosening the column. Recorded in `KNOWN_COLUMN_TYPE_DRIFT`
+>   pending that fix.
+>   **Also fixed 2026-09-25:** `tick_data.timestamp` — TIMESTAMP WITHOUT TIME
+>   ZONE in the migrations vs `DateTime(timezone=True)` in the model. Verified
+>   by execution first: both real writers already construct aware UTC
+>   datetimes, so the column was widened to TIMESTAMPTZ
+>   (migration `f2a3b4c5d6e7`, explicit `AT TIME ZONE 'UTC'`, not dependent on
+>   the server's timezone setting). **Found on the way:** on the pre-fix naive
+>   column, the production driver (psycopg2) silently dropped the timezone and
+>   wrote wall-clock time, correct only because the server's `TimeZone` setting
+>   happens to be UTC — a latent bug the fix removes rather than merely
+>   works around.
+> - (2) The ORM models declare these ids as `Integer`, while the migrations use
+>   `BigInteger`. So a Postgres schema built by the `create_all()` startup
+>   fallback in `core/startup_factories.py` gets 32-bit `SERIAL`.
+>
+> The text below describes the state before the fix.
 
 `database/models.py:1263` declares the column with `unique=True`. The migration
 that adds it to an existing table —
@@ -656,6 +1096,22 @@ back here if the behaviour changes.
 
 ### A14. Three gaps in the pre-trade gates, found while covering `execution/engine.py`
 
+> **Decided and resolved 2026-09-24. Owner chose fail-closed.**
+> `_check_margin` and `_check_leverage` now treat `ValueError` as malformed
+> account data and block. With a broker attached, both now **refuse** an order
+> that has no usable price instead of skipping. When the STP module is
+> unavailable, `_check_self_trade` logs at ERROR
+> (`[SELF_TRADE_PREVENTION_UNAVAILABLE]`, naming the order) instead of DEBUG.
+> **Owner follow-up, same day: the order is now also BLOCKED in that case**
+> (fail closed, reason `[SELF_TRADE_PREVENTION_UNAVAILABLE]`). STP is imported
+> lazily from `risk/self_trade_prevention.py`, so this fires only on a broken
+> deploy or an exception inside STP itself, which is exactly when fail-open used
+> to switch the control off silently. **Availability effect:** a market order whose price was never filled
+> from the data layer is now refused rather than traded. The tests in
+> `tests/unit/test_execution_engine_gates.py` that recorded the old behaviour now
+> assert the refusals, and they fail on the pre-fix tree. The text below
+> describes the state before the fix.
+
 The engine carries seven checks between a signal and a broker. They are well
 built and they fail closed — six mutations against them all die. These three are
 what the coverage work turned up around the edges.
@@ -817,6 +1273,29 @@ defect had to be found twice.
 
 ### A18. Two mean-reverting strategies that cannot take profit at the mean
 
+> **Decided 2026-09-24: owner chose to thread position state into the
+> strategies. Resolved in backtesting only; the live path is still open.**
+> `backtesting/strategy_adapter.py::BacktestStrategyAdapter` now sets
+> `strategy.position` from its own confirmed fill on the prior bar before each
+> `generate_signal`, so there is no look-ahead. The mean-reversion and RSI-50
+> exits now fire in backtests. `tests/unit/test_reversion_exits_now_fire.py` was
+> red on the pre-fix adapter and green after. **Every earlier backtest baseline
+> for these two strategies is stale.** **Live: not wired, because the live path
+> cannot reach an exit (traced by execution, 2026-09-24).** Only
+> `core/startup_factories.py::init_strategy_brain` builds these strategies live,
+> and it builds `RSIStrategy` only; `MeanReversionStrategy` is never built live.
+> Three facts make a live `.position` inert. Nothing ever `.start()`s the
+> strategies, so `StrategyBrain.analyze_joint` skips them as not RUNNING. The
+> dict `generate_signal` path it uses has no exit branch. And `analyze()` carries
+> no price, so `on_bar` discards any signal. **Live strategy signals are
+> therefore off entirely, entries included.** All three facts are pinned by
+> `TestTheLivePathCannotReachAnExitEvenWithAPosition`. **Owner decision needed:**
+> whether to switch on live strategy signals at all. That turns on entries from
+> four strategies that have never produced one — a much larger change than
+> adding exits. **Owner, 2026-09-24: leave live signals off until A0 is fixed**
+> (a current model is registered), then re-baseline these strategies before
+> deciding. The text below describes the state before the fix.
+
 `strategies/mean_reversion.py` and `strategies/rsi_strategy.py` both carry exit
 branches gated on `self.position == "LONG"` / `"SHORT"`. Both classes declare
 `self.position: str | None = None` and **neither ever writes it**, so the exits
@@ -945,6 +1424,241 @@ disburses nothing. That is precisely why it is worth closing now: the day
 without ever touching the gate, and the gate will still look wired to anyone
 who reads startup.
 
+### A21. Deployment: seven dead artifacts, two generators, and what SIGTERM should mean *(new, 2026-10-01)*
+
+The deployment consolidation (§E60) made one guide per target and fixed what it
+could prove. Five things need an owner, because each has more than one honest
+answer.
+
+1. **Remove seven artifacts that belong to no supported path?** Listed with the
+   measurement against each in `DEPLOYMENT.md` → *Not part of any supported
+   path*: root `deploy.sh`, `deploy.py`, `deployment_guide.py`,
+   `docker/docker-compose.yml`, `deployment/docker-compose.yml` +
+   `deployment/Dockerfile`, `quickstart.py`, `scripts/start_dev.bat`. Nothing
+   was deleted. `quickstart.py` and `deploy.py` are named in
+   `tests/unit/test_dead_file_detection.py`'s allow-list, which would change
+   with them.
+2. **One production `.env` generator or two?** `scripts/bootstrap_env.py`
+   (from `.env.example`, 943 keys) and `deployments/gen_env.sh` (from
+   `.env.production.example`, 126 keys; also inlined in `vps_bootstrap.sh`) both
+   pass production startup validation, and `test_vps_env_generators_agree.py`
+   now keeps the two shell copies in step. Two templates is how
+   `BOOTSTRAP_SUPERADMIN_EMAIL` and `DB_ENCRYPTION_KEY` each went missing from
+   one side.
+3. **`DB_ENCRYPTION_KEY` on an existing deployment.** New `gen_env.sh` /
+   `vps_bootstrap.sh` deployments now get it. A running one that adds it by hand
+   locks out every 2FA-enrolled user (measured: the stored Fernet token fails
+   AES-GCM, reads back `None`, verification fails closed). Turning it on there
+   needs a re-encryption step, or re-enrolment.
+4. **What should SIGTERM do?** Measured on the production-mode app:
+   `risk.manager` halts trading and fires the kill switch, writes
+   `kill_switch.flag` into the working directory, and the process keeps serving.
+   Docker therefore SIGKILLs it after 10 s on every `stop`/redeploy, and the flag
+   lives in `/app`, which survives `docker compose restart` — so a restart can
+   come back halted. Halting on SIGTERM may be exactly right; exiting afterwards,
+   and whether the halt should outlive a restart, is the decision. Not changed:
+   it is a risk gate.
+5. **`deployments/docker-compose.hostinger.yml` says "GENERATED from
+   docker-compose.yml"**, and no generator exists in the repository. One drift
+   was measured (`ALERTMANAGER_PAGERDUTY_KEY` not passed to alertmanager).
+   Write the generator, or drop the claim and own it by hand.
+
+### ~~A22. Hosted AI models are blocked until a superadmin saves the egress policy~~ · **DECIDED AND DONE 2026-10-02 — seed for local dev only**
+
+> `scripts/bootstrap_dev.py::seed_ai_egress_policy` saves `{"llm_local_only": false}`
+> when NO policy is saved, under `APP_ENV` development/dev/local/test only,
+> recorded as `changed_by="bootstrap_dev"` plus a SUPERADMIN audit entry. It never
+> overwrites a saved policy (an operator's "local only" survives a re-run) and is
+> refused under any other `APP_ENV`. `bootstrap_env.py`, `gen_env.sh`,
+> `bootstrap_prod.py` and `vps_bootstrap.sh` do not seed: production stays
+> fail-closed until a superadmin saves. **Evidence:** a real dev bootstrap, then
+> `run.py --mode api` with an `ANTHROPIC_API_KEY` → `GET /api/chat/status` reported
+> `egress.state = hosted_allowed`, and an admin generation was dispatched to the
+> Anthropic leg (it failed at the transport, as the key was fake). Production half:
+> `bootstrap_prod.py` run under `APP_ENV=production` with the same key leaves the
+> reasoning chain `["ollama"]`, state `local_only_unsaved`.
+> `tests/unit/test_dev_bootstrap_seeds_the_egress_policy.py` (12; 7 fail on the
+> pre-fix tree). The options as they were posed are kept below.
+
+
+Since 2026-09-28 the gateway fails closed: with no saved platform configuration
+(fresh install, restored DB, missing row) every role resolves to the local
+Ollama leg only, whatever API keys are set. That is correct and stays. What it
+means in practice, measured 2026-10-01 on a dev server with no saved policy:
+every AI page answered from the local model, and a deployment with an
+`ANTHROPIC_API_KEY` but no Ollama would have had **no AI at all** while a key
+sat in the environment. `/api/chat/status`, `/api/brain/health` and the AI
+Assistant page now say so in words (`egress.state = local_only_unsaved`).
+
+* **Keep it** — the operator saves Platform Configuration once (AI Core or
+  Settings) with "local only" off. Costs one step per deployment; nothing leaks
+  by default.
+* **Seed a saved policy at bootstrap** (`scripts/bootstrap_dev.py` /
+  `bootstrap_env.py`) — hosted models work out of the box, but the decision to
+  allow egress is then made by an installer rather than by a person.
+
+### ~~A23. AI Strategy is a "professional" page and an admin-only endpoint~~ · **DECIDED AND DONE 2026-10-02 — open to the plan**
+
+> `POST /api/brain/generate-strategy` is now gated by `require_plan("professional")`
+> (admins bypass, as on every plan gate), then `ai_quota(cost=3, feature="chat")` —
+> one generation is up to three model calls, sharing the chat allowance — then a
+> pre-flight `ai.gateway.budget.check(user.sub)` (429 with the reason). **Found on
+> the way:** generation was billed to the shared operator `"strategy-agent"`, so
+> the per-operator spend ceiling could not bound any one user; it is now billed
+> to the caller's `sub`, as chat already was. Each request writes one
+> `AI_STRATEGY / generate_strategy` entry through
+> `ComplianceManager.log_ai_strategy_request` (the single hash-chain writer):
+> who, chain role, provider/model, summed cost, model calls, outcome — including
+> refusals; the prompt is fingerprinted, never stored.
+> `tests/unit/test_auth_gates.py` now asserts the plan reason instead of a bare
+> 403 (the old pin held the wrong gate in place).
+> `tests/unit/test_ai_strategy_is_open_to_the_plan_it_is_sold_at.py` (9; 7 fail
+> pre-fix). **Live:** a free trader → 403 `PLAN_LIMIT_EXCEEDED`; admin → 200.
+> **Not proven live:** a professional trader, because the only grant reachable
+> without Stripe — superadmin `PATCH /users/{id}/plan` — writes `User.plan`,
+> which `require_plan` does not read (it reads the in-memory
+> `subscription_manager`; see `monetization/activation.py`'s storage note). That
+> split predates this change and affects every plan-gated route; see §A25.
+
+
+`/ai-strategy` is plan-gated to `professional` in `navConfig.ts`, and
+`POST /api/brain/generate-strategy` requires role `admin` (each generation is up
+to three paid model calls; `tests/unit/test_auth_gates.py` pins it). A
+professional, non-admin user can open the page and every generation returns
+403. The page now shows the server's reason ("Role 'admin' required") instead of
+"Request failed with status code 403", but the mismatch is a product decision:
+
+* **Keep admin-only** and hide or label the page for non-admins; or
+* **Open it to the plan** behind the per-user AI quota (`core/ai_quota.py`) and
+  the gateway's spend ceiling — the controls that already bound chat.
+
+The gate was not changed.
+
+### ~~A24. Model-written strategy code: generation is gated, deployment is not~~ · **DECIDED AND DONE 2026-10-02 — a dry run must pass**
+
+> `backtesting/strategy_dry_run.py` runs inside
+> `DynamicStrategyRegistry.register_strategy`, **before** the in-process compile —
+> the one choke point every route that registers code goes through
+> (`deploy-strategy`, `/api/dynamic-strategies/register`, no-code
+> `deploy_template`). It compiles the exact source through the registry's own
+> namespace in the shared sandbox (scrubbed env, no network, rlimits, wall-clock
+> kill) and drives it through `BacktestStrategyAdapter` +
+> `backtesting.engine_config.BacktestEngine` over the most recent 500 bars of
+> committed clean XAUUSD history (held out: the generator only sees live
+> candles). Refused unless every bar runs without raising, ≥1 order is placed,
+> net return after costs ≥ 0% and drawdown ≤ 25% (env may tighten; floors of
+> −10% / 50% cannot be configured past). It does not consult
+> `LLM_CODE_EXECUTION_ENABLED`. **Three defects found proving it:** the
+> registry's builtins had no `__build_class__`, so **no class ever compiled** —
+> every deploy, template and `/register` failed, and no test noticed because
+> every registry test faked the registry; `_compile_strategy` built
+> `StrategyConfig` without its required `timeframe`, fell back to a dict, and
+> every `BaseStrategy` subclass died on `self.config.name`; and the sandbox's
+> 512 MiB address-space limit **hangs** the engine's native libraries (now a
+> bounded per-call `address_space_bytes`). The first two were the only thing
+> keeping those routes from executing unrun code — so they were repaired
+> together with the gate, never alone. **Live:** a strategy that raises →
+> `dry_run_failed` ("raised on 499 of 500 bars — ZeroDivisionError"); a 10/30 MA
+> strategy → passed (18 orders, +49.7%, max DD 9.6%) and ACTIVE; a trader → 403.
+> The AI Strategy page announced "deployed" for every HTTP 200, refusals
+> included; it now shows the server's message.
+> `tests/unit/test_generated_strategy_must_pass_a_dry_run.py` (18, all fail
+> pre-fix), `frontend/src/test/ai_strategy_deploy_says_what_happened.test.tsx` (3).
+> **Behaviour change to re-verify:** `/api/nocode` template deploys and
+> `/api/dynamic-strategies/register` can now succeed — behind a passing dry run —
+> where they always failed before. Remaining decisions: §A25.
+
+
+`LLM_CODE_EXECUTION_ENABLED` (default **false**) stops `brain/llm_agent.py`
+from executing generated code, so with it off the generator now returns the
+code checked **statically** (parse, sandbox import/call screen, `GeneratedStrategy(BaseStrategy)`
+with `analyze` and `generate_signal`) and labelled `execution: "static_only"` —
+never presented as run or backtested. But `POST /api/brain/deploy-strategy`
+hands the same code to `strategies/dynamic_registry.py`, which `exec()`s it
+in-process (restricted builtins, admin-only) **regardless of that flag**. So the
+flag that keeps model code out of the trading process covers generation and
+not deployment.
+
+* **Make deploy honour the same flag** (or run its compile in `ai/sandbox`) —
+  consistent, but deployment of generated strategies stops by default; or
+* **Keep deploy as the deliberate human step** — an admin reviews the code and
+  chooses to deploy; document that the flag governs generation only.
+
+Not changed: tightening it would switch off a working feature without a
+decision, and loosening the generation gate was never on the table.
+
+### A25. What §A22–A24 surfaced that only the owner can decide *(new, 2026-10-02)*
+
+1. **Two plan stores.** `require_plan` reads `subscription_manager` (in memory,
+   lost on restart); the superadmin plan control writes `User.plan`. A comped or
+   manually upgraded customer is refused by every plan gate. Make `User.plan`
+   authoritative, or add a subscriptions table.
+2. **The generator is told to write code deployment cannot load.** Its system
+   prompt says to `import pandas`, `ta` and `strategies.base`; the registry's
+   namespace has no `__import__` and injects `np`, `BaseStrategy`, `Signal`,
+   `SignalType`, `StrategyConfig` instead. So prompt-conformant code is refused
+   at the dry run (`COMPILE_FAILED`). Either change the prompt to the registry's
+   contract, or widen the namespace (the registry's docstring forbids that
+   without a real process boundary).
+3. **Activated strategies are consumed by nothing.** No production code reads
+   `get_active_strategies()` to generate signals, and startup builds
+   `app_state.dynamic_strategy_registry` while the API routes use a separate
+   module singleton. "Active" is a registry state, not trading.
+4. **`LLM_CODE_EXECUTION_ENABLED=true` cannot work.** Its sandbox smoke test runs
+   `python -I` without the repo on `sys.path`, so the generator's own example
+   skeleton fails with `No module named 'strategies'` (and the 512 MiB limit
+   would hang pandas). Fix, or retire the flag's "executed" path.
+5. **Dry-run thresholds** (0% net, 25% DD, 500 daily bars) are a starting point
+   chosen here, not an owner decision.
+6. **Amber vs the daily-loss limit** (Tier 3.2): with the defaults (5% daily,
+   10% total, amber at 6%) a one-day fall halts before amber can warn. Lower the
+   amber fraction, or accept amber as a multi-day warning.
+7. **`/api/ai-notifications` refuses everyone**: it requires role `viewer`, which
+   `api.auth._ROLE_RANK` does not contain. Map it to the lowest role (each user
+   still sees only their own inbox), or retire the routes.
+8. **Proactive notices are per process** (Tier 3.2): persist them if unseen
+   notices must survive a restart or be shared across workers.
+
+### A26. Heavy work runs as fixed superadmin jobs; a free-form terminal is not built *(new, 2026-10-02)*
+
+Training, the multi-symbol backtest and the measurement reports run from
+`api/admin_jobs.py` (`/api/admin/jobs`) as **fixed** jobs: each is a constant
+argv with enumerated option values (422 on anything else), run with
+`sys.executable` in its own process group with a scrubbed environment
+(`PATH`, `LANG`, `LC_ALL`, `TZ`, `HOME`, plus `PYTHONPATH` = repo root — no
+`DATABASE_URL`, secrets or proxy URLs), killed as a group on timeout or cancel,
+behind `require_superadmin_2fa`, with start/finish in the superadmin audit chain.
+A free-form AI code terminal was considered and **not built**.
+
+Open for the owner:
+
+* **Egress proxy.** Proxy URLs can embed credentials, so they are not passed
+  on; a deployment that needs a proxy for yfinance will see `retrain_model` and
+  `full_backtest` fail with a network error. Allowlisting `HTTPS_PROXY` is a
+  decision, not a default.
+* **`reports` → `drift_guard`** exits 1 today: the stale-model gate (§A0)
+  refuses inference. That is the gate working; the job reports it as `failed`.
+* Run state is in-process memory — a restart forgets runs and kills children.
+
+**Added 2026-10-02:** `monte_carlo` (`scripts/reconcile_backtest.py --mc-runs
+200|1000`, ~55s at 200, rewrites the tracked `data/monte_carlo_results.json` and
+`data/reconciled_backtest.json`), `doc_metrics` (`--check` default, `--sync`
+rewrites tracked docs) and `reports` → `schema_migrations`
+(`scripts/schema_migration_check.py`, static). **Not added, with reason:**
+dependency scan (`pip-audit` not installed; `npm audit` is not a Python entry
+point and needs registry egress), walk-forward sweep (`backtesting/walk_forward.py`
+has no CLI), DB reconciliation (`scripts/backfill_check.py` needs `DATABASE_URL`,
+which the scrubbed env withholds — forwarding it is an owner decision),
+provenance rebuild (`--adopt` re-baselines the ratchet, which loosens a gate),
+feed resync (no one-shot CLI in `data_layer/`).
+
+**Added 2026-10-02 — `draft_improvement` (ADR 0022): DRAFT-ONLY, NO AUTO-MERGE.**
+The platform's routed model can propose a patch to `drafts/<run_id>.md`
+(gitignored); nothing applies, runs, commits, branches, opens a PR or merges it.
+A human reads it, applies it in a real session, and it goes through tests, CI and
+review like any change. Automating any of those steps is an owner decision that
+needs a new ADR superseding 0022 — not a follow-up task.
+
 ## §B — Work, ranked
 
 Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones.
@@ -955,12 +1669,12 @@ Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones
 |---|---|---|
 | `ai/hub/capabilities.py` | Specification capabilities and their evidence | 233 rows · 230 live · 3 staged · 233/233 evidence resolves |
 | `scripts/capability_callers.py` | Live rows with no production caller | 154 screened · **37 flagged** |
-| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 201 registered · **197 unowned** · 3 contested subjects |
+| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 263 registered · **196 unowned** · 3 contested subjects |
 | `docs/FRESHNESS_BASELINE.toml` | Stale references in living documents | **36 outstanding** |
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |
 | `scripts/group4_preservation.py` | Has any title from either Group 4 source been dropped? | 304 titles · **0 missing** ✓ |
-| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 36 gates · **36 proven · 0 unproven** ✓ |
+| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 39 gates · **39 proven · 0 unproven** ✓ |
 
 ### B1. Critical — do these first
 
@@ -973,14 +1687,14 @@ Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones
 
 | # | Item | Where |
 |---:|---|---|
-| 2 | Acceleration answer-invariance — cache age carried, downgrade always visible | Group 2 Ch 28, 32, 33 |
-| 3 | Data egress and sovereignty boundary | Group 2 Ch 13 — blocks Group 1 §23/§24 |
+| 2 | Acceleration answer-invariance — AI gateway now carries cache age, honors caller freshness and reports fallback reason; market-data caches, other routers and end-to-end answer invariance remain | Group 2 Ch 28, 32, 33 |
+| 3 | Data egress and sovereignty boundary — gateway policy read now refuses hosted dispatch on DB outage/corrupt policy and rejects unapproved local endpoints; deployment network policy and the wider non-gateway data paths remain open | Group 2 Ch 13 — blocks Group 1 §23/§24 |
 | 4 | Correlation key joining metrics, traces, logs and changes | Group 2 Ch 14 — blocks Group 1 §16 |
 | ~~5~~ | ~~Change records carrying their expected effect~~ | **DONE 2026-09-09 — see §E24.** `deployment/change_records.py`, enforced at `commit-msg`. Group 1 §16, §21 and §32 are unblocked |
 | 6 | Authority Tiers 0 and 3 (four of six exist) | Group 2 Ch 10 · INV-09 · Group 4 Ch 6 |
 | 7 | Stated degradation order, trading path excluded from it | Group 2 Ch 34 |
 | 8 | Progressive delivery and automated rollback | Group 2 Ch 5 |
-| 9 | Package ownership register with enforced edges | Group 2 Ch 1 · INV-01 |
+| 9 | Package ownership register with enforced edges — Python AST edge gate exists; individual maintainer ownership and non-Python packages still open | Group 2 Ch 1 · INV-01 |
 | 10 | Injection evidence as a traceability link | Group 3 Ch 13 |
 | ~~11~~ | ~~ADR system, back-filling the eight known decisions~~ | **DONE 2026-09-09 — see §E22.** `docs/decisions/`, nine records, gated in pre-commit |
 | 12 | Failure memory with the five questions | Group 3 Ch 8 — seven lessons currently live only in a transcript |
@@ -1060,7 +1774,7 @@ is the baseline, new violations block, and the baseline may only fall.
 | Stale references in living documents | 41 | `scripts/docs_freshness.py` |
 | Live capabilities with no production caller | 37 flagged of 154 | `scripts/capability_callers.py` |
 | Contested document subjects | 3 | named in `docs/REGISTRY.toml` |
-| Modules with recorded coverage debt | 219 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
+| Modules with recorded coverage debt | 218 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
 
 **The 223 is not 223 untested modules.** Every entry was recorded because
 measurement returned `None`, and until §E20 measurement returned `None` for
@@ -1107,7 +1821,7 @@ written and the evidence locator resolves, but the row is not claimed live.
 ## §E — Constitutional invariants not yet AVAILABLE
 
 Eleven of twenty-one. INV-03 (*every subsystem has an owner or governance
-authority*) is the only **NEW** one, and it is the same fact as the 197 unowned
+authority*) is the only **NEW** one, and it is the same fact as the 196 unowned
 documents in §C — one gap, two views. The other ten are PARTIAL: they exist and
 under-reach, with the shortfall named per row in `GROUP4_CONSTITUTION.md`.
 
@@ -2850,7 +3564,7 @@ recognised as patterns.
 ### Measured after
 
     adr.py --check        9 records, all well formed
-    gate_evidence.py      36 gates · 36 proven able to fail · 0 unproven
+    gate_evidence.py      39 gates · 39 proven able to fail · 0 unproven
     docs_registry.py      0 blocking (all nine registered T3, owned)
     docs_freshness.py     0 blocking · doc_metrics 0 drifted
 
@@ -3052,7 +3766,7 @@ one hook type over. Both types are installed now.
 
     change_records                                42 tests
     change-record gate injections                 15 tests
-    gate_evidence.py                              36 gates · 36 proven · 0 unproven
+    gate_evidence.py                              39 gates · 39 proven · 0 unproven
     adr.py --check                                11 records, all well formed
     docs_registry / docs_freshness / doc_metrics  0 blocking · 0 drifted
 
@@ -3119,7 +3833,7 @@ item 14 is *tier the six dated audits*, and a seventh would grow the debt.
     backend tests        21,732 pass · 0 fail · 30 skipped
     frontend tests        2,809 pass · 0 fail  (154 files)
     CI gates                 14 of 14 pass
-    gate evidence            36 gates · 36 proven able to fail · 0 unproven
+    gate evidence            39 gates · 39 proven able to fail · 0 unproven
     security analyzer         0 findings
     invariant predicates    339 across 34 modules
     spec capabilities       233 rows · 233 live · 0 staged
@@ -3174,7 +3888,7 @@ INV-01 (purpose), INV-02 (inputs and outputs), INV-03 (owner — the only NEW
 one), INV-04 (KPIs), INV-07 (versioning and lifecycle) and INV-14 (retirement
 dependencies) are all per-subsystem declarations, which is what Group 2 Chapter
 1's **package ownership register** is. It also retires ADR 0011's compromise,
-gives the 197 unowned documents an owner to follow, turns the caller screen's
+gives the 196 unowned documents an owner to follow, turns the caller screen's
 "inspect this" into "ask this person", and is the input Group 2 item 18 (debt
 budget) and item 22 (`data/` ÷ `data_layer/`) both need.
 
@@ -3250,7 +3964,7 @@ that one fact:
 
 **Closed this session:** `scripts/frontend_colour_ratchet.py` +
 `docs/FRONTEND_COLOUR_DEBT.json`, wired into pre-commit and registered in
-`GATE_EVIDENCE.toml` (36 gates, 36 proven). The count may now only fall.
+`GATE_EVIDENCE.toml` (39 gates, 39 proven). The count may now only fall.
 
 **The codemod was the owner's call and the owner made it, 2026-09-14.**
 `scripts/frontend_token_codemod.py` retired 2,628 literals across 169 files —
@@ -5490,7 +6204,7 @@ run, not a recollection.
 | Group 2 platform gaps | 19 outstanding (3 struck through) |
 | Group 3 knowledge gaps | 6 outstanding (8 struck through) |
 | Group 4 invariants | 21 recorded · **11 not yet AVAILABLE** |
-| Safety gates | 36 gates · 36 proven able to fail · **0 unproven** |
+| Safety gates | 39 gates · 39 proven able to fail · **0 unproven** |
 | Coverage debt | 365 modules recorded |
 | Owner decisions | §A1 (RPO/RTO), §A4, §A5, plus three opened this session |
 
@@ -5716,6 +6430,21 @@ Every remaining row is one to inspect. None is a wolf the reader has to learn
 to ignore.
 
 ---
+
+**2026-09-28 follow-up:** `core/startup_factories.py` now publishes a failed
+health sweep to `ai.bus.health_failure` through `TriggerRegistry`. The trigger
+enqueues a bounded, system-scoped operational notice; the sweep drains it
+outside the bus callback. It attaches if the agent bus starts late and closes
+its subscription on cancellation. `tests/unit/test_health_sweep_trigger.py`
+exercises delivery, isolation, capacity refusal and late startup. The earlier
+"reached by nothing" observation above is historical. This narrow notice does
+not implement general event-triggered task execution, so
+`parallel.event_triggered` remains staged. The static caller screen now sees
+the narrow `TriggerRegistry` caller and clears its flag; it cannot infer
+whether broad event-triggered work has a production execution path.
+The Phase B state gate permits precisely the health-notice caller while the
+row stays staged; a further production reference fails its fixed caller count
+and requires a fresh scope review.
 
 ## §E49 — The omit list was an accumulation, not a policy (2026-09-10)
 
@@ -6786,3 +7515,365 @@ it to `PARTIAL`, so a green reading is a measurement rather than an agreement.
 PARTIAL 11 · OWNER 5 · UNVERIFIED 0 · FIXED 62. Eleven PARTIAL and five OWNER
 remain, and the two follow-ups above are new work that this entry created rather
 than closed.
+
+## 2026-09-25 — AI safety gates and remaining evidence
+
+The software admission path now requires an active registry pointer and artifact
+digest, current training data, and complete cost-adjusted realized trade records
+whose count, Sharpe, and standard error can be remeasured. The independent
+multi-symbol research backtest trains separate models; its report preserves all
+returns but does not attest to the active serving model. Claimed metrics or a
+report's `model_sha256` field alone cannot prove that the model generated the
+trades or that market data was authentic.
+
+The shipped model lacks real artifact-associated trade evidence. CI's explicit
+paper-only quarantine is a negative proof that live authorization stays refused,
+not proof of a working trading edge. A current licensed XAUUSD data source,
+genuine model-bound forward results, and operational validation remain required
+before a production promotion or live OANDA run. Paid external-model calls
+also require a shared atomic budget counter in production; missing Redis
+refuses those calls.
+
+## 2026-09-28 — Gateway egress policy under configuration failure
+
+`ai/gateway/chain.py` previously called the superadmin config loader, which
+returned `llm_local_only=False` defaults when Redis and the database could not
+answer. A deployment with a saved local-only restriction could then send a
+prompt to a hosted fallback. The gateway now reads the durable database policy
+with an availability result. A missing row, unavailable database, corrupt or
+legacy record permits local inference only. Hosted inference requires a durable
+record with an explicit boolean egress policy. This applies to
+completion, streaming and embeddings, and a failed config save returns 503.
+
+Local-only mode accepts loopback Ollama by default. A cluster deployment must
+explicitly list its internal Ollama hostname in `OLLAMA_LOCAL_ONLY_HOSTS` (a
+comma-separated deployment setting); an arbitrary `OLLAMA_BASE_URL` is refused.
+The Ollama transport ignores process proxy settings, including for streams and
+embeddings. Regression tests inject DB failures and a capturing HTTP proxy.
+**This is a partial closure of
+the Group 2 boundary**, not a sovereignty attestation: deployment network
+egress rules and non-gateway data paths still need separate proof.
+
+## 2026-09-29 — AI answer freshness and visible fallback
+
+The gateway's response cache now returns a measured monotonic age with every
+hit. A model request can set `max_cache_age_s`; an entry older than that limit
+takes the live model path even if its TTL has not expired. Cache statistics
+record `absent`, `expired`, `age_exceeded` and missing-value miss reasons.
+Buffered and streamed model responses carry the first attempted model and the
+reason for a fallback. The `/api/brain/complete` response exposes those fields
+alongside cache age when available. A cache hit retains the fallback explanation
+and reports the age measured on that lookup, not the original generation's
+latency. Tests advance a controlled clock and inject a provider timeout.
+
+This closes the AI gateway portion of the Group 2 acceleration gap only. The
+market-data caches, other routing surfaces, predictive preloading and a
+system-wide answer-invariance proof still need their own work.
+
+## §E60 — One deployment guide per target, and the five defects behind "the env file doesn't generate correctly" (2026-10-01)
+
+Owner report: "I want deployment that works on Mac, Windows and a VPS, and the
+env file doesn't generate correctly." Every claim below was measured by
+executing the generator or script and loading its output with the program that
+consumes it; what could not be executed is named.
+
+**Defects found and fixed, each with a test that failed first**
+
+| Defect | Where | Test |
+|---|---|---|
+| A repo path with a space wrote `DATABASE_URL` unquoted; `start.sh` exited 127 at `source .env`. An apostrophe exited 2 | `scripts/bootstrap_dev.py` | `test_generated_env_loads_identically_everywhere.py` |
+| A `.env` written on Windows was CRLF; bash kept `\r` on every value | `bootstrap_dev.py`, `bootstrap_env.py` | same |
+| `start.ps1` kept quotes python-dotenv strips, and the process env beats `load_dotenv(override=False)` | `start.ps1` (run in PowerShell 7.4.6) | same |
+| `gen_env.sh`'s advisory compose check aborted the script under `pipefail`, before the passwords were printed | `deployments/gen_env.sh` | `test_vps_env_generators_agree.py` |
+| `gen_env.sh` / `vps_bootstrap.sh` generated no `DB_ENCRYPTION_KEY` (the other two generators do) | both | same |
+| `bootstrap_prod.py` — DEPLOYMENT.md's seed step — exited 1 on a `gen_env.sh` deployment | `.env.production.example` | same |
+| `vps_bootstrap.sh` never enabled nginx's `standalone-proxy` profile, so certbot had nothing on port 80 | `deployments/vps_bootstrap.sh` | `test_vps_bootstrap_starts_the_proxy_it_needs.py` |
+| README's quickstart step ran `quickstart.py`, which exits 1; twenty instructions in seventeen files said to copy `.env.example` to `.env`, which startup validation rejects in both modes | docs | `test_setup_docs_name_a_working_env_generator.py` |
+
+**Ruled out by execution:** python-dotenv round-trips all 200 generated dev
+files; a `-`/`--`-leading Redis password starts `redis:7-alpine` with auth
+enforced; Compose reads CRLF and spaced values correctly; the Windows SQLite URL
+form opens; `hdwallet`'s Windows marker and `requirements.lock` are intact
+(11 tests).
+
+**VPS path, executed:** `docker-compose.yml` postgres + redis with `gen_env.sh`
+secrets → healthy; Dockerfile stage 1 built (738 packages); the image's CMD
+under Python 3.12 with the app service's resolved Compose environment →
+preflight 9/9 (migrations on Postgres), `/ready` true with 11/11 components,
+SPA routes byte-identical to the built shell, superadmin login 200. **Not
+executed:** Dockerfile stage 2 (egress policy denied `deb.debian.org`), and
+`vps_bootstrap.sh` / `deployments/deploy.sh` end to end (root, DNS, a real
+certificate). **macOS/Windows:** `start.sh` executed on Linux; `start.ps1`'s
+loader executed in PowerShell 7.4.6; Windows PowerShell 5.1, `start.bat` and a
+real Mac were not available.
+
+**Documents:** `DEPLOYMENT.md` is the hub and the VPS guide;
+`docs/LOCAL_DEVELOPMENT.md` (new) is macOS + Windows; `docs/DEPLOYMENT.md` is a
+pointer; `deployments/DEPLOY_VPS.md` (CI deploy) and `docs/UPDATE_RUNBOOK.md`
+stay as the specific how-tos the hub routes to. Owner decisions: §A21.
+
+## 2026-10-02 — Every AI page answers through the chain, knows the platform, and can see
+
+The owner reported: Ollama does not serve the AI pages, the model "doesn't
+recognize my platform", the AI chat "cannot chat", no page accepts an image,
+and AI Strategy "doesn't generate one". Each was reproduced on a live server
+(`run.py --mode api`, a trader and an admin login, CSRF double-submit) before it
+was fixed; the tests below fail on the pre-fix tree and pass after.
+
+**Routing.** `api/chat.py`, `api/brain.py` (chat, generate-strategy, health,
+status, insights) decided "is AI available" from `_detect_llm_backend()` —
+`ANTHROPIC_API_KEY`/`OPENAI_API_KEY` only — and `LLMAgent` refused to construct
+without one of them, although its calls already went through the gateway. A
+local-only, Google-only or OpenAI-compatible deployment got a canned offline
+paragraph. They now ask `ai/assistant/routing.py`, which answers from the same
+`resolve_chain` + `build_providers` the gateway dispatches on, and
+`LLMAgent(backend="gateway")` lets the chain decide. Switching the chain on AI
+Core switches every surface (`test_switching_the_chain_on_ai_core_switches_every_surface`).
+In the gateway itself: `build_providers()` omitted Ollama when the chain had just
+promoted it on the readiness probe (no `OLLAMA_BASE_URL` set) — the leg was
+skipped as `no_credentials`; an unpulled local model (HTTP 404) halted the chain
+instead of falling through; the local leg ignored `LOCAL_MODEL_NAMES`.
+`tests/unit/test_local_leg_is_reachable_and_can_see.py` (13),
+`tests/unit/test_every_ai_surface_routes_through_the_chain.py` (21).
+
+**Self-knowledge.** Nothing told a model what HOPEFX is. `ai/assistant/knowledge.py`
+builds a bounded platform reference for every chat turn: honesty rules, curated
+facts checked against the code (`ai/assistant/platform_facts.md`), the page
+catalogue DERIVED from the frontend navigation (`ai/assistant/platform_pages.json`,
+`python scripts/ai_platform_catalogue.py --check` fails on drift), the live
+model routing (names only — never a key or URL), and labelled documentation
+excerpts. The offline reply, which sent users to a "Risk page" and a "Positions
+page" that do not exist, now answers from the same reference.
+`tests/unit/test_the_assistant_knows_the_platform.py` (13).
+
+**Images.** The gateway could already carry images to hosted vision models;
+nothing in the UI or chat routes could send one. `/api/chat` and
+`/api/brain/chat` take up to four images; they go to the `vision` chain when a
+model there can see, and when none can the reply says the image was not read
+and the answering model is told it cannot see it. Ollama gained image support
+per MODEL (`accepts_images`: `/api/show` capabilities, then
+`OLLAMA_VISION_MODELS`, then known families) and the vision role's local leg is
+a vision model (`OLLAMA_VISION_MODEL`, default `llava`). The degraded
+(non-streaming) path no longer drops images. `<AIChat>` gained attach, paste
+and drop with previews and in-browser downscaling (`frontend/src/lib/imageAttach.ts`).
+
+**Strategy generation.** Three causes: the 503 above; with
+`LLM_CODE_EXECUTION_ENABLED=false` (the default, unchanged) every attempt was
+fed back to the model as a "compile error" three times and no code was
+returned; and the browser abandoned the request at axios's 30 s default. Now:
+static check and return (`execution: "static_only"`, with a notice), 420 s
+client budget, server reasons shown, best-attempt code kept. See §A23/§A24.
+
+**Also fixed on the way.** `GET /api/brain/status` returned the raw API key as
+`model` to any signed-in browser. `support/answering.py`, `ai/improve/patcher.py`
+and `ai/telemetry/neural.py` built `GatewayClient()` with an empty provider map,
+so support answers and the improvement cycle could reach no model and telemetry
+reported zero providers. The chat turn timeout was a fixed 25 s, too short for a
+local model on CPU (`CHAT_TIMEOUT_S`, default 90). `/api/chat`'s agent map was
+unbounded and unlocked; it now has a cap and a per-conversation lock.
+
+**Not verified here.** The sandbox cannot run Ollama (ollama.com, the model
+registry and GitHub release assets answer 403), so the live runs used an
+Ollama-protocol server and a real-HTTP test (`test_end_to_end_over_http_to_a_local_model`).
+Hosted vendors could not be reached either: a deliberately wrong OpenAI key
+failed at the transport (`connection_error`) and the chain fell through to the
+local leg; the 401 → `provider_unavailable` mapping is covered by the adapter
+tests. No browser binary could be installed, so the UI is proven by component
+tests (vitest) and the API by live requests, not by a driven browser.
+
+## 2026-10-02 (later) — §A22, §A23, §A24 closed
+
+Owner-approved recommendations, implemented test-first; every new test was run
+against the pre-fix tree (30 failed + 4 errors there) and passes after.
+
+| § | Change | Where | Proof |
+|---|---|---|---|
+| A22 | Dev bootstrap seeds `llm_local_only: false` when nothing is saved; production generators do not | `scripts/bootstrap_dev.py::seed_ai_egress_policy` | `test_dev_bootstrap_seeds_the_egress_policy.py` (12) · live `/api/chat/status` → `hosted_allowed` |
+| A23 | generate-strategy: plan `professional` + quota (3 units) + pre-flight spend ceiling, billed to the caller, audited per request | `api/brain.py`, `brain/llm_agent.py` (`spent_usd`, `model_calls`), `compliance/compliance_manager.py::log_ai_strategy_request` | `test_ai_strategy_is_open_to_the_plan_it_is_sold_at.py` (9) · `test_auth_gates.py` |
+| A24 | Dry run in the sandbox through the registry's own namespace, before in-process compile, on every registration route | `backtesting/strategy_dry_run.py` (mechanics), `core/strategy_dry_run.py` (composition, for the package boundaries), `strategies/dynamic_registry.py`, `ai/sandbox/runner.py` (`cpu_seconds`, `address_space_bytes`), `api/brain.py`, `frontend/src/pages/AIStrategyGenerator.tsx` | `test_generated_strategy_must_pass_a_dry_run.py` (18) · `ai_strategy_deploy_says_what_happened.test.tsx` (3) · live deploys |
+
+Defects found on the way and fixed: the registry compiled no class at all
+(`__build_class__`), nor any `BaseStrategy` subclass (`StrategyConfig` without
+`timeframe`); the sandbox's 512 MiB limit hangs the backtesting engine's native
+libraries; generation was billed to one shared operator; the AI Strategy page
+reported refused deploys as deployed, and gave deploy axios's 30 s default.
+Found and left for the owner: §A25.
+
+### What the earlier "Not verified here" now has, and what it still lacks
+
+Re-attempted in a later session, 2026-10-02, rather than assumed still blocked.
+
+* **A real browser — now verified.** Playwright's CDN is refused by the egress
+  policy (`cdn.playwright.dev`, 403), but a Chromium build that ships inside an
+  npm package (`@sparticuz/chromium`, Chromium 153, from the allowlisted npm
+  registry) runs headless and drives the built app through `playwright-core`.
+  Against `run.py --mode api` serving the production build: **AIChat** — attach
+  via the file picker and a dispatched drag-and-drop both showed the preview,
+  and both replies came from the vision leg (`ollama · llava`) stating it
+  received 1 image, which the model server's own request log confirms;
+  **AI Strategy** as admin — generated (static-only notice shown), deployed,
+  and the page showed the server's dry-run verdict; as a free trader —
+  "Professional plan required". The model behind it was still an
+  Ollama-protocol stand-in (below). Nothing of this is committed as a test: the
+  browser comes from an npm package intended for Lambda, and a repo e2e suite
+  should not depend on it.
+* **Python 3.12 — now verified.** A 3.12.3 venv with `requirements-ci.txt`
+  constrained by `requirements.lock` (`-c`: the lock's pins without its CUDA
+  wheels, which the Dockerfile also avoids): the AI suite — `test_ai_*`,
+  `test_brain_*`, `test_gateway_*`, the chain/knowledge/local-leg files and
+  every §A22–A24 test — **689 passed, 1 skipped, 0 failed**. No committed model
+  artifact changed on either interpreter (`git status` clean).
+* **Hosted vendor — partly.** `api.anthropic.com` is reachable from this
+  sandbox: the live run above made a real round trip with a deliberately
+  invalid key, and the gateway mapped Anthropic's real 401 to
+  `provider_unavailable` and fell through — until now proven only by adapter
+  tests. No valid key exists here, so a successful hosted answer is still
+  unverified. `api.openai.com` is refused by the egress policy.
+* **Real Ollama — still not.** `ollama.com` and `registry.ollama.ai` are refused
+  by the egress policy, so no model can be pulled; the stand-in remains the
+  evidence.
+
+## 2026-10-02 — The chat assistant can look things up (Tier 3.1)
+
+Owner-approved roadmap, item 1. The assistant could only talk. It now calls
+three READ-ONLY tools mid-conversation — `market_chart`, `risk_status`,
+`account_balance` — and each is an HTTP `GET` to the route the UI itself reads
+(`/api/trading/ohlcv/{symbol}`, `/api/trading/risk`, `/api/billing/balance`),
+made **in-process as the signed-in user** with their own token
+(`ai/assistant/caller.py`): the same middleware, auth, plan gate and rate limit
+a browser hits. A free user's assistant gets the free user's 403 on balances.
+
+Built on what existed rather than beside it: a new `assistant` department in
+`ai/departments` (the one table behind the directory, the permission registry
+and the bus), a **model-driven planner** for `ai/agent/loop.py::run_loop`
+(`ai/assistant/agentic.py` — the loop's docstring anticipated it), every call
+through `ToolBus.invoke` (permission registry, then constitutional
+invariants), results fenced into the prompt with `ToolResult.as_prompt_data`.
+The gateway has no native function calling, so the protocol is textual: the
+model answers, or replies with one `<tool_call>{...}</tool_call>`. A turn that
+needs no tool costs the one model call it cost before; a tool turn at most
+four (three lookups, then an answer with no tools offered).
+
+**Refused by construction, and tested:** anything but the three chat tools —
+`markets_execution.place_order`, and `assistant.recall_memory`, which would read
+other users' remembered turns — never reaches the bus; a tool with no bound
+caller, or a caller for another user, refuses; tool scaffolding never enters the
+conversation history (`LLMAgent.chat(persist=False)` + `remember_exchange`);
+`run_loop` remembers tool names, never message text. **No mutating tool exists**
+— `run_loop` offers READ_ONLY actions only, so an order from chat would need a
+separate, confirmed step that is not built. `CHAT_TOOLS_ENABLED=false` turns
+the tools off. A watcher (`assistant/chat_lookups_refused`) notices when the
+gates keep refusing the assistant.
+
+**Found and fixed on the way:** `GET /api/trading/risk` reported a real balance
+of **0 as 100,000** (`x or 100_000.0`) and answered every failure with zeros
+byte-identical to a flat, healthy account. It now carries `available`, and a
+failed read says so (`test_the_risk_snapshot_never_invents_a_balance.py`, 4 —
+red on the pre-fix tree with `assert 100000.0 == 0.0`).
+
+**Evidence.** `tests/unit/test_the_assistant_can_look_things_up.py` (15; all red
+pre-fix), `test_assistant_tools_refuse_honestly.py` (22: bad arguments refused
+before any request, failed/placeholder/unread readings never become numbers,
+the caller only from the request's own token),
+`test_every_watcher_tells_unmeasured_from_fine.py` (22: every department
+watcher's unmeasured/fine/finding rule, which had never run under a test —
+`ai/awareness/watchers.py` was below the coverage gate before this change),
+`frontend/src/test/ai_chat_shows_what_it_looked_up.test.tsx` (4; 3 red pre-fix).
+The chat/agent/department/AI regression set: **1623 passed, 1 skipped on both
+Python 3.11 and 3.12**. **Live, in a real Chromium** against `run.py --mode
+api` (model: the Ollama-protocol stand-in, which chose the tool): "what's my
+current risk?" → card from `/api/trading/risk` (the paper account's figures);
+"show me the gold chart" → 40 real daily bars with "Stale: the last bar is from
+2026-03-25 … not a live price"; "what's my balance?" → the Free plan's refusal,
+verbatim. The server log shows the lookups as in-process requests
+(`GET http://assistant.internal/api/trading/risk 200`).
+
+## 2026-10-02 — The AI speaks first when risk crosses a threshold (Tier 3.2)
+
+Owner-approved roadmap, item 2: one real trigger, done well. When the account's
+drawdown crosses the **risk manager's own** thresholds — amber at 60% of
+`max_drawdown_pct` (`RiskManager._DD_AMBER_FRAC`) or any halt — the assistant
+says so unprompted: queued for the next visit to an AI surface
+(`GET /api/chat/notices`, per-user "seen") and pushed live on the private
+`alerts` WebSocket channel the UI already subscribes to (`type: "ai_notice"`).
+
+**A dead control, found and made live.** The amber warning existed only in
+`RiskManager._check_circuit_breakers`, which **no production code calls**: the
+engine updates equity through `update_equity`, which halts at 100% and never
+evaluated amber. So the early warning — including its existing Telegram /
+AlertEngine alert — had never fired outside a test. Proven red on the
+production path (`assert [] == ['amber']` at 6.5% drawdown against a 10%
+limit), then wired into `update_equity` via a shared `_evaluate_amber`, which
+re-arms once drawdown recovers below `_DD_MED_FRAC` (50%) so a second excursion
+warns again. A warning only: no state any gate reads changes, the halt is where
+it was, and a listener that raises still leaves the account halted (tested).
+
+**Path, all existing machinery.** `risk.manager.add_threshold_listener` (an
+observer called after the decision, exceptions swallowed and logged) → the agent
+bus → a `TriggerRegistry` trigger that only ENQUEUES (`ai/bus/risk_threshold.py`,
+the `health_failure` pattern: only a level and three numeric percentages
+cross; anything else is refused before publishing) → drained outside the bus
+callback into `ai/assistant/proactive.py` → `GET /api/chat/notices` + live push.
+Wired at startup by `core/startup_factories.py::init_ai_risk_notices`
+(`ai_risk_notices`, after `ai_agent_bus`, `required=False`). The text is
+**composed from the measured figures, not generated** — a risk warning is the
+one message that must not contain an invented number.
+
+**Capability row reviewed, kept staged.** `parallel.event_triggered`'s tripwire
+(`test_orchestration_does_not_starve_or_reorder.py`) pins the trigger registry's
+production callers and demanded a scope review when this third one appeared.
+Both callers (health notice, risk notice) enqueue a NOTICE and drain it into a
+feed; neither executes an agent task, so general event-triggered task execution
+is still not built and the row stays `staged`. The tripwire now pins 3 with the
+review written beside it.
+
+**Evidence.** `tests/unit/test_risk_thresholds_reach_the_ai_unprompted.py` (18:
+amber from `update_equity`, once, re-armed; halt announced; a raising listener
+leaves the halt; enqueue-not-deliver; malformed events refused; per-user seen;
+bounded feed; end to end from a real `RiskManager` through a real `AgentBus`
+and the startup wiring to the route), `frontend/src/test/ai_chat_speaks_first_about_risk.test.tsx`
+(4). Risk regression 1653 passed; startup/registry/bus/WebSocket regression 1717
+passed; full frontend suite 194 files / 3119 passed. **Live, in a real
+Chromium** against the real app under uvicorn (full startup registry; the
+harness lowered equity on the app's own `RiskManager`): no notice before; amber
+and then the halt appeared on the open AI page **without a reload** (two
+`ai_notice` frames on `alerts`); both survived a reload; dismissing one left
+one. The server log shows the amber warning firing from `update_equity` for the
+first time, and the halt firing the real kill switch.
+
+**Left for the owner (§A25 additions).** With the defaults — daily loss 5%,
+max drawdown 10%, amber at 6% — a single-day fall reaches the daily-loss halt
+**before** amber, so amber can only fire on a multi-day drawdown. The
+notices live in process memory (like the notification inbox): a restart forgets
+unseen ones, and on several workers each worker has its own feed. And
+`api/ai_notifications.py` gates every route on role `viewer`, which `api.auth`
+does not rank, so the AI notification inbox refuses every user, superadmin
+included.
+
+## 2026-10-02 — The research notebook executor is superadmin-only and sandboxed
+
+`research/__init__.py` executed notebook cells with an in-process
+`exec(compile(...))` and full `__builtins__` — inside the API worker that holds
+the broker keys, the Stripe secret and the database URL — under a docstring that
+claimed RestrictedPython. Any `trader` reached it through
+`POST /api/research/notebooks/{id}/cells/{cell_id}/execute`, `/execute` and the
+`/run` alias.
+
+Now: all three execution routes depend on `require_superadmin_2fa` (superadmin
+role AND a TOTP-verified token; the ownership check is unchanged), and a cell runs
+through `ai.sandbox.runner.run` — child process, allowlisted environment with no
+credentials, rlimits, wall-clock kill, socket block, static pre-filter — with its
+default limits unchanged. If the runner cannot load (e.g. no `resource` module)
+or does not complete, the cell is `ERROR`; there is no in-process fallback.
+Nothing was widened: no new endpoint, no network, no package install.
+
+What remains true and is not hidden: the runner is not a kernel jail — it can
+still read files the service user can read — which is why the superadmin gate
+stays in front of it. A trader using the Research page now gets 403 on Run; if
+traders should run research code again, that needs a real isolation boundary
+(container/seccomp) first, and is the owner's call. Also fixed: `GET
+/notebooks/{id}` and `/run` 500'd for any notebook with a cell
+(`NotebookCell.created_at` does not exist).
+`python scripts/correction_register.py --id NOTEBOOK-EXEC-IN-PROCESS` ·
+`tests/unit/test_research_notebook_executor_is_sandboxed.py` (15 of 21 fail on
+the pre-fix tree).

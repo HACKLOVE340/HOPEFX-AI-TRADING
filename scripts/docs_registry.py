@@ -44,6 +44,7 @@ you the debt grew and a name tells you what grew.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -264,7 +265,26 @@ def dump(entries: list[Entry], baseline: Baseline) -> str:
     return header + "\n".join(b) + "\n" + "\n\n".join(e.as_toml() for e in entries) + "\n"
 
 
-def check(entries: list[Entry], discovered: list[str], baseline: Baseline) -> list[Finding]:
+_MARKDOWN_LINK = re.compile(r"\[[^]]+\]\(([^)]+)\)")
+
+
+def _points_to_canonical_copy(path: Path, relative_successor: str) -> bool:
+    """Require a reader-visible pointer near the top of a superseded contract."""
+    try:
+        opening = "\n".join(path.read_text(encoding="utf-8").splitlines()[:12])
+    except OSError:
+        return False
+    for line in opening.splitlines():
+        if "superseded" not in line.lower() or "canonical" not in line.lower():
+            continue
+        if any(match.group(1) == relative_successor for match in _MARKDOWN_LINK.finditer(line)):
+            return True
+    return False
+
+
+def check(
+    entries: list[Entry], discovered: list[str], baseline: Baseline, *, root: Path | None = None
+) -> list[Finding]:
     """Every violation, with `blocking` set by the ratchet.
 
     Returns findings rather than raising, so a caller can report all of them. A
@@ -272,7 +292,9 @@ def check(entries: list[Entry], discovered: list[str], baseline: Baseline) -> li
     again, and find the next — three times for a three-line defect.
     """
     findings: list[Finding] = []
+    root = root or REPO
     registered = {e.path for e in entries}
+    entries_by_path = {e.path: e for e in entries}
     on_disk = set(discovered)
 
     for path in sorted(on_disk - registered):
@@ -289,6 +311,22 @@ def check(entries: list[Entry], discovered: list[str], baseline: Baseline) -> li
             findings.append(
                 Finding("superseded_without_successor", f"{e.path} is superseded and names no successor", True)
             )
+        # The registry resolves authority for tools, but a person can enter at
+        # either file. A duplicate contract is only safely superseded when its
+        # first screen points at the authoritative copy. Dated ADRs preserve
+        # their own history and are not duplicate contracts.
+        successor = entries_by_path.get(e.superseded_by)
+        if e.state == "superseded" and successor and e.subject and successor.subject == e.subject:
+            expected_link = os.path.relpath(root / successor.path, (root / e.path).parent)
+            if not _points_to_canonical_copy(root / e.path, expected_link):
+                findings.append(
+                    Finding(
+                        "superseded_without_pointer",
+                        f"{e.path} is superseded by {successor.path} but has no canonical pointer "
+                        f"to {expected_link} in its first 12 lines",
+                        True,
+                    )
+                )
 
     # A subject claimed by two ACTIVE T2 documents is Finding 1: two authoritative
     # statements about one thing, with nothing saying which wins.

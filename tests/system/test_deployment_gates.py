@@ -14,7 +14,7 @@ Tests for the three live-deployment gates in api/trading.py:
 
 Also verifies:
   - Paper trading bypasses both model gates.
-  - APP_ENV=test bypasses both model gates.
+  - APP_ENV=test still blocks real brokers when evidence is missing.
   - ci_mode field is written into advanced_oos_meta.json by train_advanced.py.
 
 Run with:
@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -152,9 +153,43 @@ class TestSharpeGate:
         monkeypatch.setenv("APP_ENV", "production")
 
         meta_path = self._patch_meta(tmp_path, _meta(gate_passed=True, n_trades=650))
-        with patch.object(trading_mod, "_OOS_META_PATH", meta_path):
+        with patch.object(trading_mod, "_OOS_META_PATH", meta_path), patch("ml.verify_model.verify", return_value=[]):
             trading_mod._deployment_gate_cache.clear()
             trading_mod._check_live_deployment_gates()  # must not raise
+
+    def test_green_summary_cannot_override_active_artifact_failure(self, tmp_path, monkeypatch):
+        from fastapi import HTTPException
+
+        import api.trading as trading_mod
+
+        monkeypatch.setenv("BROKER_TYPE", "oanda")
+        monkeypatch.setenv("APP_ENV", "test")
+        meta_path = self._patch_meta(tmp_path, _meta(gate_passed=True, n_trades=650))
+        with (
+            patch.object(trading_mod, "_OOS_META_PATH", meta_path),
+            patch("ml.verify_model.verify", return_value=["active model SHA-256 differs from registry"]),
+        ):
+            with pytest.raises(HTTPException) as exc:
+                trading_mod._check_live_deployment_gates()
+        assert exc.value.status_code == 503
+        assert "SHA-256" in exc.value.detail
+
+    def test_verifier_crash_blocks_live_orders(self, tmp_path, monkeypatch):
+        from fastapi import HTTPException
+
+        import api.trading as trading_mod
+
+        monkeypatch.setenv("BROKER_TYPE", "oanda")
+        monkeypatch.setenv("APP_ENV", "production")
+        meta_path = self._patch_meta(tmp_path, _meta(gate_passed=True, n_trades=650))
+        with (
+            patch.object(trading_mod, "_OOS_META_PATH", meta_path),
+            patch("ml.verify_model.verify", side_effect=OSError("registry unavailable")),
+        ):
+            with pytest.raises(HTTPException) as exc:
+                trading_mod._check_live_deployment_gates()
+        assert exc.value.status_code == 503
+        assert "unavailable" in exc.value.detail
 
     def test_missing_meta_file_blocks_live_orders(self, tmp_path, monkeypatch):
         """No meta file = gate not passed (fail-closed)."""
@@ -226,7 +261,7 @@ class TestCIModelGuard:
         monkeypatch.setenv("APP_ENV", "production")
 
         meta_path = self._patch_meta(tmp_path, _meta(gate_passed=True, n_trades=650, ci_mode=False))
-        with patch.object(trading_mod, "_OOS_META_PATH", meta_path):
+        with patch.object(trading_mod, "_OOS_META_PATH", meta_path), patch("ml.verify_model.verify", return_value=[]):
             trading_mod._deployment_gate_cache.clear()
             trading_mod._check_live_deployment_gates()  # must not raise
 
@@ -252,7 +287,7 @@ class TestCIModelGuard:
 
 
 # ===========================================================================
-# Bypass: paper trading and test env skip model gates
+# Only paper broker orders skip the live model gates
 # ===========================================================================
 class TestGateBypass:
     def _patch_meta_blocked(self, tmp_path: Path):
@@ -275,7 +310,9 @@ class TestGateBypass:
             trading_mod._deployment_gate_cache.clear()
             trading_mod._check_live_deployment_gates()  # must not raise
 
-    def test_test_env_bypasses_sharpe_gate(self, tmp_path, monkeypatch):
+    def test_test_env_does_not_bypass_live_broker_sharpe_gate(self, tmp_path, monkeypatch):
+        from fastapi import HTTPException
+
         import api.trading as trading_mod
 
         monkeypatch.setenv("BROKER_TYPE", "live")
@@ -284,7 +321,9 @@ class TestGateBypass:
         meta_path = self._patch_meta_blocked(tmp_path)
         with patch.object(trading_mod, "_OOS_META_PATH", meta_path):
             trading_mod._deployment_gate_cache.clear()
-            trading_mod._check_live_deployment_gates()  # must not raise
+            with pytest.raises(HTTPException, match="Sharpe gate") as exc:
+                trading_mod._check_live_deployment_gates()
+        assert exc.value.status_code == 503
 
     def test_paper_trading_bypasses_ci_guard(self, tmp_path, monkeypatch):
         import api.trading as trading_mod
@@ -296,6 +335,72 @@ class TestGateBypass:
         with patch.object(trading_mod, "_OOS_META_PATH", meta_path):
             trading_mod._deployment_gate_cache.clear()
             trading_mod._check_live_deployment_gates()  # must not raise
+
+    @pytest.mark.asyncio
+    async def test_paper_config_with_resolved_live_account_blocks_before_submission(self, monkeypatch):
+        from fastapi import HTTPException
+
+        import api.trading as trading_mod
+
+        monkeypatch.setenv("BROKER_TYPE", "paper")
+        monkeypatch.setenv("APP_ENV", "test")
+
+        async def resolve(_user):
+            return SimpleNamespace(broker=object(), isolated=False)
+
+        async def forbidden_submit(*_args, **_kwargs):
+            pytest.fail("live broker received order despite failed evidence gate")
+
+        monkeypatch.setattr(trading_mod, "_resolve_account", resolve)
+        monkeypatch.setattr(trading_mod, "_call_on", forbidden_submit)
+        with pytest.raises(HTTPException) as exc:
+            await trading_mod._user_broker_call("alice", "place_market_order", symbol="XAUUSD", quantity=1)
+        assert exc.value.status_code == 503
+
+    @pytest.mark.asyncio
+    async def test_paper_config_with_resolved_live_account_requires_verified_evidence(self, tmp_path, monkeypatch):
+        import api.trading as trading_mod
+
+        monkeypatch.setenv("BROKER_TYPE", "paper")
+        monkeypatch.setenv("APP_ENV", "test")
+        meta_path = tmp_path / "advanced_oos_meta.json"
+        _write_meta(meta_path, _meta(gate_passed=True, n_trades=650))
+        broker = object()
+
+        async def resolve(_user):
+            return SimpleNamespace(broker=broker, isolated=False)
+
+        async def submit(resolved_broker, _method_name, *_args, **_kwargs):
+            assert resolved_broker is broker
+            return "verified live fill"
+
+        monkeypatch.setattr(trading_mod, "_resolve_account", resolve)
+        monkeypatch.setattr(trading_mod, "_call_on", submit)
+        with (
+            patch.object(trading_mod, "_OOS_META_PATH", meta_path),
+            patch("ml.verify_model.verify", return_value=[]) as verify,
+        ):
+            assert await trading_mod._user_broker_call("alice", "place_market_order") == "verified live fill"
+        verify.assert_called_once_with()
+
+    @pytest.mark.asyncio
+    async def test_resolved_paper_account_keeps_paper_orders_enabled(self, monkeypatch):
+        import api.trading as trading_mod
+        from brokers.paper_trading import PaperTradingBroker
+
+        monkeypatch.setenv("BROKER_TYPE", "paper")
+        paper = object.__new__(PaperTradingBroker)
+
+        async def resolve(_user):
+            return SimpleNamespace(broker=paper, isolated=True)
+
+        async def submit(broker, _method_name, *_args, **_kwargs):
+            assert broker is paper
+            return "paper fill"
+
+        monkeypatch.setattr(trading_mod, "_resolve_account", resolve)
+        monkeypatch.setattr(trading_mod, "_call_on", submit)
+        assert await trading_mod._user_broker_call("alice", "place_market_order") == "paper fill"
 
 
 # ===========================================================================

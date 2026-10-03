@@ -180,6 +180,8 @@ if have docker; then
     echo "alembic version (empty = migrations never completed):"
     docker compose exec -T postgres psql -U "${DB_USER}" -d "${DB_NAME}" -tAc \
         "SELECT version_num FROM alembic_version;" 2>&1 | head -3
+else
+    echo "Lock waits: unmeasured (docker not on PATH; pg_stat_activity was not queried)"
 fi
 
 # ── 7. Host resources — 10 services with ~7.4G of limits on one box ──────────

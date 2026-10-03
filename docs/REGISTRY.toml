@@ -10,7 +10,7 @@
 adopted = "2026-09-08"
 # The ratchet. These record what was already wrong at adoption so that NEW
 # violations fail while existing debt is paid down. They may only shrink.
-unowned_count = 197
+unowned_count = 196
 known_duplicate_subjects = []
 
 [[document]]
@@ -73,8 +73,9 @@ state = "draft"
 path = "DEPLOYMENT.md"
 tier = "T2"
 subject = "deployment"
-owner = ""
-state = "draft"
+owner = "hacklove340"
+state = "active"
+note = "The one deployment guide: routes macOS/Windows to docs/LOCAL_DEVELOPMENT.md, VPS paths, CI deploy (deployments/DEPLOY_VPS.md), updates (docs/UPDATE_RUNBOOK.md). docs/DEPLOYMENT.md is a pointer here since 2026-10-01."
 
 [[document]]
 path = "LICENSE-COMMERCIAL.md"
@@ -343,6 +344,14 @@ tier = "T2"
 subject = "kelly_sizing_comparison"
 owner = ""
 state = "draft"
+
+[[document]]
+path = "docs/LOCAL_DEVELOPMENT.md"
+tier = "T2"
+subject = "local_development"
+owner = "hacklove340"
+state = "active"
+note = "Authoritative for macOS and Windows (and Linux desktop) local runs; DEPLOYMENT.md routes to it. Execution evidence 2026-10-01 is in its own table."
 
 [[document]]
 path = "docs/LIVE_DATA_SETUP.md"
@@ -1233,6 +1242,30 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/audit/2026-09-24-a0-no-edge-investigation.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-09-25-a0-target-research.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-09-25-direction-research-2.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-09-25-prediction-component-audit.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/AI_CORE_REMAINING.md"
 tier = "T2"
 subject = "ai_core_remaining"
@@ -1346,6 +1379,12 @@ state = "draft"
 
 [[document]]
 path = "docs/audit/plans/2026-09-15-frontend-ultra.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/plans/2026-09-24-a0-model-retrain.md"
 tier = "T4"
 owner = "hacklove340"
 state = "draft"
@@ -1719,5 +1758,19 @@ state = "active"
 path = "docs/decisions/outcomes/0021.md"
 tier = "T3"
 subject = "outcome-0021"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0022-ai-drafts-code-changes-humans-apply-them.md"
+tier = "T3"
+subject = "decision-0022"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0022.md"
+tier = "T3"
+subject = "outcome-0022"
 owner = "hacklove340"
 state = "active"

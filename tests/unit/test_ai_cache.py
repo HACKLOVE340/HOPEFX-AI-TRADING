@@ -21,6 +21,14 @@ import pytest
 from ai.cache.store import ResponseCache
 
 
+@pytest.fixture(autouse=True)
+def _saved_hosted_policy(monkeypatch):
+    from ai.gateway import chain
+
+    # Vendor routing tests require an explicit operator egress decision.
+    monkeypatch.setattr(chain, "_stored_config", lambda: {"llm_local_only": False})
+
+
 @pytest.fixture
 def cache() -> ResponseCache:
     return ResponseCache(ttl_s=60.0)
@@ -68,6 +76,33 @@ def test_an_expired_entry_misses() -> None:
     small = ResponseCache(ttl_s=0.0)
     small.put(prompt="regime?", model="m", tool_state="s", value="ranging")
     assert small.get(prompt="regime?", model="m", tool_state="s") is None
+
+
+def test_cache_age_and_consumer_tolerance_force_the_live_path(monkeypatch):
+    from ai.cache import store
+
+    clock = [100.0]
+    monkeypatch.setattr(store.time, "monotonic", lambda: clock[0])
+    cache = ResponseCache(ttl_s=60.0)
+    cache.put(prompt="regime?", model="m", tool_state="s", value="ranging")
+    clock[0] = 105.0
+    hit = cache.get_with_age(prompt="regime?", model="m", tool_state="s", max_age_s=5.0)
+    assert hit.value == "ranging" and hit.age_s == 5.0
+    assert cache.get_with_age(prompt="regime?", model="m", tool_state="s", max_age_s=4.9) is None
+    assert cache.stats()["miss_reasons"]["age_exceeded"] == 1
+    assert cache.get(prompt="regime?", model="m", tool_state="s") == "ranging"
+
+
+def test_expired_cache_records_why_it_missed(monkeypatch):
+    from ai.cache import store
+
+    clock = [10.0]
+    monkeypatch.setattr(store.time, "monotonic", lambda: clock[0])
+    cache = ResponseCache(ttl_s=2.0)
+    cache.put(prompt="regime?", model="m", tool_state="s", value="ranging")
+    clock[0] = 12.0
+    assert cache.get(prompt="regime?", model="m", tool_state="s") is None
+    assert cache.stats()["miss_reasons"]["expired"] == 1
 
 
 def test_the_prompt_is_not_stored(cache: ResponseCache) -> None:
@@ -168,6 +203,59 @@ def test_a_cached_answer_reports_itself_as_cached_and_free() -> None:
     assert second.model == first.model, "a cached answer was served under an identity that did not produce it"
 
 
+def test_gateway_reports_cache_age_and_refreshes_when_caller_requires_freshness(monkeypatch) -> None:
+    from ai.cache import store
+    from ai.gateway.client import GatewayClient, ModelRequest
+
+    clock = [100.0]
+    monkeypatch.setattr(store.time, "monotonic", lambda: clock[0])
+
+    class _Provider:
+        calls = 0
+
+        def complete(self, *, model: str, prompt: str, timeout_s: float) -> object:
+            self.calls += 1
+            return type("R", (), {"text": f"answer-{self.calls}", "cost_usd": 0.0})()
+
+    provider = _Provider()
+    cache = ResponseCache(ttl_s=60.0)
+    client = GatewayClient(providers={"anthropic": provider}, cache=cache)
+    request = ModelRequest(prompt="regime?", tool_state="known-state", max_cache_age_s=3.0)
+    first = client.call_sync(request, operator="owner")
+    clock[0] = 102.0
+    hit = client.call_sync(request, operator="owner")
+    assert hit.cached and hit.cache_age_s == 2.0 and hit.text == first.text
+    clock[0] = 104.0
+    fresh = client.call_sync(request, operator="owner")
+    assert not fresh.cached and fresh.cache_age_s is None
+    assert fresh.text == "answer-2" and provider.calls == 2
+    assert cache.stats()["miss_reasons"]["age_exceeded"] == 1
+
+
+def test_fallback_downgrade_is_explicit_in_live_and_cached_response():
+    from ai.gateway.client import GatewayClient, ModelRequest, ProviderError
+
+    class _Failed:
+        def complete(self, *, model: str, prompt: str, timeout_s: float) -> object:
+            raise ProviderError("timeout", provider="anthropic", model=model)
+
+    class _Fallback:
+        def complete(self, *, model: str, prompt: str, timeout_s: float) -> object:
+            return type("R", (), {"text": "fallback", "cost_usd": 0.0})()
+
+    client = GatewayClient(providers={"anthropic": _Failed(), "openai": _Fallback()}, cache=ResponseCache(ttl_s=60.0))
+    request = ModelRequest(prompt="regime?", tool_state="known-state")
+    first = client.call_sync(request, operator="owner")
+    assert first.downgraded_from == "claude-opus-5" and first.downgrade_reason == "timeout"
+    # If the primary has no credentials, fallback identity is the lookup key.
+    # The second call can hit safely and must retain its route explanation.
+    fallback_client = GatewayClient(providers={"openai": _Fallback()}, cache=ResponseCache(ttl_s=60.0))
+    served = fallback_client.call_sync(request, operator="owner")
+    second = fallback_client.call_sync(request, operator="owner")
+    assert second.cached and second.downgraded_from == served.downgraded_from
+    assert second.downgrade_reason == "no_credentials"
+
+
 def test_no_cache_is_the_default_and_every_call_reaches_the_provider() -> None:
     """Caching is an economy, never a correctness dependency."""
     from ai.gateway.client import GatewayClient, ModelRequest
@@ -211,7 +299,7 @@ def test_a_broken_cache_is_a_miss_not_a_failed_call() -> None:
             return type("R", (), {"text": "ranging", "tokens_in": 1, "tokens_out": 1, "cost_usd": 0.0})()
 
     class _Broken(ResponseCache):
-        def get(self, **kwargs: object) -> object:
+        def get_with_age(self, **kwargs: object) -> object:
             raise RuntimeError("backing store unreachable")
 
         def put(self, **kwargs: object) -> str:

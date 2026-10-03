@@ -60,6 +60,10 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/admin/feature-flags/{flag_name}/disable` | JWT | Disable a feature flag at runtime. Admin only. | Platform, Platform |
 | `POST` | `/api/admin/feature-flags/{flag_name}/enable` | JWT | Enable a feature flag at runtime (sets env var for this process). Admin only. | Platform, Platform |
 | `POST` | `/api/admin/feature-flags/{flag_name}/override` | JWT | Set a per-user feature flag override (e.g. give beta users early access). Admin only. | Platform, Platform |
+| `GET` | `/api/admin/jobs` | JWT |  | Admin Jobs |
+| `GET` | `/api/admin/jobs/runs/{run_id}` | JWT |  | Admin Jobs |
+| `POST` | `/api/admin/jobs/runs/{run_id}/cancel` | JWT |  | Admin Jobs |
+| `POST` | `/api/admin/jobs/{job_id}/start` | JWT |  | Admin Jobs |
 | `POST` | `/api/admin/kill-switch/global` | JWT |  | Settings Extended, Settings Extended |
 | `POST` | `/api/admin/kyc/decide` | JWT | Approve, reject, or request more info for a KYC submission. | Admin |
 | `GET` | `/api/admin/kyc/pending` | JWT | List users with pending KYC submissions. Requires: role >= 'admin'. | Admin |
@@ -250,6 +254,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/chat/dm/{target_user_id}` | JWT |  | Community Chat |
 | `POST` | `/api/chat/dm/{target_user_id}` | JWT |  | Community Chat |
 | `DELETE` | `/api/chat/history` | JWT | Clear conversation history for a session | AI Chat |
+| `GET` | `/api/chat/notices` | JWT | What the assistant raised on its own since you last looked | AI Chat |
+| `POST` | `/api/chat/notices/seen` | JWT | Mark proactive notices seen | AI Chat |
 | `GET` | `/api/chat/online` | JWT |  | Community Chat |
 | `GET` | `/api/chat/rooms` | JWT |  | Community Chat |
 | `POST` | `/api/chat/rooms` | JWT |  | Community Chat |
@@ -644,9 +650,9 @@ They are excluded from the OpenAPI schema for the same reason.
 | `DELETE` | `/api/research/notebooks/{notebook_id}` | JWT | Delete a notebook. Requires: role >= 'trader'. | Research |
 | `POST` | `/api/research/notebooks/{notebook_id}/cells` | JWT | Add a cell to a notebook. | Research |
 | `POST` | `/api/research/notebooks/{notebook_id}/cells/{cell_id}/execute` | JWT | Execute a single cell in one of the caller's notebooks. | Research |
-| `POST` | `/api/research/notebooks/{notebook_id}/execute` | JWT | Execute all cells in a notebook. Requires: role >= 'trader'. | Research |
+| `POST` | `/api/research/notebooks/{notebook_id}/execute` | JWT | Execute all cells in a notebook. Requires: superadmin + 2FA. | Research |
 | `GET` | `/api/research/notebooks/{notebook_id}/export` | JWT | Export one of the caller's notebooks as JSON or a Python script. | Research |
-| `POST` | `/api/research/notebooks/{notebook_id}/run` | JWT | Execute all cells in a notebook (alias for /execute). Requires: role >= 'trader'. | Research |
+| `POST` | `/api/research/notebooks/{notebook_id}/run` | JWT | Execute all cells in a notebook (alias for /execute). Requires: superadmin + 2FA. | Research |
 | `GET` | `/api/research/templates` | JWT | List available notebook templates. | Research |
 | `GET` | `/api/risk/calculator/history` | JWT | Saved risk/reward calculations | Risk Calculator |
 | `POST` | `/api/risk/calculator/history` | JWT | Save a risk/reward calculation | Risk Calculator |

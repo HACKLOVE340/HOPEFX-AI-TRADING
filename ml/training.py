@@ -23,6 +23,8 @@ import joblib
 import numpy as np
 import pandas as pd
 
+from ml.model_artifact_integrity import record_artifact, verify_artifact as _verify_integrity
+
 warnings.filterwarnings("ignore")
 
 logger = logging.getLogger(__name__)
@@ -211,7 +213,7 @@ class FeatureEngineer:
                 )
                 # OBV momentum (rate of change — stationary)
                 obv = (np.sign(data[target_col].diff()) * data["volume"]).cumsum()
-                data["obv_mom_10"] = obv.pct_change(10).fillna(0.0)
+                data["obv_mom_10"] = obv.pct_change(10).replace([np.inf, -np.inf], np.nan).fillna(0.0)
 
         # ── Macro features (DXY, VIX, yields, SPX cross-asset) ───────────────
         if self.include_macro and ENHANCED_MACRO_AVAILABLE:
@@ -290,10 +292,12 @@ class FeatureEngineer:
     def save_scaler(self, filepath: str):
         """Save fitted scaler"""
         joblib.dump(self.scaler, filepath)
+        record_artifact(filepath)
 
     def load_scaler(self, filepath: str):
         """Load fitted scaler"""
-        self.scaler = joblib.load(filepath)  # nosec B301 - filepath set by caller from saved_models
+        _verify_integrity(filepath)
+        self.scaler = joblib.load(filepath)  # nosec B301 - integrity-checked above
 
     @staticmethod
     def _calculate_rsi(prices: pd.Series, period: int = 14) -> pd.Series:
@@ -336,7 +340,7 @@ class FeatureEngineer:
         """
         direction = np.sign(data["close"].diff()).fillna(0)
         obv_level = (direction * data["volume"]).cumsum()
-        return obv_level.pct_change(10).fillna(0.0)
+        return obv_level.pct_change(10).replace([np.inf, -np.inf], np.nan).fillna(0.0)
 
 
 class LSTMModel:
@@ -498,6 +502,8 @@ class LSTMModel:
             self.model.save(filepath + ".h5")
             filepath = filepath + ".h5"
 
+        record_artifact(filepath)
+
         # Save config
         config = {
             "sequence_length": self.sequence_length,
@@ -520,6 +526,7 @@ class LSTMModel:
 
     def load(self, filepath: str):
         """Load model from disk"""
+        _verify_integrity(filepath)
         self.model = load_model(filepath)
 
         # Load config if exists
@@ -699,6 +706,8 @@ class XGBoostModel:
             filepath = filepath + ".json"
             self.model.save_model(filepath)
 
+        record_artifact(filepath)
+
         # Save config
         config = {
             "model_type": self.model_type,
@@ -726,12 +735,13 @@ class XGBoostModel:
 
     def load(self, filepath: str):
         """Load model from disk"""
+        _verify_integrity(filepath)
         if filepath.endswith(".json"):
             if self.model is None:
                 self.build_model()
             self.model.load_model(filepath)
         else:
-            self.model = joblib.load(filepath)  # nosec B301 - filepath set by caller from saved_models
+            self.model = joblib.load(filepath)  # nosec B301 - integrity-checked above
 
         logger.info("XGBoost model loaded: %s", filepath)
 
@@ -870,6 +880,8 @@ class RandomForestModel:
 
         joblib.dump(self.model, filepath)
 
+        record_artifact(filepath)
+
         # Save config
         config = {
             "model_type": self.model_type,
@@ -893,7 +905,8 @@ class RandomForestModel:
 
     def load(self, filepath: str):
         """Load model from disk"""
-        self.model = joblib.load(filepath)  # nosec B301 - filepath set by caller from saved_models
+        _verify_integrity(filepath)
+        self.model = joblib.load(filepath)  # nosec B301 - integrity-checked above
 
         logger.info("Random Forest model loaded: %s", filepath)
 

@@ -331,24 +331,27 @@ MA Crossover · EMA Crossover · Bollinger Bands · Breakout · MACD · RSI · *
 </details>
 
 ---
-### 2. Start paper trading
+### 2. Run it locally
 
 ```bash
-python quickstart.py
+./start.sh          # macOS / Linux  (after: python3.12 -m venv venv && source venv/bin/activate && pip install -r requirements.txt)
+.\start.ps1         # Windows PowerShell (creates the venv and installs for you)
 ```
 
-### 4. Start the API server
+Each launcher generates `.env`, seeds the login accounts and starts the API.
+Full guide: [`docs/LOCAL_DEVELOPMENT.md`](docs/LOCAL_DEVELOPMENT.md).
+
+### 3. Start only the API server
 
 ```bash
-uvicorn app:app --reload --port 8000
+STARTUP_GATE=false uvicorn app:app --reload --port 8000   # the launchers set the gate off for you
 # API docs: http://localhost:8000/docs
 ```
 
-### Docker (recommended)
+### On a server (Docker)
 
-```bash
-docker-compose up -d
-```
+`docker-compose.yml` is the production stack — see [`DEPLOYMENT.md`](DEPLOYMENT.md),
+which routes macOS, Windows and Linux VPS to one guide each.
 
 ---
 

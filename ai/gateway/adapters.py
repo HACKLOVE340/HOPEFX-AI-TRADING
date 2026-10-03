@@ -161,12 +161,13 @@ def estimate_cost(model: str, *, tokens_in: int, tokens_out: int, provider: str 
     return (tokens_in / 1_000_000) * rates[0] + (tokens_out / 1_000_000) * rates[1]
 
 
-def _raise_for_status(response: Any, *, provider: str, model: str) -> None:
+def _raise_for_status(response: Any, *, provider: str, model: str, mapper: Any = None) -> None:
     status = int(getattr(response, "status_code", 0) or 0)
     if status >= _CLIENT_ERROR:
         # The vendor's body can echo the request; the status and our reason code
         # are enough to act on, and neither can carry the key.
-        raise ProviderError(reason_for_status(status), provider=provider, model=model)
+        reason = (mapper or reason_for_status)(status)
+        raise ProviderError(reason, provider=provider, model=model)
 
 
 def _sse_payloads(lines: Iterator[str]) -> Iterator[dict]:
@@ -267,6 +268,7 @@ class _HttpAdapter:
     #: works, rather than handed a streaming request and asked to cope. The
     #: gateway degrades to `complete()` for these rather than skipping the leg.
     supports_streaming: bool = False
+    trust_environment: bool = True
 
     def _stream_lines(
         self,
@@ -286,9 +288,17 @@ class _HttpAdapter:
         charged for and rendered as though the model had finished speaking.
         """
         try:
-            with httpx.stream("POST", url, headers=headers, json=json, timeout=timeout_s) as response:
-                _raise_for_status(response, provider=self.provider, model=model)
-                yield from response.iter_lines()
+            if self.trust_environment:
+                with httpx.stream("POST", url, headers=headers, json=json, timeout=timeout_s) as response:
+                    _raise_for_status(response, provider=self.provider, model=model, mapper=self.reason_for_status)
+                    yield from response.iter_lines()
+            else:
+                with (
+                    httpx.Client(trust_env=False, follow_redirects=False) as client,
+                    client.stream("POST", url, headers=headers, json=json, timeout=timeout_s) as response,
+                ):
+                    _raise_for_status(response, provider=self.provider, model=model, mapper=self.reason_for_status)
+                    yield from response.iter_lines()
         except ProviderError:
             raise
         except Exception as exc:
@@ -300,7 +310,11 @@ class _HttpAdapter:
 
     def _post(self, url: str, *, headers: dict[str, str], json: dict, timeout_s: float, model: str) -> Any:
         try:
-            response = httpx.post(url, headers=headers, json=json, timeout=timeout_s)
+            if self.trust_environment:
+                response = httpx.post(url, headers=headers, json=json, timeout=timeout_s)
+            else:
+                with httpx.Client(trust_env=False, follow_redirects=False) as client:
+                    response = client.post(url, headers=headers, json=json, timeout=timeout_s)
         except ProviderError:
             raise
         except Exception as exc:
@@ -309,8 +323,12 @@ class _HttpAdapter:
             # string can contain the request headers, and those carry the key.
             logger.warning("ai.gateway.adapters: %s transport failure (%s)", self.provider, reason)
             raise ProviderError(reason, provider=self.provider, model=model) from None
-        _raise_for_status(response, provider=self.provider, model=model)
+        _raise_for_status(response, provider=self.provider, model=model, mapper=self.reason_for_status)
         return response
+
+    def reason_for_status(self, status: int) -> str:
+        """This vendor's reading of an HTTP status. Shared unless a vendor says otherwise."""
+        return reason_for_status(status)
 
     def embed(self, *, model: str, texts: list[str], timeout_s: float) -> EmbeddingResult:
         """Vendors without an embeddings API report a leg that cannot serve.
@@ -337,7 +355,11 @@ class _HttpAdapter:
         if not self.probe_url:
             return False, f"{self.provider} exposes no probe endpoint"
         try:
-            response = httpx.get(self.probe_url, headers=self.probe_headers(), timeout=timeout_s)
+            if self.trust_environment:
+                response = httpx.get(self.probe_url, headers=self.probe_headers(), timeout=timeout_s)
+            else:
+                with httpx.Client(trust_env=False, follow_redirects=False) as client:
+                    response = client.get(self.probe_url, headers=self.probe_headers(), timeout=timeout_s)
         except Exception as exc:
             # The vendor exception can echo request headers; report our reason.
             return False, f"{self.provider} unreachable ({reason_for_exception(exc)})"
@@ -636,23 +658,141 @@ class GoogleAdapter(_HttpAdapter):
         _require_streamed(saw_text, provider=self.provider, model=model)
 
 
+#: Ollama model families that accept images. Matched on the name before the tag
+#: (`llava:13b` -> `llava`). A fallback for servers too old to report
+#: capabilities from `/api/show`; the server's own answer wins when it has one.
+OLLAMA_VISION_FAMILIES: Final[frozenset[str]] = frozenset(
+    {
+        "llava",
+        "llava-llama3",
+        "llava-phi3",
+        "bakllava",
+        "llama3.2-vision",
+        "llama4",
+        "moondream",
+        "minicpm-v",
+        "qwen2.5vl",
+        "qwen2-vl",
+        "gemma3",
+        "granite3.2-vision",
+        "mistral-small3.1",
+        "mistral-small3.2",
+    }
+)
+
+
+def _ollama_base() -> str:
+    return os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+
+
 class OllamaAdapter(_HttpAdapter):
     provider = "ollama"
+    # A proxy inherited from the process can receive the entire local prompt.
+    trust_environment = False
 
     @property
     def probe_url(self) -> str:  # type: ignore[override]
-        return os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/") + "/api/tags"
+        return _ollama_base() + "/api/tags"
 
     supports_streaming = True
 
-    def stream(self, *, model: str, prompt: str, timeout_s: float) -> Iterator[StreamChunk]:
+    #: The VENDOR can carry an image; whether a given MODEL can see is
+    #: `accepts_images`. Ollama serves text-only and multimodal models from one
+    #: endpoint, and a text-only model handed an image ignores it and answers
+    #: anyway — a confident description of a picture it never saw. So the
+    #: gateway asks per model, and this flag only says the question is worth
+    #: asking.
+    supports_images = True
+
+    #: model -> whether it sees. Class-level so one `/api/show` per model per
+    #: process, not one per request. Cleared by tests.
+    _capability_cache: dict[str, bool] = {}
+
+    @staticmethod
+    def _family(model: str) -> str:
+        return (model or "").split(":", 1)[0].strip().lower()
+
+    def _show_capabilities(self, model: str) -> tuple[str, ...] | None:
+        """What the server says this model can do, or None if it will not say.
+
+        `POST /api/show` returns `capabilities` (e.g. ["completion", "vision"])
+        on current Ollama. Older servers omit it; an unreachable server raises —
+        both are "no measurement", and the name list decides instead.
+        """
+        try:
+            # Same transport rule as every other Ollama request: no proxy from
+            # the process environment (`trust_environment = False`).
+            with httpx.Client(trust_env=False, follow_redirects=False) as client:
+                response = client.post(f"{_ollama_base()}/api/show", json={"model": model}, timeout=3.0)
+        except Exception as exc:
+            logger.debug("ai.gateway.adapters: ollama /api/show unavailable (%s)", reason_for_exception(exc))
+            return None
+        if int(getattr(response, "status_code", 0) or 0) != HTTPStatus.OK:
+            return None
+        try:
+            caps = response.json().get("capabilities")
+        except Exception:
+            return None
+        if not isinstance(caps, list):
+            return None
+        return tuple(str(c).lower() for c in caps)
+
+    def accepts_images(self, model: str) -> bool:
+        """Whether `model` on this server can actually see an image.
+
+        Precedence: the server's own capability report, then an operator's
+        explicit `OLLAMA_VISION_MODELS`, then the known multimodal families.
+        Unknown means no — skipping a leg costs a fallback, handing a picture
+        to a blind model costs a wrong answer.
+        """
+        key = (model or "").strip().lower()
+        if key in self._capability_cache:
+            return self._capability_cache[key]
+        reported = self._show_capabilities(model)
+        if reported is not None:
+            sees = "vision" in reported
+        else:
+            declared = {
+                self._family(name) for name in (os.getenv("OLLAMA_VISION_MODELS", "") or "").split(",") if name.strip()
+            }
+            family = self._family(model)
+            sees = family in declared or family in OLLAMA_VISION_FAMILIES
+        self._capability_cache[key] = sees
+        return sees
+
+    @staticmethod
+    def _body(model: str, prompt: str, *, stream: bool, images: tuple[Any, ...]) -> dict[str, Any]:
+        body: dict[str, Any] = {"model": model, "prompt": prompt, "stream": stream}
+        if images:
+            # Ollama takes raw base64 strings, no data-URL prefix and no media
+            # type: the server sniffs the format itself.
+            body["images"] = [image.data_b64 for image in images]
+        return body
+
+    def reason_for_status(self, status: int) -> str:
+        """A model that is not pulled is a leg that cannot serve.
+
+        Ollama answers HTTP 404 `model "x" not found, try pulling it first`.
+        The shared mapping calls every 4xx `bad_request`, which is an ANSWER and
+        halts the chain — so one unpulled local model stopped the fallback to
+        every leg behind it. Here a 404 means the leg is unavailable, which is
+        what it is.
+        """
+        if status == HTTPStatus.NOT_FOUND:
+            logger.warning("ai.gateway.adapters: ollama has no such model pulled; falling through")
+            return "provider_unavailable"
+        return reason_for_status(status)
+
+    def stream(
+        self, *, model: str, prompt: str, timeout_s: float, images: tuple[Any, ...] = ()
+    ) -> Iterator[StreamChunk]:
         """Ollama speaks newline-delimited JSON rather than SSE — one object per
         line, each with a `response` fragment, the last one carrying `done`."""
-        base = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+        base = _ollama_base()
         lines = self._stream_lines(
             f"{base}/api/generate",
             headers={"content-type": "application/json"},
-            json={"model": model, "prompt": prompt, "stream": True},
+            json=self._body(model, prompt, stream=True, images=images),
             timeout_s=timeout_s,
             model=model,
         )
@@ -678,18 +818,22 @@ class OllamaAdapter(_HttpAdapter):
             )
         _require_streamed(saw_text, provider=self.provider, model=model)
 
-    def complete(self, *, model: str, prompt: str, timeout_s: float) -> AdapterResult:
-        base = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+    def complete(self, *, model: str, prompt: str, timeout_s: float, images: tuple[Any, ...] = ()) -> AdapterResult:
+        base = _ollama_base()
         response = self._post(
             f"{base}/api/generate",
             headers={"content-type": "application/json"},
-            json={"model": model, "prompt": prompt, "stream": False},
+            json=self._body(model, prompt, stream=False, images=images),
             timeout_s=timeout_s,
             model=model,
         )
         data = response.json()
         return AdapterResult(
             text=_require_text(str(data.get("response", "")), provider=self.provider, model=model),
+            # Token counts are reported for the audit even though the cost is
+            # zero — the same rule the streaming path follows.
+            tokens_in=int(data.get("prompt_eval_count", 0) or 0),
+            tokens_out=int(data.get("eval_count", 0) or 0),
             # Local inference has no vendor bill. Charging it against a spend
             # ceiling would refuse calls that cost nothing.
             cost_usd=0.0,
@@ -838,7 +982,22 @@ def build_providers() -> dict[str, Any]:
     """
     from ai.gateway import providers as reachability
 
-    return {name: cls() for name, cls in _ADAPTERS.items() if reachability.is_credentialed(name)}
+    built = {name: cls() for name, cls in _ADAPTERS.items() if reachability.is_credentialed(name)}
+
+    # The local runtime is "credentialed" by an env var, but it is REACHED by
+    # whether a server answers. `ai.gateway.chain` promotes the local leg on
+    # the readiness probe — so when a server answers on the default address and
+    # `OLLAMA_BASE_URL` is unset, the chain led with `ollama` while this map had
+    # no adapter for it, and the gateway skipped the very leg it had just
+    # promoted as `no_credentials`. Measured 2026-10-01: NoProviderAvailable on
+    # a box whose only model was up and answering. Same probe, same seam, so the
+    # two halves of the gateway cannot disagree about whether it exists.
+    if "ollama" not in built:
+        from ai.gateway.chain import _local_is_ready
+
+        if _local_is_ready():
+            built["ollama"] = OllamaAdapter()
+    return built
 
 
 __all__ = [

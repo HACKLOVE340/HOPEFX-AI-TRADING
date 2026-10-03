@@ -24,6 +24,16 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from tests.unit.model_trade_fixture import bind_trades
+
+# A0 fix #1: promote() also requires skill over the base rate of the candidate's
+# own OOS window (ml/oos_skill.py). A fixture that must reach promotion records
+# a baseline below its accuracy and an AUC lower bound above 0.5.
+_BEATS_BASE_RATE = {"oos_majority_baseline_accuracy": 0.55, "oos_auc_ci_low": 0.56}
+
+
+# Promotion now requires a recent training-data end date (A0 Task 1).
+_FRESH_DATA_END = __import__("datetime").date.today().isoformat()
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -68,8 +78,10 @@ class TestModelRegistryRegister:
             oos_auc=0.71,
             oos_p_value=0.001,
             sharpe_gate_passed=True,
+            **_BEATS_BASE_RATE,
             n_trades=700,
             feature_count=176,
+            data_end=_FRESH_DATA_END,
         )
         assert entry["name"] == "v1"
         assert entry["state"] == "staging"
@@ -82,27 +94,35 @@ class TestModelRegistryRegister:
         content = b"deterministic-content-xyz"
         pkl = _tmp_pkl(content)
         expected = hashlib.sha256(content).hexdigest()
-        entry = reg.register("v_sha", pkl, oos_accuracy=0.61, oos_p_value=0.01, sharpe_gate_passed=True)
+        entry = reg.register(
+            "v_sha",
+            pkl,
+            oos_accuracy=0.61,
+            oos_p_value=0.01,
+            sharpe_gate_passed=True,
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
+        )
         assert entry["sha256"] == expected
         pkl.unlink()
 
     def test_register_missing_file_raises(self, tmp_path):
         reg = _make_registry(tmp_path)
         with pytest.raises(FileNotFoundError):
-            reg.register("v_missing", pathlib.Path("/nonexistent/model.pkl"))
+            reg.register("v_missing", pathlib.Path("/nonexistent/model.pkl"), data_end=_FRESH_DATA_END)
 
     def test_register_empty_name_raises(self, tmp_path):
         reg = _make_registry(tmp_path)
         pkl = _tmp_pkl()
         with pytest.raises(ValueError, match="name"):
-            reg.register("", pkl)
+            reg.register("", pkl, data_end=_FRESH_DATA_END)
         pkl.unlink()
 
     def test_register_invalid_state_raises(self, tmp_path):
         reg = _make_registry(tmp_path)
         pkl = _tmp_pkl()
         with pytest.raises(ValueError, match="state"):
-            reg.register("v_bad", pkl, state="production")
+            reg.register("v_bad", pkl, state="production", data_end=_FRESH_DATA_END)
         pkl.unlink()
 
     def test_register_persists_to_disk(self, tmp_path):
@@ -114,6 +134,8 @@ class TestModelRegistryRegister:
             oos_accuracy=0.62,
             oos_p_value=0.02,
             sharpe_gate_passed=True,
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
         )
         # Re-load from disk
         reg2 = _make_registry(tmp_path)
@@ -130,6 +152,8 @@ class TestModelRegistryRegister:
                 oos_accuracy=0.60 + i * 0.01,
                 oos_p_value=0.01,
                 sharpe_gate_passed=True,
+                **_BEATS_BASE_RATE,
+                data_end=_FRESH_DATA_END,
             )
             pkl.unlink()
         assert len(reg.list_versions()) == 3
@@ -150,14 +174,19 @@ class TestModelRegistryPromotionGate:
             oos_accuracy=acc,
             oos_p_value=pval,
             sharpe_gate_passed=sharpe_ok,
+            n_trades=700,
+            sharpe=1.5,
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
         )
+        bind_trades(reg._path, pkl)
         return reg, pkl
 
     def test_promote_passes_all_checks(self, tmp_path):
         reg, pkl = self._reg_with_entry(tmp_path, acc=0.65, pval=0.001, sharpe_ok=True)
         with patch.object(reg, "_pnl_reconciliation_check", return_value=(True, "P&L gate passed")):
             entry = reg.promote("v_gate")
-        assert entry["state"] == "production"
+        assert entry["state"] == "active"  # A0: was "production"; see STATE_ACTIVE
         assert entry["promoted_at"] is not None
         assert reg.active_version()["name"] == "v_gate"
         pkl.unlink()
@@ -189,13 +218,35 @@ class TestModelRegistryPromotionGate:
         reg = _make_registry(tmp_path)
         pkl1 = _tmp_pkl(b"model-1")
         pkl2 = _tmp_pkl(b"model-2")
-        reg.register("v1", pkl1, oos_accuracy=0.62, oos_p_value=0.01, sharpe_gate_passed=True)
-        reg.register("v2", pkl2, oos_accuracy=0.65, oos_p_value=0.001, sharpe_gate_passed=True)
+        reg.register(
+            "v1",
+            pkl1,
+            oos_accuracy=0.62,
+            oos_p_value=0.01,
+            sharpe_gate_passed=True,
+            n_trades=700,
+            sharpe=1.5,
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
+        )
+        reg.register(
+            "v2",
+            pkl2,
+            oos_accuracy=0.65,
+            oos_p_value=0.001,
+            sharpe_gate_passed=True,
+            n_trades=700,
+            sharpe=1.5,
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
+        )
         with patch.object(reg, "_pnl_reconciliation_check", return_value=(True, "P&L gate passed")):
+            bind_trades(reg._path, pkl1)
             reg.promote("v1")
+            bind_trades(reg._path, pkl2)
             reg.promote("v2")
         assert reg.get_version("v1")["state"] == "retired"
-        assert reg.get_version("v2")["state"] == "production"
+        assert reg.get_version("v2")["state"] == "active"  # A0: was "production"; see STATE_ACTIVE
         pkl1.unlink()
         pkl2.unlink()
 
@@ -214,7 +265,15 @@ class TestModelRegistryVerify:
     def test_verify_passes_for_correct_digest(self, tmp_path):
         reg = _make_registry(tmp_path)
         pkl = _tmp_pkl(b"correct-content")
-        reg.register("v_ok", pkl, oos_accuracy=0.62, oos_p_value=0.01, sharpe_gate_passed=True)
+        reg.register(
+            "v_ok",
+            pkl,
+            oos_accuracy=0.62,
+            oos_p_value=0.01,
+            sharpe_gate_passed=True,
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
+        )
         ok, msg = reg.verify("v_ok")
         assert ok is True
         assert "OK" in msg
@@ -229,6 +288,8 @@ class TestModelRegistryVerify:
             oos_accuracy=0.62,
             oos_p_value=0.01,
             sharpe_gate_passed=True,
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
         )
         # Tamper with the file after registration
         pkl.write_bytes(b"tampered-content")
@@ -240,7 +301,15 @@ class TestModelRegistryVerify:
     def test_verify_fails_for_missing_artifact(self, tmp_path):
         reg = _make_registry(tmp_path)
         pkl = _tmp_pkl(b"will-be-deleted")
-        reg.register("v_del", pkl, oos_accuracy=0.62, oos_p_value=0.01, sharpe_gate_passed=True)
+        reg.register(
+            "v_del",
+            pkl,
+            oos_accuracy=0.62,
+            oos_p_value=0.01,
+            sharpe_gate_passed=True,
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
+        )
         pkl.unlink()
         ok, msg = reg.verify("v_del")
         assert ok is False
@@ -261,8 +330,19 @@ class TestModelRegistryVerify:
     def test_verify_active_after_promotion(self, tmp_path):
         reg = _make_registry(tmp_path)
         pkl = _tmp_pkl(b"production-model")
-        reg.register("v_prod", pkl, oos_accuracy=0.65, oos_p_value=0.001, sharpe_gate_passed=True)
+        reg.register(
+            "v_prod",
+            pkl,
+            oos_accuracy=0.65,
+            oos_p_value=0.001,
+            sharpe_gate_passed=True,
+            n_trades=700,
+            sharpe=1.5,
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
+        )
         with patch.object(reg, "_pnl_reconciliation_check", return_value=(True, "P&L gate passed")):
+            bind_trades(reg._path, pkl)
             reg.promote("v_prod")
         ok, _ = reg.verify_active()
         assert ok is True
@@ -300,16 +380,19 @@ class TestModelRegistryBootstrap:
             "oos_auc": 0.71,
             "oos_p_value": 0.001,
             "feature_count": 176,
-            "sharpe_gate": {"gate_passed": True, "n_trades": 700},
+            "sharpe_gate": {"gate_passed": True, "n_trades": 700, "sharpe": 1.5},
+            **_BEATS_BASE_RATE,
+            "data_end": _FRESH_DATA_END,
         }
         meta_path = tmp_path / "meta.json"
         meta_path.write_text(json.dumps(meta))
         pkl = _tmp_pkl(b"promoted-model")
 
         reg = _make_registry(tmp_path)
+        bind_trades(reg._path, pkl)
         with patch.object(reg, "_pnl_reconciliation_check", return_value=(True, "P&L gate passed")):
             entry = reg.bootstrap_from_meta(meta_path=meta_path, model_path=pkl, name="v_promo", promote=True)
-        assert entry["state"] == "production"
+        assert entry["state"] == "active"  # A0: was "production"; see STATE_ACTIVE
         pkl.unlink()
 
     def test_bootstrap_skips_if_already_registered(self, tmp_path):
@@ -349,6 +432,25 @@ class TestAdvancedPredictorIntegrity:
 
         return AdvancedPredictor(model_path=pathlib.Path(path))
 
+    def _register_verified_model(self, reg, pkl, name):
+        from ml.verify_model import validate_trade_evidence
+        from tests.unit.model_trade_fixture import bind_trades
+
+        bind_trades(reg._path, pkl)
+        valid, reason, metrics = validate_trade_evidence(reg._path.parent / "trade_evidence.json", _sha256(pkl))
+        assert valid, reason
+        reg.register(
+            name,
+            pkl,
+            oos_accuracy=0.65,
+            oos_p_value=0.001,
+            sharpe_gate_passed=True,
+            n_trades=metrics["n_trades"],
+            sharpe=metrics["sharpe"],
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
+        )
+
     def test_integrity_unchecked_before_load(self, tmp_path):
         p = self._make_predictor("/tmp/nonexistent_model.pkl")
         assert p._integrity_ok is None
@@ -359,68 +461,45 @@ class TestAdvancedPredictorIntegrity:
         assert ok is False
         assert "missing" in p._integrity_msg.lower() or "Artifact" in p._integrity_msg
 
-    def test_integrity_warns_and_passes_when_no_registry(self, tmp_path):
-        """No digest on record → fail-open with a warning."""
+    def test_integrity_refuses_unregistered_artifact(self, tmp_path, monkeypatch):
+        """An unregistered artifact must never reach the deserializer."""
         import ml.model_registry as mr
 
-        original = mr._registry
-        mr._registry = None  # force fresh singleton with empty registry
-
-        pkl = _tmp_pkl(b"unregistered-model")
-        # Point registry at an empty temp dir so no manifest exists
+        pkl = tmp_path / "unregistered.pkl"
+        pkl.write_bytes(b"unregistered-model")
         empty_reg_path = tmp_path / "empty_registry.json"
         from ml.model_registry import ModelRegistry
 
-        mr._registry = ModelRegistry(registry_path=empty_reg_path)
+        monkeypatch.setattr(mr, "_registry", ModelRegistry(registry_path=empty_reg_path))
 
         p = self._make_predictor(str(pkl))
         ok = p._verify_integrity()
-        assert ok is True
-        assert "skipping" in p._integrity_msg.lower() or "No SHA-256" in p._integrity_msg
+        assert ok is False
+        assert "No SHA-256" in p._integrity_msg
 
-        pkl.unlink()
-        mr._registry = original
-
-    def test_integrity_passes_with_matching_digest(self, tmp_path):
+    def test_integrity_passes_with_matching_digest(self, tmp_path, monkeypatch):
         import ml.model_registry as mr
 
-        original = mr._registry
-
-        pkl = _tmp_pkl(b"registered-model-content")
+        pkl = tmp_path / "matching.pkl"
+        pkl.write_bytes(b"registered-model-content")
         reg = _make_registry(tmp_path)
-        reg.register(
-            "v_match",
-            pkl,
-            oos_accuracy=0.65,
-            oos_p_value=0.001,
-            sharpe_gate_passed=True,
-        )
+        self._register_verified_model(reg, pkl, "v_match")
         with patch.object(reg, "_pnl_reconciliation_check", return_value=(True, "P&L gate passed")):
             reg.promote("v_match")
-        mr._registry = reg
+        monkeypatch.setattr(mr, "_registry", reg)
 
         p = self._make_predictor(str(pkl))
         ok = p._verify_integrity()
         assert ok is True
         assert "OK" in p._integrity_msg
 
-        pkl.unlink()
-        mr._registry = original
-
-    def test_integrity_fails_with_mismatched_digest(self, tmp_path):
+    def test_integrity_fails_with_mismatched_digest(self, tmp_path, monkeypatch):
         import ml.model_registry as mr
 
-        original = mr._registry
-
-        pkl = _tmp_pkl(b"original-content")
+        pkl = tmp_path / "mismatch.pkl"
+        pkl.write_bytes(b"original-content")
         reg = _make_registry(tmp_path)
-        reg.register(
-            "v_mismatch",
-            pkl,
-            oos_accuracy=0.65,
-            oos_p_value=0.001,
-            sharpe_gate_passed=True,
-        )
+        self._register_verified_model(reg, pkl, "v_mismatch")
         with patch.object(reg, "_pnl_reconciliation_check", return_value=(True, "P&L gate passed")):
             reg.promote("v_mismatch")
 
@@ -428,15 +507,12 @@ class TestAdvancedPredictorIntegrity:
         manifest = json.loads((tmp_path / "registry.json").read_text())
         manifest["versions"]["v_mismatch"]["sha256"] = "deadbeef" * 8
         (tmp_path / "registry.json").write_text(json.dumps(manifest))
-        mr._registry = reg
+        monkeypatch.setattr(mr, "_registry", reg)
 
         p = self._make_predictor(str(pkl))
         ok = p._verify_integrity()
         assert ok is False
         assert "MISMATCH" in p._integrity_msg
-
-        pkl.unlink()
-        mr._registry = original
 
     def test_integrity_result_in_stats(self, tmp_path):
         p = self._make_predictor("/tmp/nonexistent_model.pkl")
@@ -446,21 +522,14 @@ class TestAdvancedPredictorIntegrity:
         assert "integrity_msg" in s
         assert s["integrity_ok"] is False
 
-    def test_load_blocked_on_integrity_failure(self, tmp_path):
+    def test_load_blocked_on_integrity_failure(self, tmp_path, monkeypatch):
         """_load() must return False when integrity check fails."""
         import ml.model_registry as mr
 
-        original = mr._registry
-
-        pkl = _tmp_pkl(b"tampered-model")
+        pkl = tmp_path / "tampered.pkl"
+        pkl.write_bytes(b"tampered-model")
         reg = _make_registry(tmp_path)
-        reg.register(
-            "v_block",
-            pkl,
-            oos_accuracy=0.65,
-            oos_p_value=0.001,
-            sharpe_gate_passed=True,
-        )
+        self._register_verified_model(reg, pkl, "v_block")
         with patch.object(reg, "_pnl_reconciliation_check", return_value=(True, "P&L gate passed")):
             reg.promote("v_block")
 
@@ -468,7 +537,7 @@ class TestAdvancedPredictorIntegrity:
         manifest = json.loads((tmp_path / "registry.json").read_text())
         manifest["versions"]["v_block"]["sha256"] = "badhash" * 9
         (tmp_path / "registry.json").write_text(json.dumps(manifest))
-        mr._registry = reg
+        monkeypatch.setattr(mr, "_registry", reg)
 
         from ml.advanced_predictor import AdvancedPredictor
 
@@ -476,9 +545,6 @@ class TestAdvancedPredictorIntegrity:
         result = p._load()
         assert result is False
         assert p._model is None
-
-        pkl.unlink()
-        mr._registry = original
 
 
 # ===========================================================================

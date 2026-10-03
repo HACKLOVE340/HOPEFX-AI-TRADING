@@ -240,9 +240,8 @@ Show the packages installing. Explain what each major package does:
 
 **[8:00–13:00] Environment configuration**
 ```bash
-cp .env.example .env
-# Open .env in editor
-python -c "import secrets; print(secrets.token_hex(32))"
+python scripts/bootstrap_dev.py   # writes .env with every secret generated (docs/LOCAL_DEVELOPMENT.md)
+# Open .env in an editor to see what was generated
 ```
 Show setting `SECURITY_JWT_SECRET`, `CONFIG_ENCRYPTION_KEY`, `HOPEFX_KILL_SWITCH_TOKEN`.
 Explain why these are required (startup validator will exit if missing).
@@ -919,8 +918,7 @@ Walk through each check: Python version, env vars, kill switch, ML model, Alembi
 # On your VPS
 git clone https://github.com/HACKLOVE340/HOPEFX-AI-TRADING.git
 cd HOPEFX-AI-TRADING
-cp .env.example .env
-# Edit .env with production values
+python3 scripts/bootstrap_env.py --domain your-domain.com   # writes .env with every secret generated (DEPLOYMENT.md)
 docker compose up -d
 docker compose logs -f app
 curl http://localhost:8000/health

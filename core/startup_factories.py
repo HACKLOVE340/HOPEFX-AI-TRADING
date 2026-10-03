@@ -23,7 +23,7 @@ import logging
 import math
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
 from pathlib import Path
@@ -319,6 +319,115 @@ async def init_config(s: Any) -> Any:
     return cfg
 
 
+def _schema_fallback_or_refuse(engine: Any, base: Any, exc: BaseException, *, what: str, current, head) -> Any:
+    """A migration could not bring the schema to head. Refuse, or — in dev/test only — create_all().
+
+    Never stamps. Stamping head here is what this replaced: a PostgreSQL database
+    that reported head having run no migration, so every later upgrade was a
+    no-op and the damage was permanent (runbook §6a, owner decision 2026-09-25).
+    """
+    from database.schema_state import RUNBOOK, SchemaRefused, SchemaState, create_all_is_schema_source
+    from utils.production_guard import current_env
+
+    env = current_env() if os.getenv("APP_ENV") is not None else f"{current_env()} (unset)"
+    if not create_all_is_schema_source():
+        message = (
+            f"REFUSING TO START: {what}: {type(exc).__name__}: {exc} | "
+            f"database revision={current or 'none'} target head={head or 'unknown'} APP_ENV={env}. "
+            "The database was NOT stamped and create_all() was NOT run, so its version table "
+            f"still tells the truth. Fix the migration and restart; see {RUNBOOK}."
+        )
+        logger.critical(message)
+        engine.dispose()
+        raise SchemaRefused(message) from exc
+
+    logger.error(
+        "%s: %s: %s | database revision=%s target head=%s. APP_ENV=%s allows create_all() as the "
+        "schema source, so the tables are built with it. NOT stamping: the next start retries the "
+        "upgrade. This schema is not what the migrations build; /ready reports schema_unverified.",
+        what,
+        type(exc).__name__,
+        exc,
+        current or "none",
+        head or "unknown",
+        env,
+    )
+    try:
+        base.metadata.create_all(engine, checkfirst=True)
+    except Exception as exc2:
+        logger.error("create_all() also failed: %s", exc2)
+    return SchemaState(verified=False, current=current, head=head, source="create_all", detail=f"{what}: {exc}")
+
+
+async def _migrate_or_refuse(engine: Any, conn_str: str, base: Any) -> Any:
+    """Bring the schema to Alembic head and prove it by content, or refuse to start.
+
+    Returns the :class:`database.schema_state.SchemaState` that ``/ready`` and
+    ``/health`` report. Raises :class:`database.schema_state.SchemaRefused` — a
+    ``SystemExit``, so ``ComponentRegistry`` and ``startup_event`` cannot catch
+    it and ``app._on_startup_task_done`` exits the process non-zero — when:
+
+    * ``alembic upgrade head`` fails, or alembic is missing, outside
+      development/test (``utils.production_guard.current_env``; unset is
+      production). Development and test build with ``create_all()`` instead;
+    * the version table says the head migration ran but, on PostgreSQL, the
+      objects it creates are absent — the shape the old stamp-head fallback left.
+    """
+    from database.schema_state import RUNBOOK, SchemaRefused, SchemaState, missing_head_objects
+
+    try:
+        from alembic import command as alembic_command
+        from alembic.config import Config as AlembicConfig
+        from alembic.runtime.migration import MigrationContext
+        from alembic.script import ScriptDirectory
+    except ImportError as exc:
+        return _schema_fallback_or_refuse(engine, base, exc, what="alembic is not installed", current=None, head=None)
+
+    alembic_cfg = AlembicConfig("alembic.ini")
+    alembic_cfg.set_main_option("sqlalchemy.url", conn_str)
+    current_rev = head_rev = None
+    try:
+        script = ScriptDirectory.from_config(alembic_cfg)
+        head_rev = script.get_current_head()
+        # Read the revision first so an at-head database skips the upgrade (avoids a
+        # SQLite write-lock deadlock when database.connection already holds a conn).
+        with engine.connect() as conn:
+            current_rev = MigrationContext.configure(conn).get_current_revision()
+        if current_rev == head_rev:
+            logger.info("Database already at alembic head (%s) — skipping upgrade", current_rev)
+        else:
+            # alembic is synchronous I/O: keep it off the event loop.
+            loop = asyncio.get_running_loop()
+            await loop.run_in_executor(None, lambda: alembic_command.upgrade(alembic_cfg, "head"))
+            logger.info("Database migrations applied (alembic upgrade head, was=%s)", current_rev or "none")
+    except Exception as exc:
+        return _schema_fallback_or_refuse(
+            engine, base, exc, what="alembic upgrade head failed", current=current_rev, head=head_rev
+        )
+
+    # Head by content, not only by the version table.
+    try:
+        with engine.connect() as conn:
+            now_rev = MigrationContext.configure(conn).get_current_revision()
+            missing = missing_head_objects(conn, script, now_rev)
+    except Exception as exc:
+        return _schema_fallback_or_refuse(
+            engine, base, exc, what="the schema could not be verified", current=current_rev, head=head_rev
+        )
+    if now_rev != head_rev or missing:
+        message = (
+            f"REFUSING TO START: the database version table says {now_rev or 'none'} (head is {head_rev}) "
+            f"but {', '.join(missing) or 'the schema'} "
+            f"{'are' if len(missing) > 1 else 'is'} missing. It was stamped without running its "
+            "migrations — the pre-2026-09-25 startup fallback did exactly this — so upgrading it "
+            f"again would be a no-op. Do not re-stamp. Recover by {RUNBOOK}."
+        )
+        logger.critical(message)
+        engine.dispose()
+        raise SchemaRefused(message)
+    return SchemaState(verified=True, current=now_rev, head=head_rev, source="alembic")
+
+
 async def init_database(s: Any) -> Any:
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
@@ -426,68 +535,7 @@ async def init_database(s: Any) -> Any:
         engine_kwargs["connect_args"] = {"check_same_thread": False, "timeout": 30}
 
     engine = create_engine(conn_str, **engine_kwargs)
-    try:
-        from alembic import command as alembic_command
-        from alembic.config import Config as AlembicConfig
-        from alembic.runtime.migration import MigrationContext
-        from alembic.util.exc import CommandError as AlembicCommandError
-
-        alembic_cfg = AlembicConfig("alembic.ini")
-        alembic_cfg.set_main_option("sqlalchemy.url", conn_str)
-
-        # Determine current revision before attempting upgrade so we can
-        # skip the upgrade entirely when already at head (avoids a SQLite
-        # write-lock deadlock when database.connection already holds a conn).
-        with engine.connect() as _conn:
-            _mctx = MigrationContext.configure(_conn)
-            _current_rev = _mctx.get_current_revision()
-
-        # Resolve the head revision without touching the DB.
-        from alembic.script import ScriptDirectory as _ScriptDir
-
-        _script = _ScriptDir.from_config(alembic_cfg)
-        _head_rev = _script.get_current_head()
-
-        if _current_rev == _head_rev:
-            logger.info(
-                "Database already at alembic head (%s) — skipping upgrade",
-                _current_rev,
-            )
-        else:
-            # Run alembic upgrade in a thread executor so it doesn't block the
-            # async event loop during startup (alembic is synchronous I/O).
-            loop = asyncio.get_running_loop()
-            await loop.run_in_executor(None, lambda: alembic_command.upgrade(alembic_cfg, "head"))
-            logger.info(
-                "Database migrations applied (alembic upgrade head, was=%s)",
-                _current_rev or "none",
-            )
-    except ImportError:
-        # Alembic not installed — first-run path for minimal/dev installs.
-        # create_all is safe here because there is no existing schema to drift from.
-        logger.info("Alembic not installed — using create_all for schema setup")
-        try:
-            Base.metadata.create_all(engine, checkfirst=True)
-            logger.info("Database schema ensured via create_all (checkfirst=True)")
-        except Exception as exc2:
-            logger.warning("create_all also failed: %s", exc2)
-    except (AlembicCommandError, Exception) as exc:
-        # Alembic is installed but upgrade failed. Most common cause on dev
-        # machines: the DB was created via create_all before Alembic was
-        # introduced, so alembic_version table is missing.
-        # Fix: stamp the DB at head so future runs apply only new migrations,
-        # then run _ensure_user_columns() to add any missing columns directly.
-        logger.warning("Alembic upgrade failed (%s) — attempting auto-stamp and column sync.", exc)
-        try:
-            alembic_command.stamp(alembic_cfg, "head")
-            logger.info("DB stamped at alembic head — future migrations will apply incrementally")
-        except Exception as stamp_exc:
-            logger.warning("Alembic stamp failed: %s", stamp_exc)
-        try:
-            Base.metadata.create_all(engine, checkfirst=True)
-            logger.info("Database schema partially ensured via create_all (checkfirst=True)")
-        except Exception as exc2:
-            logger.warning("create_all also failed: %s", exc2)
+    s.schema_state = await _migrate_or_refuse(engine, conn_str, Base)
     s.db_engine = engine
     s.db_session_factory = sessionmaker(bind=engine)
     return engine
@@ -838,6 +886,71 @@ async def init_ai_awareness(s: Any) -> Any:
     return task
 
 
+class _RiskNoticeWiring:
+    """What `init_ai_risk_notices` installed, so it can be taken down again."""
+
+    def __init__(self, notice: Any, listener: Any) -> None:
+        self.notice = notice
+        self.listener = listener
+
+    def close(self) -> None:
+        from ai.assistant import proactive
+        from risk import manager as risk_manager
+
+        risk_manager.remove_threshold_listener(self.listener)
+        proactive.set_pusher(None)
+        self.notice.close()
+
+
+async def init_ai_risk_notices(s: Any) -> Any:
+    """Tier 3.2: the AI speaks first when the account's risk crosses a threshold.
+
+    Wires the risk manager's threshold listeners (amber at 60% of the drawdown
+    limit, and any halt) to the agent bus through a trigger that only enqueues
+    (`ai/bus/risk_threshold.py`), drained into the proactive feed
+    (`ai/assistant/proactive.py`) that `GET /api/chat/notices` reads, and
+    pushed live on the private `alerts` WebSocket channel.
+
+    The listener only observes: `risk.manager._emit_threshold` calls it after
+    the decision and swallows anything it raises. required=False — a notice
+    path failing to start must never stop the platform starting.
+    """
+    from ai.assistant import proactive
+    from ai.bus.risk_threshold import create_risk_threshold_notice
+    from risk import manager as risk_manager
+
+    bus = getattr(s, "ai_agent_bus", None)
+    if bus is None:
+        logger.warning("AI risk notices not started — no agent bus on app state")
+        return None
+
+    notice = create_risk_threshold_notice(bus, proactive.post)
+
+    def _listener(event: dict) -> None:
+        if notice.publish(event):
+            notice.drain()
+
+    risk_manager.add_threshold_listener(_listener)
+
+    try:
+        loop = asyncio.get_running_loop()
+        from api.ws_live import _manager as ws_manager
+
+        def _push(message: dict) -> None:
+            if loop.is_closed():
+                return
+            asyncio.run_coroutine_threadsafe(ws_manager.broadcast("alerts", message), loop)
+
+        proactive.set_pusher(_push)
+    except Exception:
+        logger.warning("AI risk notices: no live push (they still queue for the next AI page visit)", exc_info=True)
+
+    wiring = _RiskNoticeWiring(notice, _listener)
+    s.ai_risk_notices = wiring
+    logger.info("AI risk notices wired: amber and halt thresholds reach the AI surfaces unprompted")
+    return wiring
+
+
 async def init_ai_agent_sweep(s: Any) -> Any:
     """Schedule the agentic loop's health sweep. Spec §2's `agent/`, wired.
 
@@ -861,6 +974,7 @@ async def init_ai_agent_sweep(s: Any) -> Any:
     a condition, it does not poll.
     """
     from ai.agent.sweep import run_health_sweep
+    from ai.bus.health_failure import create_health_failure_notice
     from api.admin import log_activity
 
     bus = getattr(s, "ai_tool_bus", None)
@@ -873,26 +987,54 @@ async def init_ai_agent_sweep(s: Any) -> Any:
     interval_s = float(os.getenv("AI_AGENT_SWEEP_INTERVAL_S", "") or 900.0)
     departments = [d.strip() for d in (os.getenv("AI_AGENT_SWEEP_DEPARTMENTS", "") or "system_ops").split(",")]
     departments = [d for d in departments if d]
+    agent_bus = getattr(s, "ai_agent_bus", None)
+    notice = create_health_failure_notice(agent_bus, log_activity) if agent_bus is not None else None
+    s.ai_health_failure_notice = notice
+
+    def _report_failure(department: str, reason: str) -> None:
+        nonlocal notice
+        try:
+            if notice is None:
+                # The sweep can start before the agent bus; keep measuring and
+                # attach the notice when the bus becomes available.
+                current_bus = getattr(s, "ai_agent_bus", None)
+                if current_bus is not None:
+                    notice = create_health_failure_notice(current_bus, log_activity)
+                    s.ai_health_failure_notice = notice
+            if notice is not None:
+                notice.publish(department, reason)
+                notice.drain()
+        except Exception:
+            logger.exception("AI health sweep notice refused for %s", department)
 
     async def _loop() -> None:
-        while True:
-            for department in departments:
-                try:
-                    run = await asyncio.to_thread(run_health_sweep, bus=bus, operator="system", department=department)
-                    logger.info(
-                        "AI agent sweep %s: %s, %d tool call(s) — %s",
-                        department,
-                        "completed" if run.completed else "stopped",
-                        run.tool_calls,
-                        run.stopped_reason,
-                    )
-                except asyncio.CancelledError:
-                    raise
-                except Exception:
-                    # One department's sweep failing must not stop the others,
-                    # nor end the schedule.
-                    logger.exception("AI agent sweep failed for %s; the schedule continues", department)
-            await asyncio.sleep(interval_s)
+        try:
+            while True:
+                for department in departments:
+                    try:
+                        run = await asyncio.to_thread(
+                            run_health_sweep, bus=bus, operator="system", department=department
+                        )
+                        logger.info(
+                            "AI agent sweep %s: %s, %d tool call(s) — %s",
+                            department,
+                            "completed" if run.completed else "stopped",
+                            run.tool_calls,
+                            run.stopped_reason,
+                        )
+                        if not run.completed:
+                            _report_failure(department, "stopped")
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception:
+                        # One department's sweep failing must not stop the others,
+                        # nor end the schedule.
+                        logger.exception("AI agent sweep failed for %s; the schedule continues", department)
+                        _report_failure(department, "raised")
+                await asyncio.sleep(interval_s)
+        finally:
+            if notice is not None:
+                notice.close()
 
     task = asyncio.create_task(_loop())
     s.background_tasks.append(task)
@@ -2166,7 +2308,14 @@ async def init_strategy_brain(s: Any) -> Any:
     def _cfg(name: str) -> StrategyConfig:
         return StrategyConfig(name=name, symbol="XAUUSD", timeframe="1h")
 
-    brain = StrategyBrain()
+    from ml.component_skill import default_ledger
+
+    # Votes are weighted by measured out-of-sample skill over the base rate
+    # (ml/component_skill_ledger.json, scripts/measure_component_skill.py),
+    # zero until a strategy passes — not by a 50% win-rate prior. The four
+    # strategies stay IDLE here: live strategy signals are off until A0 is
+    # fixed (MASTER_OUTSTANDING §A18), and none of them has measured skill.
+    brain = StrategyBrain(skill_ledger=default_ledger())
     brain.register_strategy(MovingAverageCrossover(_cfg("MA_Crossover")))
     brain.register_strategy(RSIStrategy(_cfg("RSI")))
     brain.register_strategy(MACDStrategy(_cfg("MACD")))
@@ -3094,6 +3243,14 @@ async def init_ml_predictions(s: Any, app: Any, flags: Any) -> Any:
         return None
 
 
+def _seconds_until_next_ewc_run(now: datetime) -> float:
+    """Return delay to the next 00:05 UTC, including calendar rollover."""
+    next_run = now.replace(hour=0, minute=5, second=0, microsecond=0)
+    if next_run <= now:
+        next_run += timedelta(days=1)
+    return (next_run - now).total_seconds()
+
+
 async def init_daily_online_learner(s: Any) -> Any:
     """
     Wire ml/online_learner.py into the daily startup sequence.
@@ -3173,14 +3330,10 @@ async def init_daily_online_learner(s: Any) -> Any:
             try:
                 now = _dt.now(UTC)
                 # Sleep until next 00:05 UTC
-                next_run = now.replace(hour=0, minute=5, second=0, microsecond=0)
-                if next_run <= now:
-                    next_run = next_run.replace(day=next_run.day + 1)
-                wait_secs = (next_run - now).total_seconds()
+                wait_secs = _seconds_until_next_ewc_run(now)
                 logger.debug(
-                    "DailyOnlineLearner EWC loop: next run in %.0f s (%s UTC)",
+                    "DailyOnlineLearner EWC loop: next run in %.0f s",
                     wait_secs,
-                    next_run.strftime("%Y-%m-%d %H:%M"),
                 )
                 await asyncio.sleep(wait_secs)
             except asyncio.CancelledError:
@@ -3533,6 +3686,14 @@ def build_component_registry(app, feature_flags):
         # The agentic loop's caller. required=False for the same reason as the
         # rest of Cluster A: a health sweep failing to start must never stop
         # the trading platform from starting.
+        # Tier 3.2: the AI speaks first when risk crosses a threshold. After the
+        # agent bus because the trigger it installs subscribes to it.
+        .register(
+            "ai_risk_notices",
+            F.init_ai_risk_notices,
+            required=False,
+            deps=["ai_agent_bus"],
+        )
         .register(
             "ai_agent_sweep",
             F.init_ai_agent_sweep,

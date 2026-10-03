@@ -57,8 +57,11 @@ class _Alive:
 
 
 @pytest.fixture(autouse=True)
-def _clean():
-    from ai.gateway import audit, budget
+def _clean(monkeypatch):
+    from ai.gateway import audit, budget, chain
+
+    # These vendor-breaker cases run under an explicit saved hosted policy.
+    monkeypatch.setattr(chain, "_stored_config", lambda: {"llm_local_only": False})
 
     budget.reset_for_testing()
     audit.reset_for_testing()

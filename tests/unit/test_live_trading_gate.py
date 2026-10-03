@@ -57,6 +57,7 @@ def _all_pass_gate(tmp_path: Path) -> LiveTradingGate:
     gate._check_paper_clock = lambda: (True, "Paper clock complete: 35.0 days elapsed")
     gate._check_oos_accuracy = lambda: (True, "OOS accuracy 0.65 (p=0.01, n=300)")
     gate._check_sharpe_gate = lambda: (True, "Sharpe gate passed: N=700 trades, SE=0.07")
+    gate._check_model_evidence = lambda: (True, "verified")
     gate._check_feature_flag = lambda: (True, "FEATURE_LIVE_TRADING=true")
     return gate
 
@@ -361,6 +362,14 @@ class TestCheckFeatureFlag:
 
 
 class TestCheckMaster:
+    def test_green_summary_blocks_on_unverified_active_model(self, tmp_path):
+        gate = _all_pass_gate(tmp_path)
+        gate._check_model_evidence = lambda: (False, "model SHA does not match")
+        result = gate.check()
+        assert result.allowed is False
+        assert result.checks["model_evidence"]["passed"] is False
+        assert "model_evidence" in result.reason
+
     def test_all_pass_returns_allowed(self, tmp_path):
         gate = _all_pass_gate(tmp_path)
         result = gate.check()
@@ -389,9 +398,8 @@ class TestCheckMaster:
         gate = _all_pass_gate(tmp_path)
         gate._check_paper_clock = lambda: (False, "clock incomplete")
         result = gate.check()
-        # All six checks must appear in result.checks (config_consistency,
-        # kill_switch, paper_clock, oos_accuracy, sharpe_gate, feature_flag).
-        assert len(result.checks) == 6
+        # The evidence check is independent of summary Sharpe metrics.
+        assert len(result.checks) == 7
 
     def test_check_exception_handled_gracefully(self, tmp_path):
         gate = _all_pass_gate(tmp_path)

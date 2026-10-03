@@ -1,5 +1,8 @@
 # Contributing
 
+> **Superseded:** The canonical contribution rules are in [CONTRIBUTING.md](../CONTRIBUTING.md).
+> This copy is retained for historical context; follow the root document for current guidance.
+
 > HOPEFX AI Trading is a paid subscription platform licensed under AGPL-3.0.
 > Read this document fully before opening a pull request.
 > Last updated: 2026-07-14

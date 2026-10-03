@@ -1,6 +1,36 @@
 # Deployment Guide
 
-> Current version: **v11.0.0** — Python 3.12 required (matches `python:3.12-slim` Docker image). API server listens on port **8000**.
+> **Authoritative** for every deployment target — this table routes to the one
+> guide per target. Python **3.12** (matches the `python:3.12-slim` Docker image).
+> API server listens on port **8000**.
+
+## Pick your target
+
+| Target | Guide | Entry point |
+|---|---|---|
+| macOS laptop | [`docs/LOCAL_DEVELOPMENT.md`](docs/LOCAL_DEVELOPMENT.md) | `./start.sh` |
+| Windows PC | [`docs/LOCAL_DEVELOPMENT.md`](docs/LOCAL_DEVELOPMENT.md) | `.\start.ps1` or `start.bat` |
+| Linux VPS — bare Ubuntu server, nothing installed | [Option 1A](#option-1a-bare-server-one-command) below | `deployments/vps_bootstrap.sh` |
+| Linux VPS — Docker already installed | [Option 1](#option-1-docker-deployment-recommended) below | `scripts/bootstrap_env.py`, then `docker compose up -d` |
+| Push-to-deploy from GitHub `main` | [`deployments/DEPLOY_VPS.md`](deployments/DEPLOY_VPS.md) | `.github/workflows/deploy.yml` → `deployments/deploy.sh` |
+| Updating a running deployment | [`docs/UPDATE_RUNBOOK.md`](docs/UPDATE_RUNBOOK.md) | `git pull --ff-only` + rebuild |
+| "container hopefx-ai-trading-app-1 is unhealthy" | — | `bash scripts/diagnose_deploy.sh` |
+| Kubernetes | [Kubernetes / Helm](#kubernetes--helm-not-verified) below — **not verified** | `helm/hopefx/` |
+
+`docs/DEPLOYMENT.md` was a second copy of this guide that had drifted; it is now
+a pointer here. Files that look like deployment tooling but belong to no
+supported path are listed under [Not part of any supported path](#not-part-of-any-supported-path).
+
+## What was verified, and how (2026-10-01)
+
+| Step | Status |
+|---|---|
+| `.env` from `scripts/bootstrap_env.py` and from `deployments/gen_env.sh` | **Executed**; both pass `config/startup_validator.py` in production mode. |
+| `docker-compose.yml` `postgres` + `redis` with those secrets | **Executed**; both healthy (Redis `requirepass` enforced). |
+| Dockerfile stage 1 (`npm ci --legacy-peer-deps`, Vite build) | **Executed**: 738 packages, built. |
+| Dockerfile stage 2 (`apt-get`, `pip install`) | **Not executed** — the sandbox's egress policy denied `deb.debian.org`. |
+| The image's CMD (`scripts/preflight.sh && python app.py`) with the app service's resolved Compose environment, Python 3.12 | **Executed** on the host against those containers: preflight 9/9 (migrations on Postgres), `/health` 200, `/ready` `true` with all 11 components healthy, `/`, `/login`, `/register`, `/dashboard`, `/admin` byte-identical to the built shell, superadmin login 200. |
+| `deployments/vps_bootstrap.sh`, `deployments/deploy.sh`, host Caddy/nginx, certbot | **Read only** — they need root, DNS and a real certificate. Compose behaviour they rely on was executed. |
 
 ## Prerequisites
 
@@ -14,6 +44,28 @@
 
 ## Deployment Options
 
+### Option 1A: bare server, one command
+
+On a freshly installed Ubuntu 22.04/24.04 VPS whose DNS `A` record already
+points at it, `deployments/vps_bootstrap.sh` does everything in Option 1 plus
+the firewall, a Let's Encrypt certificate through the bundled nginx, and
+renewal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/HACKLOVE340/HOPEFX-AI-TRADING/main/deployments/vps_bootstrap.sh -o vps_bootstrap.sh
+bash vps_bootstrap.sh your-domain.com you@example.com
+```
+
+It is safe to re-run. Until 2026-10-01 it could not finish on a bare server:
+the bundled nginx had moved behind the `standalone-proxy` Compose profile, the
+script never enabled it, and certbot's HTTP-01 challenge found nothing on port
+80. It now enables the profile and writes `COMPOSE_PROFILES=standalone-proxy`
+into `.env`, so later deploys keep nginx. That fix is held by a test, not by a
+run on a real server — see the table above.
+
+If something else already owns ports 80/443 (Traefik, Caddy, a host nginx), use
+Option 1 instead and see `deployments/DEPLOY_VPS.md` §5.
+
 ### Option 1: Docker Deployment (Recommended)
 
 #### 1. Install Docker and Docker Compose
@@ -23,9 +75,10 @@
 curl -fsSL https://get.docker.com -o get-docker.sh
 sudo sh get-docker.sh
 
-# Install Docker Compose
-sudo apt-get update
-sudo apt-get install docker-compose
+# Every script here calls the Compose PLUGIN — `docker compose`, with a space.
+# If this fails, install it (do not install the old standalone `docker-compose`
+# package instead; nothing in this repository is tested on it):
+docker compose version || sudo apt-get install -y docker-compose-plugin
 ```
 
 #### 2. Clone Repository
@@ -111,6 +164,16 @@ If a hosting panel manages the environment for you, paste the `--minimal` output
 into it **and** make sure the panel is what writes `.env` — otherwise a stale
 `.env` on disk silently wins over everything you typed into the panel.
 
+`deployments/gen_env.sh your-domain.com` is the shell equivalent, and is what
+`vps_bootstrap.sh` runs inline. It also writes `.env.paste.txt` for hosting
+control panels. Either generator is fine; do not run both.
+
+`DB_ENCRYPTION_KEY` — the column-level encryption for stored 2FA seeds — is
+generated for **new** deployments only. Do not add it by hand to a deployment
+whose users have already enrolled in 2FA: their seeds were stored before the
+key existed, read back as empty, and those users are locked out until they
+re-enrol.
+
 Things the generator deliberately leaves for you, because they come from
 third-party accounts you set up after the platform is running:
 
@@ -132,7 +195,9 @@ docker compose build
 # Start services
 docker compose up -d
 
-# Seed the superadmin account (uses BOOTSTRAP_SUPERADMIN_* from .env)
+# Accounts: the app seeds superadmin@, admin@ and trader@hopefx.io at startup
+# from the BOOTSTRAP_* passwords in .env. This re-runs the superadmin seed
+# explicitly and is safe to skip.
 docker compose exec app python3 scripts/bootstrap_prod.py
 
 # Check logs
@@ -142,8 +207,9 @@ docker compose logs -f app
 #### 5. Verify Deployment
 
 ```bash
-# Check health
+# Check health — /ready turns true once background start-up finishes
 curl http://localhost:8000/health
+curl http://localhost:8000/ready
 
 # Check admin panel
 open http://localhost:8000/admin
@@ -208,10 +274,12 @@ EOF
 #### 5. Configure Application
 
 ```bash
-# Copy environment template
-cp .env.example .env
+# Generate secrets (never copy .env.example — startup validation rejects it)
+python3 scripts/bootstrap_env.py --domain your-domain.com
 
-# Edit configuration
+# The generator targets Docker Compose: point the two DSNs at this host instead
+# (DATABASE_URL / REDIS_URL use the hosts `postgres` and `redis`, which only
+# exist inside Compose), using the password you gave PostgreSQL above.
 nano .env
 ```
 
@@ -650,7 +718,7 @@ credentials before it will connect in production (`APP_ENV=production`).
 2. Fill in all `<CHANGE_ME_*>` values in `fix.cfg.local`
 3. Set `FIX_CONFIG_FILE=fix.cfg.local` in your `.env`
 4. Set `FIX_SENDER_COMP_ID`, `FIX_TARGET_COMP_ID`, `FIX_HOST`, `FIX_PORT` in `.env`
-5. Run the pre-flight check: `python deployment_guide.py`
+5. Run the pre-flight check: `bash scripts/preflight.sh` (the container runs it on every start)
 6. **Never commit `fix.cfg.local`** — it contains credentials (already in `.gitignore`)
 
 ---
@@ -669,7 +737,55 @@ credentials before it will connect in production (`APP_ENV=production`).
 - [ ] Set up alerting (Discord/Telegram/Email)
 - [ ] Complete FIX onboarding with broker (see §FIX Onboarding above)
 - [ ] Set FIX_SENDER_COMP_ID / FIX_TARGET_COMP_ID / FIX_HOST in .env
-- [ ] Run `python deployment_guide.py` — all checks must pass
+- [ ] `bash scripts/preflight.sh` passes, and `curl localhost:8000/ready` returns `{"ready":true}`
+
+---
+
+## Database Migrations
+
+`scripts/preflight.sh` runs `alembic upgrade head` before every container start,
+so a Compose deployment migrates itself (measured 2026-10-01: a fresh Postgres
+volume migrated to head on first start). By hand:
+
+```bash
+alembic current          # current revision
+alembic upgrade head     # apply pending migrations
+alembic downgrade -1     # roll back one (if needed)
+```
+
+---
+
+## Kubernetes / Helm (not verified)
+
+Carried over from the retired `docs/DEPLOYMENT.md`; **nothing below was run in
+the 2026-10-01 consolidation.** The chart is `helm/hopefx/`. Its secret must
+carry every value the production generators produce — generate a `.env` with
+`scripts/bootstrap_env.py` and load it, rather than listing secrets by hand:
+
+```bash
+kubectl create namespace hopefx
+kubectl create secret generic hopefx-secrets --namespace hopefx --from-env-file=.env
+helm upgrade --install hopefx helm/hopefx/ --namespace hopefx \
+  --set image.tag=<git-sha> --set app.env=production --atomic --timeout 5m
+kubectl rollout status deployment/hopefx --namespace hopefx
+helm rollback hopefx --namespace hopefx      # roll back
+```
+
+---
+
+## Not part of any supported path
+
+Measured 2026-10-01; kept until the owner decides, listed so nobody follows them.
+
+| File | Why not |
+|---|---|
+| `deploy.sh` (repository root) | GoDaddy-era script. Prompts the operator to type each secret and writes them unquoted; generates no `DB_ENCRYPTION_KEY`; relies on `--scale nginx=0`. Superseded by `deployments/vps_bootstrap.sh`. |
+| `deploy.py` | Unreferenced. `--dry-run` still makes ten real health-check calls to `app.hopefx.ai`, then "rolls back". |
+| `deployment_guide.py` | Reports "Dockerfile uses 3.10" (it is 3.12) and fails a paper deployment for missing OANDA keys. Use `scripts/preflight.sh`. |
+| `docker/docker-compose.yml` | Cannot build: its Dockerfile path resolves to `docker/docker/Dockerfile`, which does not exist. |
+| `deployment/docker-compose.yml` + `deployment/Dockerfile` | Builds on an older Python than the 3.12 the models are pickled on, Postgres 15, and publishes a password-less Redis and Postgres on all interfaces. |
+| `quickstart.py` | Writes to `/mnt/kimi/output/…` and exits 1 on every OS. |
+| `scripts/start_dev.bat` | Installs a hand-picked subset of dependencies into the system Python; superseded by `start.bat`. |
 
 ---
 
@@ -677,7 +793,7 @@ credentials before it will connect in production (`APP_ENV=production`).
 
 For deployment issues:
 - GitHub Issues: https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/issues
-- Documentation: See INSTALLATION.md, SECURITY.md
+- Documentation: See docs/LOCAL_DEVELOPMENT.md, docs/UPDATE_RUNBOOK.md, SECURITY.md
 
 ---
 

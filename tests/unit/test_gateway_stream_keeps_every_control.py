@@ -98,10 +98,12 @@ class _Buffered:
 
 
 @pytest.fixture(autouse=True)
-def _clean():
-    from ai.gateway import audit, budget
+def _clean(monkeypatch):
+    from ai.gateway import audit, budget, chain
     from ai.guardrails import output
 
+    # Exercise vendor streaming with an explicit persisted hosted policy.
+    monkeypatch.setattr(chain, "_stored_config", lambda: {"llm_local_only": False})
     budget.reset_for_testing()
     audit.reset_for_testing()
     breakers.reset_for_testing()
@@ -259,7 +261,17 @@ def test_a_failure_before_the_first_token_falls_through_to_the_next_leg():
     dead = _Streamer(pieces=("never",), fail_after=0)
     alive = _Streamer(pieces=("second vendor",))
     client = GatewayClient({"anthropic": dead, "openai": alive}, cache=None)
-    assert _drain(client) == "second vendor"
+    seen = []
+    assert (
+        "".join(
+            client.stream_sync(
+                ModelRequest(role="reasoning", prompt="hello"), operator="owner", on_complete=seen.append
+            )
+        )
+        == "second vendor"
+    )
+    assert seen[0].downgraded_from == "claude-opus-5"
+    assert seen[0].downgrade_reason == "connection_error"
 
 
 def test_a_failure_after_the_first_token_does_not_splice_two_vendors_together():

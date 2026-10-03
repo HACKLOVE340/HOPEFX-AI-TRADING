@@ -19,12 +19,16 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def main() -> int:
+    ci_quarantine = sys.argv[1:] == ["--ci-quarantine"]
+    if sys.argv[1:] and not ci_quarantine:
+        print("usage: gate_d_model_accuracy.py [--ci-quarantine]", file=sys.stderr)
+        return 2
     env = os.environ.copy()
     env.setdefault("ENVIRONMENT", "testing")
     env.setdefault("ML_CI_MODE", "true")
 
     result = subprocess.run(
-        [sys.executable, "-m", "ml.verify_model"],
+        [sys.executable, "-m", "ml.verify_model", *(["--ci-quarantine"] if ci_quarantine else [])],
         cwd=str(REPO_ROOT),
         env=env,
         capture_output=False,
@@ -35,7 +39,11 @@ def main() -> int:
         print(f"\nGate D FAILED — ml.verify_model exited {result.returncode}")
         return result.returncode
 
-    print("Gate D PASSED — ML model accuracy verification OK.")
+    print(
+        "Gate D PASSED — paper evidence quarantine (live validation pending)."
+        if ci_quarantine
+        else "Gate D PASSED — ML model accuracy verification OK."
+    )
     return 0
 
 

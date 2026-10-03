@@ -21,6 +21,8 @@ decoration; a ratchet that blocks on day one is a control nobody can keep.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from scripts.docs_registry import (
@@ -244,3 +246,45 @@ class TestTheLiveRegistryIsHonest:
 
     def test_authority_tiers_are_the_three_that_claim_a_subject(self) -> None:
         assert set(AUTHORITY_TIERS) == {"T0", "T1", "T2"}
+
+
+class TestSupersededContractsPointToTheirCanonicalCopy:
+    def test_missing_or_wrong_pointer_blocks_and_correct_pointer_passes(self, tmp_path: Path) -> None:
+        docs = tmp_path / "docs"
+        docs.mkdir()
+        subordinate = docs / "CONTRIBUTING.md"
+        subordinate.write_text("# Contributing\n\nNo canonical pointer.\n", encoding="utf-8")
+        (tmp_path / "CONTRIBUTING.md").write_text("# Canonical contributing\n", encoding="utf-8")
+        entries = [
+            _entry("CONTRIBUTING.md", tier="T0", subject="contributing", owner="x", state="active"),
+            _entry(
+                "docs/CONTRIBUTING.md",
+                tier="T2",
+                subject="contributing",
+                owner="x",
+                state="superseded",
+                superseded_by="CONTRIBUTING.md",
+            ),
+        ]
+        paths = [e.path for e in entries]
+
+        def problems() -> list[str]:
+            return [f.rule for f in check(entries, paths, Baseline(), root=tmp_path) if f.blocking]
+
+        assert problems() == ["superseded_without_pointer"]
+        subordinate.write_text(
+            "# Contributing\n\n> **Superseded:** The canonical guide is [the root contributing guide](../WRONG.md).\n",
+            encoding="utf-8",
+        )
+        assert problems() == ["superseded_without_pointer"]
+        subordinate.write_text(
+            "# Contributing\n\n> **Superseded:** The canonical guide is "
+            "[the root contributing guide](../CONTRIBUTING.md).\n",
+            encoding="utf-8",
+        )
+        assert problems() == []
+
+    def test_the_committed_subordinate_contracts_have_visible_pointers(self) -> None:
+        entries, baseline = load()
+        findings = check(entries, discover(), baseline)
+        assert not [f for f in findings if f.rule == "superseded_without_pointer"]

@@ -46,6 +46,7 @@ class TestASoundBackupIsReportedVerified:
 
         monkeypatch.setenv("DATABASE_URL", f"sqlite:///{source}")
         monkeypatch.setattr("database.backup._BACKUP_DIR", backups)
+        monkeypatch.setattr("celery_app._redis_lock", _null_lock)
 
         result = database_backup()
         assert result["status"] == "ok"

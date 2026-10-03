@@ -116,15 +116,17 @@ jobs:
             "textblob>=0.17"
 
       - name: Smoke — validate retrain pipeline (no data download)
-        run: python scripts/retrain_horizon5.py --smoke
+        run: python scripts/retrain_horizon5.py --smoke --output-dir "$RETRAIN_SMOKE_DIR"
         env:
           PYTHONPATH: .
+          # runner.temp is available to steps, but not at job env scope.
+          RETRAIN_SMOKE_DIR: ${{ runner.temp }}/retrain-smoke
 
-      - name: Verify model integrity (ml/verify_model.py)
+      - name: Verify smoke artifact (this run's own output — never the committed model)
+        run: python scripts/retrain_horizon5.py --verify-only --output-dir "$RETRAIN_SMOKE_DIR"
         env:
           PYTHONPATH: .
-          ML_CI_MODE: "true"
-        run: python -m ml.verify_model
+          RETRAIN_SMOKE_DIR: ${{ runner.temp }}/retrain-smoke
 
       - name: Upload smoke artefacts
         if: always()
@@ -132,8 +134,9 @@ jobs:
         with:
           name: retrain-smoke-${{ github.run_id }}
           path: |
-            ml/saved_models/advanced_training_report.json
-            ml/saved_models/registry.json
+            ${{ runner.temp }}/retrain-smoke/advanced_training_report.json
+            ${{ runner.temp }}/retrain-smoke/horizon5_training_report.json
+            ${{ runner.temp }}/retrain-smoke/advanced_oos_meta.json
           if-no-files-found: ignore
           retention-days: 7
 

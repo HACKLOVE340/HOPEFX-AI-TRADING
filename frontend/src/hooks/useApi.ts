@@ -949,11 +949,18 @@ export const superadminApi = {
 
 // ── Research ──────────────────────────────────────────────────────────────────
 
+export const NOTEBOOK_RESTRICTED_MESSAGE = 'Running notebook code is restricted to super admins (2FA).';
+
 export const researchApi = {
   listNotebooks:  ()                           => api.get('/research/notebooks'),
   createNotebook: (body: object)               => api.post('/research/notebooks', body),
   getNotebook:    (id: string)                 => api.get(`/research/notebooks/${id}`),
-  runNotebook:    (id: string)                 => api.post(`/research/notebooks/${id}/run`, {}),
+  runNotebook:    (id: string)                 =>
+    api.post(`/research/notebooks/${id}/run`, {}).catch((err) => {
+      // Execution is superadmin + 2FA only; a bare 403 told a trader nothing.
+      if (err?.response?.status === 403) throw new Error(NOTEBOOK_RESTRICTED_MESSAGE);
+      throw err;
+    }),
   deleteNotebook: (id: string)                 => api.delete(`/research/notebooks/${id}`),
   getTemplates:   ()                           => api.get('/research/templates'),
 };
@@ -1057,7 +1064,7 @@ export const observabilityApi = {
 
 export const brainApi = {
   generateStrategy: (payload: object)          => api.post('/brain/generate-strategy', payload, { timeout: 180_000 }),
-  deployStrategy:   (payload: object)          => api.post('/brain/deploy-strategy', payload),
+  deployStrategy:   (payload: object)          => api.post('/brain/deploy-strategy', payload, { timeout: 240_000 }), // dry run first (§A24)
 };
 
 // ── Macro Data ────────────────────────────────────────────────────────────────
@@ -1530,17 +1537,34 @@ export const chatApi = {
 // Backend: api/chat.py — POST /api/chat (LLM agent with offline fallback).
 // Distinct from the community chatApi above (which is /api/chat/rooms/*).
 
+/** One image attached to an AI chat message: base64 without a data-URL prefix. */
+export interface ChatImagePayload {
+  media_type: string;
+  data_b64: string;
+}
+
 export const aiAssistantApi = {
-  /** Send a message to the AI assistant. `session_id` isolates conversation
-   *  history (e.g. "assistant" vs "support"). Backend caps the round-trip at
-   *  25s, so allow a little headroom on the client. */
-  send:         (message: string, sessionId?: string) =>
-                  api.post('/chat', { message, session_id: sessionId }, { timeout: 35_000 }),
+  /** Send a message (and optionally images) to the AI assistant. `session_id`
+   *  isolates conversation history (e.g. "assistant" vs "support"). The model
+   *  is whatever the gateway chain on AI Core resolves to — possibly a local
+   *  model on a CPU — and the backend caps a turn at CHAT_TIMEOUT_S (90 s by
+   *  default), so the client allows that plus headroom. Images go to the
+   *  vision chain; each is `{ media_type, data_b64 }`, at most four. */
+  send:         (message: string, sessionId?: string, images?: ChatImagePayload[]) =>
+                  api.post(
+                    '/chat',
+                    { message, session_id: sessionId, ...(images && images.length ? { images } : {}) },
+                    { timeout: 130_000 },
+                  ),
   /** Clear conversation history for a session. */
   clearHistory: (sessionId?: string) =>
                   api.delete('/chat/history', { params: sessionId ? { session_id: sessionId } : {} }),
   /** Readiness / configured backend probe. */
   status:       () => api.get('/chat/status'),
+  /** What the assistant raised on its own (risk thresholds) that this user has not seen. */
+  notices:      () => api.get('/chat/notices'),
+  /** Mark proactive notices seen — for this user only. */
+  noticesSeen:  (ids: string[]) => api.post('/chat/notices/seen', { ids }),
 };
 
 // ── Cloud Voice API (optional) ──────────────────────────────────────────────────
@@ -1664,8 +1688,12 @@ export const pnlApi = {
 // Backend: /api/brain/*
 
 export const aiStrategyApi = {
-  generate:         (payload: Record<string, unknown>)        => api.post('/brain/generate-strategy', payload),
-  deploy:           (payload: Record<string, unknown>)        => api.post('/brain/deploy-strategy', payload),
+  /** Up to three model calls of up to 120 s each, plus sandbox and backtest
+   *  time. The axios default (30 s) abandoned every real generation in the
+   *  browser while the server was still working on it. */
+  generate:         (payload: Record<string, unknown>)        => api.post('/brain/generate-strategy', payload, { timeout: 420_000 }),
+  // Deploy runs a dry run before anything goes live (§A24): up to STRATEGY_DRY_RUN_TIMEOUT_S (180 s) server-side.
+  deploy:           (payload: Record<string, unknown>)        => api.post('/brain/deploy-strategy', payload, { timeout: 240_000 }),
   history:          (params?: Record<string, unknown>)        => api.get('/brain/strategies', { params }),
   strategy:         (strategyId: string)                      => api.get(`/brain/strategies/${strategyId}`),
   deleteStrategy:   (strategyId: string)                      => api.delete(`/brain/strategies/${strategyId}`),
@@ -1726,4 +1754,14 @@ export const profilesListApi = {
   /** Paginated list of public trader profiles. */
   list:             (params?: { limit?: number; offset?: number; search?: string; sort_by?: string }) =>
                       api.get('/profiles', { params }),
+};
+
+// ── Admin Jobs (superadmin + 2FA) ────────────────────────────────────────────
+
+export const adminJobsApi = {
+  list:   ()                                   => api.get('/admin/jobs'),
+  start:  (id: string, options?: Record<string, string>) =>
+    api.post(`/admin/jobs/${id}/start`, options ? { options } : {}),
+  run:    (runId: string)                      => api.get(`/admin/jobs/runs/${runId}`),
+  cancel: (runId: string)                      => api.post(`/admin/jobs/runs/${runId}/cancel`),
 };

@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useRef, useCallback } from 'react';
+import { AI_NOTICE_EVENT } from '../components/ai/proactiveNotices';
 import { useStore } from '../store';
 import { tradingApi } from './useApi';
 import { getWsBase } from '../lib/utils';
@@ -93,7 +94,9 @@ interface WsMessage {
     | 'system_event'
     | 'nuclear_halt'
     // AI generations, pushed while they run (private `ai_jobs` channel)
-    | 'ai_job_update';
+    | 'ai_job_update'
+    // The assistant speaking first about risk (private `alerts` channel)
+    | 'ai_notice';
   data?:          unknown;
   auth_required?: boolean;
   code?:          string;
@@ -297,6 +300,13 @@ export function useWebSocket(enabled = true) {
         setSystemAlert(alert);
         break;
       }
+
+      case 'ai_notice':
+        // The assistant raised something unprompted (a risk threshold). Any
+        // open chat listens for this and refetches its notices; the socket
+        // hook does not hold chat state.
+        window.dispatchEvent(new CustomEvent(AI_NOTICE_EVENT, { detail: msg.data }));
+        break;
 
       case 'ai_job_update': {
         // A generation said something while it was running. The workbench also

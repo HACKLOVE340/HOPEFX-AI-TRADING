@@ -31,14 +31,15 @@ maintain rather than a by-product of committing.
 
 ## The tier is derived from path prefixes, and this module says so
 
-Chapter 6 sources "packages touched" from Chapter 1's **package register**. That
-register does not exist — it is ranked item 10, still open. So the tier here is
-derived from path prefixes, which is a weaker thing, and `TIER_SOURCE` names it.
+Chapter 6 sources "packages touched" from Chapter 1's **package register**. The
+Python register now exists, but this module has not yet switched its tier source
+to that register. Its tier is still derived from path prefixes, which is a
+weaker thing, and `TIER_SOURCE` names it.
 
 Substituting a path table for the register silently would make the register look
 delivered, which is exactly the shape §E20 had to correct in §E5: a document
-claiming a measurement nobody took. When Chapter 1 lands, this table is what it
-replaces.
+claiming a measurement nobody took. Switching to the register requires a
+separate change with its own tests; until then the prefix table stays explicit.
 
 ## Advisory by default, enforcing on request
 

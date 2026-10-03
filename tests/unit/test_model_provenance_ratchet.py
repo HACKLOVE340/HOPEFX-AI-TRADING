@@ -3,10 +3,9 @@
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
 """The model-provenance ratchet must be able to fail.
 
-Measured 2026-09-18:
+Measured 2026-09-25:
 
-    0 of 17 recorded artifacts MISMATCH their sha256
-    12 of 14 ml/ modules that load a model reach an integrity check
+    0 ungated loader modules and 0 unlisted committed artifacts
 
 `ml/__init__.py::_verify_checksum` is fail-closed in production and gates a
 `pickle.load`, so what it permits is arbitrary code execution rather than merely
@@ -21,8 +20,7 @@ non-clean. Each is rewritten here, and each says in its own docstring what it
 used to claim, because a floor under the debt is a test that fails when the
 debt is repaid.
 
-What the ratchet refuses is the FOURTH ungated loader and the FIRST new
-unlisted artifact.
+What the ratchet refuses is the FIRST new ungated loader or unlisted artifact.
 
 Every rule below is exercised by introducing the defect, because
 `hopefx-dead-controls` is about gates that read correctly and never fire.
@@ -113,24 +111,31 @@ def test_the_live_inference_path_reaches_the_gate():
     assert "ml/inference_engine.py" not in recorded["ungated_loaders"]
 
 
-def test_an_ungated_loader_missing_from_the_baseline_blocks(restore_baseline):
-    """The injection. A new bare loader must not be absorbed silently.
+def test_a_new_ungated_loader_blocks():
+    """A real bare loader absent from the baseline must block.
 
-    It used to drop the hard-coded `"ml/pipeline.py"` from the list. That module
-    was gated on 2026-09-18, so the removal became a no-op and the injection
-    quietly stopped injecting anything — the test passed while proving nothing.
-    The module now comes from the recorded list, so it cannot rot the same way.
+    The old injection removed an existing debt entry. That stopped working
+    when all ungated loaders were fixed and the baseline correctly became
+    empty. Add a temporary loader to the scanned tree instead; assert the
+    survey sees it before testing the ratchet, then remove it.
     """
-    recorded = json.loads(BASELINE.read_text(encoding="utf-8"))
-    assert recorded["ungated_loaders"], "no ungated loader left to inject with — assert the fix instead"
-    victim = recorded["ungated_loaders"][0]
-    recorded["ungated_loaders"] = [m for m in recorded["ungated_loaders"] if m != victim]
-    BASELINE.write_text(json.dumps(recorded, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    probe = REPO / "ml" / "ratchet_ungated_probe.py"
+    assert not probe.exists(), "a leftover probe from an earlier run — remove it before trusting this"
+    try:
+        probe.write_text("import joblib\n\ndef load(path):\n    return joblib.load(path)\n", encoding="utf-8")
+        report = run("--json")
+        assert report.returncode == 0, report.stderr
+        wiring = {row["module"]: row["gates"] for row in json.loads(report.stdout)["wiring"]}
+        assert wiring["ml/ratchet_ungated_probe.py"] == [], "the injection missed the wiring survey"
 
-    result = run("--check")
-    assert result.returncode == 1, "an ungated loader missing from the baseline must block"
-    assert victim in result.stderr
-    assert "joblib.load gates arbitrary code execution" in result.stderr
+        result = run("--check")
+        assert result.returncode == 1, "a new ungated loader must block"
+        assert "NEW ungated loader: ml/ratchet_ungated_probe.py" in result.stderr
+        assert "joblib.load gates arbitrary code execution" in result.stderr
+    finally:
+        probe.unlink(missing_ok=True)
+
+    assert run("--check").returncode == 0, "the probe was not cleaned up"
 
 
 def test_a_new_unlisted_artifact_blocks():

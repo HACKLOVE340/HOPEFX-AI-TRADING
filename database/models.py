@@ -40,6 +40,7 @@ try:
         Numeric,
         String,
         Text,
+        TypeDecorator,
         UniqueConstraint,
     )
     from sqlalchemy.sql import func
@@ -110,6 +111,40 @@ class OrderType(enum.Enum):
     STOP_LIMIT = "stop_limit"
 
 
+class TradeSide(TypeDecorator):
+    """``trades.side`` — the ``orderside`` ENUM('BUY', 'SELL'), normalised on bind.
+
+    The migrations (``1b0666c43575``) create this column as the PostgreSQL enum
+    ``orderside``; the model declared ``String(20)`` with a
+    ``server_default="unknown"`` that no migration ever created and the enum
+    could never hold. Every writer then failed against a migrated database in
+    its own way — a raw ``OrderSide`` member (``can't adapt type``), lowercase
+    ``'buy'`` (``invalid input value for enum orderside``), even literal
+    ``'BUY'`` in a batched insert (SQLAlchemy cast the parameter to VARCHAR,
+    and PostgreSQL will not assign VARCHAR to an enum column).
+
+    One vocabulary, enforced here for every ORM and Core write, and for every
+    comparison in a query: :func:`core.side.normalise_side` maps each accepted
+    spelling to ``'BUY'`` / ``'SELL'`` and raises on anything else — a trade is
+    never recorded with a guessed direction. Reads return the stored string.
+    ``create_all()`` on PostgreSQL emits the same ``orderside`` type the
+    migrations do (shared with ``orders.side``).
+    """
+
+    impl = Enum
+    cache_ok = True
+
+    def __init__(self) -> None:
+        super().__init__("BUY", "SELL", name="orderside")
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        from core.side import normalise_side
+
+        return normalise_side(value)
+
+
 class SignalSource(enum.Enum):
     TREND_FOLLOWING = "trend_following"
     MEAN_REVERSION = "mean_reversion"
@@ -145,7 +180,7 @@ class Trade(Base):
     # Populated on trade creation; used by _query_trades() for per-user history.
     user_id = Column(String(100), nullable=True, index=True)
     symbol = Column(String(20), nullable=False, index=True)
-    side = Column(String(20), nullable=False, server_default="unknown")
+    side = Column(TradeSide(), nullable=False)  # 'BUY' | 'SELL' — see TradeSide
     trade_type = Column(String(20), nullable=True)
 
     # Entry
@@ -197,14 +232,14 @@ class Trade(Base):
     )
 
     def __repr__(self):
-        return f"<Trade({self.trade_id}, {self.symbol}, {self.side.value}, PnL={self.total_pnl})>"
+        return f"<Trade({self.trade_id}, {self.symbol}, {self.side}, PnL={self.total_pnl})>"
 
     def to_dict(self) -> dict:
         return {
             "id": self.id,
             "trade_id": self.trade_id,
             "symbol": self.symbol,
-            "side": self.side.value,
+            "side": self.side,
             "entry_price": self.entry_price,
             "entry_quantity": self.entry_quantity,
             "exit_price": self.exit_price,
@@ -494,7 +529,12 @@ class Account(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     # FIX: cascade delete — when a User is deleted, their Accounts are deleted too.
-    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    # Length is String(50), not String(36): the migrated schema (1b0666c43575)
+    # declared accounts.user_id as VARCHAR(50) and no migration has ever
+    # narrowed it. A narrower model type here is a silent truncation risk on
+    # any value already wider than 36 chars — widen-only, per
+    # tests/unit/test_migrated_schema_matches_models.py.
+    user_id = Column(String(50), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
     account_name = Column(String(100), nullable=True)
     broker = Column(String(50), nullable=True)
     account_id = Column(String(100), nullable=True)
@@ -1217,14 +1257,23 @@ if SQLALCHEMY_AVAILABLE:
 
         __tablename__ = "crypto_payments"
 
-        # Use Integer for SQLite compatibility (BigInteger maps to INTEGER in SQLite anyway)
-        id = Column(Integer, primary_key=True, autoincrement=True)
+        # PKBigInt: BIGINT (BIGSERIAL) on PostgreSQL, as migration b2c3d4e5f6a7
+        # creates it; INTEGER on SQLite so it aliases the rowid (b7c8d9e0f1g2).
+        # This said "Integer for SQLite compatibility (BigInteger maps to
+        # INTEGER in SQLite anyway)" — it does not, and plain Integer made the
+        # create_all() startup fallback build a 32-bit SERIAL on PostgreSQL.
+        id = Column(PKBigInt, primary_key=True, autoincrement=True)
         payment_id = Column(String(100), unique=True, nullable=False, index=True)
         user_id = Column(String(128), nullable=False, index=True)
         plan_id = Column(String(100), nullable=False)
         currency = Column(String(10), nullable=False)  # BTC | ETH | USDT
         network = Column(String(20), nullable=False)  # BTC | ERC20 | TRC20 | BEP20
         address = Column(String(200), nullable=False)
+        # The HD derivation that produced `address`: what attributes an incoming
+        # deposit to this payment and what the sweep needs to spend it. Nullable
+        # only because rows written before it existed have none.
+        derivation_index = Column(Integer, nullable=True)
+        derivation_path = Column(String(64), nullable=True)
         amount_usd = Column(Numeric(18, 2), nullable=False)
         amount_crypto = Column(Numeric(28, 8), nullable=False)
         rate_usd = Column(Numeric(28, 8), nullable=False)  # USD price per coin at creation
@@ -1249,6 +1298,8 @@ if SQLALCHEMY_AVAILABLE:
                 "currency": self.currency,
                 "network": self.network,
                 "address": self.address,
+                "derivation_index": self.derivation_index,
+                "derivation_path": self.derivation_path,
                 "amount_usd": self.amount_usd,
                 "amount_crypto": self.amount_crypto,
                 "rate_usd": self.rate_usd,
@@ -1281,7 +1332,11 @@ if SQLALCHEMY_AVAILABLE:
 
         __tablename__ = "outbox_events"
 
-        id = Column(Integer, primary_key=True, autoincrement=True)
+        # PKBigInt, matching migration b2c3d4e5f6a7 (BIGINT on PostgreSQL) —
+        # an append-only outbox must not stop at 2^31 rows. Was Integer, so
+        # create_all() on PostgreSQL built SERIAL where the migrations build
+        # BIGSERIAL.
+        id = Column(PKBigInt, primary_key=True, autoincrement=True)
         event_type = Column(String(100), nullable=False, index=True)
         channel = Column(String(100), nullable=False)  # Redis pub/sub channel
         payload = Column(Text, nullable=False)  # JSON

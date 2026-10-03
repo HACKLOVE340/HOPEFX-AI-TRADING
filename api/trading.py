@@ -129,8 +129,7 @@ def _check_trading_paused() -> None:
 #      with HOPEFX_CI=1 (n_estimators=20, fast CI build), live orders are
 #      blocked until the model is retrained with HOPEFX_CI=0 on full data.
 #
-# Both gates are bypassed when BROKER_TYPE=paper (paper trading is always
-# allowed) or APP_ENV=test so the test suite is not affected.
+# Paper broker orders are exempt. APP_ENV=test does not exempt a real broker.
 # ---------------------------------------------------------------------------
 _OOS_META_PATH = _Path(__file__).parent.parent / "ml" / "saved_models" / "advanced_oos_meta.json"
 _deployment_gate_cache: dict = {}  # {path_mtime: result} — avoids re-reading on every order
@@ -151,34 +150,42 @@ def _read_oos_meta() -> dict:
         return {}
 
 
-def _check_live_deployment_gates() -> None:
+def _check_live_deployment_gates(*, force_live: bool = False) -> None:
     """
     Block live orders until both deployment gates pass.
 
-    Skipped entirely for paper trading (BROKER_TYPE=paper) and test
-    environments (APP_ENV=test) so neither paper trading nor the test
-    suite is affected.
+    Paper broker orders are exempt unless the resolved account is a real
+    broker (force_live=True). APP_ENV=test never exempts a real broker.
     """
     broker_type = os.getenv("BROKER_TYPE", "paper").lower()
-    app_env = os.getenv("APP_ENV", "").lower()
-
-    # Paper trading and test environments are always allowed through.
-    if broker_type == "paper" or app_env == "test":
+    if broker_type == "paper" and not force_live:
         return
 
     meta = _read_oos_meta()
 
     # Gate 1 — Sharpe gate
     sharpe_gate = meta.get("sharpe_gate", {})
-    if not sharpe_gate.get("gate_passed", False):
-        n = sharpe_gate.get("n_trades", 0)
+    n = sharpe_gate.get("n_trades")
+    se = sharpe_gate.get("se")
+    # A flag alone is not measured trade evidence. OOS classification bars
+    # (meta['oos_n']) cannot satisfy a trade-count requirement.
+    try:
+        n_measured = int(n) if n is not None else None
+        se_measured = float(se) if se is not None else None
+        measured = n_measured is not None and se_measured is not None
+        passed = (
+            measured and bool(sharpe_gate.get("gate_passed", False)) and n_measured >= 600 and 0 <= se_measured <= 0.10
+        )
+    except (ValueError, TypeError, OverflowError):
+        measured = passed = False
+    if not passed:
         target = sharpe_gate.get("target_n", 600)
-        se = sharpe_gate.get("se", "unknown")
+        status_detail = f"have {n}, SE={se}" if measured else "trade count or SE unmeasured"
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
                 f"Live trading blocked — Sharpe gate not cleared. "
-                f"Need ≥{target} OOS trades (have {n}), SE={se}. "
+                f"Need ≥{target} OOS trades ({status_detail}). "
                 "Run multi-symbol forward test and retrain before going live."
             ),
         )
@@ -192,6 +199,22 @@ def _check_live_deployment_gates() -> None:
                 "(n_estimators=20, fast CI build). Retrain with HOPEFX_CI=0 "
                 "on full 50-year data before deploying to live."
             ),
+        )
+
+    # Claims in JSON do not prove a deployable model. Re-check active registry,
+    # serving pointer, artifact digest and its complete realized trade evidence
+    # on every real-broker order. Verification errors are hard blocks.
+    try:
+        from ml.verify_model import verify
+
+        failures = verify()
+    except Exception as exc:
+        logger.warning("Live model verification unavailable: %s", exc)
+        failures = [f"model verification unavailable: {exc}"]
+    if failures:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Live trading blocked — model evidence: " + "; ".join(failures),
         )
 
 
@@ -479,6 +502,14 @@ async def _user_broker_call(user_id: str, method_name: str, *args, **kwargs):
     not misled about whose money it is looking at.
     """
     resolution = await _resolve_account(user_id)
+    if method_name == "place_market_order":
+        from brokers.paper_trading import PaperTradingBroker
+
+        # The configured broker can say 'paper' while account resolution falls
+        # back to a shared live broker. Check the effective object at the last
+        # boundary before submission; an unknown adapter is treated as live.
+        if not isinstance(resolution.broker, PaperTradingBroker):
+            _check_live_deployment_gates(force_live=True)
     return await _call_on(resolution.broker, method_name, *args, **kwargs)
 
 
@@ -3699,19 +3730,32 @@ except Exception:  # nosec B110 — strategy sub-router registration failure is 
 async def get_risk_alias(user: TokenPayload = Depends(get_current_user)):
     """
     Fast risk metrics snapshot — returns immediately from in-memory broker state.
-    No blocking I/O. Falls back to zeros when broker is not yet initialised.
+    No blocking I/O.
+
+    ``available`` says whether these are measurements. Until 2026-10-02 a failed
+    read (or no broker) returned all zeros, byte-identical to a flat account
+    with no positions, and a real balance of 0.0 was reported as 100,000
+    (``x or 100_000.0`` treats zero as missing). The AI assistant's
+    ``risk_status`` tool reads this route, so whatever it says is repeated to a
+    user as fact. The zero fields are kept on the unavailable path so nothing
+    that renders them breaks; ``available: false`` and ``reason`` say they are
+    not readings.
     """
 
     try:
         broker = getattr(app_state, "broker", None)
         if broker is None:
-            raise AttributeError("no broker")
+            raise LookupError("no broker is connected")
 
         # Use account info (always fast — in-memory for paper broker)
         _acct_coro = broker.get_account_info()
         account = await _acct_coro if asyncio.iscoroutine(_acct_coro) else _acct_coro
-        balance = float(getattr(account, "balance", 100_000.0) or 100_000.0)
-        equity = float(getattr(account, "equity", balance) or balance)
+        raw_balance = getattr(account, "balance", None)
+        if raw_balance is None:
+            raise LookupError("the broker account reports no balance")
+        balance = float(raw_balance)
+        raw_equity = getattr(account, "equity", None)
+        equity = balance if raw_equity is None else float(raw_equity)
         margin_used = float(getattr(account, "margin_used", 0.0) or 0.0)
         daily_pnl = float(getattr(account, "daily_pnl", 0.0) or 0.0)
         open_risk_pct = (margin_used / equity * 100) if equity > 0 else 0.0
@@ -3751,10 +3795,20 @@ async def get_risk_alias(user: TokenPayload = Depends(get_current_user)):
             "risk_score": min(100.0, round(max_dd * 100 * 2 + open_count * 5, 1)),
             "balance": round(balance, 2),
             "equity": round(equity, 2),
+            "available": True,
         }
     except Exception as exc:
-        logger.debug("GET /trading/risk fallback: %s", exc)
+        if isinstance(exc, LookupError):
+            # An API-only deployment has no broker by design; this route is
+            # polled, so that case is not a warning.
+            logger.debug("GET /trading/risk unavailable: %s", exc)
+            reason = str(exc)
+        else:
+            logger.warning("GET /trading/risk: risk snapshot could not be read (%s)", type(exc).__name__)
+            reason = f"risk snapshot unavailable ({type(exc).__name__})"
         return {
+            "available": False,
+            "reason": reason,
             "daily_pnl": 0.0,
             "daily_pnl_pct": 0.0,
             "max_drawdown": 0.0,

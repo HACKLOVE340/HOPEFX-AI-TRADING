@@ -206,7 +206,10 @@ def enable_live_trading() -> None:
     """Write FEATURE_LIVE_TRADING=true to .env."""
     if not _ENV_PATH.exists():
         logger.info("\n✗ .env not found at %s", _ENV_PATH)
-        logger.info("  Copy .env.example to .env first: cp .env.example .env")
+        logger.info(
+            "  Generate it first: python scripts/bootstrap_dev.py (local) or "
+            "python3 scripts/bootstrap_env.py --domain <domain> (production)"
+        )
         sys.exit(1)
 
     content = _ENV_PATH.read_text()

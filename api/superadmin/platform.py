@@ -7,7 +7,7 @@ import logging
 import sys
 import time
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from api.auth import TokenPayload
 
@@ -515,25 +515,54 @@ def _load_platform_config() -> dict:
     return dict(_PLATFORM_CONFIG_DEFAULTS)
 
 
-def _save_platform_config(cfg: dict) -> None:
+def _load_platform_config_for_editor() -> dict:
+    """Refuse a plausible but unverified policy on the operator surface.
+
+    The permissive loader is retained for older, non-security consumers. The
+    editor must never display defaults over an unreadable saved restriction or
+    merge a partial update into those defaults and overwrite that restriction.
+    """
     cs = _get_config_store()
-    if cs:
+    try:
+        if cs is None:
+            raise ValueError("config store unavailable")
+        raw, available = cs.read_with_status(_PLATFORM_CONFIG_KEY)
+        if not available:
+            raise ValueError("config read unavailable")
+        if raw is None:
+            return {**_PLATFORM_CONFIG_DEFAULTS, "llm_local_only": True}
         import json
 
-        cs.set(_PLATFORM_CONFIG_KEY, json.dumps(cfg))
+        saved = json.loads(raw) if isinstance(raw, str) else raw
+        if not isinstance(saved, dict) or type(saved.get("llm_local_only")) is not bool:
+            raise ValueError("saved egress policy missing or invalid")
+        return {**_PLATFORM_CONFIG_DEFAULTS, **saved}
+    except (ValueError, TypeError, AttributeError) as exc:
+        logger.warning("platform config editor: durable policy unavailable (%s)", exc)
+        raise HTTPException(status_code=503, detail="platform configuration unavailable") from exc
+
+
+def _save_platform_config(cfg: dict) -> bool:
+    cs = _get_config_store()
+    if cs is None:
+        return False
+    import json
+
+    return bool(cs.set(_PLATFORM_CONFIG_KEY, json.dumps(cfg)))
 
 
 @router.get("/platform/config")
 async def get_platform_config(user: TokenPayload = Depends(_require_superadmin)) -> dict:
-    return _load_platform_config()
+    return _load_platform_config_for_editor()
 
 
 @router.patch("/platform/config")
 async def update_platform_config(body: PlatformConfigBody, user: TokenPayload = Depends(_require_superadmin)) -> dict:
-    cfg = _load_platform_config()
+    cfg = _load_platform_config_for_editor()
     updates = body.model_dump(exclude_none=True)
     cfg.update(updates)
-    _save_platform_config(cfg)
+    if not _save_platform_config(cfg):
+        raise HTTPException(status_code=503, detail="platform configuration was not persisted")
     _log_superadmin_action(user, "update_platform_config", str(list(updates.keys())))
     return {"ok": True}
 
@@ -844,9 +873,10 @@ async def save_full_platform_config(
     are safe.
     """
     body: dict = await request.json()
-    cfg = _load_platform_config()
+    cfg = _load_platform_config_for_editor()
     cfg.update(body)
-    _save_platform_config(cfg)
+    if not _save_platform_config(cfg):
+        raise HTTPException(status_code=503, detail="platform configuration was not persisted")
     _log_superadmin_action(user, "full_platform_config_save", f"keys={len(body)}")
     return {"ok": True, "saved_keys": len(body), "saved_at": _utcnow().isoformat()}
 

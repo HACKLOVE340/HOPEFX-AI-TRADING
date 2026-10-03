@@ -76,10 +76,21 @@ async def test_stale_model_runtimeerror_filters_signal():
 
 @pytest.mark.asyncio
 async def test_real_dict_prediction_confidence_used():
-    """A real (non-fallback) dict prediction's calibrated confidence is used."""
+    """A real (non-fallback) dict prediction's calibrated confidence is used —
+    from a model with measured skill.
+
+    This used to pass for ANY model: Phase 2 replaced the strategy confidence
+    with the model's unconditionally, a weight of 1 by fiat. An unskilled model
+    may now only lower it (tests/unit/test_component_skill_weighting.py
+    ``test_phase2_an_unskilled_model_cannot_raise_confidence``), so the skill
+    weight is held open here to test the dict-reading path itself.
+    """
+    from ml.component_skill import ComponentWeight
+
     ml = MagicMock()
     ml.predict.return_value = {"confidence": 0.91, "probability": 0.88, "fallback": False}
     eng = _engine(ml)
+    eng._ml_skill = lambda: ComponentWeight("model", 0.1, True, "skilled")
     res = _result()
 
     out = await eng._phase2_ml(_ctx(), {"confidence": 0.10}, res)

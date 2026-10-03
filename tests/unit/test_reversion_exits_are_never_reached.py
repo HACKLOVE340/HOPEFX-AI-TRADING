@@ -33,11 +33,26 @@ strategy from the one the code describes. Same for RSI: it buys below 30 and
 holds past 50 until 70. First dead-control shape, *a guard that can never open*,
 and one letter from `positions`.
 
-**Not fixed here.** Teaching a strategy its own position is an architecture
-decision — `execution/position_tracker.py` owns live positions and the strategies
-are stateless by design — and the two candidate fixes (thread position state in,
-or move the exit rule into the adapter) have different consequences for
-backtests. Raised as F276 / MASTER_OUTSTANDING §A18.
+**Fixed — owner decision A18 (MASTER_OUTSTANDING §A18): thread position state
+in.** `backtesting.strategy_adapter.BacktestStrategyAdapter`, the one place
+that drives both of these strategies and already tracks a confirmed
+flat/long position for its own entry/exit gating, now writes that same value
+into `strategy.position` before every `generate_signal` call — from the fill
+the adapter already recorded on a *prior* bar, never from the order the
+current bar is about to place, so there is no look-ahead. See
+`tests/unit/test_reversion_exits_now_fire.py`, which drives both strategies
+through the adapter end to end and proves the exit branches now fire — those
+tests fail on the pre-fix tree.
+
+This module's `TestNothingSetsPositionInProduction` class below still holds
+for the **raw, unwrapped** strategy object — a freshly constructed
+`MeanReversionStrategy`/`RSIStrategy` used outside the adapter still leaves
+`.position` at `None`, by design: the strategies remain stateless on their
+own, and the adapter is what supplies real position state when one is driving
+them from bar data. The `TestTheExitsThatProductionCannotReach` class name
+below is stale for the adapter-driven path specifically — read it as "cannot
+reach without the adapter's wiring," which is now built and tested
+separately.
 
 **What made this hard to see** is worth recording, because
 `hopefx-dead-controls` predicts it exactly: the existing suite covers these
@@ -407,3 +422,66 @@ class TestBothAreCausal:
         first = rsi.calculate_rsi(pd.Series(closes)).iloc[-1]
         second = rsi.calculate_rsi(pd.Series([*closes, 9000.0, 10.0])).iloc[len(closes) - 1]
         assert first == pytest.approx(second)
+
+
+class TestTheLivePathCannotReachAnExitEvenWithAPosition:
+    """Why A18's live half was NOT wired (2026-09-24), measured rather than argued.
+
+    The only live construction of either strategy is
+    ``core/startup_factories.py::init_strategy_brain``, which registers
+    ``RSIStrategy`` (never ``strategies.mean_reversion.MeanReversionStrategy``)
+    in a ``StrategyBrain``. The live call site is
+    ``core/signal_engine.py::_tick`` -> ``StrategyBrain.analyze_joint`` ->
+    ``BaseStrategy.on_bar`` -> ``analyze(dict)`` -> ``generate_signal(dict)``
+    (also reached via ``HOPEFXDecisionEngine`` and ``StrategyBrain.generate_signals``).
+    Setting ``.position`` there changes nothing, for three independent reasons,
+    each pinned below. When one goes red, the live-wiring question reopens.
+    """
+
+    @pytest.fixture
+    def live_brain(self):
+        import asyncio
+
+        from core.startup_factories import init_strategy_brain
+
+        return asyncio.run(init_strategy_brain(None))
+
+    def test_the_live_brain_builds_rsi_but_no_reversion_strategy(self, live_brain):
+        from strategies.mean_reversion import MeanReversionStrategy
+        from strategies.rsi_strategy import RSIStrategy
+
+        kinds = [type(s) for s in live_brain.strategies.values()]
+        assert RSIStrategy in kinds
+        assert MeanReversionStrategy not in kinds
+
+    def test_nothing_starts_the_live_strategies_so_generate_signal_is_never_called(self, live_brain):
+        from strategies.base import StrategyStatus
+
+        rsi = next(s for s in live_brain.strategies.values() if type(s).__name__ == "RSIStrategy")
+        assert rsi.status == StrategyStatus.IDLE
+        rsi.position = "LONG"
+        calls: list = []
+        rsi.generate_signal = calls.append  # instance-level spy
+        closes = [2000.0 + i for i in range(60)]
+        live_brain.analyze_joint({"symbol": "XAUUSD", "close": closes[-1], "prices": closes})
+        assert calls == [], "analyze_joint now drives IDLE strategies — revisit A18 live wiring"
+
+    def test_the_dict_path_the_live_brain_uses_has_no_exit_branch(self):
+        from strategies.base import StrategyConfig
+        from strategies.rsi_strategy import RSIStrategy
+
+        strategy = RSIStrategy(StrategyConfig(name="rsi", symbol="XAUUSD", timeframe="1h"))
+        strategy.position = "LONG"
+        # RSI 60: past the mean, inside the bands — the DataFrame path exits here.
+        assert strategy.generate_signal({"rsi": 60.0, "price": 2000.0}) is None
+
+    def test_the_dict_analysis_carries_no_price_so_any_live_signal_is_discarded(self):
+        from strategies.base import StrategyConfig
+        from strategies.rsi_strategy import RSIStrategy
+
+        strategy = RSIStrategy(StrategyConfig(name="rsi", symbol="XAUUSD", timeframe="1h"))
+        strategy.start()
+        falling = [2000.0 - 5 * i for i in range(60)]
+        assert "price" not in strategy.analyze({"prices": falling})
+        # on_bar rejects the price-0 BUY that the oversold reading produces.
+        assert strategy.on_bar({"close": falling[-1], "prices": falling}) is None

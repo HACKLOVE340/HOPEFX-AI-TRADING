@@ -76,7 +76,8 @@ successor gets both or neither.
 app.py                  FastAPI application factory (entry point)
 hopefx_engine.py        Standalone trading engine entry point
 run.py                  CLI runner (--mode paper | live | api | backtest)
-quickstart.py           One-command paper trading start
+start.sh / start.ps1    Local launchers: generate .env, seed users, start API (docs/LOCAL_DEVELOPMENT.md)
+quickstart.py           BROKEN leftover generator (exits 1) — removal candidate, see DEPLOYMENT.md
 
 api/                    FastAPI routers (REST + WebSocket + GraphQL)
 core/                   Decision engine, startup factories

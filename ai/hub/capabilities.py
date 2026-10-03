@@ -1028,6 +1028,12 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "Event-triggered tasks",
         "staged",
         "ai.bus.triggers:TriggerRegistry",
+        # Two production callers, both bounded NOTICE paths that enqueue and
+        # drain into a feed: the health sweep's failure notice, and (Tier 3.2,
+        # 2026-10-02) the risk-threshold notice that lets the AI speak first at
+        # the risk manager's amber warning or a halt (ai/bus/risk_threshold.py).
+        # General event-triggered task EXECUTION still has no production
+        # caller, so this stays staged.
         "A trigger ENQUEUES and never executes: running the task inside the "
         "subscriber callback would make the message bus an execution path, "
         "which is the one thing \u00a712 was built not to be. ai/bus/triggers.py "
@@ -1171,19 +1177,23 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "16",
         "B",
         "Working memory for the current turn",
-        "live",
+        "staged",
         "ai.memory.tiers:end_turn",
-        "Cleared when the turn ends, asserted \u2014 working memory that survives "
-        "the turn is not working memory, it is a leak with a label.",
+        "Authenticated /api/chat turns now clear only their session's working entries, including "
+        "offline and failed-model replies. No production writer populates working memory, and "
+        "/api/brain/chat has its own lifecycle. Keep staged until a real writer and all relevant "
+        "conversation boundaries are connected and tested.",
     ),
     _c(
         "memory.session",
         "16",
         "B",
         "Session memory",
-        "live",
+        "staged",
         "ai.memory.tiers:end_session",
-        "Ends the turn inside it too: a turn cannot outlive the session it happened in.",
+        "Authenticated DELETE /api/chat/history clears only that session's working and session "
+        "entries. No production writer populates session memory, and /api/brain/chat has no "
+        "corresponding scoped end boundary. Keep staged.",
     ),
     _c("memory.project", "16", "B", "Project memory for long-running work", "live", "ai.memory.store", ""),
     _c(

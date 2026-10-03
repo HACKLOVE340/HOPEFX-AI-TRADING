@@ -21,6 +21,7 @@ import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
+from core.request_correlation import correlation_id
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +85,7 @@ def record_call(
     """
     entry: dict[str, Any] = {
         "at": datetime.now(UTC).isoformat(),
+        "correlation_id": correlation_id(),
         "operator": operator,
         "role": role,
         "prompt_sha256": prompt_fingerprint(prompt),
@@ -100,7 +102,8 @@ def record_call(
     _write_durable(entry)
     if served_by is None:
         logger.warning(
-            "ai.gateway: no leg served role=%s operator=%s attempts=%s",
+            "ai.gateway: no leg served correlation_id=%s role=%s operator=%s attempts=%s",
+            entry["correlation_id"],
             role,
             operator,
             [a.get("reason") for a in attempts],
@@ -133,7 +136,8 @@ def _write_durable(entry: dict[str, Any]) -> None:
         # entry holds a fingerprint, not a prompt.
         logger.exception(
             "ai.gateway.audit: DURABLE WRITE FAILED -- this call is not in the "
-            "permanent record. operator=%s role=%s model=%s cost_usd=%s at=%s",
+            "permanent record. correlation_id=%s operator=%s role=%s model=%s cost_usd=%s at=%s",
+            entry.get("correlation_id"),
             entry.get("operator"),
             entry.get("role"),
             entry.get("model"),

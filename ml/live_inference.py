@@ -341,42 +341,16 @@ class AdvancedModelPredictor:
 
         # ── Cache miss — compute features ─────────────────────────────────────
         try:
-            from ml.advanced_features import build_advanced_features
+            # The TRAINING builder (build_extended_features, + data-layer
+            # features when reachable). This built build_advanced_features — the
+            # base 100 — and zero-filled the rest, so 93 of the committed model's
+            # 193 features were 0 on every call (prediction-component audit).
+            from ml.features_extended import build_inference_features
 
-            # build_advanced_features applies filtered target — we don't need
-            # the target for inference, so use use_filtered_target=False and
-            # take the last row of X.
-            X, _ = build_advanced_features(
-                ohlcv,
-                macro_df=macro_df,
-                horizon=1,
-                use_filtered_target=False,
-                min_move_atr=0.0,
-            )
-            if X.empty:
+            X = build_inference_features(ohlcv, macro_df=macro_df)
+            if X is None or X.empty:
                 return None
             result = X.iloc[[-1]]  # last bar only
-
-            # ── Inject data layer features (microstructure + sentiment + macro) ──
-            # These are appended as extra columns. The model fills missing columns
-            # with 0 if it was not trained on them — safe degradation.
-            try:
-                from data_layer.orchestrator import orchestrator
-
-                dl_features = orchestrator.get_ml_features()
-                if dl_features:
-                    dl_row = pd.DataFrame([dl_features], index=result.index)
-                    # Only add columns not already present
-                    new_cols = [c for c in dl_row.columns if c not in result.columns]
-                    if new_cols:
-                        result = pd.concat([result, dl_row[new_cols]], axis=1).fillna(0.0)
-                        logger.debug(
-                            "Data layer injected %d features for %s",
-                            len(new_cols),
-                            symbol,
-                        )
-            except Exception as dl_exc:
-                logger.debug("Data layer feature injection skipped: %s", dl_exc)
 
             self._cache.set(symbol, last_ts, result)
             logger.debug("Feature cache MISS for %s @ %s — computed and cached", symbol, last_ts)
@@ -418,6 +392,14 @@ class AdvancedModelPredictor:
 
         if not self._load():
             return 0.5
+
+        # A0 fix #5: refuse a model trained on feature DEFINITIONS that have
+        # since changed, before any column is built, aligned or zero-filled.
+        # Raised, not turned into 0.5: a neutral probability is blended with the
+        # online learner downstream and can still become a trade.
+        from ml.feature_set import assert_feature_set_compatible
+
+        assert_feature_set_compatible(self._model)
 
         if len(ohlcv) < self.min_bars:
             logger.debug(

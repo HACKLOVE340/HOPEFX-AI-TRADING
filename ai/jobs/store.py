@@ -82,6 +82,7 @@ class JobRecord:
     operator: str
     prompt: str
     state: str
+    correlation_id: str = ""
     result: Any = None
     error: str = ""
     progress: list[str] = field(default_factory=list)
@@ -92,6 +93,7 @@ class JobRecord:
     def as_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
+            "correlation_id": self.correlation_id,
             "operator": self.operator,
             "prompt": self.prompt,
             "state": self.state,
@@ -126,6 +128,7 @@ class JobRecord:
             operator=payload["operator"],
             prompt=payload["prompt"],
             state=payload["state"],
+            correlation_id=payload.get("correlation_id") if isinstance(payload.get("correlation_id"), str) else "",
             result=payload.get("result"),
             error=payload.get("error") or "",
             progress=[str(p) for p in progress],
@@ -155,6 +158,7 @@ def interrupted(record: JobRecord) -> JobRecord:
         operator=record.operator,
         prompt=record.prompt,
         state=state,
+        correlation_id=record.correlation_id,
         result=record.result,
         # Never blank. An interrupted job with no reason is indistinguishable
         # from a bug in the recovery path.

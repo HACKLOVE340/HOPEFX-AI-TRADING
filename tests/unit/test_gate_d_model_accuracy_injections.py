@@ -69,7 +69,7 @@ def _registry(sha: str) -> dict[str, Any]:
 
 
 def _meta(sha: str) -> dict[str, Any]:
-    return {"horizon": 5, "sha256": sha, "oos_accuracy": 0.5734}
+    return {"horizon": 5, "sha256": sha, "model_sha256": sha, "oos_accuracy": 0.5734}
 
 
 @pytest.fixture
@@ -98,6 +98,29 @@ def mirror(tmp_path: Path) -> Path:
     sha = hashlib.sha256(_PKL_BYTES).hexdigest()
     (saved / "registry.json").write_text(json.dumps(_registry(sha), indent=2), encoding="utf-8")
     (saved / "advanced_oos_meta.json").write_text(json.dumps(_meta(sha), indent=2), encoding="utf-8")
+    (saved / "trade_evidence.json").write_text(
+        json.dumps(
+            {
+                "model_sha256": sha,
+                "annualization_factor": 10,
+                "symbols": [
+                    {
+                        "symbol": "XAUUSD",
+                        "trades": [
+                            {
+                                "id": f"t-{i}",
+                                "raw_return": 0.001252 if i % 2 else -0.000748,
+                                "cost_return": 0.0001,
+                                "net_return": 0.001152 if i % 2 else -0.000848,
+                            }
+                            for i in range(2016)
+                        ],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
     return root
 
 
@@ -289,13 +312,18 @@ class TestTheWrapperPropagatesRatherThanReportsItsOwnSuccess:
 
 
 class TestTheRealTreeStillPasses:
-    def test_the_real_gate_passes_against_the_real_artefacts(self) -> None:
+    def test_the_real_gate_quarantines_missing_trade_evidence_without_approving_live(self) -> None:
         result = subprocess.run(  # nosec B603 — fixed argument list, no shell
-            [sys.executable, str(GATE)],
+            [sys.executable, str(GATE), "--ci-quarantine"],
             capture_output=True,
             text=True,
             check=False,
             cwd=REPO,
         )
-        assert result.returncode == 0, f"the real model artefacts are inconsistent:\n{result.stdout}{result.stderr}"
-        assert "Gate D PASSED" in result.stdout
+        assert result.returncode == 0, f"paper quarantine failed:\n{result.stdout}{result.stderr}"
+        assert "paper evidence quarantine" in result.stdout
+        strict = subprocess.run(  # nosec B603 — fixed command
+            [sys.executable, str(GATE)], capture_output=True, text=True, check=False, cwd=REPO
+        )
+        assert strict.returncode != 0
+        assert "model_sha256" in strict.stderr

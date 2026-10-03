@@ -163,7 +163,6 @@ def _name_matched(module_path: Path) -> list[Path]:
         Path("tests") / f"test_{name}.py",
         Path("tests") / "unit" / f"test_{parent}_{name}.py",
         Path("tests") / f"test_{parent}_{name}.py",
-        Path("tests") / "unit" / f"test_{parent}.py",
     ]
     return [c for c in candidates if c.exists()]
 
@@ -275,8 +274,13 @@ def _find_test_files(module_path: Path) -> list[Path]:
         focused = tests / "unit" / "test_hub_capability_registry.py"
         return [focused] if focused.exists() else []
 
-    found = list(_name_matched(module_path))
+    # CI excludes e2e and slow tests from its required coverage run. E2E files
+    # mutate process-wide settings during collection, even when their tests are
+    # deselected by a marker. Keep the focused gate on the same runnable suite.
+    found = [p for p in _name_matched(module_path) if "e2e" not in p.parts]
     for candidate in sorted(tests.rglob("test_*.py")):
+        if "e2e" in candidate.parts:
+            continue
         if candidate in found:
             continue
         try:
@@ -361,10 +365,15 @@ def _coverage_command(module_path: Path, test_paths: list[Path]) -> list[str]:
         # judges one module against its own floor, and a non-zero exit from the
         # global figure would be read as "could not measure".
         "--cov-fail-under=0",
+        "-m",
+        "not slow and not e2e",
         "-q",
         "--no-header",
         "--tb=no",
-        "--timeout=30",
+        # Router registration and macro-source fallbacks can exceed 30 seconds
+        # under branch coverage. Match the required CI suite's per-test limit;
+        # the module and total subprocess budgets still bound the hook.
+        "--timeout=120",
     ]
 
 
@@ -391,6 +400,10 @@ def _parse_module_coverage(output: str, module_path: Path) -> float | None:
                 except ValueError:  # nosec B112 — malformed cell; keep scanning
                     continue
     return None
+
+
+class CoverageRunFailed(RuntimeError):
+    """A failing pytest run invalidates any coverage percentage it printed."""
 
 
 def _run_coverage(module_path: Path, test_paths: list[Path]) -> tuple[float | None, str]:
@@ -432,9 +445,16 @@ def _run_coverage(module_path: Path, test_paths: list[Path]) -> tuple[float | No
                 env=env,
             )
             output = result.stdout + result.stderr
+            # pytest-cov can print a valid coverage table even if assertions or
+            # collection failed. A coverage percentage never overrides a
+            # failing test run, including for modules in the debt baseline.
+            if result.returncode != 0:
+                raise CoverageRunFailed(f"pytest exited {result.returncode} for {module_path}:\n{output[-2000:]}")
             return _parse_module_coverage(output, module_path), output
         except subprocess.TimeoutExpired:
             return None, f"Coverage check timed out for {module_path}"
+        except CoverageRunFailed:
+            raise
         except Exception as exc:
             return None, f"Coverage check failed: {exc}"
 
@@ -651,7 +671,13 @@ def main(argv: list[str]) -> int:
         test_file = test_files[0]
 
         checked += 1
-        coverage_pct, output = _run_coverage(path, test_files)
+        try:
+            coverage_pct, output = _run_coverage(path, test_files)
+        except CoverageRunFailed as exc:
+            message = str(exc)
+            failures.append(message)
+            print(f"pre_commit_coverage: FAIL {message}", file=sys.stderr)
+            continue
         verdict = _judge(
             path,
             test_file,
@@ -723,7 +749,11 @@ def adopt() -> int:
     for i, module in enumerate(candidates, 1):
         test_files = _find_test_files(module)
         assert test_files  # nosec B101 — filtered above
-        pct, _ = _run_coverage(module, test_files)
+        try:
+            pct, _ = _run_coverage(module, test_files)
+        except CoverageRunFailed as exc:
+            print(f"pre_commit_coverage: FAIL cannot adopt failed test run: {exc}", file=sys.stderr)
+            return 1
         if _records_debt(pct):
             debt.append(str(module).replace("\\", "/"))
         if i % 50 == 0:

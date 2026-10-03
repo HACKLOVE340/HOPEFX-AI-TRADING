@@ -25,6 +25,7 @@ import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from typing import NamedTuple
 
 UTC = timezone.utc
 
@@ -147,12 +148,38 @@ def _exact(value: float | str | Decimal | None) -> Decimal | None:
     return value if isinstance(value, Decimal) else Decimal(str(value))
 
 
+class PaymentNotPersistedError(RuntimeError):
+    """The payment record could not be written, so the payment must not be issued.
+
+    A deposit address handed to a user for a payment with no record is an
+    address the webhook cannot match to anyone: funds sent to it arrive
+    unattributed. So a failed write is not survivable by logging and carrying
+    on — the caller refuses the request instead (owner decision, fail closed;
+    MASTER_OUTSTANDING §A11).
+    """
+
+    def __init__(self, payment_id: str, reason: str) -> None:
+        super().__init__(f"payment {payment_id} not persisted: {reason}")
+        self.payment_id = payment_id
+        self.reason = reason
+
+
 def _save_payment(payment: dict) -> None:
-    """Persist a new payment record to the database."""
+    """Persist a new payment record, or raise ``PaymentNotPersistedError``.
+
+    Returns only once the record is committed. This used to log the failure
+    ("DB unavailable — payment %s not persisted" at WARNING, or the insert error
+    at ERROR) and return normally, so `generate_deposit_address` issued a live
+    address and amount for a payment the database did not have.
+    """
+    from sqlalchemy.exc import SQLAlchemyError
+
+    payment_id = payment["payment_id"]
     session = _get_db_session()
     if session is None:
-        logger.warning("DB unavailable — payment %s not persisted", payment["payment_id"])
-        return
+        reason = "no database session is available"
+        logger.error("Payment %s NOT persisted — %s. Refusing to issue it.", payment_id, reason)
+        raise PaymentNotPersistedError(payment_id, reason)
     try:
         from database.models import CryptoPayment
 
@@ -163,6 +190,8 @@ def _save_payment(payment: dict) -> None:
             currency=payment["currency"],
             network=payment["network"],
             address=payment["address"],
+            derivation_index=payment.get("derivation_index"),
+            derivation_path=payment.get("derivation_path"),
             # `Decimal(str(x))`, never `Decimal(x)`: the latter inherits the
             # float's binary error verbatim, which would put the drift straight
             # back into a column that was made exact to remove it. These three
@@ -178,9 +207,15 @@ def _save_payment(payment: dict) -> None:
         )
         session.add(record)
         session.commit()
-    except Exception as exc:
-        session.rollback()
-        logger.error("Failed to persist payment %s: %s", payment["payment_id"], exc)
+    except SQLAlchemyError as exc:
+        try:
+            session.rollback()
+        except SQLAlchemyError as rollback_exc:
+            # The connection is likely gone; the refusal below is what matters.
+            logger.error("Rollback after failed insert of payment %s also failed: %s", payment_id, rollback_exc)
+        reason = f"insert failed ({type(exc).__name__}: {exc})"
+        logger.error("Payment %s NOT persisted — %s. Refusing to issue it.", payment_id, reason)
+        raise PaymentNotPersistedError(payment_id, reason) from exc
     finally:
         session.close()
 
@@ -267,13 +302,28 @@ async def generate_deposit_address(req: AddressRequest, user: TokenPayload = Dep
     try:
         # Use the AUTHENTICATED user id, never the client-supplied req.user_id
         # (IDOR: a caller could mint deposit/credit records against any account).
-        address = _generate_address(currency, user.sub, network)
+        issued = _derive_deposit_address(currency, user.sub, network)
     except Exception as exc:
-        logger.warning("Address generation failed: %s", exc)
+        logger.error("Address generation failed for %s/%s: %s", currency, user.sub, exc)
         raise HTTPException(
             status_code=503,
             detail="Address generation unavailable — check server logs",
         ) from None
+    address = issued.address
+
+    # An address with no known derivation cannot be reconciled to this payment
+    # or swept, so it is not issued. Every client in payments/crypto reports it;
+    # this refuses a future one that forgets.
+    if issued.derivation_index is None or not issued.derivation_path:
+        logger.error(
+            "%s address for %s came back without its derivation index/path. Refusing to issue it.",
+            currency,
+            user.sub,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Address generation unavailable — check server logs",
+        )
 
     # UUID-based payment_id eliminates timestamp collision when two requests
     # arrive in the same second (e.g. client double-tap or network retry).
@@ -283,6 +333,8 @@ async def generate_deposit_address(req: AddressRequest, user: TokenPayload = Dep
         "currency": currency,
         "network": network,
         "address": address,
+        "derivation_index": issued.derivation_index,
+        "derivation_path": issued.derivation_path,
         "amount_crypto": amount_crypto,
         "amount_usd": amount_usd,
         "rate_usd": rate_usd,
@@ -295,7 +347,22 @@ async def generate_deposit_address(req: AddressRequest, user: TokenPayload = Dep
         "expires_at": expires_at,
     }
 
-    _save_payment(payment)
+    # Fail closed. The address was derived above, but it has been shown to no
+    # one: if the record cannot be written, the address and amount stay in this
+    # frame and the request is refused. `_save_payment` has already logged the
+    # payment id and the reason at ERROR.
+    #
+    # The derivation is NOT rolled back. For every currency it durably advanced
+    # the shared HD counter; putting it back could re-issue an index another
+    # request has since taken, whereas a skipped index costs one unused address.
+    try:
+        _save_payment(payment)
+    except PaymentNotPersistedError:
+        raise HTTPException(
+            status_code=503,
+            detail="Payment could not be recorded, so no deposit address was issued. "
+            "Do not send funds; please try again shortly.",
+        ) from None
 
     logger.info(
         "Deposit address issued: payment_id=%s user_id=%s plan_id=%s amount_usd=%.2f currency=%s",
@@ -530,31 +597,42 @@ async def payment_webhook(
 # ── Address generation helpers ────────────────────────────────────────────────
 
 
-def _generate_address(currency: str, user_id: str, network: str) -> str:
-    """Delegate to the appropriate crypto client."""
-    if currency == "BTC":
-        from payments.crypto.bitcoin import BitcoinClient
+class IssuedAddress(NamedTuple):
+    """A deposit address and the HD derivation that produced it.
 
-        client = BitcoinClient()
-        result = client.generate_deposit_address(user_id)
-        return result["address"]
+    ``derivation_index`` / ``derivation_path`` are what attribute an incoming
+    deposit to one payment and what the sweep needs to spend it. ``None`` means
+    the client did not say -- and an address that cannot be reconciled is not
+    issued (see ``generate_deposit_address``).
+    """
 
-    if currency == "ETH":
-        from payments.crypto.ethereum import EthereumClient
+    address: str
+    derivation_index: int | None
+    derivation_path: str | None
 
-        client = EthereumClient()
-        result = client.generate_deposit_address(user_id)
-        return result["address"]
 
-    if currency == "USDT":
-        from payments.crypto.usdt import USDTClient, USDTNetwork
+def _derive_deposit_address(currency: str, user_id: str, network: str | None) -> IssuedAddress:
+    """Issue a deposit address through the ONE issuing function, keeping its derivation.
 
-        client = USDTClient()
-        net_enum = USDTNetwork[network] if network in USDTNetwork.__members__ else USDTNetwork.TRC20
-        result = client.generate_deposit_address(user_id, net_enum)
-        return result["address"]
+    Both checkout routes -- ``POST /api/payments/crypto/address`` here and
+    ``POST /api/billing/crypto/order`` -- call this, and this calls
+    ``payments.crypto.address_generator.issue_deposit_address``, which reserves
+    the index from the chain's shared space, derives the address and returns
+    address, index and path together. There used to be a second entry,
+    ``_generate_address``, that returned the address alone; the billing route
+    used it and so recorded no derivation for any order it issued.
 
-    raise ValueError(f"Unsupported currency: {currency}")
+    Raises ``ValueError`` for an unsupported currency and ``RuntimeError`` when
+    no address can be issued; nothing is returned in either case.
+    """
+    from payments.crypto.address_generator import issue_deposit_address
+
+    derived = issue_deposit_address(user_id, currency, network)
+    return IssuedAddress(
+        address=derived.address,
+        derivation_index=derived.index,
+        derivation_path=derived.path,
+    )
 
 
 # =============================================================================

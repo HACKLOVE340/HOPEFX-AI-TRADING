@@ -199,6 +199,30 @@ class ConfigStore:
 
         return default
 
+    def read_with_status(self, key: str) -> tuple[Any | None, bool]:
+        """Read an egress policy from the durable source with availability proof.
+
+        Redis may still hold an older permission after a DB write succeeds but
+        its cache update fails. Its value cannot authorize egress. The DB is
+        authoritative for both a present policy and a proven missing policy;
+        without it the caller must fail closed.
+        """
+        session = self._db_session()
+        if session is None:
+            return None, False
+        try:
+            from database.models import ConfigStore as ConfigStoreModel
+
+            record = session.query(ConfigStoreModel).filter(ConfigStoreModel.key == key).first()
+            if record is None:
+                return None, True
+            return json.loads(record.value_json), True
+        except Exception as exc:
+            logger.warning("ConfigStore.read_with_status DB read failed: %s", exc)
+            return None, False
+        finally:
+            session.close()
+
     def set(self, key: str, value: Any, changed_by: str = "system") -> bool:
         """
         Write a config value to Redis and DB.
@@ -211,6 +235,9 @@ class ConfigStore:
         """
         # Write to DB first (source of truth)
         db_ok = self._db_set(key, value, changed_by=changed_by)
+        if not db_ok:
+            logger.error("ConfigStore.set: DB write failed for key=%s", key)
+            return False
 
         # Write to Redis (best-effort)
         r = self._redis()
@@ -225,12 +252,8 @@ class ConfigStore:
             except Exception as exc:
                 logger.warning("ConfigStore.set Redis write failed (DB write succeeded): %s", exc)
 
-        if db_ok:
-            logger.info("ConfigStore.set: key=%s changed_by=%s", key, changed_by)
-        else:
-            logger.error("ConfigStore.set: DB write failed for key=%s", key)
-
-        return db_ok
+        logger.info("ConfigStore.set: key=%s changed_by=%s", key, changed_by)
+        return True
 
     def delete(self, key: str) -> bool:
         """Remove a config value from Redis and DB."""

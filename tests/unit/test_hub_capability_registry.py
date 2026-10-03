@@ -217,6 +217,23 @@ def test_coverage_counts_by_state_and_says_what_was_measured():
     assert "verified" in c, "coverage does not distinguish what it MEASURED from what it was TOLD"
 
 
+def test_short_lived_memory_stays_staged_without_production_writers():
+    """A callable cleanup method does not prove the memory tier is in use.
+
+    /api/chat now invokes the lifecycle methods, but neither working nor
+    session memory has a production writer, and /api/brain/chat is separate.
+    A future implementation should wire both before promoting these rows.
+    """
+    from ai.hub.capabilities import REGISTRY, layer_state
+
+    rows = {cap.id: cap for cap in REGISTRY}
+    for ident in ("memory.working", "memory.session"):
+        assert rows[ident].state == "staged"
+        assert "no production writer" in rows[ident].note.lower()
+        assert "/api/brain/chat" in rows[ident].note
+    assert layer_state("B") == "staged", "the §4 intelligence rollup should follow its child rows"
+
+
 def test_coverage_is_measured_rather_than_asserted():
     """This used to demand `planned > 20`, which was a snapshot of the day it
     was written and failed as soon as the work it was watching got done.

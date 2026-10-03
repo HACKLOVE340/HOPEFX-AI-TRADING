@@ -10,7 +10,7 @@ Covers:
   - GET  /api/research/notebooks              — list notebooks
   - POST /api/research/notebooks              — create notebook
   - GET  /api/research/notebooks/{id}         — get notebook by ID
-  - POST /api/research/notebooks/{id}/run     — run notebook (auth required)
+  - POST /api/research/notebooks/{id}/run     — run notebook (superadmin + 2FA)
   - DELETE /api/research/notebooks/{id}       — delete notebook (auth required)
   - GET  /api/research/templates              — list templates
   - POST /api/research/notebooks/from-template/{id} — create from template
@@ -149,14 +149,34 @@ class TestGetNotebook:
 
 
 class TestRunNotebook:
-    def test_run_returns_results(self, client: TestClient, notebook_id: str):
+    """`/run` executes code, so it is superadmin + 2FA (NOTEBOOK-EXEC-IN-PROCESS).
+
+    These two tests used to run it as a plain trader and expect 200 — the
+    defect, asserted as the requirement. The trader case is now a 403 test, and
+    the success cases run as the same owner holding a 2FA superadmin token.
+    """
+
+    @pytest.fixture()
+    def as_superadmin(self, client: TestClient) -> TestClient:
+        from api.superadmin._shared import require_superadmin_2fa
+
+        client.app.dependency_overrides[require_superadmin_2fa] = lambda: TokenPayload(
+            sub="test-user", role="superadmin", two_factor_verified=True
+        )
+        return client
+
+    def test_a_trader_cannot_run(self, client: TestClient, notebook_id: str):
         resp = client.post(f"/api/research/notebooks/{notebook_id}/run")
+        assert resp.status_code == 403
+
+    def test_run_returns_results(self, as_superadmin: TestClient, notebook_id: str):
+        resp = as_superadmin.post(f"/api/research/notebooks/{notebook_id}/run")
         assert resp.status_code == 200
         data = resp.json()
         assert "notebook_id" in data or "results" in data
 
-    def test_run_missing_notebook_returns_404(self, client: TestClient):
-        resp = client.post("/api/research/notebooks/nonexistent/run")
+    def test_run_missing_notebook_returns_404(self, as_superadmin: TestClient):
+        resp = as_superadmin.post("/api/research/notebooks/nonexistent/run")
         assert resp.status_code == 404
 
 

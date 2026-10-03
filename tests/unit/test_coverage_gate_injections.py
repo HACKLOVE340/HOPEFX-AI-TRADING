@@ -141,6 +141,55 @@ class TestTheHarnessMeasuresSomething:
         assert result.returncode != 0, "an under-covered module passed the coverage gate"
         assert "below" in result.stderr or "FAIL" in result.stderr
 
+    def test_focuses_on_the_required_ci_markers(self, project: Path) -> None:
+        _write_test(
+            project,
+            """
+            import pytest
+            from mymod.thing import covered, uncovered_a, uncovered_b, uncovered_c
+
+            def test_everything():
+                assert covered(1) == 2
+                assert uncovered_a(1) == 'a'
+                assert uncovered_a(-1) == 'b'
+                assert uncovered_b(3) == 3
+                assert uncovered_c(2) == 0.5
+                assert uncovered_c(0) is None
+
+            @pytest.mark.slow
+            def test_slow_external_service():
+                assert False, 'slow test must not enter the required CI gate'
+            """,
+        )
+        result = _run(project)
+        assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+        assert "OK" in result.stdout
+
+    def test_excludes_e2e_collection_side_effects(self, project: Path) -> None:
+        _write_test(
+            project,
+            """
+            from mymod.thing import covered, uncovered_a, uncovered_b, uncovered_c
+
+            def test_everything():
+                assert covered(1) == 2
+                assert uncovered_a(1) == 'a'
+                assert uncovered_a(-1) == 'b'
+                assert uncovered_b(3) == 3
+                assert uncovered_c(2) == 0.5
+                assert uncovered_c(0) is None
+            """,
+        )
+        e2e_dir = project / "tests" / "e2e"
+        e2e_dir.mkdir()
+        (e2e_dir / "test_thing.py").write_text(
+            "from mymod.thing import covered\n\ndef test_requires_external_service():\n    assert False\n",
+            encoding="utf-8",
+        )
+        result = _run(project)
+        assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+        assert "OK" in result.stdout
+
 
 class TestAnUnmeasurableModuleIsNotAPass:
     """The defect. Both cases exited 0 before this phase."""
@@ -173,6 +222,59 @@ class TestAnUnmeasurableModuleIsNotAPass:
             """,
         )
         assert _run(project).returncode != 0, "a broken test import silently disabled the gate"
+
+    def test_a_failing_assertion_blocks_even_with_full_coverage(self, project: Path) -> None:
+        _write_test(
+            project,
+            """
+            from mymod.thing import covered, uncovered_a, uncovered_b, uncovered_c
+
+            def test_all_lines_then_fail():
+                assert covered(1) == 2
+                assert uncovered_a(1) == 'a'
+                assert uncovered_a(-1) == 'b'
+                assert uncovered_b(3) == 3
+                assert uncovered_c(2) == 0.5
+                assert uncovered_c(0) is None
+                assert False, 'intentional test failure'
+            """,
+        )
+        result = _run(project, COVERAGE_BASELINE_PATH=str(project / "baseline.txt"))
+        assert result.returncode != 0
+        assert "pytest exited" in result.stderr
+        assert "1 failed" in result.stderr
+
+    def test_a_failing_assertion_blocks_when_module_is_baselined(self, project: Path) -> None:
+        (project / "baseline.txt").write_text("mymod/thing.py\n", encoding="utf-8")
+        _write_test(
+            project,
+            """
+            from mymod.thing import covered
+
+            def test_coverage_with_failure():
+                assert covered(1) == 2
+                assert False, 'intentional baseline failure'
+            """,
+        )
+        result = _run(project, COVERAGE_BASELINE_PATH=str(project / "baseline.txt"))
+        assert result.returncode != 0
+        assert "pytest exited" in result.stderr
+        assert "1 failed" in result.stderr
+
+    def test_parent_name_does_not_pair_an_unrelated_sibling(self, project: Path) -> None:
+        from scripts.pre_commit_coverage import _find_test_files
+
+        (project / "tests" / "unit" / "test_mymod.py").write_text(
+            "from mymod.thing import covered\n\ndef test_covered():\n    assert covered(1) == 2\n",
+            encoding="utf-8",
+        )
+        (project / "mymod" / "sibling.py").write_text("def unrelated():\n    return True\n", encoding="utf-8")
+        previous = Path.cwd()
+        try:
+            os.chdir(project)
+            assert _find_test_files(Path("mymod/sibling.py")) == []
+        finally:
+            os.chdir(previous)
 
     def test_the_failure_says_which_number_it_measured(self, project: Path) -> None:
         """An operator must be able to tell "coverage is low" from "coverage is

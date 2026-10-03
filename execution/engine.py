@@ -645,7 +645,10 @@ class ExecutionEngine:
                 )
                 with _fill_ctx as _fill_span:
                     try:
-                        if report.success:
+                        if report.status == ExecutionStatus.SUBMITTED:
+                            _fill_span.add_event("order.submitted", {"order_id": str(report.order_id or "")})
+                            _root_span.add_event("order.submitted", {"order_id": str(report.order_id or "")})
+                        elif report.success:
                             _fill_span.add_event(
                                 "fill.success",
                                 {
@@ -897,7 +900,10 @@ class ExecutionEngine:
         Check the request against resting orders for self-trade prevention.
 
         Returns a block reason string if a self-trade would occur, else None.
-        Non-fatal on STP unavailability — execution proceeds without check.
+
+        Fail-closed on STP unavailability (owner decision): a market-abuse
+        control that cannot run must not be treated as "no self-trade found".
+        The order is blocked rather than allowed through silently.
         """
         try:
             from risk.self_trade_prevention import Order as STPOrder, SelfTradePrevention
@@ -931,7 +937,22 @@ class ExecutionEngine:
             # (it becomes resting until filled or cancelled)
             self._stp.add_resting_order(stp_order)
         except (ImportError, AttributeError, TypeError, RuntimeError) as exc:
-            logger.debug("Self-trade prevention check failed (non-fatal): %s", exc)
+            # Fail-closed (owner decision): a market-abuse control being
+            # unavailable must block the order, not silently allow it. It
+            # must also leave a trace production emits — DEBUG is not
+            # emitted in production.
+            logger.error(
+                "[SELF_TRADE_PREVENTION_UNAVAILABLE] STP check skipped for order %s (%s %s %s): %s",
+                request.request_id,
+                request.side,
+                request.quantity,
+                request.symbol,
+                exc,
+            )
+            return (
+                f"[SELF_TRADE_PREVENTION_UNAVAILABLE] STP module unavailable for order "
+                f"{request.request_id} — blocking order (fail-closed): {exc}"
+            )
         return None
 
     async def _check_margin(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
@@ -964,12 +985,17 @@ class ExecutionEngine:
             price = float(request.price or 0)
             notional = price * float(request.quantity) if price > 0 else 0.0
 
-            # Skip margin check when notional is unknown (e.g. market orders
-            # submitted without an explicit price).  We cannot compute the
-            # margin impact of an order we cannot price, so blocking would be a
-            # false positive.
+            # A14 (owner decision): an order we cannot price has an unknown
+            # margin impact — refuse it rather than skip the gate. The usual
+            # cause is price enrichment failing (no data layer, no tick feed).
             if notional <= 0:
-                return None
+                msg = (
+                    f"[MARGIN_CHECK_FAILED] Order has no usable price (price={request.price!r}) — "
+                    "margin impact not computable, blocking order (fail-closed)"
+                )
+                logger.error(msg)
+                await self._inc_blocks()
+                return self._blocked_report(request, msg, t0)
 
             # After this order, projected margin used increases by notional
             projected_used = margin_used + notional
@@ -986,8 +1012,9 @@ class ExecutionEngine:
                     logger.warning(msg)
                     await self._inc_blocks()
                     return self._blocked_report(request, msg, t0)
-        except (AttributeError, TypeError) as exc:
+        except (AttributeError, TypeError, ValueError) as exc:
             # Data-shape errors from a malformed account object — block (fail-closed).
+            # ValueError: float() on a non-numeric string (A14).
             msg = f"[MARGIN_CHECK_FAILED] Malformed account data: {exc} — blocking order (fail-closed)"
             logger.error(msg)
             await self._inc_blocks()
@@ -1014,7 +1041,14 @@ class ExecutionEngine:
             return None
         price = float(request.price or 0)
         if price <= 0:
-            return None
+            # A14 (owner decision): leverage of an unpriced order is unknown — refuse.
+            msg = (
+                f"[LEVERAGE_CHECK_FAILED] Order has no usable price (price={request.price!r}) — "
+                "leverage not computable, blocking order (fail-closed)"
+            )
+            logger.error(msg)
+            await self._inc_blocks()
+            return self._blocked_report(request, msg, t0)
         notional = price * float(request.quantity)
         try:
             account = await call_broker(self._broker.get_account_info)
@@ -1041,7 +1075,7 @@ class ExecutionEngine:
                 logger.warning(msg)
                 await self._inc_blocks()
                 return self._blocked_report(request, msg, t0)
-        except (AttributeError, TypeError) as exc:
+        except (AttributeError, TypeError, ValueError) as exc:
             msg = f"[LEVERAGE_CHECK_FAILED] Malformed account data: {exc} — blocking order (fail-closed)"
             logger.error(msg)
             await self._inc_blocks()
@@ -1183,8 +1217,30 @@ class ExecutionEngine:
                 message="[BROKER_ERROR] Order submission failed — check server logs",
             )
 
-        if report.success:
-            await self._handle_fill_success(request, report)
+        if report.status == ExecutionStatus.SUBMITTED:
+            # Broker acceptance is a successful submission, but no trade has
+            # filled yet. Fill metrics/callbacks wait for a confirmed fill.
+            await self._circuit_breaker.record_success()
+            await self._record_latency(report.latency_ms)
+            try:
+                await self._persist_to_redis(request, report)
+            except (TimeoutError, RuntimeError, ConnectionError) as exc:
+                logger.warning("Order acceptance persistence failed: %s", exc)
+        elif report.status in (ExecutionStatus.FILLED, ExecutionStatus.PARTIAL):
+            if report.filled_quantity > 0 and report.average_price > 0:
+                await self._handle_fill_success(request, report)
+            else:
+                # A malformed fill is not evidence of an executed position.
+                # Its broker outcome may still need reconciliation.
+                logger.error(
+                    "Broker reported %s without confirmed fill details: %s",
+                    report.status.value,
+                    report.request_id,
+                )
+                report.status = ExecutionStatus.ERROR
+                report.message = "[FILL_UNCONFIRMED] Reconcile broker order before retry"
+                await self._circuit_breaker.record_failure()
+                await self._inc_errors()
         else:
             await self._circuit_breaker.record_failure()
             await self._inc_errors()
@@ -1425,7 +1481,7 @@ class ExecutionEngine:
         )
 
         logger.info(
-            "ExecutionEngine: fill report | request_id=%s order_id=%s status=%s filled=%.4f avg_px=%.4f latency=%.2fms",
+            "ExecutionEngine: order report | request_id=%s order_id=%s status=%s filled=%.4f avg_px=%.4f latency=%.2fms",
             request.request_id,
             order.id,
             exec_status.value,

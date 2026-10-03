@@ -116,6 +116,9 @@ class TestBootstrapCallsIt:
         monkeypatch.setattr(boot, "build_frontend", lambda verbose=True: True)
         for name in ("_seed_superadmin", "_seed_admin", "_seed_trader"):
             monkeypatch.setattr(boot, name, lambda: "x")
+        # The egress-policy seed (§A22) writes to the database; stubbed so this
+        # test does not create hopefx.db in the checkout.
+        monkeypatch.setattr(boot, "seed_ai_egress_policy", lambda verbose=True: "kept")
 
         boot.bootstrap(verbose=False)
         assert seen["called"], "bootstrap does not install the hooks it documents"

@@ -18,17 +18,19 @@ so this runs on a worker thread where a blocking client is the correct choice.
 Reaching for the async client here would mean driving a loop from inside a
 thread that is itself standing in for one.
 
-**Atomicity matters more than it looks.** `HINCRBYFLOAT` is a single round trip
-that both increments and returns the new total, so two workers charging at the
-same instant cannot read-modify-write over each other. A `GET` then `SET` would
-lose one of the two charges, and a lost charge is a ceiling that does not bind.
+**Atomicity matters more than it looks.** A single Redis script checks current
+spend, outstanding holds and rolling call velocity, then records a reservation.
+The vendor is contacted only after that script accepts. A second script settles
+the hold and the actual bill exactly once, even when requests overlap.
 """
 
 from __future__ import annotations
 
 import logging
+import math
 import os
 import time
+import uuid
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -49,6 +51,68 @@ _EVENTS_TTL_S = 2 * 3600
 #: `timestamp|operator|cost`. A member that does not split into exactly this
 #: many parts was written by something else and is skipped rather than guessed at.
 _EVENT_FIELDS = 3
+_HOLDS_KEY = "hopefx:ai:budget:holds:{period}"
+_RESERVATION_KEY = "hopefx:ai:budget:reservation:{period}:{token}"
+
+# Both the monthly and rolling limits are checked in one Redis operation.
+# The reservation is visible to all workers before the caller can dispatch.
+# Pending holds survive a crashed worker; this deliberately favours refusing
+# subsequent calls over forgetting an unknown vendor bill.
+_RESERVE_SCRIPT = """
+local spend, holds, events, tokenkey = KEYS[1], KEYS[2], KEYS[3], KEYS[4]
+local who, estimate = ARGV[1], tonumber(ARGV[2])
+local operator_cap, global_cap = tonumber(ARGV[3]), tonumber(ARGV[4])
+local operator_velocity, global_velocity = tonumber(ARGV[5]), tonumber(ARGV[6])
+local calls_cap, window, token = tonumber(ARGV[7]), tonumber(ARGV[8]), ARGV[9]
+local now = tonumber(redis.call('TIME')[1])
+local operator_total = tonumber(redis.call('HGET', spend, who) or 0) + tonumber(redis.call('HGET', holds, who) or 0)
+if operator_total + estimate > operator_cap or operator_cap <= 0 then return {0, 'operator budget exhausted'} end
+local total = 0
+for _, v in ipairs(redis.call('HVALS', spend)) do total = total + tonumber(v) end
+for _, v in ipairs(redis.call('HVALS', holds)) do total = total + tonumber(v) end
+if total + estimate > global_cap or global_cap <= 0 then return {0, 'global budget exhausted'} end
+local operator_recent, global_recent, operator_calls = 0, 0, 0
+for _, member in ipairs(redis.call('ZRANGEBYSCORE', events, now-window, '+inf')) do
+  local name, cost = string.match(member, '^[^|]*|([^|]*)|([^|]*)|?')
+  if name and cost then
+    local amount = tonumber(cost) or 0
+    global_recent = global_recent + amount
+    if name == who then operator_recent = operator_recent + amount; operator_calls = operator_calls + 1 end
+  end
+end
+if operator_calls >= calls_cap then return {0, 'call rate exceeded'} end
+if operator_recent + estimate > operator_velocity then return {0, 'spend velocity exceeded'} end
+if global_recent + estimate > global_velocity then return {0, 'global spend velocity exceeded'} end
+local member = tostring(now) .. '|' .. who .. '|' .. tostring(estimate) .. '|' .. token
+redis.call('HINCRBYFLOAT', holds, who, estimate)
+redis.call('HSET', tokenkey, 'state', 'pending', 'operator', who, 'amount', estimate, 'event', member, 'time', now)
+redis.call('ZADD', events, now, member)
+redis.call('EXPIRE', spend, 6048000)
+redis.call('EXPIRE', holds, 6048000)
+redis.call('EXPIRE', tokenkey, 6048000)
+redis.call('EXPIRE', events, 7200)
+return {1, token}
+"""
+
+_SETTLE_SCRIPT = """
+local spend, holds, events, tokenkey = KEYS[1], KEYS[2], KEYS[3], KEYS[4]
+local who, actual, token = ARGV[1], tonumber(ARGV[2]), ARGV[3]
+local state = redis.call('HGET', tokenkey, 'state')
+if state == 'settled' then return 0 end
+if state ~= 'pending' or redis.call('HGET', tokenkey, 'operator') ~= who then return redis.error_reply('unknown budget reservation') end
+local estimate = tonumber(redis.call('HGET', tokenkey, 'amount'))
+local member = redis.call('HGET', tokenkey, 'event')
+local at = tonumber(redis.call('HGET', tokenkey, 'time'))
+redis.call('HINCRBYFLOAT', holds, who, -estimate)
+redis.call('HINCRBYFLOAT', spend, who, actual)
+redis.call('ZREM', events, member)
+redis.call('ZADD', events, at, tostring(at) .. '|' .. who .. '|' .. tostring(actual) .. '|' .. token)
+redis.call('HSET', tokenkey, 'state', 'settled')
+redis.call('EXPIRE', spend, 6048000)
+redis.call('EXPIRE', holds, 6048000)
+redis.call('EXPIRE', events, 7200)
+return 1
+"""
 
 
 class RedisBudgetStore:
@@ -87,6 +151,65 @@ class RedisBudgetStore:
         pipe.hincrbyfloat(key, operator, float(cost))
         pipe.expire(key, _SPEND_TTL_S)
         pipe.execute()
+
+    def reserve(
+        self,
+        period: str,
+        operator: str,
+        amount: float,
+        operator_cap: float,
+        global_cap: float,
+        operator_velocity: float,
+        global_velocity: float,
+        calls_cap: int,
+        window_s: float,
+    ) -> tuple[bool, str]:
+        """Reserve monthly, hourly and call headroom atomically across workers."""
+        if (
+            not operator
+            or "|" in operator
+            or any(
+                not math.isfinite(value)
+                for value in (amount, operator_cap, global_cap, operator_velocity, global_velocity, window_s)
+            )
+        ):
+            raise ValueError("invalid budget reservation parameters")
+        token = uuid.uuid4().hex
+        result = self._r.eval(
+            _RESERVE_SCRIPT,
+            4,
+            _SPEND_KEY.format(period=period),
+            _HOLDS_KEY.format(period=period),
+            _EVENTS_KEY,
+            _RESERVATION_KEY.format(period=period, token=token),
+            operator,
+            amount,
+            operator_cap,
+            global_cap,
+            operator_velocity,
+            global_velocity,
+            calls_cap,
+            window_s,
+            token,
+        )
+        accepted = int(result[0]) == 1
+        response = result[1].decode() if isinstance(result[1], bytes) else str(result[1])
+        return accepted, response
+
+    def settle(self, period: str, token: str, operator: str, actual: float) -> None:
+        if not math.isfinite(actual) or actual < 0:
+            raise ValueError("invalid billed usage")
+        self._r.eval(
+            _SETTLE_SCRIPT,
+            4,
+            _SPEND_KEY.format(period=period),
+            _HOLDS_KEY.format(period=period),
+            _EVENTS_KEY,
+            _RESERVATION_KEY.format(period=period, token=token),
+            operator,
+            actual,
+            token,
+        )
 
     # -- velocity window -------------------------------------------------------
 
@@ -127,7 +250,7 @@ class RedisBudgetStore:
         for member in raw:
             text = member.decode() if isinstance(member, bytes) else str(member)
             parts = text.split("|")
-            if len(parts) != _EVENT_FIELDS:
+            if len(parts) not in (_EVENT_FIELDS, 4):
                 continue
             try:
                 out.append((float(parts[0]) - offset, parts[1], float(parts[2])))
@@ -162,7 +285,7 @@ def build_from_env() -> RedisBudgetStore | None:
     except Exception as exc:
         logger.error(
             "ai.gateway.budget: could not build the shared Redis counter (%s); "
-            "the monthly ceiling will be per-process until this is resolved",
+            "deployed paid calls will be refused until this is resolved",
             exc,
         )
         return None
