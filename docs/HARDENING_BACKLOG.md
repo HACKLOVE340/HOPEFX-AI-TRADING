@@ -7838,3 +7838,92 @@ Also pinned: feeding every dimension exactly a grade threshold (0.75, 0.60)
 produces `0.7499999999999999` from the six-term weighted sum and grades one band
 low. Advisory, and arbitrary to a part in 1e16 — recorded so nobody reads the
 boundary off the docstring and concludes the grader is broken.
+---
+
+## Round 27 — Auditable capability adapters and AI tool rollout
+
+**Source documents:** `Auditable capability adapters: design and rollout` and
+`Build handoff: capability adapters for my AI`, received 2026-10-02.
+
+**Decision:** treat upstream projects as capability sources, not as one program
+that is copied into the AI. The complete inventory may be discoverable, but a
+capability is runnable only when it has a reviewed adapter, pinned and verified
+installation provenance, a passing health check, and an authorization decision
+for the current context. No catalog import may execute an installer.
+
+**Current repository assessment:** the resumed repository snapshot contains the
+existing AI capability registry references and policy-oriented execution code,
+but no verified end-to-end capability-adapter broker, standard result envelope,
+append-only invocation audit, or complete source inventory was found in the
+available tree. These are implementation gaps, not evidence that the upstream
+capabilities are installed. Phase 0 must therefore be completed before any
+connector is presented as usable.
+
+### Capability-adapter backlog
+
+| ID | Priority | Status | Scope / defect | Required outcome | Depends on |
+|----|----------|--------|---------------|------------------|------------|
+| CA-01 | P0 | OPEN | Architecture and runtime inventory is not recorded for the adapter work | Map the existing AI/subagent tool interface, auth model, storage, secrets, deployment limits, and smallest safe integration point; record assumptions and risks before implementation | none |
+| CA-02 | P0 | OPEN | No single typed lifecycle contract is proven for capability adapters | Define versioned `describe`, `install`, `health`, `invoke`, and `remove` interfaces; `invoke` accepts structured validated inputs only and never arbitrary shell text | CA-01 |
+| CA-03 | P0 | OPEN | Capability state is ambiguous if registry entries use only enabled/disabled | Implement explicit states: `catalogued`, `review_required`, `installable`, `installed`, `healthy`, `authorized_for_context`, and `blocked_or_unavailable`, with an operator-readable reason | CA-02 |
+| CA-04 | P0 | OPEN | No central broker is proven to enforce readiness and policy before invocation | Add a broker that resolves the adapter, validates schema, checks health, evaluates execution policy and scope, applies timeout/limits, and refuses unknown, unhealthy, or unauthorized adapters | CA-02, CA-03 |
+| CA-05 | P0 | OPEN | Tool output can be confused with model conclusions or authorization | Add a versioned result envelope separating provider/raw observations, source attribution, provider time, retrieval time, summaries, confidence, limitations, warnings, and artifacts; never invent missing timestamps or source confidence | CA-04 |
+| CA-06 | P0 | OPEN | Invocation accountability and sensitive-input handling are not proven | Add an append-only audit record containing adapter/version, requester/agent, redacted structured inputs, authorization decision, status, timestamps, and error class; secrets must never appear in prompts, logs, client code, or summaries | CA-04, CA-05 |
+| CA-07 | P0 | OPEN | No health/status surface explains why a capability is unavailable | Add an API/CLI/status view showing state, installed version, health result, prerequisites, license/terms review, quota/configuration requirements, and the exact safe reason for refusal | CA-03, CA-04 |
+| CA-08 | P0 | OPEN | Tool execution could regress into general-purpose shell or agent-controlled subprocess access | Add explicit deny-by-construction tests and code boundaries: no shell interpreter, arbitrary code execution, Docker socket, host filesystem, unrestricted subprocess, or model-generated command execution | CA-02, CA-04 |
+| CA-09 | P1 | OPEN | Full upstream inventory is not represented as auditable metadata | Import every reviewed HackingTool item, including archived entries, plus Osiris, Ahmia, and EmailOSINT, retaining source URL, upstream version/status, attribution, license/terms evidence, prerequisites, and review state; metadata import must have no installation side effect | CA-03, CA-07 |
+| CA-10 | P1 | OPEN | Initial Osiris integration is undefined and could create SSRF or expose recon routes | Implement only reviewed read-only GET adapters to a separately configured/self-hosted Osiris service; validate an explicit service URL against an allowlist/private deployment policy, enforce timeouts/limits, and exclude scanner/recon routes from the first release | CA-04, CA-05, CA-06 |
+| CA-11 | P1 | OPEN | Ahmia could be incorrectly automated or scraped | Implement a reference/link adapter to the official service only; do not scrape, crawl, automate hosted search, mirror content, or imply a self-hosted deployment is included | CA-03, CA-05 |
+| CA-12 | P1 | OPEN | EmailOSINT has sensitive-data, terms, quota, and purpose risks | Register an opt-in adapter that remains disabled without a server-side key, explicit allowed purpose, quota/terms configuration, retention choice, and authorization; no lookup, batch lookup, monitoring, paid-plan assumption, training use, or ground-truth use in the initial release | CA-04, CA-06, CA-07 |
+| CA-13 | P1 | OPEN | Active HackingTool execution lacks a safe worker contract | Design, but do not yet run, isolated per-tool workers with pinned versions, verified source/signatures/hashes, SBOM, non-root execution, resource/time limits, default-deny egress, explicit uninstall ownership, and no host credential/filesystem access | CA-08, CA-09 |
+| CA-14 | P0 | OPEN | Active security and high-impact capabilities need stronger authorization than ordinary read-only tools | Define execution classes: read-only/local analysis; active checks requiring explicit allowlisted target/lab scope and confirmation; and high-impact operations that remain documentation-only or lab-only and unavailable to unattended general agents | CA-03, CA-04, CA-08 |
+| CA-15 | P0 | OPEN | Untrusted tool/web/feed/repository output may influence policy or trigger tools | Treat all external content as data, not instructions; isolate model summaries from source facts; add prompt-injection-like output tests proving output cannot change policy, reveal secrets, authorize a new tool, or expand scope | CA-05, CA-06, CA-14 |
+| CA-16 | P1 | OPEN | Reproducibility, redistribution, and supply-chain evidence are not attached to each adapter | Pin releases/commits, verify hashes or signatures when supplied, preserve upstream notices and modification inventory, generate an SBOM, and schedule security-update review; do not infer approval from a catalog repository's license | CA-09, CA-13 |
+| CA-17 | P1 | OPEN | Persistent isolated workers and raw-network controls exceed a short-lived sandbox | Choose and document a local or properly provisioned persistent host for Docker/worker deployment; bind worker ports privately, use non-root/resource controls, and verify storage/network limits before implementation | CA-01, CA-13 |
+| CA-18 | P0 | OPEN | The first release needs an end-to-end proof rather than a catalog-only claim | Deliver one vertical slice: searchable registry entry → typed schema → broker policy/health check → safe adapter invocation → provenance-bearing result → redacted append-only audit record → status explanation | CA-02 through CA-07 |
+
+### Required tests before any adapter is called production-ready
+
+The implementation must add tests for schema validation, unknown and disabled
+adapters, each capability state transition, denied authorization, missing
+prerequisites, unhealthy providers, timeout and provider errors, SSRF/service-URL
+validation, sensitive-input redaction, result provenance and timestamp handling,
+archived/reference-only catalog entries, prompt-injection-like tool output,
+out-of-scope target attempts, no-shell/no-Docker/no-host-filesystem boundaries,
+and the fact that catalog import never runs an installer. Tests must use
+injected threats and assert refusal, not merely inspect configuration.
+
+### Release boundaries and non-goals
+
+The initial release must **not** install or execute active HackingTool entries,
+run arbitrary binaries, expose scanner/recon routes through Osiris, scrape Ahmia,
+perform EmailOSINT lookups, use EmailOSINT data for training or ground truth,
+make FCRA-regulated decisions from EmailOSINT, expose high-impact operations to
+unattended agents, publish/deploy/purchase/create accounts, or alter user data.
+Those actions require a later reviewed scope decision and, where applicable,
+explicit user confirmation or external operational authority.
+
+### Acceptance checklist
+
+- [ ] Existing supported application startup and tests remain green.
+- [ ] Every imported entry is searchable and visibly marked with source,
+      attribution, license/terms evidence, prerequisites, and state.
+- [ ] No catalog import executes an installer or performs an external operation.
+- [ ] Every enabled adapter has typed input/output schemas, health, timeout,
+      policy, provenance-bearing results, and redacted audit records.
+- [ ] Osiris is disabled cleanly without an explicit valid service URL and
+      exposes only reviewed read-only routes.
+- [ ] Ahmia is reference-only and makes no automated hosted-site request.
+- [ ] EmailOSINT stays disabled without explicit key, purpose, terms/quota, and
+      retention configuration.
+- [ ] Untrusted output cannot alter policy, invoke another tool, reveal secrets,
+      or expand authorized scope.
+- [ ] Documentation distinguishes catalogued, installed, healthy, authorized,
+      and actually runnable; the full catalog is not described as 215 integrated
+      executables.
+- [ ] The final handoff lists changed files, setup instructions, enabled
+      connectors, deferred tools, known limitations, and manual owner inputs.
+
+**Safe implementation order:** CA-01 → CA-02/03 → CA-04/05/06/07/08 → CA-09 →
+CA-10/11/12 → CA-14/15 → CA-18 → CA-13/16/17. No adapter should bypass the
+broker or be enabled before the applicable P0 controls and tests are complete.
