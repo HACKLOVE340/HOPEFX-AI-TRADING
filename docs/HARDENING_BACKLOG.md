@@ -7863,7 +7863,7 @@ connector is presented as usable.
 
 | ID | Priority | Status | Scope / defect | Required outcome | Depends on |
 |----|----------|--------|---------------|------------------|------------|
-| CA-01 | P0 | OPEN | Architecture and runtime inventory is not recorded for the adapter work | Map the existing AI/subagent tool interface, auth model, storage, secrets, deployment limits, and smallest safe integration point; record assumptions and risks before implementation | none |
+| CA-01 | P0 | **DONE 2026-10-04** | Architecture and runtime inventory is recorded for the adapter work | `docs/architecture/capability-adapters.md` maps the existing AI/subagent tool interface, auth model, storage, secrets, deployment limits, trust boundaries, risks, and the smallest safe integration point behind `ToolBus` | none |
 | CA-02 | P0 | OPEN | No single typed lifecycle contract is proven for capability adapters | Define versioned `describe`, `install`, `health`, `invoke`, and `remove` interfaces; `invoke` accepts structured validated inputs only and never arbitrary shell text | CA-01 |
 | CA-03 | P0 | OPEN | Capability state is ambiguous if registry entries use only enabled/disabled | Implement explicit states: `catalogued`, `review_required`, `installable`, `installed`, `healthy`, `authorized_for_context`, and `blocked_or_unavailable`, with an operator-readable reason | CA-02 |
 | CA-04 | P0 | OPEN | No central broker is proven to enforce readiness and policy before invocation | Add a broker that resolves the adapter, validates schema, checks health, evaluates execution policy and scope, applies timeout/limits, and refuses unknown, unhealthy, or unauthorized adapters | CA-02, CA-03 |
@@ -7881,6 +7881,17 @@ connector is presented as usable.
 | CA-16 | P1 | OPEN | Reproducibility, redistribution, and supply-chain evidence are not attached to each adapter | Pin releases/commits, verify hashes or signatures when supplied, preserve upstream notices and modification inventory, generate an SBOM, and schedule security-update review; do not infer approval from a catalog repository's license | CA-09, CA-13 |
 | CA-17 | P1 | OPEN | Persistent isolated workers and raw-network controls exceed a short-lived sandbox | Choose and document a local or properly provisioned persistent host for Docker/worker deployment; bind worker ports privately, use non-root/resource controls, and verify storage/network limits before implementation | CA-01, CA-13 |
 | CA-18 | P0 | OPEN | The first release needs an end-to-end proof rather than a catalog-only claim | Deliver one vertical slice: searchable registry entry → typed schema → broker policy/health check → safe adapter invocation → provenance-bearing result → redacted append-only audit record → status explanation | CA-02 through CA-07 |
+
+### CA-01 evidence
+
+The inventory is recorded in `docs/architecture/capability-adapters.md`. It
+chooses `ai/capabilities/` as the provider-neutral home and places the future
+broker behind the existing `ToolBus`, preserving the permission registry and
+constitutional invariant gate as the only agent-action entry point. It also
+records why the current Python sandbox cannot host active native tools, why
+catalogue import must remain data-only, how secrets flow outside model-visible
+input, which state belongs in PostgreSQL versus Redis, and which runtime claims
+remain unverified. No adapter is enabled by this documentation change.
 
 ### Required tests before any adapter is called production-ready
 
