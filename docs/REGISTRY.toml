@@ -1774,3 +1774,11 @@ tier = "T3"
 subject = "outcome-0022"
 owner = "hacklove340"
 state = "active"
+
+[[document]]
+path = "docs/architecture/capability-adapters.md"
+tier = "T2"
+subject = "capability-adapter-architecture"
+owner = "engineering"
+state = "active"
+note = "CA-01 inventory and binding integration boundary for CA-02 through CA-18."
