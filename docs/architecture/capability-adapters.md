@@ -28,7 +28,7 @@ The affected actor flow is:
 
 | Concern | Existing source | What it already proves | Gap the adapter programme owns |
 |---|---|---|---|
-| Agent tool dispatch | `ai/tools/bus.py::ToolBus` | Registered handlers pass `ToolPermissionRegistry.review` and `enforce_agent_action`; unknown handlers and reserved gate fields refuse | No adapter lifecycle, provider health, installation state, structured provider result, or durable adapter audit |
+| Agent tool dispatch | `ai/tools/bus.py::ToolBus` | Registered handlers pass `ToolPermissionRegistry.review` and `enforce_agent_action`; unknown handlers and reserved gate fields refuse | No adapter lifecycle, provider health, installation state, structured provider result, or durable adapter audit; a handler exception currently leaves no `ToolBus` audit row |
 | Tool declaration | `ai/departments/` and `core/startup_factories.py::init_ai_departments` | Department actions are registered once at startup and the bus is attached to app state | External capability metadata and adapters have no equivalent reviewed registry |
 | Agent loop | `ai/agent/loop.py` | Steps, tool calls, and wall-clock are bounded; the loop stops on refusal | Handler execution has no adapter-specific timeout contract or cancellation guarantee |
 | Chat tools | `ai/assistant/agentic.py` | Chat uses a narrow read-only allowlist, drops undeclared parameters, and limits lookups to three per turn | Capability adapters must not become a second textual command channel |
@@ -61,7 +61,9 @@ authenticated caller or bounded agent
 
 This preserves one agent-action gate. A capability adapter is never invoked
 directly by a model, route, department, scheduled job, or UI. Those callers ask
-the broker through a registered `ToolBus` handler. Direct broker use is limited
+the broker through an exact, separately permissioned `ToolBus` action for each
+invokable adapter operation. A generic `capability.invoke` action is forbidden:
+it would collapse narrower tool scopes into one permission. Direct broker use is limited
 to health/status inspection and tests until CA-04 defines its policy contract.
 
 The layer must remain provider-neutral. Osiris, Ahmia, EmailOSINT, and catalogued
@@ -117,9 +119,10 @@ Therefore:
   control, host filesystem access, and raw-network tools remain unavailable.
 - CA-13 and CA-17 must select and prove a separate persistent worker boundary
   before any active HackingTool entry can execute.
-- The first vertical slice should use a deterministic local read-only adapter so
-  broker, schema, policy, provenance, redaction, audit, and status behavior can
-  be proven without external credentials or network access.
+- The first vertical slice should use a deterministic, network-free,
+  reference-only adapter (the Ahmia official-reference metadata is the preferred
+  candidate) so broker, schema, policy, provenance, redaction, audit, and status
+  behavior can be proven without external credentials or egress.
 
 ## Trust boundaries and principal risks
 
@@ -144,7 +147,7 @@ runnable. Both must be prevented structurally and tested by injected bypasses.
   tokens in adapter input.
 - The compliance manager can accept a dedicated capability-invocation record
   while preserving one hash chain.
-- A local deterministic adapter is sufficient for CA-18's first vertical slice.
+- A deterministic, network-free, reference-only adapter is sufficient for CA-18's first vertical slice.
 - PostgreSQL is available when durable installed state is introduced; until
   then, status must report persistence as unavailable rather than infer it.
 - Provider terms, redistribution rights, and deployment approval are reviewed
