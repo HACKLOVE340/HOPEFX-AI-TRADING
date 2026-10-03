@@ -1663,6 +1663,14 @@ needs a new ADR superseding 0022 — not a follow-up task.
 
 Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones.
 
+### Active programme — capability adapters
+
+Round 27 is tracked in `docs/HARDENING_BACKLOG.md` (CA-01 through CA-18).
+CA-01 is complete: `docs/architecture/capability-adapters.md` records the
+binding authority, trust, audit, storage, secret and deployment boundaries.
+CA-02 (the typed lifecycle contract) is next. Runtime and test evidence remains
+unverified until work runs in an executable checkout; documentation-only
+evidence is identified as such rather than presented as passing code.
 ### B0. Where each number comes from
 
 | Source | What it measures | Reading on 2026-09-08 |
