@@ -1,0 +1,175 @@
+# Capability Adapter Architecture and Runtime Inventory
+
+**Backlog item:** CA-01  
+**Status:** recorded from repository revision `88c000f` on 2026-10-04  
+**Owner:** engineering  
+**Scope:** the architecture boundary that CA-02 through CA-18 must build against
+
+## Purpose
+
+This document records the existing execution, authorization, storage, secret,
+deployment, and audit surfaces that the capability-adapter programme must reuse.
+It is the evidence for CA-01. It does not claim that an external capability is
+installed, healthy, authorized, or runnable.
+
+The affected actor flow is:
+
+1. An authenticated operator or bounded agent requests a named capability.
+2. The existing tool layer decides whether that agent may ask.
+3. A capability broker resolves a reviewed adapter and decides whether it is
+   installed, healthy, and authorized for this context.
+4. The adapter receives validated structured input and calls one fixed provider
+   interface.
+5. The broker returns a provenance-bearing result and writes a redacted,
+   append-only invocation record.
+6. The caller receives either the result or an operator-readable refusal.
+
+## Existing runtime inventory
+
+| Concern | Existing source | What it already proves | Gap the adapter programme owns |
+|---|---|---|---|
+| Agent tool dispatch | `ai/tools/bus.py::ToolBus` | Registered handlers pass `ToolPermissionRegistry.review` and `enforce_agent_action`; unknown handlers and reserved gate fields refuse | No adapter lifecycle, provider health, installation state, structured provider result, or durable adapter audit |
+| Tool declaration | `ai/departments/` and `core/startup_factories.py::init_ai_departments` | Department actions are registered once at startup and the bus is attached to app state | External capability metadata and adapters have no equivalent reviewed registry |
+| Agent loop | `ai/agent/loop.py` | Steps, tool calls, and wall-clock are bounded; the loop stops on refusal | Handler execution has no adapter-specific timeout contract or cancellation guarantee |
+| Chat tools | `ai/assistant/agentic.py` | Chat uses a narrow read-only allowlist, drops undeclared parameters, and limits lookups to three per turn | Capability adapters must not become a second textual command channel |
+| Real caller identity | `ai/assistant/caller.py` | The authenticated user's token is bound by the route and is never supplied by the model; in-process HTTP traverses normal auth and plan gates | Non-HTTP providers need the same trusted requester context without passing tokens through model-visible inputs |
+| Control-plane roles | `ai/policy/roles.py` | View/propose/approve/execute tiers are centralized; consequential execution requires superadmin and 2FA; repair/upgrade quorum includes a superadmin | CA-14 must classify adapter operations and bind each class to an existing or stronger authority rule |
+| Tool permission policy | `core/ai_tool_permissions.py` | Risk tier, enabled state, approval, and live-mode policy are checked before handler execution | Enabled/disabled is too coarse for adapter readiness; CA-03 owns explicit lifecycle state |
+| Untrusted output boundary | `ai/tools/bus.py::ToolResult.as_prompt_data` and `ai/guardrails/input.py::fence` | Tool output is labelled untrusted data and closing-tag escape is neutralized | CA-05 and CA-15 must keep raw observation, source fact, summary, and policy instruction separate |
+| Model-call audit | `ai/gateway/audit.py` and `core/startup_factories.py::init_ai_audit_sink` | Model calls can be written into the existing tamper-evident compliance chain; prompts are fingerprinted rather than stored | `ToolBus` retains only 500 process-local rows and does not redact or durably store structured adapter inputs |
+| Decision and refusal records | `ai/ledger/decisions.py` | Refusals can be first-class operational decisions | Adapter invocation needs its own schema and must link to the authorization decision without copying sensitive input |
+| Secrets and protected code | `ai/vault/protected.py`, application configuration, and server environment | AI-originated changes cannot modify the tool bus, policy, vault, guardrails, invariants, tests, or deployment controls | There is no adapter secret accessor contract; secrets must remain server-side and be passed directly to provider code |
+| Code sandbox | `ai/sandbox/runner.py` | Fixed Python argv, scrubbed environment, rlimits, disposable workdir, wall timeout, and optional socket block | It is not a kernel jail, is not read-confined, and is unsuitable as the only boundary for hostile native tools |
+| Heavy admin jobs | `api/admin_jobs.py` | Fixed enumerated argv, scrubbed environment, timeout/cancel, superadmin+2FA | This is not a general capability executor and must not be widened into one |
+| Persistence | PostgreSQL models/migrations, Redis, compliance audit chain, and in-memory registries | Durable relational state, cache/coordination, and an append-only audit path already exist | Adapter catalogue, health observations, lifecycle state, and invocation records have no committed schema |
+| Package boundary | `package_register.toml` | `ai` is the canonical intelligence package and may use platform services already listed | A new top-level package would add an unnecessary boundary; adapter code belongs below `ai/` |
+| Deployment | `Dockerfile` and `docker-compose.yml` | Python 3.12, non-root UID 1001, app port 8000, PostgreSQL and Redis; Redis is not exposed to the host | No Docker socket, privileged worker, per-tool network policy, worker image, or persistent isolated worker host is provided |
+
+## Smallest safe integration point
+
+Create `ai/capabilities/` as a provider-neutral layer inside the existing
+`ai` package. Its broker sits **behind** `ToolBus` and **in front of** every
+external adapter:
+
+```text
+authenticated caller or bounded agent
+        -> ToolBus (permission registry + constitutional invariants)
+        -> CapabilityBroker (schema + lifecycle + health + context policy)
+        -> reviewed adapter (fixed provider operation)
+        -> result envelope + durable redacted audit
+```
+
+This preserves one agent-action gate. A capability adapter is never invoked
+directly by a model, route, department, scheduled job, or UI. Those callers ask
+the broker through a registered `ToolBus` handler. Direct broker use is limited
+to health/status inspection and tests until CA-04 defines its policy contract.
+
+The layer must remain provider-neutral. Osiris, Ahmia, EmailOSINT, and catalogued
+HackingTool entries are adapter metadata or implementations under the same
+contract; none defines the broker interface.
+
+## Data and storage decisions for the next batch
+
+| Data | System of record | Reason |
+|---|---|---|
+| Reviewed catalogue metadata | Version-controlled manifest under `ai/capabilities/` | Reviewable provenance; importing metadata cannot install software |
+| Adapter implementation and schemas | Version-controlled Python modules | Code review, typing, tests, and package-boundary checks |
+| Runtime configuration and secret references | Existing server-side configuration/secret facilities | No credentials in manifests, prompts, client bundles, summaries, or audit rows |
+| Latest health observation | Process cache initially, with timestamp and explicit `unmeasured` after restart | Health is an observation rather than durable truth; a missing probe cannot read as healthy |
+| Installed/runtime state | Durable relational state once installation exists | Restarts must not turn an installed adapter into an inferred state |
+| Invocation audit | Existing tamper-evident compliance sink through a dedicated adapter audit writer | One append-only chain; refusals and failures survive restart |
+| High-volume artifacts | A configured artifact store, referenced by digest | Audit rows hold identity and provenance instead of copying raw sensitive output |
+| Ephemeral coordination | Redis | Cache/coordination only; it is not the record of account |
+
+No migration is required for CA-01. CA-02 through CA-07 must define schemas and
+persistence before any state is described as durable.
+
+## Secret flow
+
+1. A manifest declares a prerequisite by symbolic name, never a value.
+2. The health check reports only configured/missing and a safe reason.
+3. The broker resolves the secret after authorization and immediately before the
+   provider call.
+4. The adapter receives the value outside model-visible structured input.
+5. Redaction runs before audit serialization and before logging.
+6. A result may say which credential class was used; it never includes the
+   credential, token suffix, header, cookie, connection string, or raw exception
+   text that could contain one.
+
+The authenticated user's bearer token follows the existing
+`ai/assistant/caller.py` route-bound mechanism. External provider credentials
+must not reuse that token channel.
+
+## Deployment limits
+
+The current application container runs as non-root but has broad access to its
+own filesystem and application network. The compose stack does not mount the
+Docker socket and does not provide privileged or per-adapter worker containers.
+The Python sandbox explicitly states that it is not a kernel jail and cannot
+confine hostile native code.
+
+Therefore:
+
+- CA-02 through CA-12 may support fixed in-process read-only HTTP/reference
+  adapters whose endpoints and operations are reviewed.
+- Catalog import is metadata-only and may not execute an installer.
+- Active binaries, scanners, crawlers, unrestricted subprocesses, Docker
+  control, host filesystem access, and raw-network tools remain unavailable.
+- CA-13 and CA-17 must select and prove a separate persistent worker boundary
+  before any active HackingTool entry can execute.
+- The first vertical slice should use a deterministic local read-only adapter so
+  broker, schema, policy, provenance, redaction, audit, and status behavior can
+  be proven without external credentials or network access.
+
+## Trust boundaries and principal risks
+
+| Boundary | Risk | Required control |
+|---|---|---|
+| Model output -> requested tool | Invented tool names, parameters, scope, or authorization | Fixed allowlist, typed schema, trusted caller context, fail-closed broker |
+| Tool output -> model context | Prompt injection or provider text treated as policy | Provenance envelope, raw-data fencing, no recursive invocation from output |
+| App -> external provider | SSRF, data disclosure, quota/cost, terms breach | Reviewed fixed operation, URL policy, timeout/size limit, purpose and quota configuration |
+| App -> secret store | Credential leakage through input, logs, errors, or artifacts | Late secret resolution and mandatory structured redaction |
+| App -> worker | Host escape, credential/filesystem access, unrestricted network | No active worker until CA-13/17 isolation is selected and verified |
+| Process -> audit sink | Restart loss, silent sink failure, sensitive payload retention | Append-only durable sink, explicit health, fingerprint/digest rather than raw secret data |
+| Catalogue -> installer | Metadata import causing code execution or supply-chain compromise | Pure data parser; deny installer, subprocess, import hooks, and network side effects |
+
+The highest immediate risk is creating a second execution path that bypasses
+`ToolBus`. The second is describing catalogued metadata as installed or
+runnable. Both must be prevented structurally and tested by injected bypasses.
+
+## Assumptions to verify while implementing
+
+- `ToolBus` remains the only agent-action entry point.
+- Existing authorization decisions can be represented without placing raw user
+  tokens in adapter input.
+- The compliance manager can accept a dedicated capability-invocation record
+  while preserving one hash chain.
+- A local deterministic adapter is sufficient for CA-18's first vertical slice.
+- PostgreSQL is available when durable installed state is introduced; until
+  then, status must report persistence as unavailable rather than infer it.
+- Provider terms, redistribution rights, and deployment approval are reviewed
+  per adapter; a catalogue repository's license does not approve every listed
+  project.
+
+If any assumption is false, the implementation pauses at that boundary and this
+document is updated before widening authority.
+
+## Ordered implementation contract
+
+1. CA-02 defines the versioned adapter interface.
+2. CA-03 defines explicit lifecycle state and reason.
+3. CA-04 adds the broker behind `ToolBus`.
+4. CA-05 and CA-06 add the result envelope and durable redacted audit.
+5. CA-07 exposes read-only status.
+6. CA-08 proves there is no general shell, Docker, host-filesystem, or
+   model-command path.
+7. CA-14 and CA-15 bind execution classes and untrusted output rules.
+8. CA-18 proves one local read-only vertical slice.
+9. External metadata and providers follow only after the foundation passes.
+
+## Evidence limits
+
+This inventory is static repository evidence. Runtime startup, database
+migrations, provider health, network policy, and end-to-end invocation were not
+executed for CA-01. Those are acceptance gates for later backlog items and must
+remain reported as unverified until fresh commands prove them.
