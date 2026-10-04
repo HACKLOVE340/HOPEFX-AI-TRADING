@@ -1,9 +1,9 @@
 # Capability Adapter Architecture and Runtime Inventory
 
-**Backlog items:** CA-01 through CA-03  
-**Status:** CA-01 recorded from repository revision `88c000f`; CA-02 and CA-03 implemented on 2026-10-04  
+**Backlog items:** CA-01 through CA-04  
+**Status:** CA-01 recorded from repository revision `88c000f`; CA-02 through CA-04 implemented on 2026-10-04  
 **Owner:** engineering  
-**Scope:** the architecture, typed lifecycle, and explicit state boundary that CA-04 through CA-18 must build against
+**Scope:** the architecture, lifecycle, state, and broker boundary that CA-05 through CA-18 must build against
 
 ## Purpose
 
@@ -200,6 +200,33 @@ invocation proceeds.
 `tests/unit/test_capability_adapter_state.py` was captured red before the state
 module existed (8 failures), then the combined CA-02/CA-03 suite passed 22/22 on
 Python 3.12. Ruff lint and format checks pass for the package and both tests.
+Repository-wide CI remains tracked on draft PR #355.
+
+## Fail-closed capability broker (CA-04)
+
+`ai/capabilities/broker.py` resolves only registered adapters and requires one
+closed `OperationSchema` for every operation declared by `describe`. Before
+provider code runs, it validates structured input, requires a healthy registered
+state, checks the exact `capability.<adapter>.<operation>` action against a
+trusted `BrokerContext`, and obtains an explicit `PolicyDecision`. Its
+default policy denies every request.
+
+After authorization, the broker performs a fresh bounded health probe, invokes
+the adapter within the same configured time ceiling, requires typed health and
+invoke results, and enforces a serialized output-size limit. Unknown adapters
+and operations, schema mismatches, non-healthy state, scope or policy denial,
+health failure, timeout, adapter error, invalid result types, and oversized
+output all raise a reason-coded `BrokerRefused`. Scope or policy denial executes
+no adapter code.
+
+The broker grants no standalone agent authority and no adapter is registered in
+production by this change. A production caller must still bind each operation as
+its own exact `ToolBus` action; a generic capability-invoke action remains
+forbidden.
+
+`tests/unit/test_capability_adapter_broker.py` was captured red before the
+broker existed (11 failures). The combined CA-02 through CA-04 suite passes
+33/33 on Python 3.12; Ruff lint/format and MyPy pass for the capability package.
 Repository-wide CI remains tracked on draft PR #355.
 
 ## Ordered implementation contract
