@@ -7866,7 +7866,7 @@ connector is presented as usable.
 | CA-01 | P0 | **DONE 2026-10-04** | Architecture and runtime inventory is recorded for the adapter work | `docs/architecture/capability-adapters.md` maps the existing AI/subagent tool interface, auth model, storage, secrets, deployment limits, trust boundaries, risks, and the smallest safe integration point behind `ToolBus` | none |
 | CA-02 | P0 | **DONE 2026-10-04** | A single typed lifecycle contract now defines the capability-adapter boundary | `ai/capabilities/contracts.py` defines versioned `describe`, `install`, `health`, `invoke`, and `remove` interfaces; `InvokeRequest` accepts only named operations and immutable validated structured input, with recursive execution-primitive refusal | CA-01 |
 | CA-03 | P0 | **DONE 2026-10-04** | Capability state now uses an explicit fail-closed vocabulary and transition graph | `ai/capabilities/state.py` implements `catalogued`, `review_required`, `installable`, `installed`, `healthy`, `authorized_for_context`, and `blocked_or_unavailable`; every immutable status carries a reason code and operator-readable reason | CA-02 |
-| CA-04 | P0 | OPEN | No central broker is proven to enforce readiness and policy before invocation | Add a broker that resolves the adapter, validates schema, checks health, evaluates execution policy and scope, applies timeout/limits, and refuses unknown, unhealthy, or unauthorized adapters | CA-02, CA-03 |
+| CA-04 | P0 | **DONE 2026-10-04** | A central fail-closed broker now enforces readiness and policy before invocation | `ai/capabilities/broker.py` resolves reviewed adapters, validates closed schemas, checks explicit state and fresh health, evaluates exact action scope and policy, applies time/output limits, and reason-codes every refusal | CA-02, CA-03 |
 | CA-05 | P0 | OPEN | Tool output can be confused with model conclusions or authorization | Add a versioned result envelope separating provider/raw observations, source attribution, provider time, retrieval time, summaries, confidence, limitations, warnings, and artifacts; never invent missing timestamps or source confidence | CA-04 |
 | CA-06 | P0 | OPEN | Invocation accountability and sensitive-input handling are not proven | Add an append-only audit record containing adapter/version, requester/agent, redacted structured inputs, authorization decision, status, timestamps, and error class; secrets must never appear in prompts, logs, client code, or summaries | CA-04, CA-05 |
 | CA-07 | P0 | OPEN | No health/status surface explains why a capability is unavailable | Add an API/CLI/status view showing state, installed version, health result, prerequisites, license/terms review, quota/configuration requirements, and the exact safe reason for refusal | CA-03, CA-04 |
@@ -7928,6 +7928,17 @@ whose returned dependency is itself bound to a recognized auth dependency.
 and an unauthenticated lookalike. The focused gate suite passes 6/6, Ruff
 passes, and a direct scan of `api/brain.py` reports no missing auth. No route
 dependency or authorization policy changed.
+
+### CA-04 evidence
+
+`ai/capabilities/broker.py` defaults to deny, requires a schema for every
+declared operation, and refuses unknown, invalid, unhealthy, out-of-scope,
+policy-denied, timed-out, erroneous, or oversized invocations. Adapter code is
+not called on schema, scope, or policy refusal. The focused broker test was
+captured red before implementation (11 failures); the combined CA-02 through
+CA-04 suite then passed 33/33 on Python 3.12. Ruff lint/format and MyPy passed
+for the capability package. No production adapter is registered by this change;
+the full repository matrix remains tracked on draft PR #355.
 
 ### Required tests before any adapter is called production-ready
 
