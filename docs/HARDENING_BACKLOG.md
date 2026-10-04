@@ -7937,6 +7937,15 @@ The same matrix exposed a separate Alembic smoke-test failure: CI installed
 workflow URL to `requirements-ci.txt`; it passes after the change, and the
 workflow YAML parses successfully.
 
+The dependency scan then identified PyJWT 2.13.0 advisories. The retained
+pip-audit artifact showed that most findings were fixed in 2.14.0, while
+PYSEC-2026-4141 required 2.15.0. Upstream's 2.15.1 release is the current patch
+release and retains strict rejection of non-alphabet JWS junk while restoring
+valid trailing Base64URL padding. All three dependency manifests now pin
+PyJWT 2.15.1. A failing-first test recorded all three stale 2.13.0 pins, then
+passed 3/3 after the coordinated update; the combined dependency-contract
+check passes 4/4 and Ruff lint/format checks pass.
+
 ### CA-04 evidence
 
 `ai/capabilities/broker.py` defaults to deny, requires a schema for every
