@@ -7864,7 +7864,7 @@ connector is presented as usable.
 | ID | Priority | Status | Scope / defect | Required outcome | Depends on |
 |----|----------|--------|---------------|------------------|------------|
 | CA-01 | P0 | **DONE 2026-10-04** | Architecture and runtime inventory is recorded for the adapter work | `docs/architecture/capability-adapters.md` maps the existing AI/subagent tool interface, auth model, storage, secrets, deployment limits, trust boundaries, risks, and the smallest safe integration point behind `ToolBus` | none |
-| CA-02 | P0 | OPEN | No single typed lifecycle contract is proven for capability adapters | Define versioned `describe`, `install`, `health`, `invoke`, and `remove` interfaces; `invoke` accepts structured validated inputs only and never arbitrary shell text | CA-01 |
+| CA-02 | P0 | **DONE 2026-10-04** | A single typed lifecycle contract now defines the capability-adapter boundary | `ai/capabilities/contracts.py` defines versioned `describe`, `install`, `health`, `invoke`, and `remove` interfaces; `InvokeRequest` accepts only named operations and immutable validated structured input, with recursive execution-primitive refusal | CA-01 |
 | CA-03 | P0 | OPEN | Capability state is ambiguous if registry entries use only enabled/disabled | Implement explicit states: `catalogued`, `review_required`, `installable`, `installed`, `healthy`, `authorized_for_context`, and `blocked_or_unavailable`, with an operator-readable reason | CA-02 |
 | CA-04 | P0 | OPEN | No central broker is proven to enforce readiness and policy before invocation | Add a broker that resolves the adapter, validates schema, checks health, evaluates execution policy and scope, applies timeout/limits, and refuses unknown, unhealthy, or unauthorized adapters | CA-02, CA-03 |
 | CA-05 | P0 | OPEN | Tool output can be confused with model conclusions or authorization | Add a versioned result envelope separating provider/raw observations, source attribution, provider time, retrieval time, summaries, confidence, limitations, warnings, and artifacts; never invent missing timestamps or source confidence | CA-04 |
@@ -7892,6 +7892,18 @@ records why the current Python sandbox cannot host active native tools, why
 catalogue import must remain data-only, how secrets flow outside model-visible
 input, which state belongs in PostgreSQL versus Redis, and which runtime claims
 remain unverified. No adapter is enabled by this documentation change.
+
+### CA-02 evidence
+
+`ai/capabilities/contracts.py` defines contract version `1.0`, a runtime-checkable
+`CapabilityAdapter` protocol, frozen lifecycle requests and typed results.
+`InvokeRequest` takes a named operation and JSON-safe mapping rather than shell
+text; validation refuses executable-carrier keys recursively and freezes nested
+input. `tests/unit/test_capability_adapter_contract.py` was captured failing
+before implementation (14 failures) and then passed 14/14 on Python 3.12.
+Ruff lint and format checks passed for the new package and test. The complete
+repository matrix is tracked on draft PR #355 and is not represented here as
+passing until GitHub reports it.
 
 ### Required tests before any adapter is called production-ready
 
