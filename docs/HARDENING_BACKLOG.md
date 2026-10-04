@@ -7916,6 +7916,19 @@ before implementation (8 failures); after implementation, the combined CA-02
 and CA-03 suite passed 22/22 on Python 3.12 and Ruff lint/format checks passed.
 The full repository matrix remains tracked on draft PR #355.
 
+### Gate health found during CA-02/CA-03
+
+Opening draft PR #355 exposed a failing Gate A check for
+`api/brain.py::generate_strategy`. The route was authenticated through a
+composite dependency factory that applies `require_plan` before `ai_quota`;
+the AST gate verified direct aliases but could not resolve the returned nested
+dependency. `scripts/ci/gate_a_auth_coverage.py` now resolves only factories
+whose returned dependency is itself bound to a recognized auth dependency.
+`tests/unit/test_gate_a_resolves_auth_aliases.py` proves both the real factory
+and an unauthenticated lookalike. The focused gate suite passes 6/6, Ruff
+passes, and a direct scan of `api/brain.py` reports no missing auth. No route
+dependency or authorization policy changed.
+
 ### Required tests before any adapter is called production-ready
 
 The implementation must add tests for schema validation, unknown and disabled
