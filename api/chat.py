@@ -32,11 +32,10 @@ from datetime import timezone
 
 UTC = timezone.utc
 
-from fastapi import APIRouter, Depends, HTTPException, status, Request
-from pydantic import BaseModel, Field
-
 from api.auth import TokenPayload, get_current_user
 from core.ai_quota import ai_quota
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +54,7 @@ class ChatImage(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=4096, description="User message")
+    generation_id: str | None = Field(None, min_length=1, max_length=128, description="Owned Workbench job to discuss")
     session_id: str | None = Field(
         None,
         description="Optional session ID for history isolation",
@@ -163,9 +163,10 @@ async def ai_chat(
     questions about the app itself. When no model can answer, the platform's
     own reference answers and says why.
     """
+    from ai.memory import tiers
+
     from ai.assistant import caller as caller_mod
     from ai.assistant import routing, service
-    from ai.memory import tiers
     from api.brain import _keyless_chat_reply
 
     session_key = f"{user.sub}:{body.session_id}" if body.session_id else user.sub
@@ -177,6 +178,13 @@ async def ai_chat(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
 
     try:
+        from ai.assistant.workbench import WorkbenchContextError, conversation_message
+
+        try:
+            message = await asyncio.to_thread(conversation_message, body.message, body.generation_id, user.sub)
+        except WorkbenchContextError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=str(exc)) from None
+
         if not routing.can_answer("reasoning"):
             status_now = routing.routing_status()
             return ChatResponse(
@@ -199,13 +207,21 @@ async def ai_chat(
             # fires. Long enough for a local model on a CPU (CHAT_TIMEOUT_S).
             async with lock:
                 reply = await asyncio.wait_for(
-                    service.converse(agent, body.message, images, caller=caller_mod.from_request(request, user.sub)),
+                    service.converse(
+                        agent,
+                        message,
+                        images,
+                        caller=caller_mod.from_request(request, user.sub),
+                    ),
                     timeout=service.chat_timeout_s(),
                 )
         except Exception as exc:
             # Slow/failed provider (timeout, bad key, rate limit) — fall back to the
             # offline assistant so the user still gets a useful reply, and say why.
-            logger.warning("LLM chat unavailable (%s) — using offline assistant", type(exc).__name__)
+            logger.warning(
+                "LLM chat unavailable (%s) — using offline assistant",
+                type(exc).__name__,
+            )
             return ChatResponse(
                 response=_keyless_chat_reply(body.message),
                 session_id=key,

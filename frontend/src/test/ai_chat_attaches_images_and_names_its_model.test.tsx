@@ -48,6 +48,18 @@ const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
 const pngFile = (name = 'chart.png') => new File([PNG_BYTES], name, { type: 'image/png' });
 
 describe('<AIChat> attachments', () => {
+  it('continues a Workbench job with ordinary messages and the job reference', async () => {
+    send.mockResolvedValue({ data: { response: 'A follow-up answer.' } });
+    render(<AIChat sessionId="workbench-first" generationId="first" />);
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Explain that result' } });
+    fireEvent.keyDown(screen.getByLabelText('Message'), { key: 'Enter' });
+    await screen.findByText('A follow-up answer.');
+    expect(send).toHaveBeenCalledWith('Explain that result', 'workbench-first', undefined, 'first');
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'And next?' } });
+    fireEvent.click(screen.getByRole('button', { name: /^send$/i }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send).toHaveBeenLastCalledWith('And next?', 'workbench-first', undefined, 'first');
+  });
   beforeEach(() => {
     send.mockReset();
     send.mockResolvedValue({

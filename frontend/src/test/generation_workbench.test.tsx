@@ -22,6 +22,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GenerationWorkbench } from '../components/ai/GenerationWorkbench';
 import { aiCoreApi } from '../hooks/useApi';
 
+vi.mock('../components/ai/AIChat', () => ({
+  default: ({ sessionId, generationId }: { sessionId: string; generationId: string }) => (
+    <div aria-label="Job conversation" data-session={sessionId} data-job={generationId} />
+  ),
+}));
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -54,6 +60,29 @@ function snapshot(jobs: unknown[], over: Record<string, unknown> = {}) {
 }
 
 describe('GenerationWorkbench', () => {
+  it('opens a separate conversation for each completed answer', async () => {
+    vi.spyOn(aiCoreApi, 'generateJobs').mockResolvedValue(snapshot([
+      job({ id: 'first', state: 'succeeded', result: { text: 'first answer' } }),
+      job({ id: 'second', state: 'succeeded', result: { text: 'second answer' } }),
+      job({ id: 'working', state: 'running' }),
+    ]));
+    renderWorkbench();
+    const replies = await screen.findAllByRole('button', { name: /reply to this answer/i });
+    expect(replies).toHaveLength(2);
+    const user = userEvent.setup();
+    const firstReply = replies[0]!;
+    const secondReply = replies[1]!;
+    await user.click(firstReply);
+    await user.click(secondReply);
+    const chats = screen.getAllByLabelText('Job conversation');
+    expect(chats.map(c => c.getAttribute('data-job'))).toEqual(['first', 'second']);
+    const firstChat = chats[0]!;
+    expect(firstChat.getAttribute('data-session')).not.toBe(chats[1]!.getAttribute('data-session'));
+    await user.click(firstReply);
+    expect(firstChat.closest('[hidden]')).toBeTruthy();
+    await user.click(firstReply);
+    expect(screen.getAllByLabelText('Job conversation')[0]).toBe(firstChat);
+  });
   it('renders several jobs at the same time, each with its own state', async () => {
     vi.spyOn(aiCoreApi, 'generateJobs').mockResolvedValue(
       snapshot(

@@ -7969,8 +7969,10 @@ is checked against the output limit, including metadata.
 CA-06 is partial: `ai/capabilities/audit.py` redacts non-null scalar input
 values, retains only reviewed field names, and defines an append-only writer
 interface requiring literal True persistence acknowledgement. It creates no
-separate hash chain. Typed invocation records, compliance-manager
-acknowledgement, and broker audit integration remain pending.
+separate hash chain. Typed invocation records now validate opaque identities, authorization/outcome,
+ordered timezone-aware timestamps, safe error classes, and approved-field
+redaction without retaining raw arguments. Compliance-manager acknowledgement
+and broker audit integration remain pending. Record/redaction tests pass 14/14.
 
 The sandbox gains an explicit heavy resource profile within existing ceilings:
 180 wall seconds, 120 CPU seconds, 2 GiB address space, and one numerical-library
@@ -7982,6 +7984,40 @@ Combined focused sandbox/capability verification passes 84 tests. Ruff
 lint/format and MyPy pass for changed implementation modules. Full repository
 CI remains unverified: the prior branch run and one retry failed with empty
 steps and no runner identity/log archive. PR #355 remains draft.
+
+### Workbench conversation repair — 2026-10-04
+
+Completed nonempty generation panels now offer **Reply to this answer**, using
+the existing `AIChat` surface. Each panel has its own session; hiding/reopening
+preserves the mounted transcript. Navigation/reload starts a new visible
+conversation. Follow-ups use normal chat quota, gateway routing, attribution,
+images, voice and read-only tools. There is no terminal control or new execution
+authority.
+
+`POST /api/chat` accepts an optional `generation_id`. The server resolves it
+through `snapshot(operator=user.sub)`, including stored owned jobs, and quotes
+the original question/answer as bounded reference data on each turn. Missing
+and other-owner jobs share a 404; incomplete or empty answers return 409 before
+agent creation/model calls. Existing chat clients omit the field and continue
+unchanged. Reference text does not become a system instruction or tool grant.
+
+Focused frontend tests pass 59/59; context/handler tests pass 18/18. Handler
+tests use deterministic model/memory doubles; the local harness substitutes
+only the absent auth-router export, so live authentication/provider integration
+is unverified. Capability/sandbox regression tests pass 92/92. Ruff, focused
+MyPy, changed-file ESLint, full frontend typecheck and build pass. A fresh
+read-only review found no blocker; it identified the existing chat-clear/send
+race as follow-up debt.
+
+The frontend lockfile previously failed `npm ci` due incompatible Vitest
+versions. Vitest, coverage and UI now use the patched 4.1.11 family. Compatible
+lock updates also fix Axios, fast-uri, undici and brace-expansion findings.
+Version-specific minimatch overrides preserve its old callable/new named-export
+APIs; the PWA build now precaches 85 entries rather than reporting a glob error
+and precaching one entry. Clean `npm ci` succeeds. `npm audit` still reports five
+high findings through Tailwind 3's braces/chokidar/micromatch build dependency
+chain; a Tailwind 4 migration remains a separate tracked repair. No production
+deployment or paid model call was made. Full repository CI remains unverified.
 
 ### Required tests before any adapter is called production-ready
 

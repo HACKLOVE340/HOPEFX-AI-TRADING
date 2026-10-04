@@ -321,10 +321,18 @@ a reason-coded refusal instead of an invented retrieval timestamp.
 
 `invoke` remains the CA-04 lifecycle compatibility path for existing tests.
 Future production ToolBus wiring must use `invoke_enveloped`; neither method
-currently has a production adapter registration. Durable audit, redaction,
-provider wiring, and end-to-end prompt-injection resistance remain separate
-pending backlog items.
+currently has a production adapter registration. Input redaction and typed
+invocation records exist; durable compliance persistence, broker audit
+integration, provider wiring, and end-to-end prompt-injection resistance remain
+separate pending backlog items.
 
 The local tests were captured failing first: 13 result-contract failures and
 5 broker-integration failures. The focused package passes lint and MyPy. Full
 repository CI remains unverified due the previously recorded empty runner jobs.
+
+`InvocationAuditRecord` validates opaque actor/invocation identities, adapter
+metadata, authorization and outcome, ordered timezone-aware timestamps, and
+safe error-class names. Raw arguments are initialization-only inputs: the
+stored immutable record contains reviewed field names and redacted scalar
+values. `to_dict` returns a copy for the acknowledged writer. This does not yet
+wire the broker into the compliance manager. Record/redaction tests pass 14/14.

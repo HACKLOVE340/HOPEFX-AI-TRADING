@@ -80,6 +80,8 @@ const DEFAULT_IMAGE_QUESTION = 'What does this image show?';
 
 interface AIChatProps {
   sessionId: string;
+  /** Server resolves the original answer through the authenticated owner's jobs. */
+  generationId?: string;
   /** First assistant message shown before any user input. */
   intro?: string;
   placeholder?: string;
@@ -116,7 +118,7 @@ function renderText(text: string): React.ReactNode {
   });
 }
 
-const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggestions, compact }) => {
+const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeholder, suggestions, compact }) => {
   const [turns, setTurns]     = useState<ChatTurn[]>([]);
   const [input, setInput]     = useState('');
   const [sending, setSending] = useState(false);
@@ -236,7 +238,10 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
     setSending(true);
     try {
       const images = pending.map(a => ({ media_type: a.media_type, data_b64: a.data_b64 }));
-      const res = await aiAssistantApi.send(content, sessionId, images.length ? images : undefined);
+      const imagesPayload = images.length ? images : undefined;
+      const res = generationId
+        ? await aiAssistantApi.send(content, sessionId, imagesPayload, generationId)
+        : await aiAssistantApi.send(content, sessionId, imagesPayload);
       const data = (res.data ?? {}) as ChatReply;
       const reply = data.response ?? 'No response.';
       const servedBy = data.mode === 'offline'
@@ -256,7 +261,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
     } finally {
       if (mountedRef.current) { setSending(false); inputRef.current?.focus(); }
     }
-  }, [attachments, sending, sessionId]);
+  }, [attachments, sending, sessionId, generationId]);
 
   const onPaste = useCallback((e: React.ClipboardEvent) => {
     const files = imageFilesFrom(e.clipboardData).filter(f => (f.type || '').startsWith('image/'));

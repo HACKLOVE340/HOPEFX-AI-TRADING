@@ -1550,10 +1550,11 @@ export const aiAssistantApi = {
    *  model on a CPU — and the backend caps a turn at CHAT_TIMEOUT_S (90 s by
    *  default), so the client allows that plus headroom. Images go to the
    *  vision chain; each is `{ media_type, data_b64 }`, at most four. */
-  send:         (message: string, sessionId?: string, images?: ChatImagePayload[]) =>
+  send:         (message: string, sessionId?: string, images?: ChatImagePayload[], generationId?: string) =>
                   api.post(
                     '/chat',
-                    { message, session_id: sessionId, ...(images && images.length ? { images } : {}) },
+                    { message, session_id: sessionId, ...(images && images.length ? { images } : {}),
+                      ...(generationId ? { generation_id: generationId } : {}) },
                     { timeout: 130_000 },
                   ),
   /** Clear conversation history for a session. */
