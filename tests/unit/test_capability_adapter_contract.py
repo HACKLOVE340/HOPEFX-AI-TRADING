@@ -1,11 +1,7 @@
 # HOPEFX-AI-TRADING
 # Copyright (c) 2025-2026
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
-"""CA-02: the versioned, typed lifecycle boundary for capability adapters.
-
-These tests are intentionally written before the contract. They fail on the
-pre-change branch because `ai.capabilities.contracts` does not exist.
-"""
+"""CA-02: the versioned, typed lifecycle boundary for capability adapters."""
 
 from __future__ import annotations
 
@@ -80,7 +76,9 @@ def test_invoke_accepts_only_a_named_operation_and_structured_arguments() -> Non
 
 
 @pytest.mark.parametrize("key", ["shell", "command", "cmd", "argv", "executable"])
-def test_invoke_refuses_fields_that_can_smuggle_an_execution_primitive(key: str) -> None:
+def test_invoke_refuses_fields_that_can_smuggle_an_execution_primitive(
+    key: str,
+) -> None:
     from ai.capabilities.contracts import InvokeRequest
 
     with pytest.raises(ValueError, match="execution primitive"):
@@ -114,7 +112,9 @@ def test_requests_are_frozen_including_nested_input() -> None:
         request.arguments["filters"]["kind"] = "changed"  # type: ignore[index]
 
 
-def test_descriptor_refuses_unknown_contract_versions_and_duplicate_operations() -> None:
+def test_descriptor_refuses_unknown_contract_versions_and_duplicate_operations() -> (
+    None
+):
     from ai.capabilities.contracts import AdapterDescription
 
     with pytest.raises(ValueError, match="contract version"):
@@ -149,7 +149,9 @@ def test_lifecycle_inputs_and_outputs_are_structured_and_versioned() -> None:
         InstallRequest(settings={"mode": "reference"}),
         HealthRequest(context={"probe": "readiness"}),
         RemoveRequest(reason="operator request"),
-        LifecycleResult(ok=False, reason_code="not_installed", details={"retryable": False}),
+        LifecycleResult(
+            ok=False, reason_code="not_installed", details={"retryable": False}
+        ),
         HealthResult(healthy=False, reason_code="missing_prerequisite"),
         InvokeResult(ok=False, reason_code="blocked", data={"observations": []}),
     )
