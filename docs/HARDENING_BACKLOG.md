@@ -7926,8 +7926,16 @@ dependency. `scripts/ci/gate_a_auth_coverage.py` now resolves only factories
 whose returned dependency is itself bound to a recognized auth dependency.
 `tests/unit/test_gate_a_resolves_auth_aliases.py` proves both the real factory
 and an unauthenticated lookalike. The focused gate suite passes 6/6, Ruff
-passes, and a direct scan of `api/brain.py` reports no missing auth. No route
-dependency or authorization policy changed.
+passes, and a direct scan of `api/brain.py` reports no missing auth. GitHub
+Actions then confirmed Gate A green. No route dependency or authorization
+policy changed.
+
+The same matrix exposed a separate Alembic smoke-test failure: CI installed
+`psycopg2-binary` while an unqualified `postgresql://` URL selected SQLAlchemy's
+`psycopg` v3 dialect, which was absent. The workflow now names
+`postgresql+psycopg2://` explicitly. A failing-first contract test binds the
+workflow URL to `requirements-ci.txt`; it passes after the change, and the
+workflow YAML parses successfully.
 
 ### CA-04 evidence
 
