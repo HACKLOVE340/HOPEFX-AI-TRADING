@@ -369,3 +369,11 @@ kind = "runtime_guard"
 runs = "compliance/compliance_manager.py:ComplianceManager._retain_audit_record"
 evidence = "tests/unit/test_compliance_audit_fallback.py"
 injected = "Fail real SQLite writes for 1,200 events and assert newest 500 plus 700 reported volatile drops; flood with 60-KiB payloads, reject oversized fallback snapshots, and mutate caller/read results to prove owned retention. Pre-storage cache stays bounded without resetting the head; recovery and oversized committed rows preserve durable sequence and acknowledgement independently of cache retention."
+
+
+[[gate]]
+id = "sqlite_audit_append_coordination"
+kind = "runtime_guard"
+runs = "compliance/audit_coordination.py:coordinate_sqlite_audit_append"
+evidence = "tests/unit/test_compliance_audit_coordination.py"
+injected = "Pause the first writer after reading genesis and start a second spawned process against the same SQLite file; the second cannot read until the first commits and durable sequences are [1,2], versus baseline [1,1]. Inject busy ownership, reused Session, and Connection-bound outer transactions to prove refusal without head publication. Disable the guard in an isolated process and flush then refuse commit under AUTOCOMMIT; the negative control leaves a row, while the guarded path rolls back and recovers at sequence1. Inject StaticPool and SingletonThreadPool shared-connection rollback races; no acknowledgement may survive loss of its row, and the guard refuses these pools before checkout. NullPool is a positive independent-connection control."

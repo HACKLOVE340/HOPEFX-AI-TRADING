@@ -325,8 +325,9 @@ class ComplianceManager:
         return deepcopy(combined[-limit:])
 
     def _log_audit(self, category: str, actor: str, action: str, data: dict[str, Any]) -> bool:
-        # This lock coordinates one manager only. Database-wide serialization
-        # across separate managers/processes remains a separate requirement.
+        # This lock coordinates publication within one manager. SQLite also
+        # acquires database writer ownership before reading its durable head.
+        # PostgreSQL coordination remains a separate unverified requirement.
         with self._audit_lock:
             if self._session_factory:
                 committed = False
@@ -335,6 +336,9 @@ class ComplianceManager:
                     from database.models import AuditLogEntry
 
                     with self._session_factory() as session:
+                        from compliance.audit_coordination import coordinate_sqlite_audit_append
+
+                        coordinate_sqlite_audit_append(session)
                         # Read the durable head every time, including after restart
                         # or a commit whose response was lost. Never use memory-only
                         # fallback records as a database predecessor.

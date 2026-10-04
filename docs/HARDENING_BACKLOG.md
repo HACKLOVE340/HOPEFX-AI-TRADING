@@ -8159,3 +8159,71 @@ retention snapshots use JSON validation. Baseline and the initial patched strict
 MyPy checks reported the same 13 existing compliance-manager errors. The final
 rerun after the deep-copy change hit a MyPy 2.4.0 internal error, including with
 incremental caching disabled; strict typing is not claimed to pass.
+
+
+### SQLite audit coordination checkpoint — 2026-10-04
+
+Actor flow: concurrent app processes append capability or legacy audit records
+through the existing compliance manager. The writer must own allocation from the
+head read through insert and commit, including an empty database. A real spawned
+process reproduction against the previous implementation committed sequences
+`[1, 1]`; the guarded path commits `[1, 2]` without a second genesis read while
+the first writer is paused.
+
+`compliance/audit_coordination.py` now coordinates SQLite appends before the
+head read. It requires a fresh clean Session with an Engine mapper binding,
+requires standard QueuePool/NullPool connection leases before checkout,
+sets/verifies SERIALIZABLE on that owned connection, and executes
+`BEGIN IMMEDIATE`. Allocation and commit remain in the same transaction.
+Connection-bound outer transactions and reused sessions refuse instead of
+claiming durability. Configured SQLite lock-timeout failures use the existing
+safe refusal/fallback path without advancing the head; there is no automatic
+retry. AUTOCOMMIT factories are normalized for this owned audit transaction,
+so a flush followed by commit refusal rolls back its inserted row. The existing
+manager lock still protects publication within one manager.
+
+Scope is SQLite writes through this manager. PostgreSQL and other dialects
+retain their previous behavior; they are not protected by this new guard.
+A PostgreSQL table-lock design was investigated against primary documentation,
+but its disposable runtime failed before tests: this managed environment cannot
+create the required non-root OS user. No PostgreSQL implementation or unexecuted
+PostgreSQL regression is shipped. Production role privileges, actual PostgreSQL
+concurrency, historical integrity, retry identity and broker audit wiring remain
+pending. No migration, live database change, adapter activation or deployment is
+performed. A lock does not certify historical integrity or deduplicate an
+invocation that may already have committed.
+
+Proof: eight coordination tests exercise spawned-process contention, busy/refusal
+and recovery, reused sessions, outer transactions, and AUTOCOMMIT rollback.
+The AUTOCOMMIT negative control disables the guard in an isolated test process
+and fails on a persisted row after flush/commit refusal. Independent spec/security
+review initially reran 42 coordination/fallback/capability-audit tests and the negative
+control without a blocker. New helper MyPy and changed-file Ruff lint/format
+pass; strict typing of the complete manager remains unresolved. Primary references:
+[SQLite transaction locking](https://www.sqlite.org/lang_transaction.html),
+[SQLAlchemy transaction isolation](https://docs.sqlalchemy.org/en/20/orm/session_transaction.html),
+and [PostgreSQL table locks](https://www.postgresql.org/docs/current/sql-lock.html).
+
+The fresh broad regression run passes 191 tests: 162 capability/sandbox/compliance
+and 29 Gate A tests. Secret scanning reports no findings. The local gate-evidence
+check passes for one reconstructed CI gate; complete CI acceptance remains
+unverified.
+
+The subsequent quality review reproduced another false acknowledgement with
+StaticPool and SingletonThreadPool: a second Session's failed BEGIN caused it
+to roll back the first Session's flushed row, which then reported success.
+Both failures were captured red against real SQLite. The helper now rejects
+shared-connection pools before checkout; standard QueuePool and NullPool remain
+supported. A positive NullPool test proves a new independent connection can read
+the committed row. Custom pool/creator implementations are outside this proof.
+
+Both fresh spec/security and quality reviewers approved the revised pool guard;
+each independently ran 45 focused tests. Additional checkout-event probes prove
+shared pools are refused without checking out their connection. Default shared
+in-memory SQLite pools now intentionally refuse audit writes. The prior MyPy
+internal error was traced to its corrupted SQLite cache; isolated fresh-cache
+reruns are used for final typing evidence.
+
+Fresh-cache result: the coordination helper passes MyPy. The full compliance
+manager reports the same 13 pre-existing strict-typing errors as the baseline;
+manager/repository-wide typing acceptance is still pending.
