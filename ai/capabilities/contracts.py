@@ -20,7 +20,10 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Final, Protocol, TypeAlias, runtime_checkable
+from typing import TYPE_CHECKING, Final, Protocol, TypeAlias, runtime_checkable
+
+if TYPE_CHECKING:
+    from ai.capabilities.results import ProviderObservation
 
 CONTRACT_VERSION: Final[str] = "1.0"
 _MAX_INPUT_DEPTH: Final[int] = 16
@@ -272,12 +275,13 @@ class HealthResult:
 
 @dataclass(frozen=True)
 class InvokeResult:
-    """Minimal typed result. CA-05 adds provenance before broker use."""
+    """Typed provider result with optional explicit provenance."""
 
     ok: bool
     data: Mapping[str, FrozenJSON] = field(default_factory=dict)
     reason_code: str = "ok"
     contract_version: str = CONTRACT_VERSION
+    observation: ProviderObservation | None = None
 
     def __post_init__(self) -> None:
         _require_contract_version(self.contract_version)
@@ -287,6 +291,13 @@ class InvokeResult:
             "data",
             _freeze_mapping(self.data, path="data"),
         )
+        if self.observation is not None:
+            from ai.capabilities.results import ProviderObservation
+
+            if not isinstance(self.observation, ProviderObservation):
+                raise TypeError("observation must be a ProviderObservation")
+            if self.observation.data != self.data:
+                raise ValueError("observation data must match invoke result data")
 
 
 @runtime_checkable

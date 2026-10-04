@@ -248,3 +248,83 @@ This inventory is static repository evidence. Runtime startup, database
 migrations, provider health, network policy, and end-to-end invocation were not
 executed for CA-01. Those are acceptance gates for later backlog items and must
 remain reported as unverified until fresh commands prove them.
+
+## Result envelope (CA-05 implementation; full CI pending)
+
+### Heavy code runner checkpoint
+
+The development workspace measured on 2026-10-04 has an 8-CPU cgroup budget,
+an 8 GiB cgroup memory ceiling, and approximately 28 GiB available disk. These
+are development-host measurements, not evidence of deployed VPS capacity.
+
+`ai/sandbox/runner.py` now has immutable reviewed resource profiles. `standard`
+retains 10 wall seconds, 5 CPU seconds, and 512 MiB address space. `heavy`
+selects 180 wall seconds, 120 CPU seconds, and 2 GiB address space within the
+existing CPU/address-space ceilings. Explicit individual limits take precedence.
+Invalid time budgets and unknown profiles refuse before spawning a process.
+Heavy jobs constrain BLAS/OpenMP libraries to one thread to avoid uncontrolled
+CPU fan-out. Trusted callers select the profile after authorization; there is
+no new API or generic command entry point.
+
+The real-process memory regression allocates 600 MiB: standard refuses with
+MemoryError, heavy succeeds. The new resource tests and original sandbox tests
+pass 26/26. Ruff and MyPy pass. No production deployment or additional hardware has been provisioned. It is not
+a persistent background worker or a GPU-training service. The sandbox's
+documented filesystem/native-code isolation limitations still apply.
+
+### CA-06 redaction checkpoint
+
+The `ai/capabilities/audit.py` implementation retains only field names supplied
+by reviewed schemas and container structure. Every non-null scalar value is
+redacted, including numbers and booleans; unapproved keys are discarded to
+prevent credentials embedded in keys from reaching records. Validation errors
+emit a fixed safe message. Four tests were captured failing first and then
+passed; the combined focused capability suite passes 56 tests. Ruff and MyPy
+pass for the redaction helper.
+
+This is input redaction only. It is not a durable audit record or broker audit
+integration. The existing `ComplianceManager._log_audit` catches database write
+errors without an acknowledgement, so a capability writer must establish an
+explicit persistence acknowledgement before claiming durable recording. No
+second hash chain or production worker is introduced by this checkpoint.
+
+The `InvocationAuditWriter` now requires an injected sink to return
+literal `True` after persistence. Missing sinks, `None`, false acknowledgements,
+and sink exceptions fail with safe fixed messages; records are copied before
+handoff. Two additional tests were captured failing first and then passed.
+This interface is not yet bound to the compliance manager: typed invocation
+record construction, acknowledged database writes, and broker audit calls are
+still pending. It provides no independent storage or hash chain.
+
+CA-05 is implemented and tested in the focused suite. Repository-wide acceptance
+remains pending until the complete gate matrix executes successfully.
+
+`ai/capabilities/results.py` defines envelope version `1.0`. A
+`ProviderObservation` contains immutable raw data, explicit source attribution,
+optional provider time and confidence, limitations, warnings, and artifact
+references identified by digest. Unknown provider timestamps and confidence
+remain `None`; retrieval time never substitutes for provider time.
+
+Model interpretations use a distinct `ModelSummary` with model identity and
+independent confidence. They are not populated by adapter output. An artifact
+reference contains an opaque identifier, media type, and SHA-256 digest rather
+than a host filesystem path. Source URIs are untrusted attribution strings;
+serialization does not fetch, validate trust in, or follow them.
+
+`CapabilityBroker.invoke_enveloped` runs the existing authorization, health,
+timeout, and raw-data checks, then constructs the envelope using the registered
+adapter identity, requested operation, and a trusted timezone-aware broker
+clock. It preserves provider success/refusal status and reason code, rejects
+conflicting observation data, and applies the byte limit to the entire
+serialized envelope, including provenance metadata. An invalid clock produces
+a reason-coded refusal instead of an invented retrieval timestamp.
+
+`invoke` remains the CA-04 lifecycle compatibility path for existing tests.
+Future production ToolBus wiring must use `invoke_enveloped`; neither method
+currently has a production adapter registration. Durable audit, redaction,
+provider wiring, and end-to-end prompt-injection resistance remain separate
+pending backlog items.
+
+The local tests were captured failing first: 13 result-contract failures and
+5 broker-integration failures. The focused package passes lint and MyPy. Full
+repository CI remains unverified due the previously recorded empty runner jobs.

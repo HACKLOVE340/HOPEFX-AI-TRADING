@@ -13,10 +13,11 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Final, Literal, Protocol
 
 from ai.capabilities.contracts import (
@@ -27,6 +28,7 @@ from ai.capabilities.contracts import (
     InvokeRequest,
     InvokeResult,
 )
+from ai.capabilities.results import ProviderObservation, ResultEnvelope
 from ai.capabilities.state import CapabilityState, CapabilityStatus
 
 FieldKind = Literal["string", "integer", "number", "boolean", "object", "array", "null"]
@@ -202,6 +204,7 @@ class CapabilityBroker:
         policy: ExecutionPolicy | None = None,
         timeout_s: float = 5.0,
         max_output_bytes: int = 256_000,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
         if timeout_s <= 0:
             raise ValueError("timeout_s must be positive")
@@ -210,6 +213,7 @@ class CapabilityBroker:
         self._policy = policy or _DenyAllPolicy()
         self._timeout_s = timeout_s
         self._max_output_bytes = max_output_bytes
+        self._clock = clock or (lambda: datetime.now(UTC))
         self._adapters: dict[str, _RegisteredAdapter] = {}
 
     def register(
@@ -336,6 +340,49 @@ class CapabilityBroker:
                 f"Adapter output is {len(encoded)} bytes; limit is {self._max_output_bytes}.",
             )
         return result
+
+    def invoke_enveloped(
+        self,
+        adapter_id: str,
+        request: InvokeRequest,
+        *,
+        context: BrokerContext,
+    ) -> ResultEnvelope:
+        """Production integration uses this provenance-bearing entry point.
+
+        The CA-04 invoke method remains the typed lifecycle compatibility path.
+        All its policy and health checks run before an envelope is constructed.
+        Adapter data never supplies identity, retrieval time, or a summary.
+        """
+        result = self.invoke(adapter_id, request, context=context)
+        description = self._adapters[adapter_id].description
+        try:
+            envelope = ResultEnvelope(
+                adapter_id=description.adapter_id,
+                adapter_version=description.adapter_version,
+                operation=request.operation,
+                retrieved_at=self._clock(),
+                observation=(
+                    result.observation
+                    if result.observation is not None
+                    else ProviderObservation(data=result.data)
+                ),
+                ok=result.ok,
+                reason_code=result.reason_code,
+            )
+            encoded = json.dumps(
+                envelope.to_dict(), allow_nan=False, separators=(",", ":")
+            ).encode("utf-8")
+        except Exception as exc:
+            raise BrokerRefused(
+                "envelope_error", "Could not construct a valid result envelope."
+            ) from exc
+        if len(encoded) > self._max_output_bytes:
+            raise BrokerRefused(
+                "output_too_large",
+                f"Result envelope is {len(encoded)} bytes; limit is {self._max_output_bytes}.",
+            )
+        return envelope
 
     def _bounded_call(
         self,

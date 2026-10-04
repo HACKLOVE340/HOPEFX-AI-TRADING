@@ -21,12 +21,22 @@ from ai.capabilities.contracts import (
     LifecycleResult,
     RemoveRequest,
 )
+from ai.capabilities.results import (
+    ENVELOPE_VERSION,
+    ArtifactReference,
+    ModelSummary,
+    ProviderObservation,
+    ResultEnvelope,
+    SourceAttribution,
+)
 from ai.capabilities.state import CAPABILITY_STATES, CapabilityState, CapabilityStatus
 
 __all__ = [
     "CAPABILITY_STATES",
     "CONTRACT_VERSION",
+    "ENVELOPE_VERSION",
     "AdapterDescription",
+    "ArtifactReference",
     "BrokerContext",
     "BrokerRefused",
     "CapabilityAdapter",
@@ -40,8 +50,12 @@ __all__ = [
     "InvokeRequest",
     "InvokeResult",
     "LifecycleResult",
+    "ModelSummary",
     "OperationSchema",
     "PolicyDecision",
+    "ProviderObservation",
     "RemoveRequest",
+    "ResultEnvelope",
+    "SourceAttribution",
     "action_for",
 ]

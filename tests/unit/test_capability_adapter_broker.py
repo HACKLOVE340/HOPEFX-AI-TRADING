@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import time
+from datetime import UTC, datetime
 
 import pytest
 
@@ -22,6 +23,114 @@ from ai.capabilities.contracts import (
 from ai.capabilities.state import CapabilityState, CapabilityStatus
 
 pytestmark = pytest.mark.unit
+
+
+def test_enveloped_invocation_uses_broker_identity_and_clock() -> None:
+    instant = datetime(2026, 10, 4, 7, 35, tzinfo=UTC)
+    broker, adapter = _broker(clock=lambda: instant)
+    adapter.payload["adapter_id"] = "untrusted.other"
+    result = broker.invoke_enveloped(
+        "reference.ahmia",
+        InvokeRequest(operation="lookup", arguments={"section": "purpose"}),
+        context=_context(),
+    )
+    assert result.adapter_id == "reference.ahmia"
+    assert result.adapter_version == "1.0.0"
+    assert result.operation == "lookup"
+    assert result.retrieved_at == instant
+    assert result.observation.provider_time is None
+    assert result.summary is None
+
+
+def test_enveloped_invocation_preserves_provider_provenance_and_failure() -> None:
+    from ai.capabilities.results import ProviderObservation, SourceAttribution
+
+    provider_time = datetime(2026, 10, 3, tzinfo=UTC)
+
+    class ProvenanceAdapter(FakeAdapter):
+        def invoke(self, request):
+            return InvokeResult(
+                ok=False,
+                reason_code="provider_unavailable",
+                data={"kind": "reference"},
+                observation=ProviderObservation(
+                    data={"kind": "reference"},
+                    sources=(SourceAttribution("ahmia", "Ahmia", "https://ahmia.fi/"),),
+                    provider_time=provider_time,
+                    warnings=("Reference metadata only.",),
+                ),
+            )
+
+    broker, _ = _broker(ProvenanceAdapter())
+    result = broker.invoke_enveloped(
+        "reference.ahmia",
+        InvokeRequest(operation="lookup", arguments={"section": "purpose"}),
+        context=_context(),
+    )
+    assert result.ok is False
+    assert result.reason_code == "provider_unavailable"
+    assert result.observation.provider_time == provider_time
+    assert result.observation.sources[0].source_id == "ahmia"
+    assert result.observation.confidence is None
+
+
+def test_provider_cannot_supply_conflicting_raw_data() -> None:
+    from ai.capabilities.results import ProviderObservation
+
+    with pytest.raises(ValueError, match="observation"):
+        InvokeResult(
+            ok=True,
+            data={"kind": "reference"},
+            observation=ProviderObservation(data={"kind": "conflicting"}),
+        )
+
+
+def test_envelope_metadata_is_counted_in_output_size_limit() -> None:
+    from ai.capabilities.broker import BrokerRefused
+    from ai.capabilities.results import ProviderObservation
+
+    class LargeMetadataAdapter(FakeAdapter):
+        def invoke(self, request):
+            return InvokeResult(
+                ok=True,
+                data={},
+                observation=ProviderObservation(data={}, warnings=("x" * 2000,)),
+            )
+
+    broker, _ = _broker(LargeMetadataAdapter(), max_output_bytes=1000)
+    with pytest.raises(BrokerRefused, match="output_too_large"):
+        broker.invoke_enveloped(
+            "reference.ahmia",
+            InvokeRequest(operation="lookup", arguments={"section": "purpose"}),
+            context=_context(),
+        )
+
+
+def test_enveloped_invocation_retains_authorization_gate() -> None:
+    from ai.capabilities.broker import BrokerRefused
+
+    broker, adapter = _broker()
+    with pytest.raises(BrokerRefused, match="action_out_of_scope"):
+        broker.invoke_enveloped(
+            "reference.ahmia",
+            InvokeRequest(operation="lookup", arguments={"section": "purpose"}),
+            context=_context(allowed=False),
+        )
+    assert adapter.health_calls == 0
+    assert adapter.invoke_calls == 0
+
+
+def test_invalid_broker_clock_refuses_envelope_without_guessing_time() -> None:
+    from ai.capabilities.broker import BrokerRefused
+
+    naive_time = datetime(2026, 10, 4, tzinfo=UTC).replace(tzinfo=None)
+    broker, _ = _broker(clock=lambda: naive_time)
+    with pytest.raises(BrokerRefused, match="envelope_error"):
+        broker.invoke_enveloped(
+            "reference.ahmia",
+            InvokeRequest(operation="lookup", arguments={"section": "purpose"}),
+            context=_context(),
+        )
 
 
 class FakeAdapter:

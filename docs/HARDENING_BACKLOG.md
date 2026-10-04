@@ -7867,8 +7867,8 @@ connector is presented as usable.
 | CA-02 | P0 | **DONE 2026-10-04** | A single typed lifecycle contract now defines the capability-adapter boundary | `ai/capabilities/contracts.py` defines versioned `describe`, `install`, `health`, `invoke`, and `remove` interfaces; `InvokeRequest` accepts only named operations and immutable validated structured input, with recursive execution-primitive refusal | CA-01 |
 | CA-03 | P0 | **DONE 2026-10-04** | Capability state now uses an explicit fail-closed vocabulary and transition graph | `ai/capabilities/state.py` implements `catalogued`, `review_required`, `installable`, `installed`, `healthy`, `authorized_for_context`, and `blocked_or_unavailable`; every immutable status carries a reason code and operator-readable reason | CA-02 |
 | CA-04 | P0 | **DONE 2026-10-04** | A central fail-closed broker now enforces readiness and policy before invocation | `ai/capabilities/broker.py` resolves reviewed adapters, validates closed schemas, checks explicit state and fresh health, evaluates exact action scope and policy, applies time/output limits, and reason-codes every refusal | CA-02, CA-03 |
-| CA-05 | P0 | OPEN | Tool output can be confused with model conclusions or authorization | Add a versioned result envelope separating provider/raw observations, source attribution, provider time, retrieval time, summaries, confidence, limitations, warnings, and artifacts; never invent missing timestamps or source confidence | CA-04 |
-| CA-06 | P0 | OPEN | Invocation accountability and sensitive-input handling are not proven | Add an append-only audit record containing adapter/version, requester/agent, redacted structured inputs, authorization decision, status, timestamps, and error class; secrets must never appear in prompts, logs, client code, or summaries | CA-04, CA-05 |
+| CA-05 | P0 | IMPLEMENTED; full CI pending | Tool output can be confused with model conclusions or authorization | Add a versioned result envelope separating provider/raw observations, source attribution, provider time, retrieval time, summaries, confidence, limitations, warnings, and artifacts; never invent missing timestamps or source confidence | CA-04 |
+| CA-06 | P0 | IN PROGRESS | Invocation accountability and sensitive-input handling are not proven | Add an append-only audit record containing adapter/version, requester/agent, redacted structured inputs, authorization decision, status, timestamps, and error class; secrets must never appear in prompts, logs, client code, or summaries | CA-04, CA-05 |
 | CA-07 | P0 | OPEN | No health/status surface explains why a capability is unavailable | Add an API/CLI/status view showing state, installed version, health result, prerequisites, license/terms review, quota/configuration requirements, and the exact safe reason for refusal | CA-03, CA-04 |
 | CA-08 | P0 | OPEN | Tool execution could regress into general-purpose shell or agent-controlled subprocess access | Add explicit deny-by-construction tests and code boundaries: no shell interpreter, arbitrary code execution, Docker socket, host filesystem, unrestricted subprocess, or model-generated command execution | CA-02, CA-04 |
 | CA-09 | P1 | OPEN | Full upstream inventory is not represented as auditable metadata | Import every reviewed HackingTool item, including archived entries, plus Osiris, Ahmia, and EmailOSINT, retaining source URL, upstream version/status, attribution, license/terms evidence, prerequisites, and review state; metadata import must have no installation side effect | CA-03, CA-07 |
@@ -7956,6 +7956,32 @@ captured red before implementation (11 failures); the combined CA-02 through
 CA-04 suite then passed 33/33 on Python 3.12. Ruff lint/format and MyPy passed
 for the capability package. No production adapter is registered by this change;
 the full repository matrix remains tracked on draft PR #355.
+
+### CA-05 and CA-06 checkpoint
+
+CA-05 now supplies a versioned result envelope through
+`CapabilityBroker.invoke_enveloped`. Provider data, attribution, timestamps,
+confidence, warnings, limitations, and digest-addressed artifacts are distinct
+from model summaries. Broker identity and retrieval time are trusted; unknown
+provider timestamps/confidence remain unknown. The entire serialized envelope
+is checked against the output limit, including metadata.
+
+CA-06 is partial: `ai/capabilities/audit.py` redacts non-null scalar input
+values, retains only reviewed field names, and defines an append-only writer
+interface requiring literal True persistence acknowledgement. It creates no
+separate hash chain. Typed invocation records, compliance-manager
+acknowledgement, and broker audit integration remain pending.
+
+The sandbox gains an explicit heavy resource profile within existing ceilings:
+180 wall seconds, 120 CPU seconds, 2 GiB address space, and one numerical-library
+thread. Standard limits remain unchanged. A real 600 MiB allocation fails under
+standard and succeeds under heavy. Unknown profiles and invalid timeouts refuse
+before process creation. This is not deployed hardware or a persistent worker.
+
+Combined focused sandbox/capability verification passes 84 tests. Ruff
+lint/format and MyPy pass for changed implementation modules. Full repository
+CI remains unverified: the prior branch run and one retry failed with empty
+steps and no runner identity/log archive. PR #355 remains draft.
 
 ### Required tests before any adapter is called production-ready
 
