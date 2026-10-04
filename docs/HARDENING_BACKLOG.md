@@ -7865,7 +7865,7 @@ connector is presented as usable.
 |----|----------|--------|---------------|------------------|------------|
 | CA-01 | P0 | **DONE 2026-10-04** | Architecture and runtime inventory is recorded for the adapter work | `docs/architecture/capability-adapters.md` maps the existing AI/subagent tool interface, auth model, storage, secrets, deployment limits, trust boundaries, risks, and the smallest safe integration point behind `ToolBus` | none |
 | CA-02 | P0 | **DONE 2026-10-04** | A single typed lifecycle contract now defines the capability-adapter boundary | `ai/capabilities/contracts.py` defines versioned `describe`, `install`, `health`, `invoke`, and `remove` interfaces; `InvokeRequest` accepts only named operations and immutable validated structured input, with recursive execution-primitive refusal | CA-01 |
-| CA-03 | P0 | OPEN | Capability state is ambiguous if registry entries use only enabled/disabled | Implement explicit states: `catalogued`, `review_required`, `installable`, `installed`, `healthy`, `authorized_for_context`, and `blocked_or_unavailable`, with an operator-readable reason | CA-02 |
+| CA-03 | P0 | **DONE 2026-10-04** | Capability state now uses an explicit fail-closed vocabulary and transition graph | `ai/capabilities/state.py` implements `catalogued`, `review_required`, `installable`, `installed`, `healthy`, `authorized_for_context`, and `blocked_or_unavailable`; every immutable status carries a reason code and operator-readable reason | CA-02 |
 | CA-04 | P0 | OPEN | No central broker is proven to enforce readiness and policy before invocation | Add a broker that resolves the adapter, validates schema, checks health, evaluates execution policy and scope, applies timeout/limits, and refuses unknown, unhealthy, or unauthorized adapters | CA-02, CA-03 |
 | CA-05 | P0 | OPEN | Tool output can be confused with model conclusions or authorization | Add a versioned result envelope separating provider/raw observations, source attribution, provider time, retrieval time, summaries, confidence, limitations, warnings, and artifacts; never invent missing timestamps or source confidence | CA-04 |
 | CA-06 | P0 | OPEN | Invocation accountability and sensitive-input handling are not proven | Add an append-only audit record containing adapter/version, requester/agent, redacted structured inputs, authorization decision, status, timestamps, and error class; secrets must never appear in prompts, logs, client code, or summaries | CA-04, CA-05 |
@@ -7904,6 +7904,17 @@ before implementation (14 failures) and then passed 14/14 on Python 3.12.
 Ruff lint and format checks passed for the new package and test. The complete
 repository matrix is tracked on draft PR #355 and is not represented here as
 passing until GitHub reports it.
+
+### CA-03 evidence
+
+`ai/capabilities/state.py` defines the exact seven states and refuses lifecycle
+jumps that skip review, installation, or health. Installed and later states
+require version evidence, contextual authorization requires a context ID, and
+blocked status preserves the last known installed version with an explicit
+reason. `tests/unit/test_capability_adapter_state.py` was captured failing
+before implementation (8 failures); after implementation, the combined CA-02
+and CA-03 suite passed 22/22 on Python 3.12 and Ruff lint/format checks passed.
+The full repository matrix remains tracked on draft PR #355.
 
 ### Required tests before any adapter is called production-ready
 
