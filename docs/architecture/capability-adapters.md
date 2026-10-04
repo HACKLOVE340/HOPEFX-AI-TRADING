@@ -1,9 +1,9 @@
 # Capability Adapter Architecture and Runtime Inventory
 
-**Backlog item:** CA-01  
-**Status:** recorded from repository revision `88c000f` on 2026-10-04  
+**Backlog items:** CA-01 and CA-02  
+**Status:** CA-01 recorded from repository revision `88c000f`; CA-02 implemented on 2026-10-04  
 **Owner:** engineering  
-**Scope:** the architecture boundary that CA-02 through CA-18 must build against
+**Scope:** the architecture and typed lifecycle boundary that CA-03 through CA-18 must build against
 
 ## Purpose
 
@@ -156,6 +156,30 @@ runnable. Both must be prevented structurally and tested by injected bypasses.
 
 If any assumption is false, the implementation pauses at that boundary and this
 document is updated before widening authority.
+
+## Versioned lifecycle contract (CA-02)
+
+`ai/capabilities/contracts.py` defines contract version `1.0` and the five
+adapter operations: `describe`, `install`, `health`, `invoke`, and
+`remove`. The `CapabilityAdapter` protocol and its frozen request/result
+dataclasses form the provider-neutral boundary. No broker or adapter is enabled
+by this contract.
+
+`InvokeRequest` accepts a named operation plus a mapping of JSON-safe values.
+It deep-copies and freezes nested input, refuses non-string keys, non-finite
+numbers, unsupported objects, and excessive nesting, and rejects the shell
+carrier keys `shell`, `command`, `cmd`, `argv`, and `executable`
+recursively. Install and health request payloads apply the same execution-key
+refusal. The contract therefore cannot receive an opaque command line; later
+adapters must expose declarative operation fields.
+
+`tests/unit/test_capability_adapter_contract.py` proves the five-method
+protocol, version refusal, runtime protocol conformance, structured input,
+recursive execution-key refusal, JSON safety, deep immutability, and typed
+lifecycle results. The focused test was captured red before implementation
+(14 failures because the module did not exist), then green on Python 3.12
+(14 passed). Ruff lint and format checks pass for the new package and test.
+Repository-wide CI is tracked on draft PR #355.
 
 ## Ordered implementation contract
 
