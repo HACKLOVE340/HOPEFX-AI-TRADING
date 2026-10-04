@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from enum import Enum
+from threading import Lock
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -39,6 +40,7 @@ class ComplianceManager:
         self._session_factory = session_factory
         self._kyc_records: dict[str, dict] = {}
         self._audit_log: list[dict] = []
+        self._audit_lock = Lock()
         self._sequence = 0
         self._last_hash = "0" * 64
 
@@ -203,54 +205,69 @@ class ComplianceManager:
         )
 
     def _log_audit(self, category: str, actor: str, action: str, data: dict[str, Any]) -> bool:
-        self._sequence += 1
-        record_str = json.dumps(
-            {
-                "seq": self._sequence,
-                "prev": self._last_hash,
-                "ts": datetime.now(UTC).isoformat(),
+        # One manager owns one sequence. Keep allocation, commit, and publication
+        # together; this lock does not coordinate separate processes/managers.
+        with self._audit_lock:
+            sequence = self._sequence + 1
+            record_str = json.dumps(
+                {
+                    "seq": sequence,
+                    "prev": self._last_hash,
+                    "ts": datetime.now(UTC).isoformat(),
+                    "data": data,
+                },
+                sort_keys=True,
+                default=str,
+            )
+            chain_hash = hashlib.sha256(record_str.encode()).hexdigest()
+            entry = {
+                "sequence_number": sequence,
+                "timestamp": datetime.now(UTC).isoformat(),
+                "level": "COMPLIANCE",
+                "category": category,
+                "actor": actor,
+                "action": action,
                 "data": data,
-            },
-            sort_keys=True,
-            default=str,
-        )
-        chain_hash = hashlib.sha256(record_str.encode()).hexdigest()
-        self._last_hash = chain_hash
+                "hash_chain": chain_hash,
+            }
 
-        entry = {
-            "sequence_number": self._sequence,
-            "timestamp": datetime.now(UTC).isoformat(),
-            "level": "COMPLIANCE",
-            "category": category,
-            "actor": actor,
-            "action": action,
-            "data": data,
-            "hash_chain": chain_hash,
-        }
-        self._audit_log.append(entry)
+            if self._session_factory:
+                committed = False
+                try:
+                    from database.models import AuditLogEntry
 
-        if self._session_factory:
-            try:
-                from database.models import AuditLogEntry
-
-                with self._session_factory() as session:
-                    session.add(
-                        AuditLogEntry(
-                            sequence_number=self._sequence,
-                            level="COMPLIANCE",
-                            category=category,
-                            actor=actor,
-                            action=action,
-                            data_json=json.dumps(data, default=str),
-                            hash_chain=chain_hash,
+                    with self._session_factory() as session:
+                        session.add(
+                            AuditLogEntry(
+                                sequence_number=sequence,
+                                level="COMPLIANCE",
+                                category=category,
+                                actor=actor,
+                                action=action,
+                                data_json=json.dumps(data, default=str),
+                                hash_chain=chain_hash,
+                            )
                         )
-                    )
-                    session.commit()
-                return True
-            except Exception as exc:
-                # Database exceptions can embed parameters or connection secrets.
-                logger.error("Audit log DB write failed (%s)", type(exc).__name__)
-        return False
+                        session.commit()
+                        committed = True
+                    return True
+                except Exception as exc:
+                    # Database exceptions can embed parameters or connection secrets.
+                    logger.error("Audit log DB write failed (%s)", type(exc).__name__)
+                    return False
+                finally:
+                    # Cleanup can fail after a successful commit. Refuse the
+                    # acknowledgement, but keep the head aligned with that row.
+                    if committed:
+                        self._sequence = sequence
+                        self._last_hash = chain_hash
+                        self._audit_log.append(entry)
+
+            # Preserve legacy memory-only logging; it cannot acknowledge durability.
+            self._sequence = sequence
+            self._last_hash = chain_hash
+            self._audit_log.append(entry)
+            return False
 
     def get_audit_log(self, limit: int = 100) -> list[dict]:
         if self._session_factory:

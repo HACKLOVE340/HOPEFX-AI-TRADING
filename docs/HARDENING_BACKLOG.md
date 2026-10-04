@@ -7974,14 +7974,20 @@ ordered timezone-aware timestamps, safe error classes, and approved-field
 redaction without retaining raw arguments. Startup now binds the writer to
 `ComplianceManager.log_capability_invocation`, which returns acknowledgement
 only after database commit; missing storage and database failures refuse.
-Eight real-SQLite bridge/startup tests and twenty existing manager tests pass.
-The combined capability, sandbox, and manager regression run passes 120 tests;
-changed-file Ruff checks and the audit module's MyPy check pass. The existing
-compliance manager still has legacy strict-typing errors; no full typecheck is
-claimed.
-Broker audit integration remains pending. Existing chain state advances before
-persistence and lacks restart/concurrency guarantees; resolve these before
-claiming chain integrity. Record/redaction tests pass 14/14.
+Eleven real-SQLite bridge/reliability tests and twenty existing manager tests
+pass. The combined capability, sandbox, and manager regression run passes 123
+tests; changed-file Ruff checks pass. Two new regressions were captured failing
+first: known failed writes consumed the head and concurrent calls overlapped.
+One manager now holds a lock through sequence allocation, commit, and state
+publication. Known pre-commit failures do not advance the head; cleanup failure
+after commit refuses acknowledgement while preserving the persisted head.
+Memory-only legacy logging remains best effort. Existing compliance-manager
+strict-typing errors remain; no full backend typecheck is claimed.
+
+Broker audit integration, restart recovery, multiple managers/processes,
+storage switching, and uncertain commit reconciliation remain pending. A lost
+commit response does not prove rollback. No complete chain-integrity guarantee
+is claimed. Record/redaction tests pass 14/14.
 
 The sandbox gains an explicit heavy resource profile within existing ceilings:
 180 wall seconds, 120 CPU seconds, 2 GiB address space, and one numerical-library

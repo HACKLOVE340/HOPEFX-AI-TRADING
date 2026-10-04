@@ -290,13 +290,21 @@ acknowledges only after the existing database writer commits successfully.
 In-memory fallback cannot acknowledge durability. Database errors log only the
 exception class. Legacy gateway callers retain their best-effort interface.
 
-Eight bridge tests pass using a real SQLite audit table, including independent
-session readback, commit/connection refusal, shared gateway sequencing, and
-actual component-registry startup. Twenty existing manager tests also pass.
-Broker audit calls remain pending. This adds no independent chain and does not
-repair existing restart, concurrency, or failed-write chain continuity: the
-manager currently advances its in-memory sequence/hash before persistence.
-Those limits must be resolved before claiming chain integrity.
+Eleven bridge/reliability tests pass using a real SQLite audit table, including
+independent session readback, commit/connection refusal, shared gateway
+sequencing, and actual component-registry startup. Twenty existing manager
+tests also pass. Two regressions were captured failing first: a known refused
+commit consumed a sequence/hash, and concurrent calls entered storage before
+the earlier call committed. One manager now serializes allocation, persistence,
+and publication. Known pre-commit failures leave its head and memory unchanged.
+Cleanup failure after a successful commit refuses acknowledgement but preserves
+the persisted head. Memory-only legacy logging still cannot acknowledge storage.
+
+Broker audit calls remain pending. This adds no independent chain. Restart
+recovery, multiple managers/processes, storage switching, and uncertain commit
+outcomes remain unresolved: a lost commit response can leave a persisted row
+despite an exception. The current lock covers only one manager, so this is not
+a full chain-integrity guarantee or production audit acceptance.
 
 CA-05 is implemented and tested in the focused suite. Repository-wide acceptance
 remains pending until the complete gate matrix executes successfully.

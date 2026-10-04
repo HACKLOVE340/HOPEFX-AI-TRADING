@@ -144,3 +144,103 @@ def test_registered_startup_path_exposes_the_writer_on_application_state(db):
     state.capability_audit_writer.append(record())
     with factory() as session:
         assert session.scalar(select(AuditLogEntry)).category == "AI_CAPABILITY"
+
+
+def test_failed_write_does_not_consume_sequence_or_change_chain_head(db):
+    engine, factory = db
+
+    class FailOnce(Session):
+        fail_next = True
+
+        def commit(self):
+            if type(self).fail_next:
+                type(self).fail_next = False
+                raise RuntimeError("injected commit refusal")
+            return super().commit()
+
+    manager = ComplianceManager(sessionmaker(engine, class_=FailOnce))
+    writer = InvocationAuditWriter.from_compliance(manager)
+    with pytest.raises(AuditUnavailable):
+        writer.append(record())
+    assert manager._audit_log == []
+    assert manager._sequence == 0
+    assert manager._last_hash == "0" * 64
+    writer.append(record())
+    with factory() as session:
+        rows = session.scalars(select(AuditLogEntry)).all()
+        assert [row.sequence_number for row in rows] == [1]
+        assert manager._last_hash == rows[0].hash_chain
+
+
+def test_concurrent_calls_on_one_manager_serialize_through_commit(db):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event, Lock
+
+    engine, factory = db
+    first_entered, second_attempted, second_entered, release_first = (Event() for _ in range(4))
+    entrance_lock = Lock()
+    entrances = 0
+
+    class ControlledSession(Session):
+        def __enter__(self):
+            nonlocal entrances
+            with entrance_lock:
+                entrances += 1
+                number = entrances
+            if number == 1:
+                first_entered.set()
+                assert release_first.wait(5), "first write was not released"
+            else:
+                second_entered.set()
+            return super().__enter__()
+
+    writer = InvocationAuditWriter.from_compliance(ComplianceManager(sessionmaker(engine, class_=ControlledSession)))
+
+    def second_write():
+        second_attempted.set()
+        writer.append({**record(), "invocation_id": "invocation-2"})
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(writer.append, record())
+        try:
+            assert first_entered.wait(5)
+            second = pool.submit(second_write)
+            assert second_attempted.wait(5)
+            overlapped = second_entered.wait(0.2)
+        finally:
+            release_first.set()
+        first.result(timeout=5)
+        second.result(timeout=5)
+    assert not overlapped, "second database write entered before the first committed"
+    with factory() as session:
+        rows = session.scalars(select(AuditLogEntry).order_by(AuditLogEntry.id)).all()
+        assert [row.sequence_number for row in rows] == [1, 2]
+        assert len({row.hash_chain for row in rows}) == 2
+
+
+def test_cleanup_failure_after_commit_refuses_but_preserves_persisted_head(db):
+    engine, factory = db
+
+    class FailCleanupOnce(Session):
+        fail_next = True
+
+        def __exit__(self, *args):
+            super().__exit__(*args)
+            if type(self).fail_next:
+                type(self).fail_next = False
+                raise RuntimeError("injected cleanup failure")
+
+    manager = ComplianceManager(sessionmaker(engine, class_=FailCleanupOnce))
+    writer = InvocationAuditWriter.from_compliance(manager)
+    with pytest.raises(AuditUnavailable):
+        writer.append(record())
+    # A refused acknowledgement does not imply that commit was rolled back.
+    with factory() as session:
+        committed = session.scalar(select(AuditLogEntry))
+        assert committed.sequence_number == 1
+        assert manager._last_hash == committed.hash_chain
+    writer.append({**record(), "invocation_id": "invocation-2"})
+    with factory() as session:
+        rows = session.scalars(select(AuditLogEntry).order_by(AuditLogEntry.id)).all()
+        assert [row.sequence_number for row in rows] == [1, 2]
+        assert manager._last_hash == rows[-1].hash_chain
