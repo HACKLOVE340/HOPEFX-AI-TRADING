@@ -1668,11 +1668,12 @@ Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones
 Round 27 is tracked in `docs/HARDENING_BACKLOG.md` (CA-01 through CA-18).
 CA-01 is complete: `docs/architecture/capability-adapters.md` records the
 binding authority, trust, audit, storage, secret and deployment boundaries.
-CA-02 is complete: `ai/capabilities/contracts.py` defines the typed,
-versioned five-operation lifecycle and refuses opaque or shell-carrier input.
-Its focused test was captured red, then passed 14/14 on Python 3.12. CA-03
-(explicit lifecycle state and operator-readable reasons) is next; the full
-repository matrix remains tracked on draft PR #355 until GitHub completes it.
+CA-02 and CA-03 are complete: `ai/capabilities/contracts.py` defines
+the typed, versioned five-operation lifecycle and `ai/capabilities/state.py`
+defines the seven explicit states with fail-closed transitions and readable
+reasons. Their tests were captured red, then passed 22/22 together on Python
+3.12. CA-04 (the central policy and health broker behind `ToolBus`) is next;
+the full repository matrix remains tracked on draft PR #355.
 ### B0. Where each number comes from
 
 | Source | What it measures | Reading on 2026-09-08 |
