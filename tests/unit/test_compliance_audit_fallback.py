@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from contextlib import contextmanager
 
 import pytest
@@ -215,3 +216,113 @@ def test_wiring_storage_keeps_memory_history_visible_before_any_commit(db):
     assert rows[0]["sequence_number"] is None
     with factory() as session:
         assert session.scalar(select(AuditLogEntry)) is None
+
+
+def test_sustained_outage_retention_is_bounded_and_reports_evictions(db, caplog):
+    engine, _ = db
+
+    class AddFailure(Session):
+        def add(self, instance, _warn=True):
+            raise RuntimeError("injected ongoing outage")
+
+    manager = ComplianceManager(sessionmaker(engine, class_=AddFailure))
+    for number in range(1200):
+        manager.log_trade("operator-1", {"number": number})
+    rows = manager.get_audit_log(limit=2000)
+    assert len(rows) == 500
+    assert [row["data"]["number"] for row in rows] == list(range(700, 1200))
+    status = manager.get_audit_retention_status()
+    assert status["dropped_records"] == 700
+    assert status["retained_records"] == 500
+    assert "retention" in caplog.text.lower()
+    assert all(row["persistence"] == "unconfirmed" for row in rows)
+
+
+def test_large_failed_events_cannot_exceed_the_retention_byte_budget(db):
+    engine, _ = db
+
+    class AddFailure(Session):
+        def add(self, instance, _warn=True):
+            raise RuntimeError("injected outage")
+
+    manager = ComplianceManager(sessionmaker(engine, class_=AddFailure))
+    for number in range(100):
+        manager.log_trade("operator-1", {"number": number, "payload": "x" * 60000})
+    status = manager.get_audit_retention_status()
+    assert status["retained_bytes"] <= 4 * 1024 * 1024
+    assert status["dropped_records"] > 0
+    manager.log_trade("operator-1", {"payload": "x" * 70000})
+    rows = manager.get_audit_log(limit=2000)
+    assert all(len(row["data"].get("payload", "")) < 70000 for row in rows)
+
+
+def test_retained_attempt_is_not_changed_by_mutating_caller_or_read_result(db):
+    engine, _ = db
+
+    class AddFailure(Session):
+        def add(self, instance, _warn=True):
+            raise RuntimeError("injected outage")
+
+    manager = ComplianceManager(sessionmaker(engine, class_=AddFailure))
+    payload = {"items": ["original"]}
+    manager.log_trade("operator-1", payload)
+    payload["items"].append("x" * 100000)
+    exported = manager.get_audit_log()
+    exported[0]["data"]["items"].append("mutated")
+    assert manager.get_audit_log()[0]["data"] == {"items": ["original"]}
+
+
+def test_pre_storage_cache_is_bounded_and_archival_does_not_reset_head():
+    manager = ComplianceManager()
+    for number in range(1200):
+        manager.log_trade("operator-1", {"number": number})
+    assert len(manager.get_audit_log(limit=2000)) == 500
+    assert manager._sequence == 1200
+    assert manager.get_audit_retention_status()["dropped_records"] == 700
+
+
+def test_recovery_keeps_bounded_attempts_and_starts_from_durable_genesis(db):
+    engine, factory = db
+
+    class AddFailure(Session):
+        def add(self, instance, _warn=True):
+            raise RuntimeError("injected outage")
+
+    manager = ComplianceManager(sessionmaker(engine, class_=AddFailure))
+    for number in range(600):
+        manager.log_trade("operator-1", {"number": number})
+    manager.set_session_factory(factory)
+    manager.log_trade("operator-1", {"number": 600})
+    rows = manager.get_audit_log(limit=2000)
+    assert len(rows) == 501
+    assert [row["data"]["number"] for row in rows] == list(range(100, 601))
+    assert all(row["persistence"] == "unconfirmed" for row in rows[:-1])
+    assert rows[-1]["sequence_number"] == 1
+    assert manager.get_audit_retention_status()["dropped_records"] == 100
+
+
+def test_oversized_durable_record_acknowledgement_does_not_depend_on_cache(db):
+    _, factory = db
+    manager = ComplianceManager(factory)
+    # Probe the existing sink boundary; production writer validation is separate.
+    assert manager.log_capability_invocation({"requester_id": "operator-1", "payload": "x" * 70000}) is True
+    with factory() as session:
+        row = session.scalar(select(AuditLogEntry))
+        assert row.sequence_number == 1
+        assert len(json.loads(row.data_json)["payload"]) == 70000
+    status = manager.get_audit_retention_status()
+    assert status["durable_cache_evictions"] == 1
+    assert status["dropped_records"] == 0
+    assert status["retained_records"] == 0
+    assert manager.get_audit_log()[0]["sequence_number"] == 1
+
+
+def test_durable_legacy_nan_payload_remains_readable_when_cache_copy_is_refused(db):
+    _, factory = db
+    manager = ComplianceManager(factory)
+    manager.log_trade("operator-1", {"value": float("nan")})
+    rows = manager.get_audit_log()
+    assert len(rows) == 1
+    assert rows[0]["sequence_number"] == 1
+    assert rows[0]["data"]["value"] != rows[0]["data"]["value"]  # NaN retains its legacy read behavior.
+    assert manager.get_audit_retention_status()["durable_cache_evictions"] == 1

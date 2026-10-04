@@ -361,3 +361,11 @@ kind = "runtime_guard"
 runs = "compliance/compliance_manager.py:ComplianceManager._log_audit"
 evidence = "tests/unit/test_compliance_audit_fallback.py"
 injected = "Inject real SQLite add/commit/connection failures and lost commit responses. Legacy attempts remain visible as unconfirmed without durable sequence/hash, capability acknowledgements still refuse, and pre-storage AI/KYC/trade history survives database wiring and the first commit as memory_only."
+
+
+[[gate]]
+id = "legacy_audit_retention_budget"
+kind = "runtime_guard"
+runs = "compliance/compliance_manager.py:ComplianceManager._retain_audit_record"
+evidence = "tests/unit/test_compliance_audit_fallback.py"
+injected = "Fail real SQLite writes for 1,200 events and assert newest 500 plus 700 reported volatile drops; flood with 60-KiB payloads, reject oversized fallback snapshots, and mutate caller/read results to prove owned retention. Pre-storage cache stays bounded without resetting the head; recovery and oversized committed rows preserve durable sequence and acknowledgement independently of cache retention."

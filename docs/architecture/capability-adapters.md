@@ -390,3 +390,41 @@ compliance tests plus 29 Gate A factory/alias/baseline tests. Changed-file Ruff
 lint/format, broker/audit MyPy and secret scanning pass. Fresh independent
 reviews found no scoped blocker. The gate-evidence check resolves its one local
 reconstructed CI gate; this is a partial census, not repository-wide acceptance.
+
+
+### Bounded volatile audit retention — 2026-10-04
+
+A sustained database outage previously retained every failed legacy audit payload
+without a limit. The audit cache and unconfirmed-attempt buffer now each retain
+at most 500 records and 4 MiB of serialized JSON; a single retained record is
+limited to 64 KiB. The two buffers together can retain at most 1,000 records and
+8 MiB of serialized JSON. These are retention budgets, not process-memory
+ceilings. Oldest records are evicted; oversized or unserializable copies are
+omitted. Owned JSON snapshots prevent caller/read-result mutation from changing
+retained payloads or bypassing the budget.
+
+`get_audit_retention_status()` exposes retained counts/bytes, cumulative volatile
+`dropped_records`, separate `durable_cache_evictions`, and configured limits.
+Volatile loss emits a payload-free warning on the first drop and every 100 drops.
+`memory_only` and `unconfirmed` entries remain visibly volatile; overflow loses
+those records, and no durable spool or automatic retry is provided. Durable
+cache eviction does not remove database rows or change commit acknowledgement,
+sequence allocation, or chain continuity.
+
+Four new failure cases were captured red before implementation: 1,200-event
+outage retention, byte/oversize budgets, mutation isolation, and pre-storage
+retention. Recovery and oversized durable acknowledgement have additional
+regression coverage. Fresh independent review found no scoped functional blocker.
+
+Validation: 183 focused tests pass (154 capability/sandbox/compliance and 29
+Gate A tests), including 17 fallback-retention tests. Changed-file Ruff
+lint/format and secret scanning pass. The local gate-evidence check resolves
+one reconstructed CI gate; full repository CI and strict compliance-manager
+typing remain unverified/pending.
+
+A failing-first compatibility case keeps durable legacy NaN data readable even
+when its stricter retained-cache snapshot is refused. Read copies use deep copying;
+retention snapshots use JSON validation. Baseline and the initial patched strict
+MyPy checks reported the same 13 existing compliance-manager errors. The final
+rerun after the deep-copy change hit a MyPy 2.4.0 internal error, including with
+incremental caching disabled; strict typing is not claimed to pass.
