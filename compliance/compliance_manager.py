@@ -13,6 +13,7 @@ Falls back to in-memory storage when no DB session factory is available.
 import hashlib
 import json
 import logging
+import re
 from datetime import datetime, timezone
 
 UTC = timezone.utc
@@ -40,6 +41,7 @@ class ComplianceManager:
         self._session_factory = session_factory
         self._kyc_records: dict[str, dict] = {}
         self._audit_log: list[dict] = []
+        self._audit_cache_is_volatile = False
         self._audit_lock = Lock()
         self._sequence = 0
         self._last_hash = "0" * 64
@@ -204,39 +206,54 @@ class ComplianceManager:
             "AI_CAPABILITY", str(entry.get("requester_id") or "unknown"), "capability_invocation", entry
         )
 
-    def _log_audit(self, category: str, actor: str, action: str, data: dict[str, Any]) -> bool:
-        # One manager owns one sequence. Keep allocation, commit, and publication
-        # together; this lock does not coordinate separate processes/managers.
-        with self._audit_lock:
-            sequence = self._sequence + 1
-            record_str = json.dumps(
-                {
-                    "seq": sequence,
-                    "prev": self._last_hash,
-                    "ts": datetime.now(UTC).isoformat(),
-                    "data": data,
-                },
-                sort_keys=True,
-                default=str,
-            )
-            chain_hash = hashlib.sha256(record_str.encode()).hexdigest()
-            entry = {
-                "sequence_number": sequence,
-                "timestamp": datetime.now(UTC).isoformat(),
-                "level": "COMPLIANCE",
-                "category": category,
-                "actor": actor,
-                "action": action,
-                "data": data,
-                "hash_chain": chain_hash,
-            }
+    @staticmethod
+    def _make_audit_entry(
+        category: str, actor: str, action: str, data: dict[str, Any], sequence: int, previous_hash: str
+    ) -> dict[str, Any]:
+        record_str = json.dumps(
+            {"seq": sequence, "prev": previous_hash, "ts": datetime.now(UTC).isoformat(), "data": data},
+            sort_keys=True,
+            default=str,
+        )
+        return {
+            "sequence_number": sequence,
+            "timestamp": datetime.now(UTC).isoformat(),
+            "level": "COMPLIANCE",
+            "category": category,
+            "actor": actor,
+            "action": action,
+            "data": data,
+            "hash_chain": hashlib.sha256(record_str.encode()).hexdigest(),
+        }
 
+    def _log_audit(self, category: str, actor: str, action: str, data: dict[str, Any]) -> bool:
+        # This lock coordinates one manager only. Database-wide serialization
+        # across separate managers/processes remains a separate requirement.
+        with self._audit_lock:
             if self._session_factory:
                 committed = False
+                entry: dict[str, Any] | None = None
                 try:
                     from database.models import AuditLogEntry
 
                     with self._session_factory() as session:
+                        # Read the durable head every time, including after restart
+                        # or a commit whose response was lost. Never use memory-only
+                        # fallback records as a database predecessor.
+                        head = session.query(AuditLogEntry).order_by(AuditLogEntry.id.desc()).first()
+                        previous_hash = "0" * 64
+                        sequence = 1
+                        if head is not None:
+                            if (
+                                type(head.sequence_number) is not int
+                                or head.sequence_number < 1
+                                or not isinstance(head.hash_chain, str)
+                                or re.fullmatch(r"[0-9a-f]{64}", head.hash_chain) is None
+                            ):
+                                raise ValueError("Invalid persisted audit head")
+                            sequence = head.sequence_number + 1
+                            previous_hash = head.hash_chain
+                        entry = self._make_audit_entry(category, actor, action, data, sequence, previous_hash)
                         session.add(
                             AuditLogEntry(
                                 sequence_number=sequence,
@@ -245,7 +262,7 @@ class ComplianceManager:
                                 actor=actor,
                                 action=action,
                                 data_json=json.dumps(data, default=str),
-                                hash_chain=chain_hash,
+                                hash_chain=entry["hash_chain"],
                             )
                         )
                         session.commit()
@@ -258,14 +275,21 @@ class ComplianceManager:
                 finally:
                     # Cleanup can fail after a successful commit. Refuse the
                     # acknowledgement, but keep the head aligned with that row.
-                    if committed:
+                    if committed and entry is not None:
+                        if self._audit_cache_is_volatile:
+                            self._audit_log.clear()
+                        self._audit_cache_is_volatile = False
                         self._sequence = sequence
-                        self._last_hash = chain_hash
+                        self._last_hash = entry["hash_chain"]
                         self._audit_log.append(entry)
 
             # Preserve legacy memory-only logging; it cannot acknowledge durability.
-            self._sequence = sequence
-            self._last_hash = chain_hash
+            if not self._audit_cache_is_volatile:
+                self._audit_log.clear()
+            self._audit_cache_is_volatile = True
+            entry = self._make_audit_entry(category, actor, action, data, self._sequence + 1, self._last_hash)
+            self._sequence = entry["sequence_number"]
+            self._last_hash = entry["hash_chain"]
             self._audit_log.append(entry)
             return False
 
@@ -290,6 +314,6 @@ class ComplianceManager:
                         for r in reversed(rows)
                     ]
             except Exception as exc:
-                logger.error("Audit log DB read failed: %s", exc)
+                logger.error("Audit log DB read failed (%s)", type(exc).__name__)
 
         return self._audit_log[-limit:]

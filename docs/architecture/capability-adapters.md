@@ -290,21 +290,38 @@ acknowledges only after the existing database writer commits successfully.
 In-memory fallback cannot acknowledge durability. Database errors log only the
 exception class. Legacy gateway callers retain their best-effort interface.
 
-Eleven bridge/reliability tests pass using a real SQLite audit table, including
-independent session readback, commit/connection refusal, shared gateway
-sequencing, and actual component-registry startup. Twenty existing manager
-tests also pass. Two regressions were captured failing first: a known refused
-commit consumed a sequence/hash, and concurrent calls entered storage before
-the earlier call committed. One manager now serializes allocation, persistence,
-and publication. Known pre-commit failures leave its head and memory unchanged.
-Cleanup failure after a successful commit refuses acknowledgement but preserves
-the persisted head. Memory-only legacy logging still cannot acknowledge storage.
+Twenty bridge/recovery tests pass using a real SQLite audit table. Five
+recovery cases were captured failing first: restart reused sequence 1, a lost
+commit response also reused it, memory-only records polluted an empty database
+sequence, and two malformed persisted heads were accepted. Each database append
+now reads its latest durable head in the same session before allocating the
+next sequence/hash. A failed head read or malformed positive-sequence/hex-hash
+metadata refuses before insert. Empty databases start at genesis, regardless
+of memory-only records. The guard's isolated-database injection evidence is
+recorded in `docs/GATE_EVIDENCE.toml`.
 
-Broker audit calls remain pending. This adds no independent chain. Restart
-recovery, multiple managers/processes, storage switching, and uncertain commit
-outcomes remain unresolved: a lost commit response can leave a persisted row
-despite an exception. The current lock covers only one manager, so this is not
-a full chain-integrity guarantee or production audit acceptance.
+One manager still serializes allocation, persistence, and publication. Known
+pre-commit failures leave its head and memory unchanged; cleanup failure after
+a successful commit refuses acknowledgement but preserves the persisted head.
+After a lost commit response, a subsequent append consults durable state rather
+than assuming rollback. Restart linkage is tested against the previous row's
+hash. Memory-only legacy logging cannot acknowledge persistence.
+Two additional cache regressions were captured failing first: displayed fallback
+history mixed volatile and durable entries in both mode transitions. Cache modes
+are now isolated; volatile history is cleared only on a known successful database
+commit, and the first no-storage append clears prior durable cache history.
+Volatile records are not migrated to storage. Read failures now log only the
+exception class; a failing-first test proves credential text is suppressed.
+
+The combined capability/sandbox/manager run passes 132 tests; changed Ruff
+checks and secret scanning pass. Broker audit calls, simultaneous writes by
+separate managers/processes, historical chain verification, and duplicate
+invocation retry identity remain pending. Recovery reads metadata from the
+latest row; it does not certify historical chain integrity, repair existing
+rows, or establish exactly-once invocation recording. Configured-database write failures already do not retain legacy KYC/order/gateway
+events in memory; dedicated volatile-event retention remains separately pending.
+Full repository gates
+remain unverified in the partially reconstructed workspace.
 
 CA-05 is implemented and tested in the focused suite. Repository-wide acceptance
 remains pending until the complete gate matrix executes successfully.

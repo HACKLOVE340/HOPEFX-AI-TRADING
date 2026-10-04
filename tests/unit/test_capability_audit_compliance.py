@@ -244,3 +244,154 @@ def test_cleanup_failure_after_commit_refuses_but_preserves_persisted_head(db):
         rows = session.scalars(select(AuditLogEntry).order_by(AuditLogEntry.id)).all()
         assert [row.sequence_number for row in rows] == [1, 2]
         assert manager._last_hash == rows[-1].hash_chain
+
+
+def test_restarted_manager_continues_from_persisted_sequence_and_hash(db, monkeypatch):
+    import hashlib
+    import compliance.compliance_manager as module
+
+    _, factory = db
+    first = ComplianceManager(factory)
+    InvocationAuditWriter.from_compliance(first).append(record())
+    with factory() as session:
+        previous = session.scalar(select(AuditLogEntry)).hash_chain
+
+    fixed_time = datetime(2026, 10, 4, 12, tzinfo=UTC)
+
+    class FixedClock:
+        @staticmethod
+        def now(tz):
+            return fixed_time
+
+    monkeypatch.setattr(module, "datetime", FixedClock)
+    restarted = ComplianceManager(factory)
+    payload = {**record(), "invocation_id": "invocation-2"}
+    InvocationAuditWriter.from_compliance(restarted).append(payload)
+    with factory() as session:
+        rows = session.scalars(select(AuditLogEntry).order_by(AuditLogEntry.id)).all()
+        assert [row.sequence_number for row in rows] == [1, 2]
+        expected = hashlib.sha256(
+            json.dumps(
+                {
+                    "seq": 2,
+                    "prev": previous,
+                    "ts": fixed_time.isoformat(),
+                    "data": payload,
+                },
+                sort_keys=True,
+                default=str,
+            ).encode()
+        ).hexdigest()
+        assert rows[-1].hash_chain == expected
+
+
+def test_lost_commit_response_is_reconciled_before_another_append(db):
+    engine, factory = db
+
+    class LostResponseOnce(Session):
+        fail_next = True
+
+        def commit(self):
+            super().commit()
+            if type(self).fail_next:
+                type(self).fail_next = False
+                raise OSError("commit response lost")
+
+    manager = ComplianceManager(sessionmaker(engine, class_=LostResponseOnce))
+    writer = InvocationAuditWriter.from_compliance(manager)
+    with pytest.raises(AuditUnavailable):
+        writer.append(record())
+    writer.append({**record(), "invocation_id": "invocation-2"})
+    with factory() as session:
+        rows = session.scalars(select(AuditLogEntry).order_by(AuditLogEntry.id)).all()
+        assert [row.sequence_number for row in rows] == [1, 2]
+        assert manager._last_hash == rows[-1].hash_chain
+
+
+def test_memory_only_records_do_not_become_the_database_predecessor(db):
+    _, factory = db
+    manager = ComplianceManager()
+    manager.log_ai_call({"operator": "operator-1"})
+    manager.set_session_factory(factory)
+    InvocationAuditWriter.from_compliance(manager).append(record())
+    with factory() as session:
+        assert session.scalar(select(AuditLogEntry)).sequence_number == 1
+
+
+@pytest.mark.parametrize("sequence,chain_hash", [(0, "a" * 64), (1, "malformed")])
+def test_invalid_persisted_head_refuses_new_records(db, sequence, chain_hash):
+    _, factory = db
+    with factory() as session:
+        session.add(
+            AuditLogEntry(
+                sequence_number=sequence,
+                level="COMPLIANCE",
+                category="AI_GATEWAY",
+                actor="operator-1",
+                action="chat",
+                data_json="{}",
+                hash_chain=chain_hash,
+            )
+        )
+        session.commit()
+    with factory() as session:
+        injected = session.scalar(select(AuditLogEntry))
+        assert (injected.sequence_number, injected.hash_chain) == (sequence, chain_hash)
+    writer = InvocationAuditWriter.from_compliance(ComplianceManager(factory))
+    with pytest.raises(AuditUnavailable):
+        writer.append(record())
+    with factory() as session:
+        assert len(session.scalars(select(AuditLogEntry)).all()) == 1
+
+
+def test_head_read_failure_refuses_without_appending_or_advancing_state(db):
+    engine, factory = db
+
+    class HeadUnavailable(Session):
+        def query(self, *args, **kwargs):
+            raise OSError("injected unreadable durable head")
+
+    manager = ComplianceManager(sessionmaker(engine, class_=HeadUnavailable))
+    writer = InvocationAuditWriter.from_compliance(manager)
+    with pytest.raises(AuditUnavailable):
+        writer.append(record())
+    with factory() as session:
+        assert session.scalar(select(AuditLogEntry)) is None
+    assert manager._sequence == 0
+    assert manager._audit_log == []
+
+
+def test_database_fallback_cache_excludes_prior_memory_only_history(db):
+    _, factory = db
+    manager = ComplianceManager()
+    manager.log_ai_call({"operator": "operator-1"})
+    assert manager.get_audit_log()[0]["category"] == "AI_GATEWAY"
+    manager.set_session_factory(factory)
+    InvocationAuditWriter.from_compliance(manager).append(record())
+
+    def unavailable():
+        raise OSError("database unavailable during fallback read")
+
+    manager.set_session_factory(unavailable)
+    rows = manager.get_audit_log()
+    assert [row["category"] for row in rows] == ["AI_CAPABILITY"]
+    assert [row["sequence_number"] for row in rows] == [1]
+
+
+def test_memory_fallback_cache_excludes_prior_database_history(db):
+    _, factory = db
+    manager = ComplianceManager(factory)
+    InvocationAuditWriter.from_compliance(manager).append(record())
+    manager.set_session_factory(None)
+    manager.log_ai_call({"operator": "operator-1"})
+    assert [row["category"] for row in manager.get_audit_log()] == ["AI_GATEWAY"]
+
+
+def test_fallback_read_errors_do_not_log_database_credentials(caplog):
+    def unavailable():
+        raise OSError("db-password-must-not-be-logged")
+
+    manager = ComplianceManager(unavailable)
+    assert manager.get_audit_log() == []
+    assert "db-password-must-not-be-logged" not in caplog.text
+    assert "OSError" in caplog.text

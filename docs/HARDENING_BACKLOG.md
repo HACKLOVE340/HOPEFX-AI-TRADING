@@ -7974,20 +7974,32 @@ ordered timezone-aware timestamps, safe error classes, and approved-field
 redaction without retaining raw arguments. Startup now binds the writer to
 `ComplianceManager.log_capability_invocation`, which returns acknowledgement
 only after database commit; missing storage and database failures refuse.
-Eleven real-SQLite bridge/reliability tests and twenty existing manager tests
-pass. The combined capability, sandbox, and manager regression run passes 123
-tests; changed-file Ruff checks pass. Two new regressions were captured failing
-first: known failed writes consumed the head and concurrent calls overlapped.
-One manager now holds a lock through sequence allocation, commit, and state
-publication. Known pre-commit failures do not advance the head; cleanup failure
-after commit refuses acknowledgement while preserving the persisted head.
-Memory-only legacy logging remains best effort. Existing compliance-manager
-strict-typing errors remain; no full backend typecheck is claimed.
+Twenty real-SQLite bridge/recovery tests and twenty existing manager tests
+pass. The combined capability, sandbox, and manager regression run passes 132
+tests; changed-file Ruff checks and secret scanning pass. Five recovery cases
+were captured failing first. Each database append reads the durable head before
+allocating its next sequence/hash, restoring continuity across manager restart
+and before a later append after a lost commit response. A malformed or unreadable
+head refuses without inserting a row. Empty storage starts at genesis without
+using memory-only fallback records. Runtime-guard injection evidence is recorded
+in `docs/GATE_EVIDENCE.toml`.
 
-Broker audit integration, restart recovery, multiple managers/processes,
-storage switching, and uncertain commit reconciliation remain pending. A lost
-commit response does not prove rollback. No complete chain-integrity guarantee
-is claimed. Record/redaction tests pass 14/14.
+Two failing-first cache tests now keep displayed volatile/durable history
+separate in both mode transitions. Volatile entries survive failed database
+attempts but are cleared after a known successful commit; they are not migrated.
+A failing-first read-error test also closes raw exception-text leakage.
+Configured-database write failures already do not retain legacy KYC/order/gateway
+events in memory; dedicated volatile-event retention remains separately pending.
+
+One-manager locking and known-commit publication remain in place. Broker audit
+integration, simultaneous separate-manager/process writers, historical chain
+verification, and duplicate-invocation retry identity remain pending. The head
+read is not a historical integrity certificate or exactly-once recording.
+Existing compliance-manager strict-typing errors remain. Full repository gates
+are unverified: the partially reconstructed workspace's gate-evidence census
+stops on a missing existing Gate A test, and remote CI has not executed job
+steps. No full backend typecheck or repository-wide acceptance is claimed.
+Record/redaction tests pass 14/14.
 
 The sandbox gains an explicit heavy resource profile within existing ceilings:
 180 wall seconds, 120 CPU seconds, 2 GiB address space, and one numerical-library
