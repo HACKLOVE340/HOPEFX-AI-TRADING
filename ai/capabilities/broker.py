@@ -20,6 +20,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from threading import BoundedSemaphore
 from typing import Any, Final, Literal, Protocol
+from uuid import uuid4
+
+from ai.capabilities.audit import InvocationAuditRecord, InvocationAuditWriter
 
 from ai.capabilities.contracts import (
     AdapterDescription,
@@ -250,6 +253,17 @@ class CapabilityBroker:
         *,
         context: BrokerContext,
     ) -> InvokeResult:
+        """Compatibility path; production adapters require the audited entry point."""
+        return self._invoke(adapter_id, request, context=context)
+
+    def _invoke(
+        self,
+        adapter_id: str,
+        request: InvokeRequest,
+        *,
+        context: BrokerContext,
+        authorization_observer: Callable[[str], None] | None = None,
+    ) -> InvokeResult:
         registered = self._adapters.get(adapter_id)
         if registered is None:
             raise BrokerRefused("unknown_adapter", f"No reviewed adapter named {adapter_id!r}.")
@@ -277,6 +291,8 @@ class CapabilityBroker:
 
         action = action_for(adapter_id, request.operation)
         if action not in context.allowed_actions:
+            if authorization_observer is not None:
+                authorization_observer("denied")
             raise BrokerRefused(
                 "action_out_of_scope",
                 f"{action!r} is outside the requester's granted scope.",
@@ -284,12 +300,18 @@ class CapabilityBroker:
         try:
             decision = self._policy.review(context, registered.description, request)
         except Exception as exc:
+            if authorization_observer is not None:
+                authorization_observer("error")
             raise BrokerRefused(
                 "policy_error",
                 "Capability policy could not produce a decision.",
             ) from exc
         if not decision.allowed:
+            if authorization_observer is not None:
+                authorization_observer("denied")
             raise BrokerRefused(decision.reason_code, decision.reason)
+        if authorization_observer is not None:
+            authorization_observer("allowed")
 
         health = self._bounded_call(
             lambda: registered.adapter.health(HealthRequest(context={"context_id": context.context_id})),
@@ -327,13 +349,23 @@ class CapabilityBroker:
         *,
         context: BrokerContext,
     ) -> ResultEnvelope:
-        """Production integration uses this provenance-bearing entry point.
+        """Compatibility envelope path without acknowledged invocation auditing.
 
-        The CA-04 invoke method remains the typed lifecycle compatibility path.
-        All its policy and health checks run before an envelope is constructed.
+        Production integrations must use invoke_audited_enveloped. This path
+        retains CA-04/05 policy, health and provenance behavior for old callers.
         Adapter data never supplies identity, retrieval time, or a summary.
         """
-        result = self.invoke(adapter_id, request, context=context)
+        return self._invoke_enveloped(adapter_id, request, context=context)
+
+    def _invoke_enveloped(
+        self,
+        adapter_id: str,
+        request: InvokeRequest,
+        *,
+        context: BrokerContext,
+        authorization_observer: Callable[[str], None] | None = None,
+    ) -> ResultEnvelope:
+        result = self._invoke(adapter_id, request, context=context, authorization_observer=authorization_observer)
         description = self._adapters[adapter_id].description
         try:
             envelope = ResultEnvelope(
@@ -355,6 +387,91 @@ class CapabilityBroker:
                 "output_too_large",
                 f"Result envelope is {len(encoded)} bytes; limit is {self._max_output_bytes}.",
             )
+        return envelope
+
+    def invoke_audited_enveloped(
+        self,
+        adapter_id: str,
+        request: InvokeRequest,
+        *,
+        context: BrokerContext,
+        agent_id: str,
+        audit_writer: InvocationAuditWriter,
+    ) -> ResultEnvelope:
+        """Acknowledge an attempt before work and its outcome before returning.
+
+        Started records establish request accountability, not authorization or
+        success. A missing outcome can indicate work completed; never retry it
+        automatically. Startup owns the writer and caller identity injection.
+        """
+        authorization = "not_checked"
+        registered = self._adapters.get(adapter_id)
+        schema = registered.schemas.get(request.operation) if registered is not None else None
+        approved_fields = frozenset(field.name for field in schema.fields) if schema is not None else frozenset()
+        invocation_id = uuid4().hex
+        try:
+            if type(audit_writer) is not InvocationAuditWriter:
+                raise ValueError("An acknowledged invocation writer is required")
+            started_at = self._clock()
+            attempt = InvocationAuditRecord(
+                invocation_id=invocation_id,
+                adapter_id=adapter_id,
+                adapter_version=registered.description.adapter_version if registered is not None else None,
+                operation=request.operation,
+                requester_id=context.requester,
+                agent_id=agent_id,
+                authorization=authorization,
+                status="started",
+                reason_code="invocation_started",
+                started_at=started_at,
+                finished_at=started_at,
+                arguments=request.arguments,
+                approved_fields=approved_fields,
+            )
+            audit_writer.append(attempt)
+        except Exception:
+            raise BrokerRefused("audit_unavailable", "Invocation attempt could not be acknowledged.") from None
+
+        def observe_authorization(value: str) -> None:
+            nonlocal authorization
+            authorization = value
+
+        def finish(status: str, reason_code: str, error_class: str | None = None) -> None:
+            try:
+                audit_writer.append(
+                    InvocationAuditRecord(
+                        invocation_id=invocation_id,
+                        adapter_id=attempt.adapter_id,
+                        adapter_version=attempt.adapter_version,
+                        operation=attempt.operation,
+                        requester_id=attempt.requester_id,
+                        agent_id=attempt.agent_id,
+                        authorization=authorization,
+                        status=status,
+                        reason_code=reason_code,
+                        started_at=started_at,
+                        finished_at=self._clock(),
+                        arguments=request.arguments,
+                        approved_fields=approved_fields,
+                        error_class=error_class,
+                    )
+                )
+            except Exception:
+                raise BrokerRefused(
+                    "audit_unavailable", "Outcome audit could not be acknowledged; provider work may have completed."
+                ) from None
+
+        try:
+            envelope = self._invoke_enveloped(
+                adapter_id, request, context=context, authorization_observer=observe_authorization
+            )
+        except BrokerRefused as exc:
+            finish("refused", exc.reason_code, "BrokerRefused")
+            raise
+        except Exception as exc:
+            finish("failed", "broker_error", type(exc).__name__)
+            raise BrokerRefused("broker_error", "Capability invocation could not complete.") from None
+        finish("success" if envelope.ok else "refused", envelope.reason_code)
         return envelope
 
     def _bounded_call(

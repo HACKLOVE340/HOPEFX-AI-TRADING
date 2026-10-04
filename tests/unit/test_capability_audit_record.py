@@ -108,3 +108,10 @@ def test_record_subclass_cannot_override_serialization_to_bypass_redaction():
     with pytest.raises(AuditUnavailable):
         InvocationAuditWriter(sink=lambda entry: received.append(entry) or True).append(unsafe)
     assert received == []
+
+
+def test_started_attempt_does_not_claim_authorization_or_success():
+    record = _record(status="started", authorization="not_checked")
+    assert record.to_dict()["status"] == "started"
+    assert record.to_dict()["record_version"] == "1.1"
+    assert record.to_dict()["authorization"] == "not_checked"

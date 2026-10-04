@@ -377,3 +377,19 @@ kind = "runtime_guard"
 runs = "compliance/audit_coordination.py:coordinate_sqlite_audit_append"
 evidence = "tests/unit/test_compliance_audit_coordination.py"
 injected = "Pause the first writer after reading genesis and start a second spawned process against the same SQLite file; the second cannot read until the first commits and durable sequences are [1,2], versus baseline [1,1]. Inject busy ownership, reused Session, and Connection-bound outer transactions to prove refusal without head publication. Disable the guard in an isolated process and flush then refuse commit under AUTOCOMMIT; the negative control leaves a row, while the guarded path rolls back and recovers at sequence1. Inject StaticPool and SingletonThreadPool shared-connection rollback races; no acknowledgement may survive loss of its row, and the guard refuses these pools before checkout. NullPool is a positive independent-connection control."
+
+
+[[gate]]
+id = "capability_broker_acknowledged_audit"
+kind = "runtime_guard"
+runs = "ai/capabilities/broker.py:CapabilityBroker.invoke_audited_enveloped"
+evidence = "tests/unit/test_capability_broker_audit.py"
+injected = "Refuse an absent sink before any health/provider callback; inspect a real SQLite attempt row from a separate session inside the provider health callback, then assert outcome rows are committed before return. Refuse terminal acknowledgement after successful provider work and withhold the result with an explicit possibly-completed message. Inject policy/schema/health/clock failures and unreviewed argument keys to prove truthful authorization and redaction."
+
+
+[[gate]]
+id = "compliance_kyc_error_privacy"
+kind = "runtime_guard"
+runs = "compliance/compliance_manager.py:ComplianceManager.submit_kyc"
+evidence = "tests/unit/test_compliance_error_privacy.py"
+injected = "Raise a database connection exception containing deterministic private fixture text through each KYC submit/approve/reject/status-read factory path. Assert no raw text reaches any captured log while exception class remains visible; all four cases fail against previous raw interpolation and pass with class-only logs."

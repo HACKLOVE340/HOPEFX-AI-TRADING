@@ -7,7 +7,7 @@ Approved field names must come from a reviewed operation schema, never model
 input. All scalar values are withheld, including numeric or boolean secrets.
 Unknown keys are discarded because a key can itself carry sensitive data.
 This module delegates storage to the existing compliance writer and creates no
-independent hash chain. Broker invocation integration remains pending.
+independent hash chain. The audited broker path records attempts and outcomes.
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ class InvocationAuditRecord:
                 _require_adapter_version(self.adapter_version)
             if self.authorization not in {"allowed", "denied", "not_checked", "error"}:
                 raise ValueError("invalid authorization outcome")
-            if self.status not in {"success", "refused", "failed"}:
+            if self.status not in {"started", "success", "refused", "failed"}:
                 raise ValueError("invalid invocation status")
             if self.status == "success" and self.authorization != "allowed":
                 raise ValueError("success requires allowed authorization")
@@ -88,7 +88,7 @@ class InvocationAuditRecord:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "record_version": "1.0",
+            "record_version": "1.1",
             "invocation_id": self.invocation_id,
             "adapter_id": self.adapter_id,
             "adapter_version": self.adapter_version,
@@ -119,7 +119,7 @@ class InvocationAuditWriter:
     The sink is injected by server startup, not an agent. It must return
     literal True only after persistence completes. Legacy best-effort writers
     returning None do not satisfy this contract. InvocationAuditRecord supplies
-    validated records; broker integration remains pending. Raw mappings are
+    validated records for the audited broker entry point. Raw mappings are
     refused before they reach the sink.
     """
 

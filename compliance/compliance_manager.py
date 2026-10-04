@@ -14,6 +14,8 @@ import hashlib
 import json
 import logging
 import re
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from copy import deepcopy
 from datetime import datetime, timezone
 
@@ -41,10 +43,10 @@ class ComplianceManager:
     Degrades gracefully to in-memory when no session_factory is provided.
     """
 
-    def __init__(self, session_factory=None):
+    def __init__(self, session_factory: Callable[[], AbstractContextManager[Any]] | None = None) -> None:
         self._session_factory = session_factory
-        self._kyc_records: dict[str, dict] = {}
-        self._audit_log: list[dict] = []
+        self._kyc_records: dict[str, dict[str, Any]] = {}
+        self._audit_log: list[dict[str, Any]] = []
         self._unconfirmed_audit_attempts: list[dict[str, Any]] = []
         self._audit_buffer_sizes: dict[str, list[int]] = {"cache": [], "attempts": []}
         self._audit_buffer_bytes = {"cache": 0, "attempts": 0}
@@ -55,13 +57,13 @@ class ComplianceManager:
         self._sequence = 0
         self._last_hash = "0" * 64
 
-    def set_session_factory(self, session_factory):
+    def set_session_factory(self, session_factory: Callable[[], AbstractContextManager[Any]] | None) -> None:
         """Wire in DB session factory after construction (called from app startup)."""
         self._session_factory = session_factory
 
     # ── KYC ──────────────────────────────────────────────────────────────────
 
-    def submit_kyc(self, user_id: str, document_type: str) -> dict:
+    def submit_kyc(self, user_id: str, document_type: str) -> dict[str, Any]:
         now = datetime.now(UTC)
         record = {
             "user_id": user_id,
@@ -94,7 +96,7 @@ class ComplianceManager:
                         )
                     session.commit()
             except Exception as exc:
-                logger.error("KYC DB write failed: %s", exc)
+                logger.error("KYC DB write failed (%s)", type(exc).__name__)
 
         self._log_audit("KYC", user_id, "kyc_submitted", {"document_type": document_type})
         return record
@@ -117,7 +119,7 @@ class ComplianceManager:
                         rec.updated_at = now
                         session.commit()
             except Exception as exc:
-                logger.error("KYC approve DB write failed: %s", exc)
+                logger.error("KYC approve DB write failed (%s)", type(exc).__name__)
 
         self._log_audit("KYC", "system", "kyc_approved", {"user_id": user_id})
         return True
@@ -140,7 +142,7 @@ class ComplianceManager:
                         rec.updated_at = now
                         session.commit()
             except Exception as exc:
-                logger.error("KYC reject DB write failed: %s", exc)
+                logger.error("KYC reject DB write failed (%s)", type(exc).__name__)
 
         self._log_audit("KYC", "system", "kyc_rejected", {"user_id": user_id, "reason": reason})
         return True
@@ -155,7 +157,7 @@ class ComplianceManager:
                     if rec:
                         return KYCStatus(rec.status)
             except Exception as exc:
-                logger.error("KYC status DB read failed: %s", exc)
+                logger.error("KYC status DB read failed (%s)", type(exc).__name__)
 
         rec = self._kyc_records.get(user_id)
         return KYCStatus(rec["status"]) if rec else KYCStatus.UNVERIFIED
@@ -165,10 +167,10 @@ class ComplianceManager:
 
     # ── Trade logging ─────────────────────────────────────────────────────────
 
-    def log_trade(self, user_id: str, trade_data: dict):
+    def log_trade(self, user_id: str, trade_data: dict[str, Any]) -> None:
         self._log_audit("ORDER", user_id, "trade_executed", trade_data)
 
-    def log_ai_call(self, entry: dict):
+    def log_ai_call(self, entry: dict[str, Any]) -> None:
         """Record one AI gateway model call in the tamper-evident chain.
 
         The gateway kept its own 500-entry in-memory list and nothing else, so
@@ -188,7 +190,7 @@ class ComplianceManager:
         """
         self._log_audit("AI_GATEWAY", str(entry.get("operator") or "unknown"), "model_call", entry)
 
-    def log_ai_strategy_request(self, actor: str, data: dict):
+    def log_ai_strategy_request(self, actor: str, data: dict[str, Any]) -> None:
         """Record one AI strategy-generation request in the tamper-evident chain.
 
         §A23 opened ``POST /api/brain/generate-strategy`` from admins to every
@@ -387,7 +389,7 @@ class ComplianceManager:
                                 self._retain_audit_record(memory_entry)
                             self._clear_audit_cache()
                         self._audit_cache_is_volatile = False
-                        self._sequence = sequence
+                        self._sequence = int(entry["sequence_number"])
                         self._last_hash = entry["hash_chain"]
                         self._retain_audit_record(entry, cache=True)
 
@@ -401,7 +403,7 @@ class ComplianceManager:
             self._retain_audit_record(entry, cache=True)
             return False
 
-    def get_audit_log(self, limit: int = 100) -> list[dict]:
+    def get_audit_log(self, limit: int = 100) -> list[dict[str, Any]]:
         if limit <= 0:
             return []
         if self._session_factory:

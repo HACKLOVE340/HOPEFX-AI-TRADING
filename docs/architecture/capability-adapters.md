@@ -349,7 +349,7 @@ serialized envelope, including provenance metadata. An invalid clock produces
 a reason-coded refusal instead of an invented retrieval timestamp.
 
 `invoke` remains the CA-04 lifecycle compatibility path for existing tests.
-Future production ToolBus wiring must use `invoke_enveloped`; neither method
+Future production ToolBus wiring must use `invoke_audited_enveloped`; neither method
 currently has a production adapter registration. Input redaction and typed
 invocation records exist; durable compliance persistence, broker audit
 integration, provider wiring, and end-to-end prompt-injection resistance remain
@@ -496,3 +496,50 @@ reruns are used for final typing evidence.
 Fresh-cache result: the coordination helper passes MyPy. The full compliance
 manager reports the same 13 pre-existing strict-typing errors as the baseline;
 manager/repository-wide typing acceptance is still pending.
+
+
+### Audited broker entry point and compliance typing — 2026-10-04
+
+`CapabilityBroker.invoke_audited_enveloped` now brackets provider work and result
+exposure with acknowledged compliance audit records. Audit record version 1.1
+adds `started`: an attempt event with `not_checked` authorization, not success or
+permission. Attempt/outcome events share a broker-generated opaque invocation ID.
+The attempt must be acknowledged before policy, health or provider callbacks;
+a missing sink or invalid timestamp/identity refuses before callbacks. Approved
+input names come from the reviewed operation schema and values remain redacted.
+Unknown adapter metadata retains an unknown version and discards input keys.
+
+A trusted internal policy observer records allowed, denied, error or not-checked
+outcomes accurately. Policy/schema/health refusals get outcome events; raw
+exception text and arguments never enter these records. An envelope is returned
+only after its outcome is acknowledged. If outcome storage fails after work,
+`audit_unavailable` withholds the result and explicitly reports work may have
+completed. Timed-out callbacks can still finish; a refusal does not prove no
+provider effect. Missing outcomes require reconciliation, not automatic retry.
+No exactly-once guarantee or retry deduplication is introduced.
+
+The old `invoke` and `invoke_enveloped` remain unaudited compatibility paths.
+Future exact ToolBus action handlers must use the new audited entry point and
+inject trusted caller/agent identity and the startup-owned writer. This change
+adds no production adapter registration or ToolBus handler; that vertical slice,
+PostgreSQL coordination, status surface and later adapter rollout remain pending.
+
+The 13 existing compliance-manager strict-typing errors are now cleared through
+explicit factory/data/return types and publishing the already-validated entry
+sequence. Existing KYC, legacy fallback, commit/recovery and coordination behavior
+remain covered. Seven new broker behaviors and the started-record contract were
+captured red first; three edge cases add compatibility/negative coverage. The
+broad regression run passes 206 tests (177 capability/sandbox/compliance, 29 Gate
+A). Strict MyPy passes broker, audit, compliance manager and coordination helper
+using an isolated cache; changed Ruff lint/format pass. Full repository CI and
+actual production authentication/provider/ToolBus integration remain unverified.
+
+Four additional failing-first KYC regressions suppress raw database exception
+text in submit, approve, reject and status-read logs; only exception class is
+retained. This closes credential/payload exposure adjacent to the audit writer.
+
+Final validation: 206 focused tests pass. Changed-file Ruff lint/format and secret
+scanning pass; strict MyPy passes all four affected implementation modules. Fresh
+independent spec/security and quality reviewers approved broker and KYC privacy
+changes. Local evidence resolves one reconstructed CI gate; complete repository
+CI acceptance is still unverified.
