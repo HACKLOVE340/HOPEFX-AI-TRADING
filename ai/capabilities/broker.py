@@ -1,0 +1,376 @@
+# HOPEFX-AI-TRADING
+# Copyright (c) 2025-2026
+# Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
+"""Fail-closed broker for reviewed capability adapters.
+
+The broker owns adapter resolution, input schema checks, current-state checks,
+context scope, policy review, fresh health, time bounds and output-size bounds.
+It grants no authority by itself: callers must still reach it through an exact
+ToolBus action when a production adapter is wired.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
+from dataclasses import dataclass
+from typing import Any, Final, Literal, Protocol
+
+from ai.capabilities.contracts import (
+    AdapterDescription,
+    CapabilityAdapter,
+    HealthRequest,
+    HealthResult,
+    InvokeRequest,
+    InvokeResult,
+)
+from ai.capabilities.state import CapabilityState, CapabilityStatus
+
+FieldKind = Literal["string", "integer", "number", "boolean", "object", "array", "null"]
+_FIELD_KINDS: Final[frozenset[str]] = frozenset(
+    {"string", "integer", "number", "boolean", "object", "array", "null"}
+)
+_IDENTIFIER = re.compile(r"^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)*$")
+
+
+class BrokerRefused(RuntimeError):
+    """The broker refused before returning an adapter observation."""
+
+    def __init__(self, reason_code: str, detail: str) -> None:
+        self.reason_code = reason_code
+        self.detail = detail
+        super().__init__(f"{reason_code}: {detail}")
+
+
+@dataclass(frozen=True)
+class FieldSchema:
+    """One flat input field in an adapter operation."""
+
+    name: str
+    kind: FieldKind
+    required: bool = False
+    max_length: int | None = None
+
+    def __post_init__(self) -> None:
+        if not _IDENTIFIER.fullmatch(self.name):
+            raise ValueError(f"invalid schema field name {self.name!r}")
+        if self.kind not in _FIELD_KINDS:
+            raise ValueError(f"unknown field kind {self.kind!r}")
+        if self.max_length is not None and self.max_length < 0:
+            raise ValueError("max_length must be non-negative")
+
+    def validate(self, value: Any) -> None:
+        valid = {
+            "string": isinstance(value, str),
+            "integer": isinstance(value, int) and not isinstance(value, bool),
+            "number": isinstance(value, (int, float)) and not isinstance(value, bool),
+            "boolean": isinstance(value, bool),
+            "object": isinstance(value, Mapping),
+            "array": isinstance(value, (list, tuple)),
+            "null": value is None,
+        }[self.kind]
+        if not valid:
+            raise TypeError(f"{self.name} must be {self.kind}")
+        if (
+            self.max_length is not None
+            and hasattr(value, "__len__")
+            and len(value) > self.max_length
+        ):
+            raise ValueError(f"{self.name} exceeds maximum length {self.max_length}")
+
+
+@dataclass(frozen=True)
+class OperationSchema:
+    """Closed input schema for one declared operation."""
+
+    fields: tuple[FieldSchema, ...] = ()
+    allow_extra: bool = False
+
+    def __post_init__(self) -> None:
+        fields = tuple(self.fields)
+        names = [field.name for field in fields]
+        if len(names) != len(set(names)):
+            raise ValueError("operation schema contains a duplicate field")
+        object.__setattr__(self, "fields", fields)
+
+    def validate(self, arguments: Mapping[str, Any]) -> None:
+        by_name = {field.name: field for field in self.fields}
+        missing = sorted(
+            field.name
+            for field in self.fields
+            if field.required and field.name not in arguments
+        )
+        if missing:
+            raise ValueError(f"missing required fields: {', '.join(missing)}")
+        extra = sorted(set(arguments) - set(by_name))
+        if extra and not self.allow_extra:
+            raise ValueError(f"unexpected fields: {', '.join(extra)}")
+        for name, value in arguments.items():
+            field = by_name.get(name)
+            if field is not None:
+                field.validate(value)
+
+
+@dataclass(frozen=True)
+class BrokerContext:
+    """Trusted caller context supplied outside model-visible arguments."""
+
+    requester: str
+    context_id: str
+    allowed_actions: frozenset[str]
+
+    def __post_init__(self) -> None:
+        if not self.requester.strip():
+            raise ValueError("broker context requires requester")
+        if not self.context_id.strip():
+            raise ValueError("broker context requires context_id")
+        object.__setattr__(self, "allowed_actions", frozenset(self.allowed_actions))
+
+
+@dataclass(frozen=True)
+class PolicyDecision:
+    """An explicit policy answer with a reason an operator can read."""
+
+    allowed: bool
+    reason_code: str
+    reason: str
+
+    def __post_init__(self) -> None:
+        if not _IDENTIFIER.fullmatch(self.reason_code):
+            raise ValueError(f"invalid policy reason_code {self.reason_code!r}")
+        if not self.reason.strip():
+            raise ValueError("policy decision requires an operator-readable reason")
+
+
+class ExecutionPolicy(Protocol):
+    def review(
+        self,
+        context: BrokerContext,
+        description: AdapterDescription,
+        request: InvokeRequest,
+    ) -> PolicyDecision: ...
+
+
+class _DenyAllPolicy:
+    def review(
+        self,
+        context: BrokerContext,
+        description: AdapterDescription,
+        request: InvokeRequest,
+    ) -> PolicyDecision:
+        return PolicyDecision(
+            False,
+            "policy_not_configured",
+            "No capability execution policy is configured.",
+        )
+
+
+@dataclass(frozen=True)
+class _RegisteredAdapter:
+    adapter: CapabilityAdapter
+    description: AdapterDescription
+    status: CapabilityStatus
+    schemas: Mapping[str, OperationSchema]
+
+
+def action_for(adapter_id: str, operation: str) -> str:
+    """The exact ToolBus action for one adapter operation."""
+    if not _IDENTIFIER.fullmatch(adapter_id):
+        raise ValueError(f"invalid adapter_id {adapter_id!r}")
+    if not _IDENTIFIER.fullmatch(operation):
+        raise ValueError(f"invalid operation {operation!r}")
+    return f"capability.{adapter_id}.{operation}"
+
+
+def _plain_json(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {key: _plain_json(item) for key, item in value.items()}
+    if isinstance(value, tuple):
+        return [_plain_json(item) for item in value]
+    return value
+
+
+class CapabilityBroker:
+    """Resolve and invoke adapters only after every local gate passes."""
+
+    def __init__(
+        self,
+        *,
+        policy: ExecutionPolicy | None = None,
+        timeout_s: float = 5.0,
+        max_output_bytes: int = 256_000,
+    ) -> None:
+        if timeout_s <= 0:
+            raise ValueError("timeout_s must be positive")
+        if max_output_bytes <= 0:
+            raise ValueError("max_output_bytes must be positive")
+        self._policy = policy or _DenyAllPolicy()
+        self._timeout_s = timeout_s
+        self._max_output_bytes = max_output_bytes
+        self._adapters: dict[str, _RegisteredAdapter] = {}
+
+    def register(
+        self,
+        adapter: CapabilityAdapter,
+        *,
+        status: CapabilityStatus,
+        schemas: Mapping[str, OperationSchema],
+    ) -> None:
+        if not isinstance(adapter, CapabilityAdapter):
+            raise TypeError(
+                "adapter does not implement the capability lifecycle contract"
+            )
+        description = adapter.describe()
+        if description.adapter_id != status.adapter_id:
+            raise ValueError("adapter description and status name different adapters")
+        expected = set(description.operations)
+        provided = set(schemas)
+        if provided != expected:
+            missing = sorted(expected - provided)
+            extra = sorted(provided - expected)
+            raise ValueError(
+                f"schema keys must match declared operations; missing={missing}, extra={extra}"
+            )
+        if description.adapter_id in self._adapters:
+            raise ValueError(
+                f"adapter {description.adapter_id!r} is already registered"
+            )
+        checked: dict[str, OperationSchema] = {}
+        for name, schema in schemas.items():
+            if not isinstance(schema, OperationSchema):
+                raise TypeError(f"schema for {name!r} is not an OperationSchema")
+            checked[name] = schema
+        self._adapters[description.adapter_id] = _RegisteredAdapter(
+            adapter=adapter,
+            description=description,
+            status=status,
+            schemas=checked,
+        )
+
+    def invoke(
+        self,
+        adapter_id: str,
+        request: InvokeRequest,
+        *,
+        context: BrokerContext,
+    ) -> InvokeResult:
+        registered = self._adapters.get(adapter_id)
+        if registered is None:
+            raise BrokerRefused(
+                "unknown_adapter", f"No reviewed adapter named {adapter_id!r}."
+            )
+        if request.operation not in registered.description.operations:
+            raise BrokerRefused(
+                "unknown_operation",
+                f"{adapter_id!r} does not declare {request.operation!r}.",
+            )
+        schema = registered.schemas[request.operation]
+        try:
+            schema.validate(request.arguments)
+        except (TypeError, ValueError) as exc:
+            raise BrokerRefused("schema_invalid", str(exc)) from exc
+
+        status = registered.status
+        if status.state is CapabilityState.AUTHORIZED_FOR_CONTEXT:
+            state_ready = status.context_id == context.context_id
+        else:
+            state_ready = status.state is CapabilityState.HEALTHY
+        if not state_ready:
+            raise BrokerRefused(
+                "adapter_not_healthy",
+                f"{adapter_id!r} is {status.state.value}: {status.reason}",
+            )
+
+        action = action_for(adapter_id, request.operation)
+        if action not in context.allowed_actions:
+            raise BrokerRefused(
+                "action_out_of_scope",
+                f"{action!r} is outside the requester's granted scope.",
+            )
+        try:
+            decision = self._policy.review(context, registered.description, request)
+        except Exception as exc:
+            raise BrokerRefused(
+                "policy_error",
+                "Capability policy could not produce a decision.",
+            ) from exc
+        if not decision.allowed:
+            raise BrokerRefused(decision.reason_code, decision.reason)
+
+        health = self._bounded_call(
+            lambda: registered.adapter.health(
+                HealthRequest(context={"context_id": context.context_id})
+            ),
+            timeout_code="health_timeout",
+            error_code="health_error",
+        )
+        if not isinstance(health, HealthResult):
+            raise BrokerRefused(
+                "health_error", "Adapter returned an invalid health result."
+            )
+        if not health.healthy:
+            raise BrokerRefused(
+                health.reason_code, "Adapter health check did not pass."
+            )
+
+        result = self._bounded_call(
+            lambda: registered.adapter.invoke(request),
+            timeout_code="invoke_timeout",
+            error_code="adapter_error",
+        )
+        if not isinstance(result, InvokeResult):
+            raise BrokerRefused(
+                "adapter_error", "Adapter returned an invalid invoke result."
+            )
+        encoded = json.dumps(
+            _plain_json(result.data),
+            allow_nan=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        if len(encoded) > self._max_output_bytes:
+            raise BrokerRefused(
+                "output_too_large",
+                f"Adapter output is {len(encoded)} bytes; limit is {self._max_output_bytes}.",
+            )
+        return result
+
+    def _bounded_call(
+        self,
+        callback: Any,
+        *,
+        timeout_code: str,
+        error_code: str,
+    ) -> Any:
+        executor = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="capability-adapter"
+        )
+        future = executor.submit(callback)
+        try:
+            return future.result(timeout=self._timeout_s)
+        except FutureTimeout as exc:
+            future.cancel()
+            raise BrokerRefused(
+                timeout_code,
+                f"Adapter call exceeded {self._timeout_s:.3f}s.",
+            ) from exc
+        except BrokerRefused:
+            raise
+        except Exception as exc:
+            raise BrokerRefused(error_code, "Adapter call failed.") from exc
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
+
+
+__all__ = [
+    "BrokerContext",
+    "BrokerRefused",
+    "CapabilityBroker",
+    "ExecutionPolicy",
+    "FieldSchema",
+    "OperationSchema",
+    "PolicyDecision",
+    "action_for",
+]
