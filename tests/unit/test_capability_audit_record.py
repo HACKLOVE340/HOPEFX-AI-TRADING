@@ -72,3 +72,39 @@ def test_audit_record_serialization_does_not_share_mutable_inputs():
     exported = record.to_dict()
     exported["inputs"]["token"] = "modified"
     assert record.to_dict()["inputs"]["token"] == "[REDACTED]"
+
+
+def test_writer_refuses_raw_mapping_before_sink_receives_sensitive_inputs():
+    from ai.capabilities.audit import AuditUnavailable, InvocationAuditWriter
+
+    received = []
+    writer = InvocationAuditWriter(sink=lambda entry: received.append(entry) or True)
+    with pytest.raises(AuditUnavailable):
+        writer.append({"invocation_id": "invocation-1", "inputs": {"token": "FAKETOKENNOTASECRET"}})
+    assert received == []
+
+
+def test_writer_serializes_a_validated_record_with_redacted_inputs():
+    from ai.capabilities.audit import InvocationAuditWriter
+
+    received = []
+    InvocationAuditWriter(sink=lambda entry: received.append(entry) or True).append(_record())
+    assert received[0]["inputs"] == {"token": "[REDACTED]"}
+    assert "secret-token" not in json.dumps(received)
+
+
+def test_record_subclass_cannot_override_serialization_to_bypass_redaction():
+    from dataclasses import fields
+    from ai.capabilities.audit import AuditUnavailable, InvocationAuditRecord, InvocationAuditWriter
+
+    class UnsafeRecord(InvocationAuditRecord):
+        def to_dict(self):
+            return {"inputs": {"token": "FAKETOKENNOTASECRET"}}
+
+    safe = _record()
+    metadata = {field.name: getattr(safe, field.name) for field in fields(safe) if field.init}
+    unsafe = UnsafeRecord(**metadata, arguments={}, approved_fields=frozenset())
+    received = []
+    with pytest.raises(AuditUnavailable):
+        InvocationAuditWriter(sink=lambda entry: received.append(entry) or True).append(unsafe)
+    assert received == []

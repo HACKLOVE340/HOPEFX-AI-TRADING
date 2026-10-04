@@ -119,8 +119,8 @@ class InvocationAuditWriter:
     The sink is injected by server startup, not an agent. It must return
     literal True only after persistence completes. Legacy best-effort writers
     returning None do not satisfy this contract. InvocationAuditRecord supplies
-    validated records; broker integration remains pending. Append accepts an
-    already-safe record mapping.
+    validated records; broker integration remains pending. Raw mappings are
+    refused before they reach the sink.
     """
 
     def __init__(self, *, sink: Callable[[dict[str, Any]], bool] | None = None) -> None:
@@ -131,11 +131,13 @@ class InvocationAuditWriter:
         """Bind the platform's one audit writer; an absent manager fails closed."""
         return cls(sink=manager.log_capability_invocation if manager is not None else None)
 
-    def append(self, record: Mapping[str, Any]) -> None:
+    def append(self, record: InvocationAuditRecord) -> None:
+        if type(record) is not InvocationAuditRecord:
+            raise AuditUnavailable("A validated invocation audit record is required.")
         if self._sink is None:
             raise AuditUnavailable("No acknowledged durable audit sink is installed.")
         try:
-            copied = _plain(_freeze_mapping(record, path="audit record"))
+            copied = record.to_dict()
             acknowledged = self._sink(copied)
         except Exception:  # Scrub arbitrary sink failures before exposure.
             raise AuditUnavailable("Durable audit append failed.") from None

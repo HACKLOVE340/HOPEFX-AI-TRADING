@@ -175,18 +175,14 @@ class AllowPolicy:
     def review(self, context, description, request):
         from ai.capabilities.broker import PolicyDecision
 
-        return PolicyDecision(
-            True, "policy_allowed", "Read-only reference lookup allowed."
-        )
+        return PolicyDecision(True, "policy_allowed", "Read-only reference lookup allowed.")
 
 
 class DenyPolicy:
     def review(self, context, description, request):
         from ai.capabilities.broker import PolicyDecision
 
-        return PolicyDecision(
-            False, "policy_denied", "This context may not use the adapter."
-        )
+        return PolicyDecision(False, "policy_denied", "This context may not use the adapter.")
 
 
 def _healthy_status() -> CapabilityStatus:
@@ -385,3 +381,70 @@ def test_registration_requires_one_schema_per_declared_operation() -> None:
             status=_healthy_status(),
             schemas={},
         )
+
+
+@pytest.mark.parametrize("stage", ["health", "invoke"])
+def test_timed_out_calls_across_brokers_cannot_accumulate_workers(stage):
+    from threading import Event
+    from ai.capabilities.broker import BrokerRefused
+
+    release = Event()
+    entered = []
+
+    class BlockingAdapter(FakeAdapter):
+        def __init__(self):
+            super().__init__()
+            self.finished = Event()
+
+        def health(self, request):
+            if stage == "health":
+                entered.append(self)
+                try:
+                    assert release.wait(5)
+                finally:
+                    self.finished.set()
+            return super().health(request)
+
+        def invoke(self, request):
+            if stage == "invoke":
+                entered.append(self)
+                try:
+                    assert release.wait(5)
+                finally:
+                    self.finished.set()
+            return super().invoke(request)
+
+    reasons = []
+    try:
+        for _ in range(8):
+            broker, _ = _broker(BlockingAdapter(), timeout_s=0.01)
+            with pytest.raises(BrokerRefused) as caught:
+                broker.invoke(
+                    "reference.ahmia",
+                    InvokeRequest(operation="lookup", arguments={"section": "purpose"}),
+                    context=_context(),
+                )
+            reasons.append(caught.value.reason_code)
+        assert len(entered) <= 4, "timed-out retries accumulated outstanding calls across brokers"
+        assert "adapter_capacity_exhausted" in reasons
+    finally:
+        release.set()
+        for adapter in entered:
+            assert adapter.finished.wait(1), "blocked worker did not finish after release"
+
+    # Capacity is available again when timed-out work actually finishes.
+    healthy, _ = _broker(timeout_s=0.1)
+    deadline = time.monotonic() + 1
+    while True:
+        try:
+            result = healthy.invoke(
+                "reference.ahmia",
+                InvokeRequest(operation="lookup", arguments={"section": "purpose"}),
+                context=_context(),
+            )
+            assert result.ok
+            break
+        except BrokerRefused as exc:
+            assert exc.reason_code == "adapter_capacity_exhausted"
+            assert time.monotonic() < deadline
+            time.sleep(0.001)

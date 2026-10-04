@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from threading import BoundedSemaphore
 from typing import Any, Final, Literal, Protocol
 
 from ai.capabilities.contracts import (
@@ -32,10 +33,12 @@ from ai.capabilities.results import ProviderObservation, ResultEnvelope
 from ai.capabilities.state import CapabilityState, CapabilityStatus
 
 FieldKind = Literal["string", "integer", "number", "boolean", "object", "array", "null"]
-_FIELD_KINDS: Final[frozenset[str]] = frozenset(
-    {"string", "integer", "number", "boolean", "object", "array", "null"}
-)
+_FIELD_KINDS: Final[frozenset[str]] = frozenset({"string", "integer", "number", "boolean", "object", "array", "null"})
 _IDENTIFIER = re.compile(r"^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)*$")
+# Shared across broker instances. Timed-out synchronous work cannot be killed;
+# it keeps its permit until completion so retries cannot grow the worker pool.
+_ADAPTER_WORKERS = ThreadPoolExecutor(max_workers=4, thread_name_prefix="capability-adapter")
+_ADAPTER_CAPACITY = BoundedSemaphore(4)
 
 
 class BrokerRefused(RuntimeError):
@@ -76,11 +79,7 @@ class FieldSchema:
         }[self.kind]
         if not valid:
             raise TypeError(f"{self.name} must be {self.kind}")
-        if (
-            self.max_length is not None
-            and hasattr(value, "__len__")
-            and len(value) > self.max_length
-        ):
+        if self.max_length is not None and hasattr(value, "__len__") and len(value) > self.max_length:
             raise ValueError(f"{self.name} exceeds maximum length {self.max_length}")
 
 
@@ -100,11 +99,7 @@ class OperationSchema:
 
     def validate(self, arguments: Mapping[str, Any]) -> None:
         by_name = {field.name: field for field in self.fields}
-        missing = sorted(
-            field.name
-            for field in self.fields
-            if field.required and field.name not in arguments
-        )
+        missing = sorted(field.name for field in self.fields if field.required and field.name not in arguments)
         if missing:
             raise ValueError(f"missing required fields: {', '.join(missing)}")
         extra = sorted(set(arguments) - set(by_name))
@@ -224,9 +219,7 @@ class CapabilityBroker:
         schemas: Mapping[str, OperationSchema],
     ) -> None:
         if not isinstance(adapter, CapabilityAdapter):
-            raise TypeError(
-                "adapter does not implement the capability lifecycle contract"
-            )
+            raise TypeError("adapter does not implement the capability lifecycle contract")
         description = adapter.describe()
         if description.adapter_id != status.adapter_id:
             raise ValueError("adapter description and status name different adapters")
@@ -235,13 +228,9 @@ class CapabilityBroker:
         if provided != expected:
             missing = sorted(expected - provided)
             extra = sorted(provided - expected)
-            raise ValueError(
-                f"schema keys must match declared operations; missing={missing}, extra={extra}"
-            )
+            raise ValueError(f"schema keys must match declared operations; missing={missing}, extra={extra}")
         if description.adapter_id in self._adapters:
-            raise ValueError(
-                f"adapter {description.adapter_id!r} is already registered"
-            )
+            raise ValueError(f"adapter {description.adapter_id!r} is already registered")
         checked: dict[str, OperationSchema] = {}
         for name, schema in schemas.items():
             if not isinstance(schema, OperationSchema):
@@ -263,9 +252,7 @@ class CapabilityBroker:
     ) -> InvokeResult:
         registered = self._adapters.get(adapter_id)
         if registered is None:
-            raise BrokerRefused(
-                "unknown_adapter", f"No reviewed adapter named {adapter_id!r}."
-            )
+            raise BrokerRefused("unknown_adapter", f"No reviewed adapter named {adapter_id!r}.")
         if request.operation not in registered.description.operations:
             raise BrokerRefused(
                 "unknown_operation",
@@ -305,20 +292,14 @@ class CapabilityBroker:
             raise BrokerRefused(decision.reason_code, decision.reason)
 
         health = self._bounded_call(
-            lambda: registered.adapter.health(
-                HealthRequest(context={"context_id": context.context_id})
-            ),
+            lambda: registered.adapter.health(HealthRequest(context={"context_id": context.context_id})),
             timeout_code="health_timeout",
             error_code="health_error",
         )
         if not isinstance(health, HealthResult):
-            raise BrokerRefused(
-                "health_error", "Adapter returned an invalid health result."
-            )
+            raise BrokerRefused("health_error", "Adapter returned an invalid health result.")
         if not health.healthy:
-            raise BrokerRefused(
-                health.reason_code, "Adapter health check did not pass."
-            )
+            raise BrokerRefused(health.reason_code, "Adapter health check did not pass.")
 
         result = self._bounded_call(
             lambda: registered.adapter.invoke(request),
@@ -326,9 +307,7 @@ class CapabilityBroker:
             error_code="adapter_error",
         )
         if not isinstance(result, InvokeResult):
-            raise BrokerRefused(
-                "adapter_error", "Adapter returned an invalid invoke result."
-            )
+            raise BrokerRefused("adapter_error", "Adapter returned an invalid invoke result.")
         encoded = json.dumps(
             _plain_json(result.data),
             allow_nan=False,
@@ -363,20 +342,14 @@ class CapabilityBroker:
                 operation=request.operation,
                 retrieved_at=self._clock(),
                 observation=(
-                    result.observation
-                    if result.observation is not None
-                    else ProviderObservation(data=result.data)
+                    result.observation if result.observation is not None else ProviderObservation(data=result.data)
                 ),
                 ok=result.ok,
                 reason_code=result.reason_code,
             )
-            encoded = json.dumps(
-                envelope.to_dict(), allow_nan=False, separators=(",", ":")
-            ).encode("utf-8")
+            encoded = json.dumps(envelope.to_dict(), allow_nan=False, separators=(",", ":")).encode("utf-8")
         except Exception as exc:
-            raise BrokerRefused(
-                "envelope_error", "Could not construct a valid result envelope."
-            ) from exc
+            raise BrokerRefused("envelope_error", "Could not construct a valid result envelope.") from exc
         if len(encoded) > self._max_output_bytes:
             raise BrokerRefused(
                 "output_too_large",
@@ -391,10 +364,14 @@ class CapabilityBroker:
         timeout_code: str,
         error_code: str,
     ) -> Any:
-        executor = ThreadPoolExecutor(
-            max_workers=1, thread_name_prefix="capability-adapter"
-        )
-        future = executor.submit(callback)
+        if not _ADAPTER_CAPACITY.acquire(blocking=False):
+            raise BrokerRefused("adapter_capacity_exhausted", "Outstanding adapter calls reached the process limit.")
+        try:
+            future = _ADAPTER_WORKERS.submit(callback)
+        except Exception:
+            _ADAPTER_CAPACITY.release()
+            raise BrokerRefused(error_code, "Adapter call could not start.") from None
+        future.add_done_callback(lambda completed: _ADAPTER_CAPACITY.release())
         try:
             return future.result(timeout=self._timeout_s)
         except FutureTimeout as exc:
@@ -407,8 +384,6 @@ class CapabilityBroker:
             raise
         except Exception as exc:
             raise BrokerRefused(error_code, "Adapter call failed.") from exc
-        finally:
-            executor.shutdown(wait=False, cancel_futures=True)
 
 
 __all__ = [

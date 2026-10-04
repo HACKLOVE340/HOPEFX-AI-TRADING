@@ -308,18 +308,20 @@ than assuming rollback. Restart linkage is tested against the previous row's
 hash. Memory-only legacy logging cannot acknowledge persistence.
 Two additional cache regressions were captured failing first: displayed fallback
 history mixed volatile and durable entries in both mode transitions. Cache modes
-are now isolated; volatile history is cleared only on a known successful database
-commit, and the first no-storage append clears prior durable cache history.
-Volatile records are not migrated to storage. Read failures now log only the
+are isolated. Pre-storage history is preserved separately as `memory_only`, with
+no durable sequence/hash, including before the first database commit. Failed
+legacy writes remain visible as `unconfirmed` attempts; known successful commits
+do not create duplicate attempts. These volatile records are not migrated to
+storage and do not survive process restart. Read failures now log only the
 exception class; a failing-first test proves credential text is suppressed.
 
-The combined capability/sandbox/manager run passes 132 tests; changed Ruff
+The combined capability/sandbox/compliance run passes 147 tests; changed Ruff
 checks and secret scanning pass. Broker audit calls, simultaneous writes by
 separate managers/processes, historical chain verification, and duplicate
 invocation retry identity remain pending. Recovery reads metadata from the
 latest row; it does not certify historical chain integrity, repair existing
-rows, or establish exactly-once invocation recording. Configured-database write failures already do not retain legacy KYC/order/gateway
-events in memory; dedicated volatile-event retention remains separately pending.
+rows, or establish exactly-once invocation recording. The acknowledged writer accepts only an exact `InvocationAuditRecord`;
+raw mappings and serialization-overriding subclasses refuse before sink receipt.
 Full repository gates
 remain unverified in the partially reconstructed workspace.
 
@@ -362,4 +364,29 @@ metadata, authorization and outcome, ordered timezone-aware timestamps, and
 safe error-class names. Raw arguments are initialization-only inputs: the
 stored immutable record contains reviewed field names and redacted scalar
 values. `to_dict` returns a copy for the acknowledged writer. This does not yet
-wire the broker into the compliance manager. Record/redaction tests pass 14/14.
+wire the broker into the compliance manager. Record/redaction tests pass 17/17.
+
+
+### PR #355 review repairs
+
+Conditional factory authentication is proved structurally, in statement order
+and at the module binding active when the factory is called. Every returned
+nested dependency must authenticate. Unsupported control flow, conditional
+selection, decorated replacement and stale/replaced bindings fail closed; the
+actual brain plan/quota factory remains accepted. Existing route/body substring
+heuristics remain outside this bounded repair, so full Gate A soundness is not
+claimed.
+
+Adapter execution uses one process-wide four-worker pool with four admission
+permits. A timeout does not release capacity for a still-running callback; new
+calls refuse `adapter_capacity_exhausted` until work completes. No unbounded
+retry queue or executor-per-attempt remains. Synchronous callbacks cannot be
+forcibly cancelled and can consume all four slots; hard process termination is
+not implemented. No production adapter is registered.
+
+
+Review-repair verification passes 176 focused tests: 147 capability, sandbox and
+compliance tests plus 29 Gate A factory/alias/baseline tests. Changed-file Ruff
+lint/format, broker/audit MyPy and secret scanning pass. Fresh independent
+reviews found no scoped blocker. The gate-evidence check resolves its one local
+reconstructed CI gate; this is a partial census, not repository-wide acceptance.

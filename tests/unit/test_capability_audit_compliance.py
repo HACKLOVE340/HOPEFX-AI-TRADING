@@ -16,9 +16,9 @@ from compliance.compliance_manager import ComplianceManager
 from database.models import AuditLogEntry
 
 
-def record():
+def record(invocation_id="invocation-1"):
     return InvocationAuditRecord(
-        invocation_id="invocation-1",
+        invocation_id=invocation_id,
         adapter_id="reviewed.lookup",
         adapter_version="1.0.0",
         operation="read",
@@ -31,7 +31,7 @@ def record():
         finished_at=datetime(2026, 10, 4, tzinfo=UTC),
         arguments={"token": "sensitive-test-token", "email": "person@example.com"},
         approved_fields=frozenset({"token", "email"}),
-    ).to_dict()
+    )
 
 
 @pytest.fixture
@@ -198,7 +198,7 @@ def test_concurrent_calls_on_one_manager_serialize_through_commit(db):
 
     def second_write():
         second_attempted.set()
-        writer.append({**record(), "invocation_id": "invocation-2"})
+        writer.append(record("invocation-2"))
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         first = pool.submit(writer.append, record())
@@ -239,7 +239,7 @@ def test_cleanup_failure_after_commit_refuses_but_preserves_persisted_head(db):
         committed = session.scalar(select(AuditLogEntry))
         assert committed.sequence_number == 1
         assert manager._last_hash == committed.hash_chain
-    writer.append({**record(), "invocation_id": "invocation-2"})
+    writer.append(record("invocation-2"))
     with factory() as session:
         rows = session.scalars(select(AuditLogEntry).order_by(AuditLogEntry.id)).all()
         assert [row.sequence_number for row in rows] == [1, 2]
@@ -265,7 +265,7 @@ def test_restarted_manager_continues_from_persisted_sequence_and_hash(db, monkey
 
     monkeypatch.setattr(module, "datetime", FixedClock)
     restarted = ComplianceManager(factory)
-    payload = {**record(), "invocation_id": "invocation-2"}
+    payload = record("invocation-2")
     InvocationAuditWriter.from_compliance(restarted).append(payload)
     with factory() as session:
         rows = session.scalars(select(AuditLogEntry).order_by(AuditLogEntry.id)).all()
@@ -276,7 +276,7 @@ def test_restarted_manager_continues_from_persisted_sequence_and_hash(db, monkey
                     "seq": 2,
                     "prev": previous,
                     "ts": fixed_time.isoformat(),
-                    "data": payload,
+                    "data": payload.to_dict(),
                 },
                 sort_keys=True,
                 default=str,
@@ -301,7 +301,7 @@ def test_lost_commit_response_is_reconciled_before_another_append(db):
     writer = InvocationAuditWriter.from_compliance(manager)
     with pytest.raises(AuditUnavailable):
         writer.append(record())
-    writer.append({**record(), "invocation_id": "invocation-2"})
+    writer.append(record("invocation-2"))
     with factory() as session:
         rows = session.scalars(select(AuditLogEntry).order_by(AuditLogEntry.id)).all()
         assert [row.sequence_number for row in rows] == [1, 2]
@@ -374,8 +374,13 @@ def test_database_fallback_cache_excludes_prior_memory_only_history(db):
 
     manager.set_session_factory(unavailable)
     rows = manager.get_audit_log()
-    assert [row["category"] for row in rows] == ["AI_CAPABILITY"]
-    assert [row["sequence_number"] for row in rows] == [1]
+    durable = [row for row in rows if "persistence" not in row]
+    assert [row["category"] for row in durable] == ["AI_CAPABILITY"]
+    assert [row["sequence_number"] for row in durable] == [1]
+    volatile = [row for row in rows if row.get("persistence") == "memory_only"]
+    assert [row["category"] for row in volatile] == ["AI_GATEWAY"]
+    assert volatile[0]["sequence_number"] is None
+    assert volatile[0]["hash_chain"] is None
 
 
 def test_memory_fallback_cache_excludes_prior_database_history(db):

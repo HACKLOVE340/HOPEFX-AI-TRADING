@@ -7975,7 +7975,7 @@ redaction without retaining raw arguments. Startup now binds the writer to
 `ComplianceManager.log_capability_invocation`, which returns acknowledgement
 only after database commit; missing storage and database failures refuse.
 Twenty real-SQLite bridge/recovery tests and twenty existing manager tests
-pass. The combined capability, sandbox, and manager regression run passes 132
+pass. The combined capability, sandbox, and compliance regression run passes 147
 tests; changed-file Ruff checks and secret scanning pass. Five recovery cases
 were captured failing first. Each database append reads the durable head before
 allocating its next sequence/hash, restoring continuity across manager restart
@@ -7985,11 +7985,14 @@ using memory-only fallback records. Runtime-guard injection evidence is recorded
 in `docs/GATE_EVIDENCE.toml`.
 
 Two failing-first cache tests now keep displayed volatile/durable history
-separate in both mode transitions. Volatile entries survive failed database
-attempts but are cleared after a known successful commit; they are not migrated.
+separate in both mode transitions. Pre-storage events remain visible as
+`memory_only` records after database wiring and the first commit, with no durable
+sequence/hash. Failed legacy events are retained separately as `unconfirmed`,
+including uncertain commit attempts that may also have reached storage.
+Neither class is automatically migrated or durable across process restart.
 A failing-first read-error test also closes raw exception-text leakage.
-Configured-database write failures already do not retain legacy KYC/order/gateway
-events in memory; dedicated volatile-event retention remains separately pending.
+The capability writer now accepts only a validated `InvocationAuditRecord`;
+raw mappings and subclasses cannot override redacted serialization.
 
 One-manager locking and known-commit publication remain in place. Broker audit
 integration, simultaneous separate-manager/process writers, historical chain
@@ -7997,9 +8000,9 @@ verification, and duplicate-invocation retry identity remain pending. The head
 read is not a historical integrity certificate or exactly-once recording.
 Existing compliance-manager strict-typing errors remain. Full repository gates
 are unverified: the partially reconstructed workspace's gate-evidence census
-stops on a missing existing Gate A test, and remote CI has not executed job
-steps. No full backend typecheck or repository-wide acceptance is claimed.
-Record/redaction tests pass 14/14.
+covers only the one reconstructed CI gate (its referenced baseline test is
+now present), and remote CI has not established a passing gate matrix. No full backend typecheck or repository-wide acceptance is claimed.
+Record/redaction tests pass 17/17.
 
 The sandbox gains an explicit heavy resource profile within existing ceilings:
 180 wall seconds, 120 CPU seconds, 2 GiB address space, and one numerical-library
@@ -8096,3 +8099,25 @@ explicit user confirmation or external operational authority.
 **Safe implementation order:** CA-01 → CA-02/03 → CA-04/05/06/07/08 → CA-09 →
 CA-10/11/12 → CA-14/15 → CA-18 → CA-13/16/17. No adapter should bypass the
 broker or be enabled before the applicable P0 controls and tests are complete.
+
+
+### PR #355 review repair checkpoint
+
+Review findings were reproduced with failing-first tests and repaired: uncertain
+commit sequence reuse (recovery checkpoint), failed legacy audit loss, raw-mapping
+redaction bypass, timed-out callback accumulation, conditional dependency-factory
+authentication proof, and disappearance of pre-storage history. Gate A factory
+resolution uses structural proof and current bindings, with no new auth marker
+or exemption. Its legacy route/body heuristics remain outside this scoped fix.
+A shared four-worker broker pool retains permits for running timeout callbacks
+and refuses capacity exhaustion; it cannot terminate hung synchronous work.
+Runtime-guard injection evidence is recorded in `docs/GATE_EVIDENCE.toml`.
+
+
+Verification for this review repair: 176 focused tests pass (147 capability,
+sandbox and compliance tests; 29 Gate A tests). Changed-file Ruff lint/format,
+broker/audit MyPy and secret scanning pass. One existing fake password fixture
+is explicitly allowlisted with its deterministic-test justification. Fresh
+independent reviews found no scoped blocker. The local gate-evidence check passes
+for one reconstructed CI gate; the complete repository census/CI matrix remains
+unverified. No production adapter, deployment or merge is activated.

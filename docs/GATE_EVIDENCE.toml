@@ -332,3 +332,32 @@ runs = "compliance/compliance_manager.py:ComplianceManager._log_audit"
 evidence = "tests/unit/test_capability_audit_compliance.py"
 injected = "Insert a malformed hash or non-positive sequence into an isolated SQLite audit table and assert the injected head is present before append; the writer refuses and row count stays unchanged. Inject an unreadable head and assert no row or memory state is published. Restart and lost-commit-response cases prove allocation uses the persisted predecessor."
 
+
+
+[[gate]]
+id = "capability_audit_validated_record"
+kind = "runtime_guard"
+runs = "ai/capabilities/audit.py:InvocationAuditWriter.append"
+evidence = "tests/unit/test_capability_audit_record.py"
+injected = "Pass a raw mapping containing a fake token and a record subclass overriding serialization; assert refusal before any sink receipt. A validated typed record reaches the sink with redacted inputs."
+
+[[gate]]
+id = "capability_adapter_outstanding_calls"
+kind = "runtime_guard"
+runs = "ai/capabilities/broker.py:CapabilityBroker._bounded_call"
+evidence = "tests/unit/test_capability_adapter_broker.py"
+injected = "Block health and invocation callbacks across eight separate broker instances. Timeouts retain worker permits; outstanding callbacks never exceed four, further calls refuse capacity, and release restores real invocation capacity."
+
+[[gate]]
+id = "gate_a_factory_auth_resolution"
+kind = "runtime_guard"
+runs = "scripts/ci/gate_a_auth_coverage.py:_verified_auth_aliases"
+evidence = "tests/unit/test_gate_a_factory_branches.py"
+injected = "Execute anonymous FastAPI POST requests through conditional assignments, mixed returns, reassignment, decorated replacements and lexical/module binding replacements; each intentionally returns 200, and the scanner must flag it. The actual unconditional brain plan/quota factory remains recognized."
+
+[[gate]]
+id = "legacy_audit_volatile_retention"
+kind = "runtime_guard"
+runs = "compliance/compliance_manager.py:ComplianceManager._log_audit"
+evidence = "tests/unit/test_compliance_audit_fallback.py"
+injected = "Inject real SQLite add/commit/connection failures and lost commit responses. Legacy attempts remain visible as unconfirmed without durable sequence/hash, capability acknowledgements still refuse, and pre-storage AI/KYC/trade history survives database wiring and the first commit as memory_only."

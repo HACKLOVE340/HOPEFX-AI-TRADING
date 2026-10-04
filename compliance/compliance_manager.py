@@ -41,6 +41,7 @@ class ComplianceManager:
         self._session_factory = session_factory
         self._kyc_records: dict[str, dict] = {}
         self._audit_log: list[dict] = []
+        self._unconfirmed_audit_attempts: list[dict[str, Any]] = []
         self._audit_cache_is_volatile = False
         self._audit_lock = Lock()
         self._sequence = 0
@@ -226,6 +227,36 @@ class ComplianceManager:
             "hash_chain": hashlib.sha256(record_str.encode()).hexdigest(),
         }
 
+    @staticmethod
+    def _make_unconfirmed_audit_attempt(category: str, actor: str, action: str, data: dict[str, Any]) -> dict[str, Any]:
+        """Describe a failed legacy write without representing it as durable."""
+        return {
+            "sequence_number": None,
+            "timestamp": datetime.now(UTC).isoformat(),
+            "level": "COMPLIANCE",
+            "category": category,
+            "actor": actor,
+            "action": action,
+            "data": data,
+            "hash_chain": None,
+            "persistence": "unconfirmed",
+        }
+
+    def _audit_cache_view(self) -> list[dict[str, Any]]:
+        if not self._audit_cache_is_volatile:
+            return list(self._audit_log)
+        return [
+            {**entry, "sequence_number": None, "hash_chain": None, "persistence": "memory_only"}
+            for entry in self._audit_log
+        ]
+
+    def _audit_log_view(self, durable_or_memory: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+        if limit <= 0:
+            return []
+        combined = [*durable_or_memory, *self._unconfirmed_audit_attempts]
+        combined.sort(key=lambda item: str(item.get("timestamp") or ""))
+        return combined[-limit:]
+
     def _log_audit(self, category: str, actor: str, action: str, data: dict[str, Any]) -> bool:
         # This lock coordinates one manager only. Database-wide serialization
         # across separate managers/processes remains a separate requirement.
@@ -271,12 +302,19 @@ class ComplianceManager:
                 except Exception as exc:
                     # Database exceptions can embed parameters or connection secrets.
                     logger.error("Audit log DB write failed (%s)", type(exc).__name__)
+                    if not committed and category != "AI_CAPABILITY":
+                        self._unconfirmed_audit_attempts.append(
+                            self._make_unconfirmed_audit_attempt(category, actor, action, data)
+                        )
                     return False
                 finally:
                     # Cleanup can fail after a successful commit. Refuse the
                     # acknowledgement, but keep the head aligned with that row.
                     if committed and entry is not None:
                         if self._audit_cache_is_volatile:
+                            # Preserve pre-storage history outside the durable
+                            # chain, rather than discarding its only copies.
+                            self._unconfirmed_audit_attempts.extend(self._audit_cache_view())
                             self._audit_log.clear()
                         self._audit_cache_is_volatile = False
                         self._sequence = sequence
@@ -294,13 +332,15 @@ class ComplianceManager:
             return False
 
     def get_audit_log(self, limit: int = 100) -> list[dict]:
+        if limit <= 0:
+            return []
         if self._session_factory:
             try:
                 from database.models import AuditLogEntry
 
                 with self._session_factory() as session:
                     rows = session.query(AuditLogEntry).order_by(AuditLogEntry.id.desc()).limit(limit).all()
-                    return [
+                    durable = [
                         {
                             "sequence_number": r.sequence_number,
                             "timestamp": r.timestamp.isoformat() if r.timestamp else None,
@@ -313,7 +353,10 @@ class ComplianceManager:
                         }
                         for r in reversed(rows)
                     ]
+                    if self._audit_cache_is_volatile:
+                        durable.extend(self._audit_cache_view())
+                    return self._audit_log_view(durable, limit)
             except Exception as exc:
                 logger.error("Audit log DB read failed (%s)", type(exc).__name__)
 
-        return self._audit_log[-limit:]
+        return self._audit_log_view(self._audit_cache_view()[-limit:], limit)
