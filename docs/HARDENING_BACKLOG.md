@@ -7971,8 +7971,17 @@ values, retains only reviewed field names, and defines an append-only writer
 interface requiring literal True persistence acknowledgement. It creates no
 separate hash chain. Typed invocation records now validate opaque identities, authorization/outcome,
 ordered timezone-aware timestamps, safe error classes, and approved-field
-redaction without retaining raw arguments. Compliance-manager acknowledgement
-and broker audit integration remain pending. Record/redaction tests pass 14/14.
+redaction without retaining raw arguments. Startup now binds the writer to
+`ComplianceManager.log_capability_invocation`, which returns acknowledgement
+only after database commit; missing storage and database failures refuse.
+Eight real-SQLite bridge/startup tests and twenty existing manager tests pass.
+The combined capability, sandbox, and manager regression run passes 120 tests;
+changed-file Ruff checks and the audit module's MyPy check pass. The existing
+compliance manager still has legacy strict-typing errors; no full typecheck is
+claimed.
+Broker audit integration remains pending. Existing chain state advances before
+persistence and lacks restart/concurrency guarantees; resolve these before
+claiming chain integrity. Record/redaction tests pass 14/14.
 
 The sandbox gains an explicit heavy resource profile within existing ceilings:
 180 wall seconds, 120 CPU seconds, 2 GiB address space, and one numerical-library

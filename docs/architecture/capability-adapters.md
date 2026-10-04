@@ -282,19 +282,21 @@ emit a fixed safe message. Four tests were captured failing first and then
 passed; the combined focused capability suite passes 56 tests. Ruff and MyPy
 pass for the redaction helper.
 
-This is input redaction only. It is not a durable audit record or broker audit
-integration. The existing `ComplianceManager._log_audit` catches database write
-errors without an acknowledgement, so a capability writer must establish an
-explicit persistence acknowledgement before claiming durable recording. No
-second hash chain or production worker is introduced by this checkpoint.
+The `InvocationAuditWriter` requires an injected sink to return literal `True`
+after persistence. Missing sinks, `None`, false acknowledgements, and sink
+exceptions fail with safe fixed messages; records are copied before handoff.
+Startup now binds it to `ComplianceManager.log_capability_invocation`, which
+acknowledges only after the existing database writer commits successfully.
+In-memory fallback cannot acknowledge durability. Database errors log only the
+exception class. Legacy gateway callers retain their best-effort interface.
 
-The `InvocationAuditWriter` now requires an injected sink to return
-literal `True` after persistence. Missing sinks, `None`, false acknowledgements,
-and sink exceptions fail with safe fixed messages; records are copied before
-handoff. Two additional tests were captured failing first and then passed.
-This interface is not yet bound to the compliance manager: typed invocation
-record construction, acknowledged database writes, and broker audit calls are
-still pending. It provides no independent storage or hash chain.
+Eight bridge tests pass using a real SQLite audit table, including independent
+session readback, commit/connection refusal, shared gateway sequencing, and
+actual component-registry startup. Twenty existing manager tests also pass.
+Broker audit calls remain pending. This adds no independent chain and does not
+repair existing restart, concurrency, or failed-write chain continuity: the
+manager currently advances its in-memory sequence/hash before persistence.
+Those limits must be resolved before claiming chain integrity.
 
 CA-05 is implemented and tested in the focused suite. Repository-wide acceptance
 remains pending until the complete gate matrix executes successfully.

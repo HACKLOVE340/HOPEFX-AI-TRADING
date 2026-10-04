@@ -1,12 +1,13 @@
 # HOPEFX-AI-TRADING
 # Copyright (c) 2025-2026
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
-"""Conservative input redaction; durable invocation audit is not wired yet.
+"""Conservative input redaction and acknowledged compliance persistence.
 
 Approved field names must come from a reviewed operation schema, never model
 input. All scalar values are withheld, including numeric or boolean secrets.
 Unknown keys are discarded because a key can itself carry sensitive data.
-This module creates no independent hash chain and claims no persistence.
+This module delegates storage to the existing compliance writer and creates no
+independent hash chain. Broker invocation integration remains pending.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import re
 from collections.abc import Callable, Mapping
 from dataclasses import InitVar, dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import Any, Protocol
 
 from ai.capabilities.contracts import (
     FrozenJSON,
@@ -108,6 +109,10 @@ class AuditUnavailable(RuntimeError):
     """An audit sink did not acknowledge durable persistence."""
 
 
+class ComplianceAuditSink(Protocol):
+    def log_capability_invocation(self, entry: dict[str, Any]) -> bool: ...
+
+
 class InvocationAuditWriter:
     """Append-only interface to one trusted, acknowledged compliance writer.
 
@@ -120,6 +125,11 @@ class InvocationAuditWriter:
 
     def __init__(self, *, sink: Callable[[dict[str, Any]], bool] | None = None) -> None:
         self._sink = sink
+
+    @classmethod
+    def from_compliance(cls, manager: ComplianceAuditSink | None) -> InvocationAuditWriter:
+        """Bind the platform's one audit writer; an absent manager fails closed."""
+        return cls(sink=manager.log_capability_invocation if manager is not None else None)
 
     def append(self, record: Mapping[str, Any]) -> None:
         if self._sink is None:

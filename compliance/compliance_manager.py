@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from enum import Enum
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -191,7 +192,17 @@ class ComplianceManager:
 
     # ── Audit log ─────────────────────────────────────────────────────────────
 
-    def _log_audit(self, category: str, actor: str, action: str, data: dict):
+    def log_capability_invocation(self, entry: dict[str, Any]) -> bool:
+        """Acknowledge a reviewed, redacted record only after database commit.
+
+        Uses the existing sequence/hash writer, never a separate audit chain.
+        An in-memory entry alone does not satisfy capability audit durability.
+        """
+        return self._log_audit(
+            "AI_CAPABILITY", str(entry.get("requester_id") or "unknown"), "capability_invocation", entry
+        )
+
+    def _log_audit(self, category: str, actor: str, action: str, data: dict[str, Any]) -> bool:
         self._sequence += 1
         record_str = json.dumps(
             {
@@ -235,8 +246,11 @@ class ComplianceManager:
                         )
                     )
                     session.commit()
+                return True
             except Exception as exc:
-                logger.error("Audit log DB write failed: %s", exc)
+                # Database exceptions can embed parameters or connection secrets.
+                logger.error("Audit log DB write failed (%s)", type(exc).__name__)
+        return False
 
     def get_audit_log(self, limit: int = 100) -> list[dict]:
         if self._session_factory:

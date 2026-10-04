@@ -1224,6 +1224,21 @@ async def init_ai_audit_sink(s: Any) -> Any:
     return manager
 
 
+async def init_capability_audit_writer(s: Any) -> Any:
+    """Install the acknowledged capability writer through the compliance chain.
+
+    Missing storage never gains an in-memory durability acknowledgement. This
+    factory does not register an adapter or grant capability execution.
+    """
+    from ai.capabilities.audit import InvocationAuditWriter
+
+    manager = getattr(s, "compliance_manager", None)
+    if manager is None or not callable(getattr(manager, "log_capability_invocation", None)):
+        logger.error("Capability audit writer has no acknowledged compliance sink; invocations must refuse.")
+        return InvocationAuditWriter()
+    return InvocationAuditWriter.from_compliance(manager)
+
+
 async def init_ai_departments(s: Any) -> Any:
     """Build the Cluster A tool bus and hang it on app state.
 
@@ -3612,6 +3627,12 @@ def build_component_registry(app, feature_flags):
         .register(
             "ai_audit_sink",
             F.init_ai_audit_sink,
+            required=False,
+            deps=["compliance_manager"],
+        )
+        .register(
+            "capability_audit_writer",
+            F.init_capability_audit_writer,
             required=False,
             deps=["compliance_manager"],
         )
