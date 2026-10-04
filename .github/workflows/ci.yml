@@ -342,11 +342,11 @@ jobs:
 
       - name: Alembic migration smoke test
         # Verify all migrations apply cleanly to a fresh schema.
-        # Uses the sync postgresql:// driver (psycopg2-binary) so Alembic's
-        # synchronous engine works without asyncpg.
-        # DB_URL uses the asyncpg prefix for the app; we strip it here.
+        # Select psycopg2 explicitly: requirements-ci.txt installs
+        # psycopg2-binary, while SQLAlchemy's default PostgreSQL dialect may
+        # select psycopg v3 instead.
         env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hopefx  # pragma: allowlist secret
+          DATABASE_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/hopefx  # pragma: allowlist secret
         run: alembic upgrade head
 
       - name: Run ruff (lint + format check)
