@@ -1,9 +1,9 @@
 # Capability Adapter Architecture and Runtime Inventory
 
-**Backlog items:** CA-01 and CA-02  
-**Status:** CA-01 recorded from repository revision `88c000f`; CA-02 implemented on 2026-10-04  
+**Backlog items:** CA-01 through CA-03  
+**Status:** CA-01 recorded from repository revision `88c000f`; CA-02 and CA-03 implemented on 2026-10-04  
 **Owner:** engineering  
-**Scope:** the architecture and typed lifecycle boundary that CA-03 through CA-18 must build against
+**Scope:** the architecture, typed lifecycle, and explicit state boundary that CA-04 through CA-18 must build against
 
 ## Purpose
 
@@ -180,6 +180,27 @@ lifecycle results. The focused test was captured red before implementation
 (14 failures because the module did not exist), then green on Python 3.12
 (14 passed). Ruff lint and format checks pass for the new package and test.
 Repository-wide CI is tracked on draft PR #355.
+
+## Explicit capability state (CA-03)
+
+`ai/capabilities/state.py` defines the exact seven-state vocabulary:
+`catalogued`, `review_required`, `installable`, `installed`, `healthy`,
+`authorized_for_context`, and `blocked_or_unavailable`.
+`CapabilityStatus` is immutable and always carries a machine-readable reason
+code plus non-empty operator-readable text. Installed and later states require
+an installed version; contextual authorization requires a context identifier.
+
+Transitions refuse skipped review, installation, or health steps. Blocking is
+reachable from every stage and preserves a known installed version, while
+recovery must return through an explicit reviewed state. Leaving a contextual
+authorization clears its context identifier. This state remains descriptive:
+only the future CA-04 broker, reached through `ToolBus`, may decide whether an
+invocation proceeds.
+
+`tests/unit/test_capability_adapter_state.py` was captured red before the state
+module existed (8 failures), then the combined CA-02/CA-03 suite passed 22/22 on
+Python 3.12. Ruff lint and format checks pass for the package and both tests.
+Repository-wide CI remains tracked on draft PR #355.
 
 ## Ordered implementation contract
 
