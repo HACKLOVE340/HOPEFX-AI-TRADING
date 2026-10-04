@@ -21,4 +21,4 @@ def test_pyjwt_is_pinned_to_the_audited_security_release(manifest: str) -> None:
         if line.split("#", 1)[0].strip().lower().startswith("pyjwt")
     ]
 
-    assert pins == ["PyJWT==2.15.1"]
+    assert [pin.lower() for pin in pins] == ["pyjwt==2.15.1"]
