@@ -22,6 +22,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 
 const send = vi.fn();
+const startListening = vi.fn();
 const clearHistory = vi.fn().mockResolvedValue({ data: {} });
 
 vi.mock('../hooks/useApi', () => ({
@@ -33,8 +34,8 @@ vi.mock('../hooks/useApi', () => ({
 }));
 vi.mock('../hooks/useVoice', () => ({
   useVoice: () => ({
-    sttSupported: false, ttsSupported: false, listening: false, transcript: '',
-    speak: vi.fn(), cancelSpeak: vi.fn(), startListening: vi.fn(), stopListening: vi.fn(),
+    sttSupported: true, ttsSupported: false, listening: false, transcript: '',
+    speak: vi.fn(), cancelSpeak: vi.fn(), startListening: (...args: unknown[]) => startListening(...args), stopListening: vi.fn(),
   }),
 }));
 vi.mock('../hub/presenceSummons', () => ({ summonPresence: vi.fn(), dismissPresence: vi.fn() }));
@@ -48,6 +49,66 @@ const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
 const pngFile = (name = 'chart.png') => new File([PNG_BYTES], name, { type: 'image/png' });
 
 describe('<AIChat> attachments', () => {
+  it('refuses retained microphone callbacks while history clearing is pending', async () => {
+    let finish!: (value: unknown) => void;
+    clearHistory.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    startListening.mockClear();
+    render(<AIChat sessionId="clear-voice" />);
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Hello' } });
+    fireEvent.click(screen.getByRole('button', { name: /^send$/i }));
+    await screen.findByText('It is a gold chart.');
+    fireEvent.click(screen.getByRole('button', { name: /speak your message/i }));
+    const transcript = startListening.mock.calls[0]![0] as (text: string) => void;
+    fireEvent.click(screen.getByRole('button', { name: /clear conversation/i }));
+    send.mockClear();
+    transcript('A late voice message');
+    expect(send).not.toHaveBeenCalled();
+    finish({ data: {} });
+    await waitFor(() => expect(screen.queryByText('It is a gold chart.')).toBeNull());
+  });
+  it('waits for history clearing before allowing another message', async () => {
+    let finish!: (value: unknown) => void;
+    clearHistory.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    render(<AIChat sessionId="clear-pending" />);
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Hello' } });
+    fireEvent.click(screen.getByRole('button', { name: /^send$/i }));
+    await screen.findByText('It is a gold chart.');
+    fireEvent.click(screen.getByRole('button', { name: /clear conversation/i }));
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Next message' } });
+    expect(screen.getByRole('button', { name: /^send$/i })).toBeDisabled();
+    finish({ data: {} });
+    await waitFor(() => expect(screen.getByRole('button', { name: /^send$/i })).toBeEnabled());
+    expect(screen.queryByText('It is a gold chart.')).toBeNull();
+  });
+
+  it('preserves the visible transcript when history clearing fails', async () => {
+    clearHistory.mockRejectedValueOnce({ response: { status: 503, data: { detail: 'History unavailable' } } });
+    render(<AIChat sessionId="clear-failed" />);
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Hello' } });
+    fireEvent.click(screen.getByRole('button', { name: /^send$/i }));
+    await screen.findByText('It is a gold chart.');
+    fireEvent.click(screen.getByRole('button', { name: /clear conversation/i }));
+    await screen.findByRole('alert');
+    expect(screen.getByText('It is a gold chart.')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('History unavailable');
+  });
+  it('cannot clear a conversation while a reply is still arriving', async () => {
+    let finish!: (value: unknown) => void;
+    send.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    clearHistory.mockClear();
+    render(<AIChat sessionId="workbench-pending" generationId="pending" />);
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Explain it' } });
+    fireEvent.click(screen.getByRole('button', { name: /^send$/i }));
+    const clear = screen.getByRole('button', { name: /clear conversation/i });
+    expect(clear).toBeDisabled();
+    fireEvent.click(clear);
+    expect(clearHistory).not.toHaveBeenCalled();
+    finish({ data: { response: 'Finished answer' } });
+    await screen.findByText('Finished answer');
+    await waitFor(() => expect(clear).toBeEnabled());
+    fireEvent.click(clear);
+    await waitFor(() => expect(clearHistory).toHaveBeenCalledWith('workbench-pending'));
+  });
   it('continues a Workbench job with ordinary messages and the job reference', async () => {
     send.mockResolvedValue({ data: { response: 'A follow-up answer.' } });
     render(<AIChat sessionId="workbench-first" generationId="first" />);

@@ -8001,13 +8001,18 @@ and other-owner jobs share a 404; incomplete or empty answers return 409 before
 agent creation/model calls. Existing chat clients omit the field and continue
 unchanged. Reference text does not become a system instruction or tool grant.
 
-Focused frontend tests pass 59/59; context/handler tests pass 18/18. Handler
+Focused frontend tests pass 63/63; context/handler tests pass 18/18. Handler
 tests use deterministic model/memory doubles; the local harness substitutes
 only the absent auth-router export, so live authentication/provider integration
 is unverified. Capability/sandbox regression tests pass 92/92. Ruff, focused
 MyPy, changed-file ESLint, full frontend typecheck and build pass. A fresh
-read-only review found no blocker; it identified the existing chat-clear/send
-race as follow-up debt.
+read-only review found no blocker. Its existing chat-clear/send finding is now
+repaired in the shared UI: Clear is disabled during a reply, sending waits for
+history clearing, and a failed clear preserves the transcript and shows the
+server reason. A synchronous operation lock also protects retained microphone
+callbacks from older renders. Four failing-first regressions prove these paths. This guards
+one mounted client; concurrent external API clients remain separate backend
+coordination work.
 
 The frontend lockfile previously failed `npm ci` due incompatible Vitest
 versions. Vitest, coverage and UI now use the patched 4.1.11 family. Compatible

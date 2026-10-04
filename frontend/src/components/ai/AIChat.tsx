@@ -122,6 +122,8 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
   const [turns, setTurns]     = useState<ChatTurn[]>([]);
   const [input, setInput]     = useState('');
   const [sending, setSending] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [clearError, setClearError] = useState<string | null>(null);
   const [speakReplies, setSpeakReplies] = useState(false);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
@@ -129,6 +131,10 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
   const inputRef  = useRef<HTMLTextAreaElement | null>(null);
   const fileRef   = useRef<HTMLInputElement | null>(null);
   const mountedRef = useRef(true);
+  // Dictation can retain a callback from an older render. This lock is read
+  // by every callback, so stale closures cannot overlap send and clear.
+  const operationRef = useRef(false);
+  const releaseOperation = useCallback(() => { operationRef.current = false; }, []);
   const spokenRef  = useRef<string | null>(null);
 
   // Browser-native voice (talk + listen). No key, no money path; safe no-op
@@ -226,7 +232,8 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
   const send = useCallback(async (text: string) => {
     const pending = attachments;
     const content = text.trim() || (pending.length ? DEFAULT_IMAGE_QUESTION : '');
-    if (!content || sending) return;
+    if (!content || operationRef.current) return;
+    operationRef.current = true;
     setInput('');
     setAttachments([]);
     setAttachError(null);
@@ -259,9 +266,10 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
         id: `a-${Date.now()}`, role: 'assistant', content: describeFailure(err), ts: Date.now(), failed: true,
       }]);
     } finally {
+      releaseOperation();
       if (mountedRef.current) { setSending(false); inputRef.current?.focus(); }
     }
-  }, [attachments, sending, sessionId, generationId]);
+  }, [attachments, sessionId, generationId, releaseOperation]);
 
   const onPaste = useCallback((e: React.ClipboardEvent) => {
     const files = imageFilesFrom(e.clipboardData).filter(f => (f.type || '').startsWith('image/'));
@@ -274,10 +282,20 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
   }, [addFiles]);
 
   const clear = useCallback(async () => {
-    setTurns([]);
-    try { await aiAssistantApi.clearHistory(sessionId); } catch { /* best-effort */ }
-    inputRef.current?.focus();
-  }, [sessionId]);
+    if (operationRef.current) return;
+    operationRef.current = true;
+    setClearing(true);
+    setClearError(null);
+    try {
+      await aiAssistantApi.clearHistory(sessionId);
+      if (mountedRef.current) setTurns([]);
+    } catch (err) {
+      if (mountedRef.current) setClearError(`Conversation could not be cleared. ${describeFailure(err)}`);
+    } finally {
+      releaseOperation();
+      if (mountedRef.current) { setClearing(false); inputRef.current?.focus(); }
+    }
+  }, [sessionId, releaseOperation]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); }
@@ -297,7 +315,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
   const fs = compact ? 13 : 14;
   const pad = compact ? '8px 12px' : '10px 14px';
   const empty = turns.length === 0;
-  const canSend = (input.trim().length > 0 || attachments.length > 0) && !sending;
+  const canSend = (input.trim().length > 0 || attachments.length > 0) && !sending && !clearing;
 
   return (
     <div
@@ -440,6 +458,11 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
             {attachError}
           </div>
         )}
+        {clearError && (
+          <div role="alert" style={{ marginBottom: 'var(--sp-2)', fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
+            {clearError}
+          </div>
+        )}
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
           <input
             ref={fileRef}
@@ -531,8 +554,8 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
           </button>
         </div>
         {!empty && (
-          <button onClick={() => void clear()} style={{ marginTop: 6, background: 'none', border: 'none', color: 'var(--text-faint)', fontSize: 'var(--fs-label)', cursor: 'pointer', padding: 0 }}>
-            Clear conversation
+          <button disabled={sending || clearing} onClick={() => void clear()} style={{ marginTop: 6, background: 'none', border: 'none', color: 'var(--text-faint)', fontSize: 'var(--fs-label)', cursor: sending || clearing ? 'wait' : 'pointer', padding: 0 }}>
+            {clearing ? 'Clearing conversation…' : 'Clear conversation'}
           </button>
         )}
       </div>
