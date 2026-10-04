@@ -163,7 +163,8 @@ def _guarded_router_names(tree: ast.Module) -> set[str]:
         ):
             continue
         has_auth = any(
-            kw.arg == "dependencies" and any(marker in ast.unparse(kw.value) for marker in AUTH_DEPENDS_MARKERS)
+            kw.arg == "dependencies"
+            and any(marker in ast.unparse(kw.value) for marker in AUTH_DEPENDS_MARKERS)
             for kw in call.keywords
         )
         if not has_auth:
@@ -212,8 +213,14 @@ def _verified_auth_aliases(tree: ast.Module) -> set[str]:
     for node in tree.body:
         # def _admin(user = Depends(require_role("admin"))) -> ...
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            defaults = list(node.args.defaults) + [d for d in node.args.kw_defaults if d is not None]
-            if any(marker in ast.unparse(d) for d in defaults for marker in AUTH_DEPENDS_MARKERS):
+            defaults = list(node.args.defaults) + [
+                d for d in node.args.kw_defaults if d is not None
+            ]
+            if any(
+                marker in ast.unparse(d)
+                for d in defaults
+                for marker in AUTH_DEPENDS_MARKERS
+            ):
                 aliases.add(node.name)
         # _require_superadmin = require_role("superadmin")
         elif isinstance(node, ast.Assign):
@@ -222,10 +229,78 @@ def _verified_auth_aliases(tree: ast.Module) -> set[str]:
                 for target in node.targets:
                     if isinstance(target, ast.Name):
                         aliases.add(target.id)
+
+    # A dependency factory may compose two verified dependencies and return a
+    # nested dependency, as api.brain does for plan-before-quota ordering:
+    #
+    #     def _factory():
+    #         plan_dep = require_plan("professional")
+    #         async def _gate(user = Depends(plan_dep)): ...
+    #         return _gate
+    #     _strategy_gate = _factory()
+    #
+    # Trusting every name = factory() assignment would wave through arbitrary
+    # code. Resolve only factories whose returned nested function depends on a
+    # local alias that itself contains a recognised auth marker.
+    # The global scanner retains three historical substring markers for
+    # dynamic builders. They are too loose for resolving a new indirection:
+    # for example, no_auth contains _auth but proves nothing.
+    factory_markers = AUTH_DEPENDS_MARKERS - {"_auth", "_Depends", "security"}
+    verified_factories: set[str] = set()
+    for node in tree.body:
+        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        local_auth_aliases: set[str] = set()
+        returned_names: set[str] = set()
+        nested_auth_dependencies: set[str] = set()
+        for statement in node.body:
+            if isinstance(statement, ast.Assign):
+                value_src = ast.unparse(statement.value)
+                if any(marker in value_src for marker in factory_markers):
+                    local_auth_aliases.update(
+                        target.id
+                        for target in statement.targets
+                        if isinstance(target, ast.Name)
+                    )
+            elif isinstance(statement, ast.Return) and isinstance(
+                statement.value, ast.Name
+            ):
+                returned_names.add(statement.value.id)
+
+        for statement in node.body:
+            if not isinstance(statement, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            defaults = list(statement.args.defaults) + [
+                default for default in statement.args.kw_defaults if default is not None
+            ]
+            for default in defaults:
+                source = ast.unparse(default)
+                if any(marker in source for marker in factory_markers) or any(
+                    re.search(rf"Depends\(\s*{re.escape(alias)}\s*[),]", source)
+                    for alias in local_auth_aliases
+                ):
+                    nested_auth_dependencies.add(statement.name)
+                    break
+
+        if returned_names & nested_auth_dependencies:
+            verified_factories.add(node.name)
+
+    for node in tree.body:
+        if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Call):
+            continue
+        factory = node.value.func
+        if not isinstance(factory, ast.Name) or factory.id not in verified_factories:
+            continue
+        aliases.update(
+            target.id for target in node.targets if isinstance(target, ast.Name)
+        )
     return aliases
 
 
-def _has_auth_depends(node: ast.FunctionDef | ast.AsyncFunctionDef, auth_aliases: frozenset[str] = frozenset()) -> bool:
+def _has_auth_depends(
+    node: ast.FunctionDef | ast.AsyncFunctionDef,
+    auth_aliases: frozenset[str] = frozenset(),
+) -> bool:
     """
     Return True if the function is protected by auth, either via:
       (a) a parameter default containing Depends(<auth_func>), or
@@ -233,7 +308,9 @@ def _has_auth_depends(node: ast.FunctionDef | ast.AsyncFunctionDef, auth_aliases
           that raises on failure — used in files that predate the Depends pattern.
     """
     # (a) parameter default check
-    all_defaults = list(node.args.defaults) + [d for d in node.args.kw_defaults if d is not None]
+    all_defaults = list(node.args.defaults) + [
+        d for d in node.args.kw_defaults if d is not None
+    ]
     for default in all_defaults:
         src = ast.unparse(default)
         if any(marker in src for marker in AUTH_DEPENDS_MARKERS):
@@ -241,7 +318,10 @@ def _has_auth_depends(node: ast.FunctionDef | ast.AsyncFunctionDef, auth_aliases
         # A verified module-local alias: Depends(_admin) where _admin itself
         # depends on require_role(...). Resolved, not trusted — see
         # _verified_auth_aliases.
-        if any(re.search(rf"Depends\(\s*{re.escape(alias)}\s*[),]", src) for alias in auth_aliases):
+        if any(
+            re.search(rf"Depends\(\s*{re.escape(alias)}\s*[),]", src)
+            for alias in auth_aliases
+        ):
             return True
 
     # (b) body-level imperative auth call
@@ -315,11 +395,15 @@ def main() -> int:
             scanned += 1
 
     if all_violations:
-        print(f"Gate A FAILED — {len(all_violations)} mutating endpoint(s) missing auth:")
+        print(
+            f"Gate A FAILED — {len(all_violations)} mutating endpoint(s) missing auth:"
+        )
         for v in all_violations:
             print(v)
         print()
-        print("Fix: add  user: TokenPayload = Depends(require_role('trader'))  to each.")
+        print(
+            "Fix: add  user: TokenPayload = Depends(require_role('trader'))  to each."
+        )
         return 1
 
     print(f"Gate A PASSED — {scanned} files scanned, all mutating endpoints have auth.")
