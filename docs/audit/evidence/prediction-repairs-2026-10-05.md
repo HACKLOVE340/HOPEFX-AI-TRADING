@@ -16,6 +16,9 @@ It does **not** claim a profitable model or a successful retrain.
 - **MTF RSI semantics** — `ml/mtf_features.py::_rsi` now reports 100 for a
   completed all-up window, 0 for all-down, and 50 only for a genuinely flat
   window.
+  `brain.hopefx_brain._edge_indicators` now reuses that same canonical RSI
+  implementation so live edge routing and MTF model features cannot drift onto
+  different RSI semantics.
 - **Final holdout purge** — `ml/train_advanced.py::train_final_model` now uses
   a chronological purge equal to the forward-label horizon before the final
   holdout. Walk-forward CV already had the corresponding gap.
@@ -70,3 +73,9 @@ It does **not** claim a profitable model or a successful retrain.
 2. Retrain affected model artifacts on the corrected feature definitions.
 3. Run leakage-safe OOS evaluation and the canonical Net Edge report.
 4. Keep the decision layer abstaining unless existing promotion gates pass.
+
+## Documentation truth cleanup
+
+- Removed the stale live-code comment claiming a fixed "122-feature, 68% OOS
+  accuracy" predictor. Current model influence remains governed by measured
+  component-skill gates; no historical headline is treated as current proof.
