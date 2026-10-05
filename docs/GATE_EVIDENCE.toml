@@ -9,6 +9,20 @@
 # injected — what defect was introduced. Rule 1's claim is about a
 #            specific failure, not about coverage.
 
+[[gate]]
+id = "paper_personal_quote_freshness"
+kind = "runtime_guard"
+runs = "core/account_registry.py:AccountRegistry._create_broker"
+evidence = "tests/unit/test_paper_trading_lifecycle.py::test_personal_paper_requires_real_quote_by_default"
+injected = "Create a paper account without PAPER_RAISE_ON_STALE and submit a market order against a seeded quote without a tick; the order must refuse and leave the position and order books empty. Removing the guard made this test fill at the static 3300 quote."
+
+[[gate]]
+id = "signal_engine_autostart_order_gate"
+kind = "runtime_guard"
+runs = "core/signal_engine.py:_execute_if_approved"
+evidence = "tests/unit/test_paper_trading_lifecycle.py::test_signal_engine_does_not_auto_trade_when_engine_autostart_is_off"
+injected = "Enable SIGNAL_ENGINE_AUTO_TRADE while ENGINE_AUTOSTART is false and offer a broker and executable signal; risk and placement must never run. Removing the autostart check made both run."
+
 # Runtime guard: a caller supplied request ID must be safe before it enters
 # Runtime guard: queued AI jobs must keep their own request correlation when
 # dispatched from an unrelated worker and when recovered after a restart.

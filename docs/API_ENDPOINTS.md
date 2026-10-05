@@ -568,11 +568,14 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/payments/webhook` | None | Receive on-chain confirmation callbacks from a crypto payment processor | Payments, Payments |
 | `POST` | `/api/payments/withdraw` | JWT | Initiate a fiat withdrawal | Payments |
 | `GET` | `/api/performance/attribution` | JWT | P&L attribution by factor | Performance |
+| `GET` | `/api/performance/account` | JWT | Account Performance | Performance |
+| `GET` | `/api/performance/account/equity-curve` | JWT | Account Equity Curve | Performance |
+| `GET` | `/api/performance/account/weekly` | JWT | Account Weekly | Performance |
 | `GET` | `/api/performance/equity-curve` | JWT | Equity curve time series | Performance |
-| `GET` | `/api/performance/export` | JWT | Export performance data as CSV or JSON | Performance |
+| `GET` | `/api/performance/export` | JWT | Export personal performance as CSV, JSON or PDF | Performance |
 | `GET` | `/api/performance/metrics` | JWT | Performance metrics (alias for /summary) | Performance |
 | `GET` | `/api/performance/public` | None | Public performance summary | Performance |
-| `GET` | `/api/performance/summary` | JWT | Performance summary (alias for /public) | Performance |
+| `GET` | `/api/performance/summary` | JWT | Authenticated account performance summary | Performance |
 | `GET` | `/api/performance/trade-breakdown` | JWT | Trade breakdown by symbol, strategy, session | Performance |
 | `POST` | `/api/performance/weekly-report/generate` | JWT | Trigger weekly performance report generation | Performance |
 | `GET` | `/api/performance/weekly-report/latest` | JWT | Get the most recent weekly performance report | Performance |

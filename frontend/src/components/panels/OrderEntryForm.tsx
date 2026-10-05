@@ -402,6 +402,8 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
       qc.invalidateQueries({ queryKey: ['positions'] });
       qc.invalidateQueries({ queryKey: ['account'] });
       qc.invalidateQueries({ queryKey: ['trades'] });
+      qc.invalidateQueries({ queryKey: ['performance'] });
+      qc.invalidateQueries({ queryKey: ['recent-trades-tab'] });
       onOrderPlaced?.();
     } catch (e: unknown) {
       const httpStatus = (e as { response?: { status?: number } })?.response?.status;

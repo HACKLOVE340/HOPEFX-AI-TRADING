@@ -316,7 +316,9 @@ export const useStore = create<AppStore>()(
           // Invalidate the in-memory CSRF cache so the next request fetches a
           // fresh token rather than sending a stale one the server has expired.
           resetCsrfCache();
-          set({ token: null, user: null, isAuthenticated: false, plan: 'free', trial: false, trialDaysRemaining: null }, false, 'auth/clearAuth');
+          set({ token: null, user: null, isAuthenticated: false, plan: 'free', trial: false, trialDaysRemaining: null,
+            positions: [], account: null, equityCurve: [], performanceSummary: null,
+            equitySnapshot: null, riskSnapshot: null }, false, 'auth/clearAuth');
         },
 
         setPlan: (plan, trial = false, trialDaysRemaining = null) =>

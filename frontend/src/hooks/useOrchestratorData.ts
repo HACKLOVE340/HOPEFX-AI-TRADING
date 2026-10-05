@@ -192,13 +192,14 @@ export function useQualityReport(symbol = 'XAU_USD') {
 // ── Equity curve (every 30s, delayed 3s) ─────────────────────────────────────
 
 export function useEquityCurve() {
+  const userId         = useStore((s) => s.user?.id);
   const setEquityCurve = useStore((s) => s.setEquityCurve);
   const isAuth         = useStore(selectIsAuth);
   const hydrated       = useHasHydrated();
   const delayed        = useDelayedEnabled(BOOTSTRAP_DELAY_MS);
 
   const query = useQuery<EquityPoint[]>({
-    queryKey: ['performance', 'equity-curve'],
+    queryKey: ['performance', 'equity-curve', userId],
     queryFn:  async () => {
       const res = await performanceApi.equityCurve();
       // Defend against malformed payloads (non-array, missing/NaN fields) so a
@@ -225,15 +226,16 @@ export function useEquityCurve() {
 // ── Performance summary (every 30s, delayed 3s) ──────────────────────────────
 
 export function usePerformanceSummary() {
+  const userId                = useStore((s) => s.user?.id);
   const setPerformanceSummary = useStore((s) => s.setPerformanceSummary);
   const isAuth                = useStore(selectIsAuth);
   const hydrated              = useHasHydrated();
   const delayed               = useDelayedEnabled(BOOTSTRAP_DELAY_MS);
 
   const query = useQuery<PerformanceSummary>({
-    queryKey: ['performance', 'summary'],
+    queryKey: ['performance', 'summary', userId],
     queryFn:  async () => {
-      const res = await performanceApi.summary();
+      const res = await performanceApi.tradingSummary();
       return res.data;
     },
     enabled:         hydrated && isAuth && delayed,
@@ -259,6 +261,7 @@ export function usePerformanceSummary() {
 // first trade event arrives.
 
 export function useAccount() {
+  const userId     = useStore((s) => s.user?.id);
   const setAccount = useStore((s) => s.setAccount);
   const account    = useStore((s) => s.account);
   const feedLive   = useStore(selectFeedLive);
@@ -266,7 +269,7 @@ export function useAccount() {
   const hydrated   = useHasHydrated();
 
   const query = useQuery<AccountMetrics>({
-    queryKey: ['account'],
+    queryKey: ['account', userId],
     queryFn:  async () => {
       const res = await tradingApi.account();
       return res.data as AccountMetrics;
@@ -309,13 +312,14 @@ function normalizePosition(raw: Record<string, unknown>): Position {
 }
 
 export function usePositions() {
+  const userId      = useStore((s) => s.user?.id);
   const setPositions = useStore((s) => s.setPositions);
   const feedLive     = useStore(selectFeedLive);
   const isAuth       = useStore(selectIsAuth);
   const hydrated     = useHasHydrated();
 
   const query = useQuery<Position[]>({
-    queryKey: ['positions'],
+    queryKey: ['positions', userId],
     queryFn:  async () => {
       const res = await tradingApi.positions();
       // Backend may return { positions: [...] } or a bare array

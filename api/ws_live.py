@@ -456,7 +456,8 @@ class LiveConnectionManager:
         targets = [
             (cid, ws)
             for cid, subs in list(self._subscriptions.items())
-            if (channel in subs or (not subs and implicit_all_ok)) and (ws := self._connections.get(cid)) is not None
+            if (channel in subs or (not subs and implicit_all_ok))
+            and (ws := self._connections.get(cid)) is not None
         ]
         if not targets:
             return
@@ -802,7 +803,9 @@ def _get_live_price(symbol: str) -> float | None:
         if pe is not None:
             tick = pe.get_last_price(broker_key)
             if tick is not None:
-                mid = getattr(tick, "mid", None) or ((getattr(tick, "bid", 0) + getattr(tick, "ask", 0)) / 2)
+                mid = getattr(tick, "mid", None) or (
+                    (getattr(tick, "bid", 0) + getattr(tick, "ask", 0)) / 2
+                )
                 if mid and mid > 0:
                     return float(mid)
     except Exception as exc:
@@ -1007,8 +1010,8 @@ async def _eventbus_tick_once(attempt: int) -> int:
                 _rc = await _get_redis()
                 if _rc is not None:
                     await _rc.setex(f"tick:{symbol}", 60, json.dumps(tick_data))
-            except Exception:  # nosec B110 — non-fatal, fallback chain degrades gracefully  # noqa: S110
-                pass
+            except Exception as exc:
+                logger.debug("Public tick cache write unavailable: %s", type(exc).__name__)
     except Exception as exc:
         delay = _retry_delays[min(attempt, len(_retry_delays) - 1)]
         logger.warning(
@@ -1139,7 +1142,9 @@ async def _signal_message_once(msg: dict) -> None:
     # Normalise to the frontend WsMessage schema:
     # { type: "signal", data: Signal }
     direction_raw = (msg.get("direction") or "neutral").lower()
-    direction_fe = "long" if direction_raw == "buy" else "short" if direction_raw == "sell" else "neutral"
+    direction_fe = (
+        "long" if direction_raw == "buy" else "short" if direction_raw == "sell" else "neutral"
+    )
     mid = msg.get("mid", 0.0)
     symbol = msg.get("symbol", "XAU/USD")
 
@@ -1201,7 +1206,9 @@ async def _broadcast_no_live_feed() -> None:
                 "prices",
                 {
                     "type": "no_live_feed",
-                    "message": ("No live broker connection. Connect a broker in Settings to receive real-time prices."),
+                    "message": (
+                        "No live broker connection. Connect a broker in Settings to receive real-time prices."
+                    ),
                     "timestamp": int(datetime.now(UTC).timestamp() * 1000),
                 },
             )
@@ -1255,7 +1262,10 @@ async def _price_live_only_once(no_feed_warned: set[str], startup_grace_until: f
                         },
                     },
                 )
-            elif symbol not in no_feed_warned and asyncio.get_running_loop().time() > startup_grace_until:
+            elif (
+                symbol not in no_feed_warned
+                and asyncio.get_running_loop().time() > startup_grace_until
+            ):
                 # Only warn after the grace period so we don't flash the
                 # banner during the initial yfinance fetch.
                 no_feed_warned.add(symbol)
@@ -1488,7 +1498,9 @@ async def _chartbot_once() -> None:
                     "vwap": snap.vwap,
                     "tick_count": snap.tick_count,
                 }
-                await _manager.broadcast("microstructure", {"type": "microstructure", "data": micro_data})
+                await _manager.broadcast(
+                    "microstructure", {"type": "microstructure", "data": micro_data}
+                )
                 await _manager.broadcast(
                     "volume_delta",
                     {
@@ -1523,7 +1535,12 @@ async def _chartbot_once() -> None:
             rm = getattr(_app_state, "risk_manager", None) if _app_state else None
             if rm is not None:
                 risk_data: dict = {}
-                for attr in ("daily_loss_pct", "max_drawdown_pct", "open_risk_pct", "kill_switch_active"):
+                for attr in (
+                    "daily_loss_pct",
+                    "max_drawdown_pct",
+                    "open_risk_pct",
+                    "kill_switch_active",
+                ):
                     val = getattr(rm, attr, None)
                     if val is not None:
                         risk_data[attr] = val
@@ -1627,8 +1644,6 @@ async def _chartbot_broadcaster() -> None:
 async def _build_account_message(broker: Any) -> dict | None:
     """Render one account's metrics in the AccountMetrics shape the frontend
     store expects. Returns None when the broker has nothing to report."""
-    from core.app_state import app_state as _app_state  # type: ignore[import]
-
     # A broker that is not there has nothing to report, which is exactly what
     # the docstring promises this returns None for. Without this the call
     # raised AttributeError. Its only caller checks `resolution.broker is None`
@@ -1662,12 +1677,28 @@ async def _build_account_message(broker: Any) -> dict | None:
     daily_pnl_pct = (daily_pnl / balance * 100) if balance > 0 else 0.0
     total_pnl = float(_acct_get("total_pnl", _acct_get("realized_pnl", 0.0)))
 
-    # Risk manager stats (optional). Process-wide, not per account — these are
-    # engine statistics rather than anybody's balance.
-    rm = getattr(_app_state, "risk_manager", None) if _app_state else None
-    win_rate = float(getattr(rm, "win_rate", 0.0) or 0.0)
-    sharpe = float(getattr(rm, "sharpe_ratio", 0.0) or 0.0)
-    max_dd = float(getattr(rm, "max_drawdown_pct", 0.0) or 0.0)
+    # This message is sent per user. Shared engine risk statistics would
+    # overwrite the authenticated account statistics fetched by REST.
+    closed = broker.get_closed_trades() if hasattr(broker, "get_closed_trades") else []
+    pnls = [float(t.realized_pnl) for t in closed]
+    win_rate = round(sum(p > 0 for p in pnls) / len(pnls) * 100, 2) if pnls else None
+    initial = float(getattr(broker, "initial_balance", 0) or 0)
+    running = initial
+    peak = initial
+    max_dd = None
+    for pnl in pnls:
+        running += pnl
+        peak = max(peak, running)
+        dd = (peak - running) / peak * 100 if peak > 0 else 0
+        max_dd = max(max_dd or 0, dd)
+    sharpe = None
+    if initial > 0 and len(pnls) >= 50:
+        import math
+
+        returns = [p / initial for p in pnls]
+        mean = sum(returns) / len(returns)
+        std = math.sqrt(sum((r - mean) ** 2 for r in returns) / len(returns))
+        sharpe = round(mean / std * math.sqrt(252), 3) if std > 0 else None
 
     _pos_coro = broker.get_positions() if hasattr(broker, "get_positions") else []
     positions = await _pos_coro if asyncio.iscoroutine(_pos_coro) else _pos_coro
@@ -1684,9 +1715,9 @@ async def _build_account_message(broker: Any) -> dict | None:
             "daily_pnl": round(daily_pnl, 2),
             "daily_pnl_pct": round(daily_pnl_pct, 4),
             "total_pnl": round(total_pnl, 2),
-            "win_rate": round(win_rate, 2),
-            "sharpe_ratio": round(sharpe, 4),
-            "max_drawdown": round(max_dd, 4),
+            "win_rate": win_rate,
+            "sharpe_ratio": sharpe,
+            "max_drawdown": round(max_dd, 4) if max_dd is not None else None,
             "open_trades": open_trades,
         },
     }
@@ -1913,24 +1944,37 @@ async def _ws_auth_gate(cid: str, websocket: Any) -> bool:
         if msg.get("type") != "auth":
             await _manager.send(
                 cid,
-                {"type": "error", "code": "AUTH_REQUIRED", "message": "First message must be {type: auth, token: ...}"},
+                {
+                    "type": "error",
+                    "code": "AUTH_REQUIRED",
+                    "message": "First message must be {type: auth, token: ...}",
+                },
             )
             await _safe_ws_close(websocket, code=4001)
             _manager.disconnect(cid)
             return False
         payload = _validate_ws_token(msg.get("token", ""))
         if payload is None:
-            await _manager.send(cid, {"type": "error", "code": "AUTH_FAILED", "message": "Invalid or expired token"})
+            await _manager.send(
+                cid, {"type": "error", "code": "AUTH_FAILED", "message": "Invalid or expired token"}
+            )
             await _safe_ws_close(websocket, code=4001)
             _manager.disconnect(cid)
             return False
         user_id = str(payload.get("sub", payload.get("user_id", "unknown")))
         _manager.authenticate(cid, user_id)
-        await _manager.send(cid, {"type": "auth_ok", "user_id": user_id, "role": payload.get("role", "trader")})
+        await _manager.send(
+            cid, {"type": "auth_ok", "user_id": user_id, "role": payload.get("role", "trader")}
+        )
         return True
     except TimeoutError:
         await _manager.send(
-            cid, {"type": "error", "code": "AUTH_TIMEOUT", "message": f"Auth required within {AUTH_TIMEOUT_SECONDS}s"}
+            cid,
+            {
+                "type": "error",
+                "code": "AUTH_TIMEOUT",
+                "message": f"Auth required within {AUTH_TIMEOUT_SECONDS}s",
+            },
         )
         await _safe_ws_close(websocket, code=4001)
         _manager.disconnect(cid)
@@ -1991,11 +2035,17 @@ async def _ws_handle_message(cid: str, msg: dict) -> None:
                 await _manager.send(cid, {"type": "auth_ok", "user_id": user_id, "role": role})
             else:
                 await _manager.send(
-                    cid, {"type": "error", "code": "AUTH_FAILED", "message": "Invalid or expired token"}
+                    cid,
+                    {"type": "error", "code": "AUTH_FAILED", "message": "Invalid or expired token"},
                 )
     else:
         await _manager.send(
-            cid, {"type": "error", "code": "UNKNOWN_MESSAGE_TYPE", "message": f"Unknown message type: {msg_type}"}
+            cid,
+            {
+                "type": "error",
+                "code": "UNKNOWN_MESSAGE_TYPE",
+                "message": f"Unknown message type: {msg_type}",
+            },
         )
 
 
@@ -2008,7 +2058,12 @@ async def _ws_message_loop(cid: str, websocket: Any) -> None:
                 msg = json.loads(raw)
             except json.JSONDecodeError:
                 await _manager.send(
-                    cid, {"type": "error", "code": "INVALID_JSON", "message": "Message must be valid JSON"}
+                    cid,
+                    {
+                        "type": "error",
+                        "code": "INVALID_JSON",
+                        "message": "Message must be valid JSON",
+                    },
                 )
                 continue
             await _ws_handle_message(cid, msg)
@@ -2060,7 +2115,9 @@ async def push_position_close(position_id: str, user_id: str | None = None) -> N
     if not user_id:
         logger.warning("position_close dropped: no owning user_id. position_id=%s", position_id)
         return
-    await _manager.send_to_user(user_id, "positions", {"type": "position_close", "data": {"id": position_id}})
+    await _manager.send_to_user(
+        user_id, "positions", {"type": "position_close", "data": {"id": position_id}}
+    )
 
 
 async def push_signal(signal: dict) -> None:
@@ -2150,7 +2207,9 @@ def _get_nuclear_state() -> dict | None:
         return None
 
 
-async def _nuclear_stream_once(websocket: Any, last_heartbeat: float, last_severity: int) -> tuple[float, int] | None:
+async def _nuclear_stream_once(
+    websocket: Any, last_heartbeat: float, last_severity: int
+) -> tuple[float, int] | None:
     """One pass of the nuclear dashboard feed.
 
     Returns the next `(last_heartbeat, last_severity)`, or **None when the
@@ -2209,7 +2268,9 @@ async def _nuclear_stream_once(websocket: Any, last_heartbeat: float, last_sever
         if (
             last_severity >= 7
             and severity < 7
-            and not await _send({"type": "nuclear_resume", "data": {"ts": datetime.now(UTC).isoformat()}})
+            and not await _send(
+                {"type": "nuclear_resume", "data": {"ts": datetime.now(UTC).isoformat()}}
+            )
         ):
             return None
 
@@ -2269,7 +2330,9 @@ async def ws_nuclear(websocket: WebSocket) -> None:
     payload = _validate_ws_token(msg.get("token", ""))
     if not payload:
         await websocket.send_text(
-            json.dumps({"type": "error", "code": "AUTH_FAILED", "message": "Invalid or expired token"})
+            json.dumps(
+                {"type": "error", "code": "AUTH_FAILED", "message": "Invalid or expired token"}
+            )
         )
         await _safe_ws_close(websocket, code=4001)
         return
@@ -2332,7 +2395,9 @@ async def broadcast_system_event(event: dict) -> None:
 # ─── /ws/notifications ────────────────────────────────────────────────────────
 
 
-async def _pubsub_pump_once(websocket: Any, pubsub: Any, last_heartbeat: float, *, message_type: str) -> float | None:
+async def _pubsub_pump_once(
+    websocket: Any, pubsub: Any, last_heartbeat: float, *, message_type: str
+) -> float | None:
     """One pass of a Redis pub/sub pump: heartbeat if due, then poll Redis.
 
     Returns the new heartbeat stamp, or **None when the socket should close**.
@@ -2357,7 +2422,9 @@ async def _pubsub_pump_once(websocket: Any, pubsub: Any, last_heartbeat: float, 
         last_heartbeat = now
 
     try:
-        message = await asyncio.wait_for(pubsub.get_message(ignore_subscribe_messages=True), timeout=2.0)
+        message = await asyncio.wait_for(
+            pubsub.get_message(ignore_subscribe_messages=True), timeout=2.0
+        )
         if message and message.get("type") == "message":
             try:
                 data = json.loads(message["data"])
@@ -2438,7 +2505,9 @@ async def ws_notifications(websocket: WebSocket) -> None:
         payload = _validate_ws_token(msg.get("token", ""))
         if not payload:
             await websocket.send_text(
-                json.dumps({"type": "error", "code": "AUTH_FAILED", "message": "Invalid or expired token"})
+                json.dumps(
+                    {"type": "error", "code": "AUTH_FAILED", "message": "Invalid or expired token"}
+                )
             )
             await _safe_ws_close(websocket, code=4001)
             return
@@ -2465,7 +2534,9 @@ async def ws_notifications(websocket: WebSocket) -> None:
 
         try:
             while True:
-                nxt = await _pubsub_pump_once(websocket, pubsub, last_heartbeat, message_type="notification")
+                nxt = await _pubsub_pump_once(
+                    websocket, pubsub, last_heartbeat, message_type="notification"
+                )
                 if nxt is None:
                     break
                 last_heartbeat = nxt
@@ -2541,7 +2612,9 @@ async def ws_audit_events(websocket: WebSocket) -> None:
         payload = _validate_ws_token(msg.get("token", ""))
         if not payload:
             await websocket.send_text(
-                json.dumps({"type": "error", "code": "AUTH_FAILED", "message": "Invalid or expired token"})
+                json.dumps(
+                    {"type": "error", "code": "AUTH_FAILED", "message": "Invalid or expired token"}
+                )
             )
             await _safe_ws_close(websocket, code=4001)
             return
@@ -2551,7 +2624,9 @@ async def ws_audit_events(websocket: WebSocket) -> None:
 
     # Restrict to admin and superadmin roles
     if role not in ("admin", "superadmin"):
-        await websocket.send_text(json.dumps({"type": "error", "code": "FORBIDDEN", "message": "Admin role required"}))
+        await websocket.send_text(
+            json.dumps({"type": "error", "code": "FORBIDDEN", "message": "Admin role required"})
+        )
         await _safe_ws_close(websocket, code=4003)
         return
 
@@ -2573,7 +2648,9 @@ async def ws_audit_events(websocket: WebSocket) -> None:
 
         try:
             while True:
-                nxt = await _pubsub_pump_once(websocket, pubsub, last_heartbeat, message_type="audit_event")
+                nxt = await _pubsub_pump_once(
+                    websocket, pubsub, last_heartbeat, message_type="audit_event"
+                )
                 if nxt is None:
                     break
                 last_heartbeat = nxt

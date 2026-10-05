@@ -121,7 +121,11 @@ _deep_ensemble_store: Any | None = None
 # Separate from DeepEnsembleStore: a lightweight single-model LSTM that blends
 # with the XGBoost probability when LSTM_SIGNAL_ENABLED=true.
 _lstm_signal_layer: Any | None = None
-_LSTM_SIGNAL_ENABLED: bool = os.getenv("LSTM_SIGNAL_ENABLED", "false").lower() in ("1", "true", "yes")
+_LSTM_SIGNAL_ENABLED: bool = os.getenv("LSTM_SIGNAL_ENABLED", "false").lower() in (
+    "1",
+    "true",
+    "yes",
+)
 _LSTM_SIGNAL_WEIGHT: float = float(os.getenv("LSTM_SIGNAL_WEIGHT", "0.0"))
 
 
@@ -505,7 +509,9 @@ async def _fetch_market_data(
             # guard working, not an incident.
             logger.warning("Broker OHLCV fetch failed for %s: %s", symbol, exc)
     elif engine is None:
-        logger.warning("No price engine or broker available — cannot fetch market data for %s", symbol)
+        logger.warning(
+            "No price engine or broker available — cannot fetch market data for %s", symbol
+        )
 
     return None
 
@@ -558,7 +564,11 @@ def _compute_signal(
     if signal is None:
         return None
 
-    direction: str = signal.signal_type.value if hasattr(signal.signal_type, "value") else str(signal.signal_type)
+    direction: str = (
+        signal.signal_type.value
+        if hasattr(signal.signal_type, "value")
+        else str(signal.signal_type)
+    )
     return {
         "direction": direction,
         "base_confidence": getattr(signal, "confidence", 0.0),
@@ -767,7 +777,14 @@ def _store_has_skill(name: str, blended: float, prob: float, symbol: str) -> boo
         logger.warning("%s skill weight unreadable (%s) — not blended", name, exc)
         return False
     if skill.weight <= 0.0:
-        logger.info("%s view %.4f for %s not blended (kept %.4f) — %s", name, blended, symbol, prob, skill.reason)
+        logger.info(
+            "%s view %.4f for %s not blended (kept %.4f) — %s",
+            name,
+            blended,
+            symbol,
+            prob,
+            skill.reason,
+        )
         return False
     return True
 
@@ -841,7 +858,9 @@ def _apply_lstm_signal_blend(
 
         skill = component_weight("LSTMSignalLayer")
         if skill.weight <= 0.0:
-            logger.debug("Phase4b LSTM view %.4f for %s not blended — %s", lstm_prob, symbol, skill.reason)
+            logger.debug(
+                "Phase4b LSTM view %.4f for %s not blended — %s", lstm_prob, symbol, skill.reason
+            )
             return prob
         w = _LSTM_SIGNAL_WEIGHT
         blended = (1.0 - w) * prob + w * lstm_prob
@@ -983,7 +1002,9 @@ def _predict_basic(
         return float(np.nan_to_num(val, nan=0.0, posinf=0.0, neginf=0.0))
 
     feat = {
-        "close": float(data.get("close", 0.0)) if np.isfinite(float(data.get("close", 0.0))) else 0.0,
+        "close": (
+            float(data.get("close", 0.0)) if np.isfinite(float(data.get("close", 0.0))) else 0.0
+        ),
         "open": float(data.get("open", 0.0)) if np.isfinite(float(data.get("open", 0.0))) else 0.0,
         "high": float(data.get("high", 0.0)) if np.isfinite(float(data.get("high", 0.0))) else 0.0,
         "low": float(data.get("low", 0.0)) if np.isfinite(float(data.get("low", 0.0))) else 0.0,
@@ -1036,7 +1057,11 @@ def _compute_ml_probability(
         # returned a constant 0.5532 (prediction-component audit).
         from ml.component_skill import component_weight
 
-        hybrid = _get_hybrid_predictor() if component_weight("HybridEnsemblePredictor").weight > 0 else None
+        hybrid = (
+            _get_hybrid_predictor()
+            if component_weight("HybridEnsemblePredictor").weight > 0
+            else None
+        )
         if hybrid is not None:
             adv_predictor = get_advanced_predictor()
             if adv_predictor is not None and adv_predictor.is_available:
@@ -1048,7 +1073,10 @@ def _compute_ml_probability(
                         logger.debug("HybridEnsemble prob=%.4f for %s", prob, symbol)
                         return float(prob), "hybrid_ensemble_v1"
                 except Exception as _he:
-                    logger.debug("HybridEnsemble predict failed (%s) — falling back to AdvancedPredictor", _he)
+                    logger.debug(
+                        "HybridEnsemble predict failed (%s) — falling back to AdvancedPredictor",
+                        _he,
+                    )
 
         # Path 2: Advanced XGBoost (Phase 1-4 chain)
         adv_predictor = get_advanced_predictor()
@@ -1585,7 +1613,9 @@ async def _assess_risk_and_size(
     if not _run_signal_filter(signal_payload, ohlcv_proxy, symbol):
         return None
 
-    signal_strength = _compute_signal_strength(signal_payload, symbol, direction, entry, sl_price, equity, data)
+    signal_strength = _compute_signal_strength(
+        signal_payload, symbol, direction, entry, sl_price, equity, data
+    )
     volatility = _estimate_annualised_volatility(data, entry)
 
     sizing = risk_manager.calculate_position_size(
@@ -1658,9 +1688,13 @@ async def _place_order_and_notify(
         return
 
     # Validate the order result before recording the fill.
-    order_status = getattr(order, "status", None) or (order.get("status") if isinstance(order, dict) else None)
+    order_status = getattr(order, "status", None) or (
+        order.get("status") if isinstance(order, dict) else None
+    )
     if order_status in ("rejected", "error", "cancelled"):
-        reason = getattr(order, "reason", None) or (order.get("reason") if isinstance(order, dict) else "unknown")
+        reason = getattr(order, "reason", None) or (
+            order.get("reason") if isinstance(order, dict) else "unknown"
+        )
         logger.error(
             "Auto-trade order rejected: %s %s qty=%s status=%s reason=%s",
             direction,
@@ -1671,7 +1705,9 @@ async def _place_order_and_notify(
         )
         return
 
-    order_id = getattr(order, "id", None) or (order.get("order_id") if isinstance(order, dict) else "unknown")
+    order_id = getattr(order, "id", None) or (
+        order.get("order_id") if isinstance(order, dict) else "unknown"
+    )
     logger.info(
         "Auto-trade executed: %s %s confidence=%.2f qty=%s order_id=%s",
         direction,
@@ -1746,7 +1782,9 @@ async def _broadcast_fill(
             or float(signal_payload["entry_price"])
         )
         trade_id = (
-            getattr(order, "id", None) or (order.get("order_id") if isinstance(order, dict) else None) or "unknown"
+            getattr(order, "id", None)
+            or (order.get("order_id") if isinstance(order, dict) else None)
+            or "unknown"
         )
         trade_msg = {
             "type": "trade_fill",
@@ -1853,6 +1891,12 @@ async def _execute_if_approved(
     if not _AUTO_TRADE:
         return
 
+    # The signal loop is started for read-only analysis even when the shared
+    # trading engine is idle. Require the same explicit startup opt-in before
+    # it may submit orders to the deployment's shared broker.
+    if os.getenv("ENGINE_AUTOSTART", "false").lower() != "true":
+        return
+
     if not _check_live_trading_gate():
         return
 
@@ -1890,7 +1934,9 @@ async def _execute_if_approved(
         return
 
     try:
-        quantity = await _assess_risk_and_size(broker, risk_manager, symbol, direction, signal_payload, data)
+        quantity = await _assess_risk_and_size(
+            broker, risk_manager, symbol, direction, signal_payload, data
+        )
     except Exception as exc:
         logger.error("Risk assessment failed in signal engine for %s: %s", symbol, exc)
         return
@@ -1899,7 +1945,9 @@ async def _execute_if_approved(
         return
 
     try:
-        await _place_order_and_notify(broker, app_state, symbol, direction, quantity, signal_payload)
+        await _place_order_and_notify(
+            broker, app_state, symbol, direction, quantity, signal_payload
+        )
     except Exception as exc:
         logger.error("Auto-trade order failed for %s: %s", symbol, exc)
 
@@ -1931,7 +1979,11 @@ def _compute_atr(highs: list, lows: list, closes: list, entry_price: float) -> f
         h[1:] - lo[1:],
         np.maximum(np.abs(h[1:] - c[:-1]), np.abs(lo[1:] - c[:-1])),
     )
-    return float(np.mean(tr[-_ATR_MIN_BARS:])) if len(tr) >= _ATR_MIN_BARS else entry_price * _ATR_FALLBACK_FRAC
+    return (
+        float(np.mean(tr[-_ATR_MIN_BARS:]))
+        if len(tr) >= _ATR_MIN_BARS
+        else entry_price * _ATR_FALLBACK_FRAC
+    )
 
 
 def _resolve_sl_tp(
@@ -1972,12 +2024,20 @@ def _resolve_sl_tp(
         sl = (
             sl_raw
             if sl_raw is not None
-            else (entry_price * (1 - _SL_FALLBACK_FRAC) if is_long else entry_price * (1 + _SL_FALLBACK_FRAC))
+            else (
+                entry_price * (1 - _SL_FALLBACK_FRAC)
+                if is_long
+                else entry_price * (1 + _SL_FALLBACK_FRAC)
+            )
         )
         tp = (
             tp_raw
             if tp_raw is not None
-            else (entry_price * (1 + _TP_FALLBACK_FRAC) if is_long else entry_price * (1 - _TP_FALLBACK_FRAC))
+            else (
+                entry_price * (1 + _TP_FALLBACK_FRAC)
+                if is_long
+                else entry_price * (1 - _TP_FALLBACK_FRAC)
+            )
         )
         return sl, tp
 
@@ -1988,14 +2048,30 @@ def _resolve_sl_tp(
             data.get("prices", [entry_price]),
             entry_price,
         )
-        sl = sl_raw if sl_raw is not None else (entry_price - atr * sl_mult if is_long else entry_price + atr * sl_mult)
-        tp = tp_raw if tp_raw is not None else (entry_price + atr * tp_mult if is_long else entry_price - atr * tp_mult)
+        sl = (
+            sl_raw
+            if sl_raw is not None
+            else (entry_price - atr * sl_mult if is_long else entry_price + atr * sl_mult)
+        )
+        tp = (
+            tp_raw
+            if tp_raw is not None
+            else (entry_price + atr * tp_mult if is_long else entry_price - atr * tp_mult)
+        )
         return sl, tp
 
     except Exception as exc:
         logger.debug("ATR SL/TP computation failed (using fixed fallback): %s", exc)
-        sl = sl_raw or (entry_price * (1 - _SL_FALLBACK_FRAC) if is_long else entry_price * (1 + _SL_FALLBACK_FRAC))
-        tp = tp_raw or (entry_price * (1 + _TP_FALLBACK_FRAC) if is_long else entry_price * (1 - _TP_FALLBACK_FRAC))
+        sl = sl_raw or (
+            entry_price * (1 - _SL_FALLBACK_FRAC)
+            if is_long
+            else entry_price * (1 + _SL_FALLBACK_FRAC)
+        )
+        tp = tp_raw or (
+            entry_price * (1 + _TP_FALLBACK_FRAC)
+            if is_long
+            else entry_price * (1 - _TP_FALLBACK_FRAC)
+        )
         return sl, tp
 
 
@@ -2148,9 +2224,14 @@ async def _tick(app_state: Any) -> None:
             _broker = getattr(app_state, "broker", None)
             if _broker is not None:
                 _raw_pos = await _broker.get_positions()
-                _pos_map = {getattr(p, "symbol", "UNK"): float(getattr(p, "quantity", 0)) for p in (_raw_pos or [])}
+                _pos_map = {
+                    getattr(p, "symbol", "UNK"): float(getattr(p, "quantity", 0))
+                    for p in (_raw_pos or [])
+                }
                 _total_pnl = sum(float(getattr(p, "unrealized_pnl", 0)) for p in (_raw_pos or []))
-                signal_payload = _enrich_signal_with_factors(signal_payload, _pos_map, _total_pnl, app_state=app_state)
+                signal_payload = _enrich_signal_with_factors(
+                    signal_payload, _pos_map, _total_pnl, app_state=app_state
+                )
         except Exception as _fac_exc:
             logger.debug("Factor enrichment skipped (non-fatal): %s", _fac_exc)
 
@@ -2162,9 +2243,14 @@ async def _tick(app_state: Any) -> None:
             _broker = getattr(app_state, "broker", None)
             if _broker is not None:
                 _raw_pos = await _broker.get_positions()
-                _pos_map = {getattr(p, "symbol", "UNK"): float(getattr(p, "quantity", 0)) for p in (_raw_pos or [])}
+                _pos_map = {
+                    getattr(p, "symbol", "UNK"): float(getattr(p, "quantity", 0))
+                    for p in (_raw_pos or [])
+                }
                 _total_pnl = sum(float(getattr(p, "unrealized_pnl", 0)) for p in (_raw_pos or []))
-                signal_payload = _enrich_signal_with_factors(signal_payload, _pos_map, _total_pnl, app_state=app_state)
+                signal_payload = _enrich_signal_with_factors(
+                    signal_payload, _pos_map, _total_pnl, app_state=app_state
+                )
         except Exception as _fac_exc:
             logger.debug("Factor enrichment skipped (non-fatal): %s", _fac_exc)
 

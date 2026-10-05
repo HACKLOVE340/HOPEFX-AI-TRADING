@@ -968,7 +968,7 @@ async def _record_fill(
         return None
 
     order_id = _get("id", "order_id") or "unknown"
-    fill_price = _get("average_fill_price", "fill_price") or 0.0
+    fill_price = (_get("average_fill_price") or _get("average_price") or _get("fill_price")) or 0.0
     filled_qty = _get("filled_quantity", "quantity") or order.quantity
 
     # Reject if broker signalled a failure status in the result.
@@ -3885,70 +3885,69 @@ def _register_risk_performance_routes(r: Any) -> None:
             }
 
     @r.get("/performance/summary")
-    def get_performance_summary(user: TokenPayload = Depends(get_current_user)):
-        try:
-            broker = getattr(app_state, "broker", None)
-            equity_history = (
-                broker.get_equity_history()
-                if (broker and hasattr(broker, "get_equity_history"))
-                else []
-            )
-            if not equity_history:
-                raise ValueError("no history")
-            values = [v for _, v in equity_history]
-            initial = values[0]
-            final = values[-1]
-            total_return = ((final - initial) / initial * 100) if initial > 0 else 0.0
+    async def get_performance_summary(user: TokenPayload = Depends(get_current_user)):
+        """Authenticated account metrics, backed by visible personal trades."""
+        from api.performance import _personal_equity_and_trades
 
-            # Max drawdown
-            peak, max_dd = initial, 0.0
-            for v in values:
-                peak = max(peak, v)
-                dd = (peak - v) / peak if peak > 0 else 0.0
-                max_dd = max(max_dd, dd)
-
-            # Sharpe from point-to-point returns
-            returns = [
-                (values[i] - values[i - 1]) / values[i - 1]
-                for i in range(1, len(values))
-                if values[i - 1] > 0
-            ]
-            sharpe = 0.0
-            if len(returns) >= 2:
-                mean_r = sum(returns) / len(returns)
-                var = sum((r - mean_r) ** 2 for r in returns) / len(returns)
-                std_r = _math.sqrt(var) if var > 0 else 0.0
-                if std_r > 0:
-                    sharpe = round((mean_r / std_r) * _math.sqrt(252), 3)
-
-            win_rate = sum(1 for r in returns if r > 0) / len(returns) if returns else 0.0
-
-            # Period in days
-            ts_list = [t for t, _ in equity_history]
-            period_days = (
-                max(1, round((ts_list[-1] - ts_list[0]) / 86400)) if len(ts_list) >= 2 else 1
-            )
-
+        points, trades = await _personal_equity_and_trades(user.sub)
+        if not points:
             return {
-                "total_return": round(total_return, 4),
-                "sharpe_ratio": sharpe,
-                "max_drawdown": round(max_dd * 100, 3),
-                "win_rate": round(win_rate * 100, 2),
-                "total_trades": len(returns),
-                "period_days": period_days,
-                "total_strategies": len(_strategy_store),
-            }
-        except Exception as exc:
-            logger.debug("performance/summary fallback: %s", exc)
-            return {
-                "total_return": 0.0,
-                "sharpe_ratio": 0.0,
-                "max_drawdown": 0.0,
-                "win_rate": 0.0,
                 "total_trades": 0,
-                "period_days": 30,
-                "total_strategies": len(_strategy_store),
+                "total_return_pct": None,
+                "win_rate": None,
+                "sharpe_ratio": None,
+                "sortino_ratio": None,
+                "max_drawdown_pct": None,
+                "profit_factor": None,
+                "avg_trade_pnl": None,
+                "best_trade": None,
+                "worst_trade": None,
+                "cvar_95": None,
+                "period_days": None,
+                "total_strategies": 0,
             }
+
+        pnls = [float(t.realized_pnl) for t in trades]
+        starting = points[0].equity
+        gains = sum(p for p in pnls if p > 0)
+        losses = -sum(p for p in pnls if p < 0)
+        returns = [p / starting for p in pnls] if starting > 0 else []
+        sharpe = sortino = cvar = None
+        if len(returns) >= 10:
+            mean = sum(returns) / len(returns)
+            variance = sum((r - mean) ** 2 for r in returns) / len(returns)
+            std = _math.sqrt(variance)
+            sharpe = round(mean / std * _math.sqrt(252), 3) if std > 0 else None
+            from analytics.ratios import downside_deviation
+
+            downside = downside_deviation(returns)
+            sortino = round(mean / downside * _math.sqrt(252), 3) if downside > 0 else None
+        if len(returns) >= 20:
+            worst = sorted(returns)[: max(1, int(len(returns) * 0.05))]
+            cvar = round(abs(sum(worst) / len(worst)), 6)
+        return {
+            "total_return_pct": (
+                round((points[-1].equity - starting) / starting * 100, 4) if starting > 0 else None
+            ),
+            "sharpe_ratio": sharpe,
+            "sortino_ratio": sortino,
+            "max_drawdown_pct": round(abs(min(p.drawdown for p in points)) * 100, 3),
+            "win_rate": round(sum(p > 0 for p in pnls) / len(pnls) * 100, 2) if pnls else None,
+            "profit_factor": round(gains / losses, 3) if losses > 0 else None,
+            "total_trades": len(trades),
+            "avg_trade_pnl": round(sum(pnls) / len(pnls), 2) if pnls else None,
+            "best_trade": max(pnls) if pnls else None,
+            "worst_trade": min(pnls) if pnls else None,
+            "cvar_95": cvar,
+            "period_days": max(
+                1,
+                (
+                    datetime.fromisoformat(points[-1].timestamp)
+                    - datetime.fromisoformat(points[0].timestamp)
+                ).days,
+            ),
+            "total_strategies": len({t.strategy for t in trades}),
+        }
 
     @r.get("/performance/{strategy_id}")
     def get_strategy_performance(strategy_id: str, user: TokenPayload = Depends(get_current_user)):
@@ -4979,19 +4978,15 @@ async def get_equity_curve_alias(
     """
     Return equity curve data points for the given number of days.
 
-    Delegates to /api/performance/equity-curve — this alias exists so the
-    chart-bot frontend can use a consistent /api/trading/* base path.
+    Returns the authenticated account curve for the chart-bot frontend.
     """
     try:
-        # The canonical handler is api.performance.equity_curve(_user=...); it
-        # returns the full curve (no days arg). Call it directly with our user.
-        from api.performance import equity_curve as _equity_curve
+        from api.performance import account_equity_curve
 
-        return await _equity_curve(_user=user)
+        return await account_equity_curve(user=user)
     except Exception as exc:
         logger.warning("equity-curve alias failed: %s", exc)
-        # Return empty curve rather than 503 so the chart renders without crashing
-        return {"data": [], "days": days}
+        raise HTTPException(status_code=503, detail="Account equity curve unavailable") from exc
 
 
 @router.get("/microstructure", response_model=None, summary="Market microstructure snapshot")

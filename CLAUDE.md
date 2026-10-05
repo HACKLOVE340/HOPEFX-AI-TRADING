@@ -628,8 +628,13 @@ entry fees and closed outcomes, and paper working state has no expiry.
 The normal order route is market-only; it rejects limit/stop requests with 422
 instead of silently filling them at market. The advanced-order route retains
 its separate lifecycle. Broker status distinguishes an offline simulation from
-an active market-data feed. Fresh-data validation requires a feed plus
-`PAPER_RAISE_ON_STALE=true`. Memory-only accounts do not survive restart.
+an active market-data feed. Personal paper fills now require a fresh market-data quote by default;
+`PAPER_RAISE_ON_STALE=false` explicitly permits static offline demos. Cash balance
+changes on realized P&L or fees; open marks change equity. Personal performance,
+weekly counts, equity curves and exports derive from the same account as Positions
+and Recent Trades. Closed trades alone count as performance trades. The startup
+signal loop may execute orders only when `ENGINE_AUTOSTART=true` as well as
+`SIGNAL_ENGINE_AUTO_TRADE=true`. Memory-only accounts do not survive restart.
 
 Verification and remaining limits are recorded in
 `docs/audit/evidence/paper-lifecycle-2026-10-05.json`. This change does not certify

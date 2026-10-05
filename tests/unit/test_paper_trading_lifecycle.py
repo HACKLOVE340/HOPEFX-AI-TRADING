@@ -242,6 +242,7 @@ async def test_paper_creation_failure_does_not_use_shared_book(monkeypatch):
 @pytest.fixture
 def http_app(monkeypatch):
     import api.broker as broker_api
+    import api.performance as performance_api
     from api import trading
     from api.auth import TokenPayload, get_current_user, require_role
     from core.app_state import app_state
@@ -254,10 +255,133 @@ def http_app(monkeypatch):
     app = FastAPI()
     app.include_router(broker_api.router)
     app.include_router(trading.router)
+    app.include_router(performance_api.router)
     user = TokenPayload(sub="alice", role="trader")
     app.dependency_overrides[get_current_user] = lambda: user
     app.dependency_overrides[require_role("trader")] = lambda: user
+    app.dependency_overrides[require_role("user")] = lambda: user
     return app, trading, user
+
+
+@pytest.mark.asyncio
+async def test_personal_equity_and_performance_follow_visible_trades(http_app, monkeypatch):
+    from core.app_state import app_state
+
+    app, _, user = http_app
+    # An unrelated shared engine has fills; none belong to this user.
+    shared = SimpleNamespace(
+        _starting_equity=100000,
+        _fill_history=[SimpleNamespace(filled_at=time.time(), pnl=500)],
+        get_equity_history=lambda: [(time.time() - 60, 100000), (time.time(), 100500)],
+    )
+    monkeypatch.setattr(app_state, "broker", shared)
+    monkeypatch.setattr(app_state, "hopefx_engine", shared, raising=False)
+    alice = (await get_account_registry().resolve(user.sub)).broker
+    alice.update_market_price("XAUUSD", 2000)
+    with TestClient(app) as client:
+        start = client.get("/api/performance/account").json()
+        assert start["total_trades"] == 0
+        assert client.get("/api/trading/equity-curve").json()[-1]["equity"] == pytest.approx(10000)
+        await alice.place_market_order("XAUUSD", "buy", 2)
+        alice.update_market_price("XAUUSD", 2010)
+        open_info = client.get("/api/trading/account").json()
+        assert open_info["balance"] == pytest.approx(10000)
+        assert open_info["equity"] == pytest.approx(10020)
+        assert client.get("/api/trading/equity-curve").json()[-1]["equity"] == pytest.approx(10020)
+        assert client.get("/api/performance/account").json()["total_trades"] == 0
+        assert client.delete("/api/trading/positions/XAUUSD").status_code == 200
+        closed = client.get("/api/trading/trades").json()["trades"]
+        assert len(closed) == 1
+        assert closed[0]["realized_pnl"] == pytest.approx(20)
+        assert client.get("/api/performance/account").json()["total_trades"] == 1
+        assert client.get("/api/trading/equity-curve").json()[-1]["equity"] == pytest.approx(10020)
+        assert client.get("/api/trading/account").json()["balance"] == pytest.approx(10020)
+        assert client.get("/api/trading/performance/summary").json()["total_trades"] == 1
+        weekly = client.get("/api/performance/account/weekly")
+        assert weekly.status_code == 200
+        assert weekly.json()["total_trades"] == 1
+        bob = (await get_account_registry().resolve("bob")).broker
+        bob.update_market_price("EURUSD", 1.1)
+        await bob.place_market_order("EURUSD", "buy", 1)
+        bob.update_market_price("EURUSD", 1.2)
+        bob.close_position("EURUSD")
+        export = client.get("/api/performance/export?format=json")
+        assert export.status_code == 200
+        assert export.json()["total"] == 1
+        assert export.json()["trades"][0]["symbol"] == "XAUUSD"
+        csv_export = client.get("/api/performance/export?format=csv")
+        assert csv_export.status_code == 200
+        assert "XAUUSD" in csv_export.text and "EURUSD" not in csv_export.text
+        pdf_export = client.get("/api/performance/export?format=pdf")
+        assert pdf_export.status_code == 200
+        assert pdf_export.content.startswith(b"%PDF")
+        assert client.get("/api/performance/export?format=xlsx").status_code == 400
+        attribution = client.get("/api/performance/attribution").json()
+        assert attribution["total_pnl"] == pytest.approx(20)
+        assert attribution["by_signal_source"] == []
+
+
+@pytest.mark.asyncio
+async def test_personal_paper_requires_real_quote_by_default(monkeypatch):
+    from brokers.paper_trading import StalePriceError
+
+    monkeypatch.delenv("PAPER_RAISE_ON_STALE")
+    paper = (await get_account_registry().resolve("alice")).broker
+    with pytest.raises(StalePriceError):
+        await paper.place_market_order("XAUUSD", "buy", 1)
+    assert not paper.orders
+
+
+@pytest.mark.asyncio
+async def test_account_websocket_uses_personal_outcomes(monkeypatch):
+    from api.ws_live import _build_account_message
+    from core.app_state import app_state
+
+    monkeypatch.setattr(app_state, "risk_manager", SimpleNamespace(win_rate=99, sharpe_ratio=8))
+    alice = (await get_account_registry().resolve("alice")).broker
+    alice.update_market_price("XAUUSD", 2000)
+    await alice.place_market_order("XAUUSD", "buy", 1)
+    alice.update_market_price("XAUUSD", 2010)
+    alice.close_position("XAUUSD")
+    bob = (await get_account_registry().resolve("bob")).broker
+    assert (await _build_account_message(alice))["data"]["win_rate"] == 100
+    bob_message = (await _build_account_message(bob))["data"]
+    assert bob_message["win_rate"] is None
+    assert bob_message["sharpe_ratio"] is None
+
+
+@pytest.mark.asyncio
+async def test_signal_engine_does_not_auto_trade_when_engine_autostart_is_off(monkeypatch):
+    from core import signal_engine
+
+    monkeypatch.setenv("ENGINE_AUTOSTART", "false")
+    monkeypatch.setattr(signal_engine, "_AUTO_TRADE", True)
+    monkeypatch.setattr(signal_engine, "_check_live_trading_gate", lambda: True)
+    called = []
+
+    async def size(*args):
+        called.append("risk")
+        return 1
+
+    async def fill(*args):
+        called.append("fill")
+
+    monkeypatch.setattr(signal_engine, "_assess_risk_and_size", size)
+    monkeypatch.setattr(signal_engine, "_place_order_and_notify", fill)
+    await signal_engine._execute_if_approved(
+        SimpleNamespace(broker=object(), risk_manager=object()),
+        "XAUUSD",
+        {"direction": "BUY", "signal_grade": "STRONG", "confidence": 0.9},
+    )
+    assert called == []
+
+    monkeypatch.setenv("ENGINE_AUTOSTART", "true")
+    await signal_engine._execute_if_approved(
+        SimpleNamespace(broker=SimpleNamespace(), risk_manager=SimpleNamespace()),
+        "XAUUSD",
+        {"direction": "BUY", "signal_grade": "STRONG", "confidence": 0.9},
+    )
+    assert called == ["risk", "fill"]
 
 
 def test_http_probe_creates_real_paper_account_without_shared_broker(http_app):
@@ -298,15 +422,26 @@ def test_paper_http_endpoints_require_authentication(http_app):
 
 
 def test_paper_working_state_survives_a_week_without_activity():
-    import fakeredis
+    from tests.unit.test_paper_balance_survives_restart import _FakeRedis
     from execution.redis_state import RedisStateStore
 
-    redis = fakeredis.FakeRedis()
+    class RecordingRedis(_FakeRedis):
+        def __init__(self):
+            super().__init__()
+            self.expirations = {}
+
+        def set(self, key, value, ex=None):
+            super().set(key, value, ex=ex)
+            self.expirations[key] = ex
+
+    redis = RecordingRedis()
     store = RedisStateStore(redis, namespace="alice", state_ttl=None)
     store.save_order({"id": "order-1"})
     store.save_position({"symbol": "XAUUSD", "quantity": 1})
-    assert redis.ttl("hopefx:alice:orders:order-1") == -1
-    assert redis.ttl("hopefx:alice:positions:XAUUSD") == -1
+    assert redis.expirations == {
+        "hopefx:alice:orders:order-1": None,
+        "hopefx:alice:positions:XAUUSD": None,
+    }
 
 
 @pytest.mark.asyncio
@@ -324,6 +459,7 @@ async def test_http_market_lifecycle_runs_real_risk_checks(http_app, monkeypatch
             "/api/trading/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 0.1}
         )
         assert placed.status_code == 201, placed.text
+        assert placed.json()["filled_price"] == pytest.approx(2000)
         assert len(client.get("/api/trading/positions").json()) == 1
         broker.update_market_price("XAUUSD", 2010)
         closed = client.delete("/api/trading/positions/XAUUSD")

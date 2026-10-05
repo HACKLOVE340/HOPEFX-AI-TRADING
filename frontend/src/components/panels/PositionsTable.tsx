@@ -223,6 +223,10 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
 
   const invalidate = useCallback(() => {
     qc.invalidateQueries({ queryKey: ['positions'] });
+    qc.invalidateQueries({ queryKey: ['account'] });
+    qc.invalidateQueries({ queryKey: ['trades'] });
+    qc.invalidateQueries({ queryKey: ['recent-trades-tab'] });
+    qc.invalidateQueries({ queryKey: ['performance'] });
   }, [qc]);
 
   const handleClose = useCallback(async (id: string) => {

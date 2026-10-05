@@ -587,13 +587,13 @@ export const leaderboardApi = {
 // ── Performance ───────────────────────────────────────────────────────────────
 
 export const performanceApi = {
-  summary:     ()  => api.get('/performance/public'),
+  summary:     ()  => api.get('/performance/account'),
   // /api/trading/performance/summary is the authoritative endpoint
   tradingSummary: () => api.get('/trading/performance/summary'),
   equity:      ()  => api.get('/performance/equity-curve'),
-  equityCurve: ()  => api.get('/performance/equity-curve'),
+  equityCurve: ()  => api.get('/performance/account/equity-curve'),
   trades:      ()  => api.get('/trading/trades'),
-  weekly:      ()  => api.get('/performance/weekly-report/latest'),
+  weekly:      ()  => api.get('/performance/account/weekly'),
   weeklyList:  ()  => api.get('/performance/weekly-report/list'),
 };
 
