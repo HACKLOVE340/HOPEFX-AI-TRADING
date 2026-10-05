@@ -463,9 +463,7 @@ class HopeFXEngine:
             self._predictor = get_predictor()
             self._brain.inject(ml_predictor=self._predictor)
             logger.info(
-                "AdvancedPredictor loaded — OOS acc=%.4f  AUC=%.4f",
-                self._predictor.meta.get("oos_accuracy") or 0.0,
-                self._predictor.meta.get("oos_auc") or 0.0,
+                "AdvancedPredictor artifact loaded — influence remains gated by verified active-model skill"
             )
         except Exception as exc:
             logger.warning("AdvancedPredictor load failed (will degrade): %s", exc)
@@ -534,7 +532,8 @@ class HopeFXEngine:
 
             self._nuclear_agent = get_nuclear_agent(symbol=self.primary_symbol.replace("/", "_"))
             await self._nuclear_agent.start()
-            logger.info("NuclearStrategyAgent started (symbol=%s)", self.primary_symbol)
+            self._brain.inject(cone_provider=self._nuclear_agent)
+            logger.info("NuclearStrategyAgent started and cone evidence injected (symbol=%s)", self.primary_symbol)
         except Exception as exc:
             logger.warning("NuclearStrategyAgent init failed: %s", exc)
             self._nuclear_agent = None
