@@ -432,6 +432,10 @@ def _shape_bars(symbol: str, bars: list[dict[str, Any]]) -> dict[str, Any]:
         "low": float(last["low"]),
         "close": float(last["close"]),
         "volume": float(last.get("volume", 0)),
+        # Preserve the actual OHLCV history.  Several strategies require a
+        # DataFrame and cannot be reconstructed faithfully from closes/highs/
+        # lows alone because historical opens would have to be invented.
+        "bars": [dict(b) for b in bars],
         "prices": [float(b["close"]) for b in bars],
         "highs": [float(b["high"]) for b in bars],
         "lows": [float(b["low"]) for b in bars],
