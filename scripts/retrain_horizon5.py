@@ -239,6 +239,14 @@ def parse_args() -> argparse.Namespace:
         help=("Label recorded in the metadata. Never used to download: this script refuses the Yahoo fallback."),
     )
     parser.add_argument(
+        "--require-fresh-data",
+        action="store_true",
+        help=(
+            "Refuse training when the newest cached bar is older than MODEL_MAX_AGE_DAYS "
+            "(default 30). Intended for scheduled/full candidates; smoke/research runs may omit it."
+        ),
+    )
+    parser.add_argument(
         "--verify-only",
         action="store_true",
         help=(
@@ -289,6 +297,56 @@ def _require_cached_csv(args: argparse.Namespace) -> None:
             path,
         )
         sys.exit(1)
+
+
+def require_fresh_training_data(args: argparse.Namespace) -> None:
+    """Fail closed when a full candidate would train on stale cached bars."""
+    if not getattr(args, "require_fresh_data", False):
+        return
+    path = Path(args.cached_csv)
+    if not path.is_file():
+        logger.error("Training freshness gate: cached CSV does not exist: %s", path)
+        sys.exit(1)
+    try:
+        import pandas as pd
+
+        frame = pd.read_csv(path)
+        date_col = next((c for c in ("Date", "date", "timestamp", "Timestamp") if c in frame.columns), None)
+        if date_col is None:
+            raise ValueError("no Date/date/timestamp column")
+        dates = pd.to_datetime(frame[date_col], utc=True, errors="coerce").dropna()
+        if dates.empty:
+            raise ValueError("no parseable timestamps")
+        latest = dates.max().date()
+    except Exception as exc:
+        logger.error("Training freshness gate could not establish data age for %s: %s", path, exc)
+        sys.exit(1)
+
+    try:
+        limit = int(os.getenv("MODEL_MAX_AGE_DAYS", "30"))
+    except ValueError:
+        logger.error("MODEL_MAX_AGE_DAYS must be an integer")
+        sys.exit(1)
+    if limit <= 0:
+        logger.error("Full retrain freshness gate requires MODEL_MAX_AGE_DAYS > 0; got %s", limit)
+        sys.exit(1)
+
+    from datetime import date
+
+    age_days = (date.today() - latest).days
+    if age_days < 0:
+        logger.error("Training freshness gate: newest bar %s is in the future", latest)
+        sys.exit(1)
+    if age_days > limit:
+        logger.error(
+            "Training freshness gate BLOCKED: newest bar is %s (%d days old), limit=%d. "
+            "Refresh the licensed/authoritative XAUUSD dataset before a full retrain.",
+            latest,
+            age_days,
+            limit,
+        )
+        sys.exit(1)
+    logger.info("Training freshness gate passed: newest bar=%s age=%d days limit=%d", latest, age_days, limit)
 
 
 def validate_horizon_alignment(horizon: int) -> None:
@@ -819,6 +877,8 @@ def main() -> None:
     logger.info("Training data: %s (cache only, no download)", args.cached_csv)
     logger.info("Output directory: %s", _output_dir(args))
     if not args.verify_only:
+        _require_cached_csv(args)
+        require_fresh_training_data(args)
         warn_if_window_precedes_clean_data(args)
 
     # Verify-only mode — check artifacts without retraining
