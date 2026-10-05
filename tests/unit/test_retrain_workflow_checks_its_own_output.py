@@ -142,8 +142,8 @@ def test_smoke_temp_path_uses_runner_context_only_at_step_scope(
 
 
 _FULL_JOBS = [
-    ("retrain.yml", "full-retrain", "Run walk-forward retrain (50Y, OOS 8Y)", "Validate training artefacts (this run's own output)"),
-    ("quarterly_retrain.yml", "full-retrain", "Run quarterly walk-forward retrain (50Y, OOS 8Y)", "Validate training artefacts (this run's own output)"),
+    ("retrain.yml", "full-retrain", "Run clean-window horizon-5 retrain candidate", "Validate training artefacts (this run's own output)"),
+    ("quarterly_retrain.yml", "full-retrain", "Run quarterly clean-window horizon-5 retrain candidate", "Validate training artefacts (this run's own output)"),
 ]
 
 @pytest.mark.parametrize("workflow_file,job_name,train_step_name,check_step_name", _FULL_JOBS)
