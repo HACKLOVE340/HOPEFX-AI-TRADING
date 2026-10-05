@@ -90,3 +90,57 @@ def test_dataframe_hold_is_not_converted_into_a_trade_signal():
     result = brain._signal_from_strategy(strategy, {"bars": _bars(30), "close": 2030.0})
 
     assert result is None
+
+
+def test_history_dict_strategy_receives_original_ohlcv_bars_without_frame_coercion():
+    brain = StrategyBrain(config={"min_strategies_required": 1}, skill_ledger=MagicMock())
+
+    class HistoryDictStrategy:
+        status = StrategyStatus.RUNNING
+        config = SimpleNamespace(name="history_dict", symbol="XAUUSD")
+        input_contract = "history_dict"
+
+        def __init__(self):
+            self.seen = None
+
+        def on_bar(self, data):
+            raise AssertionError("legacy on_bar path must not be used for a history_dict strategy")
+
+        def analyze(self, data):
+            self.seen = data
+            return {"ready": True}
+
+        def generate_signal(self, analysis):
+            assert analysis == {"ready": True}
+            from datetime import datetime, timezone
+            from strategies.base import Signal
+
+            return Signal(
+                signal_type=SignalType.BUY,
+                symbol="XAUUSD",
+                price=2030.0,
+                timestamp=datetime.now(timezone.utc),
+                confidence=0.75,
+            )
+
+    strategy = HistoryDictStrategy()
+    bars = _bars(50)
+    result = brain._signal_from_strategy(
+        strategy,
+        {"bars": bars, "close": 2030.0, "timestamp": "2026-10-05T22:00:00+00:00"},
+    )
+
+    assert result is not None
+    assert result.signal_type is SignalType.BUY
+    assert strategy.seen is not None
+    assert strategy.seen["prices"] == bars
+    assert strategy.seen["prices"][-1]["open"] == bars[-1]["open"]
+    assert strategy.seen["prices"][-1]["close"] == bars[-1]["close"]
+
+
+def test_smc_and_its8os_declare_history_dict_live_contract():
+    from strategies.its_8_os import ITS8OSStrategy
+    from strategies.smc_ict import SMCICTStrategy
+
+    assert SMCICTStrategy.input_contract == "history_dict"
+    assert ITS8OSStrategy.input_contract == "history_dict"
