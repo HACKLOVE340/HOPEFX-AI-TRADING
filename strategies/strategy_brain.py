@@ -158,6 +158,34 @@ class StrategyBrain:
         """
         bars = data.get("bars")
         if isinstance(bars, list) and bars:
+            # Some strategies (currently SMC/ICT and ITS8OS) deliberately
+            # analyse a history dictionary whose "prices" member is the
+            # original OHLCV bar list.  Do not coerce that contract into a
+            # DataFrame: their analysis logic needs per-bar high/low/open
+            # fields and session timestamps.
+            if getattr(strategy, "input_contract", None) == "history_dict":
+                history = dict(data)
+                history["prices"] = [dict(bar) for bar in bars]
+                analysis = strategy.analyze(history)
+                raw_signal = strategy.generate_signal(analysis)
+                if raw_signal is None:
+                    return None
+                if not isinstance(raw_signal, Signal):
+                    logger.warning(
+                        "%s history_dict generate_signal returned unsupported type %s",
+                        strategy.config.name,
+                        type(raw_signal).__name__,
+                    )
+                    return None
+                if not np.isfinite(float(raw_signal.price)) or float(raw_signal.price) <= 0.0:
+                    logger.error(
+                        "%s history_dict strategy returned invalid price %r — refusing signal",
+                        strategy.config.name,
+                        raw_signal.price,
+                    )
+                    return None
+                return raw_signal
+
             frame = pd.DataFrame(bars)
             frame.columns = [str(column).lower() for column in frame.columns]
             required = {"open", "high", "low", "close"}
