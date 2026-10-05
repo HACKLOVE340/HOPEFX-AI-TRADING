@@ -47,6 +47,7 @@ async def _run(args: argparse.Namespace) -> dict:
             "start_date": spec.start_date.isoformat(),
             "end_date": spec.end_date.isoformat(),
             "initial_capital": spec.initial_capital,
+            "timeframe": spec.timeframe,
             "walk_forward_folds": spec.walk_forward_folds,
             "purge_days": spec.purge_days,
             "cost_multipliers": list(spec.cost_multipliers),
