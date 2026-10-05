@@ -1,8 +1,11 @@
 # HOPEFX-AI-TRADING
-# Licensed under GNU AGPL-3.0
+# Copyright (c) 2025-2026
+# Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
+# All modifications must be shared under the same license.
+# No commercial use without explicit permission.
 """Fail-closed net-edge evidence assessment.
 
-The evaluator never treats missing evidence as zero or as a pass.  It compares
+The evaluator never treats missing evidence as zero or as a pass. It compares
 candidate-strategy evidence under one policy and refuses certification when
 cost, drawdown, walk-forward, stress, or execution-error evidence is missing.
 """
@@ -71,6 +74,24 @@ class NetEdgePolicy:
         "normal_2019",
     )
 
+    def __post_init__(self) -> None:
+        if self.min_oos_trades <= 0:
+            raise ValueError("min_oos_trades must be positive")
+        if not 0 < self.min_positive_fold_fraction <= 1:
+            raise ValueError("min_positive_fold_fraction must be in (0, 1]")
+        if self.min_profit_factor <= 0:
+            raise ValueError("min_profit_factor must be positive")
+        if self.max_drawdown_pct <= 0:
+            raise ValueError("max_drawdown_pct must be positive")
+        if not 0 <= self.max_ruin_probability <= 1:
+            raise ValueError("max_ruin_probability must be in [0, 1]")
+        if not self.required_cost_multipliers or any(value <= 0 for value in self.required_cost_multipliers):
+            raise ValueError("required_cost_multipliers must contain only positive values")
+        if len(set(self.required_cost_multipliers)) != len(self.required_cost_multipliers):
+            raise ValueError("required_cost_multipliers must be unique")
+        if not self.required_stress_labels or len(set(self.required_stress_labels)) != len(self.required_stress_labels):
+            raise ValueError("required_stress_labels must be non-empty and unique")
+
 
 @dataclass(frozen=True)
 class NetEdgeReport:
@@ -99,10 +120,18 @@ class NetEdgeEvaluator:
         reasons: list[str] = []
         runs = ([oos] if oos else []) + list(walk_forward) + list(stress) + list(cost_stress)
 
+        if not strategy.strip():
+            reasons.append("missing_strategy_identity")
         if oos is None:
             reasons.append("missing_oos_result")
         if any(not run.finite() for run in runs):
             reasons.append("non_finite_metric")
+        if any(run.trades < 0 for run in runs):
+            reasons.append("negative_trade_count")
+        if any(run.max_drawdown_pct < 0 for run in runs):
+            reasons.append("negative_drawdown")
+        if any(not 0 <= run.ruin_probability <= 1 for run in runs):
+            reasons.append("invalid_ruin_probability")
         if any(run.strategy_errors for run in runs):
             reasons.append("strategy_errors_present")
         if any(not run.cost_attribution_complete for run in runs):
@@ -131,23 +160,56 @@ class NetEdgeEvaluator:
             if positive / len(walk_forward) < self.policy.min_positive_fold_fraction:
                 reasons.append("walk_forward_consistency_below_policy")
 
-        stress_labels = {run.label for run in stress}
-        missing_stress = [label for label in self.policy.required_stress_labels if label not in stress_labels]
+        stress_by_label = {run.label: run for run in stress}
+        missing_stress = [label for label in self.policy.required_stress_labels if label not in stress_by_label]
         if missing_stress:
             reasons.append("missing_stress_scenarios")
-        elif any(run.max_drawdown_pct > self.policy.max_drawdown_pct for run in stress):
-            reasons.append("stress_drawdown_above_policy")
+        else:
+            required_stress = [stress_by_label[label] for label in self.policy.required_stress_labels]
+            if any(run.expectancy <= 0 or run.net_return_pct <= 0 for run in required_stress):
+                reasons.append("stress_edge_not_positive")
+            if any(run.profit_factor < self.policy.min_profit_factor for run in required_stress):
+                reasons.append("stress_profit_factor_below_policy")
+            if any(run.max_drawdown_pct > self.policy.max_drawdown_pct for run in required_stress):
+                reasons.append("stress_drawdown_above_policy")
+            if any(run.ruin_probability > self.policy.max_ruin_probability for run in required_stress):
+                reasons.append("stress_ruin_probability_above_policy")
 
-        cost_multipliers = {round(run.cost_multiplier, 8) for run in cost_stress}
-        if any(round(value, 8) not in cost_multipliers for value in self.policy.required_cost_multipliers):
+        cost_by_multiplier = {round(run.cost_multiplier, 8): run for run in cost_stress}
+        missing_cost = [
+            value
+            for value in self.policy.required_cost_multipliers
+            if round(value, 8) not in cost_by_multiplier
+        ]
+        if missing_cost:
             reasons.append("missing_cost_stress")
-        elif any(run.expectancy <= 0 for run in cost_stress):
-            reasons.append("cost_stress_expectancy_not_positive")
+        else:
+            required_cost_runs = [cost_by_multiplier[round(value, 8)] for value in self.policy.required_cost_multipliers]
+            if any(run.expectancy <= 0 or run.net_return_pct <= 0 for run in required_cost_runs):
+                reasons.append("cost_stress_edge_not_positive")
+            if any(run.profit_factor < self.policy.min_profit_factor for run in required_cost_runs):
+                reasons.append("cost_stress_profit_factor_below_policy")
+            if any(run.max_drawdown_pct > self.policy.max_drawdown_pct for run in required_cost_runs):
+                reasons.append("cost_stress_drawdown_above_policy")
+            if any(run.ruin_probability > self.policy.max_ruin_probability for run in required_cost_runs):
+                reasons.append("cost_stress_ruin_probability_above_policy")
 
         if not reasons:
             verdict = Verdict.PASS
         elif any(
-            reason.startswith(("missing_", "incomplete_", "drawdown_not_", "lookahead_", "strategy_errors", "non_finite", "insufficient_"))
+            reason.startswith(
+                (
+                    "missing_",
+                    "incomplete_",
+                    "drawdown_not_",
+                    "lookahead_",
+                    "strategy_errors",
+                    "non_finite",
+                    "negative_",
+                    "invalid_",
+                    "insufficient_",
+                )
+            )
             for reason in reasons
         ):
             verdict = Verdict.NOT_CERTIFIABLE
