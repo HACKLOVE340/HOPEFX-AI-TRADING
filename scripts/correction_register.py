@@ -4819,7 +4819,8 @@ FINDINGS: list[Finding] = [
         "Production runs `python app.py` — the Dockerfile's CMD — not `run.py`, so the run-mode "
         "resolver is not in that path at all. `app.py` builds the component registry, the "
         "registry registers `engine`, and `init_trading_engine` auto-starts it whenever "
-        "`TRADING_MODE` is not live: `ENGINE_AUTOSTART` defaults to **true** on that branch. "
+        "`TRADING_MODE` was not live: the old default was true. As of 2026-10-05 "
+        "ENGINE_AUTOSTART defaults to false; opening the API is not consent to trade. "
         "Live is properly gated (it needs ENGINE_AUTOSTART and LIVE_TRADING_ENABLED both), so "
         "the exposure is paper rather than real money. Two things were missing rather than "
         "wrong. `core/health.py::_probe_components` reported api, config, database, cache, auth, "
@@ -4839,7 +4840,7 @@ FINDINGS: list[Finding] = [
         "`tests/unit/test_api_process_declares_its_trading_role.py` — seven of its nine fail on "
         "the pre-fix tree. The two that pass both ways are the API-only profile itself, which "
         "already worked: ENGINE_AUTOSTART=false schedules no engine, and the default paper "
-        "deployment still does — the second is the positive control, because 'never trade' "
+        "deployment now requires explicit opt-in — that is the positive control, because 'never trade' "
         "would otherwise pass the first while removing the product.",
         "python scripts/correction_register.py --id API-TRADING-ROLE",
         _p_api_trading_role,

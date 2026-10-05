@@ -66,13 +66,15 @@ const BrokerSection: React.FC = () => {
       });
 
     // Load live connection status from the broker endpoint.
-    const status = api.get<{ connected: boolean; balance?: number; currency?: string; broker?: string }>('/broker/status')
+    const status = api.get<{ broker: {
+      connected: boolean; balance?: number; currency?: string; broker_type?: string;
+    } }>('/broker/status')
       .then((r) => {
-        setBrokerStatus(r.data);
+        const live = r.data.broker;
+        setBrokerStatus({ ...live, broker: live.broker_type });
         setStatusErr('');
-        if (r.data.broker) {
-          setForm((prev) => ({ ...prev, type: r.data.broker as BrokerSettings['type'], connected: r.data.connected }));
-        }
+        // Deployment connectivity must not overwrite the user's saved choice.
+        setForm((prev) => ({ ...prev, connected: live.connected }));
       })
       .catch((err: unknown) => setStatusErr(extractApiError(err, 'Could not read live broker status')));
 

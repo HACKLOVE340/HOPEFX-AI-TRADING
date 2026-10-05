@@ -45,6 +45,42 @@ live-broker validation remain unverified. See `docs/GATE_EVIDENCE.toml`.
 
 ---
 
+## Startup and paper-history repair — 2026-10-05
+
+The proposed repair changes paper engine startup from implicit opt-out to
+explicit opt-in: `ENGINE_AUTOSTART` defaults to `false`. Live retains its extra
+activation requirement. Market data and the internal paper broker can still
+initialise without starting autonomous trading. Explicit paper opt-in remains
+tested. Existing runtime/deployment overrides must be checked when deploying.
+
+The broker settings page was reading `/api/broker/status` as a flat record,
+although the API returns `broker: {broker_type, connected, ...}`. The nested
+object became the selected broker type, showing external credential controls
+even for paper. It now reads the contract and keeps saved account selection
+independent from deployment connectivity. No external credentials are needed
+for the internal paper simulator.
+
+`HopeFXEngine` logs fills to `monitoring.trade_logger` CSV files; personal pages
+read per-user broker state/database history, while the P&L module expects an
+`_fill_history` that this engine does not populate. The new Superadmin →
+Trading Engine table reads the persisted shared-engine log via the protected,
+audited `/api/superadmin/trading/engine/fills` route. It labels that account
+explicitly and does not expose its book on personal endpoints. It survives
+logger/server restarts while the log directory persists.
+
+Remaining: legacy shared fills have no user attribution and cannot safely be
+assigned to a personal account. The existing P&L calculation bridge and
+per-user autonomous-engine lifecycle remain incomplete. The Resume endpoint
+only clears a pause flag; it does not start an idle engine. This change does
+not claim those workflows complete or validate a running deployment.
+
+Evidence: `tests/unit/test_api_process_declares_its_trading_role.py`,
+`tests/unit/test_engine_fill_history.py`,
+`frontend/src/test/broker_settings_contract.test.tsx`, and
+`frontend/src/test/engine_fill_history.test.tsx`.
+
+---
+
 ## §A — Decisions to pick
 
 These are not blocked on engineering. They are blocked on someone deciding.
@@ -7906,3 +7942,4 @@ traders should run research code again, that needs a real isolation boundary
 `python scripts/correction_register.py --id NOTEBOOK-EXEC-IN-PROCESS` ·
 `tests/unit/test_research_notebook_executor_is_sandboxed.py` (15 of 21 fail on
 the pre-fix tree).
+

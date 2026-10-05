@@ -60,6 +60,7 @@ The legacy directory is kept as a compatibility shim and must not receive new co
 | `risk/manager.py` | Pre-trade gate, GARCH VaR, CVaR, Kelly sizing, kill switch, prop firm enforcement. `add_threshold_listener` lets observers hear the amber warning (60% of the drawdown limit, now evaluated on the production `update_equity` path) and any halt — after the decision, never part of it |
 | `execution/oms.py` | OMS: 9 order states, GTC/IOC/FOK/GTD/DAY, OCO/bracket |
 | `execution/smart_router.py` | Microstructure-aware broker routing with OFI alignment and circuit breakers |
+| `monitoring/trade_logger.py` → `api/superadmin/trading_oversight.py` | Persisted shared-engine CSV fills, read only by the audited operator route and shown by `EngineFillHistory.tsx`. Personal history retains per-user ownership. |
 | `api/server.py` | FastAPI router aggregator — mounts all sub-routers |
 | `api/admin_jobs.py` | Superadmin heavy jobs (`/api/admin/jobs`): a FIXED set — retrain (`ml/train_with_macro.py`), multi-symbol backtest (`backtesting/multi_symbol_backtest.py`), reports (`scripts/backlog_report.py`, `model_provenance_report.py`, `drift_guard_report.py`, `schema_migration_check.py`), Monte Carlo (`scripts/reconcile_backtest.py --mc-runs 200|1000`), documentation figures (`scripts/doc_metrics.py --check|--sync`). Constant argv, enumerated options only, scrubbed env, own process group killed on timeout/cancel, `require_superadmin_2fa` on every route, start/finish in the superadmin audit chain. Not a terminal: no free-form code or arguments |
 | `api/admin_jobs.py` → `draft_improvement` | AI-drafted code proposals (ADR 0022): the one job with free text (`prompt`). One gateway call (`reasoning` role, file paths only as context), reply written to gitignored `drafts/<run_id>.md` and returned. No subprocess, no apply, no git, no auto-merge — a human does everything after the draft |
@@ -251,4 +252,5 @@ and, on its twelve Articles, above code.
 ---
 
 *Last updated: 2026-10-02 (v1.21 — strategy dry run, sandbox limits, dry-run and code-execution flags). Previously 2026-09-08 (v1.20 — removed two references to the deleted `websocket/` package, added the database, capability and invariant entry points, and routed programme state to the commands that measure it)*
+
 

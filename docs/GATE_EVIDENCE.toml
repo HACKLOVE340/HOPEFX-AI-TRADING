@@ -394,6 +394,7 @@ runs = "compliance/compliance_manager.py:ComplianceManager.submit_kyc"
 evidence = "tests/unit/test_compliance_error_privacy.py"
 injected = "Raise a database connection exception containing deterministic private fixture text through each KYC submit/approve/reject/status-read factory path. Assert no raw text reaches any captured log while exception class remains visible; all four cases fail against previous raw interpolation and pass with class-only logs."
 
+
 # Issue #329: a failed order control must not grant submission authority.
 [[gate]]
 id = "order_control_exception_refusal"
@@ -401,3 +402,17 @@ kind = "runtime_guard"
 runs = "execution/smart_router.py:SmartRouter.route_and_execute; execution/oms.py:OrderLifecycleManager.submit_order"
 evidence = "tests/unit/test_order_control_exceptions.py"
 injected = "Make order authorization and OMS human approval raise RuntimeError, ImportError or AttributeError in off, monitor and enforce modes. Assert each injected check ran, the router returns unauthorized:check_failed with no broker call, and OMS returns False without changing CREATED or scheduling submission. All 18 original monitor/enforce cases failed before the repair."
+
+[[gate]]
+id = "startup_trading_requires_opt_in"
+kind = "runtime_guard"
+runs = "core/startup_factories.py:init_trading_engine"
+evidence = "tests/unit/test_api_process_declares_its_trading_role.py"
+injected = "Remove ENGINE_AUTOSTART in paper/live deployments even while LIVE_TRADING_ENABLED=true; assert the engine initialises but no task or start call is created. Explicit paper opt-in still schedules. The paper default test failed before repair."
+
+[[gate]]
+id = "shared_engine_fill_history_authority"
+kind = "runtime_guard"
+runs = "api/superadmin/trading_oversight.py:engine_fills"
+evidence = "tests/unit/test_engine_fill_history.py"
+injected = "Call shared-engine fill history unauthenticated and as trader/admin; assert 401/403. Read it as superadmin and assert the call is audited and internal notes excluded. Inject unreadable CSV storage and assert 503 rather than an empty successful book."

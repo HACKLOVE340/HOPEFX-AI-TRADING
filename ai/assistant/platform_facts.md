@@ -22,10 +22,14 @@ gated off unless an operator deliberately enables it. [run.py, app.py]
 
 ## Paper trading and live trading
 
-The default deployment trades on paper (simulated money). Live trading requires
+The default deployment initialises paper trading (simulated money) with the
+autonomous engine idle. Paper engine auto-start requires explicit
+`ENGINE_AUTOSTART=true`. Personal paper trading needs no external broker
+credentials. Shared-engine fills are shown in Superadmin → Trading Engine,
+separately from personal trade history. Live trading requires
 two explicit switches (`ENGINE_AUTOSTART=true` and `LIVE_TRADING_ENABLED=true`)
 plus the kill switch and deployment gates, so a fresh install cannot trade real
-money by accident. [core/startup_factories.py, CLAUDE.md "An API deployment
+money by accident. [core/startup_factories.py, CLAUDE.md "App startup
 carries a trading engine"]
 
 ## Risk management and the kill switch
@@ -132,3 +136,4 @@ any vendor API key and without sending prompts off the machine. Set
 another host. A vision-capable local model (llava, llama3.2-vision, ...) lets the
 assistant read images locally; set `OLLAMA_VISION_MODEL` to choose one.
 [ai/local_model.py, ai/gateway/adapters.py]
+

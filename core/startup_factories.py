@@ -3903,8 +3903,8 @@ async def init_trading_engine(s: Any) -> Any | None:
         logger.info("HopeFXEngine initialised and wired to app_state.engine")
 
         # ── Gated, non-blocking auto-start ────────────────────────────────────
-        # Paper mode auto-starts so the engine is online and paper-trades when a
-        # data feed is present. LIVE trading is NEVER auto-started: it requires
+        # Startup only initialises the engine unless the operator opts in.
+        # Live trading requires
         # BOTH ENGINE_AUTOSTART=true AND LIVE_TRADING_ENABLED=true, and still
         # passes the kill switch + Sharpe/CI deployment gates before any real
         # order. start() runs as a background task so a slow/absent price feed
@@ -3916,7 +3916,7 @@ async def init_trading_engine(s: Any) -> Any | None:
                 and os.getenv("LIVE_TRADING_ENABLED", "false").lower() == "true"
             )
         else:
-            autostart = os.getenv("ENGINE_AUTOSTART", "true").lower() == "true"
+            autostart = os.getenv("ENGINE_AUTOSTART", "false").lower() == "true"
 
         if autostart:
 

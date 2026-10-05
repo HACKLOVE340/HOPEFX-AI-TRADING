@@ -494,26 +494,26 @@ they are the ones most often skipped under time pressure:
   putting real credentials in a tracked file. Keep credentials in environment
   variables. Note it also ships `enabled: true` with the FTMO ruleset, so a
   fresh deployment starts with those prop-firm limits active.
-- **An API deployment carries a trading engine unless you say otherwise.**
-  Production runs `python app.py` (the Dockerfile's CMD), which builds the
-  component registry; the registry registers `engine`, and
-  `init_trading_engine` auto-starts it whenever `TRADING_MODE` is not `live` —
-  `ENGINE_AUTOSTART` defaults to **true** on that branch. Live is properly
-  gated and needs `ENGINE_AUTOSTART=true` **and** `LIVE_TRADING_ENABLED=true`,
-  so the exposure is paper rather than real money, but "the API process is
-  healthy" has never meant "the engine is or is not running".
+- **App startup initialises an idle trading engine.** `ENGINE_AUTOSTART` now
+  defaults to `false` in paper and live modes (2026-10-05). Opening the app is
+  not consent to create orders. Market-data startup is independent. Operators
+  may explicitly opt in to the shared engine with `ENGINE_AUTOSTART=true`;
+  live mode also requires `LIVE_TRADING_ENABLED=true` and all deployment gates.
 
   | Want | Set |
   |---|---|
-  | API only — serve HTTP, trade nothing | `ENGINE_AUTOSTART=false` |
-  | API + paper engine (the default) | leave `ENGINE_AUTOSTART` unset |
-  | Live | `ENGINE_AUTOSTART=true` **and** `LIVE_TRADING_ENABLED=true`, plus the kill switch and deployment gates |
+  | API only (default) | leave `ENGINE_AUTOSTART` unset or set `false` |
+  | API + shared paper engine | `ENGINE_AUTOSTART=true` and `TRADING_MODE=paper` |
+  | Live | `ENGINE_AUTOSTART=true` and `LIVE_TRADING_ENABLED=true`, plus the kill switch and deployment gates |
 
-  `GET /health` reports `engine` as `unavailable` / `stopped` / `healthy`, so
-  the choice is visible from outside the process. It is deliberately NOT part of
-  the overall verdict — an API-only deployment has no engine by design, and a
-  permanently "degraded" field is one operators learn to ignore.
-  `ENGINE_AUTOSTART` was documented nowhere until 2026-09-14 (audit F58/F118).
+  `GET /health` reports the actual engine state. Personal trading pages use
+  per-user accounts, not the shared engine book. Superadmin → Trading Engine
+  now shows that book explicitly using `EngineFillHistory` and the protected
+  `/api/superadmin/trading/engine/fills` endpoint, backed by persisted CSV fills.
+  A fill is an execution record, not necessarily a closed trade. The existing
+  Resume endpoint changes the pause flag; it does not start an idle engine.
+  Paper broker settings consume the nested `/api/broker/status` contract and
+  do not replace the saved user choice with the deployment's broker.
 - **The committed model is 167 days old and the freshness gate now blocks on
   it.** `_check_model_staleness()` used to read the artifact's filesystem
   mtime, so deploying a stale model was how the staleness gate got cleared: the
@@ -609,3 +609,4 @@ they are the ones most often skipped under time pressure:
 - `test-results.xml` is a CI-generated artifact — never commit it.
 </content>
 </invoke>
+
