@@ -51,10 +51,11 @@ It does **not** claim a profitable model or a successful retrain.
 
 - **MovingAverageCrossover signal rule** — changing its confidence rule is a
   strategy-policy decision and requires a new measured baseline.
-- **ITOS cone source for the adaptive edge selector** — the synchronous brain
-  still has no authoritative injected cone provider. `cone_strength` must not
-  be synthesized. The repository has a real cone producer in `nuclear/`, but
-  a production state/ownership contract is required before joining the paths.
+- **ITOS cone source for the adaptive edge selector** — repaired. The live
+  engine injects the running `NuclearStrategyAgent` as a read-only cone evidence
+  provider. `HOPEFXBrain` accepts only a fresh, same-symbol, finite 0..1
+  `confidence_merged` from the provider's last result; stale, errored,
+  cross-symbol or malformed evidence maps to no cone contribution.
 - **SMC/ICT and ITS8OS canonical backtest contracts** — the live input adapter
   is repaired, but they still do not implement the DataFrame contract used by
   the canonical BacktestEngine. They remain explicitly NOT_CERTIFIABLE in the
@@ -79,3 +80,20 @@ It does **not** claim a profitable model or a successful retrain.
 - Removed the stale live-code comment claiming a fixed "122-feature, 68% OOS
   accuracy" predictor. Current model influence remains governed by measured
   component-skill gates; no historical headline is treated as current proof.
+
+
+## Additional hardening
+
+- **Active model integrity before skill weight** — `active_model_weight()` now
+  returns zero unless the active artifact passes its checksum verification and
+  the active version is not implicated in registry metric/provenance conflicts,
+  stale metric records or missing-artifact findings.
+- **Retrain candidate isolation** — weekly and quarterly full workflows now train
+  with `scripts/retrain_horizon5.py` into `runner.temp`, verify that exact
+  output, and upload candidate artifacts without presenting the committed
+  `registry.json` as if it belonged to the new candidate.
+- **Fresh-data fail-closed gate** — full workflows pass
+  `--require-fresh-data`. The retrain script refuses before expensive training
+  when the newest cached bar exceeds `MODEL_MAX_AGE_DAYS` (default 30).
+  Smoke/research validation can still run on stale cache, but cannot be mistaken
+  for a production-current candidate.
