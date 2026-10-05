@@ -34,7 +34,7 @@ from ai.capabilities.contracts import (
 )
 from ai.capabilities.results import ProviderObservation, ResultEnvelope
 from ai.capabilities.state import CapabilityState, CapabilityStatus
-from ai.capabilities.status import CapabilityMetadata, CapabilityStatusView
+from ai.capabilities.status import CapabilityMetadata, CapabilityStatusView, ExecutionClass
 
 FieldKind = Literal["string", "integer", "number", "boolean", "object", "array", "null"]
 _FIELD_KINDS: Final[frozenset[str]] = frozenset({"string", "integer", "number", "boolean", "object", "array", "null"})
@@ -122,6 +122,9 @@ class BrokerContext:
     requester: str
     context_id: str
     allowed_actions: frozenset[str]
+    active_scope: str = ""
+    active_confirmation: bool = False
+    unattended: bool = True
 
     def __post_init__(self) -> None:
         if not self.requester.strip():
@@ -129,6 +132,13 @@ class BrokerContext:
         if not self.context_id.strip():
             raise ValueError("broker context requires context_id")
         object.__setattr__(self, "allowed_actions", frozenset(self.allowed_actions))
+        if not isinstance(self.active_confirmation, bool):
+            raise TypeError("active_confirmation must be boolean")
+        if not isinstance(self.unattended, bool):
+            raise TypeError("unattended must be boolean")
+        if self.active_scope:
+            if not isinstance(self.active_scope, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.:-]{0,127}", self.active_scope):
+                raise ValueError("active_scope must be an opaque bounded scope identifier")
 
 
 @dataclass(frozen=True)
@@ -311,6 +321,8 @@ class CapabilityBroker:
             terms_review=metadata.terms_review,
             quota_requirement=metadata.quota_requirement,
             configuration_requirements=metadata.configuration_requirements,
+            execution_class=metadata.execution_class.value,
+            allowed_active_scopes=metadata.allowed_active_scopes,
         )
 
     def invoke(
@@ -355,6 +367,37 @@ class CapabilityBroker:
                 "adapter_not_healthy",
                 f"{adapter_id!r} is {status.state.value}: {status.reason}",
             )
+
+        execution_class = registered.metadata.execution_class
+        if execution_class is ExecutionClass.HIGH_IMPACT:
+            if authorization_observer is not None:
+                authorization_observer("denied")
+            raise BrokerRefused(
+                "high_impact_unavailable",
+                "High-impact capability operations are not available through the general capability broker.",
+            )
+        if execution_class is ExecutionClass.ACTIVE_CHECK:
+            if context.unattended:
+                if authorization_observer is not None:
+                    authorization_observer("denied")
+                raise BrokerRefused(
+                    "interactive_confirmation_required",
+                    "Active checks require an interactive human-authorized context.",
+                )
+            if not context.active_confirmation:
+                if authorization_observer is not None:
+                    authorization_observer("denied")
+                raise BrokerRefused(
+                    "active_confirmation_required",
+                    "Active checks require explicit confirmation for this request.",
+                )
+            if context.active_scope not in registered.metadata.allowed_active_scopes:
+                if authorization_observer is not None:
+                    authorization_observer("denied")
+                raise BrokerRefused(
+                    "active_scope_not_allowed",
+                    "The requested active-check scope is not allowlisted for this adapter.",
+                )
 
         action = action_for(adapter_id, request.operation)
         if action not in context.allowed_actions:
