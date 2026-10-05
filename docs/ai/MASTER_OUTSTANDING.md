@@ -58,6 +58,28 @@ in `docs/audit/evidence/paper-visibility-2026-10-05.json`. This change does not 
 the alternative paper engine, multi-worker coherence, atomic recovery during
 a Redis outage, full CI, deployed browser behavior, or live trading.
 
+## ML retrain candidate validation repair — 2026-10-06
+
+The weekly and quarterly retrain workflows now distinguish a smoke validation
+from a real candidate retrain. The real jobs are labelled by the clean window
+they actually execute (6 years with a 2-year OOS holdout), rather than claiming
+a 50-year run while passing `--years 6 --oos-years 2`.
+
+A new fail-closed candidate gate,
+`scripts/ci/gate_candidate_model.py`, evaluates the exact
+`advanced_oos.pkl` / `advanced_oos_meta.json` emitted by that workflow run.
+It refuses missing artifacts, stale `data_end`, missing/non-finite metrics,
+failure to beat the same-window majority-class baseline, an OOS AUC confidence
+lower bound at or below 0.5, or a failed trade-level Sharpe gate. Gate M remains
+a separate regression test of the general ML pipeline and is no longer treated
+as proof that a newly trained candidate itself has edge.
+
+Evidence: `tests/unit/test_candidate_model_gate.py`. GitHub-hosted retrain jobs
+observed on 2026-10-04 still show zero executed steps before the training jobs
+are reached; that runner/account execution condition remains external runtime
+evidence, not a model-training failure, and must not be reported as a completed
+retrain.
+
 ## Order-control exception repair — 2026-10-05
 
 Issue #329 is repaired in the proposed change, pending review and full CI.
