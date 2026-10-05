@@ -60,6 +60,9 @@ class BacktestConfig:
     end_date: datetime
     symbols: list[str]
     initial_capital: float = 100000.0
+    # Explicit bar timeframe. The engine must never silently treat daily CSV
+    # bars as hourly data (or vice versa).
+    timeframe: str = "1h"
     # Primary instrument ticker — used for cost model lookups.
     # Accepts any alias: "XAUUSD", "GC=F", "XAU/USD", "EURUSD", etc.
     ticker: str = "XAUUSD"
@@ -193,6 +196,36 @@ class HistoricalDataLoader:
                             },
                         )
 
+                        if df is not None and not df.empty:
+                            df = self._validate_and_clean(df, symbol)
+                            self._cache[cache_key] = df
+                            return df
+
+            # Committed XAUUSD history is DAILY. Use it only for an explicitly
+            # daily request; never substitute it for an intraday timeframe.
+            normalised_symbol = "".join(ch for ch in symbol.upper() if ch.isalnum())
+            if normalised_symbol == "XAUUSD" and timeframe.lower() in {"1d", "d", "daily"}:
+                csv_path = Path(__file__).resolve().parent.parent / "data" / "XAUUSD_40Y.csv"
+                if csv_path.exists():
+                    df = pd.read_csv(csv_path)
+                    date_col = "Date" if "Date" in df.columns else "timestamp"
+                    if date_col not in df.columns:
+                        raise ValueError(f"{csv_path} has no Date/timestamp column")
+                    df["timestamp"] = pd.to_datetime(df[date_col], utc=True, errors="coerce")
+                    df = df.dropna(subset=["timestamp"])
+                    start_ts = pd.Timestamp(start)
+                    end_ts = pd.Timestamp(end)
+                    if start_ts.tzinfo is None:
+                        start_ts = start_ts.tz_localize("UTC")
+                    else:
+                        start_ts = start_ts.tz_convert("UTC")
+                    if end_ts.tzinfo is None:
+                        end_ts = end_ts.tz_localize("UTC")
+                    else:
+                        end_ts = end_ts.tz_convert("UTC")
+                    df = df[(df["timestamp"] >= start_ts) & (df["timestamp"] <= end_ts)].copy()
+                    if not df.empty:
+                        df.columns = [str(c).lower() for c in df.columns]
                         df = self._validate_and_clean(df, symbol)
                         self._cache[cache_key] = df
                         return df
@@ -640,7 +673,12 @@ class BacktestEngine:
         # Load data for all symbols
         all_data: dict[str, pd.DataFrame] = {}
         for symbol in self.config.symbols:
-            df = await self.data_loader.load_data(symbol, "1h", self.config.start_date, self.config.end_date)
+            df = await self.data_loader.load_data(
+                symbol,
+                self.config.timeframe,
+                self.config.start_date,
+                self.config.end_date,
+            )
             if df is not None:
                 all_data[symbol] = df
                 logger.info("Loaded %s bars for %s", len(df), symbol)
