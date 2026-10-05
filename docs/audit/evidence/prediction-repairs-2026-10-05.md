@@ -31,12 +31,17 @@ It does **not** claim a profitable model or a successful retrain.
 - **Regime artifact path** — `ml.regime.RegimeDetector` resolves its default
   artifact through `ml.model_paths.model_dir()` rather than process-relative
   `./models/regime_hmm.pkl`.
+- **SMC/ICT and ITS8OS live bar contract** — both strategies now declare the
+  explicit `history_dict` input contract. `StrategyBrain` passes the original
+  OHLCV bar dictionaries into `analyze()`, then passes that analysis into
+  `generate_signal()`. The adapter does not activate either strategy and does
+  not change their thresholds or measured skill weight.
 
 ## Regression evidence added
 
 - `tests/unit/test_prediction_contract_repairs.py`
 - `tests/unit/test_decision_engine_ml_phase.py`
-- `tests/unit/test_live_strategy_bar_contract.py`
+- `tests/unit/test_live_strategy_bar_contract.py` (including SMC/ITS history-dict adapter coverage)
 - `tests/unit/test_ml_regime_signal_macro.py`
 
 ## Deliberately still blocked / not claimed fixed
@@ -47,8 +52,10 @@ It does **not** claim a profitable model or a successful retrain.
   still has no authoritative injected cone provider. `cone_strength` must not
   be synthesized. The repository has a real cone producer in `nuclear/`, but
   a production state/ownership contract is required before joining the paths.
-- **SMC/ICT and ITS8OS live strategy contracts** — they are not in the eight
-  DataFrame registry strategies and still require an explicit live adapter.
+- **SMC/ICT and ITS8OS canonical backtest contracts** — the live input adapter
+  is repaired, but they still do not implement the DataFrame contract used by
+  the canonical BacktestEngine. They remain explicitly NOT_CERTIFIABLE in the
+  Net Edge runner until a real backtest adapter is built and measured.
 - **Current directional ML edge** — no model is promoted by these repairs.
   Retrain and evaluate using purged OOS splits, baselines, costs, and the
   existing promotion gates. Do not weaken thresholds to make a model pass.
