@@ -141,3 +141,18 @@ def test_oversized_close_is_rejected_instead_of_silently_reversing():
 def test_cost_multiplier_must_be_finite_and_positive(value):
     with pytest.raises(ValueError):
         _config(cost_multiplier=value)
+
+
+def test_open_position_at_end_blocks_complete_cost_certification():
+    config = _config()
+    engine = __import__("backtesting.engine_config", fromlist=["BacktestEngine"]).BacktestEngine(config)
+
+    assert engine.broker.place_market_order("XAUUSD", "buy", 1.0, 2000.0)["success"]
+    assert engine.broker.place_market_order("XAUUSD", "sell", 1.0, 2050.0)["success"]
+    assert engine.broker.place_market_order("XAUUSD", "buy", 1.0, 2000.0)["success"]
+    engine.broker.update_time(datetime(2026, 1, 3))
+
+    result = engine._calculate_results()
+
+    assert result.metrics["open_positions_at_end"] == 1
+    assert result.metrics["cost_attribution_complete"] is False
