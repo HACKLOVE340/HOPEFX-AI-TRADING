@@ -235,6 +235,8 @@ class HOPEFXBrain:
         self._ml_predictor = None  # lazy-loaded (XGBoost, primary signal)
         self._lstm_layer = None  # lazy-loaded (LSTM, optional secondary signal)
         self._edge_selector = None  # AdaptiveEdgeSelector (optional, overrides _route_strategy)
+        self._cone_provider = None  # read-only authoritative ITOS/Nuclear last-result source
+        self._cone_max_age_seconds = max(float(self._config.get("cone_max_age_seconds", 30.0)), 1.0)
 
         # Regime state per symbol
         self._regimes: dict[str, Regime] = {}
@@ -297,6 +299,7 @@ class HOPEFXBrain:
         ml_predictor=None,
         lstm_layer=None,
         edge_selector=None,
+        cone_provider=None,
     ) -> None:
         """
         Inject live components. Call once after construction.
@@ -327,15 +330,59 @@ class HOPEFXBrain:
                 self._lstm_layer = lstm_layer
             if edge_selector is not None:
                 self._edge_selector = edge_selector
+            if cone_provider is not None:
+                self._cone_provider = cone_provider
         logger.info(
-            "HOPEFXBrain.inject: risk=%s broker=%s strategies=%s ml=%s lstm=%s edge_selector=%s",
+            "HOPEFXBrain.inject: risk=%s broker=%s strategies=%s ml=%s lstm=%s edge_selector=%s cone_provider=%s",
             risk_manager is not None,
             broker is not None,
             strategy_manager is not None,
             ml_predictor is not None,
             lstm_layer is not None,
             edge_selector is not None,
+            cone_provider is not None,
         )
+
+    def _cone_strength(self, symbol: str) -> float:
+        """Return fresh authoritative ITOS cone confidence, otherwise 0.
+
+        This never computes or guesses a cone locally.  It reads only the most
+        recent result supplied by the injected NuclearStrategyAgent-compatible
+        provider and refuses stale, cross-symbol, errored, non-finite or
+        out-of-range evidence.
+        """
+        provider = self._cone_provider
+        if provider is None or not hasattr(provider, "get_last_result"):
+            return 0.0
+        try:
+            result = provider.get_last_result()
+            if result is None or getattr(result, "error", None):
+                return 0.0
+            wanted = "".join(ch for ch in str(symbol).upper() if ch.isalnum())
+            actual = "".join(ch for ch in str(getattr(result, "symbol", "")).upper() if ch.isalnum())
+            if not wanted or actual != wanted:
+                return 0.0
+            computed_at = getattr(result, "computed_at", None)
+            if not isinstance(computed_at, datetime):
+                return 0.0
+            if computed_at.tzinfo is None:
+                computed_at = computed_at.replace(tzinfo=UTC)
+            age = (datetime.now(UTC) - computed_at.astimezone(UTC)).total_seconds()
+            if age < 0 or age > self._cone_max_age_seconds:
+                return 0.0
+            merged = getattr(result, "cone_merged", None)
+            if not isinstance(merged, dict):
+                return 0.0
+            value = float(merged.get("confidence_merged"))
+            if not math.isfinite(value) or not 0.0 <= value <= 1.0:
+                return 0.0
+            return value
+        except (TypeError, ValueError, OverflowError) as exc:
+            logger.debug("Cone evidence rejected for %s: %s", symbol, exc)
+            return 0.0
+        except Exception as exc:
+            logger.warning("Cone provider failed for %s — refusing cone evidence: %s", symbol, exc)
+            return 0.0
 
     def _get_predictor(self):
         """Lazy-load the ML predictor singleton."""
@@ -939,7 +986,7 @@ class HOPEFXBrain:
                     adx=_adx_val,
                     rsi=_rsi_val,
                     volume_delta=_vol_delta,
-                    cone_strength=0.0,
+                    cone_strength=self._cone_strength(symbol),
                 )
                 _edge_decision = self._edge_selector.select(_snap)
 
