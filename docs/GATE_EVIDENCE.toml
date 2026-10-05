@@ -451,3 +451,10 @@ kind = "runtime_guard"
 runs = "core/signal_engine.py:_execute_if_approved"
 evidence = "tests/unit/test_signal_execution_score_contract.py"
 injected = "Inject strong/low-score and weak/high-score contradictions, NaN, infinity, missing/malformed scores and out-of-range thresholds. Assert risk and execution are never called; valid GOOD/0.8 must execute. Eight refusal cases failed against the prior code."
+
+[[gate]]
+id = "memory_decision_owner_and_content"
+kind = "runtime_guard"
+runs = "ai/memory/governance.py:approve_long_term"
+evidence = "tests/unit/test_memory_governance_boundaries.py"
+injected = "Try approving/rejecting another user's proposal as a superadmin through HTTP; require false and unchanged pending state. Inject registered secret into correction/proposal; reject before mutation. Inject storage failure; preserve pending proposal. Concurrent approvals store once. Unknown/unauthenticated roles refused; supported roles can govern only their own memory."

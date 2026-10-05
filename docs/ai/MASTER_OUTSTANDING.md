@@ -7991,3 +7991,25 @@ independent live market-data connectivity, actual Redis outage/worker recovery,
 and venue sandbox verification. No real-money activation has been performed.
 GitHub Tests run 37343767834 returned failed jobs with no assigned runner and no
 executed steps; it is not a passing or failing code-test result.
+
+
+## Memory governance repair — 2026-10-05
+
+AI memory HTTP routes now use the real lowest authenticated role (`starter`),
+replacing the nonexistent `viewer` role that refused every account. Approval
+and rejection look only in the authenticated caller's pending proposals; even
+a superadmin cannot decide another user's personal memory. Corrections and
+pending proposal values run the existing secret scanner before state changes.
+Rejected corrections return a generic 422; failed approval writes preserve
+the proposal for retry. Approval attempts serialize within this process.
+
+Evidence: `tests/unit/test_memory_governance_boundaries.py` and
+`docs/audit/evidence/ai-memory-governance-2026-10-05.json`. This repairs existing
+controls; it does not mark working/session memory writers as complete.
+
+Remaining memory gaps from review: process-local retention/restart recovery;
+mutable references returned by tier/proposal stores; content-scanner coverage
+of metadata and escaped secret strings; direct internal long-term tier writes
+are not restricted to governance. These remain open and are not certified by
+this patch. Independent review covered the changed code statically and found
+no blocking issue; test execution was performed by the implementing agent.

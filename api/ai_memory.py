@@ -37,7 +37,8 @@ from api.auth import TokenPayload, require_role
 
 router = APIRouter(prefix="/api/ai-memory", tags=["AI Memory"])
 
-_VIEWER_ROLE = "viewer"
+# Every authenticated account can govern its own memory, including free-tier users.
+_VIEWER_ROLE = "starter"
 
 
 def _viewer(user: TokenPayload = Depends(require_role(_VIEWER_ROLE))) -> TokenPayload:
@@ -71,7 +72,9 @@ async def memory_tiers(_: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
 
 
 @router.patch("/{entry_id}")
-async def memory_correct(entry_id: str, body: dict[str, Any], user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+async def memory_correct(
+    entry_id: str, body: dict[str, Any], user: TokenPayload = Depends(_viewer)
+) -> dict[str, Any]:
     """Correct a remembered value, keeping that it was corrected.
 
     A 404 covers both "no such entry" and "not yours", deliberately: separating
@@ -82,7 +85,16 @@ async def memory_correct(entry_id: str, body: dict[str, Any], user: TokenPayload
     if "value" not in body:
         raise HTTPException(status_code=400, detail="a correction needs a `value`")
 
-    corrected = governance.correct(entry_id, operator=user.sub, value=body["value"], by=user.sub)
+    from ai.guardrails.output import GuardrailViolation
+
+    try:
+        corrected = governance.correct(
+            entry_id, operator=user.sub, value=body["value"], by=user.sub
+        )
+    except GuardrailViolation:
+        raise HTTPException(
+            status_code=422, detail="Memory correction rejected by content guard"
+        ) from None
     if corrected is None:
         raise HTTPException(status_code=404, detail="no such memory entry")
     return corrected
@@ -97,7 +109,9 @@ async def memory_pending_long_term(user: TokenPayload = Depends(_viewer)) -> dic
 
 
 @router.post("/long-term/{proposal_id}/approve")
-async def memory_approve_long_term(proposal_id: str, user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+async def memory_approve_long_term(
+    proposal_id: str, user: TokenPayload = Depends(_viewer)
+) -> dict[str, Any]:
     """Keep a fact permanently. Nothing reaches long-term without this."""
     from ai.memory import governance
 
@@ -105,7 +119,9 @@ async def memory_approve_long_term(proposal_id: str, user: TokenPayload = Depend
 
 
 @router.post("/long-term/{proposal_id}/reject")
-async def memory_reject_long_term(proposal_id: str, user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+async def memory_reject_long_term(
+    proposal_id: str, user: TokenPayload = Depends(_viewer)
+) -> dict[str, Any]:
     from ai.memory import governance
 
     return {"rejected": governance.reject_long_term(proposal_id, by=user.sub), "id": proposal_id}

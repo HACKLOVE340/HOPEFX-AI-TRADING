@@ -36,12 +36,14 @@ and the approver's name is stored with it.
 from __future__ import annotations
 
 import itertools
+import json
 import logging
 import threading
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from ai.guardrails.output import scan_output
 from ai.memory import graph, store, tiers
 
 logger = logging.getLogger(__name__)
@@ -158,6 +160,8 @@ def correct(entry_id: str, *, operator: str, value: Any, by: str) -> dict[str, A
     if entry is None:
         return None
 
+    # Validate before changing any value or correction provenance.
+    scan_output(json.dumps(value, sort_keys=True, default=str))
     previous = entry.get("value")
     entry["corrected_from"] = previous
     entry["corrected_by"] = by
@@ -168,6 +172,9 @@ def correct(entry_id: str, *, operator: str, value: Any, by: str) -> dict[str, A
 
 def propose_long_term(*, operator: str, kind: str, value: Any, source: str) -> dict[str, Any]:
     """Ask for a fact to be kept permanently. It is not kept until approved."""
+    if not operator.strip() or not kind.strip() or not source.strip():
+        raise ValueError("a proposal requires operator, kind and source")
+    scan_output(json.dumps(value, sort_keys=True, default=str))
     proposal = {
         "id": f"p{next(_IDS)}",
         "operator": operator,
@@ -187,37 +194,34 @@ def approve_long_term(proposal_id: str, *, by: str) -> bool:
     Approving twice returns False rather than storing the fact twice: the
     second call is usually a retry, not a second decision.
     """
-    owner: str | None = None
-    proposal: dict[str, Any] | None = None
+    # The authenticated decision-maker can act only on their own proposals.
+    # Keep lookup, storage and removal under one lock so concurrent retries
+    # cannot store duplicates. A failed write leaves the proposal available.
     with _LOCK:
-        for candidate, proposals in _PENDING.items():
-            found = proposals.pop(proposal_id, None)
-            if found is not None:
-                owner, proposal = candidate, found
-                break
-    if proposal is None or owner is None:
-        return False
-
-    tiers.remember(
-        "long_term",
-        operator=owner,
-        kind=proposal["kind"],
-        value=proposal["value"],
-        source=proposal["source"],
-        approved_by=by,
-        approved_at=datetime.now(UTC).isoformat(),
-    )
+        proposals = _PENDING.get(by, {})
+        proposal = proposals.get(proposal_id)
+        if proposal is None:
+            return False
+        tiers.remember(
+            "long_term",
+            operator=by,
+            kind=proposal["kind"],
+            value=proposal["value"],
+            source=proposal["source"],
+            approved_by=by,
+            approved_at=datetime.now(UTC).isoformat(),
+        )
+        del proposals[proposal_id]
     return True
 
 
 def reject_long_term(proposal_id: str, *, by: str) -> bool:
-    """Decline a proposal. Recorded as a decision rather than a silent drop."""
+    """Decline only the caller's proposal, without revealing other owners."""
     with _LOCK:
-        for proposals in _PENDING.values():
-            proposal = proposals.pop(proposal_id, None)
-            if proposal is not None:
-                logger.info("ai.memory: long-term proposal %s rejected by %s", proposal_id, by)
-                return True
+        proposal = _PENDING.get(by, {}).pop(proposal_id, None)
+        if proposal is not None:
+            logger.info("ai.memory: long-term proposal %s rejected by %s", proposal_id, by)
+            return True
     return False
 
 

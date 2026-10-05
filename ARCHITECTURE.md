@@ -295,3 +295,18 @@ scores/thresholds refuse execution before risk sizing. A grade cannot override
 the threshold. Startup opt-in, live gate and risk checks remain mandatory.
 Evidence: `tests/unit/test_signal_execution_score_contract.py` and
 `docs/audit/evidence/trading-ai-followup-2026-10-05.json`.
+
+
+## Memory governance repair — 2026-10-05
+
+AI memory HTTP routes now use the real lowest authenticated role (`starter`),
+replacing the nonexistent `viewer` role that refused every account. Approval
+and rejection look only in the authenticated caller's pending proposals; even
+a superadmin cannot decide another user's personal memory. Corrections and
+pending proposal values run the existing secret scanner before state changes.
+Rejected corrections return a generic 422; failed approval writes preserve
+the proposal for retry. Approval attempts serialize within this process.
+
+Evidence: `tests/unit/test_memory_governance_boundaries.py` and
+`docs/audit/evidence/ai-memory-governance-2026-10-05.json`. This repairs existing
+controls; it does not mark working/session memory writers as complete.
