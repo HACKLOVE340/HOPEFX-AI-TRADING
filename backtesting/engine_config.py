@@ -1282,8 +1282,11 @@ class BacktestEngine:
             "total_commission": float(sum(t.get("commission", 0.0) for t in trades)),
             "total_financing": float(sum(t.get("financing", 0.0) for t in trades)),
             "total_attributed_costs": float(sum(t.get("total_costs", 0.0) for t in trades)),
+            "open_positions_at_end": len(self.broker.positions),
             "cost_attribution_complete": bool(
-                self.config.use_unified_costs and self.config.slippage_model != "none"
+                self.config.use_unified_costs
+                and self.config.slippage_model != "none"
+                and not self.broker.positions
             ),
             "mark_to_market_drawdown": True,
             "lookahead_protection": self.lookahead_protection,
