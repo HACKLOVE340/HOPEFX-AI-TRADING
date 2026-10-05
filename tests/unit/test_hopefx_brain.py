@@ -646,6 +646,12 @@ class TestEdgeIndicators:
         _, rsi, _ = _edge_indicators(_make_trending_ohlcv(60, "down"))
         assert rsi == 0.0
 
+    def test_a_rising_window_reads_overbought_from_canonical_rsi(self):
+        from brain.hopefx_brain import _edge_indicators
+
+        _, rsi, _ = _edge_indicators(_make_trending_ohlcv(60, "up"))
+        assert rsi == 100.0
+
 
 class TestGatesAroundTheDecision:
     def test_a_halted_risk_manager_holds(self):
