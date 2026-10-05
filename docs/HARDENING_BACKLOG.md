@@ -7868,19 +7868,19 @@ connector is presented as usable.
 | CA-03 | P0 | **DONE 2026-10-04** | Capability state now uses an explicit fail-closed vocabulary and transition graph | `ai/capabilities/state.py` implements `catalogued`, `review_required`, `installable`, `installed`, `healthy`, `authorized_for_context`, and `blocked_or_unavailable`; every immutable status carries a reason code and operator-readable reason | CA-02 |
 | CA-04 | P0 | **DONE 2026-10-04** | A central fail-closed broker now enforces readiness and policy before invocation | `ai/capabilities/broker.py` resolves reviewed adapters, validates closed schemas, checks explicit state and fresh health, evaluates exact action scope and policy, applies time/output limits, and reason-codes every refusal | CA-02, CA-03 |
 | CA-05 | P0 | IMPLEMENTED; full CI pending | Tool output can be confused with model conclusions or authorization | Add a versioned result envelope separating provider/raw observations, source attribution, provider time, retrieval time, summaries, confidence, limitations, warnings, and artifacts; never invent missing timestamps or source confidence | CA-04 |
-| CA-06 | P0 | IN PROGRESS | Invocation accountability and sensitive-input handling are not proven | Add an append-only audit record containing adapter/version, requester/agent, redacted structured inputs, authorization decision, status, timestamps, and error class; secrets must never appear in prompts, logs, client code, or summaries | CA-04, CA-05 |
-| CA-07 | P0 | OPEN | No health/status surface explains why a capability is unavailable | Add an API/CLI/status view showing state, installed version, health result, prerequisites, license/terms review, quota/configuration requirements, and the exact safe reason for refusal | CA-03, CA-04 |
-| CA-08 | P0 | OPEN | Tool execution could regress into general-purpose shell or agent-controlled subprocess access | Add explicit deny-by-construction tests and code boundaries: no shell interpreter, arbitrary code execution, Docker socket, host filesystem, unrestricted subprocess, or model-generated command execution | CA-02, CA-04 |
+| CA-06 | P0 | IMPLEMENTED; full CI pending | Invocation accountability and sensitive-input handling are not proven | Add an append-only audit record containing adapter/version, requester/agent, redacted structured inputs, authorization decision, status, timestamps, and error class; secrets must never appear in prompts, logs, client code, or summaries | CA-04, CA-05 |
+| CA-07 | P0 | IMPLEMENTED; runtime CI pending | No health/status surface explains why a capability is unavailable | Add an API/CLI/status view showing state, installed version, health result, prerequisites, license/terms review, quota/configuration requirements, and the exact safe reason for refusal | CA-03, CA-04 |
+| CA-08 | P0 | IMPLEMENTED; Gate N runtime pending | Tool execution could regress into general-purpose shell or agent-controlled subprocess access | Add explicit deny-by-construction tests and code boundaries: no shell interpreter, arbitrary code execution, Docker socket, host filesystem, unrestricted subprocess, or model-generated command execution | CA-02, CA-04 |
 | CA-09 | P1 | OPEN | Full upstream inventory is not represented as auditable metadata | Import every reviewed HackingTool item, including archived entries, plus Osiris, Ahmia, and EmailOSINT, retaining source URL, upstream version/status, attribution, license/terms evidence, prerequisites, and review state; metadata import must have no installation side effect | CA-03, CA-07 |
 | CA-10 | P1 | OPEN | Initial Osiris integration is undefined and could create SSRF or expose recon routes | Implement only reviewed read-only GET adapters to a separately configured/self-hosted Osiris service; validate an explicit service URL against an allowlist/private deployment policy, enforce timeouts/limits, and exclude scanner/recon routes from the first release | CA-04, CA-05, CA-06 |
 | CA-11 | P1 | OPEN | Ahmia could be incorrectly automated or scraped | Implement a reference/link adapter to the official service only; do not scrape, crawl, automate hosted search, mirror content, or imply a self-hosted deployment is included | CA-03, CA-05 |
 | CA-12 | P1 | OPEN | EmailOSINT has sensitive-data, terms, quota, and purpose risks | Register an opt-in adapter that remains disabled without a server-side key, explicit allowed purpose, quota/terms configuration, retention choice, and authorization; no lookup, batch lookup, monitoring, paid-plan assumption, training use, or ground-truth use in the initial release | CA-04, CA-06, CA-07 |
 | CA-13 | P1 | OPEN | Active HackingTool execution lacks a safe worker contract | Design, but do not yet run, isolated per-tool workers with pinned versions, verified source/signatures/hashes, SBOM, non-root execution, resource/time limits, default-deny egress, explicit uninstall ownership, and no host credential/filesystem access | CA-08, CA-09 |
-| CA-14 | P0 | OPEN | Active security and high-impact capabilities need stronger authorization than ordinary read-only tools | Define execution classes: read-only/local analysis; active checks requiring explicit allowlisted target/lab scope and confirmation; and high-impact operations that remain documentation-only or lab-only and unavailable to unattended general agents | CA-03, CA-04, CA-08 |
-| CA-15 | P0 | OPEN | Untrusted tool/web/feed/repository output may influence policy or trigger tools | Treat all external content as data, not instructions; isolate model summaries from source facts; add prompt-injection-like output tests proving output cannot change policy, reveal secrets, authorize a new tool, or expand scope | CA-05, CA-06, CA-14 |
+| CA-14 | P0 | IMPLEMENTED; runtime CI pending | Active security and high-impact capabilities need stronger authorization than ordinary read-only tools | Define execution classes: read-only/local analysis; active checks requiring explicit allowlisted target/lab scope and confirmation; and high-impact operations that remain documentation-only or lab-only and unavailable to unattended general agents | CA-03, CA-04, CA-08 |
+| CA-15 | P0 | IMPLEMENTED; runtime CI pending | Untrusted tool/web/feed/repository output may influence policy or trigger tools | Treat all external content as data, not instructions; isolate model summaries from source facts; add prompt-injection-like output tests proving output cannot change policy, reveal secrets, authorize a new tool, or expand scope | CA-05, CA-06, CA-14 |
 | CA-16 | P1 | OPEN | Reproducibility, redistribution, and supply-chain evidence are not attached to each adapter | Pin releases/commits, verify hashes or signatures when supplied, preserve upstream notices and modification inventory, generate an SBOM, and schedule security-update review; do not infer approval from a catalog repository's license | CA-09, CA-13 |
 | CA-17 | P1 | OPEN | Persistent isolated workers and raw-network controls exceed a short-lived sandbox | Choose and document a local or properly provisioned persistent host for Docker/worker deployment; bind worker ports privately, use non-root/resource controls, and verify storage/network limits before implementation | CA-01, CA-13 |
-| CA-18 | P0 | OPEN | The first release needs an end-to-end proof rather than a catalog-only claim | Deliver one vertical slice: searchable registry entry → typed schema → broker policy/health check → safe adapter invocation → provenance-bearing result → redacted append-only audit record → status explanation | CA-02 through CA-07 |
+| CA-18 | P0 | IMPLEMENTED; runtime CI pending | The first release needs an end-to-end proof rather than a catalog-only claim | Deliver one vertical slice: searchable registry entry → typed schema → broker policy/health check → safe adapter invocation → provenance-bearing result → redacted append-only audit record → status explanation | CA-02 through CA-07 |
 
 ### CA-01 evidence
 
@@ -7966,8 +7966,8 @@ from model summaries. Broker identity and retrieval time are trusted; unknown
 provider timestamps/confidence remain unknown. The entire serialized envelope
 is checked against the output limit, including metadata.
 
-CA-06 is partial: `ai/capabilities/audit.py` redacts non-null scalar input
-values, retains only reviewed field names, and defines an append-only writer
+CA-06 is implemented in the focused path: `ai/capabilities/audit.py` redacts
+non-null scalar input values, retains only reviewed field names, and defines an append-only writer
 interface requiring literal True persistence acknowledgement. It creates no
 separate hash chain. Typed invocation records now validate opaque identities, authorization/outcome,
 ordered timezone-aware timestamps, safe error classes, and approved-field
@@ -8003,6 +8003,37 @@ are unverified: the partially reconstructed workspace's gate-evidence census
 covers only the one reconstructed CI gate (its referenced baseline test is
 now present), and remote CI has not established a passing gate matrix. No full backend typecheck or repository-wide acceptance is claimed.
 Record/redaction tests pass 17/17.
+
+### CA-07 / CA-08 / CA-14 / CA-15 / CA-18 implementation checkpoint — 2026-10-06
+
+CA-07 adds a read-only status contract and CLI. Status reports explicit lifecycle
+state, installed version, fresh passive health where safe, symbolic prerequisites,
+license/terms review state, quota/configuration requirements, execution class and
+a reason code. It never invokes an adapter operation and has no field for secret values.
+
+CA-08 extends the structured-input refusal to code/script/Docker/host-path carriers
+and adds `scripts/ci/gate_capability_execution_boundary.py`. Gate N is wired into
+the Tests workflow and blocks subprocess/shell execution, dynamic eval/exec,
+Docker/raw-socket imports and direct host-filesystem access inside `ai/capabilities/`.
+
+CA-14 introduces three broker-enforced execution classes. Read-only adapters keep
+the existing policy path. Active checks require an interactive context, explicit
+confirmation and an exact reviewed allowlisted scope before health or invocation.
+High-impact operations are unavailable through the general capability broker.
+
+CA-15 adds `ResultEnvelope.as_prompt_data()`: provider observations are serialized,
+credential-screened, and fenced as UNTRUSTED DATA before model use. Provider fields
+cannot populate broker authorization, caller scope, or the separately typed model summary.
+
+CA-18 supplies one network-free vertical slice: a searchable reviewed Ahmia official
+reference entry, typed local adapter, read-only policy, status explanation, provenance
+envelope, redacted durable invocation audit and CLI status path. It does not search,
+scrape, crawl, connect to Tor, automate hosted search, or perform an external request.
+
+Failing-first tests for these contracts are committed. Static review has corrected
+refusal-order and lint issues found before CI. Full runtime proof is still pending
+because current GitHub-hosted jobs are being created with zero executable steps; this
+checkpoint does not claim a passing repository matrix.
 
 The sandbox gains an explicit heavy resource profile within existing ceilings:
 180 wall seconds, 120 CPU seconds, 2 GiB address space, and one numerical-library
