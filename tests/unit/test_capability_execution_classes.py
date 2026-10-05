@@ -75,7 +75,7 @@ def test_active_check_requires_exact_allowlisted_scope():
         broker.invoke(
             "reference.ahmia",
             InvokeRequest(operation="lookup", arguments={"section": "purpose"}),
-            context=_context(confirmed=True, scope="target:internet"),
+            context=_context(confirmed=True, scope="target:internet", unattended=False),
         )
     assert adapter.health_calls == adapter.invoke_calls == 0
 
