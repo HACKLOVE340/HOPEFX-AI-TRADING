@@ -34,6 +34,8 @@ except ImportError:
     _HMMLEARN_AVAILABLE = False
 from sklearn.mixture import GaussianMixture
 
+from ml.model_paths import model_dir
+
 try:
     from ml.signal_features import FeatureVector
 except ImportError:
@@ -70,7 +72,7 @@ class RegimeDetector:
     ) -> None:
         self.n_regimes = n_regimes
         self.lookback = lookback
-        self.model_path = model_path or Path("./models/regime_hmm.pkl")
+        self.model_path = model_path if model_path is not None else model_dir() / "regime_hmm.pkl"
 
         # HMM for sequence modeling
         if not _HMMLEARN_AVAILABLE:
