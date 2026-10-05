@@ -131,9 +131,10 @@ Run the full candidate set with:
 python scripts/net_edge_report.py --output artifacts/net_edge_report.json
 ```
 
-The default protocol evaluates XAUUSD from 2018-03-26 through 2026-03-18, uses five chronological
-walk-forward folds with a five-day purge gap, replays all six named historical stress windows, and
-repeats the OOS window at 1x, 2x, and 3x complete execution costs.
+The default protocol evaluates the committed **daily** XAUUSD history from 2018-03-26 through
+2026-03-18, uses five chronological walk-forward folds with a five-day purge gap, replays all six
+named historical stress windows, and repeats the OOS window at 1x, 2x, and 3x complete execution
+costs. The loader refuses to substitute daily CSV bars for an intraday request.
 
 The runner uses `strategies.registry` as the candidate source of truth. Every runnable strategy is
 instantiated fresh for every OOS/fold/stress/cost run so state cannot leak between experiments.
