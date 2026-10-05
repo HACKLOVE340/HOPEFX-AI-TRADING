@@ -32,6 +32,7 @@ class NetEdgeRunSpec:
     start_date: datetime = datetime(2018, 3, 26, tzinfo=UTC)
     end_date: datetime = datetime(2026, 3, 18, tzinfo=UTC)
     initial_capital: float = 100_000.0
+    timeframe: str = "1d"
     walk_forward_folds: int = 5
     purge_days: int = 5
     cost_multipliers: tuple[float, ...] = (1.0, 2.0, 3.0)
@@ -122,7 +123,7 @@ class NetEdgeRunner:
         *,
         cost_multiplier: float,
     ) -> BacktestResult:
-        strategy = build(strategy_name, self.spec.symbol, "1h")
+        strategy = build(strategy_name, self.spec.symbol, self.spec.timeframe)
         adapter = BacktestStrategyAdapter(strategy, self.spec.symbol)
         config = BacktestConfig(
             start_date=start,
@@ -130,6 +131,8 @@ class NetEdgeRunner:
             symbols=[self.spec.symbol],
             ticker=self.spec.symbol,
             initial_capital=self.spec.initial_capital,
+            timeframe=self.spec.timeframe,
+            bars_per_day=1.0 if self.spec.timeframe.lower() in {"1d", "d", "daily"} else 24.0,
             use_unified_costs=True,
             slippage_model=self.spec.slippage_model,
             cost_multiplier=cost_multiplier,
