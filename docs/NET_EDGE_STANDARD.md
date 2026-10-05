@@ -19,9 +19,11 @@ Every candidate strategy is evaluated with the same four evidence groups:
 3. **Historical stress regimes** — the required named market regimes below.
 4. **Cost-stress runs** — the same strategy under 1x, 2x, and 3x execution-cost assumptions.
 
-The evaluator does not execute a strategy by itself. The canonical backtest engine or a future
-runner supplies `EdgeRun` records. A caller must not set an evidence flag to true unless the
-underlying run actually proves that property.
+The evaluator consumes `EdgeRun` evidence, and `backtesting.net_edge_runner.NetEdgeRunner`
+constructs that evidence from the canonical bar engine for every registered candidate under one
+protocol. A caller must not set an evidence flag to true unless the underlying run actually proves
+that property. Unsupported strategy contracts are retained in the candidate list and reported as
+`NOT_CERTIFIABLE`; they are never replaced by a zero-trade flat result.
 
 ## Required evidence properties
 
@@ -120,3 +122,24 @@ invalid metric domains, strategy identity, fully negative evidence, and invalid 
 Repository CI remains the authoritative full-suite signal when the runner actually executes its
 steps. A workflow failure with zero executed steps is an infrastructure failure, not evidence
 that the evaluator passed or failed.
+
+## Canonical runner and report command
+
+Run the full candidate set with:
+
+```bash
+python scripts/net_edge_report.py --output artifacts/net_edge_report.json
+```
+
+The default protocol evaluates XAUUSD from 2018-03-26 through 2026-03-18, uses five chronological
+walk-forward folds with a five-day purge gap, replays all six named historical stress windows, and
+repeats the OOS window at 1x, 2x, and 3x complete execution costs.
+
+The runner uses `strategies.registry` as the candidate source of truth. Every runnable strategy is
+instantiated fresh for every OOS/fold/stress/cost run so state cannot leak between experiments.
+The three known non-OHLCV contracts remain visible as `NOT_CERTIFIABLE` until a real adapter exists.
+
+A run that ends with an open position is not cost-complete for certification. Account equity can
+mark that position to market, but closed-trade expectancy omits the unfinished trade; the engine
+therefore reports `open_positions_at_end` and forces `cost_attribution_complete=False` until the
+evidence packet reconciles.
