@@ -377,19 +377,19 @@ class CapabilityBroker:
                 "High-impact capability operations are not available through the general capability broker.",
             )
         if execution_class is ExecutionClass.ACTIVE_CHECK:
-            if context.unattended:
-                if authorization_observer is not None:
-                    authorization_observer("denied")
-                raise BrokerRefused(
-                    "interactive_confirmation_required",
-                    "Active checks require an interactive human-authorized context.",
-                )
             if not context.active_confirmation:
                 if authorization_observer is not None:
                     authorization_observer("denied")
                 raise BrokerRefused(
                     "active_confirmation_required",
                     "Active checks require explicit confirmation for this request.",
+                )
+            if context.unattended:
+                if authorization_observer is not None:
+                    authorization_observer("denied")
+                raise BrokerRefused(
+                    "interactive_confirmation_required",
+                    "Active checks require an interactive human-authorized context.",
                 )
             if context.active_scope not in registered.metadata.allowed_active_scopes:
                 if authorization_observer is not None:
