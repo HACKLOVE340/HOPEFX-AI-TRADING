@@ -294,6 +294,7 @@ jobs:
       - name: Print OOS metrics summary
         env:
           RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
+          PYTHONPATH: .
         run: |
           python - <<'PYEOF'
           import json, os, sys
@@ -341,9 +342,6 @@ jobs:
               print("[BLOCKED] Sharpe gate FAILED — model NOT promoted to active.")
               sys.exit(1)
           PYEOF
-        env:
-          PYTHONPATH: .
-
       - name: Upload training artefacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
         with:
