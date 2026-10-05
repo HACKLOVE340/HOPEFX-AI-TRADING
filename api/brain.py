@@ -732,27 +732,47 @@ async def chat(
     answers and the response says so (`mode="offline"`).
     """
     from ai.assistant import routing, service
+    from ai.memory import tiers
+    from ai.memory.conversation import (
+        try_remember_assistant_reply,
+        try_remember_user_message,
+    )
 
     try:
         images = service.parse_images(req.images)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
 
+    # Outside provider handling: a missing subject is a 401, not something to
+    # degrade into a shared or anonymous memory scope.
+    key = _chat_key(user, req.session_id)
+    memory_session = f"{key[0]}:{key[1]}"
+    try_remember_user_message(
+        operator=key[0],
+        session_id=memory_session,
+        text=req.message,
+        source="api.brain.chat",
+    )
+
     # `_detect_llm_backend` is kept as a second witness: it can only name a
     # backend whose key the gateway would also build an adapter for.
     backend, _api_key = _detect_llm_backend()
     if not backend and not routing.can_answer("reasoning"):
+        offline_reply = _keyless_chat_reply(req.message)
+        try_remember_assistant_reply(
+            operator=key[0],
+            session_id=memory_session,
+            text=offline_reply,
+            source="api.brain.chat:offline",
+        )
+        tiers.end_turn(key[0], session_id=memory_session)
         return ChatResponse(
-            reply=_keyless_chat_reply(req.message),
+            reply=offline_reply,
             mode="offline",
             grounded=True,
             notice=routing.routing_status().get("detail") or routing.NO_MODEL_HELP,
             images_seen=False if images else None,
         )
-
-    # Outside the try: a missing subject is a 401, not something to degrade into
-    # the offline assistant, and never a reason to answer from a shared agent.
-    key = _chat_key(user, req.session_id)
 
     try:
         from brain.llm_agent import make_chat_agent
@@ -770,6 +790,13 @@ async def chat(
                 service.converse(convo.agent, req.message, images, caller=from_request(request, key[0])),
                 timeout=service.chat_timeout_s(),
             )
+        try_remember_assistant_reply(
+            operator=key[0],
+            session_id=memory_session,
+            text=reply.text,
+            source="api.brain.chat:model",
+        )
+        tiers.end_turn(key[0], session_id=memory_session)
         return ChatResponse(
             reply=reply.text,
             tools=list(reply.tools),
@@ -784,8 +811,16 @@ async def chat(
         # LLM backend errored (bad key, timeout, rate limit). Degrade to the
         # offline assistant so the user still gets a useful response.
         logger.warning("Chat agent error: %s — falling back to offline assistant", exc, exc_info=True)
+        offline_reply = _keyless_chat_reply(req.message)
+        try_remember_assistant_reply(
+            operator=key[0],
+            session_id=memory_session,
+            text=offline_reply,
+            source="api.brain.chat:offline",
+        )
+        tiers.end_turn(key[0], session_id=memory_session)
         return ChatResponse(
-            reply=_keyless_chat_reply(req.message),
+            reply=offline_reply,
             mode="offline",
             grounded=True,
             notice="The AI model failed to answer; this is the platform's own reference.",
