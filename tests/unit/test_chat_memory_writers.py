@@ -139,3 +139,35 @@ def test_session_writer_refuses_secret_bearing_text_instead_of_persisting_it():
         assert tiers.recall("session", operator="alice") == []
     finally:
         reset_known_secrets()
+
+
+def test_brain_chat_history_clear_ends_only_that_authenticated_session():
+    asyncio.run(
+        brain.chat(
+            brain.ChatRequest(message="keep a", session_id="a"),
+            user=_user("alice"),
+        )
+    )
+    asyncio.run(
+        brain.chat(
+            brain.ChatRequest(message="keep b", session_id="b"),
+            user=_user("alice"),
+        )
+    )
+    asyncio.run(
+        brain.chat(
+            brain.ChatRequest(message="keep bob", session_id="a"),
+            user=_user("bob"),
+        )
+    )
+
+    response = asyncio.run(brain.clear_chat_history(session_id="a", user=_user("alice")))
+    assert response == {"cleared": True, "session_id": "alice:a"}
+
+    alice = tiers.recall("session", operator="alice", limit=20)
+    bob = tiers.recall("session", operator="bob", limit=20)
+    assert {row["session_id"] for row in alice} == {"alice:b"}
+    assert {row["session_id"] for row in bob} == {"bob:a"}
+    assert ("alice", "a") not in brain._chat_conversations
+    assert ("alice", "b") in brain._chat_conversations
+    assert ("bob", "a") in brain._chat_conversations
