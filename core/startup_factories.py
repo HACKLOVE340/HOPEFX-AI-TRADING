@@ -951,6 +951,87 @@ async def init_ai_risk_notices(s: Any) -> Any:
     return wiring
 
 
+async def init_ai_triggered_tasks(s: Any) -> Any:
+    """Drain reviewed agent-bus triggers into the bounded JobRunner.
+
+    The subscriber callback still only enqueues. A separate background loop
+    drains later, maps the fixed task name through a reviewed registry, and
+    submits through JobRunner. No event body can supply a callable or command.
+    """
+    from ai.bus.health_failure import TOPIC as HEALTH_FAILURE_TOPIC
+    from ai.bus.triggers import Trigger, TriggerRegistry
+    from ai.jobs.priority import AgeingPriorityQueue
+    from ai.jobs.runner import get_runner
+    from ai.jobs.triggered import TriggeredTask, TriggeredTaskDispatcher
+    from api.admin import log_activity
+
+    bus = getattr(s, "ai_agent_bus", None)
+    if bus is None:
+        log_activity("AI triggered tasks not started — no agent bus on app state")
+        return None
+
+    queue = AgeingPriorityQueue(max_queued=32)
+    registry = TriggerRegistry(bus, queue)
+    subscription = registry.register(
+        Trigger(
+            name="health-failure-review-task",
+            topic=HEALTH_FAILURE_TOPIC,
+            when=lambda message: message.body.get("outcome") == "failed",
+            task="review-health-sweep",
+            priority="secondary",
+        ),
+        operator="system",
+    )
+
+    def _health_review(payload: dict[str, Any]):
+        safe_task_id = str(payload.get("task_id") or "")[:256]
+        safe_message_id = str(payload.get("message_id") or "")[:256]
+
+        def _work(report):
+            report("Reviewing the failed AI health sweep event.")
+            return {
+                "kind": "health_sweep_review",
+                "task_id": safe_task_id,
+                "message_id": safe_message_id,
+                "recommendation": "Inspect the health-sweep log and affected department before taking action.",
+            }
+
+        return _work
+
+    dispatcher = TriggeredTaskDispatcher(
+        queue=queue,
+        runner=get_runner(),
+        tasks={
+            "review-health-sweep": TriggeredTask(
+                name="review-health-sweep",
+                prompt="Review the failed AI health sweep.",
+                build=_health_review,
+            )
+        },
+    )
+    interval_s = max(0.05, float(os.getenv("AI_TRIGGER_DRAIN_INTERVAL_S", "") or 0.25))
+
+    async def _loop() -> None:
+        try:
+            while True:
+                try:
+                    dispatcher.drain(max_items=32)
+                except Exception:
+                    logger.exception("AI triggered task drain failed; the loop continues")
+                await asyncio.sleep(interval_s)
+        finally:
+            bus.unsubscribe(subscription)
+
+    task = asyncio.create_task(_loop())
+    s.background_tasks.append(task)
+    s.ai_triggered_task_dispatcher = dispatcher
+    s.ai_triggered_task_registry = registry
+    log_activity(
+        f"AI event-triggered task dispatcher started — 1 reviewed task, every {interval_s:.2f}s"
+    )
+    return task
+
+
 async def init_ai_agent_sweep(s: Any) -> Any:
     """Schedule the agentic loop's health sweep. Spec §2's `agent/`, wired.
 
@@ -3716,10 +3797,16 @@ def build_component_registry(app, feature_flags):
             deps=["ai_agent_bus"],
         )
         .register(
+            "ai_triggered_tasks",
+            F.init_ai_triggered_tasks,
+            required=False,
+            deps=["ai_agent_bus"],
+        )
+        .register(
             "ai_agent_sweep",
             F.init_ai_agent_sweep,
             required=False,
-            deps=["ai_memory", "ai_departments"],
+            deps=["ai_memory", "ai_departments", "ai_triggered_tasks"],
         )
         .register(
             "online_learner_store",
