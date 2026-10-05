@@ -1017,6 +1017,28 @@ def _predict_basic(
     }
     X = pd.DataFrame([feat])
 
+    # This fallback owns a strict nine-feature contract.  The active artifact is
+    # often the full advanced model (100+ / historically 193 features); feeding
+    # this compact frame into it is not graceful degradation, it is a different
+    # model input.  Refuse before sklearn is called so the caller can record
+    # "no ML contribution" rather than hiding a shape error.
+    expected_names = tuple(feat)
+    model_width = getattr(active_model, "n_features_in_", None)
+    if isinstance(model_width, (int, np.integer)) and int(model_width) != len(expected_names):
+        raise ValueError(
+            f"basic predictor feature contract mismatch: model expects {int(model_width)} "
+            f"features, fallback provides {len(expected_names)}"
+        )
+
+    model_names = getattr(active_model, "feature_names_in_", None)
+    if isinstance(model_names, (list, tuple, np.ndarray, pd.Index)):
+        actual_names = tuple(str(name) for name in model_names)
+        if actual_names != expected_names:
+            raise ValueError(
+                "basic predictor feature contract mismatch: model feature names do not "
+                "match the nine-feature fallback contract"
+            )
+
     if hasattr(active_model, "predict_proba"):
         proba = active_model.predict_proba(X)
         prob = float(proba[0][1]) if proba.shape[1] > 1 else float(proba[0][0])
