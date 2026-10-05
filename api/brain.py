@@ -828,6 +828,23 @@ async def chat(
         )
 
 
+@router.delete("/chat/history")
+async def clear_chat_history(
+    session_id: str | None = None,
+    user: TokenPayload = Depends(get_current_user),
+):
+    """End exactly one authenticated brain-chat conversation and its short-lived memory."""
+    from ai.memory import tiers
+
+    key = _chat_key(user, session_id)
+    async with _chat_registry_lock:
+        _chat_conversations.pop(key, None)
+
+    memory_session = f"{key[0]}:{key[1]}"
+    tiers.end_session(key[0], session_id=memory_session)
+    return {"cleared": True, "session_id": memory_session}
+
+
 # ── Strategy history & management ─────────────────────────────────────────────
 # Persisted via api.db_store so strategies survive restarts.
 
