@@ -71,7 +71,7 @@ def _get_macro_store_bridge() -> Any | None:
         return None
 
 
-# ── Advanced ML predictor (122-feature, 68% OOS accuracy) ────────────────────
+# ── Advanced ML predictor (served only behind measured-skill gates) ──────────
 try:
     from ml import get_active_model, get_advanced_predictor, get_model_version
 
