@@ -358,17 +358,25 @@ jobs:
           retention-days: 365
 
       - name: Validate promotion artifacts
+        env:
+          RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
         run: |
           # Retraining produces reviewable artifacts; it must never publish a
           # model directly to a source branch. Promotion is a separate reviewed
           # action after artifact inspection and rollback planning.
+          #
+          # Validate THIS RUN'S candidate outputs. Checking the committed
+          # ml/saved_models reports here can pass while the retrain produced
+          # nothing, which would make this gate decorative.
           missing=0
           for f in \
-            ml/saved_models/registry.json \
-            ml/saved_models/advanced_training_report.json \
-            ml/saved_models/advanced_oos_meta.json \
-            ml/saved_models/feature_stats.json \
-            ml/saved_models/feature_importances.json \
+            "$RETRAIN_FULL_DIR/advanced_oos.pkl" \
+            "$RETRAIN_FULL_DIR/advanced_training_report.json" \
+            "$RETRAIN_FULL_DIR/advanced_oos_meta.json" \
+            "$RETRAIN_FULL_DIR/horizon5_meta.json" \
+            "$RETRAIN_FULL_DIR/horizon5_training_report.json" \
+            "$RETRAIN_FULL_DIR/feature_stats.json" \
+            "$RETRAIN_FULL_DIR/feature_importances.json" \
             ml/saved_models/feature_stability.json
           do
             if [ ! -s "$f" ]; then
@@ -379,7 +387,7 @@ jobs:
           if [ "$missing" -ne 0 ]; then
             exit 1
           fi
-          echo "Artifacts validated and retained for reviewed promotion; no branch push performed."
+          echo "Artifacts from this run validated and retained for reviewed promotion; no branch push performed."
 
   # ────────────────────────────────────────────��─────────────────────────────
   # Notify on failure
