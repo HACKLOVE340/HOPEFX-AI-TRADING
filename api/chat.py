@@ -164,6 +164,10 @@ async def ai_chat(
     own reference answers and says why.
     """
     from ai.memory import tiers
+    from ai.memory.conversation import (
+        try_remember_assistant_reply,
+        try_remember_user_message,
+    )
 
     from ai.assistant import caller as caller_mod
     from ai.assistant import routing, service
@@ -185,10 +189,24 @@ async def ai_chat(
         except WorkbenchContextError as exc:
             raise HTTPException(status_code=exc.status_code, detail=str(exc)) from None
 
+        try_remember_user_message(
+            operator=user.sub,
+            session_id=session_key,
+            text=body.message,
+            source="api.chat",
+        )
+
         if not routing.can_answer("reasoning"):
             status_now = routing.routing_status()
+            offline_reply = _keyless_chat_reply(body.message)
+            try_remember_assistant_reply(
+                operator=user.sub,
+                session_id=session_key,
+                text=offline_reply,
+                source="api.chat:offline",
+            )
             return ChatResponse(
-                response=_keyless_chat_reply(body.message),
+                response=offline_reply,
                 session_id=session_key,
                 mode="offline",
                 grounded=True,
@@ -222,8 +240,15 @@ async def ai_chat(
                 "LLM chat unavailable (%s) — using offline assistant",
                 type(exc).__name__,
             )
+            offline_reply = _keyless_chat_reply(body.message)
+            try_remember_assistant_reply(
+                operator=user.sub,
+                session_id=session_key,
+                text=offline_reply,
+                source="api.chat:offline",
+            )
             return ChatResponse(
-                response=_keyless_chat_reply(body.message),
+                response=offline_reply,
                 session_id=key,
                 mode="offline",
                 grounded=True,
@@ -235,6 +260,12 @@ async def ai_chat(
                 images_seen=False if images else None,
             )
 
+        try_remember_assistant_reply(
+            operator=user.sub,
+            session_id=session_key,
+            text=reply.text,
+            source="api.chat:model",
+        )
         return ChatResponse(
             response=reply.text,
             session_id=key,
