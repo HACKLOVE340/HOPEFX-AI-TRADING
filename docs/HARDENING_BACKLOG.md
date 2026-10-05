@@ -8046,6 +8046,23 @@ lint/format and MyPy pass for changed implementation modules. Full repository
 CI remains unverified: the prior branch run and one retry failed with empty
 steps and no runner identity/log archive. PR #355 remains draft.
 
+### Event-triggered AI task execution repair — 2026-10-06
+
+The general §14 event-trigger row now has a production execution path without
+turning the message bus into an executor. `TriggerRegistry` still only enqueues
+bounded metadata. `ai/jobs/triggered.py::TriggeredTaskDispatcher` drains later,
+accepts only startup-registered task names, rejects malformed/unknown payloads,
+preserves the queued operator, and submits through the existing bounded
+`JobRunner`. Queue payloads cannot carry a callable, command, code string or
+tool authority.
+
+Startup wires the first reviewed task, `review-health-sweep`, to the existing
+`health.sweep.failed` topic. It produces a read-only review job with fixed text
+and safe identifiers. The existing health and risk notice paths remain intact.
+Failing-first dispatcher tests are committed; hosted runtime verification remains
+pending while GitHub-hosted jobs continue to be created with zero executable
+steps.
+
 ### Workbench conversation repair — 2026-10-04
 
 Completed nonempty generation panels now offer **Reply to this answer**, using
