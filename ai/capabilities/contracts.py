@@ -30,7 +30,20 @@ _MAX_INPUT_DEPTH: Final[int] = 16
 _IDENTIFIER = re.compile(r"^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)*$")
 _VERSION = re.compile(r"^[0-9]+(?:\.[0-9]+){0,2}(?:[-+][A-Za-z0-9.-]+)?$")
 _EXECUTION_KEYS: Final[frozenset[str]] = frozenset(
-    {"argv", "cmd", "command", "executable", "shell"}
+    {
+        "argv",
+        "cmd",
+        "command",
+        "executable",
+        "shell",
+        "code",
+        "script",
+        "python_code",
+        "docker_socket",
+        "host_path",
+        "filesystem_path",
+        "working_directory",
+    }
 )
 
 JSONScalar: TypeAlias = str | int | float | bool | None
