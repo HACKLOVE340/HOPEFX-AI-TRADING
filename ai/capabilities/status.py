@@ -107,7 +107,7 @@ class CapabilityStatusView:
     terms_review: ReviewState = "unknown"
     quota_requirement: str = "unknown"
     configuration_requirements: tuple[str, ...] = ()
-    execution_class: str = ExecutionClass.READ_ONLY.value
+    execution_class: str = "unknown"
     allowed_active_scopes: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
