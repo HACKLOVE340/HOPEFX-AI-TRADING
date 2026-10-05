@@ -138,3 +138,66 @@ async def test_low_real_confidence_filters():
 
     assert out is None
     assert res.ml_probability == pytest.approx(0.05)
+
+
+def test_phase_store_probability_conversion_for_buy_signal():
+    from core.decision.HOPEFXDecisionEngine import (
+        _direction_confidence_to_p_up,
+        _p_up_to_direction_confidence,
+    )
+
+    p_up = _direction_confidence_to_p_up(0.80, "BUY")
+    assert p_up == pytest.approx(0.80)
+    assert _p_up_to_direction_confidence(p_up, "BUY") == pytest.approx(0.80)
+
+
+def test_phase_store_probability_conversion_for_sell_signal():
+    from core.decision.HOPEFXDecisionEngine import (
+        _direction_confidence_to_p_up,
+        _p_up_to_direction_confidence,
+    )
+
+    p_up = _direction_confidence_to_p_up(0.80, "SELL")
+    assert p_up == pytest.approx(0.20)
+    assert _p_up_to_direction_confidence(p_up, "SELL") == pytest.approx(0.80)
+
+
+def test_phase_store_round_trip_refuses_unknown_direction():
+    from core.decision.HOPEFXDecisionEngine import _direction_confidence_to_p_up
+
+    with pytest.raises(ValueError, match="direction"):
+        _direction_confidence_to_p_up(0.75, "SIDEWAYS")
+
+
+def test_apply_phase_stores_blends_in_p_up_space(monkeypatch):
+    from core.decision.HOPEFXDecisionEngine import DecisionContext, HOPEFXDecisionEngine
+
+    seen = []
+
+    def anomaly(prob, frame, symbol):
+        seen.append(("anomaly", prob))
+        return prob
+
+    def online(prob, frame, symbol):
+        seen.append(("online", prob))
+        return 0.30
+
+    def deep(prob, frame, symbol):
+        seen.append(("deep", prob))
+        return prob
+
+    import core.signal_engine as se
+
+    monkeypatch.setattr(se, "_apply_anomaly_weighting", anomaly)
+    monkeypatch.setattr(se, "_apply_online_blend", online)
+    monkeypatch.setattr(se, "_apply_deep_ensemble_blend", deep)
+
+    eng = HOPEFXDecisionEngine(MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock())
+    eng._build_ohlcv_df = lambda data: MagicMock()
+
+    ctx = DecisionContext(symbol="XAUUSD", data={"close": 2000.0})
+    confidence = eng._apply_phase_stores(0.80, ctx, direction="SELL")
+
+    assert seen[0][1] == pytest.approx(0.20)
+    assert seen[1][1] == pytest.approx(0.20)
+    assert confidence == pytest.approx(0.70)
