@@ -661,7 +661,7 @@ class ModelRegistry:
             return False, f"Version '{name}' not found in registry"
 
         entry = manifest["versions"][name]
-        artifact = Path(entry["file"])
+        artifact = self._resolve_artifact(entry)
         if not artifact.exists():
             return False, f"Artifact missing: {artifact}"
 
