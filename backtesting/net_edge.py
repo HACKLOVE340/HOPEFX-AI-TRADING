@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 from math import isfinite
-from typing import Sequence
+from typing import Any, Sequence
 
 
 class Verdict(str, Enum):
@@ -54,6 +54,29 @@ class EdgeRun:
                 self.ruin_probability,
                 self.cost_multiplier,
             )
+        )
+
+    @classmethod
+    def from_backtest_result(cls, label: str, result: Any) -> "EdgeRun":
+        """Build evidence from the canonical BacktestResult without optimistic defaults."""
+        metrics = dict(getattr(result, "metrics", {}) or {})
+        error_count = int(metrics.get("strategy_error_count", 0) or 0)
+        errors = tuple(f"strategy_error_{i + 1}" for i in range(error_count))
+        lookahead = str(metrics.get("lookahead_protection", "not_run"))
+        return cls(
+            label=label,
+            net_return_pct=float(getattr(result, "total_return", float("nan"))) * 100.0,
+            trades=int(getattr(result, "total_trades", -1)),
+            expectancy=float(metrics.get("avg_trade_pnl", float("nan"))),
+            profit_factor=float(getattr(result, "profit_factor", float("nan"))),
+            sharpe=float(getattr(result, "sharpe_ratio", float("nan"))),
+            max_drawdown_pct=float(getattr(result, "max_drawdown", float("nan"))) * 100.0,
+            ruin_probability=float(getattr(result, "mc_ruin_probability", float("nan"))),
+            cost_multiplier=float(metrics.get("cost_multiplier", float("nan"))),
+            cost_attribution_complete=metrics.get("cost_attribution_complete") is True,
+            mark_to_market_drawdown=metrics.get("mark_to_market_drawdown") is True,
+            lookahead_protected=lookahead.startswith("point_in_time"),
+            strategy_errors=errors,
         )
 
 
@@ -107,6 +130,33 @@ class NetEdgeReport:
 class NetEdgeEvaluator:
     def __init__(self, policy: NetEdgePolicy | None = None) -> None:
         self.policy = policy or NetEdgePolicy()
+
+    def evaluate_backtest_results(
+        self,
+        strategy: str,
+        *,
+        oos: Any | None,
+        walk_forward: Sequence[Any],
+        stress: Sequence[tuple[str, Any]],
+        cost_stress: Sequence[Any],
+    ) -> NetEdgeReport:
+        """Evaluate canonical BacktestResult objects using their embedded evidence metadata."""
+        return self.evaluate(
+            strategy,
+            oos=EdgeRun.from_backtest_result("oos", oos) if oos is not None else None,
+            walk_forward=[
+                EdgeRun.from_backtest_result(f"wf_{index + 1}", result)
+                for index, result in enumerate(walk_forward)
+            ],
+            stress=[EdgeRun.from_backtest_result(label, result) for label, result in stress],
+            cost_stress=[
+                EdgeRun.from_backtest_result(
+                    f"cost_{getattr(result, 'metrics', {}).get('cost_multiplier', 'unknown')}x",
+                    result,
+                )
+                for result in cost_stress
+            ],
+        )
 
     def evaluate(
         self,
