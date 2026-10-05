@@ -12,10 +12,21 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from enum import Enum
 from typing import Any, Final, Literal
 
 ReviewState = Literal["unknown", "required", "reviewed", "not_applicable"]
 HealthState = Literal["healthy", "unhealthy", "not_probed"]
+
+
+class ExecutionClass(str, Enum):
+    """Authority class for one reviewed capability adapter."""
+
+    READ_ONLY = "read_only"
+    ACTIVE_CHECK = "active_check"
+    HIGH_IMPACT = "high_impact"
+
+
 _REVIEW_STATES: Final[frozenset[str]] = frozenset(
     {"unknown", "required", "reviewed", "not_applicable"}
 )
@@ -41,6 +52,8 @@ class CapabilityMetadata:
     terms_review: ReviewState = "unknown"
     quota_requirement: str = "unknown"
     configuration_requirements: tuple[str, ...] = ()
+    execution_class: ExecutionClass = ExecutionClass.READ_ONLY
+    allowed_active_scopes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -53,6 +66,20 @@ class CapabilityMetadata:
             "configuration_requirements",
             _symbols(tuple(self.configuration_requirements), label="configuration requirement"),
         )
+        object.__setattr__(
+            self,
+            "allowed_active_scopes",
+            _symbols(tuple(self.allowed_active_scopes), label="active scope"),
+        )
+        try:
+            execution_class = ExecutionClass(self.execution_class)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("invalid execution class") from exc
+        object.__setattr__(self, "execution_class", execution_class)
+        if execution_class is not ExecutionClass.ACTIVE_CHECK and self.allowed_active_scopes:
+            raise ValueError("only active_check capabilities may declare active scopes")
+        if execution_class is ExecutionClass.ACTIVE_CHECK and not self.allowed_active_scopes:
+            raise ValueError("active_check capabilities require at least one allowlisted scope")
         if self.license_review not in _REVIEW_STATES:
             raise ValueError("invalid license review state")
         if self.terms_review not in _REVIEW_STATES:
@@ -80,6 +107,8 @@ class CapabilityStatusView:
     terms_review: ReviewState = "unknown"
     quota_requirement: str = "unknown"
     configuration_requirements: tuple[str, ...] = ()
+    execution_class: str = ExecutionClass.READ_ONLY.value
+    allowed_active_scopes: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -96,7 +125,9 @@ class CapabilityStatusView:
             "terms_review": self.terms_review,
             "quota_requirement": self.quota_requirement,
             "configuration_requirements": list(self.configuration_requirements),
+            "execution_class": self.execution_class,
+            "allowed_active_scopes": list(self.allowed_active_scopes),
         }
 
 
-__all__ = ["CapabilityMetadata", "CapabilityStatusView", "HealthState", "ReviewState"]
+__all__ = ["CapabilityMetadata", "CapabilityStatusView", "ExecutionClass", "HealthState", "ReviewState"]
