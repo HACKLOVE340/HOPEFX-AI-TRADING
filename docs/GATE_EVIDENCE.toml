@@ -393,3 +393,11 @@ kind = "runtime_guard"
 runs = "compliance/compliance_manager.py:ComplianceManager.submit_kyc"
 evidence = "tests/unit/test_compliance_error_privacy.py"
 injected = "Raise a database connection exception containing deterministic private fixture text through each KYC submit/approve/reject/status-read factory path. Assert no raw text reaches any captured log while exception class remains visible; all four cases fail against previous raw interpolation and pass with class-only logs."
+
+# Issue #329: a failed order control must not grant submission authority.
+[[gate]]
+id = "order_control_exception_refusal"
+kind = "runtime_guard"
+runs = "execution/smart_router.py:SmartRouter.route_and_execute; execution/oms.py:OrderLifecycleManager.submit_order"
+evidence = "tests/unit/test_order_control_exceptions.py"
+injected = "Make order authorization and OMS human approval raise RuntimeError, ImportError or AttributeError in off, monitor and enforce modes. Assert each injected check ran, the router returns unauthorized:check_failed with no broker call, and OMS returns False without changing CREATED or scheduling submission. All 18 original monitor/enforce cases failed before the repair."

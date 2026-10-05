@@ -26,6 +26,25 @@ they are not equally trustworthy, so they are separated:
 
 ---
 
+## Order-control exception repair — 2026-10-05
+
+Issue #329 is repaired in the proposed change, pending review and full CI.
+`SmartRouter.route_and_execute` now rejects an order with
+`unauthorized:check_failed` if the authorization facade raises.
+`OrderLifecycleManager.submit_order` returns `False` before `PENDING_NEW`
+or async submission when authorization or human approval raises. Exception
+logs record the error class rather than its potentially sensitive message.
+
+Evidence: `tests/unit/test_order_control_exceptions.py` injects runtime, import
+and attribute failures in off, monitor and enforce modes, checks the injection
+ran, and asserts zero submission calls and unchanged OMS state. Existing
+monitor-mode findings and successful approvals retain their established
+behavior. This repairs exceptions escaping the facade; it does not change
+the facade's existing internal exception/feature-flag policy. Full CI and
+live-broker validation remain unverified. See `docs/GATE_EVIDENCE.toml`.
+
+---
+
 ## §A — Decisions to pick
 
 These are not blocked on engineering. They are blocked on someone deciding.

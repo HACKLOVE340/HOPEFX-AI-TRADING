@@ -193,7 +193,7 @@ class OrderLifecycleManager:
         # ── Order-authorization gate (feature-flagged, fail-safe) ────────────
         # No order may reach a broker without proof it passed the risk gate
         # (risk_approval_token) and a linked decision id.  MONITOR logs; ENFORCE
-        # refuses the order.  The facade never raises into this path.
+        # refuses the order. A check that raises blocks submission in any mode.
         try:
             from invariants.enforcement import enforce_order_authorization
 
@@ -205,13 +205,18 @@ class OrderLifecycleManager:
                     _auth.reason,
                 )
                 return False
-        except Exception as _auth_exc:  # never let the gate itself crash submission
-            logger.error("OMS.submit_order: authorization check raised %s (order %s)", _auth_exc, order_id)
+        except Exception as _auth_exc:
+            logger.error(
+                "OMS.submit_order: authorization check raised %s — blocking order %s",
+                type(_auth_exc).__name__,
+                order_id,
+            )
+            return False
 
         # ── Human-approval gate (four-eyes for large notionals; fail-safe) ────
         # Orders at/above RISK_HUMAN_APPROVAL_NOTIONAL_USD must carry a named
         # approver. Disabled by default (threshold 0); MONITOR logs, ENFORCE
-        # (kind "human_approval") refuses. Never raises into submission.
+        # (kind "human_approval") refuses. A check that raises also refuses.
         try:
             from invariants.enforcement import enforce_human_approval
 
@@ -223,8 +228,13 @@ class OrderLifecycleManager:
                     _appr.reason,
                 )
                 return False
-        except Exception as _appr_exc:  # never let the gate itself crash submission
-            logger.error("OMS.submit_order: human-approval check raised %s (order %s)", _appr_exc, order_id)
+        except Exception as _appr_exc:
+            logger.error(
+                "OMS.submit_order: human-approval check raised %s — blocking order %s",
+                type(_appr_exc).__name__,
+                order_id,
+            )
+            return False
 
         success = self._transition(order, OrderStatus.PENDING_NEW)
         if success:

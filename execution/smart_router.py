@@ -555,8 +555,10 @@ class SmartRouter:
             if not _auth.allowed:
                 logger.critical("Router BLOCKED order %s: %s", order_request.get("order_id"), _auth.reason)
                 return {"status": "rejected", "reason": f"unauthorized:{_auth.reason}", "broker": "none"}
-        except Exception as _auth_exc:  # never let the gate crash routing
-            logger.error("Router: authorization check raised %s", _auth_exc)
+        except Exception as _auth_exc:
+            # An unavailable control is not permission to submit, in any mode.
+            logger.error("Router: authorization check raised %s — blocking order", type(_auth_exc).__name__)
+            return {"status": "rejected", "reason": "unauthorized:check_failed", "broker": "none"}
 
         last_error = "unknown"
         for broker_id, score in ranked:
