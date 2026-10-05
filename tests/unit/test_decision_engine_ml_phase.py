@@ -169,35 +169,32 @@ def test_phase_store_round_trip_refuses_unknown_direction():
         _direction_confidence_to_p_up(0.75, "SIDEWAYS")
 
 
-def test_apply_phase_stores_blends_in_p_up_space(monkeypatch):
-    from core.decision.HOPEFXDecisionEngine import DecisionContext, HOPEFXDecisionEngine
-
-    seen = []
-
-    def anomaly(prob, frame, symbol):
-        seen.append(("anomaly", prob))
-        return prob
-
-    def online(prob, frame, symbol):
-        seen.append(("online", prob))
-        return 0.30
-
-    def deep(prob, frame, symbol):
-        seen.append(("deep", prob))
-        return prob
-
-    import core.signal_engine as se
-
-    monkeypatch.setattr(se, "_apply_anomaly_weighting", anomaly)
-    monkeypatch.setattr(se, "_apply_online_blend", online)
-    monkeypatch.setattr(se, "_apply_deep_ensemble_blend", deep)
+@pytest.mark.asyncio
+async def test_phase2_passes_sell_confidence_to_stores_as_p_up(monkeypatch):
+    from core.decision.HOPEFXDecisionEngine import DecisionContext, DecisionResult, DecisionPhase, DecisionOutcome, HOPEFXDecisionEngine
 
     eng = HOPEFXDecisionEngine(MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock())
-    eng._build_ohlcv_df = lambda data: MagicMock()
+    seen = {}
 
+    def store_chain(p_up, ctx):
+        seen["p_up"] = p_up
+        return 0.30
+
+    eng._apply_phase_stores = store_chain
+    result = DecisionResult(
+        decision_id="test",
+        symbol="XAUUSD",
+        timestamp=DecisionContext(symbol="XAUUSD", data={}).timestamp,
+        phase_reached=DecisionPhase.ML_ENRICHMENT,
+        outcome=DecisionOutcome.NO_SIGNAL,
+    )
     ctx = DecisionContext(symbol="XAUUSD", data={"close": 2000.0})
-    confidence = eng._apply_phase_stores(0.80, ctx, direction="SELL")
 
-    assert seen[0][1] == pytest.approx(0.20)
-    assert seen[1][1] == pytest.approx(0.20)
+    confidence = await eng._phase2_ml(
+        ctx,
+        {"confidence": 0.80, "direction": "SELL", "signal": MagicMock()},
+        result,
+    )
+
+    assert seen["p_up"] == pytest.approx(0.20)
     assert confidence == pytest.approx(0.70)
