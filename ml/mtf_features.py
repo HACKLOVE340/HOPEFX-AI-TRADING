@@ -87,11 +87,28 @@ def _ema(s: pd.Series, n: int) -> pd.Series:
 
 
 def _rsi(s: pd.Series, n: int = 14) -> pd.Series:
+    """Return RSI with correct one-sided-window semantics.
+
+    An all-up completed window is RSI=100, an all-down window is RSI=0, and a
+    genuinely flat window is neutral at 50.  Replacing zero loss with NaN and
+    blindly filling 50 made strong one-sided trends look neutral.
+    """
     delta = s.diff()
     gain = delta.clip(lower=0).rolling(n).mean()
     loss = (-delta.clip(upper=0)).rolling(n).mean()
+
     rs = gain / loss.replace(0, np.nan)
-    return (100 - 100 / (1 + rs)).fillna(50)
+    rsi = 100 - 100 / (1 + rs)
+
+    completed = gain.notna() & loss.notna()
+    all_up = completed & (gain > 0) & (loss == 0)
+    all_down = completed & (gain == 0) & (loss > 0)
+    flat = completed & (gain == 0) & (loss == 0)
+
+    rsi = rsi.mask(all_up, 100.0)
+    rsi = rsi.mask(all_down, 0.0)
+    rsi = rsi.mask(flat, 50.0)
+    return rsi.fillna(50.0)
 
 
 def _atr(h: pd.Series, l: pd.Series, c: pd.Series, n: int = 14) -> pd.Series:
