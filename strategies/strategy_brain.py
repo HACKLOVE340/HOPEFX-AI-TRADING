@@ -27,6 +27,7 @@ UTC = timezone.utc
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 from .base import BaseStrategy, Signal, SignalType, StrategyStatus
 
@@ -140,6 +141,84 @@ class StrategyBrain:
             self._recalculate_weights()
             logger.info("Strategy Brain: Unregistered %s", strategy_name)
 
+    def _signal_from_strategy(
+        self,
+        strategy: BaseStrategy,
+        data: dict[str, Any],
+    ) -> Signal | None:
+        """Get one strategy view without inventing missing market structure.
+
+        When the signal engine supplies the original OHLCV bar history, prefer
+        each strategy's DataFrame path.  Five registered strategies were
+        previously driven through `on_bar(dict)` even though their signal logic
+        expects a DataFrame, producing attribute errors or silent None results.
+
+        If full bars are unavailable, preserve the legacy dict contract and let
+        the strategy's own `on_bar` decide whether it can operate.
+        """
+        bars = data.get("bars")
+        if isinstance(bars, list) and bars:
+            frame = pd.DataFrame(bars)
+            frame.columns = [str(column).lower() for column in frame.columns]
+            required = {"open", "high", "low", "close"}
+            if required.issubset(frame.columns):
+                raw = strategy.generate_signal(frame)
+                if raw is None:
+                    return None
+                if isinstance(raw, Signal):
+                    return raw
+                if not isinstance(raw, dict):
+                    logger.warning(
+                        "%s.generate_signal returned unsupported type %s",
+                        strategy.config.name,
+                        type(raw).__name__,
+                    )
+                    return None
+
+                direction = raw.get("type", raw.get("signal_type"))
+                text = str(getattr(direction, "value", direction) or "").upper()
+                if text in {"BUY", "LONG", "STRONG_BUY"}:
+                    signal_type = SignalType.BUY
+                elif text in {"SELL", "SHORT", "STRONG_SELL"}:
+                    signal_type = SignalType.SELL
+                else:
+                    return None
+
+                try:
+                    confidence = float(raw.get("confidence", 0.0))
+                except (TypeError, ValueError):
+                    return None
+                if not np.isfinite(confidence) or confidence < 0.0:
+                    return None
+                confidence = min(confidence, 1.0)
+
+                price_raw = raw.get(
+                    "entry_price",
+                    raw.get("price", frame["close"].iloc[-1]),
+                )
+                try:
+                    price = float(price_raw)
+                except (TypeError, ValueError):
+                    return None
+                if not np.isfinite(price) or price <= 0.0:
+                    return None
+
+                metadata = dict(raw.get("metadata") or {})
+                for key in ("reason", "stop_loss", "take_profit", "indicators"):
+                    if key in raw and key not in metadata:
+                        metadata[key] = raw[key]
+
+                return Signal(
+                    signal_type=signal_type,
+                    symbol=strategy.config.symbol,
+                    price=price,
+                    timestamp=datetime.now(UTC),
+                    confidence=confidence,
+                    metadata=metadata,
+                )
+
+        return strategy.on_bar(data)
+
     def analyze_joint(self, data: dict[str, Any]) -> dict[str, Any]:
         """
         Perform joint analysis using all registered strategies.
@@ -161,8 +240,10 @@ class StrategyBrain:
                     continue
 
                 try:
-                    # Get signal from strategy
-                    signal = strategy.on_bar(data)
+                    # Prefer the full OHLCV DataFrame contract when real bar
+                    # history is present; fall back to on_bar(dict) only when
+                    # that is genuinely all the caller supplied.
+                    signal = self._signal_from_strategy(strategy, data)
                     if signal:
                         strategy_signals[name] = signal
                 except Exception as e:
