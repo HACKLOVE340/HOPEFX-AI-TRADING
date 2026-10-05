@@ -242,12 +242,48 @@ def registry_model_weight(entry: Mapping[str, Any] | None, *, name: str | None =
 
 
 def active_model_weight() -> ComponentWeight:
-    """Weight of the registry's ACTIVE model. Any failure to read it → 0."""
+    """Weight of the verified ACTIVE model; any integrity uncertainty → 0."""
     try:
         from ml.model_registry import get_registry
 
-        entry = get_registry().active_version()
-        return registry_model_weight(entry, name=(entry or {}).get("name"))
+        registry = get_registry()
+        entry = registry.active_version()
+        if not entry:
+            return ComponentWeight(name="model", weight=0.0, passed=False, reason="no registered model")
+
+        integrity_ok, integrity_reason = registry.verify_active()
+        if not integrity_ok:
+            return ComponentWeight(
+                name=str(entry.get("name") or "model"),
+                weight=0.0,
+                passed=False,
+                reason=f"active model integrity not proven: {integrity_reason}",
+                identity=entry.get("sha256"),
+            )
+
+        audit = registry.audit_manifest()
+        active_name = audit.get("active_version") or entry.get("name")
+        active_conflict = any(
+            bool(item.get("active_among_them")) or active_name in item.get("versions", [])
+            for item in audit.get("metric_conflicts", [])
+            if isinstance(item, Mapping)
+        )
+        active_stale = any(
+            item.get("version") == active_name
+            for item in audit.get("stale_metrics", [])
+            if isinstance(item, Mapping)
+        )
+        active_missing = active_name in set(audit.get("missing_artifacts", []))
+        if active_conflict or active_stale or active_missing:
+            return ComponentWeight(
+                name=str(active_name or "model"),
+                weight=0.0,
+                passed=False,
+                reason="active model manifest/provenance is inconsistent",
+                identity=entry.get("sha256"),
+            )
+
+        return registry_model_weight(entry, name=entry.get("name"))
     except Exception as exc:
         return ComponentWeight(name="model", weight=0.0, passed=False, reason=f"registry unreadable: {exc}")
 
