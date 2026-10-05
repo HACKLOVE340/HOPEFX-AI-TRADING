@@ -30,6 +30,7 @@ from ai.capabilities.results import (
     SourceAttribution,
 )
 from ai.capabilities.state import CAPABILITY_STATES, CapabilityState, CapabilityStatus
+from ai.capabilities.status import CapabilityMetadata, CapabilityStatusView
 
 __all__ = [
     "CAPABILITY_STATES",
@@ -43,6 +44,8 @@ __all__ = [
     "CapabilityBroker",
     "CapabilityState",
     "CapabilityStatus",
+    "CapabilityMetadata",
+    "CapabilityStatusView",
     "FieldSchema",
     "HealthRequest",
     "HealthResult",
