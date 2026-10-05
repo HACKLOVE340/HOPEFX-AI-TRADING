@@ -9,6 +9,7 @@ policy decisions, or the separately attributed model-summary section.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections.abc import Mapping
@@ -162,6 +163,22 @@ class ResultEnvelope:
             raise TypeError("observation must be a ProviderObservation")
         if self.summary is not None and not isinstance(self.summary, ModelSummary):
             raise TypeError("summary must be a separately attributed ModelSummary")
+
+    def as_prompt_data(self) -> str:
+        """Render the envelope for a model only as screened, fenced data."""
+        from ai.guardrails.input import fence
+        from ai.guardrails.output import scan_output
+
+        serialized = json.dumps(
+            self.to_dict(),
+            ensure_ascii=False,
+            allow_nan=False,
+            separators=(",", ":"),
+        )
+        # Provider output can accidentally or maliciously contain a live
+        # credential. Refuse it before it is copied into model context.
+        scan_output(serialized)
+        return fence(serialized, kind="capability_result")
 
     def to_dict(self) -> dict[str, Any]:
         observation = self.observation
