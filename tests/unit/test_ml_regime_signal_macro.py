@@ -60,6 +60,11 @@ class TestRegimeDetector:
         assert rd.n_regimes == 5
         assert rd._is_fitted is False
 
+        from ml.model_paths import model_dir
+
+        assert rd.model_path == model_dir() / "regime_hmm.pkl"
+
+
     def test_detect_unfitted_returns_unknown(self):
         from ml.regime import RegimeDetector, MarketRegime
 
