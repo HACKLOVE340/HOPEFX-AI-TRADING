@@ -23,6 +23,7 @@ Phase chain (Phases 1–4 are optional and gated by feature flags):
 
 import asyncio
 import logging
+import math
 import os
 from datetime import datetime, timezone
 
@@ -1914,9 +1915,20 @@ async def _execute_if_approved(
     # Only auto-trade STRONG and GOOD signals (composite score ≥ 0.60).
     # FAIR and WEAK signals are published for human review but never auto-executed.
     _grade = signal_payload.get("signal_grade", "UNKNOWN")
-    _score = float(signal_payload.get("signal_strength_score", 0.5))
-    _min_auto_score = float(os.getenv("AUTOTRADE_MIN_SIGNAL_SCORE", "0.60"))
-    if _grade not in ("STRONG", "GOOD") and _score < _min_auto_score:
+    try:
+        _score = float(signal_payload.get("signal_strength_score"))
+        _min_auto_score = float(os.getenv("AUTOTRADE_MIN_SIGNAL_SCORE", "0.60"))
+    except (TypeError, ValueError):
+        logger.warning("Auto-trade blocked for %s: invalid signal score or threshold", symbol)
+        return
+    if (
+        not math.isfinite(_score)
+        or not math.isfinite(_min_auto_score)
+        or not 0 <= _score <= 1
+        or not 0 <= _min_auto_score <= 1
+        or _grade not in ("STRONG", "GOOD")
+        or _score < _min_auto_score
+    ):
         logger.info(
             "Auto-trade blocked by signal grade gate: %s grade=%s score=%.3f < %.3f threshold",
             symbol,

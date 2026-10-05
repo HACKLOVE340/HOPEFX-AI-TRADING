@@ -7974,3 +7974,20 @@ traders should run research code again, that needs a real isolation boundary
 `python scripts/correction_register.py --id NOTEBOOK-EXEC-IN-PROCESS` ·
 `tests/unit/test_research_notebook_executor_is_sandboxed.py` (15 of 21 fail on
 the pre-fix tree).
+
+
+## AI execution score boundary — 2026-10-05
+
+`core/signal_engine.py::_execute_if_approved` requires both a GOOD/STRONG grade
+and a finite numeric `signal_strength_score` in [0, 1] meeting
+`AUTOTRADE_MIN_SIGNAL_SCORE`. Missing, malformed, non-finite or out-of-range
+scores/thresholds refuse execution before risk sizing. A grade cannot override
+the threshold. Startup opt-in, live gate and risk checks remain mandatory.
+Evidence: `tests/unit/test_signal_execution_score_contract.py` and
+`docs/audit/evidence/trading-ai-followup-2026-10-05.json`.
+
+Remaining release proof: deployed authenticated browser order/mark/close flow,
+independent live market-data connectivity, actual Redis outage/worker recovery,
+and venue sandbox verification. No real-money activation has been performed.
+GitHub Tests run 37343767834 returned failed jobs with no assigned runner and no
+executed steps; it is not a passing or failing code-test result.

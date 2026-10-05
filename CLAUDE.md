@@ -640,3 +640,14 @@ Verification and remaining limits are recorded in
 `docs/audit/evidence/paper-lifecycle-2026-10-05.json`. This change does not certify
 the alternative paper engine, multi-worker coherence, atomic recovery during
 a Redis outage, full CI, deployed browser behavior, or live trading.
+
+
+## AI execution score boundary — 2026-10-05
+
+`core/signal_engine.py::_execute_if_approved` requires both a GOOD/STRONG grade
+and a finite numeric `signal_strength_score` in [0, 1] meeting
+`AUTOTRADE_MIN_SIGNAL_SCORE`. Missing, malformed, non-finite or out-of-range
+scores/thresholds refuse execution before risk sizing. A grade cannot override
+the threshold. Startup opt-in, live gate and risk checks remain mandatory.
+Evidence: `tests/unit/test_signal_execution_score_contract.py` and
+`docs/audit/evidence/trading-ai-followup-2026-10-05.json`.

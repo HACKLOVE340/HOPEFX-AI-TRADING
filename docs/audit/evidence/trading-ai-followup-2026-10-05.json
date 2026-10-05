@@ -1,0 +1,24 @@
+{
+  "base_commit": "5a20702fa4f04476bdcd61a3e86b3a3ce7b5493d",
+  "date": "2026-10-05",
+  "scope": "Paper/live execution and AI signal regression review; bounded AI score correction",
+  "review": "self-reviewed, lower assurance; independent agents failed on usage limit",
+  "root_cause": "AND condition let approved grade override numeric threshold; NaN makes less-than false; malformed score raised instead of refusing",
+  "red": "8 failed, 1 passed before fix",
+  "combined_regressions": "355 passed (paper HTTP, account isolation, OANDA adapter/reconciliation, live gates, inference refusals, signal execution)",
+  "adjacent_regressions": "see command transcript result",
+  "ci": {
+    "run": 37343767834,
+    "result": "failed jobs had no runner and no executed steps"
+  },
+  "limits": [
+    "No deployed browser or real venue activation",
+    "Live market feed not verified",
+    "Full CI unavailable",
+    "Multi-worker/atomic Redis recovery not certified",
+    "This is not completion of all AI backlog items"
+  ],
+  "red_transcript": "FAILED tests/unit/test_signal_execution_score_contract.py::test_invalid_score_never_reaches_risk_or_execution[WEAK-0.9]\nFAILED tests/unit/test_signal_execution_score_contract.py::test_invalid_score_never_reaches_risk_or_execution[UNKNOWN-nan]\nFAILED tests/unit/test_signal_execution_score_contract.py::test_invalid_score_never_reaches_risk_or_execution[STRONG-inf]\nFAILED tests/unit/test_signal_execution_score_contract.py::test_invalid_score_never_reaches_risk_or_execution[STRONG-None]\nFAILED tests/unit/test_signal_execution_score_contract.py::test_invalid_score_never_reaches_risk_or_execution[GOOD-invalid]\nFAILED tests/unit/test_signal_execution_score_contract.py::test_invalid_score_never_reaches_risk_or_execution[GOOD--1]\nFAILED tests/unit/test_signal_execution_score_contract.py::test_invalid_score_never_reaches_risk_or_execution[STRONG-2]\n8 failed, 1 passed in 1.31s",
+  "combined_transcript": "........................................................................ [ 20%]\n........................................................................ [ 40%]\n........................................................................ [ 60%]\n........................................................................ [ 81%]\n...................................................................      [100%]\n355 passed in 7.07s",
+  "adjacent_transcript": "........................................................................ [ 19%]\n........................................................................ [ 39%]\n........................................................................ [ 59%]\n........................................................................ [ 79%]\n........................................................................ [ 99%]\n...                                                                      [100%]\n363 passed in 4.20s"
+}

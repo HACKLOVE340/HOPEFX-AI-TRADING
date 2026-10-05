@@ -371,7 +371,12 @@ async def test_signal_engine_does_not_auto_trade_when_engine_autostart_is_off(mo
     await signal_engine._execute_if_approved(
         SimpleNamespace(broker=object(), risk_manager=object()),
         "XAUUSD",
-        {"direction": "BUY", "signal_grade": "STRONG", "confidence": 0.9},
+        {
+            "direction": "BUY",
+            "signal_grade": "STRONG",
+            "signal_strength_score": 0.9,
+            "confidence": 0.9,
+        },
     )
     assert called == []
 
@@ -379,7 +384,12 @@ async def test_signal_engine_does_not_auto_trade_when_engine_autostart_is_off(mo
     await signal_engine._execute_if_approved(
         SimpleNamespace(broker=SimpleNamespace(), risk_manager=SimpleNamespace()),
         "XAUUSD",
-        {"direction": "BUY", "signal_grade": "STRONG", "confidence": 0.9},
+        {
+            "direction": "BUY",
+            "signal_grade": "STRONG",
+            "signal_strength_score": 0.9,
+            "confidence": 0.9,
+        },
     )
     assert called == ["risk", "fill"]
 

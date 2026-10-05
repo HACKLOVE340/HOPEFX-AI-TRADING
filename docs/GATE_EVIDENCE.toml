@@ -444,3 +444,10 @@ kind = "runtime_guard"
 runs = "api/trading.py:_route_to_broker"
 evidence = "tests/unit/test_paper_trading_lifecycle.py"
 injected = "Send a limit order to the market-only route: 422 and no position, rather than an unintended market fill."
+
+[[gate]]
+id = "signal_execution_score_contract"
+kind = "runtime_guard"
+runs = "core/signal_engine.py:_execute_if_approved"
+evidence = "tests/unit/test_signal_execution_score_contract.py"
+injected = "Inject strong/low-score and weak/high-score contradictions, NaN, infinity, missing/malformed scores and out-of-range thresholds. Assert risk and execution are never called; valid GOOD/0.8 must execute. Eight refusal cases failed against the prior code."
