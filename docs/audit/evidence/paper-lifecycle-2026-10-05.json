@@ -1,0 +1,2593 @@
+{
+  "base_commit": "26fc32fc5c8219b69c1c1638407d19843ca0482d",
+  "branch": "claude/add-new-skills-lys862",
+  "date": "2026-10-05",
+  "scope": "Authenticated personal paper accounts; broker-free HTTP market lifecycle, accounting, isolation, quote/protection callbacks and normal Redis restart recovery.",
+  "document_review": {
+    "markdown_files": 414,
+    "method": "Fetched all Markdown at the pinned base, scanned all for paper/trading/rules references, read agent and Claude guidance plus applicable skills and relevant flow documents. Inventory hashes identify the baseline documents.",
+    "inventory": [
+      {
+        "path": ".claude/skills/README.md",
+        "sha256": "b214ce26ea603e67bd6f2e5d5f50bf6ff2f5210df7e77675594ba62eea208e7e",
+        "lines": 292,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/api-design-principles/SKILL.md",
+        "sha256": "1f6166c23c0a0f32d703c19d84b3c30c2873daefb9e8732339a009934fa17013",
+        "lines": 110,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/api-design-principles/assets/api-design-checklist.md",
+        "sha256": "ef98cb8910cdc555514198df7becc6de8b04e1a98e2291b1440bc62e14cd07e5",
+        "lines": 155,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/api-design-principles/references/details.md",
+        "sha256": "e8b19b192ab1e1e99a5d7fed285670c2cfc0f23877338efe68da56eeaeaf1649",
+        "lines": 413,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/api-design-principles/references/graphql-schema-design.md",
+        "sha256": "0f10cbe2f3d787be9de4ab8dcc88444ac36ab69786973666a229fdbffeb01638",
+        "lines": 583,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/api-design-principles/references/rest-best-practices.md",
+        "sha256": "675fbafdd5a6d5ac2c17ab97e17c90aa0a10c2a5608860128a8be14764130fae",
+        "lines": 408,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/async-python-patterns/SKILL.md",
+        "sha256": "beeac92f802f21a968088e5d12fc587833b772ad69806eddf6812f1a2e9c7a57",
+        "lines": 295,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/async-python-patterns/references/details.md",
+        "sha256": "94df4840e91f1d237ba9d3d9bbcb7073be90c42e17ea94ebcb364370920081fa",
+        "lines": 445,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/backtesting-frameworks/SKILL.md",
+        "sha256": "42342d1dc30596384fb31de81364dbc17c1084610b89b8ab945e26729a57d0bf",
+        "lines": 85,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/backtesting-frameworks/references/details.md",
+        "sha256": "7c48f2d5fa11026ad50523ef93b5ff3cd01ba8b6a8f60464010bb3fa3923607f",
+        "lines": 577,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/brainstorming/SKILL.md",
+        "sha256": "9e72c700971c677ab28313e3f6c525768a1c58dbe55cfe14355d44e3f8601f52",
+        "lines": 250,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/brainstorming/spec-document-reviewer-prompt.md",
+        "sha256": "95a0a195de9d984be2fffa95bab16fc8c563bc296a9cfc5e9c29cb3ece0d7457",
+        "lines": 49,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/brainstorming/visual-companion.md",
+        "sha256": "77eb44a4ec3408bb3dafb872288ecd94beb8cf21da4f2bafa54fd08255d7808b",
+        "lines": 299,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/code-review-excellence/SKILL.md",
+        "sha256": "5bd916e01f9b516525b76aca65dc5e5faf1a6a8cde807ac19382190e0722b704",
+        "lines": 481,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/code-review-excellence/references/review-templates-and-summary.md",
+        "sha256": "a0d467feea6b04b781fd1c10aa0d5f72924df9772995c253f63aa636e1b65304",
+        "lines": 56,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/codebase-audit/SKILL.md",
+        "sha256": "3f9ada90b0357bdc195591dee724ccd4a0849d9ab35e39a05f69593b35a9cc2d",
+        "lines": 156,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/codebase-audit/references/classification.md",
+        "sha256": "c4c7231feabd3a15a1666d8ad5ad52a2e7736003c42c48ca922d2b1507b32fe7",
+        "lines": 110,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/codebase-audit/references/dependency-audit.md",
+        "sha256": "3d24b00a4f04df63c1e516628aba1bd0824c8dde0f4a10b4b6251d1ed05aa419",
+        "lines": 198,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/codebase-audit/references/issue-workflow.md",
+        "sha256": "be29ae898c6d982937826ec90676980123872bb2c3177dfc3aa856b0022c9675",
+        "lines": 108,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/codebase-audit/references/review-strategy.md",
+        "sha256": "032dcf610072da2b11f8bdab5bcb86238aee0b1df1ae8be71f8a09b8d0028841",
+        "lines": 135,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/codebase-audit/references/security-severity-checklist.md",
+        "sha256": "71b64c72c1934795b4bf2b5d9748fc4c640803bef651c138f3122c3356bad653",
+        "lines": 562,
+        "paper_references": 1
+      },
+      {
+        "path": ".claude/skills/codebase-audit/references/verification.md",
+        "sha256": "6f8a42c8b9bbb445bf606b2018bb7e7f90cef1b76ae8d763095874a141de0120",
+        "lines": 94,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/codebase-audit/references/worktree-fix.md",
+        "sha256": "450afba2b61ed57dc6f367197b30490dd7f4241b06cfa4d3ce1263b3cb2f8eb8",
+        "lines": 168,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/data-quality-frameworks/SKILL.md",
+        "sha256": "58e61444165ba7caa572fb7f1ba2d23cfd5038cfa6699f86b5648e7fcb71d34d",
+        "lines": 138,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/data-quality-frameworks/references/details.md",
+        "sha256": "224757dd2c96e2c13fddea88cfe74297f35bf7aae00ec1622bfec0585210f812",
+        "lines": 452,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/distributed-tracing/SKILL.md",
+        "sha256": "0d1126fba0efea8dba3adfda2ce15b1868b3db29240d8be8388ebc1657ba31a0",
+        "lines": 79,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/distributed-tracing/references/details.md",
+        "sha256": "dcd573b423cddbaad3b56dc9761007065d835dc985a9578d0c7e5f186dded8f6",
+        "lines": 375,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/doc-freshness-review/SKILL.md",
+        "sha256": "8434ecfc43342506d0a18c6da264fe1677e7ea06d88fd1e44e792ba3be3f71bd",
+        "lines": 91,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/doc-freshness-review/references/review-scope.md",
+        "sha256": "dc85ab373b1fa8fb6a7cb774f1a2029dd2d472d4fa6186eba3543b1ebea1a092",
+        "lines": 62,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/e2e-testing-patterns/SKILL.md",
+        "sha256": "1653690dde9eeca6dcb66086277791c2a3ccc2b37eaab6ec9b627a10adfb94be",
+        "lines": 127,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/e2e-testing-patterns/references/details.md",
+        "sha256": "3b6a4f1e1298aeeedefe9922c199c0549b2a74780429bd907c5aae8245f320c4",
+        "lines": 413,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/executing-plans/SKILL.md",
+        "sha256": "c4c3d8b628c51114cd165fb8246fe02744cd8be180032328391252e653028d9b",
+        "lines": 64,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/fastapi-templates/SKILL.md",
+        "sha256": "92d4394d030080ded938cf247eb79885ed4b467a6c5b60cd94bb569cf6ea2b17",
+        "lines": 136,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/fastapi-templates/references/details.md",
+        "sha256": "23bf5358c43675a10e26cb1f949e183d53f17e54118bca45d10a08bb8b218b31",
+        "lines": 409,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/flow-by-flow/LICENSE.md",
+        "sha256": "b1394c18d01cf4e620cfdfd9200bdd9e247ca9bd731ec0527f995847d89dcc46",
+        "lines": 9,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/flow-by-flow/SKILL.md",
+        "sha256": "9bbe80f8b5441b48e471a9d122c913314274cc9db2df1e6917550de9f57b72ef",
+        "lines": 81,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/flow-by-flow/references/audit.md",
+        "sha256": "32266f527df2ca4c607d003b0e325e5722f56c13d4e3b457ab6ef275b2aeeb24",
+        "lines": 83,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/flow-by-flow/references/build.md",
+        "sha256": "4a1bf0e56ecff9beee510d96bf8739ef8768fcb5d25c91286f3c1f04fc9afe14",
+        "lines": 166,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/flow-by-flow/references/delivery.md",
+        "sha256": "20ab5bf3befbb0fb9a39637ee53a8fb9971305323215f7ae92d27e44a64e4929",
+        "lines": 73,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/flow-by-flow/references/foundation.md",
+        "sha256": "f7f75c5172d3464a3349f5e05a7649b99c48bcce2014c969744dbe546b2c06ab",
+        "lines": 185,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/flow-by-flow/references/orchestration.md",
+        "sha256": "04ccfd3528956609cafab61eb31802e1d50541d6c636486cb0be07833d6bf649",
+        "lines": 67,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/flow-by-flow/references/review.md",
+        "sha256": "67fee33501aa7119417d51cf4261f056d473e149d44f5e22a272e2d4e156c0fe",
+        "lines": 54,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/flow-by-flow/references/verification.md",
+        "sha256": "f8788ab04cb95bb391692b7ee5d6b7ea0601723cf3083da8304959195eeab3eb",
+        "lines": 55,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/flow-by-flow/templates/foundation-pack.md",
+        "sha256": "7c60139ac12f804bcda3a7827bdb4d94a4dac09a5e21145b2cbc2702ceb41c9b",
+        "lines": 360,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/flow-prototype/LICENSE.md",
+        "sha256": "b1394c18d01cf4e620cfdfd9200bdd9e247ca9bd731ec0527f995847d89dcc46",
+        "lines": 9,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/flow-prototype/SKILL.md",
+        "sha256": "13366d25fd6ab3ba7ac45cddde8d3748bd88479008284202eda621b12fc8d1fd",
+        "lines": 71,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/flow-prototype/references/flow-ui.md",
+        "sha256": "0814e5c9413cb6a841ce96fff36943f888ea31864a910b1d5515f034ba382655",
+        "lines": 145,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/frontend-design/SKILL.md",
+        "sha256": "1608ea77fbb6fc30d13a97d12cfa8ebf31358d40f0dd97beed24829d6b3f45dd",
+        "lines": 55,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/grafana-dashboards/SKILL.md",
+        "sha256": "11c2245484e077e8d4c68ed2c3532c08a70548c5ff49ff2ca4e365959e962cf8",
+        "lines": 388,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/hopefx-dead-controls/SKILL.md",
+        "sha256": "f9591acd0d6511a6a71aa87d6b1af430ebdada4f968ad0682f6751859aed80b3",
+        "lines": 203,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/hopefx-dead-controls/references/catalogue.md",
+        "sha256": "508dd070ee93352c5ab0ca451bbba7a390ae77499f68c6d6c0489ef9ffc8230b",
+        "lines": 77,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/hopefx-fix-bridge/SKILL.md",
+        "sha256": "777d3c9eb7b6717e147374f585623814d6dc5b00153094b9899b6dff4dce7cfe",
+        "lines": 168,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/hopefx-invariants/SKILL.md",
+        "sha256": "1d80e3788bd229e5f52a9c699a89e2e9172dec03662c003f42901ac31379b016",
+        "lines": 118,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/hopefx-money-precision/SKILL.md",
+        "sha256": "3b4e7b176806b94cd6164753cfd16e03e317e270db774c4eebdb9e46b0f0fff4",
+        "lines": 142,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/incident-runbook-templates/SKILL.md",
+        "sha256": "eb21bf31d07bd42bb2f7a38e56a6df1f3fd87b471dc1a932207164e068ddf0c1",
+        "lines": 135,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/incident-runbook-templates/references/details.md",
+        "sha256": "298751de2594e03ed2654e794a9d856123278c55533cdf97f659518d58f27a57",
+        "lines": 342,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/k8s-security-policies/SKILL.md",
+        "sha256": "13c693f24c8b8a6a23b4441e6f7528b18e735b8da4b9b5a642fef5b6969445a7",
+        "lines": 347,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/k8s-security-policies/references/rbac-patterns.md",
+        "sha256": "0b63b0f25e81e5b941a4eec3415e63ebd931d88402f0278c155550b635ab7010",
+        "lines": 199,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/lightweight-charts/SKILL.md",
+        "sha256": "4a97d86d94ac1849b2f278c7cd1e058c1cd167d662ad81737b9a3707c4e82e05",
+        "lines": 493,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/lightweight-charts/references/recipes-and-answer-contract.md",
+        "sha256": "001a89e815f3542ee2ff87d4cc8871ef13a94a07eac9b6c03aa15dc9b88b4e9f",
+        "lines": 28,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/manage-local-skills/SKILL.md",
+        "sha256": "157dff60443802b335ae2a3981b0eff76e08b72d9bea5e6005df993d5b27755b",
+        "lines": 81,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/manage-local-skills/references/cli-alignment.md",
+        "sha256": "0db20bb6bf7cb3408d07fbcc1f12059cf98160540b44e86b7dcafed8b8932066",
+        "lines": 74,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/manage-local-skills/references/install-workflow.md",
+        "sha256": "e941bd1eb46a72a9531e14be2bb0f588f640f508a724b7af31fa1609d71cc38e",
+        "lines": 90,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/manage-local-skills/references/mapping-extension.md",
+        "sha256": "4186972755b9da5cc843f3833511c7c3971ce90184d1b9fffc9203041992f91b",
+        "lines": 50,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/manage-local-skills/references/migration-playbook.md",
+        "sha256": "3ddb737b0bdff92eeb4a29dbe3b93fd1e4308c6929b5d48badf9658e7acec380",
+        "lines": 68,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/manage-local-skills/references/source-classification.md",
+        "sha256": "afef4073769b5d395b602e9945b7ffcf2a37794fbba1e878361f386473e8acd6",
+        "lines": 65,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/ml-pipeline-workflow/SKILL.md",
+        "sha256": "3049880901f70761137ef8818c6e0e5c357e5d108b82be48003e98c882a31c8b",
+        "lines": 248,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/on-call-handoff-patterns/SKILL.md",
+        "sha256": "43e9cf04f83d8bf3e085ab391d61b65fc88cef951f4dd8c81f36bdefa7895a31",
+        "lines": 70,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/on-call-handoff-patterns/references/details.md",
+        "sha256": "7270323f269f96af621686db8ac558315b5c5ff42cd719866070d8aabc9827ff",
+        "lines": 266,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/pci-compliance/SKILL.md",
+        "sha256": "b8407d61f98e2662d18221e3cc8b85c53ab847cbe43791512112865f4a5aa1a0",
+        "lines": 272,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/pci-compliance/references/details.md",
+        "sha256": "4267e2904bd95e6275cac61f1ba8dc3aee15b0721c9bb35a2140e6585d283aac",
+        "lines": 181,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/postgresql-table-design/SKILL.md",
+        "sha256": "3170aed913a522ca10e0f94bcfbef61e4284dd7c9e6aabb5ffaed2dbfb3173b4",
+        "lines": 202,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/postmortem-writing/SKILL.md",
+        "sha256": "29f3405724d4a2813cae234757e823c6ec4fd6875c88da6aabd7dfc2512a6906",
+        "lines": 233,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/postmortem-writing/references/details.md",
+        "sha256": "4adb0441f920e09bdd86a7cb8ae3a3da9f2c3bc0a40b51579557f1445802261b",
+        "lines": 164,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/pr-review-fix/SKILL.md",
+        "sha256": "669096cbcbf933ff6b3d25d87c6f4c6780c10df0035482b1e79aa6097cb99ed0",
+        "lines": 111,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/pr-review-fix/references/ci-pipeline.md",
+        "sha256": "c16dbe7af626dd4c78294c6394a24f1c1a60c9c735c8be382268a1e5143de122",
+        "lines": 61,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/pr-review-fix/references/discovery.md",
+        "sha256": "862d356ea4f9b9a757ae203b90c0762a2b64fee46ae24c204ae053eb2779170b",
+        "lines": 90,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/pr-review-fix/references/fix-recipes.md",
+        "sha256": "a07b13ec7ebf456693edee29b46848a21fc1c14e3eccb0e67880f4e584b3f051",
+        "lines": 184,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/pr-review-fix/references/fix-workflow.md",
+        "sha256": "68b01ad5a65dba0d4c37bfa2f1c8cb9192f524045e7d07c19ac18823c195a325",
+        "lines": 141,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/pr-review-fix/references/triage.md",
+        "sha256": "4ee7dbd2b4b778c8d85a579de07dac760cb00eb998da742f55dd063745a11589",
+        "lines": 92,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/prometheus-configuration/SKILL.md",
+        "sha256": "e28770f8645d98ce351e6de07535af743a126cd61fc7576485175f9f49e0d9a9",
+        "lines": 64,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/prometheus-configuration/references/details.md",
+        "sha256": "2eca0fa66750e1fa672575d086a03fc30fee9867fdb3f1481c423e02ae41d7e1",
+        "lines": 335,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-anti-patterns/SKILL.md",
+        "sha256": "52dec585dde792a7a69c82ad85a5cfd39bfedd979d5f57c84504c90e1bf780d7",
+        "lines": 349,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-background-jobs/SKILL.md",
+        "sha256": "ea99e3f1d4df0e0c7260e3d6436003ea980c55d8b1ad6950ba63048491eb531e",
+        "lines": 241,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-background-jobs/references/details.md",
+        "sha256": "96268f59787cba8297e5d0a811fcc3c1fe70ec2ea1a4f1fcb939f67c6ca45ba2",
+        "lines": 128,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-error-handling/SKILL.md",
+        "sha256": "796346a50615010c4fea52ecb93784ebf232c5d4c9f0691bfc668529d9592543",
+        "lines": 193,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-error-handling/references/details.md",
+        "sha256": "022c6c6bfb362d861258763712a05f62ccac09120866355582f874db14735c82",
+        "lines": 171,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-observability/SKILL.md",
+        "sha256": "bf547d6ee0284ce20bbe521af3e40d53ca9481634dfeaaf16f25c88de6828f56",
+        "lines": 229,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-observability/references/details.md",
+        "sha256": "38ec551a90f38896a24437e149bac7bc980234970821a505b3f80555d787fbfe",
+        "lines": 176,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-performance-optimization/SKILL.md",
+        "sha256": "807aa725cc2b46b4d68a11a52e5b345be0449e80b7f4b60c32bfd2c35345afb5",
+        "lines": 100,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-performance-optimization/references/advanced-patterns.md",
+        "sha256": "dc1bca8a377572ba1583316b8288af0e5ca2d2be864dc33889b2d3b1ee5c2abf",
+        "lines": 419,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-performance-optimization/references/details.md",
+        "sha256": "3d3960a8fbbddb7a3557ae7452fd962fad2c618843d184a5ce02368b14fdc8dc",
+        "lines": 342,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-resilience/SKILL.md",
+        "sha256": "ddf3a7dc5bd59dd228a65a3ee7ae60fe740e9dc6e98bfac0ce0be5330fcc5332",
+        "lines": 195,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-resilience/references/details.md",
+        "sha256": "bacdee07c89f21324069904107b99224afd9b65415f56da8974b20aa03e4aff4",
+        "lines": 186,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-resource-management/SKILL.md",
+        "sha256": "1d60cbc5ce7a9e86fa7f64e147f04f21d5d174b56bf96f5f628c905892068aa5",
+        "lines": 243,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-resource-management/references/details.md",
+        "sha256": "b9cf1a36f6172812c3509e8a88e2d19de76d9e1fe2c4598df10558b372e88022",
+        "lines": 183,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-testing-patterns/SKILL.md",
+        "sha256": "a1020718f31629c2a5b20731cad1804dbb81b18800495c5cebdf16e6cac9c175",
+        "lines": 278,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-testing-patterns/references/advanced-patterns.md",
+        "sha256": "f560ee8b3cffc0fe971e78269bed21dc74f541c2056eae58d34259d9e537176a",
+        "lines": 411,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-testing-patterns/references/details.md",
+        "sha256": "56b315040660480bfe72392d5964ec7138ce1364ccfd27669072b6e1f9a3bd13",
+        "lines": 349,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-type-safety/SKILL.md",
+        "sha256": "7798dd109350b73c80bb4642f6e5a0ebaa2ae392484a213d4b44b35e9b4dad66",
+        "lines": 200,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/python-type-safety/references/details.md",
+        "sha256": "c31ae289ec8de07220ddac57434fb0b764216af8a435dcc078c446d82e6862b5",
+        "lines": 237,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/receiving-code-review/SKILL.md",
+        "sha256": "091df1629510af1b92fc4abd6f96732ebedb4cb2c0f3457e8f2740b0504a2438",
+        "lines": 205,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/requesting-code-review/SKILL.md",
+        "sha256": "d71cc01ba56d2325cf8af5f7c11837819b63ecd57de0bfdb812f7f3ff7751df8",
+        "lines": 95,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/requesting-code-review/code-reviewer.md",
+        "sha256": "5eca5fcfd48a50e0a526ce5ffd64bf625d6b81bb46d11795274dae451fe6ffd4",
+        "lines": 181,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/risk-metrics-calculation/SKILL.md",
+        "sha256": "d42f5937e253a072ad6fee37762fa0455d28314b31bd4ff088bd92c5e219e6c8",
+        "lines": 60,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/risk-metrics-calculation/references/details.md",
+        "sha256": "641d46ca37d050b17862e99dd0c8463b3c81926248ac9de50d1cb147ce6cef9e",
+        "lines": 496,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/sast-configuration/SKILL.md",
+        "sha256": "9f24854ec5eed6a8d10510edd3ddc395803fb158075df8e87938b67ff75ed28a",
+        "lines": 191,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/slo-implementation/SKILL.md",
+        "sha256": "ed7392017f1df29810f95bcc4c69c7e557fca167243ac102c55e2d2a40197611",
+        "lines": 273,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/slo-implementation/references/details.md",
+        "sha256": "5ec829a44c438dd828e910ab7db9986768d79e5b9cb550ca217ed71376cedce9",
+        "lines": 65,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/stripe-integration/SKILL.md",
+        "sha256": "32b5a60d3f6cad896b3dc468ee7b81e55afa61adf740512e95a411efdb4ae0f6",
+        "lines": 146,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/stripe-integration/references/details.md",
+        "sha256": "3250e4e0a94bd4ade630c771b925d88b8e002966c424c48292762ba4ac547a7b",
+        "lines": 351,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/systematic-debugging/CREATION-LOG.md",
+        "sha256": "c24733a5b1821bd6bed1fc950261f0b9f4e90097e0bbb96459d8179713730789",
+        "lines": 119,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/systematic-debugging/SKILL.md",
+        "sha256": "808fc5717aa88ad65efff312b11c186294d3e6ee301afb584e2f86599b137787",
+        "lines": 283,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/systematic-debugging/condition-based-waiting.md",
+        "sha256": "e89fec8400d6cd50f43407cec9fab50976ba4d55d0ec2eb51c0bd68036b54c26",
+        "lines": 115,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/systematic-debugging/defense-in-depth.md",
+        "sha256": "1e175fb86fc357e58c6aebf5441e481e1b7868b4380c0456b63a17eefbd18ba7",
+        "lines": 122,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/systematic-debugging/root-cause-tracing.md",
+        "sha256": "6b0622269e098ca1399e123e553fd385f0b6412d88ef0e9c4f5a8ea9cf1cec7b",
+        "lines": 169,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/systematic-debugging/test-academic.md",
+        "sha256": "fe2ba480d78ac0d686dc025f41c2a32a43d642bf533f91b0c6053a04d35d6486",
+        "lines": 14,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/systematic-debugging/test-pressure-1.md",
+        "sha256": "0b6a915db0054577819834c79be9eb614e97bddba10d73768e1fbe91cfed048a",
+        "lines": 58,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/systematic-debugging/test-pressure-2.md",
+        "sha256": "b2030aeffba07050e8ad573ddf87486457c4a016a786bb326235bebd856f2016",
+        "lines": 68,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/systematic-debugging/test-pressure-3.md",
+        "sha256": "96b50a52e2c7989c9cf20fb752c47c1e9a3a70dc362f8f7989f8f5b64dac7708",
+        "lines": 69,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/test-driven-development/SKILL.md",
+        "sha256": "bf1b8216e523851a411e91d429a7c1c2a173e79d88957bc78e348218d50edd54",
+        "lines": 320,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/test-driven-development/writing-good-tests.md",
+        "sha256": "51471c853306ff92ca8bb41dcaea05f31c0e46b03651f8f3c99754b7172f4ae1",
+        "lines": 198,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/threat-modelling/SKILL.md",
+        "sha256": "9eefcdb706c287a03913289f6789b519292ce6d7c85351d4112df5cfe9a92e11",
+        "lines": 95,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/threat-modelling/references/attack-trees.md",
+        "sha256": "cc754abdbcf00361be6d4ca97e9c8353a4b81ae2ffd4e07f3c4d5a579eb616be",
+        "lines": 612,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/threat-modelling/references/mitigation-mapping.md",
+        "sha256": "606e829513d4c55f653f1ce6eae3d81d172517d5ce872515166b435371903b26",
+        "lines": 664,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/threat-modelling/references/security-requirements.md",
+        "sha256": "062c39dfdcd7761d6221a19a923adeb9cae8a37b65bd5f9eddf05551d899c17b",
+        "lines": 611,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/threat-modelling/references/stride.md",
+        "sha256": "2f613de228276e13c10d0d1efe389b7215a6c42a59735d68d81d1b5452cc6ec7",
+        "lines": 597,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/ui-ux-pro-max/SKILL.md",
+        "sha256": "d6ed1fdd3c8d97367daa295f3226bf943540a91dde97880590dedae8fe862325",
+        "lines": 383,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/using-git-worktrees/SKILL.md",
+        "sha256": "8cfb86f121269e8f7f12361e6795c4f6738828340e28964c9229d365666c9edd",
+        "lines": 167,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/verification-before-completion/SKILL.md",
+        "sha256": "2befe7fc55bcadaa3d97dd9e8efeb633d2561c0ebe74c5a8b17c4d9e7e4520b3",
+        "lines": 120,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/webapp-testing/SKILL.md",
+        "sha256": "1f77d7de1954dd311fbd319e993f54ce8de4f5855e59289630adb414d9bfdabc",
+        "lines": 96,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/writing-plans/SKILL.md",
+        "sha256": "48508f44bbfd7d24b029fbf3a314f3cd14c9615599059366e922f47b8dc08cf2",
+        "lines": 171,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/writing-plans/plan-document-reviewer-prompt.md",
+        "sha256": "aa728b96aad603c8be28875a4305637f6c984aa81ffcadcb13e743202fa2a0c7",
+        "lines": 49,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/writing-skills/SKILL.md",
+        "sha256": "8681560c97f85b60e25b248094fbe6e2ab75bafe5662936225de4f136aadd27e",
+        "lines": 448,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/writing-skills/anthropic-best-practices.md",
+        "sha256": "217629b356c09c9bd11017c9788e8fc654ca1b32c92d4a51cd490e16dd65e59a",
+        "lines": 1150,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/writing-skills/examples/CLAUDE_MD_TESTING.md",
+        "sha256": "0b379a3415e185d3c434b3ad283d8aa132f3022c2a4f210f168865b5986bcef0",
+        "lines": 189,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/writing-skills/persuasion-principles.md",
+        "sha256": "a51bc9bf75189ea73a27b3fb504a2fdfdb966fb1f7f1cdf03203230a216ccc03",
+        "lines": 187,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/writing-skills/references/evaluation.md",
+        "sha256": "7bdfe12a8b015bac2e0cb8bbf0e5cf199601772b7ec8d6313efc83eb2f039d36",
+        "lines": 153,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/writing-skills/references/examples.md",
+        "sha256": "8acb00cbea6ea8574d26949b314165f1f8e695e04a9aecfa79447e5ebc0fcd35",
+        "lines": 71,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/writing-skills/references/frontmatter-patterns.md",
+        "sha256": "32856593ed8899807d612b14fb7078f51bb32b8fefc563cd8da3852306388b43",
+        "lines": 146,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/writing-skills/references/repo-skill-review.md",
+        "sha256": "3677524a251a6aa0d34b8269f2636209312b9da436deef0fa6e3a473958d092c",
+        "lines": 221,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/writing-skills/references/structure-patterns.md",
+        "sha256": "78d1427fcf347e3372ba985915a344e4b0bd674622df7a3a556a07f770c18713",
+        "lines": 151,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/writing-skills/references/templates.md",
+        "sha256": "01a710e5c45503f42973d8ac269eae81d50eda44ef2973ef5bbab06fdc2d13f3",
+        "lines": 160,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/writing-skills/references/testing-and-repo-review.md",
+        "sha256": "e5a6c1131ce5d480f245de574ac486401e8e42d4599655389600796a8dd78cdb",
+        "lines": 305,
+        "paper_references": 0
+      },
+      {
+        "path": ".claude/skills/writing-skills/testing-skills-with-subagents.md",
+        "sha256": "c711346852c911b24a84aa161e0cff06a4cd7f4e2fa9e9c0a266cead5afcbade",
+        "lines": 384,
+        "paper_references": 0
+      },
+      {
+        "path": ".github/PULL_REQUEST_TEMPLATE.md",
+        "sha256": "36c8a9161250db0ad8bd35d1f3fd085ac238e04955cad21f063a524293f408a9",
+        "lines": 21,
+        "paper_references": 0
+      },
+      {
+        "path": ".github/copilot-instructions.md",
+        "sha256": "9292ddf785677d139a217323b1d908c876a84b8dce50e65fcd41db6617417e47",
+        "lines": 293,
+        "paper_references": 1
+      },
+      {
+        "path": ".github/instructions/codacy.instructions.md",
+        "sha256": "9c8e99e9ca634490451e48521a47a8ea076fb1b9fc9650a5ebfb9ee86add8389",
+        "lines": 79,
+        "paper_references": 0
+      },
+      {
+        "path": ".greptile/rules.md",
+        "sha256": "c9c5b310ecd9634be7b822126e457e06dce9d1c6ff6a3062e1f748047e69b15f",
+        "lines": 17,
+        "paper_references": 0
+      },
+      {
+        "path": ".pytest_cache/README.md",
+        "sha256": "73fd6fccdd802c419a6b2d983d6c3173b7da97558ac4b589edec2dfe443db9ad",
+        "lines": 8,
+        "paper_references": 0
+      },
+      {
+        "path": "AGENTS-IMPROVEMENT-SPEC.md",
+        "sha256": "0bb27b6a9d120b5d05d73942b121e874154a11633c856ca061760c674df10cf9",
+        "lines": 263,
+        "paper_references": 0
+      },
+      {
+        "path": "AGENTS.md",
+        "sha256": "52bfe571510e1431ff48c03814967f002194ae2f6b4adcfa18b698fc84f79b32",
+        "lines": 638,
+        "paper_references": 3
+      },
+      {
+        "path": "ARCHITECTURE.md",
+        "sha256": "0debac10d7ce09e960cfd93794c7ffde4b8631b6e22d9e17e6758f4149246284",
+        "lines": 256,
+        "paper_references": 2
+      },
+      {
+        "path": "CHANGELOG.md",
+        "sha256": "08299af108a0d5f75c61adac38a0f791522324d68ad06fd6655d66ba1992b637",
+        "lines": 356,
+        "paper_references": 4
+      },
+      {
+        "path": "CLA.md",
+        "sha256": "46f90527fa571fa840920fd06df18e02bc26230b05de81933fb40fc13fb8c261",
+        "lines": 87,
+        "paper_references": 0
+      },
+      {
+        "path": "CLAUDE.md",
+        "sha256": "0dbff308bca99eac33d315282040d00e84573a0c52ba109ff3147f97cff28ce0",
+        "lines": 612,
+        "paper_references": 2
+      },
+      {
+        "path": "CODE_OF_CONDUCT.md",
+        "sha256": "88504558eb3470566208af69870487d373e6687575e8c9b9863f517f16309d81",
+        "lines": 128,
+        "paper_references": 0
+      },
+      {
+        "path": "CONTRIBUTING.md",
+        "sha256": "7ffc9d5b31f5a72d8b0f32a5d035019a91256130a0ee3f0e1b87fbf1f0c9a1ab",
+        "lines": 159,
+        "paper_references": 0
+      },
+      {
+        "path": "DEPLOYMENT.md",
+        "sha256": "2d7a129ffa87a9c140ade588138dc67ef658508e8ec5530d06c18b7f17f3898f",
+        "lines": 800,
+        "paper_references": 1
+      },
+      {
+        "path": "LICENSE-COMMERCIAL.md",
+        "sha256": "1542d6b9d1deae927c6a0e25486c3ffdc919b558ed6c5dcb9f872bb4e5482185",
+        "lines": 73,
+        "paper_references": 0
+      },
+      {
+        "path": "NOTICE.md",
+        "sha256": "8afa9662b8aa5662387d320a8f7d163d5dc32fbaa78425391d419bfe01a1db48",
+        "lines": 60,
+        "paper_references": 0
+      },
+      {
+        "path": "README.md",
+        "sha256": "baebdc4d18f24777f4e7715ec04154bb837020c8bd5b86bf5e39a760b0839f29",
+        "lines": 511,
+        "paper_references": 6
+      },
+      {
+        "path": "ai/assistant/platform_facts.md",
+        "sha256": "99754ac1e7327cbe20f9e5ced0d04d38622c9a6acf8c6f549dec9137414e64c7",
+        "lines": 139,
+        "paper_references": 5
+      },
+      {
+        "path": "backtesting/README.md",
+        "sha256": "7f43acc9e9d423760d3177a7e2d735c372a0545c42ca956877ff194a970648e3",
+        "lines": 39,
+        "paper_references": 0
+      },
+      {
+        "path": "deployment/lowlatency/README.md",
+        "sha256": "b7585aee773a774decb93a8f41d92226a7e1c8713d4f1472084376cbb4ebeb58",
+        "lines": 84,
+        "paper_references": 0
+      },
+      {
+        "path": "deployments/DEPLOY_VPS.md",
+        "sha256": "38f0fd3abf045e090d56cf08577cbc070aa06c94aeff63b7f7f04aacddd7f81c",
+        "lines": 248,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/AB_ML_VS_BASELINE.md",
+        "sha256": "e4b7c760d21ea0b6540798cbc864eaa0fdfaec53e824ad17ecbdf198ed18d8fc",
+        "lines": 82,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/AI_PROVIDER.md",
+        "sha256": "92870ded3ec031f5c4ed6ffa2d13622afa318b9e95155aed36436b5855d58cc3",
+        "lines": 109,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/API.md",
+        "sha256": "6921e4a2f2cf748393ab87fa0372cc9b0626bb0b711f419fee2f308f18ecefa0",
+        "lines": 439,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/API_ENDPOINTS.md",
+        "sha256": "8bd806fea24da3af99d9e9655a5f5f005fb76e86e68560cd8882447185d52807",
+        "lines": 1189,
+        "paper_references": 9
+      },
+      {
+        "path": "docs/API_GUIDE.md",
+        "sha256": "2a7bf4996461d10b7d053d2a56660ab618b900969e766bc30dd39c0ff1df4a61",
+        "lines": 625,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/API_REFERENCE.md",
+        "sha256": "d514d2d6612c191389652f2da90c5c095dc6812de29fe85101e54072cd995ee2",
+        "lines": 871,
+        "paper_references": 3
+      },
+      {
+        "path": "docs/ASSET_DIVERSIFICATION.md",
+        "sha256": "7b1b221a511d26a279d596f89ad01dec876a229014df21889aa193eb8abc9d48",
+        "lines": 550,
+        "paper_references": 3
+      },
+      {
+        "path": "docs/AUDIT_2026-07-26.md",
+        "sha256": "afb859dd203434d19a0abbac680f6954ea79085dda3e6124506d5cee7af13bb1",
+        "lines": 202,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/AUDIT_2026-07-27.md",
+        "sha256": "b478d2ec7165be2edff5fdbbe7a6d8dc437dd99035f3553d28db315edd91c028",
+        "lines": 186,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/AUDIT_AI_PAGES_2026-07-27.md",
+        "sha256": "a2a2865933df3c2b6ca09a921142098c78489b6a0e0ce0ff14a3f738679b1e95",
+        "lines": 144,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/AUDIT_PLAYBOOK.md",
+        "sha256": "0759e53dc191711a3a3382fe1292c48a7b4b5b80504658bbc942100a8bdd568e",
+        "lines": 381,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/AUDIT_SIDEBAR_2026-07-27.md",
+        "sha256": "73fba8c3515645a5f40e64238e17bc020005ce298a4fbb3886d3f0ccc56ff583",
+        "lines": 125,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/AUDIT_SYMBOL_TRADES_2026-07-27.md",
+        "sha256": "27a6c8a06202d587ba2ae62bd7bebf23f4efd97af6056eb80c2191aae71f42bd",
+        "lines": 81,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/BACKTESTING_GUIDE.md",
+        "sha256": "77b9d3bf06b9dbb683b2139f2ee782620486ccfcb4b5a539ab9837a7ade317e6",
+        "lines": 338,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/COMMUNITY.md",
+        "sha256": "46df265620f75f2f6b23c39d0657bf112ede547abb7077afb5762d19f00aa8c2",
+        "lines": 192,
+        "paper_references": 3
+      },
+      {
+        "path": "docs/COMPREHENSIVE_FIXES.md",
+        "sha256": "c6fefbcf8e0b3bc3d2bf59abf12b2a01cd4036837ae6bec1d6e23aa6d83e7eb0",
+        "lines": 295,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/CONSTITUTION_COVERAGE.md",
+        "sha256": "9a5d24b91447ad9166a17db8d34b789c30f97404f29d8406468517bcd75e36da",
+        "lines": 140,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/CONTRIBUTING.md",
+        "sha256": "439f8ad158f930bff9d66c343f7513092da34d5ba814a0a9116f5d414dae5124",
+        "lines": 378,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/DEBUGGING.md",
+        "sha256": "9361371935e12a9019caa403c1388deba834446c2aee7acc1bc8b7e03d10f10f",
+        "lines": 1000,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/DEEP_ANALYSIS.md",
+        "sha256": "2a83010b78bbb8ebc35525cd896e85b9bd438d40363f2b3d230b63d011308bda",
+        "lines": 283,
+        "paper_references": 9
+      },
+      {
+        "path": "docs/DEPLOYMENT.md",
+        "sha256": "45433c40437812b955f97ef3d697819935e99131a5cbd47f38d942e4ca76871f",
+        "lines": 28,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/DIAGNOSTIC_REPORT.md",
+        "sha256": "41cce5dfa3f06c721cfe4089c28627f6aa43adcf9361aa83d7aade4cf3659f9b",
+        "lines": 188,
+        "paper_references": 3
+      },
+      {
+        "path": "docs/ELITE_ARCHITECTURE_ASSESSMENT.md",
+        "sha256": "808af6924d8d8401b91c39aa2272efc75a07e6c2edbaf89f5e977c46cba79deb",
+        "lines": 32,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/ENTERPRISE_CAPABILITIES.md",
+        "sha256": "db8042c4d5b703496ca57cd65a57ee017cc93238ddbcf26f27ccccc665e02a59",
+        "lines": 44,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/FAQ.md",
+        "sha256": "34a2d13a63e303e250392de032f0d2d73a99e65b5e51d653a1cb2adfd5b70990",
+        "lines": 698,
+        "paper_references": 5
+      },
+      {
+        "path": "docs/FOLD2_REGIME_ANALYSIS.md",
+        "sha256": "a10a1ff34621d6e2e0734298f034aaf292e24cce1da9199357545e46e1e4d60b",
+        "lines": 222,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/FRONTEND_AUDIT_PLAYBOOK.md",
+        "sha256": "ab354bb2dd856cc609d925ef846f594fbfa580260b6b414fbbfe9783b86d6651",
+        "lines": 248,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/GRAFANA_SETUP.md",
+        "sha256": "468c369ef11433bffcfc221d5757e9c48472c91eb5fde954c76ae2e1ca97b523",
+        "lines": 423,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/HARDENING_BACKLOG.md",
+        "sha256": "be04a9464c07b367be2aeff1bbf436596386fa6f5a78458c067c4e7389a47216",
+        "lines": 8276,
+        "paper_references": 14
+      },
+      {
+        "path": "docs/INSTALLATION.md",
+        "sha256": "b086568326c2db851551644128fd5141b85856c381e0478237d8beb5714bc2a8",
+        "lines": 390,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/INSTITUTIONAL_COMPARISON.md",
+        "sha256": "5a582cc5485396cebed2f616f0cd1c07bf18a610598f88d87c05df5afe0cc7eb",
+        "lines": 143,
+        "paper_references": 3
+      },
+      {
+        "path": "docs/INSTITUTIONAL_READINESS.md",
+        "sha256": "a9ba60acc9558e18b3a1024350bb7ef59736f554edc343925a07af41e5f2d720",
+        "lines": 62,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/INVARIANT_ROLLOUT.md",
+        "sha256": "afc2d03e96cea6c98e22ee5418e30a9d466c1dae92f80616fad4b960a12386c2",
+        "lines": 195,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/LIVE_DATA_SETUP.md",
+        "sha256": "f49dbc80705dfbc984ed04bfe8fb7dabfbc3264c074f47de273b536e32b8e399",
+        "lines": 116,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/LOCAL_DEVELOPMENT.md",
+        "sha256": "3c83d1450d7113523a1c60a254b9be28ce8a84b76c1990b85ae06f50b7a0a3b8",
+        "lines": 130,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/MASTER_INVARIANT_TRIAGE.md",
+        "sha256": "80b86f76ef520152c20ed83f1726fc6844c63f45f2970eb99c6e1c4ce2b0426a",
+        "lines": 524,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/ML_GUIDE.md",
+        "sha256": "d67bdf5215e0accc524632d9be3091bc9d5c203f3c877c3d94b91e561b4e7a17",
+        "lines": 437,
+        "paper_references": 2
+      },
+      {
+        "path": "docs/MOBILE_GUIDE.md",
+        "sha256": "e329d4a6a5d1833babd32ce9265a6e81e08f05033b89c15dd7c0f4b4dc4d780d",
+        "lines": 476,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/MOBILE_UPGRADE.md",
+        "sha256": "cce01bf8aa0c4ee57e0a58a1fa51bfba8aa10c7e95778ce49db4e40ab8851a82",
+        "lines": 102,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/MONETIZATION.md",
+        "sha256": "60702cd593e9ae7c9b445cc0bcd35eb360c034756ddca74bbc0c32d53ff132fb",
+        "lines": 1069,
+        "paper_references": 4
+      },
+      {
+        "path": "docs/ONBOARDING.md",
+        "sha256": "f7781cbfdf15fb1ae6601e27164888a714c47453b650e50d03fc07a6784855b2",
+        "lines": 478,
+        "paper_references": 3
+      },
+      {
+        "path": "docs/ORDER_FLOW_GUIDE.md",
+        "sha256": "bf17a10ac65b4087f54f26d705894bc2ccf651047ae0183e975ac2f099e3eb88",
+        "lines": 336,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/PLATFORM_AUDIT.md",
+        "sha256": "dc505007623dafd4f8d1c653a215c2d7167bfc2dc643203ec50c5c95fb46b804",
+        "lines": 260,
+        "paper_references": 6
+      },
+      {
+        "path": "docs/PROP_FIRM_GUIDE.md",
+        "sha256": "55349be4bd872fa404a6cc2bd86566bff57211c2f53614311071d5c49dd4f954",
+        "lines": 314,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/QUICKSTART.md",
+        "sha256": "a5344290b14071ccdf4149aaf6e3450207fc7156e2c49def5b77d84387e99d6c",
+        "lines": 318,
+        "paper_references": 5
+      },
+      {
+        "path": "docs/RISK_MANAGEMENT.md",
+        "sha256": "e5b261ad0a18c27642c5e645e1172b4bd5830ef0aa1f7f22f85fa1418ee7a735",
+        "lines": 441,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/ROADMAP_GAPS.md",
+        "sha256": "918230cf12a07a66df37242a5088d74fdd1984ad3561ed0af3996ba3823dc6f2",
+        "lines": 125,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/SAMPLE_STRATEGIES.md",
+        "sha256": "d4e327a7242dec3523276d3ed028b284f5b976ab4957af0ddf8af375a9243237",
+        "lines": 1018,
+        "paper_references": 6
+      },
+      {
+        "path": "docs/SECURITY.md",
+        "sha256": "e581e801cf47be100b55833df31d0822f45cfb418b9474b25f3ccf1073ddb672",
+        "lines": 496,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/SECURITY_DEPENDABOT_2026-07-27.md",
+        "sha256": "adf27bd90b3ce687bb7b62074623a8741cdc08cc11fa39a1fc19265d2b33bc09",
+        "lines": 71,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/SECURITY_DEPENDENCIES.md",
+        "sha256": "bc1256b629f7c033700ac80a801678d11e7fd07ccd9cc7917203245290dc1db0",
+        "lines": 99,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/SETUP_GUIDE.md",
+        "sha256": "dd8f4f7e9817f849b30f218e50e32daf7e2e632fe0accebe080a4165a798a70e",
+        "lines": 457,
+        "paper_references": 4
+      },
+      {
+        "path": "docs/TRADING_STACK_REFERENCE.md",
+        "sha256": "4d8b9e3a2109ad93317b5618e0c42efd4f49e70e64fb97dc56c15b0970316783",
+        "lines": 276,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/TROUBLESHOOTING.md",
+        "sha256": "09f33ee46545d12f054403106baafd28b0fb1470560689e7c39f68dfef91135d",
+        "lines": 316,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/UPDATE_RUNBOOK.md",
+        "sha256": "a529ffb70b31a6a2a33ffd37b99d2c3abf7cdfb3bb5aa3c962b22c025318dc49",
+        "lines": 134,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/VIDEO_TUTORIALS.md",
+        "sha256": "003da4e722bbbd23fae727f95f7d6c43ddaf140af73fa5a2108a2d406a64ebb2",
+        "lines": 1205,
+        "paper_references": 8
+      },
+      {
+        "path": "docs/WORLD_MONITOR_INTEGRATION.md",
+        "sha256": "c10f741c6a73bfbc5ab3da7810ddcc9802e3d24a64a09bccf975cd27e69b06b1",
+        "lines": 381,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/ai/AI_HUB_DECISIONS.md",
+        "sha256": "edc5b16818b56f7e68bba47a33ce78e44b3312a9233b3aa916c80794b46c25d4",
+        "lines": 498,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/ai/AI_HUB_REMAINING_PLAN.md",
+        "sha256": "277889891760a0e5916abbb9f566f361b9bd40af38fdcce773d6829ecb12461b",
+        "lines": 2022,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/ai/BACKLOG_GROUPS.md",
+        "sha256": "65f87feed74e38e729a813dc047dc1cde31f2c14a5a677e3df3b2143166171d9",
+        "lines": 220,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/ai/GROUP4_ANALYSIS.md",
+        "sha256": "98a16a54452254731d9dd72abdcbeb0bf7d9d680ee6af3fdd23962890f925c07",
+        "lines": 168,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/ai/MASTER_OUTSTANDING.md",
+        "sha256": "85362ed97c344812c339c7e5b235fda06d8436f35be6e38d9b9335845e8ef4d8",
+        "lines": 7945,
+        "paper_references": 18
+      },
+      {
+        "path": "docs/ai/MODEL_CATALOGUE.md",
+        "sha256": "c372a250de514949f261b634628e1098003f3d48eb29603b5442b2c8ff7cc205",
+        "lines": 54,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/ai/PROGRAMME_PLAN.md",
+        "sha256": "0069e3238ed703ef57dedb7114f227f2d4d699a072ea146ed31ffecc6f8cc832",
+        "lines": 287,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/ai/specs/GROUP2_platform_engineering_operations_governance.md",
+        "sha256": "6e224b3e5617c793b78b1f62dd609ef99cb26c0da872d0144dce82de65298792",
+        "lines": 2121,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/ai/specs/GROUP3_documentation_knowledge_architecture_governance.md",
+        "sha256": "c6ba3923763c94303a552d370d550aca0c56370ca7215e141d0d7a4a737818d9",
+        "lines": 1401,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/ai/specs/GROUP4_CONSTITUTION.md",
+        "sha256": "8aed2b9947ddfce35222f4a5b7b2331aae22d759b8991ece3b9d39329d66ee3e",
+        "lines": 489,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/ai/specs/GROUP4_VOLUME_INDEX.md",
+        "sha256": "5a12aa00fbdf9adfdf966615b3616cf538c7dcb2ee51e76be74bb2ad4901032e",
+        "lines": 700,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/ai/specs/SPATIAL_INTELLIGENCE.md",
+        "sha256": "78dcb2a32061a1e4af183d493202ac33229377916903faed4bc027befa76101c",
+        "lines": 181,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/ai_change_ledger.md",
+        "sha256": "98e5f81cee4f87c82a3a5b01387a3a54711c025943ab81957720d9f5c33d6118",
+        "lines": 22,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/architecture/capability-adapters.md",
+        "sha256": "21a6dbe8767d0e85b553e2b35c51a4aa67b72043c7a502287295672e950cd192",
+        "lines": 545,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/architecture.md",
+        "sha256": "d574a40815cdc7f6b29c5ba7319e59e7781c74c38338bc39856a5610eb7db752",
+        "lines": 600,
+        "paper_references": 4
+      },
+      {
+        "path": "docs/archive/ALL_TEST_FIXES_COMPLETE.md",
+        "sha256": "22056a9669deb34bdd841181dfc928140e825959d323c8e0600145dee519e363",
+        "lines": 286,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/ANALYSIS_AND_ROADMAP.md",
+        "sha256": "f7650398a5c591ceeee97482a6f76c336bee476bbe94fd3d5bbbfba3bb3f61fb",
+        "lines": 285,
+        "paper_references": 12
+      },
+      {
+        "path": "docs/archive/BROKER_CONNECTIVITY_COMPLETE.md",
+        "sha256": "189fb35b7457d7f89a8c8fd88fc83d26ff13cfd576fd48bdf889054a99e4be31",
+        "lines": 426,
+        "paper_references": 3
+      },
+      {
+        "path": "docs/archive/BUGS_FIXED_SUMMARY.md",
+        "sha256": "11886a8817160ecbd9fcc8ad96488a62f7316579ea9b7c05283291197e908084",
+        "lines": 378,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/CI_FIX_SUMMARY.md",
+        "sha256": "53f8fadd66bf7019c0f733595c44fd64b632d49f23c5dc3b9dc6fbe01e3e6a2c",
+        "lines": 147,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/CODACY_SETUP_GUIDE.md",
+        "sha256": "43df1543a9f3ce31e5cf35866389a2f44e5be997dbf8d791f5bca85fb62f90ef",
+        "lines": 361,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/CODE_QUALITY_REPORT.md",
+        "sha256": "f9cf24a554acf7dd6afcdaa923676c12c7100758310cb198d9dbab87d88eed1a",
+        "lines": 287,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/archive/COMPETITIVE_ANALYSIS.md",
+        "sha256": "4fe3fcdea87daf3d90b5e9c2ccbdfd4663b8c8332f17724a12c3f3a18bf3922a",
+        "lines": 524,
+        "paper_references": 2
+      },
+      {
+        "path": "docs/archive/COMPLETE_DEEP_DIVE_PHASES_1-3.md",
+        "sha256": "4ab369017b80df62fdf570c3440ac3035c185b5a5a05bf42c6b6ecb24fedb5bb",
+        "lines": 497,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/COMPLETE_IMPLEMENTATION_GUIDE.md",
+        "sha256": "d4a6adefcef9fc67dc816d2d77d5fb049439f3d3026f08aaff701187db486756",
+        "lines": 416,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/COMPLETE_IMPLEMENTATION_STATUS.md",
+        "sha256": "0b15c5eef5b30d6f3f7ad6369941f0010e234be101a02d2b0321840b383f1e0c",
+        "lines": 556,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/archive/COMPLETE_PHASE_INVENTORY.md",
+        "sha256": "165720d7a619cae1290da01f1af74a926eb2c9c01b9f4a56a0cb880befb50dd6",
+        "lines": 965,
+        "paper_references": 2
+      },
+      {
+        "path": "docs/archive/COMPLETE_PLATFORM_ANALYSIS.md",
+        "sha256": "79561c4b867f03b1d867c13de508aaa43b5e221d85718f89c2e6485154f089ae",
+        "lines": 332,
+        "paper_references": 3
+      },
+      {
+        "path": "docs/archive/COMPREHENSIVE_DEEP_DIVE_SUMMARY.md",
+        "sha256": "13b89955048157d933753517ccec5863fae1f70883291d98fb6b2c83b2821dc4",
+        "lines": 372,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/COMPREHENSIVE_STATUS_REPORT.md",
+        "sha256": "c67c04d7879054fa592259dfaa00a72959aeac0e32f576bbdaeb64bab9bb44ab",
+        "lines": 298,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/archive/CONTINUE_FIXING_SUMMARY.md",
+        "sha256": "88763a6af4153af7f968b8e707c64439067226c3fe06d8d86a0e310273ab04ee",
+        "lines": 149,
+        "paper_references": 5
+      },
+      {
+        "path": "docs/archive/CRITICAL_FLAWS.md",
+        "sha256": "e67fc3aaf1a6215b34eae4df53015f9b25b1d659a128657cc5868f783e22bb04",
+        "lines": 479,
+        "paper_references": 6
+      },
+      {
+        "path": "docs/archive/CURRENT_STATUS.md",
+        "sha256": "c4f208833002824759c6d2dfe932034a3e941a1f5187686868101b13212358a3",
+        "lines": 330,
+        "paper_references": 4
+      },
+      {
+        "path": "docs/archive/CURRENT_STATUS_FINAL.md",
+        "sha256": "e7af100a4acf4467cbefc37e8505207c3123b55fe4050547b1488365f767ac3f",
+        "lines": 349,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/DEBUGGING.md",
+        "sha256": "1e3a7f3e5f850e2e03b4d9e4727198ebf180d8bc7db0c8d41cb09167b28e228a",
+        "lines": 335,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/DEEP_DIVE_PHASE_2_COMPLETE.md",
+        "sha256": "a98bea45b6f213327d2904a9de2cf7670ee696fd85421c2da46355347d466903",
+        "lines": 381,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/DEEP_DIVE_PLATFORM_SECRETS.md",
+        "sha256": "6af485452f698a9101f75f5c30ee89e923b7fdb71c8349ec27fab927550cefe6",
+        "lines": 501,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/DEPLOYMENT_CHECKLIST.md",
+        "sha256": "b325ecfe7b26e63191eda170f9df6537107d60ccc910d2f5a8dac529017f3a04",
+        "lines": 134,
+        "paper_references": 2
+      },
+      {
+        "path": "docs/archive/DEPLOYMENT_INFRASTRUCTURE.md",
+        "sha256": "037c5d2c1d8e625b2c82269710ee851fe50a55ba4c61e31f88e728e07cbdac6c",
+        "lines": 281,
+        "paper_references": 17
+      },
+      {
+        "path": "docs/archive/ENHANCED_MONETIZATION_IMPLEMENTATION.md",
+        "sha256": "3b13a995ab64ec630f2038f100f0052c801811dfe0efbfb3f11226a1a5ec83e6",
+        "lines": 673,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/ENHANCEMENT_PLAN.md",
+        "sha256": "aa0d39a818d6d3b8a5b8cea0bd4702c82e4466a6cb90f5c9115e89cb2380df80",
+        "lines": 2910,
+        "paper_references": 32
+      },
+      {
+        "path": "docs/archive/ENTERPRISE_ARCHITECTURE.md",
+        "sha256": "f3a0b0aa85bde42ca822974688eca932be911e26e797bc7be7d18bb040ed804a",
+        "lines": 31,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/EVERYTHING_WE_HAVE.md",
+        "sha256": "c4273fa3d5d76f30c3c6f5dcbf96b9e24450b11bdc84c15a72649661a7ea5099",
+        "lines": 824,
+        "paper_references": 3
+      },
+      {
+        "path": "docs/archive/EXECUTIVE_SUMMARY_ALL_FIXES.md",
+        "sha256": "c54c3509ecec518a83ae01dff4b52224f634f2994920de20ef5e702d67542717",
+        "lines": 90,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/EXIT_CODE_1_FIX_SUMMARY.md",
+        "sha256": "627ef8e4656fa4b8031d1331b24bac8e2c97ad5647a9c9b22cc363a71ae74475",
+        "lines": 82,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/FEATURES.md",
+        "sha256": "d772d30f938844fe45d82e1a244289790b9ac23c40c10d4d13e1137893ce44bc",
+        "lines": 209,
+        "paper_references": 2
+      },
+      {
+        "path": "docs/archive/FINAL_CI_STATUS.md",
+        "sha256": "1a271316e73bdb974055b7e1653abb2b61aa684bf59bab6e33f9f773e14085fb",
+        "lines": 203,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/FINAL_STATUS.md",
+        "sha256": "01d39c767cbbcaad6556939585bdb1588cc3bd9d7b866d5a389b64ac01e35b23",
+        "lines": 129,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/archive/FINAL_WORK_SUMMARY.md",
+        "sha256": "fd5c990a57137d682f28e4813bd8aef9ac9fac504ddf060388ca68fca9e7657d",
+        "lines": 494,
+        "paper_references": 4
+      },
+      {
+        "path": "docs/archive/FIXES_SUMMARY.md",
+        "sha256": "726a3d39c58bc3d8d4e9f57ea45b9653c315c0f8b8dd68fe2c9502434f1933b0",
+        "lines": 220,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/FIX_TEST_CALCULATE_POSITION_SIZE.md",
+        "sha256": "ee9ee4e3f4bb378bfaec966457501caf26c3808e20bfdeaac899a808f6928894",
+        "lines": 89,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/FRAMEWORK_COMPLETE.md",
+        "sha256": "55436bc149f28985b165d812c266094da7c3b4f2820865bb9261d6187abb0007",
+        "lines": 414,
+        "paper_references": 3
+      },
+      {
+        "path": "docs/archive/FRAMEWORK_PROGRESS_SUMMARY.md",
+        "sha256": "fabe3b5e30319a4c630c6e2d68169a4eed78affed2e4561b55f2676f9f3cc4bb",
+        "lines": 544,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/FRAMEWORK_STATUS.md",
+        "sha256": "0f4867e36313f7a6eab4124566d1c0091acf11e749bba664dec4cf1d29dbf37a",
+        "lines": 422,
+        "paper_references": 4
+      },
+      {
+        "path": "docs/archive/HEALTH_ENDPOINT_FIXES.md",
+        "sha256": "883056abab03a3a8cadf6818a77c8866bf381d2ac04126f905795299a99360c3",
+        "lines": 56,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/HTTPX_DEPENDENCY_FIX.md",
+        "sha256": "73952cd0c265adbd451782690d2ad91e071a97b64eced12cb05719cb015bd4c2",
+        "lines": 272,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/IMPLEMENTATION_COMPLETE.md",
+        "sha256": "884e68009e731f59353a7773a6b86f2134a2a890be8a7f304c8106ae16aee762",
+        "lines": 406,
+        "paper_references": 5
+      },
+      {
+        "path": "docs/archive/IMPLEMENTATION_ROADMAP.md",
+        "sha256": "c47f4cea0a082c3f7a1489dd5c3bb46ba3e232a1a6abbb62a251a30139638137",
+        "lines": 699,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/IMPLEMENTATION_STATUS.md",
+        "sha256": "baa0ee9074c3a845940f3c670c27f3008cc5f83c59e14b6879ce49ac32820cb2",
+        "lines": 433,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/archive/IMPLEMENTATION_SUMMARY.md",
+        "sha256": "3a919141f112b579a12f5d512fe0375a24ba1bf4e629954ecfcc9c2a77e3d02d",
+        "lines": 45,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/INTEGRATION_STATUS_FINAL.md",
+        "sha256": "f7f88a6c8c1c327db5d7da8339ac2c6ce4a2fd62cd3c7bfe545d229cb11df10e",
+        "lines": 404,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/INTEGRATION_TESTING_PLAN.md",
+        "sha256": "6397f74349676e707970e531a3b7cb171caeb01fd0450b8a80181e288c2ca2e8",
+        "lines": 537,
+        "paper_references": 2
+      },
+      {
+        "path": "docs/archive/INVENTORY_COMPLETE.md",
+        "sha256": "f9194b98e547ff90f76bce3c4eb7e57e5b8eeff52d9ae72d9cc83a43e9de778f",
+        "lines": 267,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/KEY_STRENGTHS_TRADING_PLATFORMS.md",
+        "sha256": "37c1d557d20b5f9c5d7482334609bdabac059b94bf4cb135976e6d60a8b8737f",
+        "lines": 507,
+        "paper_references": 2
+      },
+      {
+        "path": "docs/archive/MAIN_INTEGRATION.md",
+        "sha256": "4b486a95f3b5578a78c3965f636880a1f91b7ce10e14957528aceb2fa45b1477",
+        "lines": 340,
+        "paper_references": 7
+      },
+      {
+        "path": "docs/archive/MASTER_DIAGNOSIS.md",
+        "sha256": "c8e61af60ddacadcd614d392d8d3f4d7fd5c688f652e73b59e287dca1bdd2b31",
+        "lines": 284,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/archive/NEXT_ACTIONS_PRIORITY.md",
+        "sha256": "7ff91aea194acb79bff53d2d9df4325edeab05244bb1501d81ba3d1bd1efe5f5",
+        "lines": 379,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/archive/NEXT_STEPS.md",
+        "sha256": "7ad1f55b8d3a9ba1100b81b4d0e8ff8d6be901e0783601a4dac00c544e39de46",
+        "lines": 254,
+        "paper_references": 2
+      },
+      {
+        "path": "docs/archive/NEXT_STEPS_COMPREHENSIVE.md",
+        "sha256": "4245b8882644e4e0b2dca7a852254bc6313a5f0ff223bfe3c9ce9e3d4af57cba",
+        "lines": 461,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/NOTIFICATION_TESTS_FIXED.md",
+        "sha256": "aee1aaedc909c757f77d1d65f8ef3cc5237049895456ab8466277d0e73e8ad5e",
+        "lines": 45,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/NOTIFICATION_TEST_MOCK_FIX.md",
+        "sha256": "4e4242531d3571f790b6d698f8ad941f722192d438b3ca48f7afdf1707a2c3f0",
+        "lines": 193,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/OVERALL_FRAMEWORK_STATUS.md",
+        "sha256": "90a3dfb6e5912a4812fc6a6b990e4c6b7b11c835f56c5364bb8c44c354ffcdf1",
+        "lines": 375,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/OVERALL_STATUS.md",
+        "sha256": "6024c6a79efb39806e967fcc418948e40a121932a6ce5e17e918a2567cbf0c21",
+        "lines": 518,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/PHASE2_COMPLETE.md",
+        "sha256": "9f191b4c055d91178c060a4d1635d3afa99443d4915a0eeb9b4557d4a37a0b6a",
+        "lines": 536,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/PHASE3_COMPLETE_FINAL.md",
+        "sha256": "2304be3532bfd2863f899c7d6409fd4b15b79552d81fb50c116ab05bba435f85",
+        "lines": 738,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/PHASE3_CONTINUATION_SUMMARY.md",
+        "sha256": "6e9d9bee30c70e03cd38b5437ae0bcc317781fa0f42cc94852f7d946e86570c0",
+        "lines": 216,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/PHASE3_IMPLEMENTATION_COMPLETE.md",
+        "sha256": "edb6af3d30d3e1744a2961d518bf13c57fb56bbef3f3a8046bbe090293c4802b",
+        "lines": 449,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/PHASE3_STATUS.md",
+        "sha256": "282e63f4dc6a771976a0635020f9e23c56d890cdf893c98dda9b51dcf21c69f4",
+        "lines": 427,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/PHASE4_SUMMARY.md",
+        "sha256": "3370bf5eb2586e1739c52a44b5075b6d69d28380d0657bf5d297109cb289a96f",
+        "lines": 380,
+        "paper_references": 2
+      },
+      {
+        "path": "docs/archive/PHASE5_COMPLETE.md",
+        "sha256": "bbdb3b2ee10d63caa2150798e567782c70f20164283e2862a4503bf1031d0b75",
+        "lines": 414,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/PHASE5_NEWS_INTEGRATION_COMPLETE.md",
+        "sha256": "a050dbbf5eb403233459ce165010585434701519633065e5af348513dbaba8e8",
+        "lines": 742,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/PHASE6_COMPLETE.md",
+        "sha256": "78c0a9c5d5e261bf50bb1d56ebc2df122f79f18af5a633cff1889d086a6e9413",
+        "lines": 582,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/archive/PRODUCTION_FIXES.md",
+        "sha256": "6d8a845d3bc8e5b439bc46ce4cdd0ee687dc50c56c137d37afa8b0ea8eaf6238",
+        "lines": 4,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/PULL_REQUEST.md",
+        "sha256": "69160f3136299693d8aabf7400c2d649a632d8aa5bbd4366e91872e691279962",
+        "lines": 15,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/PYTHON_311_FIX_SUMMARY.md",
+        "sha256": "c8bc2cbe3c3403d0e2523f8af5a130abcc8675586cb894451c24877615f110ef",
+        "lines": 169,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/README_WHATS_NEXT.md",
+        "sha256": "881b31a86b3b64420afff54a1efcaadb0157be2fec82e4ce17a07aac7f41d1a6",
+        "lines": 123,
+        "paper_references": 2
+      },
+      {
+        "path": "docs/archive/ROADMAP.md",
+        "sha256": "dc0cdabf5444edd2aae2bb5b8d49e4f96a61bef629ac5e6adddd192db97bbf48",
+        "lines": 572,
+        "paper_references": 2
+      },
+      {
+        "path": "docs/archive/SECURE_ENV_TEMPLATE.md",
+        "sha256": "5261611b7f28198265f6fbe88bc85422d40dd549bebc93a9d33b8163570c0155",
+        "lines": 62,
+        "paper_references": 3
+      },
+      {
+        "path": "docs/archive/SECURITY.md",
+        "sha256": "1a59c4307f49180b0652509d8728e02693ff97035cd08da240134bdd10889cdf",
+        "lines": 266,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/SECURITY_FIXES_SUMMARY.md",
+        "sha256": "2699101d5c0b5df58a6e49071cc60e5057a66573497d0de0831007491f9537a9",
+        "lines": 565,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/SETUP_COMPLETE.md",
+        "sha256": "5fa31353da971562d0f2b49097712de236e2ea1943b35a46c19c3c54f36aaaeb",
+        "lines": 344,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/SMC_ITS_ML_IMPLEMENTATION.md",
+        "sha256": "09995c85fdc15129afb3c137bb850e58b8bd3f65f8dad55364c1281fe7935936",
+        "lines": 437,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/TASK_COMPLETION_STATUS.md",
+        "sha256": "c44424d8ce5531de9b2828aa0aa598e837257c023108650830aa780ecf226ad0",
+        "lines": 319,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/TASK_COMPLETION_SUMMARY.md",
+        "sha256": "41929bbb062f7fd8833876d4153dd07316676d9c11693c056ad0f0aa41f1b835",
+        "lines": 467,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/archive/TEST_COVERAGE_REPORT.md",
+        "sha256": "e9b6558c82a97f0094c34c290da5d17acf88613089368dfe79e6cbf525411ad2",
+        "lines": 533,
+        "paper_references": 2
+      },
+      {
+        "path": "docs/archive/TEST_FAILURES_FIXED.md",
+        "sha256": "386e8a23e94f44e9ea8ea0b99374f1a6059699b8f580515a02db654ba4ee9c6a",
+        "lines": 555,
+        "paper_references": 5
+      },
+      {
+        "path": "docs/archive/TEST_FAILURES_FIXED_COMPREHENSIVE.md",
+        "sha256": "17f5347a50f3d6211273bb589eaa48775d23fcd606035ac172045904f8c66749",
+        "lines": 423,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/TEST_FIXES_SUMMARY.md",
+        "sha256": "0c5b7534d4758e0a9a95ffe7a0435185a5867b227c054b5c438705f2eff41b61",
+        "lines": 128,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/UNIVERSAL_BROKER_CONNECTIVITY.md",
+        "sha256": "01c4fb16e167f572e86c420626e6de388356b6a8d4927f1e17ccadd5a2c6d77c",
+        "lines": 372,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/WALLET_PAYMENT_IMPLEMENTATION_SUMMARY.md",
+        "sha256": "83118790acbd573bc0ab367b5f868aadf16047efadc18ae268ec58a0ba1f7401",
+        "lines": 565,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/WALLET_PAYMENT_SYSTEM.md",
+        "sha256": "a01ac4f8a3d4214dc18e2a09a3c0774504d6929a582181225082ce7c947a180c",
+        "lines": 581,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/WHATS_NEXT_ROADMAP.md",
+        "sha256": "6efea814edd68580e9cb70304541a0e2a481b3c559f59dbad092b70a708a17b3",
+        "lines": 490,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/archive/WORDMAP.md",
+        "sha256": "e1f5a957eb6ac10c9fc3d990b595584028d96f55dcea223723b1c4fae1107bf7",
+        "lines": 635,
+        "paper_references": 12
+      },
+      {
+        "path": "docs/archive/banner.md",
+        "sha256": "967fe2c26d7c99da4a50b35b68eeec12eac7f38aca25dc1cf61482e232033d08",
+        "lines": 32,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/audit/2026-09-24-a0-no-edge-investigation.md",
+        "sha256": "5b1efe8189450dff72a6cf7c44237afb4069e24164e23276391998f8bcb7d444",
+        "lines": 336,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/audit/2026-09-25-a0-target-research.md",
+        "sha256": "a3f266d7107180551577ee3953e4fb95e8fbb75d40a854fc5422a80c53b80a2a",
+        "lines": 270,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/audit/2026-09-25-direction-research-2.md",
+        "sha256": "db5b548f081607332ae070dc7deb297889dc4b0db77bb219d641670e9b5d7457",
+        "lines": 302,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/audit/2026-09-25-prediction-component-audit.md",
+        "sha256": "beaa3020362b2d0f395de517bf21815e9dbe23a77d2e1f9d4dbe1282c9dba76f",
+        "lines": 283,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/audit/AI_CORE_REMAINING.md",
+        "sha256": "4a4298a6ddb637afb4f8914dce5b1f34b42361ca4415be32de7bab70f1f9510d",
+        "lines": 114,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/audit/AI_CORE_SPEC.md",
+        "sha256": "30bceb5ac2bb6b8c387c68a073f690a9a03b8c625ef415e652b901627fb7833e",
+        "lines": 254,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/audit/AI_CORE_SPEC_INTAKE.md",
+        "sha256": "f7af3bf91b77c9b92e0340c8572a87fe28e3a690437941ed724e3cbcf6cd0131",
+        "lines": 257,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/audit/CODE_READING_FINDINGS.md",
+        "sha256": "634810390bbbd48678b294403f680718fe738394d83b8d4c52a3a30999ae512f",
+        "lines": 9224,
+        "paper_references": 39
+      },
+      {
+        "path": "docs/audit/CORRECTION_REGISTER.md",
+        "sha256": "0b5aa0c21fc1bf0c11d0ad1a954e6bfca41213e2dd0ce8c4251040d5853afab0",
+        "lines": 1248,
+        "paper_references": 3
+      },
+      {
+        "path": "docs/audit/FIX_PHASES.md",
+        "sha256": "ae062627821d1560b7796eac871c0e267b4dbbf20913a79455beffb0589490cd",
+        "lines": 318,
+        "paper_references": 2
+      },
+      {
+        "path": "docs/audit/FRONTEND_HANDOVER.md",
+        "sha256": "a5764fd64e82e8568f0b6d7316d8ca84efc95c76b188a52011d30d5f1fcc278f",
+        "lines": 584,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/audit/LANDING_PLAN.md",
+        "sha256": "a79eacca0025a9f1353250719a5d7b6816f7b9e42b8dfb9fedc08512049a3046",
+        "lines": 333,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/audit/PLATFORM_ARCHITECTURE.md",
+        "sha256": "44a4fb07594534a6bf4cfce992138124e8960ca40b0273644f5a5c81cec74694",
+        "lines": 312,
+        "paper_references": 2
+      },
+      {
+        "path": "docs/audit/REMEDIATION_PLAN.md",
+        "sha256": "2e3e0c0f3d6ff17d7de1884a0eb32b602bc6c948057477d404cff30b3d20ffcc",
+        "lines": 415,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/audit/SLICE1_MANIFEST.md",
+        "sha256": "29a85eb477d9508165f77538f43b4c54398a73a939ec9c6a644758e975519d42",
+        "lines": 163,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/audit/SLICE2_MANIFEST.md",
+        "sha256": "c9581c22676724cd7621b7465e860580f2ccf35b1dc5a915b0ba2c2806dde1ce",
+        "lines": 177,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/audit/TODO.md",
+        "sha256": "c12d7c9e1b35c3ad9f71c52a78db7337056695e9e7fd05c23eb07a0cf01af416",
+        "lines": 1042,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/audit/plans/2026-09-04-phase-c-honest-controls.md",
+        "sha256": "9412b33f815f179613bfe9dbe13976b4c04363b4f2296336bfe8971b8a96477e",
+        "lines": 160,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/audit/plans/2026-09-04-phase-d-ai-core-prereqs.md",
+        "sha256": "a70a9f7cc8d0d40d987cfaac50835afbbaf00661772453164516673051acc87a",
+        "lines": 54,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/audit/plans/2026-09-04-phase-e-risk-gates.md",
+        "sha256": "f6766e20ad4595c4594534e8f21771a3b79bf722988af9bcbd6272f47eca03c3",
+        "lines": 658,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/audit/plans/2026-09-04-phase-g-correctness.md",
+        "sha256": "a824c49405743dbab7db6f9047f43e4ac1a4db86a48186350465ff0e3951b26d",
+        "lines": 176,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/audit/plans/2026-09-05-ai-core.md",
+        "sha256": "0771e51c8a23efe6fe3fc24e350d8553f0573440b285517691c3f61da02366b3",
+        "lines": 1171,
+        "paper_references": 1
+      },
+      {
+        "path": "docs/audit/plans/2026-09-11-coverage-floor-programme.md",
+        "sha256": "8190ef3b7af0d545418b10dde0c711c86cc830f8d67f86b3ade8178159630265",
+        "lines": 740,
+        "paper_references": 3
+      },
+      {
+        "path": "docs/audit/plans/2026-09-15-frontend-ultra.md",
+        "sha256": "830f2f22384bf96585a8337594e7da21b294a0e88704dc37ca7daafbc95189c4",
+        "lines": 639,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/audit/plans/2026-09-18-wallet-becomes-the-ledger.md",
+        "sha256": "18a489c24b330e7939d46689c1e4a12cbd4cd84655574df8ae76ac76bf905c26",
+        "lines": 191,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/audit/plans/2026-09-24-a0-model-retrain.md",
+        "sha256": "11be948408647698820bd58d8a27e88e51031f988e634996e7c6282bb8b1f9dc",
+        "lines": 198,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/audit-2026-08-remediation.md",
+        "sha256": "a5afa6546d468442ca983725b097c0cf9b92b300d63edbff4b420d5813ceba6a",
+        "lines": 181,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/ci_cd_pipeline.md",
+        "sha256": "952ae4604c8389a15043420fe036814eb53406f6d75892b621e96eb9bbefd3f4",
+        "lines": 427,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0001-pin-python-to-3-12.md",
+        "sha256": "2ee2e33328e25eb44ca098b9c0071405d3153a882379df6f12b2ed736d14c61b",
+        "lines": 43,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0002-commit-model-artefacts-and-the-built-dashboard.md",
+        "sha256": "90ed1ee526fed8d40bf21156e26810caba5936776c472a7fc09cab6b28c2bb59",
+        "lines": 37,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0003-prop-firm-config-is-tracked-with-placeholders.md",
+        "sha256": "5000c14c2747884cd5e20cc9dcbb0f0a973c40e91c74c0deba287ee0a5d9f347",
+        "lines": 35,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0004-delegation-is-bounded-three-ways.md",
+        "sha256": "0482841c5a5c841dc6b9132a8203586dfe8a34785dbeb171d0fab3dda897005c",
+        "lines": 36,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0005-a-grant-crosses-the-process-boundary.md",
+        "sha256": "14e8f07007eaf8a3537e07f581f8f6401cef2740f2e8e7217aa59116bbbf1687",
+        "lines": 37,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0006-3d-is-not-webgl-and-must-earn-its-place.md",
+        "sha256": "e3598145713755270a4437b5e855da1a7189a33798b0b0dedfc0c21a4052929a",
+        "lines": 41,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0007-the-landmark-model-is-not-vendored.md",
+        "sha256": "061e506dd7b91bf034036bda5dccabdc671073ba04b9ee1cf6c67783e5c15626",
+        "lines": 38,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0008-operational-intelligence-stays-in-group-1.md",
+        "sha256": "606ddf6262e0f2506ce15662fd0c345a19f5068e1c251883c3159d62ba2073b2",
+        "lines": 34,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0009-the-camera-was-there-all-along.md",
+        "sha256": "11a7c540d24c2a213d5fda421ecab5c836290a2841872c6df6182613656d5141",
+        "lines": 47,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0010-where-the-decision-ledger-lives-and-why-it-is-not-a-second-audit-log.md",
+        "sha256": "85bb705f9019b0205b4c7fddd0f6154024b3f6fac45944deb9ee8fa42ef95e8d",
+        "lines": 73,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0011-the-risk-tier-is-derived-from-paths-until-the-package-register-exists.md",
+        "sha256": "c86664a44da166aa44c546c4a587fa94bcfa54fb683c12c5be6489b243f34f86",
+        "lines": 56,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0012-the-change-record-gate-warns-rather-than-blocks.md",
+        "sha256": "95ad4451e23e9cab734d91a51691a46a5a423a8b601842b7fa3949e444089c4b",
+        "lines": 74,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0013-data-owns-streaming-data-layer-owns-access.md",
+        "sha256": "0ae72fec2bc2898d478bf750817e10562ce91bda0d8146d1ee71505586a4f426",
+        "lines": 70,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0014-slow-and-e2e-tests-run-nightly.md",
+        "sha256": "1cea898a56655690cfcd8d01aa7e00c6b6c5bbfb0857dfb562baa6caa79b42e4",
+        "lines": 49,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0015-adopt-embedding-based-news-sentiment.md",
+        "sha256": "b2262cd6475f1c016e7a08fe0c5a06679261c5cc9cd975408350cc8aaf7d8294",
+        "lines": 71,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0016-root-documents-are-authoritative.md",
+        "sha256": "9762c70ea1d16fc2f226d6f18ba5f8d0a21df83ee936b047942e44ba62a04496",
+        "lines": 70,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0017-an-incomplete-coverage-baseline-may-be-extended-under-four-conditions.md",
+        "sha256": "e07ffef4ff56e042d7a90d923404bbce975ac249a0b214b625a1d5c5a85b8298",
+        "lines": 130,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0018-a-module-unit-tests-import-may-not-be-excluded-from-coverage.md",
+        "sha256": "b15fb90b6305e54eb921e379351ac90390d920be624054b0957b9c6f17703e3e",
+        "lines": 130,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0019-drift-blocking-model-quality-blocking-and-the-z-threshold.md",
+        "sha256": "f242a725b97845245fdae8b0a7d96cc3645ee2ad3b3574294c17ac3e6fb98c21",
+        "lines": 225,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0020-the-decision-ledger-is-a-second-artefact.md",
+        "sha256": "366fd079d1e3307f872c43b44c9fde21d6928adbb4f2b9e8dafdca04e8cc2030",
+        "lines": 102,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0021-the-fiat-wallet-is-the-ledger-the-money-path-writes-through.md",
+        "sha256": "985fe543065f3ef14139cec0ad567b9d62eb278f253f02954c7bcd5d9f3cf526",
+        "lines": 102,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/0022-ai-drafts-code-changes-humans-apply-them.md",
+        "sha256": "42ec01f298c37b8d7a0cd265267c1934099aad3f0452ec726a9525f26ee6b709",
+        "lines": 77,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/README.md",
+        "sha256": "303a65dc9d0e628a5ed689fb515c6dd1ab1f8e6ba2312756ae32ae484e377083",
+        "lines": 87,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0001.md",
+        "sha256": "977eecb88461b7acf16befceb36f51f75ffa52b10b4216aca8e5a3e0bfac5c01",
+        "lines": 40,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0002.md",
+        "sha256": "3e8855b9349fbd1b144b76007d534f4d10e52943d4f59015d6a16187fb6bf580",
+        "lines": 45,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0003.md",
+        "sha256": "6ffd0a6105794536de5be849f3b4c010628e85b56bacf03f3ec950d1c0fb6029",
+        "lines": 37,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0004.md",
+        "sha256": "d9f29f075975ab047fd30191e5086b54d58bcb2a769f01f382aa5bb88bf6ecab",
+        "lines": 33,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0005.md",
+        "sha256": "cba39b0801b2c514a8b11f63003e27fa3182dce58d373a4682e4479adb58cde1",
+        "lines": 33,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0006.md",
+        "sha256": "885db4e9016160f9d72f65483a4c26ffa70e23f01dd0c8c6bacecbff116eea10",
+        "lines": 33,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0007.md",
+        "sha256": "ad295f7ccbc858c1e019a14e48958cb794ff27c4e0ef01a841da98e7b85e4a70",
+        "lines": 39,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0008.md",
+        "sha256": "68e138fa8c4561af2ed92e47038cf0a1633415d9619df1deb1c9bfef92592aea",
+        "lines": 34,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0009.md",
+        "sha256": "5793249df3aa7542b759c7019358c98669339d2641dc6a72af87751127482653",
+        "lines": 37,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0010.md",
+        "sha256": "c015f6cd35485fbce04c1770c73e6cfea648becd75008193e6cc6ff62f95ad2a",
+        "lines": 42,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0011.md",
+        "sha256": "6d66d81be40f8c20753f1520db874831852485cff3511098b87db155b243fd57",
+        "lines": 38,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0012.md",
+        "sha256": "829a5b1b47f9a7bc29768ece89e447e7ab48ff71fae6e9168a935716b5cb3afb",
+        "lines": 47,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0013.md",
+        "sha256": "fc3868b2117fc7877193a8765eb04c84aad4bf4a52b05dae6d35a2b41112e8cf",
+        "lines": 42,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0014.md",
+        "sha256": "7b6a21f88a1affbb3c7147a1f1fd4f7c2bc41f7b5a9b75d791491152bdc9bb9a",
+        "lines": 53,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0015.md",
+        "sha256": "ffb303bc4c74b6a13f854710525060318f6aef4da8a8e65d2f73e770bc4f01a6",
+        "lines": 55,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0016.md",
+        "sha256": "6c4e2bfbf46fd8fe0469e90c3d5e018458dbbfad5892bc2471731902a1e1a93a",
+        "lines": 71,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0017.md",
+        "sha256": "a418a65cf25c9d98e9794576ee482e1e81b989e5ffdfa5f3c4620254ef027809",
+        "lines": 41,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0018.md",
+        "sha256": "148a11c97dc4747c82cf0dc2db0cc7eaf65d7fc8cb8f0a776a5ab95ffa0f3b26",
+        "lines": 35,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0020.md",
+        "sha256": "68c2b5f968656394bf0b20fb67db79a4ee292029f4b819805d9da5135d3d3658",
+        "lines": 47,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0021.md",
+        "sha256": "aff668c50246658ae15504de22c18c9ad3094207d9cfec182e6a1ef18f12969d",
+        "lines": 86,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/decisions/outcomes/0022.md",
+        "sha256": "e5884da73e102b0ad3a9068f9700cd93a20e985f89a4db4d5749c97e29ccf634",
+        "lines": 24,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/index.md",
+        "sha256": "37e668824faec9cfd93e30fea0b94e74a95dcb3845de2efb13b3b696339e75be",
+        "lines": 153,
+        "paper_references": 3
+      },
+      {
+        "path": "docs/live_trading_gate.md",
+        "sha256": "dd1faaef441aeb07300fd65c547c592d25882e704afea770914237b6fa6a75f6",
+        "lines": 172,
+        "paper_references": 14
+      },
+      {
+        "path": "docs/model_performance.md",
+        "sha256": "16966c780aed8e3d6dd0b7523a8c2cfc6962709c92bf61b5350144d16020d50c",
+        "lines": 139,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/oanda_paper_trading_setup.md",
+        "sha256": "cd93618233ff2c0f247f38aaf1866d8010166fc108a3881b05cd98b79a8c6198",
+        "lines": 185,
+        "paper_references": 11
+      },
+      {
+        "path": "docs/roadmap.md",
+        "sha256": "7d27558b5138e153cbb632fd59a37abef6b10cd0bc4460768e6803649d48f0f7",
+        "lines": 257,
+        "paper_references": 6
+      },
+      {
+        "path": "docs/runbooks/database-restore.md",
+        "sha256": "de0f306a0882334d98e2ea66eda5de765f5b7318d0b6b1311fa49a1c57a2bea4",
+        "lines": 395,
+        "paper_references": 0
+      },
+      {
+        "path": "docs/superpowers/plans/2026-09-15-repository-remediation.md",
+        "sha256": "8afb928441353a0433eb9820ca0197289e2e33c695128042d859ab7be5a99612",
+        "lines": 124,
+        "paper_references": 1
+      },
+      {
+        "path": "execution/cpp_shim/README.md",
+        "sha256": "429949a8cad50a116d4723b8557e5d461c26d1c9e3c9cf962dfae7650235bf44",
+        "lines": 79,
+        "paper_references": 1
+      },
+      {
+        "path": "ml/saved_models/MODEL_IDENTITY.md",
+        "sha256": "2d2aad99386904a44e7ca851c162a374c8b91ec511df2869c1927b1d6e054036",
+        "lines": 216,
+        "paper_references": 2
+      },
+      {
+        "path": "ml/saved_models/rl/README.md",
+        "sha256": "a3bab99b7d3786d07ce8874efa816bcceb5b808d378fbe5685b40f2c401f6eec",
+        "lines": 37,
+        "paper_references": 0
+      },
+      {
+        "path": "mobile-app/README.md",
+        "sha256": "e8cde0b693e6144d808d99c211efe3ff2413e3242bf2f826fe61e1270ac62887",
+        "lines": 79,
+        "paper_references": 0
+      },
+      {
+        "path": "redis/WINDOWS_SETUP.md",
+        "sha256": "f83430f68ec2790a98c933baa94b2b894162807e618ecf31297e7b65f984cfc8",
+        "lines": 51,
+        "paper_references": 0
+      },
+      {
+        "path": "research/README.md",
+        "sha256": "4b258d142f11f79d2bc5a4f20592c2aea89dc89ab09f4deea1cd19232a6e6508",
+        "lines": 164,
+        "paper_references": 5
+      },
+      {
+        "path": "research/results/README.md",
+        "sha256": "ca93b9f4228b3947801c6e5c55b000d9e27331b9a6fb1c3579cd09e9fa1f9dcc",
+        "lines": 70,
+        "paper_references": 2
+      },
+      {
+        "path": "tooling/agent_sdk/README.md",
+        "sha256": "ffa8607c157f30322ec27a877b82a1fbc7d09ef8a43214a0af8bebc231b4557d",
+        "lines": 34,
+        "paper_references": 0
+      }
+    ]
+  },
+  "flow": [
+    "authenticate",
+    "resolve isolated paper account without shared broker",
+    "validate symbol and quantity",
+    "prop-firm guard",
+    "personal capital risk assessment and size gate",
+    "deployment CVaR gate",
+    "execute at quote with spread/slippage",
+    "net position and book fees",
+    "refresh mark / enforce brackets",
+    "partial/full close",
+    "owner orders/history/account queries",
+    "persist and restore owner state"
+  ],
+  "verification": {
+    "paper_adjacent_suite": "297 passed",
+    "external_adapter_contract_regressions": "47 passed",
+    "generated_endpoint_docs": "9 passed",
+    "new_lifecycle_cases": 27,
+    "ruff": "PASS",
+    "black": "PASS",
+    "git_diff_check": "PASS",
+    "package_ownership": "PASS",
+    "gate_evidence": "39 proven / 0 unproven",
+    "doc_metrics": "0 drift; 4 values unverifiable because origin/main is unavailable in the verified text snapshot"
+  },
+  "commands": [
+    "python -m pytest tests/unit/test_paper_trading_lifecycle.py tests/unit/test_paper_trading_broker.py tests/unit/test_paper_balance_survives_restart.py tests/unit/test_per_user_accounts.py tests/unit/test_trading_endpoints_are_isolated.py tests/unit/test_paper_broker_spread.py tests/unit/test_paper_trading_slippage_models.py tests/unit/test_account_info_contract.py tests/unit/test_account_stats_are_nullable.py tests/unit/test_broker_probe_does_not_claim_ok_from_config.py tests/unit/test_advanced_orders_are_owner_scoped.py tests/unit/test_paper_broker_test_isolation.py tests/unit/test_execution_redis_state.py tests/unit/test_order_idempotency.py -q --override-ini addopts=\"\"",
+    "python -m pytest tests/unit/test_broker_init_and_credentials.py -q --override-ini addopts=\"\"",
+    "python -m pytest tests/unit/test_api_endpoint_doc_is_generated.py -q --override-ini addopts=\"\"",
+    "python -m ruff check api/broker.py api/trading.py brokers/paper_trading.py core/account_registry.py execution/redis_state.py tests/unit/test_paper_trading_lifecycle.py",
+    "python -m black --check api/broker.py api/trading.py brokers/paper_trading.py core/account_registry.py execution/redis_state.py tests/unit/test_paper_trading_lifecycle.py",
+    "python scripts/gate_evidence.py --check",
+    "python scripts/doc_metrics.py --check",
+    "python scripts/ci/gate_package_ownership.py",
+    "git diff --check"
+  ],
+  "logs": {
+    "paper-before.txt": {
+      "sha256": "30a3de5236286410a0426610b697a8b7895197d5731792ddcc886e64ecc7d443",
+      "result": "        async def fail(user_id):",
+      "tail": "0x7f136212eb70>\n\n    @pytest.mark.asyncio\n    async def test_registry_attaches_market_data(monkeypatch):\n        from core.app_state import app_state\n        feed = SimpleNamespace(get_last_price=lambda symbol: SimpleNamespace(\n            bid=2500, ask=2500, mid=2500, timestamp=time.time()))\n        monkeypatch.setattr(app_state, \"price_engine\", feed)\n        account = await get_account_registry().resolve(\"alice\")\n        fill = await account.broker.place_market_order(\"XAUUSD\", \"buy\", 1)\n>       assert fill.average_price == pytest.approx(2500)\nE       assert 3300.0 == 2500 \u00b1 0.0025\nE         \nE         comparison failed\nE         Obtained: 3300.0\nE         Expected: 2500 \u00b1 0.0025\n\ntests/unit/test_paper_trading_lifecycle.py:108: AssertionError\n------------------------------ Captured log call -------------------------------\nWARNING  brokers.paper_trading:paper_trading.py:721 ORDER on XAUUSD using hardcoded fallback price 3300.00000 \u2014 no live feed tick received for this symbol. Set PAPER_PRICE_STALE_SECONDS=0 to suppress in offline demo mode.\n_____________ test_paper_creation_failure_does_not_use_shared_book _____________\n\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f136212c560>\n\n    @pytest.mark.asyncio\n    async def test_paper_creation_failure_does_not_use_shared_book(monkeypatch):\n        registry = get_account_registry()\n        shared = SimpleNamespace()\n        monkeypatch.setattr(registry, \"_shared_broker\", lambda: shared)\n        async def fail(user_id):"
+    },
+    "callback-red.txt": {
+      "sha256": "b21c48dd82870dba2681489ec3c1315ab84501b501b6de0eb1b22e87245750ce",
+      "result": "1 failed, 20 deselected in 0.37s",
+      "tail": "n_paper_position_without_polling(monkeypatch):\n        from core.app_state import app_state\n        from data.real_time_price_engine import RealTimePriceEngine, Tick\n        feed = RealTimePriceEngine({\"symbols\": [\"XAUUSD\"]})\n        monkeypatch.setattr(app_state, \"price_engine\", feed)\n        paper = (await get_account_registry().resolve(\"alice\")).broker\n        paper.update_market_price(\"XAUUSD\", 2000)\n        await paper.place_market_order(\"XAUUSD\", \"buy\", 1, stop_loss=1990)\n        feed._on_price_update(Tick(symbol=\"XAUUSD\", bid=1980, ask=1980, mid=1980, timestamp=time.time()))\n>       assert not paper.positions\nE       AssertionError: assert not {'XAUUSD': Position(symbol='XAUUSD', side=<OrderSide.BUY: 'BUY'>, quantity=1, entry_price=2000, current_price=2000, un...ake_profit=None, timestamp=datetime.datetime(2026, 10, 5, 12, 27, 0, 3647, tzinfo=datetime.timezone.utc), id='XAUUSD')}\nE        +  where {'XAUUSD': Position(symbol='XAUUSD', side=<OrderSide.BUY: 'BUY'>, quantity=1, entry_price=2000, current_price=2000, un...ake_profit=None, timestamp=datetime.datetime(2026, 10, 5, 12, 27, 0, 3647, tzinfo=datetime.timezone.utc), id='XAUUSD')} = PaperTradingBroker(connected=True).positions\n\ntests/unit/test_paper_trading_lifecycle.py:168: AssertionError\n=========================== short test summary info ============================\nFAILED tests/unit/test_paper_trading_lifecycle.py::test_price_callback_protects_open_paper_position_without_polling\n1 failed, 20 deselected in 0.37s\n"
+    },
+    "paper-size-red.txt": {
+      "sha256": "863b65a2ebb5eaf7da4d4ae644924a0bab6e631d0b4b12e85b5d050ef45a2461",
+      "result": "1 failed, 22 deselected in 1.61s",
+      "tail": "ait get_account_registry().resolve(user.sub)).broker\n        broker.update_market_price(\"XAUUSD\", 2000)\n        with TestClient(app) as client:\n            rejected = client.post(\"/api/trading/orders\", json={\"symbol\": \"XAUUSD\", \"side\": \"buy\", \"quantity\": 10})\n>           assert rejected.status_code == 403, rejected.text\nE           AssertionError: {\"status\":\"success\",\"order_id\":\"a5a9bcb2-6124-4cb1-8d77-eb66d5c3b6f7\",\"filled_price\":2000.0,\"filled_quantity\":10.0,\"stop_loss_placed\":null}\nE           assert 201 == 403\nE            +  where 201 = <Response [201 Created]>.status_code\n\ntests/unit/test_paper_trading_lifecycle.py:259: AssertionError\n----------------------------- Captured stdout call -----------------------------\n[FCM-LOG] alice -> Trade Filled: XAUUSD: buy 10.00 lots @ 2,000.00\n------------------------------ Captured log call -------------------------------\nWARNING  api.auth:auth.py:411 KYC enforcement skipped (no compliance_manager wired) \u2014 permitted outside production only.\nWARNING  api.trading:trading.py:289 Redis rate-limit check failed (Error 111 connecting to localhost:6379. Connection refused.) \u2014 falling back to in-memory window\nWARNING  api.trading:trading.py:647 Position-size gate skipped \u2014 no reference price for XAUUSD (other gates still apply)\n=========================== short test summary info ============================\nFAILED tests/unit/test_paper_trading_lifecycle.py::test_broker_free_order_still_enforces_position_size\n1 failed, 22 deselected in 1.61s\n"
+    },
+    "paper-ttl-red.txt": {
+      "sha256": "2038d6fcaa563f79df6b3a18f8ecb65a4c8fdce009a208b170be19d820db8f43",
+      "result": "1 failed, 25 deselected in 0.42s",
+      "tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\n__________ test_paper_working_state_survives_a_week_without_activity ___________\n\n    def test_paper_working_state_survives_a_week_without_activity():\n        import fakeredis\n        from execution.redis_state import RedisStateStore\n    \n        redis = fakeredis.FakeRedis()\n>       store = RedisStateStore(redis, namespace=\"alice\", state_ttl=None)\n                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       TypeError: RedisStateStore.__init__() got an unexpected keyword argument 'state_ttl'\n\ntests/unit/test_paper_trading_lifecycle.py:287: TypeError\n=========================== short test summary info ============================\nFAILED tests/unit/test_paper_trading_lifecycle.py::test_paper_working_state_survives_a_week_without_activity\n1 failed, 25 deselected in 0.42s\n"
+    },
+    "paper-retired-red.txt": {
+      "sha256": "86378546cf2b34d002da3a74c5340f9b7d476f7ddbd67673bbdb4e612fa5ae0e",
+      "result": "1 failed, 26 deselected in 0.40s",
+      "tail": "                                  [100%]\n=================================== FAILURES ===================================\n____________ test_retired_price_feed_cannot_close_current_positions ____________\n\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fe67a613a70>\n\n    @pytest.mark.asyncio\n    async def test_retired_price_feed_cannot_close_current_positions(monkeypatch):\n        from core.app_state import app_state\n        from data.real_time_price_engine import RealTimePriceEngine, Tick\n    \n        old = RealTimePriceEngine({\"symbols\": [\"XAUUSD\"]})\n        monkeypatch.setattr(app_state, \"price_engine\", old)\n        registry = get_account_registry()\n        paper = (await registry.resolve(\"alice\")).broker\n        paper.update_market_price(\"XAUUSD\", 2000)\n        await paper.place_market_order(\"XAUUSD\", \"buy\", 1, stop_loss=1990)\n        monkeypatch.setattr(app_state, \"price_engine\", RealTimePriceEngine({\"symbols\": [\"XAUUSD\"]}))\n        await registry.resolve(\"alice\")\n        old._on_price_update(Tick(symbol=\"XAUUSD\", bid=1980, ask=1980, mid=1980, timestamp=time.time()))\n>       assert paper.positions\nE       assert {}\nE        +  where {} = PaperTradingBroker(connected=True).positions\n\ntests/unit/test_paper_trading_lifecycle.py:206: AssertionError\n=========================== short test summary info ============================\nFAILED tests/unit/test_paper_trading_lifecycle.py::test_retired_price_feed_cannot_close_current_positions\n1 failed, 26 deselected in 0.40s\n"
+    },
+    "paper-risk-red.txt": {
+      "sha256": "5dbf17b723cc8641a98bb7d7e108a44051e54a9eaa6da1f456e759b2165637c5",
+      "result": "1 failed, 26 deselected in 2.11s",
+      "tail": "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/root/.local/lib/python3.12/site-packages/redis/client.py\", line 873, in _execute_command\n    conn = self.connection or pool.get_connection()\n                              ^^^^^^^^^^^^^^^^^^^^^\n  File \"/root/.local/lib/python3.12/site-packages/redis/utils.py\", line 258, in wrapper\n    return func(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^\n  File \"/root/.local/lib/python3.12/site-packages/redis/connection.py\", line 3273, in get_connection\n    connection.connect()\n  File \"/root/.local/lib/python3.12/site-packages/redis/connection.py\", line 1028, in connect\n    self.retry.call_with_retry(\n  File \"/root/.local/lib/python3.12/site-packages/redis/retry.py\", line 132, in call_with_retry\n    raise error\n  File \"/root/.local/lib/python3.12/site-packages/redis/retry.py\", line 120, in call_with_retry\n    return do()\n           ^^^^\n  File \"/root/.local/lib/python3.12/site-packages/redis/connection.py\", line 1029, in <lambda>\n    lambda: self.connect_check_health(\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/root/.local/lib/python3.12/site-packages/redis/connection.py\", line 1077, in connect_check_health\n    raise e\nredis.exceptions.ConnectionError: Error 111 connecting to localhost:6379. Connection refused.\n\n=========================== short test summary info ============================\nFAILED tests/unit/test_paper_trading_lifecycle.py::test_http_market_lifecycle_runs_real_risk_checks\n1 failed, 26 deselected in 2.11s\n"
+    },
+    "paper-regression-core.txt": {
+      "sha256": "38a59c75346c7d98b178d225f58c67f8d934a3be76d0c93503416af5e29b898e",
+      "result": "297 passed in 7.37s",
+      "tail": "^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/root/.local/lib/python3.12/site-packages/redis/client.py\", line 867, in execute_command\n    return self._execute_command(*args, **options)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/root/.local/lib/python3.12/site-packages/redis/client.py\", line 873, in _execute_command\n    conn = self.connection or pool.get_connection()\n                              ^^^^^^^^^^^^^^^^^^^^^\n  File \"/root/.local/lib/python3.12/site-packages/redis/utils.py\", line 258, in wrapper\n    return func(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^\n  File \"/root/.local/lib/python3.12/site-packages/redis/connection.py\", line 3273, in get_connection\n    connection.connect()\n  File \"/root/.local/lib/python3.12/site-packages/redis/connection.py\", line 1028, in connect\n    self.retry.call_with_retry(\n  File \"/root/.local/lib/python3.12/site-packages/redis/retry.py\", line 132, in call_with_retry\n    raise error\n  File \"/root/.local/lib/python3.12/site-packages/redis/retry.py\", line 120, in call_with_retry\n    return do()\n           ^^^^\n  File \"/root/.local/lib/python3.12/site-packages/redis/connection.py\", line 1029, in <lambda>\n    lambda: self.connect_check_health(\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/root/.local/lib/python3.12/site-packages/redis/connection.py\", line 1077, in connect_check_health\n    raise e\nredis.exceptions.ConnectionError: Error 111 connecting to localhost:6379. Connection refused.\n\n297 passed in 7.37s\n"
+    },
+    "broker-regression.txt": {
+      "sha256": "e92806f08370c93ca5bd498642bab3392c3dbe558d63823e757ed9e7e04f9aff",
+      "result": "47 passed in 7.48s",
+      "tail": "...............................................                          [100%]\n47 passed in 7.48s\n"
+    },
+    "api-doc-tests.txt": {
+      "sha256": "3c1b435693fe16ad42bd05b287b471957ef1f1a9247d4c509ea3df4671135c11",
+      "result": "9 passed in 5.82s",
+      "tail": ".........                                                                [100%]\n9 passed in 5.82s\n"
+    }
+  },
+  "runtime_proof": "FastAPI TestClient traverses actual handlers and real PaperTradingBroker/RiskManager without a shared broker or venue credentials. Price callbacks use actual RealTimePriceEngine. Redis expiry test uses fakeredis; restore test uses injected Redis command boundary. No deployed service was changed.",
+  "security": "Unauthenticated probes/orders denied. Accounts and mutations resolve by JWT subject. Construction failure refuses shared-book fallback. Oversized, invalid, stale and incompatible-type requests tested negatively.",
+  "review": "self-reviewed, lower assurance; no independent reviewer or full CI result",
+  "limitations": [
+    "Market-only standard order route rejects nonmarket types with 422; advanced orders retain their separate lifecycle.",
+    "Memory-only accounts lose state at restart. Redis restart tests are simulated; no external Redis service or database integration was exercised.",
+    "Multi-process workers do not share an in-memory broker book; Redis writes are not a transaction spanning balance, orders, positions and history. Recovery during an interrupted Redis write remains unverified.",
+    "Personal risk state is in memory; deployment-wide halts and CVaR remain global. Account history is restored, but historical intraday unrealized-equity peaks are not persisted by this patch.",
+    "Offline seeded prices are simulation, not current market quotes. Realistic validation needs independent feed plus PAPER_RAISE_ON_STALE=true.",
+    "Alternative paper engine consolidation (A6), full CI, UI browser flows and live venues remain unverified.",
+    "Two combined regression invocations ended without a summary near an unrelated IBKR test; completed separate invocations are the reported evidence.",
+    "One endpoint-document check lacked optional dependency paths and failed during router imports; rerun with the same dependency paths as the passing generator and trading suite passed all 9 tests."
+  ]
+}

@@ -416,3 +416,17 @@ kind = "runtime_guard"
 runs = "api/superadmin/trading_oversight.py:engine_fills"
 evidence = "tests/unit/test_engine_fill_history.py"
 injected = "Call shared-engine fill history unauthenticated and as trader/admin; assert 401/403. Read it as superadmin and assert the call is audited and internal notes excluded. Inject unreadable CSV storage and assert 503 rather than an empty successful book."
+
+[[gate]]
+id = "personal_paper_account_fail_closed"
+kind = "runtime_guard"
+runs = "core/account_registry.py:AccountRegistry.resolve"
+evidence = "tests/unit/test_paper_trading_lifecycle.py"
+injected = "Force paper-account construction to fail while a shared broker exists; resolution returns no broker, never another account's book. Submit an oversized order with no shared broker and verify the real risk manager rejects it. Invalid quantity and stale ticks produce no fill; zero balance remains zero in HTTP probes."
+
+[[gate]]
+id = "paper_order_type_is_explicit"
+kind = "runtime_guard"
+runs = "api/trading.py:_route_to_broker"
+evidence = "tests/unit/test_paper_trading_lifecycle.py"
+injected = "Send a limit order to the market-only route: 422 and no position, rather than an unintended market fill."

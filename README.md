@@ -430,7 +430,11 @@ Feature flags are controlled via `FEATURE_*` env vars — see [`docs/archive/FEA
 <details>
 <summary><strong>Paper Trading (default)</strong></summary>
 
-No credentials required. Leave `BROKER_TYPE` unset or set to `paper`. Initial balance is controlled by `PAPER_TRADING_BALANCE` (default: 100,000).
+No broker credentials required. Leave `BROKER_TYPE` unset or set to `paper`. Each authenticated user gets an isolated account. Starting capital uses the first configured value from `INITIAL_BALANCE`, `PAPER_INITIAL_BALANCE`, `PAPER_STARTING_BALANCE`, and `PAPER_TRADING_BALANCE`; the default is 10,000 USD. Existing persisted balances are restored, including zero.
+
+Market orders, partial/full closes, opposite-order netting, stop-loss/take-profit protection, orders, and closed-trade history use that account. The standard order route rejects pending-order types rather than silently filling them at market; use the advanced-order route for those types. Redis preserves paper balances, positions, orders and outcomes across restarts without expiry. Without Redis, the account is in memory only.
+
+Broker-free does not mean live market data is available. With no price feed, the status reports offline simulation. For realistic validation, connect an independent market-data feed and set `PAPER_RAISE_ON_STALE=true`; seeded or stale prices then refuse fills. The autonomous engine remains idle unless explicitly enabled.
 
 </details>
 

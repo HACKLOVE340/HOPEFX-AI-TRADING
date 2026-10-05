@@ -73,10 +73,9 @@ def _key_prefixes(namespace: str) -> tuple[str, str, str, str]:
 def _balance_key(namespace: str) -> str:
     """Key holding the account's cash balance for *namespace*.
 
-    Deliberately has no TTL, unlike orders and positions. Orders and positions
-    expiring after a week is a bounded loss — they are working state. A balance
-    that expires reverts the account to its starting capital, which is not a
-    gap in the record but a wrong number that looks entirely plausible.
+    Deliberately has no TTL. Paper brokers also disable expiry for orders and
+    positions; other store clients retain the legacy seven-day default. An
+    expired balance would falsely restore the account's starting capital.
     """
     base = f"hopefx:{namespace}:" if namespace else "hopefx:"
     return f"{base}balance"
@@ -96,6 +95,8 @@ class RedisStateStore:
     Parameters
     ----------
     redis_client : sync Redis client
+    state_ttl : int | None
+        Working-state expiry in seconds; None preserves paper state indefinitely.
     namespace : str
         Optional namespace that scopes all Redis keys to this broker instance.
         Pass a stable identifier (e.g. user_id or broker name) for production
@@ -105,8 +106,11 @@ class RedisStateStore:
         un-namespaced key layout.
     """
 
-    def __init__(self, redis_client: Any, namespace: str = "") -> None:
+    def __init__(
+        self, redis_client: Any, namespace: str = "", state_ttl: int | None = _ORDER_TTL
+    ) -> None:
         self._r = redis_client
+        self._state_ttl = state_ttl
         (
             self._order_prefix,
             self._position_prefix,
@@ -130,7 +134,9 @@ class RedisStateStore:
         of view a fresh account is a perfectly ordinary thing to be.
         """
         try:
-            self._r.set(self._balance_key, json.dumps({"balance": float(balance), "_saved_at": _now_iso()}))
+            self._r.set(
+                self._balance_key, json.dumps({"balance": float(balance), "_saved_at": _now_iso()})
+            )
         except (OSError, ValueError, TypeError) as exc:
             logger.error("RedisStateStore.save_balance error: %s", exc)
 
@@ -150,6 +156,17 @@ class RedisStateStore:
             logger.error("RedisStateStore.load_balance error: %s", exc)
             return None
 
+    def save_paper_trade(self, trade: dict[str, Any]) -> None:
+        """Persist the owner-scoped paper outcome without expiring its history."""
+        base = self._balance_key.removesuffix("balance")
+        key = f"{base}paper_trades"
+        # A single Redis hash write is idempotent for the outcome ID.
+        self._r.hset(key, str(trade["trade_id"]), json.dumps(trade))
+
+    def load_paper_trades(self) -> list[dict[str, Any]]:
+        base = self._balance_key.removesuffix("balance")
+        return [json.loads(raw) for raw in self._r.hvals(f"{base}paper_trades")]
+
     # ------------------------------------------------------------------
     # Orders
     # ------------------------------------------------------------------
@@ -163,7 +180,7 @@ class RedisStateStore:
         key = f"{self._order_prefix}{order_id}"
         payload = json.dumps({**order, "_saved_at": _now_iso()})
         try:
-            self._r.set(key, payload, ex=_ORDER_TTL)
+            self._r.set(key, payload, ex=self._state_ttl)
             self._r.sadd(self._order_index, order_id)
             logger.debug("RedisStateStore: saved order %s", order_id)
         except (OSError, ValueError) as exc:
@@ -208,7 +225,7 @@ class RedisStateStore:
         key = f"{self._position_prefix}{symbol}"
         payload = json.dumps({**position, "_saved_at": _now_iso()})
         try:
-            self._r.set(key, payload, ex=_POSITION_TTL)
+            self._r.set(key, payload, ex=self._state_ttl)
             self._r.sadd(self._position_index, symbol)
             logger.debug("RedisStateStore: saved position %s", symbol)
         except (OSError, ValueError) as exc:
@@ -289,7 +306,9 @@ class AsyncRedisStateStore:
     async def save_balance(self, balance: float) -> None:
         """See :meth:`RedisStateStore.save_balance`."""
         try:
-            await self._r.set(self._balance_key, json.dumps({"balance": float(balance), "_saved_at": _now_iso()}))
+            await self._r.set(
+                self._balance_key, json.dumps({"balance": float(balance), "_saved_at": _now_iso()})
+            )
         except (OSError, ValueError, TypeError) as exc:
             logger.error("AsyncRedisStateStore.save_balance error: %s", exc)
 

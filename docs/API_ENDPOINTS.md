@@ -1012,6 +1012,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/superadmin/system/services` | JWT |  |  |
 | `GET` | `/api/superadmin/trading/accounts` | JWT | Every account with an open book (operator view) |  |
 | `GET` | `/api/superadmin/trading/accounts/{account_user_id}` | JWT | One named account's positions and balance (operator view) |  |
+| `GET` | `/api/superadmin/trading/engine/fills` | JWT | Persisted shared engine fills (operator view) |  |
 | `GET` | `/api/superadmin/trading/positions` | JWT | Every open position across all accounts (operator view) |  |
 | `GET` | `/api/superadmin/users` | JWT |  |  |
 | `POST` | `/api/superadmin/users/bulk/ban` | JWT | Ban multiple users in a single request. Skips superadmins. |  |
@@ -1090,7 +1091,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/trading/microstructure` | JWT | Market microstructure snapshot | Trading |
 | `GET` | `/api/trading/ohlcv/{symbol:path}` | JWT | Get OHLCV candlestick data for a symbol | Trading |
 | `GET` | `/api/trading/orders` | JWT | List open and recent orders | Trading |
-| `POST` | `/api/trading/orders` | JWT | Place a market/limit/stop order | Trading |
+| `POST` | `/api/trading/orders` | JWT | Place a market order | Trading |
 | `PATCH` | `/api/trading/orders/{order_id}` | JWT | Modify price, quantity, SL, or TP on a pending order | Trading |
 | `DELETE` | `/api/trading/orders/{order_id}` | JWT | Cancel a pending or open order | Trading |
 | `POST` | `/api/trading/paper/start` | JWT | Activate paper trading mode for the authenticated user. | Trading |

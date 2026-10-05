@@ -49,7 +49,7 @@ Brokers (order execution ONLY — no market data)
 - Redis 7+ (local or remote)
 - PostgreSQL 16+ (production) or SQLite (development)
 - At least one gold price API key (Finnhub, Twelve Data, or Polygon for live streaming)
-- OANDA practice account (for paper trading) or live broker credentials
+- Local paper trading requires no broker account. External broker credentials are needed only when selecting an external adapter.
 - HOPEFX license key (from [hopefx.com/pricing](https://hopefx.com/pricing) — Free tier available at no cost)
 
 ---
@@ -151,7 +151,16 @@ FRED_API_KEY=your_key_here   # https://fred.stlouisfed.org/docs/api/api_key.html
 
 ### Broker Credentials
 
-**OANDA (paper trading — recommended for initial setup):**
+**Local paper trading (no broker credentials):**
+
+Set `BROKER_TYPE=paper`. Each user receives an isolated account with a default
+10,000 USD balance. Configure `INITIAL_BALANCE` before creating new accounts.
+For realistic validation, provide independent market data and set
+`PAPER_RAISE_ON_STALE=true`; without a feed, default mode is offline simulation.
+Redis is needed for restart recovery. See the Paper Trading section in README.md
+for balance precedence and supported order routes.
+
+**OANDA practice adapter (optional external execution venue):**
 
 1. Create a free practice account at https://www.oanda.com/
 2. Go to Manage Funds → API Access → Generate token

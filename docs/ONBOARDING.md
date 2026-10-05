@@ -85,7 +85,7 @@ python scripts/bootstrap_dev.py   # writes .env with every secret generated (doc
 | `DATABASE_URL` | PostgreSQL DSN, e.g. `******localhost:5432/hopefx` |
 | `REDIS_URL` | Redis DSN, e.g. `redis://localhost:6379/0` |
 | `STRIPE_SECRET_KEY` | Stripe secret key (use test key `sk_test_...` in development) |
-| `OANDA_API_KEY` | OANDA API token — not required for unit tests, required for paper trading |
+| `OANDA_API_KEY` | OANDA API token — required only for the OANDA adapter; local paper trading needs no broker credentials |
 
 > Variables **without** `CHANGE_ME` in their default value are optional and have sensible defaults for local development.
 
@@ -380,7 +380,7 @@ Drift monitoring requires ≥ 50 live inference ticks to build the comparison wi
 | `DB_ENCRYPTION_KEY` | AES-256-GCM TOTP column encryption | `python -c "import base64,os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"` |
 | `CONFIG_ENCRYPTION_KEY` | Config store encryption | `openssl rand -base64 36` |
 | `STRIPE_SECRET_KEY` | Stripe billing | Stripe dashboard |
-| `OANDA_API_KEY` | Live/paper trading | OANDA portal |
+| `OANDA_API_KEY` | OANDA live/practice adapter only | OANDA portal |
 
 ### Rotating secrets
 

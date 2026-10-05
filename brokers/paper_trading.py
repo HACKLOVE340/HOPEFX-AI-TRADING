@@ -15,6 +15,7 @@ import os
 import random
 import time
 import uuid
+from types import SimpleNamespace
 from collections import deque
 from datetime import datetime, timezone
 from typing import Any
@@ -167,12 +168,19 @@ class SlippageModel:
 
         # ── Gaussian model ────────────────────────────────────────────────────
         # 1. Half-spread (always paid): instance overrides take priority.
-        half_spread = self._spread_overrides.get(symbol, _DEFAULT_SPREADS.get(symbol, mid_price * _FALLBACK_SPREAD_PCT))
+        half_spread = self._spread_overrides.get(
+            symbol, _DEFAULT_SPREADS.get(symbol, mid_price * _FALLBACK_SPREAD_PCT)
+        )
         spread_cost = half_spread * direction
 
         # 2. Market impact: sqrt-law approximation
         #    impact = factor * mid * sqrt(qty / adv)
-        impact = self._impact_factor * mid_price * math.sqrt(max(quantity, 0.0) / max(notional_adv, 1.0)) * direction
+        impact = (
+            self._impact_factor
+            * mid_price
+            * math.sqrt(max(quantity, 0.0) / max(notional_adv, 1.0))
+            * direction
+        )
 
         # 3. Gaussian noise
         noise = self._rng.gauss(0.0, mid_price * self._noise_sigma_pct)
@@ -304,7 +312,9 @@ class PaperTradingBroker(BrokerConnector):
         self.equity = self.initial_balance
         self._session_factory = session_factory
         self._user_id = user_id
-        self._slippage = SlippageModel(model=config.get("slippage_model", slippage_model), seed=seed)
+        self._slippage = SlippageModel(
+            model=config.get("slippage_model", slippage_model), seed=seed
+        )
         # Commission per standard lot (100 000 units).  Charged on open AND close.
         # Default 0.0 so existing callers that don't pass commission_per_lot are unaffected.
         self._commission_per_lot: float = float(config.get("commission_per_lot", 0.0))
@@ -312,6 +322,7 @@ class PaperTradingBroker(BrokerConnector):
 
         self.orders: dict[str, Order] = {}
         self.positions: dict[str, Position] = {}
+        self._closed_trades: list[Any] = []
         # Actual slippage-adjusted fill price of the most recent close, keyed by
         # the reference passed to close_position (symbol and/or position id).
         # Consumed via get_last_close_fill_price() so callers book realised P&L
@@ -353,7 +364,9 @@ class PaperTradingBroker(BrokerConnector):
         # accumulated from the old auto-isolating UUID branch, which prevented
         # sharing but cleaned up nothing.
         if self._in_test_mode():
-            self._redis_namespace = f"{self.TEST_NAMESPACE_PREFIX}{self._test_run_token()}:{self._redis_namespace}"
+            self._redis_namespace = (
+                f"{self.TEST_NAMESPACE_PREFIX}{self._test_run_token()}:{self._redis_namespace}"
+            )
 
         # ── Redis state persistence ───────────────────────────────────────────
         # Orders and positions are persisted to Redis so they survive process
@@ -378,11 +391,16 @@ class PaperTradingBroker(BrokerConnector):
         self._price_stale_secs = float(os.getenv("PAPER_PRICE_STALE_SECONDS", "120"))
         # When True, raise StalePriceError instead of filling at a stale/fallback price.
         # Default False to preserve offline demo / backtest behaviour.
-        self._raise_on_stale: bool = os.getenv("PAPER_RAISE_ON_STALE", "false").lower() in ("1", "true", "yes")
+        self._raise_on_stale: bool = os.getenv("PAPER_RAISE_ON_STALE", "false").lower() in (
+            "1",
+            "true",
+            "yes",
+        )
 
         # Optional price feed / engine — set via set_price_feed().
         # Queried in place_order() to refresh prices before filling.
         self._price_feed = None
+        self._latest_ticks: dict[str, Any] = {}
 
         # Simulated market prices - Multi-asset support
         # Last updated: 2025-Q2. These are fallback prices used only when
@@ -479,7 +497,7 @@ class PaperTradingBroker(BrokerConnector):
                 socket_timeout=2,
             )
             r.ping()
-            self._redis_state = RedisStateStore(r, namespace=self._redis_namespace)
+            self._redis_state = RedisStateStore(r, namespace=self._redis_namespace, state_ttl=None)
             logger.info(
                 "PaperTradingBroker: Redis state persistence connected (namespace=%s)",
                 self._redis_namespace,
@@ -562,6 +580,35 @@ class PaperTradingBroker(BrokerConnector):
 
         try:
             state = self._redis_state.load_state_on_boot()
+            self.orders.clear()
+            for raw in state.get("orders", []):
+                self.orders[raw["id"]] = Order(
+                    id=raw["id"],
+                    symbol=raw["symbol"],
+                    side=OrderSide(raw["side"]),
+                    type=OrderType(raw["type"]),
+                    quantity=float(raw["quantity"]),
+                    price=raw.get("price"),
+                    stop_price=raw.get("stop_price"),
+                    status=OrderStatus(raw["status"]),
+                    average_price=raw.get("filled_price"),
+                    filled_quantity=float(raw.get("filled_quantity", 0)),
+                    timestamp=(
+                        datetime.fromisoformat(raw["timestamp"])
+                        if raw.get("timestamp")
+                        else datetime.now(UTC)
+                    ),
+                )
+            load_history = getattr(self._redis_state, "load_paper_trades", None)
+            if load_history is not None:
+                self._closed_trades = []
+                try:
+                    for raw in load_history():
+                        raw["entry_time"] = datetime.fromisoformat(raw["entry_time"])
+                        raw["exit_time"] = datetime.fromisoformat(raw["exit_time"])
+                        self._closed_trades.append(SimpleNamespace(**raw))
+                except Exception as exc:
+                    logger.error("Paper history restore unavailable: %s", type(exc).__name__)
             restored_positions = 0
             for pos_dict in state.get("positions", []):
                 sym = pos_dict.get("symbol")
@@ -590,7 +637,15 @@ class PaperTradingBroker(BrokerConnector):
                     current_price=current if current > 0 else entry,
                     unrealized_pnl=float(pos_dict.get("unrealized_pnl", 0)),
                     realized_pnl=float(pos_dict.get("realized_pnl", 0)),
+                    stop_loss=pos_dict.get("stop_loss"),
+                    take_profit=pos_dict.get("take_profit"),
+                    timestamp=(
+                        datetime.fromisoformat(pos_dict["timestamp"])
+                        if pos_dict.get("timestamp")
+                        else None
+                    ),
                 )
+                self.positions[sym].entry_commission = float(pos_dict.get("entry_commission", 0))
                 restored_positions += 1
             if restored_positions:
                 logger.info(
@@ -645,6 +700,11 @@ class PaperTradingBroker(BrokerConnector):
         """
         if not self.connected:
             raise ConnectionError("Not connected to broker")
+        if not math.isfinite(quantity) or quantity <= 0:
+            raise ValueError("Order quantity must be finite and positive")
+        for value in (price, stop_price, stop_loss, take_profit):
+            if value is not None and (not math.isfinite(value) or value <= 0):
+                raise ValueError("Order prices must be finite and positive")
 
         # Generate order ID
         order_id = str(uuid.uuid4())
@@ -663,10 +723,9 @@ class PaperTradingBroker(BrokerConnector):
         _live_bid: float | None = None
         _live_ask: float | None = None
 
-        if self._price_feed is not None:
+        if self._price_feed is not None or symbol in self._latest_ticks:
             try:
-                broker_sym = symbol.replace("/", "")
-                tick = self._price_feed.get_last_price(broker_sym) or self._price_feed.get_last_price(symbol)
+                tick = self._read_tick(symbol)
                 if tick is not None:
                     tick_bid = float(getattr(tick, "bid", 0) or 0)
                     tick_ask = float(getattr(tick, "ask", 0) or 0)
@@ -675,16 +734,20 @@ class PaperTradingBroker(BrokerConnector):
                         tick_mid = (tick_bid + tick_ask) / 2.0
                     tick_mid = float(tick_mid or 0)
                     if tick_mid > 0:
-                        self.update_market_price(symbol, tick_mid)
-                        current_price = tick_mid
+                        self._refresh_mark(symbol)
+                        current_price = self.market_prices.get(symbol, current_price)
                     # Preserve real bid/ask for directional fill pricing
-                    if tick_bid > 0 and tick_ask > 0:
+                    if (
+                        math.isfinite(tick_bid)
+                        and math.isfinite(tick_ask)
+                        and 0 < tick_bid <= tick_ask
+                    ):
                         _live_bid = tick_bid
                         _live_ask = tick_ask
             except Exception as _exc:
                 logger.debug("price_feed lookup failed for %s: %s", symbol, _exc)
 
-        if current_price == 0.0:
+        if not math.isfinite(current_price) or current_price <= 0:
             # No price available from feed or market_prices table — cannot fill.
             # Raise unconditionally: filling at an invented price produces
             # meaningless P&L regardless of PAPER_RAISE_ON_STALE setting.
@@ -705,8 +768,12 @@ class PaperTradingBroker(BrokerConnector):
                     f"Last known price={current_price:.5f}."
                 )
                 if self._raise_on_stale:
-                    raise StalePriceError(msg + " Set PAPER_RAISE_ON_STALE=false to warn-and-fill instead.")
-                logger.warning("%s Filling at stale price — reconnect feed for accurate fills.", msg)
+                    raise StalePriceError(
+                        msg + " Set PAPER_RAISE_ON_STALE=false to warn-and-fill instead."
+                    )
+                logger.warning(
+                    "%s Filling at stale price — reconnect feed for accurate fills.", msg
+                )
         else:
             # Price came from the hardcoded market_prices table, not a live feed.
             msg = (
@@ -718,7 +785,9 @@ class PaperTradingBroker(BrokerConnector):
                     msg + " Connect a live price feed or set PAPER_RAISE_ON_STALE=false "
                     "to allow fills at hardcoded prices (offline/demo mode only)."
                 )
-            logger.warning("%s Set PAPER_PRICE_STALE_SECONDS=0 to suppress in offline demo mode.", msg)
+            logger.warning(
+                "%s Set PAPER_PRICE_STALE_SECONDS=0 to suppress in offline demo mode.", msg
+            )
 
         # Create order
         order = Order(
@@ -792,7 +861,17 @@ class PaperTradingBroker(BrokerConnector):
             commission = self._deduct_commission(quantity)
 
             # Update position at the slippage-adjusted fill price
-            self._update_position(symbol, side, quantity, fill_price, stop_loss=stop_loss, take_profit=take_profit)
+            self._update_position(
+                symbol,
+                side,
+                quantity,
+                fill_price,
+                stop_loss=stop_loss,
+                take_profit=take_profit,
+                commission=commission,
+            )
+            order.brackets_requested = stop_loss is not None or take_profit is not None
+            order.brackets_applied = True
 
             # Record equity snapshot after every fill
             self._snapshot_equity()
@@ -832,6 +911,8 @@ class PaperTradingBroker(BrokerConnector):
                         "price": order.price,
                         "status": str(order.status.value),
                         "filled_price": order.average_price,
+                        "filled_quantity": order.filled_quantity,
+                        "stop_price": order.stop_price,
                         "timestamp": (
                             order.timestamp.isoformat()
                             if hasattr(order.timestamp, "isoformat")
@@ -883,10 +964,107 @@ class PaperTradingBroker(BrokerConnector):
         """Get order by ID"""
         return self.orders.get(order_id)
 
+    def get_orders(self) -> list[Order]:
+        """Newest first, including executed and cancelled orders."""
+        return sorted(
+            self.orders.values(),
+            key=lambda o: o.timestamp or datetime.min.replace(tzinfo=UTC),
+            reverse=True,
+        )
+
+    def get_closed_trades(self) -> list[Any]:
+        """This account's realized outcomes; never the shared engine book."""
+        return sorted(self._closed_trades, key=lambda t: t.exit_time, reverse=True)
+
+    def modify_position(
+        self, position_id: str, *, stop_loss=None, take_profit=None, trailing_stop=None
+    ) -> dict:
+        """Modify this account's brackets; unsupported trailing stops refuse."""
+        if trailing_stop is not None:
+            raise ValueError("Trailing stops are not supported by the paper broker")
+        position = next(
+            (p for p in self.positions.values() if (p.id or p.symbol) == position_id), None
+        )
+        if position is None:
+            raise KeyError(position_id)
+        for value in (stop_loss, take_profit):
+            if value is not None and (not math.isfinite(value) or value <= 0):
+                raise ValueError("Bracket prices must be finite and positive")
+        if stop_loss is not None:
+            position.stop_loss = stop_loss
+        if take_profit is not None:
+            position.take_profit = take_profit
+        self._save_position(position.symbol)
+        return {"status": "ok", "position_id": position_id}
+
+    def partial_close_position(self, position_id: str, quantity: float) -> dict:
+        position = next(
+            (p for p in self.positions.values() if (p.id or p.symbol) == position_id), None
+        )
+        if position is None:
+            raise KeyError(position_id)
+        if not math.isfinite(quantity) or not 0 < quantity < position.quantity:
+            raise ValueError("Partial quantity must be positive and below the open quantity")
+        side = OrderSide.SELL if position.side == OrderSide.BUY else OrderSide.BUY
+        self.place_order(position.symbol, side, OrderType.MARKET, quantity)
+        return {"status": "ok", "position_id": position_id, "closed_quantity": quantity}
+
+    def _check_brackets(self, symbol: str) -> None:
+        position = self.positions.get(symbol)
+        if position is None:
+            return
+        price = self.market_prices.get(symbol, 0)
+        is_buy = position.side == OrderSide.BUY
+        sl, tp = position.stop_loss, position.take_profit
+        stop_hit = sl is not None and (price <= sl if is_buy else price >= sl)
+        profit_hit = tp is not None and (price >= tp if is_buy else price <= tp)
+        if stop_hit or profit_hit:
+            self.close_position(symbol)
+
+    def _read_tick(self, symbol: str):
+        tick = self._latest_ticks.get(symbol)
+        if self._price_feed is not None:
+            fresh = self._price_feed.get_last_price(
+                symbol.replace("/", "").replace("_", "")
+            ) or self._price_feed.get_last_price(symbol)
+            if fresh is not None and (
+                tick is None or getattr(fresh, "timestamp", 0) >= getattr(tick, "timestamp", 0)
+            ):
+                tick = fresh
+        return tick
+
+    def _apply_tick(self, symbol: str, tick) -> None:
+        bid, ask = float(getattr(tick, "bid", 0) or 0), float(getattr(tick, "ask", 0) or 0)
+        mid = float(getattr(tick, "mid", 0) or (bid + ask) / 2)
+        stamp = getattr(tick, "timestamp", None)
+        stamp = stamp.timestamp() if isinstance(stamp, datetime) else stamp
+        if stamp is None or not math.isfinite(mid) or mid <= 0:
+            return
+        stamp = float(stamp)
+        if not math.isfinite(stamp) or stamp > time.time() + 5:
+            return
+        self.market_prices[symbol] = mid
+        self._price_timestamps[symbol] = stamp
+        self._fed_symbols.add(symbol)
+        self._latest_ticks[symbol] = tick
+
+    def _refresh_mark(self, symbol: str) -> None:
+        """Refresh marks from the broker-independent feed, preserving tick age."""
+        try:
+            tick = self._read_tick(symbol)
+            if tick is not None:
+                self._apply_tick(symbol, tick)
+        except (TypeError, ValueError, AttributeError) as exc:
+            logger.warning("Paper mark unavailable for %s: %s", symbol, type(exc).__name__)
+
     def _get_positions_sync(self) -> list[Position]:
         """Sync helper used internally."""
         positions = []
-        for position in self.positions.values():
+        for position in list(self.positions.values()):
+            self._refresh_mark(position.symbol)
+            self._check_brackets(position.symbol)
+            if position.symbol not in self.positions:
+                continue
             current_price = self.market_prices.get(
                 position.symbol,
                 position.entry_price,
@@ -922,95 +1100,10 @@ class PaperTradingBroker(BrokerConnector):
             return False
 
         position = self.positions[symbol]
-        mid_price = self.market_prices.get(symbol, position.entry_price)
-
-        # Closing a LONG = selling (fills at bid); closing a SHORT = buying (fills at ask).
-        close_side = OrderSide.SELL if str(position.side).upper() in ("LONG", "ORDERSIDE.BUY", "BUY") else OrderSide.BUY
-        _is_close_buy = close_side == OrderSide.BUY
-
-        # Fetch real bid/ask from price feed if available
-        _close_bid: float | None = None
-        _close_ask: float | None = None
-        if self._price_feed is not None:
-            try:
-                broker_sym = symbol.replace("/", "")
-                tick = self._price_feed.get_last_price(broker_sym) or self._price_feed.get_last_price(symbol)
-                if tick is not None:
-                    tb = float(getattr(tick, "bid", 0) or 0)
-                    ta = float(getattr(tick, "ask", 0) or 0)
-                    if tb > 0 and ta > 0:
-                        _close_bid, _close_ask = tb, ta
-                        mid_price = (tb + ta) / 2.0
-            except Exception as _exc:
-                logger.debug("close_position price_feed lookup failed for %s: %s", symbol, _exc)
-
-        if _close_bid is not None and _close_ask is not None:
-            # Use real spread: close-buy fills at ask, close-sell fills at bid
-            _ref_price = _close_ask if _is_close_buy else _close_bid
-            _saved = self._slippage._spread_overrides.get(symbol)
-            self._slippage._spread_overrides[symbol] = 0.0  # spread already in ref price
-            exit_price = self._slippage.fill_price(
-                symbol=symbol,
-                mid_price=_ref_price,
-                side=close_side,
-                quantity=position.quantity,
-            )
-            if _saved is None:
-                self._slippage._spread_overrides.pop(symbol, None)
-            else:
-                self._slippage._spread_overrides[symbol] = _saved
-        else:
-            exit_price = self._slippage.fill_price(
-                symbol=symbol,
-                mid_price=mid_price,
-                side=close_side,
-                quantity=position.quantity,
-            )
-
-        # Calculate gross P&L at slippage-adjusted exit price
-        if str(position.side).upper() in ("LONG", "ORDERSIDE.BUY", "BUY"):
-            gross_pnl = (exit_price - position.entry_price) * position.quantity
-        else:
-            gross_pnl = (position.entry_price - exit_price) * position.quantity
-
-        # Apply gross P&L then deduct closing commission.
-        # _deduct_commission persists the balance, so the write below covers the
-        # zero-commission case (commission_per_lot=0 returns early).
-        self.balance += gross_pnl
-        self.equity = self.balance
-        self._save_balance_to_redis()
-        close_commission = self._deduct_commission(position.quantity)
-        net_pnl = gross_pnl - close_commission
-
-        # Persist closed trade to DB (record net P&L)
-        self._persist_trade(position, exit_price, net_pnl)
-
-        # Remove position and clean up Redis persistence.
-        del self.positions[symbol]
-        if self._redis_state is not None:
-            try:
-                self._redis_state.remove_position(symbol)
-            except Exception as _rse:
-                logger.warning("PaperTradingBroker: Redis remove_position failed: %s", _rse)
-
-        logger.info(
-            "Position closed: %s gross_pnl=$%.2f commission=$%.4f net_pnl=$%.2f balance=$%.2f",
-            symbol,
-            gross_pnl,
-            close_commission,
-            net_pnl,
-            self.balance,
-        )
-
-        # Snapshot equity after close so the equity curve reflects realised P&L
-        self._snapshot_equity()
-
-        # Record the executed close fill price so callers (e.g. TradeExecutor)
-        # can book realised P&L at the real fill rather than a cached mark.
-        # Key by both the original ref and the resolved symbol.
-        self._last_close_fills[symbol_or_id] = exit_price
-        self._last_close_fills[symbol] = exit_price
-
+        side = OrderSide.SELL if position.side == OrderSide.BUY else OrderSide.BUY
+        order = self.place_order(symbol, side, OrderType.MARKET, position.quantity)
+        self._last_close_fills[symbol_or_id] = order.average_price
+        self._last_close_fills[symbol] = order.average_price
         return True
 
     def get_last_close_fill_price(self, position_ref: str) -> float | None:
@@ -1023,8 +1116,38 @@ class PaperTradingBroker(BrokerConnector):
         position: "Position",
         exit_price: float,
         realized_pnl: float,
+        commission: float = 0.0,
     ) -> None:
         """Write a closed trade record to the DB trades table."""
+        from core.side import normalise_side
+
+        record = SimpleNamespace(
+            trade_id=str(uuid.uuid4()),
+            user_id=self._user_id,
+            symbol=position.symbol,
+            side=normalise_side(position.side),
+            entry_price=position.entry_price,
+            entry_quantity=position.quantity,
+            exit_price=exit_price,
+            exit_quantity=position.quantity,
+            realized_pnl=realized_pnl,
+            total_pnl=realized_pnl,
+            commission=commission,
+            status="closed",
+            is_open=False,
+            strategy=getattr(position, "strategy", "paper"),
+            entry_time=position.timestamp or datetime.now(UTC),
+            exit_time=datetime.now(UTC),
+        )
+        self._closed_trades.append(record)
+        if self._redis_state is not None:
+            try:
+                payload = dict(vars(record))
+                payload["entry_time"] = record.entry_time.isoformat()
+                payload["exit_time"] = record.exit_time.isoformat()
+                self._redis_state.save_paper_trade(payload)
+            except Exception as exc:
+                logger.error("Paper history not persisted: %s", type(exc).__name__)
         if not self._session_factory:
             return
         try:
@@ -1040,7 +1163,8 @@ class PaperTradingBroker(BrokerConnector):
             side = normalise_side(position.side)
 
             trade = Trade(
-                trade_id=str(uuid.uuid4()),
+                trade_id=record.trade_id,
+                user_id=self._user_id,
                 symbol=position.symbol,
                 side=side,
                 entry_price=float(position.entry_price),
@@ -1049,11 +1173,11 @@ class PaperTradingBroker(BrokerConnector):
                 exit_quantity=float(position.quantity),
                 realized_pnl=float(realized_pnl),
                 total_pnl=float(realized_pnl),
-                commission=0.0,
+                commission=commission,
                 status=TradeStatus.CLOSED,
                 is_open=False,
                 strategy=getattr(position, "strategy", "paper"),
-                entry_time=getattr(position, "entry_time", datetime.now(UTC)),
+                entry_time=record.entry_time,
                 exit_time=datetime.now(UTC),
             )
             with self._session_factory() as session:
@@ -1087,6 +1211,8 @@ class PaperTradingBroker(BrokerConnector):
             margin_used=0.0,
             margin_available=equity,
             positions_count=len(self.positions),
+            account_id=self._user_id,
+            unrealized_pnl=total_unrealized,
             timestamp=datetime.now(UTC),
         )
 
@@ -1234,6 +1360,7 @@ class PaperTradingBroker(BrokerConnector):
         self._price_timestamps[symbol] = time.time()
         self._fed_symbols.add(symbol)
         self._fed_symbols.add(symbol.upper())
+        self._check_brackets(symbol)
         logger.debug("Updated %s price to $%s", symbol, price)
 
     def has_live_price(self, symbol: str) -> bool:
@@ -1265,22 +1392,67 @@ class PaperTradingBroker(BrokerConnector):
         price: float,
         stop_loss: float | None = None,
         take_profit: float | None = None,
+        commission: float = 0.0,
     ):
         """Update or create position"""
         position_side = "LONG" if side == OrderSide.BUY else "SHORT"
+
+        if symbol in self.positions and self.positions[symbol].side != side:
+            position = self.positions[symbol]
+            closed_qty = min(position.quantity, quantity)
+            entry_fee = getattr(position, "entry_commission", 0.0) * closed_qty / position.quantity
+            exit_fee = commission * closed_qty / quantity
+            gross = (
+                (price - position.entry_price)
+                * closed_qty
+                * (1 if position.side == OrderSide.BUY else -1)
+            )
+            closed = Position(
+                symbol=symbol,
+                side=position.side,
+                quantity=closed_qty,
+                entry_price=position.entry_price,
+                current_price=price,
+                unrealized_pnl=0,
+                timestamp=position.timestamp,
+            )
+            self.balance += gross
+            self._save_balance_to_redis()
+            self._persist_trade(
+                closed, price, gross - entry_fee - exit_fee, commission=entry_fee + exit_fee
+            )
+            if quantity < position.quantity:
+                position.entry_commission = getattr(position, "entry_commission", 0.0) - entry_fee
+                position.quantity -= quantity
+                self._save_position(symbol)
+                return
+            quantity -= position.quantity
+            commission -= exit_fee
+            del self.positions[symbol]
+            if self._redis_state is not None:
+                try:
+                    self._redis_state.remove_position(symbol)
+                except Exception as exc:
+                    logger.error(
+                        "Closed paper position not removed from persistence: %s", type(exc).__name__
+                    )
+            if quantity <= 0:
+                return
 
         if symbol in self.positions:
             # Update existing position
             position = self.positions[symbol]
 
-            # For simplicity, assume same side
             total_quantity = position.quantity + quantity
             if total_quantity <= 0:
                 return
-            avg_price = (position.entry_price * position.quantity + price * quantity) / total_quantity
+            avg_price = (
+                position.entry_price * position.quantity + price * quantity
+            ) / total_quantity
 
             position.quantity = total_quantity
             position.entry_price = avg_price
+            position.entry_commission = getattr(position, "entry_commission", 0.0) + commission
             # Update SL/TP when explicitly provided
             if stop_loss is not None:
                 position.stop_loss = stop_loss
@@ -1299,6 +1471,11 @@ class PaperTradingBroker(BrokerConnector):
                 take_profit=take_profit,
                 timestamp=datetime.now(UTC),
             )
+            self.positions[symbol].entry_commission = commission
+
+        self._save_position(symbol)
+
+    def _save_position(self, symbol: str) -> None:
 
         # Persist updated/new position to Redis for crash recovery.
         if self._redis_state is not None:
@@ -1307,13 +1484,17 @@ class PaperTradingBroker(BrokerConnector):
                 self._redis_state.save_position(
                     {
                         "symbol": symbol,
-                        "side": str(pos.side),
+                        "side": pos.side.value,
                         "quantity": pos.quantity,
                         "entry_price": pos.entry_price,
                         "current_price": pos.current_price,
                         "unrealized_pnl": pos.unrealized_pnl,
                         "realized_pnl": getattr(pos, "realized_pnl", 0.0),
                         "id": getattr(pos, "id", str(uuid.uuid4())),
+                        "stop_loss": pos.stop_loss,
+                        "take_profit": pos.take_profit,
+                        "timestamp": pos.timestamp.isoformat() if pos.timestamp else None,
+                        "entry_commission": getattr(pos, "entry_commission", 0.0),
                     }
                 )
             except Exception as _rse:
