@@ -6,13 +6,13 @@
 # Pipeline
 # --------
 #   1. Feature stability analysis  — drops unstable features before training
-#   2. Full 50-year walk-forward retrain (8-year OOS, 6 folds)
+#   2. Fresh clean-window retrain candidate (6 years, 2-year OOS)
 #   3. Sharpe gate validation      — blocks promotion if N < 600 or gate fails
 #   4. Model integrity check       — retrain_horizon5.py --verify-only (loads
 #                                    and scores the retrained artifact itself;
 #                                    ml/verify_model.py was removed here and
 #                                    from smoke-validate — see the NOTE below)
-#   5. Registry validation          — verifies metadata without serving it
+#   5. Candidate readiness gate     — checks this run's freshness, skill and Sharpe evidence
 #   6. Review artifact              — uploads outputs for explicit promotion
 #   7. Failure notification        — opens a GitHub issue on any step failure
 #
@@ -33,7 +33,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "smoke = fast CI validate | full = 50Y retrain | feature_analysis = stability only"
+        description: "smoke = fast CI validate | full = fresh clean-window candidate | feature_analysis = stability only"
         required: false
         default: "smoke"
         type: choice
@@ -206,7 +206,7 @@ jobs:
   # Full quarterly retrain — only on schedule or mode=full
   # ──────────────────────────────────────────────────────────────────────────
   full-retrain:
-    name: Full quarterly retrain (50Y, 8Y OOS)
+    name: Full quarterly clean-window candidate (6Y, 2Y OOS)
     runs-on: ubuntu-latest
     needs: [quarter-gate, smoke-validate, feature-stability]
     if: >
@@ -269,6 +269,12 @@ jobs:
           PYTHONPATH: .
           RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
 
+      - name: Candidate promotion-readiness gate
+        run: python scripts/ci/gate_candidate_model.py --candidate-dir "$RETRAIN_FULL_DIR"
+        env:
+          PYTHONPATH: .
+          RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
+
       # NOTE: "Verify model integrity" (ml/verify_model.py) was here and was
       # REMOVED — same reasoning as retrain.yml: it checks advanced_oos.pkl's
       # SHA-256 against the ALREADY-COMMITTED registry.json entry, but the
@@ -286,7 +292,7 @@ jobs:
       # (retrain_horizon5.py --verify-only --output-dir) loads and scores
       # THAT run's own artifact instead. docs/ai/MASTER_OUTSTANDING.md §A0.
 
-      - name: Gate M — ML edge regression
+      - name: Gate M — general ML pipeline edge regression
         run: python scripts/ci/gate_m_ml_edge.py
         env:
           PYTHONPATH: .
@@ -427,7 +433,7 @@ jobs:
               `### Next Steps`,
               `1. Review the workflow logs linked above`,
               `2. Check feature stability report for dropped features`,
-              `3. Verify data availability (yfinance GC=F 50Y)`,
+              `3. Verify the authoritative XAUUSD cache is current and passes the freshness gate`,
               `4. Re-trigger: Actions → Quarterly Walk-Forward Retrain → Run workflow → mode=full`,
               ``,
               `### Auto-close`,
