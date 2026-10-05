@@ -195,20 +195,15 @@ def _edge_indicators(ohlcv: Any) -> tuple[float, float, float]:
 
         import pandas as pd
 
-        from ml.mtf_features import _adx
+        from ml.mtf_features import _adx, _rsi
 
         h = pd.Series(ohlcv["high"], dtype=float).reset_index(drop=True)
         lo = pd.Series(ohlcv["low"], dtype=float).reset_index(drop=True)
         c = pd.Series(ohlcv["close"], dtype=float).reset_index(drop=True)
         adx = float(_adx(h, lo, c, 14).iloc[-1])
-        # Not ml.mtf_features._rsi: it reads a window with no down-closes as 50
-        # (0/0 → NaN → filled with "neutral"), the opposite of what it is.
-        rsi = 50.0
-        if len(c) > 14:
-            delta = c.diff().iloc[-14:].fillna(0.0)
-            gain = float(delta.clip(lower=0).mean())
-            loss = float((-delta.clip(upper=0)).mean())
-            rsi = 100.0 - 100.0 / (1.0 + gain / loss) if loss > 0 else (100.0 if gain > 0 else 50.0)
+        # Use the same RSI implementation as MTF feature generation so live
+        # routing and model features cannot drift onto different semantics.
+        rsi = float(_rsi(c, 14).iloc[-1]) if len(c) > 14 else 50.0
         vol_delta = 0.0
         if "volume" in ohlcv:
             v = pd.Series(ohlcv["volume"], dtype=float).reset_index(drop=True)
