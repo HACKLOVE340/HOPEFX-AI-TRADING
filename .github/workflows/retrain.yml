@@ -2,30 +2,14 @@
 #
 # Runs weekly (Sunday 02:00 UTC) and on manual dispatch.
 #
-# What it does
-# ------------
-#   1. Installs ML dependencies (xgboost, scikit-learn, pandas, yfinance …)
-#   2. Runs scripts/retrain_horizon5.py --smoke to validate the pipeline
-#      without downloading 50 years of data (fast, < 5 minutes).
-#   3. On the scheduled run (weekly) performs a real retrain:
-#      scripts/retrain_model.py --advanced --years 50 --oos-years 8
-#   4. Uploads training artefacts (registry.json, report JSON) as CI
-#      artefacts and commits them back to the branch if they changed.
-#   5. On retrain failure, sends a Slack / GitHub notification and blocks
-#      the workflow.
+# Smoke validation trains an isolated short-run candidate. Full mode trains an
+# isolated horizon-5 candidate from the committed XAUUSD cache only when that
+# cache passes the same freshness policy used by model promotion. No workflow
+# step promotes a model or rewrites the active model registry automatically.
 #
-# Environment secrets required for live retrain
-# ----------------------------------------------
-#   None for the smoke test.
-#   For the full scheduled retrain the script downloads from yfinance (no
-#   API key required).  ML model files are committed back to the branch.
-#
-# Outputs
-# -------
-#   - ml/saved_models/advanced_oos.pkl     (new model)
-#   - ml/saved_models/advanced_training_report.json
-#   - ml/saved_models/registry.json        (updated active_version)
-#   - ml/saved_models/feature_stats.json   (drift-guard stats)
+# Full candidate outputs live under runner.temp and are uploaded for review.
+# If the source data is stale, the job fails before expensive training rather
+# than producing a newly timestamped model from old market history.
 
 name: ML Walk-Forward Retrain
 
