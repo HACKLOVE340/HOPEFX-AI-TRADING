@@ -97,3 +97,26 @@ It does **not** claim a profitable model or a successful retrain.
   when the newest cached bar exceeds `MODEL_MAX_AGE_DAYS` (default 30).
   Smoke/research validation can still run on stale cache, but cannot be mistaken
   for a production-current candidate.
+
+
+## Retrain-path closure
+
+The scheduled model-candidate path now fails closed rather than manufacturing
+freshness from a new training timestamp:
+
+- weekly and quarterly full retrains call `scripts/retrain_horizon5.py` directly;
+- both use the committed clean XAUUSD cache explicitly and prohibit download fallback;
+- candidate artifacts are written under `runner.temp`, never directly over the
+  packaged serving artifacts;
+- `--require-fresh-data` refuses a full candidate when the newest source bar is
+  older than `MODEL_MAX_AGE_DAYS`;
+- verify-only checks the exact candidate directory produced by that run;
+- uploaded review artifacts exclude `registry.json`, so training cannot silently
+  become promotion;
+- Gate M remains a separate deterministic feature/baseline regression check and
+  is not represented as proof that the newly trained candidate is profitable.
+
+Current external blocker: the repository's clean XAUUSD cache ends before the
+freshness limit, so a production-quality retrain requires a current,
+authoritative/licensed XAUUSD dataset. Until then the correct outcome is refusal,
+not a newly timestamped model trained on stale prices.
