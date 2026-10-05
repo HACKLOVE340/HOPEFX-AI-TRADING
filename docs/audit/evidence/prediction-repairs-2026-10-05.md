@@ -1,0 +1,65 @@
+# Prediction pipeline repair evidence — 2026-10-05
+
+Branch: `claude/add-new-skills-lys862`
+
+This follow-up records code repairs made after
+`docs/audit/2026-09-25-prediction-component-audit.md`.
+It does **not** claim a profitable model or a successful retrain.
+
+## Repaired contracts
+
+- **Basic fallback feature width** — `core/signal_engine.py::_predict_basic`
+  now refuses an estimator whose declared width or named feature contract does
+  not match the nine-feature fallback. It no longer relies on sklearn raising
+  after receiving a 9-column frame intended for a 100+/historically 193-feature
+  artifact.
+- **MTF RSI semantics** — `ml/mtf_features.py::_rsi` now reports 100 for a
+  completed all-up window, 0 for all-down, and 50 only for a genuinely flat
+  window.
+- **Final holdout purge** — `ml/train_advanced.py::train_final_model` now uses
+  a chronological purge equal to the forward-label horizon before the final
+  holdout. Walk-forward CV already had the corresponding gap.
+- **Phase-store probability scale** —
+  `core/decision/HOPEFXDecisionEngine.py` converts directional confidence to
+  absolute P(up) before anomaly/online/deep store processing, then converts
+  back to confidence in the signal direction.
+- **Live strategy OHLCV contract** — the signal engine now preserves the real
+  bar dictionaries in its shaped payload. `StrategyBrain` uses those bars for
+  DataFrame-oriented strategies and falls back to `on_bar(dict)` only when
+  complete bars are genuinely unavailable. Historical opens are never
+  reconstructed from closes.
+- **Regime artifact path** — `ml.regime.RegimeDetector` resolves its default
+  artifact through `ml.model_paths.model_dir()` rather than process-relative
+  `./models/regime_hmm.pkl`.
+
+## Regression evidence added
+
+- `tests/unit/test_prediction_contract_repairs.py`
+- `tests/unit/test_decision_engine_ml_phase.py`
+- `tests/unit/test_live_strategy_bar_contract.py`
+- `tests/unit/test_ml_regime_signal_macro.py`
+
+## Deliberately still blocked / not claimed fixed
+
+- **MovingAverageCrossover signal rule** — changing its confidence rule is a
+  strategy-policy decision and requires a new measured baseline.
+- **ITOS cone source for the adaptive edge selector** — the synchronous brain
+  still has no authoritative injected cone provider. `cone_strength` must not
+  be synthesized. The repository has a real cone producer in `nuclear/`, but
+  a production state/ownership contract is required before joining the paths.
+- **SMC/ICT and ITS8OS live strategy contracts** — they are not in the eight
+  DataFrame registry strategies and still require an explicit live adapter.
+- **Current directional ML edge** — no model is promoted by these repairs.
+  Retrain and evaluate using purged OOS splits, baselines, costs, and the
+  existing promotion gates. Do not weaken thresholds to make a model pass.
+- **Model artifact verification / CI acceptance** — full CI remains account-level
+  blocked while jobs execute zero steps; artifact provenance/loadability must be
+  re-proved in an executing environment.
+
+## Required next proof
+
+1. Execute the focused unit tests above in an environment with repository
+   dependencies installed.
+2. Retrain affected model artifacts on the corrected feature definitions.
+3. Run leakage-safe OOS evaluation and the canonical Net Edge report.
+4. Keep the decision layer abstaining unless existing promotion gates pass.
