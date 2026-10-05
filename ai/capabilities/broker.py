@@ -34,6 +34,7 @@ from ai.capabilities.contracts import (
 )
 from ai.capabilities.results import ProviderObservation, ResultEnvelope
 from ai.capabilities.state import CapabilityState, CapabilityStatus
+from ai.capabilities.status import CapabilityMetadata, CapabilityStatusView
 
 FieldKind = Literal["string", "integer", "number", "boolean", "object", "array", "null"]
 _FIELD_KINDS: Final[frozenset[str]] = frozenset({"string", "integer", "number", "boolean", "object", "array", "null"})
@@ -174,6 +175,7 @@ class _RegisteredAdapter:
     description: AdapterDescription
     status: CapabilityStatus
     schemas: Mapping[str, OperationSchema]
+    metadata: CapabilityMetadata
 
 
 def action_for(adapter_id: str, operation: str) -> str:
@@ -220,6 +222,7 @@ class CapabilityBroker:
         *,
         status: CapabilityStatus,
         schemas: Mapping[str, OperationSchema],
+        metadata: CapabilityMetadata | None = None,
     ) -> None:
         if not isinstance(adapter, CapabilityAdapter):
             raise TypeError("adapter does not implement the capability lifecycle contract")
@@ -244,6 +247,70 @@ class CapabilityBroker:
             description=description,
             status=status,
             schemas=checked,
+            metadata=metadata or CapabilityMetadata(),
+        )
+
+    def status_view(self, adapter_id: str) -> CapabilityStatusView:
+        """Return a read-only availability explanation without invoking an operation."""
+        registered = self._adapters.get(adapter_id)
+        if registered is None:
+            return CapabilityStatusView(
+                adapter_id=adapter_id,
+                title="Unknown capability",
+                state=CapabilityState.BLOCKED_OR_UNAVAILABLE.value,
+                installed_version="",
+                reason_code="unknown_adapter",
+                reason="No reviewed adapter with this identifier is registered.",
+                health="not_probed",
+                health_reason_code="not_probed",
+            )
+
+        status = registered.status
+        metadata = registered.metadata
+        health_state = "not_probed"
+        health_reason_code = "not_probed"
+        reason = status.reason
+
+        if status.state in {
+            CapabilityState.HEALTHY,
+            CapabilityState.AUTHORIZED_FOR_CONTEXT,
+        }:
+            try:
+                health = self._bounded_call(
+                    lambda: registered.adapter.health(HealthRequest(context={"status_probe": True})),
+                    timeout_code="health_timeout",
+                    error_code="health_error",
+                )
+                if not isinstance(health, HealthResult):
+                    health_state = "unhealthy"
+                    health_reason_code = "health_error"
+                    reason = "Adapter returned an invalid health result."
+                elif health.healthy:
+                    health_state = "healthy"
+                    health_reason_code = health.reason_code
+                else:
+                    health_state = "unhealthy"
+                    health_reason_code = health.reason_code
+                    reason = "Adapter health check did not pass."
+            except BrokerRefused as exc:
+                health_state = "unhealthy"
+                health_reason_code = exc.reason_code
+                reason = exc.detail
+
+        return CapabilityStatusView(
+            adapter_id=registered.description.adapter_id,
+            title=registered.description.title,
+            state=status.state.value,
+            installed_version=status.installed_version,
+            reason_code=status.reason_code,
+            reason=reason,
+            health=health_state,
+            health_reason_code=health_reason_code,
+            prerequisites=metadata.prerequisites,
+            license_review=metadata.license_review,
+            terms_review=metadata.terms_review,
+            quota_requirement=metadata.quota_requirement,
+            configuration_requirements=metadata.configuration_requirements,
         )
 
     def invoke(
