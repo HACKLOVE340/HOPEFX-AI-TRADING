@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import math
+from types import SimpleNamespace
 
 import pytest
 
@@ -223,3 +224,108 @@ def test_negative_all_run_edge_fails():
 def test_invalid_policy_is_rejected(kwargs):
     with pytest.raises(ValueError):
         NetEdgePolicy(**kwargs)
+
+
+def _backtest_result(**overrides):
+    metrics = {
+        "avg_trade_pnl": 25.0,
+        "cost_multiplier": 1.0,
+        "cost_attribution_complete": True,
+        "mark_to_market_drawdown": True,
+        "lookahead_protection": "point_in_time+guard",
+        "strategy_error_count": 0,
+    }
+    values = {
+        "total_return": 0.08,
+        "total_trades": 80,
+        "profit_factor": 1.35,
+        "sharpe_ratio": 1.1,
+        "max_drawdown": 0.08,
+        "mc_ruin_probability": 0.0,
+        "metrics": metrics,
+    }
+    metric_overrides = overrides.pop("metrics", {})
+    metrics.update(metric_overrides)
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def test_edge_run_from_backtest_result_uses_canonical_engine_evidence():
+    result = _backtest_result()
+    run = EdgeRun.from_backtest_result("oos", result)
+
+    assert run.net_return_pct == pytest.approx(8.0)
+    assert run.max_drawdown_pct == pytest.approx(8.0)
+    assert run.expectancy == pytest.approx(25.0)
+    assert run.cost_attribution_complete is True
+    assert run.mark_to_market_drawdown is True
+    assert run.lookahead_protected is True
+    assert run.strategy_errors == ()
+
+
+def test_edge_run_from_backtest_result_refuses_missing_engine_evidence():
+    result = _backtest_result(
+        metrics={
+            "cost_attribution_complete": False,
+            "mark_to_market_drawdown": False,
+            "lookahead_protection": "not_run",
+            "strategy_error_count": 2,
+        }
+    )
+    run = EdgeRun.from_backtest_result("oos", result)
+
+    assert run.cost_attribution_complete is False
+    assert run.mark_to_market_drawdown is False
+    assert run.lookahead_protected is False
+    assert len(run.strategy_errors) == 2
+
+
+def test_evaluate_backtest_results_uses_embedded_cost_multipliers():
+    oos = _backtest_result()
+    folds = [_backtest_result(), _backtest_result(), _backtest_result()]
+    stress = [
+        ("covid_crash_2020", _backtest_result()),
+        ("gold_flash_crash_2021", _backtest_result()),
+        ("fed_rate_shock_2022", _backtest_result()),
+        ("ukraine_gold_spike_2022", _backtest_result()),
+        ("svb_banking_crisis_2023", _backtest_result()),
+        ("normal_2019", _backtest_result()),
+    ]
+    costs = [
+        _backtest_result(metrics={"cost_multiplier": 1.0}),
+        _backtest_result(metrics={"cost_multiplier": 2.0}),
+        _backtest_result(metrics={"cost_multiplier": 3.0}),
+    ]
+
+    report = NetEdgeEvaluator().evaluate_backtest_results(
+        "candidate",
+        oos=oos,
+        walk_forward=folds,
+        stress=stress,
+        cost_stress=costs,
+    )
+
+    assert report.verdict is Verdict.PASS
+    assert report.certifiable is True
+
+
+def test_evaluate_backtest_results_cannot_promote_engine_run_with_strategy_errors():
+    bad_oos = _backtest_result(metrics={"strategy_error_count": 1})
+    folds = [_backtest_result(), _backtest_result(), _backtest_result()]
+    stress = [(label, _backtest_result()) for label in NetEdgePolicy().required_stress_labels]
+    costs = [
+        _backtest_result(metrics={"cost_multiplier": 1.0}),
+        _backtest_result(metrics={"cost_multiplier": 2.0}),
+        _backtest_result(metrics={"cost_multiplier": 3.0}),
+    ]
+
+    report = NetEdgeEvaluator().evaluate_backtest_results(
+        "candidate",
+        oos=bad_oos,
+        walk_forward=folds,
+        stress=stress,
+        cost_stress=costs,
+    )
+
+    assert report.verdict is Verdict.NOT_CERTIFIABLE
+    assert "strategy_errors_present" in report.reasons
