@@ -1177,23 +1177,23 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "16",
         "B",
         "Working memory for the current turn",
-        "staged",
-        "ai.memory.tiers:end_turn",
-        "Authenticated /api/chat turns now clear only their session's working entries, including "
-        "offline and failed-model replies. No production writer populates working memory, and "
-        "/api/brain/chat has its own lifecycle. Keep staged until a real writer and all relevant "
-        "conversation boundaries are connected and tested.",
+        "live",
+        "ai.memory.conversation:try_remember_user_message",
+        "Both authenticated chat routes write the current user turn into session-scoped working "
+        "memory before answering and clear that working tier when the request ends, including "
+        "offline and provider-failure paths. Memory storage failure is non-fatal to chat and is "
+        "logged by safe exception class only.",
     ),
     _c(
         "memory.session",
         "16",
         "B",
         "Session memory",
-        "staged",
-        "ai.memory.tiers:end_session",
-        "Authenticated DELETE /api/chat/history clears only that session's working and session "
-        "entries. No production writer populates session memory, and /api/brain/chat has no "
-        "corresponding scoped end boundary. Keep staged.",
+        "live",
+        "ai.memory.conversation:try_remember_assistant_reply",
+        "Both authenticated chat routes write user and assistant turns into operator/session-scoped "
+        "session memory. /api/chat/history and /api/brain/chat/history each end only the authenticated "
+        "conversation they name, leaving other tabs, operators and longer-lived tiers untouched.",
     ),
     _c("memory.project", "16", "B", "Project memory for long-running work", "live", "ai.memory.store", ""),
     _c(
