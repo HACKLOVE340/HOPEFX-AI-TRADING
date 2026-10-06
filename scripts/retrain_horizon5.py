@@ -49,7 +49,9 @@ Always the cached CSV named by ``--cached-csv`` (default: the file
 ``ml/cached_series.py`` treats as clean, ``data/XAUUSD_40Y.csv``), and ONLY
 that file. ``--no-download`` is always passed to ``ml/train_advanced.py``, so
 the Yahoo Finance fallback — ``GC=F``, COMEX futures rather than XAUUSD spot —
-cannot be reached from here. ``--symbol`` is a label in the metadata only.
+cannot be reached from here. ``--symbol`` is instrument provenance carried into
+the model sidecar and registry. The bundled history defaults to ``GC=F``; a
+verified spot dataset must explicitly use ``--symbol XAUUSD``.
 
 ``XAUUSD_40Y.csv`` carries 441 malformed OHLC bars, all before
 ``ml.cached_series.CLEAN_SINCE`` (2020-01-01); a ``--years`` window reaching
@@ -236,7 +238,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--symbol",
         default="GC=F",
-        help=("Label recorded in the metadata. Never used to download: this script refuses the Yahoo fallback."),
+        help=(
+            "Instrument provenance recorded in model metadata. The bundled history "
+            "defaults to GC=F; pass XAUUSD only for a verified spot dataset."
+        ),
     )
     parser.add_argument(
         "--require-fresh-data",

@@ -1211,6 +1211,7 @@ def oos_eval_advanced(
     X_oos: pd.DataFrame,
     y_oos: pd.Series,
     block_len: int | None = None,
+    instrument: str | None = None,
 ) -> dict:
     """
     Train the production model on X_train/y_train; evaluate on held-out X_oos/y_oos.
@@ -1365,6 +1366,7 @@ def oos_eval_advanced(
         "model_file": "advanced_oos.pkl",
         "model_sha256": hashlib.sha256(out_path.read_bytes()).hexdigest(),
         "trained_at": datetime.now(UTC).isoformat(),
+        "symbol": instrument,
         # ci_mode=True means the model was trained with HOPEFX_CI=1 (n_estimators=20,
         # fast CI build).  The live deployment gate in api/trading.py reads this field
         # and blocks live orders until a full production retrain is done with HOPEFX_CI=0.
@@ -1442,6 +1444,7 @@ def oos_eval_advanced(
         "p_value_binomial": round(p_value, 4),
         "significant": bool(p_value < 0.05),
         "oos_period": f"{oos_start} → {oos_end}",
+        "symbol": instrument,
         "test": "one-sided binomial (H0: accuracy <= 0.5)",
         "feature_set_version": FEATURE_SET_VERSION,
         # The keys the promotion gate reads, under the names it reads them.
@@ -1565,7 +1568,11 @@ def main(argv: list[str] | None = None):
     parser.add_argument(
         "--symbol",
         default="GC=F",
-        help="Yahoo Finance symbol (default: GC=F)",
+        help=(
+            "Training-instrument provenance recorded in model metadata. It is also "
+            "the Yahoo ticker only when download fallback is used. Keep GC=F for "
+            "the bundled futures-derived history; use XAUUSD only with verified spot data."
+        ),
     )
     parser.add_argument(
         "--no-macro",
@@ -1800,7 +1807,13 @@ def main(argv: list[str] | None = None):
     oos_metrics: ClassVar[dict] = {}
     if X_oos is not None:
         logger.info("\n=== Held-out OOS evaluation (%d bars) ===", oos_n)
-        oos_metrics = oos_eval_advanced(X_cv, y_cv, X_oos, y_oos)
+        oos_metrics = oos_eval_advanced(
+            X_cv,
+            y_cv,
+            X_oos,
+            y_oos,
+            instrument=args.symbol,
+        )
 
     # ── Save report ───────────────────────────────────────────────────────────
     report = {
