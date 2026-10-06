@@ -70,7 +70,7 @@ def test_continuous_learning_refuses_to_claim_started_without_event_bus(monkeypa
 def test_component_registry_declares_event_bus_as_continuous_learning_dependency():
     import core.startup_factories as sf
 
-    registry = sf.build_component_registry()
+    registry = sf.build_component_registry(object(), object())
     component = registry._components["continuous_learning"]
 
     assert "model_registry" in component.deps
