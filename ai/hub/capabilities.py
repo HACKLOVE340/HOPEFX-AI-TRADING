@@ -1496,8 +1496,8 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "18",
         "A",
         "Screen and camera source selection",
-        "staged",
-        "frontend/src/hub/visionSource.ts:selectSource",
+        "live",
+        "frontend/src/hub/PresenceStage.tsx:selectSource",
         "The half worth getting right is that a SCREEN SHARE AND A WEBCAM ARE "
         "DIFFERENT CONSENTS. A webcam shows a face; a screen share shows the "
         "whole desktop, every other application and whatever was open behind "
@@ -1902,8 +1902,8 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "23",
         "D",
         "Schema-driven panel generation",
-        "staged",
-        "frontend/src/hub/panelSchema.ts:describePanel",
+        "live",
+        "frontend/src/hub/PresenceStage.tsx:describePanel",
         "The request schema existed and no engine read it. Now a SurfaceRequest "
         "becomes a descriptor nobody hand-wrote \u2014 and one that CANNOT EXIST "
         "without an accessible label: describePanel throws on an empty intent "
@@ -1920,8 +1920,8 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "23",
         "D",
         "Layout engine independent of content",
-        "staged",
-        "frontend/src/hub/layoutStrategy.ts:geometryFor",
+        "live",
+        "frontend/src/hub/PresenceStage.tsx:geometryFor",
         "It was independent of content and had a single geometry: everything "
         "place() produced was a twelve-column grid. A second strategy sits on "
         "top rather than inside, because 2,231 existing tests depend on place()'s "
@@ -2024,8 +2024,8 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "23",
         "D",
         "Accessibility and reduced-motion support",
-        "staged",
-        "frontend/src/hub/panelSchema.ts:PanelA11y",
+        "live",
+        "frontend/src/hub/SurfaceView.tsx:PanelDescriptor",
         "Generated panels are exactly where accessibility quietly dies: a "
         "hand-built panel gets a label because somebody typed one, and a "
         "generated one gets whatever the generator remembered \u2014 usually "
@@ -2364,8 +2364,8 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "23",
         "D",
         "Cognitive stream — user-facing explanation distinct from internal trace",
-        "staged",
-        "frontend/src/hub/cognitiveStream.ts:CognitiveStream",
+        "live",
+        "frontend/src/hub/PresenceStage.tsx:CognitiveStream",
         "\u00a73 listed this as existing and it was not in this repository. They are "
         "TWO streams and merging them is a leak, not a tidy-up: the trace "
         "carries prompts, tool names, model identifiers and raw tool output, "
