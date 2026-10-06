@@ -22,6 +22,7 @@ Usage
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -35,6 +36,37 @@ async def wire_roadmap_events(app_state: Any) -> list[str]:
     Returns a list of successfully wired component names.
     """
     wired: list[str] = []
+
+    # Every roadmap consumer used subscribe_local(), which is only the degraded
+    # in-process delivery path. With Redis healthy, publish() never calls those
+    # handlers. Keep a per-app registry so repeated wiring cannot create duplicate
+    # Redis consumers.
+    subscriptions = getattr(app_state, "_roadmap_event_subscriptions", None)
+    if not isinstance(subscriptions, dict):
+        subscriptions = {}
+        setattr(app_state, "_roadmap_event_subscriptions", subscriptions)
+
+    def _register_subscription(bus: Any, key: str, channel: str, handler: Any) -> None:
+        if key in subscriptions:
+            return
+
+        # An EventBus that has not been connected yet is common in isolated unit
+        # tests and tiny dev scripts. Local delivery is the only meaningful path
+        # there. Production startup connects the bus first, leaving it either
+        # Redis-backed or explicitly degraded.
+        if getattr(bus, "_redis", None) is None and not getattr(bus, "_degraded", False):
+            bus.subscribe_local(channel, handler)
+            subscriptions[key] = {"channel": channel, "handler": handler, "task": None}
+            return
+
+        task = asyncio.create_task(
+            bus.run_subscriber(channel, handler),
+            name=f"roadmap_event_{key.replace(':', '_')}",
+        )
+        subscriptions[key] = {"channel": channel, "handler": handler, "task": task}
+        background = getattr(app_state, "background_tasks", None)
+        if isinstance(background, list):
+            background.append(task)
 
     # ── Dynamic Strategy Registry: listen for strategy reload events ──────────
     try:
@@ -52,7 +84,7 @@ async def wire_roadmap_events(app_state: Any) -> list[str]:
                     else:
                         await registry.reload_all()
 
-            bus.subscribe_local(CH_SYSTEM, _on_strategy_reload)
+            _register_subscription(bus, "dynamic_strategy_registry:system", CH_SYSTEM, _on_strategy_reload)
             wired.append("dynamic_strategy_registry")
             logger.info("Wired: DynamicStrategyRegistry -> CH_SYSTEM (strategy_reload)")
     except Exception as exc:
@@ -77,7 +109,7 @@ async def wire_roadmap_events(app_state: Any) -> list[str]:
                         ask=float(ask),
                     )
 
-            bus.subscribe_local(CH_TICK, _on_tick_for_orders)
+            _register_subscription(bus, "advanced_order_manager:tick", CH_TICK, _on_tick_for_orders)
             wired.append("advanced_order_manager")
             logger.info("Wired: AdvancedOrderManager -> CH_TICK (trigger evaluation)")
     except Exception as exc:
@@ -95,7 +127,7 @@ async def wire_roadmap_events(app_state: Any) -> list[str]:
                 if msg.get("type") in ("fill", "closed"):
                     await cl_pipeline.record_trade_outcome(msg)
 
-            bus.subscribe_local(CH_ORDER, _on_order_for_learning)
+            _register_subscription(bus, "continuous_learning:order", CH_ORDER, _on_order_for_learning)
             wired.append("continuous_learning")
             logger.info("Wired: ContinuousLearningPipeline -> CH_ORDER (trade outcomes)")
     except Exception as exc:
@@ -123,8 +155,8 @@ async def wire_roadmap_events(app_state: Any) -> list[str]:
                 span.set_attribute("breach.type", msg.get("breach_type", "unknown"))
                 span.set_attribute("breach.severity", msg.get("severity", "unknown"))
 
-        bus.subscribe_local(CH_SIGNAL, _on_signal_for_telemetry)
-        bus.subscribe_local(CH_BREACH, _on_breach_for_telemetry)
+        _register_subscription(bus, "telemetry:signal", CH_SIGNAL, _on_signal_for_telemetry)
+        _register_subscription(bus, "telemetry:breach", CH_BREACH, _on_breach_for_telemetry)
         wired.append("telemetry")
         logger.info("Wired: Telemetry -> CH_SIGNAL, CH_BREACH (span creation)")
     except Exception as exc:
@@ -146,7 +178,7 @@ async def wire_roadmap_events(app_state: Any) -> list[str]:
                 elif msg_type == "tenant_deprovisioned" and tenant_id:
                     await tenant_mgr.deprovision_tenant(tenant_id)
 
-            bus.subscribe_local(CH_SYSTEM, _on_tenant_event)
+            _register_subscription(bus, "tenant_isolation:system", CH_SYSTEM, _on_tenant_event)
             wired.append("tenant_isolation")
             logger.info("Wired: TenantIsolationManager -> CH_SYSTEM (tenant lifecycle)")
     except Exception as exc:
