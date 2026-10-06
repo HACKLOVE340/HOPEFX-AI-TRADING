@@ -21,6 +21,7 @@ def active_model_eligibility(
     symbol: str,
     *,
     expected_path: Path | str | None = None,
+    expected_timeframe_s: int | None = None,
 ) -> ModelEligibility:
     """Fail closed unless the active artifact is valid for this live target."""
     try:
@@ -87,6 +88,56 @@ def active_model_eligibility(
             name,
         )
 
+    raw_timeframe = entry.get("timeframe_s")
+    if isinstance(raw_timeframe, bool):
+        raw_timeframe = None
+    try:
+        declared_timeframe_s = int(raw_timeframe) if raw_timeframe is not None else None
+    except (TypeError, ValueError):
+        declared_timeframe_s = None
+    if declared_timeframe_s is None or declared_timeframe_s <= 0:
+        return ModelEligibility(
+            False,
+            "TIMEFRAME_CONTRACT_MISSING",
+            "active model registry entry does not declare a positive timeframe_s",
+            name,
+        )
+
+    if expected_timeframe_s is not None:
+        if isinstance(expected_timeframe_s, bool) or expected_timeframe_s <= 0:
+            return ModelEligibility(
+                False,
+                "SERVING_TIMEFRAME_UNPROVEN",
+                f"serving timeframe {expected_timeframe_s!r} is not a positive measured interval",
+                name,
+            )
+        if int(expected_timeframe_s) != declared_timeframe_s:
+            return ModelEligibility(
+                False,
+                "TIMEFRAME_MISMATCH",
+                f"serving bars are {int(expected_timeframe_s)}s but active model was validated on {declared_timeframe_s}s bars",
+                name,
+            )
+
+    try:
+        from ml.model_registry import resolve_target_horizon_bars
+
+        target_horizon = resolve_target_horizon_bars(entry)
+    except Exception as exc:
+        return ModelEligibility(
+            False,
+            "TARGET_HORIZON_UNPROVEN",
+            f"target-horizon provenance check failed: {exc}",
+            name,
+        )
+    if target_horizon is None:
+        return ModelEligibility(
+            False,
+            "TARGET_HORIZON_CONTRACT_MISSING",
+            "active model target horizon is missing, invalid, or contradictory",
+            name,
+        )
+
     try:
         from ml.component_skill import registry_model_weight
 
@@ -97,7 +148,12 @@ def active_model_eligibility(
     if not skill.passed or skill.weight <= 0.0:
         return ModelEligibility(False, "SKILL_UNPROVEN", skill.reason, name)
 
-    return ModelEligibility(True, "ELIGIBLE", "integrity, instrument, leakage, and OOS skill gates passed", name)
+    return ModelEligibility(
+        True,
+        "ELIGIBLE",
+        "integrity, instrument, timeframe, target horizon, leakage, and OOS skill gates passed",
+        name,
+    )
 
 
 __all__ = ["ModelEligibility", "active_model_eligibility"]

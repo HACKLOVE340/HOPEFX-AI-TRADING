@@ -76,6 +76,19 @@ def _active_registry_identity() -> tuple[Path, str, int | None] | None:
         return None
 
 
+def _frame_timeframe_seconds(frame: pd.DataFrame) -> int | None:
+    """Measure the median serving bar interval without guessing missing timestamps."""
+    if not isinstance(frame.index, pd.DatetimeIndex) or len(frame) < 2:
+        return None
+    try:
+        seconds = float(frame.index.to_series().diff().dropna().median().total_seconds())
+    except Exception:
+        return None
+    if not np.isfinite(seconds) or seconds <= 0:
+        return None
+    return max(1, int(round(seconds)))
+
+
 # ── Feature cache ─────────────────────────────────────────────────────────────
 
 
@@ -463,7 +476,18 @@ class AdvancedModelPredictor:
 
         from ml.model_eligibility import active_model_eligibility
 
-        eligibility = active_model_eligibility(symbol, expected_path=self.model_path)
+        serving_timeframe_s = _frame_timeframe_seconds(ohlcv)
+        if serving_timeframe_s is None:
+            logger.warning(
+                "AdvancedModelPredictor: refusing %s because serving timeframe cannot be measured",
+                symbol,
+            )
+            return 0.5
+        eligibility = active_model_eligibility(
+            symbol,
+            expected_path=self.model_path,
+            expected_timeframe_s=serving_timeframe_s,
+        )
         if not eligibility.allowed:
             logger.warning(
                 "AdvancedModelPredictor: refusing %s for %s (%s): %s",
@@ -787,13 +811,14 @@ class LiveInferenceLoop:
             logger.debug("LiveInferenceLoop._fetch_macro: %s", exc)
             return None
 
-    def _check_model_eligibility(self):
-        """Apply the same authoritative eligibility gate used by InferenceEngine."""
+    def _check_model_eligibility(self, ohlcv: pd.DataFrame):
+        """Apply the authoritative gate to the exact frame about to be scored."""
         from ml.model_eligibility import active_model_eligibility
 
         return active_model_eligibility(
             self.symbol,
             expected_path=getattr(self._predictor, "model_path", None),
+            expected_timeframe_s=_frame_timeframe_seconds(ohlcv),
         )
 
     def _apply_signal_filter(self, signal: dict[str, Any], ohlcv: pd.DataFrame) -> dict[str, Any]:
@@ -858,7 +883,7 @@ class LiveInferenceLoop:
         # Observe promotion/rollback in long-lived loops without process restart.
         self._predictor = get_advanced_predictor()
 
-        eligibility = self._check_model_eligibility()
+        eligibility = self._check_model_eligibility(model_ohlcv)
         self._last_eligibility_code = eligibility.code
         if not eligibility.allowed:
             # Publish a neutral, explicitly blocked status so operators can see

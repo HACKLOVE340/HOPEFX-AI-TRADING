@@ -1562,13 +1562,7 @@ class InferenceEngine:
 
         from ml.model_eligibility import active_model_eligibility
 
-        eligibility = active_model_eligibility(symbol)
-        if not eligibility.allowed:
-            base_result["model_version"] = eligibility.model or "ineligible"
-            base_result["eligibility_code"] = eligibility.code
-            return _abstain(base_result, "model_ineligible", eligibility.reason)
-
-        # Step 0: Timeframe alignment — resample intraday bars to daily when
+        # Step 0: Timeframe alignment — prove the serving frame before model eligibility.
         # the model was trained on daily data (INFERENCE_TIMEFRAME=daily, default).
         # This prevents the regime mismatch where rolling windows span minutes
         # instead of months and volatility features are scaled to intraday noise.
@@ -1599,6 +1593,16 @@ class InferenceEngine:
             )
         ohlcv = aligned_ohlcv
         base_result["bars_used"] = len(ohlcv)
+
+        measured_timeframe_s = self._infer_timeframe_seconds(ohlcv)
+        eligibility = active_model_eligibility(
+            symbol,
+            expected_timeframe_s=measured_timeframe_s,
+        )
+        if not eligibility.allowed:
+            base_result["model_version"] = eligibility.model or "ineligible"
+            base_result["eligibility_code"] = eligibility.code
+            return _abstain(base_result, "model_ineligible", eligibility.reason)
 
         # Step 1: MacroStore (now auto-populated from FRED via MacroStoreBridge)
         macro_df = self._get_macro_df(ohlcv)
