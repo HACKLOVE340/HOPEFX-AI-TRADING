@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import json
 import logging
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Union
 
@@ -68,6 +69,21 @@ def _key_prefixes(namespace: str) -> tuple[str, str, str, str]:
         f"{base}orders:index",
         f"{base}positions:index",
     )
+
+
+def _paper_trades_key(namespace: str) -> str:
+    base = f"hopefx:{namespace}:" if namespace else "hopefx:"
+    return f"{base}paper_trades"
+
+
+def _equity_key(namespace: str) -> str:
+    base = f"hopefx:{namespace}:" if namespace else "hopefx:"
+    return f"{base}equity_history"
+
+
+def _account_lock_key(namespace: str) -> str:
+    base = f"hopefx:{namespace}:" if namespace else "hopefx:"
+    return f"{base}account_lock"
 
 
 def _balance_key(namespace: str) -> str:
@@ -117,7 +133,105 @@ class RedisStateStore:
             self._order_index,
             self._position_index,
         ) = _key_prefixes(namespace)
+        self._namespace = namespace
         self._balance_key = _balance_key(namespace)
+        self._paper_trades_key = _paper_trades_key(namespace)
+        self._equity_key = _equity_key(namespace)
+        self._account_lock_key = _account_lock_key(namespace)
+
+    @contextmanager
+    def account_lock(self, *, timeout_s: float = 20.0, blocking_timeout_s: float = 5.0):
+        """One cross-process critical section for a paper account."""
+        lock_factory = getattr(self._r, "lock", None)
+        if lock_factory is None:
+            raise RuntimeError("Redis client does not provide distributed locks")
+        lock = lock_factory(
+            self._account_lock_key,
+            timeout=timeout_s,
+            blocking_timeout=blocking_timeout_s,
+            thread_local=False,
+        )
+        acquired = lock.acquire()
+        if not acquired:
+            raise TimeoutError("paper account is busy in another API worker")
+        try:
+            yield
+        finally:
+            try:
+                lock.release()
+            except Exception as exc:
+                logger.error("RedisStateStore.account_lock release failed: %s", exc)
+
+    def save_account_snapshot(
+        self,
+        *,
+        balance: float,
+        orders: list[dict[str, Any]],
+        positions: list[dict[str, Any]],
+        trades: list[dict[str, Any]],
+        equity_history: list[tuple[float, float]],
+    ) -> None:
+        """Atomically replace the durable paper-account snapshot."""
+        old_order_ids = self._r.smembers(self._order_index) or set()
+        old_symbols = self._r.smembers(self._position_index) or set()
+
+        def decode(value: Any) -> str:
+            return value.decode() if isinstance(value, bytes) else str(value)
+
+        pipe = self._r.pipeline(transaction=True)
+        pipe.set(
+            self._balance_key,
+            json.dumps({"balance": float(balance), "_saved_at": _now_iso()}),
+        )
+
+        pipe.delete(self._order_index)
+        for oid in old_order_ids:
+            pipe.delete(f"{self._order_prefix}{decode(oid)}")
+        for order in orders:
+            oid = str(order.get("id") or order.get("order_id") or "")
+            if not oid:
+                continue
+            payload = json.dumps({**order, "_saved_at": _now_iso()}, default=str)
+            pipe.set(f"{self._order_prefix}{oid}", payload, ex=self._state_ttl)
+            pipe.sadd(self._order_index, oid)
+
+        pipe.delete(self._position_index)
+        for sym in old_symbols:
+            pipe.delete(f"{self._position_prefix}{decode(sym)}")
+        for position in positions:
+            symbol = str(position.get("symbol") or "")
+            if not symbol:
+                continue
+            payload = json.dumps({**position, "_saved_at": _now_iso()}, default=str)
+            pipe.set(f"{self._position_prefix}{symbol}", payload, ex=self._state_ttl)
+            pipe.sadd(self._position_index, symbol)
+
+        pipe.delete(self._paper_trades_key)
+        for trade in trades:
+            trade_id = str(trade.get("trade_id") or "")
+            if trade_id:
+                pipe.hset(self._paper_trades_key, trade_id, json.dumps(trade, default=str))
+
+        pipe.delete(self._equity_key)
+        for ts, equity in equity_history[-10000:]:
+            pipe.rpush(self._equity_key, json.dumps([float(ts), float(equity)]))
+
+        pipe.execute()
+
+    def save_equity_point(self, timestamp: float, equity: float) -> None:
+        self._r.rpush(self._equity_key, json.dumps([float(timestamp), float(equity)]))
+        self._r.ltrim(self._equity_key, -10000, -1)
+
+    def load_equity_history(self) -> list[tuple[float, float]]:
+        rows = self._r.lrange(self._equity_key, 0, -1) or []
+        out: list[tuple[float, float]] = []
+        for raw in rows:
+            try:
+                ts, equity = json.loads(raw)
+                out.append((float(ts), float(equity)))
+            except Exception as exc:
+                logger.warning("RedisStateStore: skipping malformed equity point: %s", exc)
+        return out
 
     # ------------------------------------------------------------------
     # Balance
@@ -158,14 +272,11 @@ class RedisStateStore:
 
     def save_paper_trade(self, trade: dict[str, Any]) -> None:
         """Persist the owner-scoped paper outcome without expiring its history."""
-        base = self._balance_key.removesuffix("balance")
-        key = f"{base}paper_trades"
         # A single Redis hash write is idempotent for the outcome ID.
-        self._r.hset(key, str(trade["trade_id"]), json.dumps(trade))
+        self._r.hset(self._paper_trades_key, str(trade["trade_id"]), json.dumps(trade))
 
     def load_paper_trades(self) -> list[dict[str, Any]]:
-        base = self._balance_key.removesuffix("balance")
-        return [json.loads(raw) for raw in self._r.hvals(f"{base}paper_trades")]
+        return [json.loads(raw) for raw in self._r.hvals(self._paper_trades_key)]
 
     # ------------------------------------------------------------------
     # Orders

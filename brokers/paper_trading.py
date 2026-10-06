@@ -9,10 +9,13 @@ Paper Trading Broker
 Simulated broker for testing strategies without real money.
 """
 
+import asyncio
+import inspect
 import logging
 import math
 import os
 import random
+import threading
 import time
 import uuid
 from types import SimpleNamespace
@@ -373,6 +376,8 @@ class PaperTradingBroker(BrokerConnector):
         # restarts.  Without this, a restart (deploy, crash, OOM) silently
         # loses all open paper positions, making P&L tracking unreliable.
         self._redis_state = None
+        self._suspend_redis_writes = False
+        self._consistency_depth = threading.local()
         self._init_redis_state()
 
         # Equity history: deque of (unix_timestamp, equity_value) tuples.
@@ -521,6 +526,94 @@ class PaperTradingBroker(BrokerConnector):
                     "in-memory only and will not survive restarts. Set REDIS_URL to enable persistence."
                 )
 
+    def _api_workers(self) -> int:
+        try:
+            return max(1, int(os.getenv("API_WORKERS", "1")))
+        except (TypeError, ValueError):
+            return 1
+
+    def _snapshot_payload(self) -> dict[str, Any]:
+        orders = []
+        for order in self.orders.values():
+            orders.append({
+                "id": order.id,
+                "symbol": order.symbol,
+                "side": order.side.value if hasattr(order.side, "value") else str(order.side),
+                "type": order.type.value if hasattr(order.type, "value") else str(order.type),
+                "quantity": order.quantity,
+                "price": order.price,
+                "status": order.status.value if hasattr(order.status, "value") else str(order.status),
+                "filled_price": order.average_price,
+                "filled_quantity": order.filled_quantity,
+                "stop_price": order.stop_price,
+                "timestamp": order.timestamp.isoformat() if getattr(order, "timestamp", None) else None,
+            })
+        positions = []
+        for pos in self.positions.values():
+            positions.append({
+                "id": getattr(pos, "id", None) or pos.symbol,
+                "symbol": pos.symbol,
+                "side": pos.side.value if hasattr(pos.side, "value") else str(pos.side),
+                "quantity": pos.quantity,
+                "entry_price": pos.entry_price,
+                "current_price": pos.current_price,
+                "unrealized_pnl": pos.unrealized_pnl,
+                "realized_pnl": getattr(pos, "realized_pnl", 0.0),
+                "stop_loss": getattr(pos, "stop_loss", None),
+                "take_profit": getattr(pos, "take_profit", None),
+                "timestamp": pos.timestamp.isoformat() if getattr(pos, "timestamp", None) else None,
+                "entry_commission": getattr(pos, "entry_commission", 0.0),
+            })
+        trades = []
+        for record in self._closed_trades:
+            payload = dict(vars(record))
+            for key in ("entry_time", "exit_time"):
+                value = payload.get(key)
+                if hasattr(value, "isoformat"):
+                    payload[key] = value.isoformat()
+            trades.append(payload)
+        return {
+            "balance": self.balance,
+            "orders": orders,
+            "positions": positions,
+            "trades": trades,
+            "equity_history": list(self._equity_history),
+        }
+
+    def invoke_consistent(self, method_name: str, *args, **kwargs):
+        """Run one account operation against the latest shared Redis snapshot."""
+        depth = int(getattr(self._consistency_depth, "value", 0) or 0)
+        method = getattr(self, method_name)
+        if depth:
+            result = method(*args, **kwargs)
+            return asyncio.run(result) if inspect.isawaitable(result) else result
+
+        if self._redis_state is None:
+            if self._api_workers() > 1:
+                raise RuntimeError(
+                    "Redis is required for coherent per-user paper accounts when API_WORKERS>1"
+                )
+            result = method(*args, **kwargs)
+            return asyncio.run(result) if inspect.isawaitable(result) else result
+
+        with self._redis_state.account_lock():
+            self._restore_state_from_redis(log_restored=False)
+            self._consistency_depth.value = 1
+            self._suspend_redis_writes = True
+            try:
+                result = method(*args, **kwargs)
+                if inspect.isawaitable(result):
+                    result = asyncio.run(result)
+                self._redis_state.save_account_snapshot(**self._snapshot_payload())
+                return result
+            except Exception:
+                self._suspend_redis_writes = False
+                self._restore_state_from_redis(log_restored=False)
+                raise
+            finally:
+                self._suspend_redis_writes = False
+                self._consistency_depth.value = 0
+
     async def connect(self) -> bool:
         """Connect to paper trading broker and restore persisted state."""
         self.connected = True
@@ -538,14 +631,14 @@ class PaperTradingBroker(BrokerConnector):
         P&L on close. Persistence must never be able to break a fill, so any
         failure is logged and swallowed, exactly as position persistence does.
         """
-        if self._redis_state is None:
+        if self._redis_state is None or self._suspend_redis_writes:
             return
         try:
             self._redis_state.save_balance(self.balance)
         except Exception as exc:
             logger.warning("PaperTradingBroker: Redis save_balance failed: %s", exc)
 
-    def _restore_state_from_redis(self) -> None:
+    def _restore_state_from_redis(self, *, log_restored: bool = True) -> None:
         """Reload balance, open orders and positions from Redis after a restart.
 
         The balance restore is new. Positions were already durable and the
@@ -569,7 +662,7 @@ class PaperTradingBroker(BrokerConnector):
                 previous = self.balance
                 self.balance = persisted_balance
                 self.equity = persisted_balance
-                if abs(previous - persisted_balance) > 1e-9:
+                if log_restored and abs(previous - persisted_balance) > 1e-9:
                     logger.info(
                         "PaperTradingBroker: restored balance $%.2f from Redis (initial was $%.2f)",
                         persisted_balance,
@@ -581,6 +674,7 @@ class PaperTradingBroker(BrokerConnector):
         try:
             state = self._redis_state.load_state_on_boot()
             self.orders.clear()
+            self.positions.clear()
             for raw in state.get("orders", []):
                 self.orders[raw["id"]] = Order(
                     id=raw["id"],
@@ -609,6 +703,16 @@ class PaperTradingBroker(BrokerConnector):
                         self._closed_trades.append(SimpleNamespace(**raw))
                 except Exception as exc:
                     logger.error("Paper history restore unavailable: %s", type(exc).__name__)
+            load_equity = getattr(self._redis_state, "load_equity_history", None)
+            if load_equity is not None:
+                try:
+                    restored_equity = list(load_equity())
+                    if restored_equity:
+                        self._equity_history.clear()
+                        self._equity_history.extend(restored_equity[-10000:])
+                except Exception as exc:
+                    logger.error("Paper equity history restore unavailable: %s", type(exc).__name__)
+
             restored_positions = 0
             for pos_dict in state.get("positions", []):
                 sym = pos_dict.get("symbol")
@@ -647,7 +751,7 @@ class PaperTradingBroker(BrokerConnector):
                 )
                 self.positions[sym].entry_commission = float(pos_dict.get("entry_commission", 0))
                 restored_positions += 1
-            if restored_positions:
+            if log_restored and restored_positions:
                 logger.info(
                     "PaperTradingBroker: restored %d open position(s) from Redis",
                     restored_positions,
@@ -899,7 +1003,7 @@ class PaperTradingBroker(BrokerConnector):
 
         self.orders[order_id] = order
         # Persist order to Redis for crash recovery.
-        if self._redis_state is not None:
+        if self._redis_state is not None and not self._suspend_redis_writes:
             try:
                 self._redis_state.save_order(
                     {
@@ -1140,7 +1244,7 @@ class PaperTradingBroker(BrokerConnector):
             exit_time=datetime.now(UTC),
         )
         self._closed_trades.append(record)
-        if self._redis_state is not None:
+        if self._redis_state is not None and not self._suspend_redis_writes:
             try:
                 payload = dict(vars(record))
                 payload["entry_time"] = record.entry_time.isoformat()
@@ -1223,7 +1327,13 @@ class PaperTradingBroker(BrokerConnector):
         # so the equity curve grows over time even without active trading.
         last_ts = self._equity_history[-1][0] if self._equity_history else 0.0
         if time.time() - last_ts >= 60.0:
-            self._equity_history.append((time.time(), float(info.equity)))
+            point = (time.time(), float(info.equity))
+            self._equity_history.append(point)
+            if self._redis_state is not None and not self._suspend_redis_writes:
+                try:
+                    self._redis_state.save_equity_point(*point)
+                except Exception as exc:
+                    logger.warning("PaperTradingBroker: Redis equity snapshot failed: %s", exc)
         return info
 
     async def get_account(self) -> "AccountInfo":
@@ -1235,9 +1345,15 @@ class PaperTradingBroker(BrokerConnector):
         self._price_feed = price_engine
 
     def _snapshot_equity(self) -> None:
-        """Append a (timestamp, equity) point to the equity history."""
+        """Append and durably record one equity point."""
         account = self._get_account_info_sync()
-        self._equity_history.append((time.time(), float(account.equity)))
+        point = (time.time(), float(account.equity))
+        self._equity_history.append(point)
+        if self._redis_state is not None and not self._suspend_redis_writes:
+            try:
+                self._redis_state.save_equity_point(*point)
+            except Exception as exc:
+                logger.warning("PaperTradingBroker: Redis equity snapshot failed: %s", exc)
 
     def get_equity_history(self) -> list[tuple[float, float]]:
         """
@@ -1429,7 +1545,7 @@ class PaperTradingBroker(BrokerConnector):
             quantity -= position.quantity
             commission -= exit_fee
             del self.positions[symbol]
-            if self._redis_state is not None:
+            if self._redis_state is not None and not self._suspend_redis_writes:
                 try:
                     self._redis_state.remove_position(symbol)
                 except Exception as exc:
@@ -1478,7 +1594,7 @@ class PaperTradingBroker(BrokerConnector):
     def _save_position(self, symbol: str) -> None:
 
         # Persist updated/new position to Redis for crash recovery.
-        if self._redis_state is not None:
+        if self._redis_state is not None and not self._suspend_redis_writes:
             try:
                 pos = self.positions[symbol]
                 self._redis_state.save_position(

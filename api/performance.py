@@ -97,10 +97,10 @@ async def _personal_equity_and_trades(user_id: str) -> tuple[list[EquityPoint], 
         return [], []
 
     info = await call_broker(broker.get_account_info)
-    closed = list(broker.get_closed_trades())
+    closed = list(await call_broker(broker.get_closed_trades))
     closed.sort(key=lambda trade: trade.exit_time)
     now = datetime.now(UTC)
-    history = broker.get_equity_history()
+    history = await call_broker(broker.get_equity_history)
     started = (
         datetime.fromtimestamp(history[0][0], tz=UTC) if history else now - timedelta(seconds=1)
     )

@@ -56,6 +56,22 @@ async def call_broker(method: Callable[..., Any], *args: Any, **kwargs: Any) -> 
     Exceptions propagate to the caller: a broker error must reach the gate that
     decides whether to block the trade, never be swallowed here.
     """
+    owner = getattr(method, "__self__", None)
+    try:
+        from brokers.paper_trading import PaperTradingBroker
+    except Exception:  # pragma: no cover - import safety
+        PaperTradingBroker = ()  # type: ignore[assignment]
+
+    if isinstance(owner, PaperTradingBroker):
+        method_name = getattr(method, "__name__", "")
+        if not method_name:
+            raise RuntimeError("paper broker call has no method name")
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(
+            None,
+            lambda: owner.invoke_consistent(method_name, *args, **kwargs),
+        )
+
     if inspect.iscoroutinefunction(method):
         # Awaiting directly is correct *and* cheaper than a thread hop: an
         # async broker does its own I/O without blocking.

@@ -478,23 +478,15 @@ def set_state(state) -> None:
 
 
 async def _call_on(broker: Any, method_name: str, *args, **kwargs):
-    """Call a broker method whether it is sync or async.
-
-    PaperTradingBroker uses sync methods; OANDA uses async. Sync methods run in
-    an executor so they do not block the event loop.
-    """
-    import asyncio
+    """Use the repository's one sync/async broker-call boundary."""
+    from execution.broker_call import call_broker
 
     if broker is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Broker not initialised",
         )
-    method = getattr(broker, method_name)
-    if asyncio.iscoroutinefunction(method):
-        return await method(*args, **kwargs)
-    loop = asyncio.get_running_loop()
-    return await loop.run_in_executor(None, lambda: method(*args, **kwargs))
+    return await call_broker(getattr(broker, method_name), *args, **kwargs)
 
 
 async def _broker_call(method_name: str, *args, **kwargs):
@@ -3521,7 +3513,7 @@ async def _query_trades(user_id: str, symbol: str | None, limit: int, offset: in
     """Fetch trades from DB for the given user via TradeRepository."""
     resolution = await _resolve_account(user_id)
     if resolution.isolated and hasattr(resolution.broker, "get_closed_trades"):
-        trades = resolution.broker.get_closed_trades()
+        trades = await _call_on(resolution.broker, "get_closed_trades")
         if symbol:
             trades = [t for t in trades if t.symbol == symbol]
         return trades[offset : offset + limit]
