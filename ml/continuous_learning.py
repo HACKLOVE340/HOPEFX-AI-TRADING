@@ -1901,7 +1901,19 @@ class ContinuousLearningPipeline:
                 return
 
             references: dict[str, np.ndarray] = {}
+            # macro_df=None supplies compatibility zeros in the canonical
+            # builder; those are not historical observations. Live snapshots
+            # also cannot be reconstructed from this OHLCV-only data source.
+            unavailable_macro_features = {
+                "cot_large_spec_proxy",
+                "cot_cb_buying_proxy",
+                "cot_cb_buying_freq20",
+                "cot_geopolitical",
+                "cot_geo_score20",
+            }
             for col_name in features.columns:
+                if str(col_name).startswith(("im_", "macro_", "dl_")) or col_name in unavailable_macro_features:
+                    continue
                 values = (
                     pd.to_numeric(features[col_name], errors="coerce")
                     .replace([np.inf, -np.inf], np.nan)
@@ -1940,6 +1952,11 @@ class ContinuousLearningPipeline:
                 if not await self._ensure_evidence_leadership():
                     await asyncio.sleep(_ML_EVIDENCE_LEADER_RETRY_S)
                     continue
+
+                # Startup can precede durable history availability. Retry real
+                # references without inventing a baseline or replacing a ready one.
+                if not self._drift_detector._reference_distributions:
+                    await self._initialize_reference_distributions()
 
                 # Check for drift
                 drift_report = self._drift_detector.check_drift()
