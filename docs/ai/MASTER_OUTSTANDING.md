@@ -27,6 +27,44 @@ they are not equally trustworthy, so they are separated:
 ---
 
 
+## AI/ML final-verification continuation — 2026-10-06
+
+Continuation of repair program #12, preserving the newer branch commits rather
+than reopening the 233 AI Hub rows. The source repairs through `bf7de870` cover:
+
+- immutable registered model version identities;
+- cancelled retraining, failed-monitor recovery, shutdown cleanup, and concurrent startup;
+- measured-only OHLCV drift references and retry after missing startup history;
+- exact verified shadow payloads and qualified, unchanged emergency rollback;
+- admin registry changes reaching the real integrity-checked serving reload.
+
+Audit details are in
+`docs/audit/2026-10-06-model-registry-version-identity.md`,
+`docs/audit/2026-10-06-continuous-learning-task-lifecycle.md`,
+`docs/audit/2026-10-06-continuous-learning-reference-recovery.md`,
+`docs/audit/2026-10-06-registry-verified-snapshot-and-rollback.md`, and
+`docs/audit/2026-10-06-admin-model-serving-handoff.md`.
+
+The combined focused local execution reported **75 passed, 1 deselected in
+7.27s**. The deselected shipped-bundle check needs `current.pkl`, absent from the
+local text-source snapshot; it is not certified as passed. These selected tests
+do not certify a complete deployment or every backend/frontend test.
+
+At `bf7de870`, CI run `37479172334` and Security run `37479172409` were retried.
+Their new jobs again reported `steps=null` and `logs_url=null`. CodeQL run
+`37479172282` reported workflow success, but both analysis jobs reported failure
+with the same absence of execution evidence. None is counted as an executed
+source/test/analysis pass or as a demonstrated source failure.
+
+**#12 remains open.** Full hosted CI, deployed brokerless-paper/AI end-to-end
+proof, actual Redis multiworker failover and recovery, pending evidence durability,
+broader performance-drift production reachability, real model/provider latency,
+and real device/venue validation still require their own evidence. Genuine
+directional edge, missing eligible artifacts, and owner-only activation decisions
+remain separate from wiring fixes. No promotion threshold, trade-evidence gate,
+risk control, or live-trading authorization was weakened; no real-money trading
+was enabled.
+
 ## Generated strategy activation repair — 2026-10-06
 
 The notification role, registry identity, MovingAverage live contract and OHLCV
