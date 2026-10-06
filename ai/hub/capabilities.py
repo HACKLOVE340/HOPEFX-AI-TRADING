@@ -67,6 +67,9 @@ class Capability:
     state: State = "planned"
     #: `module`, `module:Attribute`, or a repo-relative path. Empty when planned.
     evidence: str = ""
+    #: Optional production consumer proving the implementation is actually reached.
+    #: Kept separate from implementation evidence so "exists" never means "runs".
+    consumer_evidence: str = ""
     note: str = ""
 
 
@@ -86,9 +89,25 @@ class VerificationReport:
 
 
 def _c(
-    id: str, section: str, layer: str, title: str, state: str = "planned", evidence: str = "", note: str = ""
+    id: str,
+    section: str,
+    layer: str,
+    title: str,
+    state: str = "planned",
+    evidence: str = "",
+    note: str = "",
+    consumer_evidence: str = "",
 ) -> Capability:
-    return Capability(id=id, section=section, layer=layer, title=title, state=state, evidence=evidence, note=note)  # type: ignore[arg-type]
+    return Capability(
+        id=id,
+        section=section,
+        layer=layer,
+        title=title,
+        state=state,
+        evidence=evidence,
+        consumer_evidence=consumer_evidence,
+        note=note,
+    )  # type: ignore[arg-type]
 
 
 # ── The registry ──────────────────────────────────────────────────────────────
@@ -1497,7 +1516,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "A",
         "Screen and camera source selection",
         "live",
-        "frontend/src/hub/PresenceStage.tsx:selectSource",
+        "frontend/src/hub/visionSource.ts:selectSource",
         "The half worth getting right is that a SCREEN SHARE AND A WEBCAM ARE "
         "DIFFERENT CONSENTS. A webcam shows a face; a screen share shows the "
         "whole desktop, every other application and whatever was open behind "
@@ -1506,6 +1525,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "rather than 'no camera' \u2014 only one of those is a fact. `none` is "
         "always allowed, because a control that can be refused is not an off "
         "switch.",
+        consumer_evidence="frontend/src/hub/PresenceStage.tsx:selectSource",
     ),
     _c(
         "vision.local_processing",
@@ -1903,7 +1923,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Schema-driven panel generation",
         "live",
-        "frontend/src/hub/PresenceStage.tsx:describePanel",
+        "frontend/src/hub/panelSchema.ts:describePanel",
         "The request schema existed and no engine read it. Now a SurfaceRequest "
         "becomes a descriptor nobody hand-wrote \u2014 and one that CANNOT EXIST "
         "without an accessible label: describePanel throws on an empty intent "
@@ -1914,6 +1934,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "'no open positions' is an answer; an empty chart is not, because an "
         "empty frame is indistinguishable from a loading state that never "
         "resolves.",
+        consumer_evidence="frontend/src/hub/PresenceStage.tsx:describePanel",
     ),
     _c(
         "ui.layout_engine",
@@ -1921,7 +1942,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Layout engine independent of content",
         "live",
-        "frontend/src/hub/PresenceStage.tsx:geometryFor",
+        "frontend/src/hub/layoutStrategy.ts:geometryFor",
         "It was independent of content and had a single geometry: everything "
         "place() produced was a twelve-column grid. A second strategy sits on "
         "top rather than inside, because 2,231 existing tests depend on place()'s "
@@ -1931,6 +1952,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "narrow screens. An unknown strategy is REFUSED \u2014 falling back to grid "
         "would render a screen nobody asked for, report success, and leave the "
         "caller never finding out their strategy name was wrong.",
+        consumer_evidence="frontend/src/hub/PresenceStage.tsx:geometryFor",
     ),
     _c(
         "ui.animation_engine",
@@ -2025,7 +2047,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Accessibility and reduced-motion support",
         "live",
-        "frontend/src/hub/SurfaceView.tsx:PanelDescriptor",
+        "frontend/src/hub/panelSchema.ts:PanelA11y",
         "Generated panels are exactly where accessibility quietly dies: a "
         "hand-built panel gets a label because somebody typed one, and a "
         "generated one gets whatever the generator remembered \u2014 usually "
@@ -2034,6 +2056,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "constructed without a label, a real ARIA role, and a text alternative. "
         "Reduced motion is a property of the PANEL rather than of the renderer, "
         "so a component cannot forget to ask.",
+        consumer_evidence="frontend/src/hub/SurfaceView.tsx:PanelDescriptor",
     ),
     # §24 — Technical architecture
     _c("stack.frontend", "24", "D", "React/TypeScript preserved and improved", "live", "frontend/src/App.tsx", ""),
@@ -2365,7 +2388,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Cognitive stream — user-facing explanation distinct from internal trace",
         "live",
-        "frontend/src/hub/PresenceStage.tsx:CognitiveStream",
+        "frontend/src/hub/cognitiveStream.ts:CognitiveStream",
         "\u00a73 listed this as existing and it was not in this repository. They are "
         "TWO streams and merging them is a leak, not a tidy-up: the trace "
         "carries prompts, tool names, model identifiers and raw tool output, "
@@ -2377,6 +2400,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "it because it is the only text available is the leak arriving by "
         "convenience rather than by design. Both lists are bounded and the "
         "number dropped is reported.",
+        consumer_evidence="frontend/src/hub/PresenceStage.tsx:CognitiveStream",
     ),
     _c(
         "legacy.neural_engine",
@@ -2784,6 +2808,65 @@ def verify(registry: tuple[Capability, ...] | None = None) -> VerificationReport
     return VerificationReport(checked=checked, resolved=resolved, discrepancies=tuple(problems))
 
 
+ReadinessValue = Literal["pass", "fail", "unknown", "not_applicable"]
+
+
+@dataclass(frozen=True)
+class CapabilityReadiness:
+    """Independent readiness dimensions for one capability."""
+
+    declared_state: State
+    implementation: ReadinessValue
+    production_reachability: ReadinessValue
+
+    def as_dict(self) -> dict[str, str]:
+        return {
+            "declared_state": self.declared_state,
+            "implementation": self.implementation,
+            "production_reachability": self.production_reachability,
+        }
+
+
+def _locator_resolves(cap: Capability, locator: str, suffix: str) -> bool:
+    probe = Capability(
+        id=f"{cap.id}.{suffix}",
+        section=cap.section,
+        layer=cap.layer,
+        title=cap.title,
+        state="live",
+        evidence=locator,
+    )
+    return verify_one(probe) is None
+
+
+def readiness(cap: Capability) -> CapabilityReadiness:
+    """Measure dimensions separately; an unmeasured value stays unknown."""
+
+    if cap.state == "planned":
+        implementation: ReadinessValue = "not_applicable" if not cap.evidence else "fail"
+    else:
+        implementation = "pass" if verify_one(cap) is None else "fail"
+
+    if cap.consumer_evidence:
+        reachability: ReadinessValue = (
+            "pass" if _locator_resolves(cap, cap.consumer_evidence, "consumer") else "fail"
+        )
+    else:
+        reachability = "unknown"
+
+    return CapabilityReadiness(
+        declared_state=cap.state,
+        implementation=implementation,
+        production_reachability=reachability,
+    )
+
+
+def readiness_report() -> dict[str, dict[str, str]]:
+    """Readiness vector for every capability, keyed by stable capability id."""
+
+    return {cap.id: readiness(cap).as_dict() for cap in REGISTRY}
+
+
 def coverage() -> dict[str, Any]:
     """What the specification asks for, and how much of it is real.
 
@@ -2800,6 +2883,8 @@ def coverage() -> dict[str, Any]:
         "checked": report.checked,
         "discrepancies": [{"id": d.id, "detail": d.detail} for d in report.discrepancies],
         "sections": sorted({c.section for c in REGISTRY}, key=_section_order),
+        "readiness_measured": sum(1 for c in REGISTRY if c.consumer_evidence),
+        "readiness_unknown_reachability": sum(1 for c in REGISTRY if not c.consumer_evidence),
     }
 
 
@@ -2825,11 +2910,14 @@ __all__ = [
     "REGISTRY",
     "STATES",
     "Capability",
+    "CapabilityReadiness",
     "Discrepancy",
     "VerificationReport",
     "by_section",
     "by_state",
     "coverage",
+    "readiness",
+    "readiness_report",
     "verify",
     "verify_one",
 ]
