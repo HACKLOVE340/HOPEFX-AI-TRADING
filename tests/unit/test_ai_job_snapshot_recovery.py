@@ -60,12 +60,28 @@ def test_snapshot_uses_live_result_over_stale_persisted_state() -> None:
         runner.shutdown()
 
 
-def test_snapshot_does_not_claim_an_orphaned_running_job_finished() -> None:
+def test_snapshot_keeps_an_orphaned_running_job_visible_as_interrupted() -> None:
     store = InMemoryJobStore()
-    store.write(JobRecord(id="orphan", operator="alice", prompt="orphan", state="running"))
+    store.write(
+        JobRecord(
+            id="orphan",
+            operator="alice",
+            prompt="orphan",
+            state="running",
+            correlation_id="event-root",
+        )
+    )
     runner = JobRunner(store=store)
     try:
-        assert runner.snapshot(operator="alice")["jobs"] == []
+        snapshot = runner.snapshot(operator="alice")
+        jobs = snapshot["jobs"]
+        assert len(jobs) == 1
+        assert jobs[0]["id"] == "orphan"
+        assert jobs[0]["state"] == "interrupted"
+        assert jobs[0]["error"]
+        assert jobs[0]["correlation_id"] == "event-root"
+        assert snapshot["running"] == 0
+        assert snapshot["queued"] == 0
     finally:
         runner.shutdown()
 

@@ -718,26 +718,30 @@ class JobRunner:
             jobs = [j.as_dict() for j in mine]
             known = {j.id for j in mine}
             for record in stored:
-                # A queued or running record belongs to a worker that is no
-                # longer here. Snapshot must not pretend it completed or can
-                # still be polled as live work.
-                if record.id in known or record.state not in TERMINAL_STATES:
+                if record.id in known:
                     continue
-                known.add(record.id)
+                # A queued/running record belongs to a worker that died with
+                # the previous process. Keep it visible, but convert it to the
+                # same terminal interrupted truth used by recover(); hiding it
+                # makes restarted work indistinguishable from work that was
+                # never submitted.
+                recovered = interrupted(record)
+                known.add(recovered.id)
                 jobs.append(
                     {
-                        "id": record.id,
-                        "prompt": record.prompt,
-                        "state": record.state,
-                        "result": record.result,
-                        "error": record.error,
-                        "progress": list(record.progress),
-                        "submitted_at": record.submitted_at,
+                        "id": recovered.id,
+                        "correlation_id": recovered.correlation_id,
+                        "prompt": recovered.prompt,
+                        "state": recovered.state,
+                        "result": recovered.result,
+                        "error": recovered.error,
+                        "progress": list(recovered.progress),
+                        "submitted_at": recovered.submitted_at,
                         "started_at": "",
-                        "finished_at": record.finished_at,
+                        "finished_at": recovered.finished_at,
                         "elapsed_s": 0.0,
                         "rev": 0,
-                        "partial": record.partial,
+                        "partial": recovered.partial,
                     }
                 )
             running = sum(1 for j in mine if j.state == "running")
