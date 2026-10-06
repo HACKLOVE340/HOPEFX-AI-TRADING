@@ -466,6 +466,29 @@ async def ai_core_capability_registry(_: TokenPayload = Depends(_viewer)) -> dic
     return coverage()
 
 
+@router.get("/capabilities/readiness")
+async def ai_core_capability_readiness(_: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+    """Per-capability readiness dimensions, without collapsing unknowns into success."""
+
+    from ai.hub.capabilities import readiness_report
+    from invariants.ai import verify_capability_readiness_vector
+
+    rows = readiness_report()
+    invalid = {
+        capability_id: [violation.message for violation in verify_capability_readiness_vector(vector)]
+        for capability_id, vector in rows.items()
+        if verify_capability_readiness_vector(vector)
+    }
+    measured = sum(1 for vector in rows.values() if vector["production_reachability"] != "unknown")
+    return {
+        "total": len(rows),
+        "production_reachability_measured": measured,
+        "production_reachability_unknown": len(rows) - measured,
+        "invalid_vectors": invalid,
+        "capabilities": rows,
+    }
+
+
 @router.get("/capabilities/app")
 async def ai_core_app_surface(_: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
     """What the PLATFORM can do, derived from the running route table.
