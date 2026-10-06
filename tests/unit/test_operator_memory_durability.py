@@ -11,7 +11,7 @@ from sqlalchemy.orm import sessionmaker
 
 from ai.memory import governance, store, tiers
 from ai.memory.operator_sql_backend import SqlOperatorMemoryBackend
-from database.models import OperatorMemoryEntry
+from database.models import OperatorMemoryEntry, OperatorMemoryProposal
 
 pytestmark = pytest.mark.unit
 
@@ -20,6 +20,7 @@ pytestmark = pytest.mark.unit
 def durable_memory():
     engine = create_engine("sqlite:///:memory:")
     OperatorMemoryEntry.__table__.create(engine)
+    OperatorMemoryProposal.__table__.create(engine)
     backend = SqlOperatorMemoryBackend(sessionmaker(bind=engine))
     store.reset_for_testing()
     governance.reset_for_testing()
@@ -123,3 +124,56 @@ def test_memory_ids_do_not_repeat_after_process_cache_reset(durable_memory):
     _restart(durable_memory)
     second = tiers.remember("project", operator="alice", kind="fact", value=2, source="test")
     assert first["id"] != second["id"]
+
+
+
+def test_pending_long_term_proposal_survives_restart_and_approves_once(durable_memory):
+    proposal = governance.propose_long_term(
+        operator="alice",
+        kind="fact",
+        value="remember this",
+        source="test",
+    )
+    _restart(durable_memory)
+
+    pending = governance.pending_long_term(operator="alice")
+    assert [row["id"] for row in pending] == [proposal["id"]]
+    assert governance.approve_long_term(proposal["id"], by="alice") is True
+
+    _restart(durable_memory)
+    assert governance.pending_long_term(operator="alice") == []
+    remembered = tiers.recall("long_term", operator="alice")
+    assert [row["value"] for row in remembered] == ["remember this"]
+    assert remembered[0]["proposal_id"] == proposal["id"]
+    assert governance.approve_long_term(proposal["id"], by="alice") is False
+
+
+def test_rejected_proposal_stays_rejected_after_restart(durable_memory):
+    proposal = governance.propose_long_term(
+        operator="alice",
+        kind="fact",
+        value="do not keep",
+        source="test",
+    )
+    _restart(durable_memory)
+
+    assert governance.reject_long_term(proposal["id"], by="alice") is True
+    _restart(durable_memory)
+    assert governance.pending_long_term(operator="alice") == []
+    assert tiers.recall("long_term", operator="alice") == []
+
+
+def test_forget_removes_pending_durable_proposals(durable_memory):
+    governance.propose_long_term(
+        operator="alice",
+        kind="fact",
+        value="pending",
+        source="test",
+    )
+    _restart(durable_memory)
+
+    result = governance.forget(operator="alice")
+    assert result.complete is True
+    assert result.durable_rows == 1
+    _restart(durable_memory)
+    assert governance.pending_long_term(operator="alice") == []

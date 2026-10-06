@@ -8050,7 +8050,18 @@ deletes only the named authenticated session from durable storage. Memory ids
 are UUID-based rather than process-local counters so multiple workers cannot
 collide after persistence is enabled.
 
-**Still open:** pending long-term proposals remain process-local. This branch
-change has not been claimed as runtime-verified until focused tests and CI are
-observed; the department-memory backend remains a separate department-keyed
-store and is not treated as equivalent to per-operator tier storage.
+Pending long-term proposals now use the same operator-scoped SQL backend. A
+proposal is persisted before it is returned, approval atomically moves the
+owned proposal into approved long-term memory, rejection deletes the durable
+proposal, and operator deletion clears both retained entries and pending
+proposals. The process-local map remains only a hot cache/fallback when no
+database backend is installed.
+
+**Verification state:** the branch has focused durability tests for restart
+recovery, session-scoped clearing, correction, deletion, proposal
+approve/reject and collision-safe ids. CodeQL has executed successfully on the
+durability commits, but the general CI/test/security jobs have repeatedly been
+queued without a runner or ended with runner_id=0 and zero executed steps, so a
+fresh full automated pass remains externally unverified. The department-memory
+backend remains a separate department-keyed store and is not treated as
+equivalent to per-operator tier storage.

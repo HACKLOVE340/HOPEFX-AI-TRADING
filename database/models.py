@@ -930,6 +930,7 @@ class OperatorMemoryEntry(Base):
 
     id = Column(PKBigInt, primary_key=True, autoincrement=True)
     entry_id = Column(String(64), nullable=False, unique=True, index=True)
+    proposal_id = Column(String(64), nullable=True, unique=True, index=True)
     operator = Column(String(128), nullable=False, index=True)
     tier = Column(String(16), nullable=False, index=True)
     kind = Column(String(64), nullable=False, index=True)
@@ -940,6 +941,22 @@ class OperatorMemoryEntry(Base):
     __table_args__ = (
         Index("ix_ai_operator_memory_scope", "operator", "tier", "created_at"),
         Index("ix_ai_operator_memory_session", "operator", "session_id"),
+    )
+
+
+class OperatorMemoryProposal(Base):
+    """Pending owner-approved long-term memory decision."""
+
+    __tablename__ = "ai_operator_memory_proposals"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    proposal_id = Column(String(64), nullable=False, unique=True, index=True)
+    operator = Column(String(128), nullable=False, index=True)
+    proposal_json = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=_utcnow, nullable=False, index=True)
+
+    __table_args__ = (
+        Index("ix_ai_operator_memory_proposal_owner", "operator", "created_at"),
     )
 
 

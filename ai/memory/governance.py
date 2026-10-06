@@ -202,6 +202,13 @@ def propose_long_term(*, operator: str, kind: str, value: Any, source: str) -> d
         "source": source,
         "proposed_at": datetime.now(UTC).isoformat(),
     }
+    backend = tiers.current_backend()
+    if backend is not None:
+        writer = getattr(backend, "write_proposal", None)
+        if not callable(writer):
+            raise RuntimeError("durable memory backend cannot persist long-term proposals")
+        writer(deepcopy(proposal))
+
     with _LOCK:
         _PENDING.setdefault(operator, {})[proposal["id"]] = deepcopy(proposal)
     return deepcopy(proposal)
@@ -213,7 +220,27 @@ def approve_long_term(proposal_id: str, *, by: str) -> bool:
     Approving twice returns False rather than storing the fact twice: the
     second call is usually a retry, not a second decision.
     """
-    # The authenticated decision-maker can act only on their own proposals.
+    backend = tiers.current_backend()
+    approved_at = datetime.now(UTC).isoformat()
+    if backend is not None:
+        approver = getattr(backend, "approve_proposal", None)
+        if not callable(approver):
+            raise RuntimeError("durable memory backend cannot approve long-term proposals")
+        entry = approver(
+            proposal_id=proposal_id,
+            operator=by,
+            approved_at=approved_at,
+        )
+        if entry is None:
+            with _LOCK:
+                _PENDING.get(by, {}).pop(proposal_id, None)
+            return False
+        with _LOCK:
+            _PENDING.get(by, {}).pop(proposal_id, None)
+        tiers._cache_entry(entry)
+        return True
+
+    # In-memory fallback for database-free development.
     # Keep lookup, storage and removal under one lock so concurrent retries
     # cannot store duplicates. A failed write leaves the proposal available.
     with _LOCK:
@@ -227,7 +254,7 @@ def approve_long_term(proposal_id: str, *, by: str) -> bool:
             value=proposal["value"],
             source=proposal["source"],
             approved_by=by,
-            approved_at=datetime.now(UTC).isoformat(),
+            approved_at=approved_at,
         )
         del proposals[proposal_id]
     return True
@@ -235,17 +262,35 @@ def approve_long_term(proposal_id: str, *, by: str) -> bool:
 
 def reject_long_term(proposal_id: str, *, by: str) -> bool:
     """Decline only the caller's proposal, without revealing other owners."""
+    durable_rejected = False
+    backend = tiers.current_backend()
+    if backend is not None:
+        rejecter = getattr(backend, "reject_proposal", None)
+        if not callable(rejecter):
+            raise RuntimeError("durable memory backend cannot reject long-term proposals")
+        durable_rejected = bool(rejecter(proposal_id=proposal_id, operator=by))
+
     with _LOCK:
         proposal = _PENDING.get(by, {}).pop(proposal_id, None)
-        if proposal is not None:
-            logger.info("ai.memory: long-term proposal %s rejected by %s", proposal_id, by)
-            return True
+    if durable_rejected or proposal is not None:
+        logger.info("ai.memory: long-term proposal %s rejected by %s", proposal_id, by)
+        return True
     return False
 
 
 def pending_long_term(*, operator: str) -> list[dict[str, Any]]:
     with _LOCK:
-        return deepcopy(list(_PENDING.get(operator, {}).values()))
+        local = deepcopy(list(_PENDING.get(operator, {}).values()))
+
+    by_id = {proposal["id"]: proposal for proposal in local}
+    backend = tiers.current_backend()
+    if backend is not None:
+        reader = getattr(backend, "read_proposals", None)
+        if not callable(reader):
+            raise RuntimeError("durable memory backend cannot read long-term proposals")
+        for proposal in reader(operator=operator):
+            by_id.setdefault(proposal["id"], proposal)
+    return deepcopy(sorted(by_id.values(), key=lambda p: p["proposed_at"], reverse=True))
 
 
 def reset_for_testing() -> None:

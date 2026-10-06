@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import json
 import logging
+import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from ai.memory.tiers import LIMITS
@@ -52,6 +54,7 @@ class SqlOperatorMemoryBackend:
             row.tier = entry["tier"]
             row.kind = entry["kind"]
             row.session_id = entry.get("session_id")
+            row.proposal_id = entry.get("proposal_id")
             row.entry_json = encoded
             session.commit()
 
@@ -75,8 +78,128 @@ class SqlOperatorMemoryBackend:
                 raise LookupError("durable memory entry does not exist")
             row.kind = entry["kind"]
             row.session_id = entry.get("session_id")
+            row.proposal_id = entry.get("proposal_id")
             row.entry_json = encoded
             session.commit()
+
+    def write_proposal(self, proposal: dict[str, Any]) -> None:
+        """Persist a pending long-term proposal before returning it to the caller."""
+        from database.models import OperatorMemoryProposal
+
+        encoded = json.dumps(proposal, sort_keys=True, default=str)
+        with self._session_factory() as session:
+            row = (
+                session.query(OperatorMemoryProposal)
+                .filter(
+                    OperatorMemoryProposal.proposal_id == proposal["id"],
+                    OperatorMemoryProposal.operator == proposal["operator"],
+                )
+                .one_or_none()
+            )
+            if row is None:
+                row = OperatorMemoryProposal(
+                    proposal_id=proposal["id"],
+                    operator=proposal["operator"],
+                )
+                session.add(row)
+            row.proposal_json = encoded
+            session.commit()
+
+    def read_proposals(self, *, operator: str) -> list[dict[str, Any]]:
+        from database.models import OperatorMemoryProposal
+
+        with self._session_factory() as session:
+            rows = (
+                session.query(OperatorMemoryProposal)
+                .filter(OperatorMemoryProposal.operator == operator)
+                .order_by(
+                    OperatorMemoryProposal.created_at.desc(),
+                    OperatorMemoryProposal.id.desc(),
+                )
+                .all()
+            )
+            return [
+                proposal
+                for row in rows
+                if (proposal := self._decode_proposal(row)) is not None
+            ]
+
+    def approve_proposal(
+        self,
+        *,
+        proposal_id: str,
+        operator: str,
+        approved_at: str,
+    ) -> dict[str, Any] | None:
+        """Atomically move one owned proposal into long-term memory."""
+        from sqlalchemy.exc import IntegrityError
+
+        from database.models import OperatorMemoryEntry, OperatorMemoryProposal
+
+        with self._session_factory() as session:
+            proposal_row = (
+                session.query(OperatorMemoryProposal)
+                .filter(
+                    OperatorMemoryProposal.proposal_id == proposal_id,
+                    OperatorMemoryProposal.operator == operator,
+                )
+                .with_for_update()
+                .one_or_none()
+            )
+            if proposal_row is None:
+                return None
+            proposal = self._decode_proposal(proposal_row)
+            if proposal is None:
+                return None
+
+            entry = {
+                "id": f"m{uuid.uuid4().hex}",
+                "tier": "long_term",
+                "operator": operator,
+                "kind": proposal["kind"],
+                "value": proposal["value"],
+                "source": proposal["source"],
+                "at": datetime.now(UTC).isoformat(),
+                "approved_by": operator,
+                "approved_at": approved_at,
+                "proposal_id": proposal_id,
+            }
+            session.add(
+                OperatorMemoryEntry(
+                    entry_id=entry["id"],
+                    proposal_id=proposal_id,
+                    operator=operator,
+                    tier="long_term",
+                    kind=entry["kind"],
+                    session_id=None,
+                    entry_json=json.dumps(entry, sort_keys=True, default=str),
+                )
+            )
+            session.delete(proposal_row)
+            try:
+                session.commit()
+            except IntegrityError:
+                # Another worker may have approved the same proposal first.
+                # The unique proposal_id on durable memory makes that retry a
+                # clean false rather than a duplicate long-term fact.
+                session.rollback()
+                return None
+            return entry
+
+    def reject_proposal(self, *, proposal_id: str, operator: str) -> bool:
+        from database.models import OperatorMemoryProposal
+
+        with self._session_factory() as session:
+            removed = (
+                session.query(OperatorMemoryProposal)
+                .filter(
+                    OperatorMemoryProposal.proposal_id == proposal_id,
+                    OperatorMemoryProposal.operator == operator,
+                )
+                .delete(synchronize_session=False)
+            )
+            session.commit()
+            return bool(removed)
 
     def find_entry(self, *, entry_id: str, operator: str) -> dict[str, Any] | None:
         from database.models import OperatorMemoryEntry
@@ -138,17 +261,34 @@ class SqlOperatorMemoryBackend:
             return int(removed or 0)
 
     def delete_operator(self, *, operator: str) -> int:
-        """Delete every durable tier entry belonging to one operator."""
-        from database.models import OperatorMemoryEntry
+        """Delete durable tier entries and pending proposals for one operator."""
+        from database.models import OperatorMemoryEntry, OperatorMemoryProposal
 
         with self._session_factory() as session:
-            removed = (
+            removed_entries = (
                 session.query(OperatorMemoryEntry)
                 .filter(OperatorMemoryEntry.operator == operator)
                 .delete(synchronize_session=False)
             )
+            removed_proposals = (
+                session.query(OperatorMemoryProposal)
+                .filter(OperatorMemoryProposal.operator == operator)
+                .delete(synchronize_session=False)
+            )
             session.commit()
-            return int(removed or 0)
+            return int((removed_entries or 0) + (removed_proposals or 0))
+
+    @staticmethod
+    def _decode_proposal(row: Any) -> dict[str, Any] | None:
+        try:
+            value = json.loads(row.proposal_json)
+        except (TypeError, ValueError):
+            logger.error("ai.memory: unparseable operator-memory proposal id=%s", row.id)
+            return None
+        if not isinstance(value, dict) or value.get("operator") != row.operator:
+            logger.error("ai.memory: operator-memory proposal id=%s failed scope validation", row.id)
+            return None
+        return value
 
     @staticmethod
     def _decode(row: Any) -> dict[str, Any] | None:

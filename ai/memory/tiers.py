@@ -407,6 +407,18 @@ def _find_mutable(entry_id: str, *, operator: str) -> dict[str, Any] | None:
     return None
 
 
+def _cache_entry(entry: dict[str, Any]) -> None:
+    """Cache an entry already committed by the durable backend."""
+    operator = str(entry.get("operator", ""))
+    tier = str(entry.get("tier", ""))
+    if tier not in LIMITS or not operator:
+        raise ValueError("cached memory entry must retain its owner and tier")
+    with _LOCK:
+        bucket = _bucket(operator, tier)
+        if not any(current["id"] == entry["id"] for current in bucket):
+            bucket.append(deepcopy(entry))
+
+
 def _replace_entry(entry: dict[str, Any]) -> None:
     """Persist and cache a governed correction to one existing entry."""
     operator = str(entry.get("operator", ""))
