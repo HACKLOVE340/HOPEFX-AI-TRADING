@@ -390,6 +390,10 @@ class ModelRegistry:
                 entry[key] = round(float(value), 6)
 
         manifest = self._load()
+        if name in manifest["versions"]:
+            raise ValueError(
+                f"Model version '{name}' is already registered; register a new candidate identity"
+            )
         manifest["versions"][name] = entry
         self._save(manifest)
 
