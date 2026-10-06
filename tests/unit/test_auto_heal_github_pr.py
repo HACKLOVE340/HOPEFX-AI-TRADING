@@ -663,6 +663,30 @@ class TestFixesRouter:
         assert pushed["rule"] == "B608"
 
     @pytest.mark.asyncio
+    async def test_push_scan_entry_fails_closed_when_redis_is_unavailable(self):
+        """Never report a vulnerability queued when no queue accepted it."""
+        from fastapi import HTTPException
+
+        from api.security.fixes import ScanEntryRequest, push_scan_entry
+
+        mock_request = MagicMock()
+        with (
+            patch("api.security.fixes._require_admin", return_value=self._mock_auth()),
+            patch("api.security.fixes._get_redis", AsyncMock(return_value=None)),
+        ):
+            body = ScanEntryRequest(
+                endpoint="/api/trading/order",
+                code="dangerous code",
+                severity="high",
+                rule="manual",
+            )
+            with pytest.raises(HTTPException) as exc_info:
+                await push_scan_entry(body, mock_request)
+
+        assert exc_info.value.status_code == 503
+        assert "not recorded" in str(exc_info.value.detail).lower()
+
+    @pytest.mark.asyncio
     async def test_get_fix_stats(self):
         from api.security.fixes import get_fix_stats
 

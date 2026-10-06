@@ -8128,3 +8128,15 @@ available; the scheduled production sweep now exercises the separate
 orchestration/task-graph path instead of leaving it as test-only architecture.
 Full CI execution is not claimed until GitHub assigns runners to the general
 test jobs.
+
+
+## Self-improvement scan-queue false-success repair — 2026-10-06
+
+`POST /api/security/fixes/scan` previously returned
+`{"status": "queued_in_memory"}` when Redis was unavailable, but no in-memory
+scan queue exists. The vulnerability was dropped while the API reported that it
+had entered the healing pipeline. The endpoint now fails closed with HTTP 503
+and states that the vulnerability was not recorded. The successful Redis path
+is unchanged.
+
+Evidence: `tests/unit/test_auto_heal_github_pr.py::test_push_scan_entry_fails_closed_when_redis_is_unavailable`.

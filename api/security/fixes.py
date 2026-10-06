@@ -493,4 +493,15 @@ async def push_scan_entry(
             "queue_depth": queue_depth,
         }
 
-    return {"status": "queued_in_memory", "endpoint": body.endpoint}
+    # There is no in-memory scan queue. Claiming "queued_in_memory" here was a
+    # false success: the caller was told the vulnerability entered the healing
+    # pipeline while the record was discarded. This is a state-changing
+    # control path, so unavailable persistence must fail closed.
+    logger.error(
+        "fixes router: scan entry NOT queued for %s — Redis unavailable",
+        body.endpoint,
+    )
+    raise HTTPException(
+        status_code=503,
+        detail="Scan queue unavailable; vulnerability was not recorded",
+    )
