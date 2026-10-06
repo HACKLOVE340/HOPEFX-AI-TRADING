@@ -83,8 +83,11 @@ same chain. API keys are set in the server environment, never in the browser.
 
 ## The AI Assistant and images
 
-The AI Assistant (/ai-assistant) and the support widget answer questions about
-the platform, trading concepts and the user's own context. A user can attach an
+The AI Assistant (/ai-assistant) is the platform's general-purpose conversational
+AI. It can answer ordinary knowledge, reasoning, writing, planning, software,
+business and research questions as well as questions about HOPEFX, trading and
+the user's supplied context. Trading is a specialist domain, not its conversational
+boundary. A user can attach an
 image (PNG, JPEG, WebP or GIF, up to 5 MB each, four per message); it is sent to
 the vision chain. If no model that can see images is configured, the assistant
 says so instead of answering without looking. Conversation history is kept per
