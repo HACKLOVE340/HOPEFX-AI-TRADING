@@ -472,13 +472,26 @@ class InferenceEngine:
     # ── Lazy loaders ──────────────────────────────────────────────────────────
 
     def _get_predictor(self):
-        if self._predictor is None:
-            try:
-                from ml.live_inference import get_advanced_predictor
+        try:
+            from ml.live_inference import get_advanced_predictor
 
-                self._predictor = get_advanced_predictor()
-            except Exception as exc:
-                logger.debug("InferenceEngine: predictor unavailable: %s", exc)
+            candidate = get_advanced_predictor()
+            if candidate is not self._predictor:
+                previous = self._predictor
+                if previous is not None:
+                    previous_path = getattr(previous, "model_path", None)
+                    if previous_path is not None:
+                        self._previous_model_path = Path(previous_path)
+                self._predictor = candidate
+                self._active_model_path = Path(candidate.model_path)
+                self._meta_cache = None
+                logger.info(
+                    "InferenceEngine serving predictor is now %s (%s)",
+                    candidate.version,
+                    candidate.model_path,
+                )
+        except Exception as exc:
+            logger.debug("InferenceEngine: predictor unavailable: %s", exc)
         return self._predictor
 
     def _get_macro_df(self, ohlcv: pd.DataFrame) -> pd.DataFrame | None:
@@ -2343,54 +2356,51 @@ class InferenceEngine:
     # ── Model reload / rollback ───────────────────────────────────────────────
 
     def reload_model(self, model_path: Path | None = None) -> bool:
+        """Hot-reload the registry-active model or an explicit local test path.
+
+        With no path, both artifact and version are resolved from ModelRegistry.
+        Production refuses an explicit path that is not the active registry
+        artifact. Integrity checks are forced before this method can succeed.
         """
-        Hot-reload the predictor from disk without restarting the process.
-
-        Saves the current model path as the rollback target before loading
-        the new one.  If loading fails the engine stays on the current model.
-
-        Parameters
-        ----------
-        model_path : Path to the new model file.  Defaults to the standard
-                     advanced_oos.pkl location.
-
-        Returns True on success, False on failure.
-        """
-        target = model_path or (_saved("advanced_oos.pkl"))
-        if not target.exists():
-            logger.error("reload_model: path does not exist: %s", target)
-            return False
-
-        # Preserve current model as rollback target
-        if self._predictor is not None:
-            try:
-                self._previous_model_path = (
-                    Path(self._predictor._model_path)
-                    if hasattr(self._predictor, "_model_path")
-                    else self._active_model_path
-                )
-            except Exception as _exc:
-                logger.debug("Suppressed exception: %s", _exc)
-
         try:
-            from ml.live_inference import AdvancedModelPredictor
+            from ml.live_inference import AdvancedModelPredictor, _install_advanced_predictor
 
-            new_predictor = AdvancedModelPredictor(model_path=target)
+            new_predictor = (
+                AdvancedModelPredictor()
+                if model_path is None
+                else AdvancedModelPredictor(model_path=Path(model_path))
+            )
+            target = Path(new_predictor.model_path)
             if not new_predictor.is_available:
-                logger.error("reload_model: new predictor not available after load")
+                logger.error("reload_model: serving artifact does not exist: %s", target)
                 return False
-            # Force-load the model now so failures surface here, not at predict time
+
             if not new_predictor._load():
-                logger.error("reload_model: model file exists but failed to load: %s", target)
+                logger.error(
+                    "reload_model: refused registry serving model %s (%s)",
+                    new_predictor.version,
+                    target,
+                )
                 return False
+
+            if self._predictor is not None:
+                previous_path = getattr(self._predictor, "model_path", None)
+                if previous_path is not None:
+                    self._previous_model_path = Path(previous_path)
+
+            _install_advanced_predictor(new_predictor)
             self._predictor = new_predictor
             self._active_model_path = target
-            self._meta_cache = None  # invalidate meta cache
-            logger.info("reload_model: loaded %s", target)
-            _PROM.model_version_info.labels(model_id=str(target.stem)).set(1)
+            self._meta_cache = None
+            logger.info(
+                "reload_model: loaded registry version %s from %s",
+                new_predictor.version,
+                target,
+            )
+            _PROM.model_version_info.labels(model_id=new_predictor.version).set(1)
             return True
         except Exception as exc:
-            logger.error("reload_model: failed to load %s: %s", target, exc)
+            logger.error("reload_model: failed: %s", exc)
             return False
 
     def rollback_model(self) -> bool:

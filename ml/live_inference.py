@@ -50,6 +50,35 @@ _SAVED = Path(__file__).parent / "saved_models"
 _MIN_BARS = 100  # minimum bars for reliable feature computation
 _CACHE_TTL = int(os.getenv("FEATURE_CACHE_TTL_SECONDS", "60"))  # 1-minute default
 _CACHE_PREFIX = "hopefx:features:"
+_LOCAL_ENVIRONMENTS = frozenset({"development", "dev", "test", "testing", "local"})
+
+
+def _registry_required() -> bool:
+    """Production-like environments may serve only the registry active artifact."""
+    return os.getenv("APP_ENV", "development").strip().lower() not in _LOCAL_ENVIRONMENTS
+
+
+def _active_registry_identity() -> tuple[Path, str] | None:
+    """Return the exact active artifact path/version named by ModelRegistry.
+
+    This is intentionally a cheap identity lookup. Deserialisation still calls
+    ModelRegistry.verify(), which hashes the bytes immediately before joblib.load.
+    """
+    try:
+        from ml.model_registry import get_registry
+
+        registry = get_registry()
+        active = registry.active_version()
+        if not active:
+            return None
+        name = str(active.get("name") or "").strip()
+        path = registry.active_path()
+        if not name or path is None:
+            return None
+        return Path(path), name
+    except Exception as exc:
+        logger.warning("Serving model registry identity unavailable: %s", exc)
+        return None
 
 
 # ── Feature cache ─────────────────────────────────────────────────────────────
@@ -179,12 +208,24 @@ class AdvancedModelPredictor:
         model_path: Path | None = None,
         min_bars: int = _MIN_BARS,
         cache: _FeatureCache | None = None,
+        model_version: str | None = None,
     ) -> None:
-        self.model_path = model_path or (_SAVED / "advanced_oos.pkl")
+        resolved_version = model_version
+        if model_path is None:
+            identity = _active_registry_identity()
+            if identity is not None:
+                model_path, resolved_version = identity
+            else:
+                from ml.model_paths import find_model_file
+
+                model_path = find_model_file("advanced_oos.pkl") or (_SAVED / "advanced_oos.pkl")
+
+        self.model_path = Path(model_path)
         self.min_bars = min_bars
         self._model: Any | None = None
         self._feature_names: list | None = None
-        self._version = "advanced_oos_v1"
+        self._expected_registry_version = resolved_version
+        self._version = resolved_version or f"unregistered:{self.model_path.stem}"
         self._cache: _FeatureCache = cache or _feature_cache
         # The exact matrix handed to the model on the last successful scoring
         # call. The drift guard in ml/inference_engine.py builds its *own*
@@ -207,56 +248,81 @@ class AdvancedModelPredictor:
     # ── Model loading ─────────────────────────────────────────────────────────
 
     def _verify_model_integrity(self) -> bool:
-        """Verify the model file's SHA-256 against ml/saved_models/registry.json.
+        """Bind serving bytes to the exact active registry version before load.
 
-        Fail CLOSED (return False) only when the resolved path is a
-        registry-tracked artifact whose checksum does not match — that indicates
-        tampering or a corrupt deploy, and joblib.load on a pickle is arbitrary
-        code execution. Untracked paths (dev/test models absent from the
-        registry) and an unreadable registry are allowed with a warning so local
-        workflows are not broken; the genuine tamper case is the only hard block.
+        Production-like environments refuse an unregistered path, an inactive
+        path, an unreadable registry, or a version mismatch. Local development
+        may use isolated fixture/research artifacts, but those keep an explicit
+        unregistered version label.
         """
         try:
-            import json
-            from pathlib import Path
+            from ml.model_registry import get_registry
 
-            registry_path = Path(__file__).parent / "saved_models" / "registry.json"
-            if not registry_path.exists():
-                return True  # no registry available (dev) — cannot verify, allow
-
-            resolved = Path(self.model_path).resolve()
-            repo_root = Path(__file__).resolve().parents[1]
-            reg = json.loads(registry_path.read_text())
-            tracked: dict[Path, str] = {}
-            for v in reg.get("versions", {}).values():
-                f, s = v.get("file"), v.get("sha256")
-                if f and s:
-                    tracked[(repo_root / f).resolve()] = s
-
-            expected = tracked.get(resolved)
-            if expected is None:
+            registry = get_registry()
+            active = registry.active_version()
+            if not active:
+                if _registry_required():
+                    logger.error("REFUSING to load %s: ModelRegistry has no active version", self.model_path)
+                    return False
                 logger.warning(
-                    "Model %s is not registry-tracked — loading without checksum verification",
-                    resolved.name,
+                    "Model %s has no active registry identity; local environment allows it",
+                    self.model_path,
                 )
                 return True
 
-            from ml.verify_model import _sha256
+            active_name = str(active.get("name") or "").strip()
+            active_path = registry.active_path()
+            if not active_name or active_path is None:
+                if _registry_required():
+                    logger.error("REFUSING to load %s: active registry identity is incomplete", self.model_path)
+                    return False
+                return True
 
-            actual = _sha256(resolved)
-            if actual != expected:
+            if self._expected_registry_version and self._expected_registry_version != active_name:
                 logger.error(
-                    "REFUSING to load %s: SHA-256 mismatch (registry=%s actual=%s) — possible tampering",
-                    resolved.name,
-                    expected[:12],
-                    actual[:12],
+                    "REFUSING to load %s as %s: registry active version is %s",
+                    self.model_path,
+                    self._expected_registry_version,
+                    active_name,
                 )
                 return False
+
+            if self.model_path.resolve() != Path(active_path).resolve():
+                if _registry_required():
+                    logger.error(
+                        "REFUSING inactive/unregistered serving path %s; active path is %s",
+                        self.model_path,
+                        active_path,
+                    )
+                    return False
+                logger.warning(
+                    "Loading local unregistered model %s while registry active is %s",
+                    self.model_path,
+                    active_name,
+                )
+                return True
+
+            ok, reason = registry.verify(active_name)
+            if not ok:
+                logger.error("REFUSING registry active model %s: %s", active_name, reason)
+                return False
+
+            self._expected_registry_version = active_name
+            self._version = active_name
             return True
         except Exception as exc:
-            # Infrastructure error (unreadable registry, etc.) — do not crash a
-            # dev environment; the genuine mismatch above already fails closed.
-            logger.warning("Model integrity check could not complete for %s: %s", self.model_path, exc)
+            if _registry_required():
+                logger.error(
+                    "REFUSING to load %s: serving registry verification failed: %s",
+                    self.model_path,
+                    exc,
+                )
+                return False
+            logger.warning(
+                "Model integrity registry unavailable for local artifact %s: %s",
+                self.model_path,
+                exc,
+            )
             return True
 
     def _load(self) -> bool:
@@ -269,11 +335,9 @@ class AdvancedModelPredictor:
             if not self._verify_model_integrity():
                 return False
 
-            # A second, independent record. `_verify_model_integrity` above checks
-            # ml/saved_models/registry.json and is fail-OPEN for a path the
-            # registry does not track; `_verify_checksum` checks the per-directory
-            # model_checksums.json and is fail-CLOSED on a mismatch in every
-            # environment. They cover different files, so both run.
+            # Defence in depth: the registry binds the exact serving version and
+            # SHA; the per-directory checksum manifest independently checks the
+            # artifact baseline before deserialisation.
             from ml import _verify_checksum
 
             if not _verify_checksum(self.model_path):
@@ -535,11 +599,43 @@ class AdvancedModelPredictor:
 _predictor: AdvancedModelPredictor | None = None
 
 
-def get_advanced_predictor() -> AdvancedModelPredictor:
-    """Return the module-level AdvancedModelPredictor singleton."""
+def _install_advanced_predictor(predictor: AdvancedModelPredictor) -> None:
+    """Install a verified hot-reload candidate into the module singleton."""
     global _predictor
+    _predictor = predictor
+
+
+def get_advanced_predictor() -> AdvancedModelPredictor:
+    """Return a singleton that follows the current registry serving identity."""
+    global _predictor
+    identity = _active_registry_identity()
+
     if _predictor is None:
         _predictor = AdvancedModelPredictor()
+        return _predictor
+
+    if identity is not None:
+        desired_path, desired_version = identity
+        if (
+            _predictor.version != desired_version
+            or _predictor.model_path.resolve() != desired_path.resolve()
+        ):
+            logger.info(
+                "Serving model identity changed: %s -> %s; replacing lazy predictor",
+                _predictor.version,
+                desired_version,
+            )
+            _predictor = AdvancedModelPredictor(
+                model_path=desired_path,
+                model_version=desired_version,
+            )
+    elif _registry_required() and not _predictor.version.startswith("unregistered:"):
+        logger.error(
+            "Serving registry identity disappeared; dropping cached predictor %s",
+            _predictor.version,
+        )
+        _predictor = AdvancedModelPredictor()
+
     return _predictor
 
 
@@ -719,6 +815,9 @@ class LiveInferenceLoop:
             return
 
         macro = await self._fetch_macro(ohlcv)
+
+        # Observe promotion/rollback in long-lived loops without process restart.
+        self._predictor = get_advanced_predictor()
 
         try:
             signal = self._predictor.predict_signal(
