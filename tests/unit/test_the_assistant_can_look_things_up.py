@@ -74,6 +74,7 @@ def app(monkeypatch):
     from ai.assistant import routing
     from api.billing import router as billing_router
     from api.chat import router as chat_router
+    from api.status import router as status_router
     from api.trading import router as trading_router
 
     monkeypatch.setattr(routing, "can_answer", lambda role: True)
@@ -81,7 +82,7 @@ def app(monkeypatch):
 
     monkeypatch.setattr(chat_mod, "_agents", type(chat_mod._agents)(), raising=False)
     application = FastAPI()
-    for r in (chat_router, trading_router, billing_router):
+    for r in (chat_router, trading_router, billing_router, status_router):
         application.include_router(r)
     return application
 
@@ -127,6 +128,33 @@ def test_risk_comes_from_the_real_endpoint_as_the_user(app, broker, monkeypatch)
     second = "\n".join(m["content"] for m in script.prompts[1])
     assert "4900" in second
     assert re.search(r"<untrusted|BEGIN UNTRUSTED|tool_result", second, re.I), "tool result was not fenced"
+
+
+def test_platform_status_comes_from_the_real_status_surface(app, broker, monkeypatch):
+    script = Script('<tool_call>{"tool": "platform_status"}</tool_call>', "The platform status is available.")
+    body = _chat(app, "u-status", "is the platform healthy?", script, monkeypatch)
+
+    [call] = body["tools"]
+    assert call["tool"] == "assistant.platform_status"
+    assert call["ok"] is True
+    data = call["data"]
+    assert data["endpoint"] == "/api/status"
+    assert data["result"]["status"] in {"healthy", "degraded", "unhealthy"}
+    assert "components" in data["result"]
+
+
+def test_recent_incidents_uses_the_real_incident_endpoint(app, broker, monkeypatch):
+    script = Script(
+        '<tool_call>{"tool": "recent_incidents", "params": {"limit": 5}}</tool_call>',
+        "I checked the recent incident history.",
+    )
+    body = _chat(app, "u-incidents", "were there recent platform incidents?", script, monkeypatch)
+
+    [call] = body["tools"]
+    assert call["tool"] == "assistant.recent_incidents"
+    assert call["ok"] is True
+    assert call["data"]["endpoint"] == "/api/status/incidents"
+    assert "incidents" in call["data"]["result"]
 
 
 def test_balance_is_refused_by_the_users_own_plan(app, broker, monkeypatch):
@@ -264,5 +292,7 @@ def test_the_assistant_department_offers_only_read_only_tools():
         "assistant.market_chart",
         "assistant.risk_status",
         "assistant.account_balance",
+        "assistant.platform_status",
+        "assistant.recent_incidents",
     }
     assert all(a.risk is ToolRisk.READ_ONLY and a.handler is not None for a in dept.actions)
