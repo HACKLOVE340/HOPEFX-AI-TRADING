@@ -771,7 +771,7 @@ class ModelRegistry:
             if digest:
                 by_digest.setdefault(digest, []).append(name)
             file_path = entry.get("file", "")
-            if file_path and not Path(file_path).exists():
+            if file_path and not self._resolve_artifact(entry).exists():
                 missing.append(name)
 
         duplicates = {d: sorted(names) for d, names in by_digest.items() if len(names) > 1}
@@ -810,8 +810,7 @@ class ModelRegistry:
             "stale_metrics": stale,
         }
 
-    @staticmethod
-    def _entries_disagreeing_with_their_artifact(versions: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    def _entries_disagreeing_with_their_artifact(self, versions: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
         """Entries whose recorded metrics contradict the artifact's own metadata.
 
         The trainer writes ``<stem>_meta.json`` beside the ``.pkl`` in the same
@@ -834,8 +833,8 @@ class ModelRegistry:
         """
         findings: list[dict[str, Any]] = []
         for name, entry in versions.items():
-            artifact = Path(entry.get("file", ""))
-            if not artifact.name or not artifact.exists():
+            artifact = self._resolve_artifact(entry)
+            if not entry.get("file") or not artifact.name or not artifact.exists():
                 continue
             sidecar = artifact.with_name(f"{artifact.stem}_meta.json")
             if not sidecar.exists():
@@ -875,11 +874,11 @@ class ModelRegistry:
         return manifest["versions"].get(name)
 
     def active_path(self) -> Path | None:
-        """Return the Path to the active model artifact, or None."""
+        """Return the resolved active artifact path, independent of process cwd."""
         entry = self.active_version()
         if not entry:
             return None
-        return Path(entry["file"])
+        return self._resolve_artifact(entry)
 
     def list_versions(self) -> dict[str, dict[str, Any]]:
         """Return all registered versions keyed by name."""
@@ -890,11 +889,13 @@ class ModelRegistry:
         return self._load()["versions"].get(name)
 
     def refresh_digest(self, name: str) -> str:
-        """Recompute and persist the SHA-256 digest for *name* after the artifact changes.
+        """Recompute the SHA-256 digest for *name* without normalising changed bytes.
 
-        Call this immediately after retraining overwrites a model file so the
-        manifest digest stays in sync with the artifact on disk. Without this,
-        verify() will report a mismatch for every request after a retrain.
+        This compatibility method is intentionally fail-closed. A changed model
+        artifact is a new candidate and must be registered under a new version,
+        evaluated, and promoted through the normal gates. Updating the digest of
+        an existing entry after retraining would bind old OOS/P&L/trade evidence
+        to different bytes and silently bypass the promotion boundary.
 
         Parameters
         ----------
@@ -914,25 +915,19 @@ class ModelRegistry:
             raise KeyError(f"Version '{name}' not found in registry")
 
         entry = manifest["versions"][name]
-        artifact = Path(entry["file"])
-        if not artifact.exists():
-            raise FileNotFoundError(f"Artifact missing: {artifact}")
+        artifact = self._require_artifact(name, entry)
+        old_digest = str(entry.get("sha256") or "")
+        if not old_digest:
+            raise RuntimeError(f"Version '{name}' has no registered SHA-256; re-register the artifact")
 
-        old_digest = entry.get("sha256", "")
         new_digest = sha256_file(artifact)
+        if new_digest != old_digest:
+            raise RuntimeError(
+                f"Refusing to refresh digest for '{name}': registered artifact bytes changed. "
+                "Register the retrained artifact as a new version and pass ModelRegistry.promote() gates."
+            )
 
-        if new_digest == old_digest:
-            logger.debug("ModelRegistry: digest unchanged for '%s' (%s…)", name, new_digest[:12])
-            return new_digest
-
-        entry["sha256"] = new_digest
-        self._save(manifest)
-        logger.info(
-            "ModelRegistry: digest refreshed for '%s'  old=%s… new=%s…",
-            name,
-            old_digest[:12],
-            new_digest[:12],
-        )
+        logger.debug("ModelRegistry: digest unchanged for '%s' (%s…)", name, new_digest[:12])
         return new_digest
 
     def retire(self, name: str) -> None:

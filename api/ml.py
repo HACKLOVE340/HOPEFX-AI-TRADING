@@ -948,29 +948,33 @@ async def trigger_retrain(
                     return
                 logger.info("Model retraining completed")
 
-                # Refresh the registry digest for the active model so that
-                # verify_active() reflects the newly written artifact.
-                # Without this, every integrity check after retrain reports
-                # a SHA-256 mismatch against the stale pre-retrain digest.
+                # Retraining must never bless changed active bytes by rewriting the
+                # registered digest. Verify the active artifact instead. A mismatch
+                # is a hard governance signal: the new bytes must be registered as
+                # a candidate and promoted through ModelRegistry gates.
                 try:
                     from ml.model_registry import get_registry
 
                     reg = get_registry()
                     active = reg.active_version()
                     if active:
-                        new_digest = reg.refresh_digest(active["name"])
-                        logger.info(
-                            "Registry digest refreshed for '%s' after retrain: %s…",
-                            active["name"],
-                            new_digest[:16],
-                        )
+                        ok, reason = reg.verify_active()
+                        if not ok:
+                            logger.critical(
+                                "Retrain changed or invalidated active registry artifact '%s': %s. "
+                                "New bytes are NOT approved; register and promote a new version.",
+                                active["name"],
+                                reason,
+                            )
+                        else:
+                            logger.info("Active registry artifact remains integrity-valid after retrain")
                     else:
                         logger.warning(
                             "Retrain complete but no active version in registry — "
-                            "run registry.register() to add the new artifact."
+                            "register the candidate and pass promotion gates before activation."
                         )
                 except Exception as reg_exc:
-                    logger.error("Failed to refresh registry digest after retrain: %s", reg_exc)
+                    logger.error("Failed to verify registry integrity after retrain: %s", reg_exc)
             else:
                 logger.warning("train_with_macro.py not found — skipping retrain")
         except Exception as exc:

@@ -449,29 +449,32 @@ def ml_daily_full_retrain(self=None):
             trainer = HourlyTrainer()
             asyncio.run(trainer.run_full_retrain())
 
-            # Refresh the registry digest for the active model so that
-            # verify_active() reflects the newly written artifact.
-            # Without this, every integrity check after retrain reports
-            # a SHA-256 mismatch against the stale pre-retrain digest.
+            # Never normalise newly trained bytes into the active registry entry.
+            # If training touched the active artifact, integrity must fail until a
+            # separately registered candidate passes the authoritative gates.
             try:
                 from ml.model_registry import get_registry
 
                 reg = get_registry()
                 active = reg.active_version()
                 if active:
-                    new_digest = reg.refresh_digest(active["name"])
-                    logger.info(
-                        "ml_daily_full_retrain: registry digest refreshed for '%s' — %s…",
-                        active["name"],
-                        new_digest[:16],
-                    )
+                    ok, reason = reg.verify_active()
+                    if not ok:
+                        logger.critical(
+                            "ml_daily_full_retrain: active registry artifact '%s' failed integrity: %s. "
+                            "New bytes remain unapproved until registered and promoted.",
+                            active["name"],
+                            reason,
+                        )
+                    else:
+                        logger.info("ml_daily_full_retrain: active registry artifact remains integrity-valid")
                 else:
                     logger.warning(
                         "ml_daily_full_retrain: retrain complete but no active version in "
-                        "registry — run registry.register() to add the new artifact."
+                        "registry — register and gate the candidate before activation."
                     )
             except Exception as reg_exc:
-                logger.error("ml_daily_full_retrain: failed to refresh registry digest: %s", reg_exc)
+                logger.error("ml_daily_full_retrain: registry integrity verification failed: %s", reg_exc)
 
         return {"status": "ok"}
     except RuntimeError as exc:
