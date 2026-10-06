@@ -110,46 +110,48 @@ class TestConfidenceGate:
     def test_a_confident_long_passes(self, filt):
         assert filt.check(_signal("BUY", 0.95)).passed is True
 
-    def test_a_decisive_short_is_blocked_S81(self):
-        """S-81: the SELL path is inverted. Documented, not endorsed.
-
-        `confidence` here is the raw ML P(up) -- core/signal_engine.py passes
-        `signal_payload["probability"]` straight in. So P(up)=0.05 is a
-        *maximum-conviction short*. It is blocked, by the absolute floor
-        `_MIN_CONFIDENCE_ABS = 0.55` applied to raw P(up) rather than to
-        `1 - P(up)`.
-        """
+    def test_a_decisive_short_passes_S81(self):
+        """S-81 fixed: `confidence` is the raw ML P(up), so P(up)=0.05 is a
+        maximum-conviction short. Conviction for a short is 1 - P(up)."""
         result = SignalFilter()._gate_confidence("SELL", 0.05, regime="TRENDING")
-
-        assert result.passed is False
-        assert "floor" in result.reason
-
-    def test_a_bullish_probability_forwards_a_short_S81(self):
-        """The other half of S-81, and the dangerous half.
-
-        `_THRESHOLD_SHORT = 0.42` is plainly the lower edge of a two-sided band
-        (`_THRESHOLD_LONG = 0.58`, symmetric about 0.5). The SELL branch blocks
-        when `confidence < threshold_short`, which is backwards: it rejects
-        exactly the shorts that should pass and admits the ones that should
-        not. At P(up)=0.95 the model expects the market to *rise*, and the
-        SELL is forwarded to execution.
-        """
-        result = SignalFilter()._gate_confidence("SELL", 0.95, regime="TRENDING")
 
         assert result.passed is True
 
-    def test_the_short_band_is_inverted_across_its_whole_range_S81(self):
-        """Measured, so the shape of the defect is unambiguous in the record."""
-        instance = SignalFilter()
-        passing = [
-            c
-            for c in (0.02, 0.05, 0.15, 0.30, 0.41, 0.45, 0.50, 0.55, 0.60, 0.75, 0.95)
-            if instance._gate_confidence("SELL", c, regime="TRENDING").passed
-        ]
+    def test_a_bullish_probability_never_forwards_a_short_S81(self):
+        """At P(up)=0.95 the model expects a rise; a SELL must be refused."""
+        result = SignalFilter()._gate_confidence("SELL", 0.95, regime="TRENDING")
 
-        # A correct two-sided band would pass the LOW probabilities.
-        assert min(passing) >= 0.55
-        assert 0.05 not in passing
+        assert result.passed is False
+        assert result.gate == "confidence"
+
+    def test_the_short_band_is_the_mirror_of_the_long_band_S81(self):
+        """Measured across the range: SELL passes exactly where BUY would at 1 - p."""
+        instance = SignalFilter()
+        grid = (0.02, 0.05, 0.15, 0.30, 0.41, 0.45, 0.50, 0.55, 0.60, 0.75, 0.95)
+        sell_pass = [c for c in grid if instance._gate_confidence("SELL", c, regime="TRENDING").passed]
+        buy_pass = [c for c in grid if instance._gate_confidence("BUY", c, regime="TRENDING").passed]
+
+        assert sell_pass and max(sell_pass) <= sf._THRESHOLD_SHORT
+        assert 0.05 in sell_pass
+        assert all(c >= sf._THRESHOLD_LONG for c in buy_pass)
+        for c in grid:
+            mirrored = round(1.0 - c, 10)
+            assert (
+                instance._gate_confidence("SELL", c, regime="TRENDING").passed
+                == instance._gate_confidence("BUY", mirrored, regime="TRENDING").passed
+            )
+
+    def test_regime_tightening_tightens_shorts_too_S81(self):
+        """MEAN_REVERTING (+0.05) must make a borderline short fail, not pass."""
+        borderline = sf._THRESHOLD_SHORT - 0.02
+        instance = SignalFilter()
+
+        assert instance._gate_confidence("SELL", borderline, regime="TRENDING").passed is True
+        assert instance._gate_confidence("SELL", borderline, regime="MEAN_REVERTING").passed is False
+
+    def test_a_zero_probability_is_not_mistaken_for_missing_S81(self):
+        """P(up)=0.0 is falsy; it must not fall through to another field."""
+        assert SignalFilter._extract_confidence({"probability": 0.0, "confidence": 0.9}) == 0.0
 
     def test_a_weak_long_is_blocked(self, filt):
         result = filt.check(_signal("BUY", 0.51))
@@ -571,3 +573,105 @@ class TestPublicSurface:
             assert result.passed is False
             assert result.gate != ""
             assert result.reason != ""
+
+
+# ── regime classification from OHLCV ──────────────────────────────────────────
+
+
+def _closes_frame(closes):
+    return pd.DataFrame({"close": np.asarray(closes, dtype=float)})
+
+
+class TestOhlcvRegime:
+    @pytest.fixture(autouse=True)
+    def _no_orchestrator_or_bubble(self, monkeypatch):
+        import sys
+        import types
+
+        mod = types.ModuleType("data_layer.orchestrator")
+        mod.orchestrator = types.SimpleNamespace(get_ml_features=lambda: {})
+        monkeypatch.setitem(sys.modules, "data_layer.orchestrator", mod)
+        monkeypatch.setattr(sf, "_is_parabolic", lambda ohlcv: False)
+
+    def test_the_high_vol_branch_is_unreachable_S84(self):
+        """S-84, pinned not changed: with a 50-close window, population std gives
+        14*var(last 14) <= 49*var(all 49), so rv_14 <= sqrt(49/14)*rv_90 ~ 1.87*rv_90.
+        `rv_14 > 2.0 * rv_90` can never hold; HIGH_VOL is never returned here.
+        Even the most extreme possible burst classifies as something else."""
+        assert (49 / 14) ** 0.5 < 2.0
+        rng = np.random.default_rng(0)
+        calm = 2000 * np.exp(np.cumsum(rng.normal(0, 1e-6, 46)))
+        for burst_len in range(1, 5):
+            burst = calm[-1] * np.exp(np.cumsum(rng.normal(0, 0.05, burst_len)))
+            closes = np.concatenate([calm, burst])[-50:]
+            assert SignalFilter()._get_current_regime(_closes_frame(closes)) != "HIGH_VOL"
+
+    def test_hurst_routes_to_mean_reverting_and_trending(self, monkeypatch):
+        closes = 2000 + np.sin(np.arange(50)) * 0.5
+        monkeypatch.setattr(SignalFilter, "_hurst_exponent", staticmethod(lambda p: 0.30))
+        assert SignalFilter()._get_current_regime(_closes_frame(closes)) == "MEAN_REVERTING"
+        monkeypatch.setattr(SignalFilter, "_hurst_exponent", staticmethod(lambda p: 0.70))
+        assert SignalFilter()._get_current_regime(_closes_frame(closes)) == "TRENDING"
+        monkeypatch.setattr(SignalFilter, "_hurst_exponent", staticmethod(lambda p: 0.50))
+        assert SignalFilter()._get_current_regime(_closes_frame(closes)) == "unknown"
+
+    def test_too_little_history_is_unknown(self):
+        assert SignalFilter()._get_current_regime(_closes_frame([2000.0] * 5)) == "unknown"
+
+    def test_a_parabolic_market_overrides_everything(self, monkeypatch):
+        monkeypatch.setattr(sf, "_is_parabolic", lambda ohlcv: True)
+        assert SignalFilter()._get_current_regime(_closes_frame([2000.0] * 50)) == "HIGH_VOL_PARABOLIC"
+
+
+# ── multi-timeframe confluence ────────────────────────────────────────────────
+
+
+class TestMtfConfluence:
+    @pytest.fixture
+    def store(self, monkeypatch):
+        import sys
+        import types
+
+        holder = {"store": {}}
+        mod = types.ModuleType("research.pipeline.mtf_fusion")
+        mod.get_mtf_store = lambda: holder["store"]
+        monkeypatch.setitem(sys.modules, "research.pipeline.mtf_fusion", mod)
+        return holder
+
+    @pytest.mark.parametrize(
+        ("direction", "h4", "d1", "aligned"),
+        [
+            ("BUY", 0.9, 0.9, True),
+            ("BUY", 0.9, 0.1, False),
+            ("SELL", 0.1, 0.1, True),
+            ("SELL", 0.9, 0.9, False),
+        ],
+    )
+    def test_both_timeframes_must_agree_with_the_direction(self, store, direction, h4, d1, aligned):
+        store["store"] = {"XAU_USD": {"h4_trend_up": h4, "d1_trend_up": d1}}
+        result = SignalFilter()._gate_mtf_confluence("XAU_USD", direction, 0.9)
+        assert result.passed is aligned
+        assert result.mtf_aligned is aligned
+        if not aligned:
+            assert result.gate == "mtf_confluence"
+
+    def test_no_store_or_no_features_is_unmeasured_not_aligned(self, store):
+        store["store"] = None
+        assert SignalFilter()._gate_mtf_confluence("XAU_USD", "BUY", 0.9).mtf_aligned is None
+        store["store"] = {}
+        assert SignalFilter()._gate_mtf_confluence("XAU_USD", "BUY", 0.9).mtf_aligned is None
+
+    def test_a_store_error_is_reported_as_unmeasured(self, monkeypatch):
+        import sys
+        import types
+
+        mod = types.ModuleType("research.pipeline.mtf_fusion")
+
+        def _boom():
+            raise RuntimeError("store down")
+
+        mod.get_mtf_store = _boom
+        monkeypatch.setitem(sys.modules, "research.pipeline.mtf_fusion", mod)
+        result = SignalFilter()._gate_mtf_confluence("XAU_USD", "SELL", 0.1)
+        assert result.passed is True
+        assert result.mtf_aligned is None

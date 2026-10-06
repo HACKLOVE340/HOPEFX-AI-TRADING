@@ -547,9 +547,9 @@ class TestSignalFilter:
         assert "global" in stats
         assert "circuit_breaker" in stats
 
-    def test_short_signal_high_confidence(self):
-        # 'short' direction has a higher confidence threshold; test that low conf blocks it
-        sig = {"direction": "short", "confidence": 0.20, "symbol": "XAUUSD"}
+    def test_short_signal_with_bullish_probability_is_blocked(self):
+        # The value is P(up) (S-81): a short at P(up)=0.80 contradicts the model.
+        sig = {"direction": "short", "confidence": 0.80, "symbol": "XAUUSD"}
         result = self.sf.check(sig)
         assert result.passed is False
         assert result.gate == "confidence"

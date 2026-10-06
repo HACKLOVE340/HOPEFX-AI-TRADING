@@ -1436,12 +1436,23 @@ def _run_signal_filter(
         logger.debug("Signal filter error (falling back to ML prob gate): %s", exc)
 
     # Legacy fallback: raw ML probability threshold
-    ml_prob: float = signal_payload.get("probability", 0.5)
+    # `probability` is P(up); a short's conviction is 1 - P(up) (S-81).
+    # Unknown directions fail closed.
+    ml_prob = float(signal_payload.get("probability", 0.5))
     min_prob = float(os.getenv("ML_MIN_TRADE_PROB", "0.58"))
-    if ml_prob < min_prob:
+    direction = str(signal_payload.get("direction", "")).upper()
+    if direction in ("BUY", "LONG"):
+        conviction = ml_prob
+    elif direction in ("SELL", "SHORT"):
+        conviction = 1.0 - ml_prob
+    else:
+        logger.info("Auto-trade skipped (fallback gate): direction %r (%s)", direction, symbol)
+        return False
+    if conviction < min_prob:
         logger.info(
-            "Auto-trade skipped (fallback gate): ML prob %.3f < %.3f (%s)",
-            ml_prob,
+            "Auto-trade skipped (fallback gate): %s conviction %.3f < %.3f (%s)",
+            direction,
+            conviction,
             min_prob,
             symbol,
         )

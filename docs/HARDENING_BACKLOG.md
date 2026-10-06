@@ -7662,7 +7662,19 @@ Two candidate remedies, if the desk wants arm 2 to be live:
 
 ---
 
-## Round 25 — the SELL gate is inverted (S-81) — **needs a decision**
+## Round 25 — the SELL gate is inverted (S-81) — **FIXED 2026-10-06 (owner instruction)**
+
+> **Resolution.** The owner instructed the fix on 2026-10-06 ("start fixing
+> everything"). The proposed patch below was applied to both
+> `ml/signal_filter.py::_gate_confidence` and the legacy fallback in
+> `core/signal_engine.py::_run_signal_filter`. A short's conviction is now
+> `1 - P(up)`, and a short needs `P(up) <= threshold_short`. Regime tightening
+> now tightens shorts too. Two more changes are fail-closed: an unknown
+> direction is refused (it used to pass), and `_extract_confidence` no longer
+> treats `P(up)=0.0` as missing. The `_S81` tests now assert the correct band.
+> They mirror BUY at `1 - p` across the whole grid, and 8 of them fail on the
+> pre-fix tree. **Live strategy signals remain off (§A18).** This fix makes
+> shorts *possible* once signals are re-enabled; it does not enable them.
 
 `ml/signal_filter.py::_gate_confidence` is the last check between a model
 probability and an order. `core/signal_engine.py:1284` calls it, and
@@ -7838,6 +7850,26 @@ Also pinned: feeding every dimension exactly a grade threshold (0.75, 0.60)
 produces `0.7499999999999999` from the six-term weighted sum and grades one band
 low. Advisory, and arbitrary to a part in 1e16 — recorded so nobody reads the
 boundary off the docstring and concludes the grader is broken.
+---
+
+### S-84 — `_get_current_regime` can never return `HIGH_VOL` — **OPEN, needs a decision**
+
+Found 2026-10-06 while raising `ml/signal_filter.py` coverage (78% → 89%).
+`SignalFilter._get_current_regime` takes the last 50 closes (49 log returns).
+It returns `HIGH_VOL` when `rv_14 > 2.0 * rv_90`, where `rv_90` is the
+population std of **all 49** returns, and those include the last 14. For any
+data, `14·var(last 14) ≤ 49·var(all 49)`, so `rv_14 ≤ √(49/14)·rv_90 ≈ 1.87·rv_90`.
+The branch is unreachable by construction, so the +0.03 HIGH_VOL tightening in
+`_gate_confidence` never applies through this path. (`_gate_regime` has its own
+HIGH_VOL check against a 90-day median and is not affected.) This is the same
+defect class as S-80: a threshold set above the ceiling the statistic can reach.
+
+The remedy is a strategy call, so it is pinned and not changed. Either compare
+against a *disjoint* baseline (returns before the last 14), or lower the
+multiplier below 1.87. Pinned by
+`tests/unit/test_ml_signal_filter.py::TestOhlcvRegime::test_the_high_vol_branch_is_unreachable_S84`,
+which fails as soon as the branch becomes reachable.
+
 ---
 
 ## Round 27 — Auditable capability adapters and AI tool rollout
