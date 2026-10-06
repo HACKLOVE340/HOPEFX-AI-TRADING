@@ -916,6 +916,33 @@ class DepartmentMemoryEntry(Base):
     __table_args__ = (Index("ix_ai_dept_memory_scope", "department", "kind", "created_at"),)
 
 
+class OperatorMemoryEntry(Base):
+    """Durable operator-scoped AI memory for §16.
+
+    Working memory is intentionally absent from durable storage. Session,
+    episodic, project and approved long-term entries live here so a deployment
+    restart does not silently erase the context the product says it retains.
+    The full governed entry is stored as JSON, while owner/tier/session columns
+    remain first-class so isolation and deletion are enforced in SQL.
+    """
+
+    __tablename__ = "ai_operator_memory"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    entry_id = Column(String(64), nullable=False, unique=True, index=True)
+    operator = Column(String(128), nullable=False, index=True)
+    tier = Column(String(16), nullable=False, index=True)
+    kind = Column(String(64), nullable=False, index=True)
+    session_id = Column(String(192), nullable=True, index=True)
+    entry_json = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=_utcnow, nullable=False, index=True)
+
+    __table_args__ = (
+        Index("ix_ai_operator_memory_scope", "operator", "tier", "created_at"),
+        Index("ix_ai_operator_memory_session", "operator", "session_id"),
+    )
+
+
 class SupportTicket(Base):
     """A customer conversation, and who is allowed to close it.
 

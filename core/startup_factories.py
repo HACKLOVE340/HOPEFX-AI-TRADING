@@ -1124,7 +1124,7 @@ async def init_ai_agent_sweep(s: Any) -> Any:
 
 
 async def init_ai_memory(s: Any) -> Any:
-    """Give department memory a store that outlives the process.
+    """Give department and operator-tier memory stores that outlive the process.
 
     Spec §2's `memory/`. Without this, everything a department observes lives in
     a process-local deque and evaporates on restart — the same defect the
@@ -1136,7 +1136,8 @@ async def init_ai_memory(s: Any) -> Any:
     in-process memory rather than losing the departments entirely.
     `store.backend_is_durable()` reports which of the two happened.
     """
-    from ai.memory import store
+    from ai.memory import store, tiers
+    from ai.memory.operator_sql_backend import SqlOperatorMemoryBackend
     from ai.memory.sql_backend import SqlMemoryBackend
     from api.admin import log_activity
 
@@ -1148,13 +1149,17 @@ async def init_ai_memory(s: Any) -> Any:
 
     if session_factory is None:
         logger.warning(
-            "AI department memory is process-local — no database session factory. "
-            "Everything a department observes will be lost on restart.",
+            "AI memory is process-local — no database session factory. "
+            "Department observations and durable operator tiers will be lost on restart.",
         )
         return None
 
     store.set_backend(SqlMemoryBackend(session_factory))
-    log_activity("AI department memory bound to ai_department_memory (survives restart)")
+    tiers.set_backend(SqlOperatorMemoryBackend(session_factory))
+    log_activity(
+        "AI memory bound to durable SQL stores "
+        "(department + operator tiers; working memory remains turn-local)"
+    )
     return session_factory
 
 

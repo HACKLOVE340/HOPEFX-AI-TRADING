@@ -34,8 +34,8 @@ durable, so a secret written here outlives the conversation that leaked it.
 
 from __future__ import annotations
 
-import itertools
 import json
+import uuid
 import logging
 import threading
 from copy import deepcopy
@@ -72,7 +72,48 @@ _TURN_SCOPED = ("working",)
 _SESSION_SCOPED = ("working", "session")
 
 _LOCK = threading.Lock()
-_IDS = itertools.count(1)
+
+#: Optional durable backend for operator-scoped tiers. Working memory is
+#: deliberately never persisted: a process restart ends the interrupted turn.
+_BACKEND: Any | None = None
+
+
+def set_backend(backend: Any | None) -> None:
+    """Install the operator-memory backend used by durable tiers."""
+    global _BACKEND
+    _BACKEND = backend
+
+
+def current_backend() -> Any | None:
+    """Return the installed operator-memory backend, if any."""
+    return _BACKEND
+
+
+def backend_is_durable() -> bool:
+    """Whether session/project/episodic/long-term memory can survive restart."""
+    return _BACKEND is not None
+
+
+def _new_id(prefix: str) -> str:
+    """Collision-safe across workers and restarts."""
+    return f"{prefix}{uuid.uuid4().hex}"
+
+
+def _persist(entry: dict[str, Any]) -> None:
+    """Best-effort durability for every tier except working memory."""
+    if entry["tier"] == "working" or _BACKEND is None:
+        return
+    try:
+        _BACKEND.write_entry(deepcopy(entry))
+    except Exception:
+        # Remembering context must not take chat/trading down, but the loss of
+        # durability must be visible rather than silently presented as stored.
+        logger.exception(
+            "ai.memory: durable operator-memory write failed for tier=%s",
+            entry["tier"],
+        )
+
+
 #: A plain dict, not a defaultdict: `_bucket` creates each deque with the
 #: tier's own maxlen, and a default factory would silently create an
 #: unbounded one for anything that reached this dict another way.
@@ -149,7 +190,7 @@ def remember(
     )
 
     entry = {
-        "id": f"m{next(_IDS)}",
+        "id": _new_id("m"),
         "tier": tier,
         "operator": operator,
         "kind": kind,
@@ -162,6 +203,7 @@ def remember(
         entry["session_id"] = session_id
     with _LOCK:
         _bucket(operator, tier).append(deepcopy(entry))
+    _persist(entry)
     return deepcopy(entry)
 
 
@@ -218,17 +260,44 @@ def _remember_approved_long_term(
     }
     with _LOCK:
         _bucket(operator, "long_term").append(deepcopy(entry))
+    _persist(entry)
     return deepcopy(entry)
 
+
 def recall(tier: str, *, operator: str, kind: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
-    """What this operator has at this tier, newest first."""
+    """What this operator has at this tier, newest first.
+
+    Durable tiers merge the database view with this process's cache, keyed by
+    entry id. The cache wins for an id so a write that reached memory but whose
+    database write failed remains usable for the rest of this process.
+    """
     if tier not in LIMITS:
         raise ValueError(f"unknown tier {tier!r}")
     with _LOCK:
-        rows = deepcopy(list(_bucket(operator, tier)))
+        local_rows = deepcopy(list(_bucket(operator, tier)))
+
+    rows_by_id = {row["id"]: row for row in local_rows}
+    if tier != "working" and _BACKEND is not None:
+        try:
+            durable_rows = _BACKEND.read_entries(
+                operator=operator,
+                tier=tier,
+                kind=kind,
+                limit=LIMITS[tier],
+            )
+            for row in durable_rows:
+                rows_by_id.setdefault(row["id"], row)
+        except Exception:
+            logger.exception(
+                "ai.memory: durable operator-memory read failed for tier=%s",
+                tier,
+            )
+
+    rows = list(rows_by_id.values())
     if kind:
         rows = [r for r in rows if r["kind"] == kind]
-    return list(reversed(rows))[: max(0, limit)]
+    rows.sort(key=lambda r: str(r.get("at", "")), reverse=True)
+    return deepcopy(rows[: max(0, limit)])
 
 
 def recall_all(*, operator: str) -> dict[str, list[dict[str, Any]]]:
@@ -266,6 +335,20 @@ def _clear(operator: str, scoped: tuple[str, ...], *, session_id: str | None = N
                     removed += len(bucket) - len(kept)
                     bucket.clear()
                     bucket.extend(kept)
+
+    durable_tiers = tuple(tier for tier in scoped if tier != "working")
+    if durable_tiers and _BACKEND is not None:
+        try:
+            _BACKEND.delete_scope(
+                operator=operator,
+                tiers=durable_tiers,
+                session_id=session_id,
+            )
+        except Exception:
+            logger.exception("ai.memory: durable session cleanup failed")
+            # A history endpoint must not say "cleared" when rows that survive a
+            # restart are still present.
+            raise RuntimeError("durable memory cleanup failed") from None
     return removed
 
 
@@ -288,14 +371,25 @@ def forget_operator(operator: str) -> int:
 def find(entry_id: str, *, operator: str) -> dict[str, Any] | None:
     """One entry, if it belongs to this operator.
 
-    Scoped on purpose: an id is a guessable handle, and a lookup that ignored
-    the owner would be a read of somebody else's memory by trying numbers.
+    Scoped on purpose: an id is a handle, and a lookup that ignored the owner
+    would be a read of somebody else's memory by trying ids.
     """
     with _LOCK:
         for tier in TIERS:
             for entry in _ENTRIES.get((operator, tier), ()):
                 if entry["id"] == entry_id:
                     return deepcopy(entry)
+
+    if _BACKEND is not None:
+        try:
+            entry = _BACKEND.find_entry(entry_id=entry_id, operator=operator)
+        except Exception:
+            logger.exception("ai.memory: durable operator-memory lookup failed")
+            return None
+        if entry is not None:
+            with _LOCK:
+                _bucket(operator, entry["tier"]).append(deepcopy(entry))
+            return deepcopy(entry)
     return None
 
 
@@ -313,18 +407,45 @@ def _find_mutable(entry_id: str, *, operator: str) -> dict[str, Any] | None:
     return None
 
 
+def _replace_entry(entry: dict[str, Any]) -> None:
+    """Persist and cache a governed correction to one existing entry."""
+    operator = str(entry.get("operator", ""))
+    tier = str(entry.get("tier", ""))
+    if tier not in LIMITS or not operator:
+        raise ValueError("replacement memory entry must retain its owner and tier")
+
+    if tier != "working" and _BACKEND is not None:
+        # Correcting retained memory is a user-governed mutation. Unlike an
+        # ordinary remember(), it must not report success if durable state did
+        # not change.
+        _BACKEND.update_entry(deepcopy(entry))
+
+    with _LOCK:
+        bucket = _bucket(operator, tier)
+        for index, current in enumerate(bucket):
+            if current["id"] == entry["id"]:
+                bucket[index] = deepcopy(entry)
+                break
+        else:
+            bucket.append(deepcopy(entry))
+
+
 def stats(*, operator: str) -> dict[str, int]:
-    return {tier: len(_ENTRIES.get((operator, tier), ())) for tier in TIERS}
+    return {tier: len(recall(tier, operator=operator, limit=LIMITS[tier])) for tier in TIERS}
 
 
 def reset_for_testing() -> None:
+    global _BACKEND
     with _LOCK:
         _ENTRIES.clear()
+    _BACKEND = None
 
 
 __all__ = [
     "LIMITS",
     "TIERS",
+    "backend_is_durable",
+    "current_backend",
     "end_session",
     "end_turn",
     "find",
@@ -333,5 +454,6 @@ __all__ = [
     "recall_all",
     "remember",
     "reset_for_testing",
+    "set_backend",
     "stats",
 ]

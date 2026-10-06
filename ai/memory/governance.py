@@ -35,8 +35,8 @@ and the approver's name is stored with it.
 
 from __future__ import annotations
 
-import itertools
 import json
+import uuid
 import logging
 import threading
 from copy import deepcopy
@@ -50,7 +50,6 @@ from ai.memory import graph, store, tiers
 logger = logging.getLogger(__name__)
 
 _LOCK = threading.Lock()
-_IDS = itertools.count(1)
 
 #: operator -> proposal id -> proposal, awaiting approval.
 _PENDING: dict[str, dict[str, dict[str, Any]]] = {}
@@ -101,6 +100,21 @@ def forget(*, operator: str) -> ForgetResult:
 
     durable_rows = 0
     unreachable: list[str] = []
+
+    operator_backend = tiers.current_backend()
+    if operator_backend is not None:
+        try:
+            durable_rows += int(operator_backend.delete_operator(operator=operator) or 0)
+        except Exception:
+            logger.exception("ai.memory: durable operator-memory delete failed for %s", operator)
+            unreachable.append(
+                "The durable operator-memory backend refused the delete; retained "
+                "session/project/episodic/long-term rows may still be on disk."
+            )
+
+    # Department memory is a separate store keyed by department. Keep its
+    # existing honesty check: it may contain operator-derived observations but
+    # cannot currently express an operator-scoped delete.
     backend = store.current_backend()
     if backend is not None:
         deleter = getattr(backend, "delete", None)
@@ -157,7 +171,7 @@ def correct(entry_id: str, *, operator: str, value: Any, by: str) -> dict[str, A
     "no such entry", deliberately, so an id cannot be used to discover which
     entries exist for somebody else.
     """
-    entry = tiers._find_mutable(entry_id, operator=operator)
+    entry = tiers.find(entry_id, operator=operator)
     if entry is None:
         return None
 
@@ -168,6 +182,7 @@ def correct(entry_id: str, *, operator: str, value: Any, by: str) -> dict[str, A
     entry["corrected_by"] = by
     entry["corrected_at"] = datetime.now(UTC).isoformat()
     entry["value"] = value
+    tiers._replace_entry(entry)
     return deepcopy(entry)
 
 
@@ -179,7 +194,7 @@ def propose_long_term(*, operator: str, kind: str, value: Any, source: str) -> d
         {"operator": operator, "kind": kind, "value": value, "source": source}
     )
     proposal = {
-        "id": f"p{next(_IDS)}",
+        "id": f"p{uuid.uuid4().hex}",
         "operator": operator,
         "kind": kind,
         "value": value,

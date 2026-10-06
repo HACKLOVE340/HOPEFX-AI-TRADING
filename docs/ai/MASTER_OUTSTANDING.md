@@ -8042,7 +8042,15 @@ Evidence is encoded in
 the branch; this entry does **not** claim a fresh local or CI pass until one is
 observed.
 
-**Still open:** tiered operator memory and pending proposals remain process-local,
-so approved/session/project state does not recover after a process restart.
-The separate department-memory backend is durable, but it is keyed by department
-and is deliberately not treated as equivalent to per-operator tier storage.
+**Durability follow-up (2026-10-06):** session, episodic, project and approved
+long-term operator memory now have a separate SQL backend wired at startup.
+Working memory remains turn-local by design and is never persisted. Operator
+deletion reaches the durable tier store by operator id, and session clearing
+deletes only the named authenticated session from durable storage. Memory ids
+are UUID-based rather than process-local counters so multiple workers cannot
+collide after persistence is enabled.
+
+**Still open:** pending long-term proposals remain process-local. This branch
+change has not been claimed as runtime-verified until focused tests and CI are
+observed; the department-memory backend remains a separate department-keyed
+store and is not treated as equivalent to per-operator tier storage.
