@@ -6872,21 +6872,23 @@ which does this platform already enforce?**
 
 ### The answer
 
-    26 AOS invariants · 3 covered · 14 partial · 9 absent
+    26 AOS invariants · 4 covered · 14 partial · 8 absent
 
 *As first mapped on 2026-09-10 this read `2 covered ... 11 absent`. The figure
 above is the current one, because this is a living document and the check in
 `scripts/doc_metrics.py` measures it against the register on every commit.
-AOS-EVID-028 moved from absent to covered on 2026-09-11 — see §E54.*
+AOS-EVID-028 moved from absent to covered on 2026-09-11 — see §E54. AOS-EVAL-089
+moved from absent to covered on 2026-10-06 when capability readiness became a
+measured vector instead of one state label.*
 
 `docs/ai/specs/AOS_INVARIANT_REGISTER.toml` carries the map, one row per
 invariant, each naming the predicates or mechanism that enforce it and — where
-they do not — stating the gap. The two covered are `AOS-GOV-070` (No
-Self-Elevation → `verify_no_privilege_escalation`) and `AOS-API-001`
-(executable/API/documentation reconciliation → the API doc generator plus the
-test that fails when the committed file drifts).
+they do not — stating the gap. Four are covered now: `AOS-GOV-070` (No
+Self-Elevation), `AOS-API-001` (executable/API/documentation reconciliation),
+`AOS-EVID-028` (evidence-backed epistemic monotonicity), and `AOS-EVAL-089`
+(capability-specific readiness vectors).
 
-**This is a map, not a plan.** Several of the eleven absent rows are meaningful
+**This is a map, not a plan.** Several of the eight absent rows are meaningful
 only once the AI OS has planes this repository does not have. Which of them to
 build is the owner's call, and nothing here presumes it.
 
@@ -7106,7 +7108,7 @@ governance decision, not a code change.
 when the register was built on 2026-09-10 — is now COVERED by
 `spatial.verify_epistemic_monotonicity`. AOS-STATE-019 gained two predicates.
 
-    26 AOS invariants · 3 covered · 14 partial · 9 absent
+    At that point the register read covered=3, partial=14, absent=9.
 
 The spatial work needed that invariant first and hardest, which is why it is the
 one that got built. The register updated itself the moment the predicates
