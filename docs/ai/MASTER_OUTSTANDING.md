@@ -4745,12 +4745,19 @@ also required the new GET to carry a capability row in `ai/policy/roles.py`.
 An unregistered id is a 404, not a silent no-op: a typo that returns 200 makes
 the surface it was meant for look permanently neglected.
 
-### Still open
+### Review-reporting follow-up — 2026-10-06
 
-Nothing calls `mark_reviewed()` yet — the frontend has to report when a panel is
-actually opened, and no page does that today. The tracker and its endpoints are
-wired and exercised; the reporting half is the next step, and is named here
-rather than implied.
+The AI Hub now reports a review when the operator focuses a workspace surface
+whose stable `key` exactly matches one of the declared reviewable-surface ids.
+It does not infer from free-text panel meaning, and a tracking request failure
+does not break the Hub. The write remains on
+`POST /api/ai-notifications/reviewed/{surface_id}`; the AI Core read router
+remains read-only.
+
+This closes the previous "nothing calls mark_reviewed()" wiring gap for Hub
+surfaces that carry a declared review key. Other product pages still need an
+explicit stable mapping before they may report a review; they must not guess
+from route names or labels.
 
 ---
 
