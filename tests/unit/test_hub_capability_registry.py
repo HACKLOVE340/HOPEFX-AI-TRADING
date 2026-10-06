@@ -231,6 +231,27 @@ def test_short_lived_memory_is_live_only_with_production_writers():
         assert "authenticated chat routes" in rows[ident].note.lower()
 
 
+def test_ai_hub_live_rows_point_at_their_real_production_consumers():
+    """A helper existing is not enough; these rows are live because the plane calls them."""
+    from pathlib import Path
+
+    from ai.hub.capabilities import REGISTRY
+
+    rows = {cap.id: cap for cap in REGISTRY}
+    expected = {
+        "vision.source_selection": ("frontend/src/hub/PresenceStage.tsx", "selectSource("),
+        "ui.schema_driven_panels": ("frontend/src/hub/PresenceStage.tsx", "describePanel("),
+        "ui.layout_engine": ("frontend/src/hub/PresenceStage.tsx", "geometryFor("),
+        "ui.accessibility": ("frontend/src/hub/SurfaceView.tsx", "PanelDescriptor"),
+        "legacy.cognitive_stream": ("frontend/src/hub/PresenceStage.tsx", "CognitiveStream"),
+    }
+    for ident, (path, needle) in expected.items():
+        assert rows[ident].state == "live", f"{ident} regressed from its wired production state"
+        assert rows[ident].evidence.startswith(path), f"{ident} evidence no longer points at its consumer"
+        source = Path(path).read_text(encoding="utf-8")
+        assert needle in source, f"{ident} is marked live but its production consumer no longer names {needle!r}"
+
+
 def test_coverage_is_measured_rather_than_asserted():
     """This used to demand `planned > 20`, which was a snapshot of the day it
     was written and failed as soon as the work it was watching got done.
