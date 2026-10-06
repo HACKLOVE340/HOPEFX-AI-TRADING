@@ -60,7 +60,11 @@ _SHADOW_MIN_PREDICTIONS = int(os.getenv("ML_SHADOW_MIN_PREDICTIONS", "500"))
 _SHADOW_CONFIDENCE_LEVEL = float(os.getenv("ML_SHADOW_CONFIDENCE_LEVEL", "0.95"))
 _RETRAIN_COOLDOWN_HOURS = int(os.getenv("ML_RETRAIN_COOLDOWN_HOURS", "24"))
 _CHAMPION_MIN_IMPROVEMENT = float(os.getenv("ML_CHAMPION_MIN_IMPROVEMENT", "0.02"))
-_TRAINING_DATA_DAYS = int(os.getenv("ML_TRAINING_DATA_DAYS", "90"))
+_INFERENCE_TIMEFRAME = os.getenv("INFERENCE_TIMEFRAME", "daily").lower()
+_CONTINUOUS_TIMEFRAME_S = 3600 if _INFERENCE_TIMEFRAME == "intraday" else 86400
+_CONTINUOUS_TIMEFRAME_LABEL = "H1" if _INFERENCE_TIMEFRAME == "intraday" else "D1"
+_DEFAULT_TRAINING_DATA_DAYS = "180" if _INFERENCE_TIMEFRAME == "intraday" else "1825"
+_TRAINING_DATA_DAYS = int(os.getenv("ML_TRAINING_DATA_DAYS", _DEFAULT_TRAINING_DATA_DAYS))
 
 # ── Prometheus metrics ────────────────────────────────────────────────────────
 
@@ -486,23 +490,35 @@ class RetrainingOrchestrator:
             if hasattr(self._data_store, "get_historical_data"):
                 data = await self._data_store.get_historical_data(
                     symbol="XAU_USD",
-                    timeframe="M15",
+                    timeframe=_CONTINUOUS_TIMEFRAME_LABEL,
                     start=cutoff,
                     end=datetime.now(UTC),
                 )
             elif hasattr(self._data_store, "to_ohlcv_df"):
-                # AsyncTickStore's real API. 90 days of M15 has at most 8,640
-                # bars; TimescaleDB can satisfy it, while short-retention Redis
-                # or memory stores honestly fall through to insufficient_data.
-                limit = max(1000, _TRAINING_DATA_DAYS * 24 * 4)
+                # Train in the same bar regime served by InferenceEngine.
+                # A short-retention backend must fail honestly as insufficient
+                # data rather than silently changing the model timeframe.
+                limit = max(
+                    1000,
+                    (_TRAINING_DATA_DAYS * 86400 + _CONTINUOUS_TIMEFRAME_S - 1)
+                    // _CONTINUOUS_TIMEFRAME_S,
+                )
                 data = await self._data_store.to_ohlcv_df(
                     "XAU_USD",
-                    timeframe_s=15 * 60,
+                    timeframe_s=_CONTINUOUS_TIMEFRAME_S,
                     limit=limit,
                 )
             elif hasattr(self._data_store, "ohlcv"):
-                limit = max(1000, _TRAINING_DATA_DAYS * 24 * 4)
-                maybe = self._data_store.ohlcv("XAU_USD", timeframe_s=15 * 60, limit=limit)
+                limit = max(
+                    1000,
+                    (_TRAINING_DATA_DAYS * 86400 + _CONTINUOUS_TIMEFRAME_S - 1)
+                    // _CONTINUOUS_TIMEFRAME_S,
+                )
+                maybe = self._data_store.ohlcv(
+                    "XAU_USD",
+                    timeframe_s=_CONTINUOUS_TIMEFRAME_S,
+                    limit=limit,
+                )
                 data = await maybe if asyncio.iscoroutine(maybe) else maybe
             elif hasattr(self._data_store, "read_range"):
                 maybe = self._data_store.read_range(
@@ -527,14 +543,13 @@ class RetrainingOrchestrator:
         """Train a chronological challenger on the same extended feature family used live."""
         try:
             import joblib
-            from scipy import stats
             from sklearn.ensemble import RandomForestClassifier
-            from sklearn.metrics import accuracy_score, balanced_accuracy_score, roc_auc_score
             from sklearn.pipeline import Pipeline
             from sklearn.preprocessing import StandardScaler
 
             from ml.features_extended import build_extended_features
             from ml.model_artifact_integrity import record_artifact
+            from ml.oos_skill import oos_skill_metrics
 
             X, y = build_extended_features(
                 training_data,
@@ -577,16 +592,16 @@ class RetrainingOrchestrator:
             proba = await asyncio.to_thread(model.predict_proba, X_oos)
             positive = proba[:, 1] if getattr(proba, "ndim", 1) == 2 and proba.shape[1] > 1 else pred.astype(float)
 
-            accuracy = float(accuracy_score(y_oos, pred))
-            balanced = float(balanced_accuracy_score(y_oos, pred))
-            classes = set(int(v) for v in np.unique(y_oos))
-            auc = float(roc_auc_score(y_oos, positive)) if len(classes) == 2 else 0.5
-            base_rate = float(np.mean(y_oos))
-            majority = max(base_rate, 1.0 - base_rate)
-            correct = int(np.sum(np.asarray(pred) == np.asarray(y_oos)))
-            p_value = float(
-                stats.binomtest(correct, len(y_oos), majority, alternative="greater").pvalue
-            )
+            # Use the repository's single OOS skill definition. This target is
+            # one bar ahead, so a one-bar moving-block bootstrap is the matching
+            # dependence unit for the AUC confidence interval.
+            skill = oos_skill_metrics(y_oos, positive, pred, block_len=1)
+            accuracy = float(skill["oos_accuracy"])
+            balanced = float(skill["oos_balanced_accuracy"])
+            auc = float(skill["oos_auc"]) if skill.get("oos_auc") is not None else 0.5
+            base_rate = float(skill["oos_base_rate"])
+            majority = float(skill["oos_majority_baseline_accuracy"])
+            p_value = float(skill["oos_p_value_vs_majority"])
 
             model_path = Path("ml/saved_models") / f"continuous_learning_{int(time.time())}.pkl"
             model_path.parent.mkdir(parents=True, exist_ok=True)
@@ -602,8 +617,13 @@ class RetrainingOrchestrator:
                 "oos_balanced_accuracy": balanced,
                 "oos_base_rate": base_rate,
                 "oos_majority_baseline_accuracy": majority,
+                "oos_auc_ci_low": skill.get("oos_auc_ci_low"),
+                "oos_auc_ci_high": skill.get("oos_auc_ci_high"),
                 "feature_count": int(X.shape[1]),
                 "data_end": data_end,
+                "symbol": "XAU_USD",
+                "timeframe_s": _CONTINUOUS_TIMEFRAME_S,
+                "target_horizon_bars": 1,
                 # Classification evidence can admit a challenger to SHADOW,
                 # never to live. ModelRegistry.promote() separately requires
                 # artifact-bound trade evidence and a credible Sharpe.
@@ -623,6 +643,7 @@ class RetrainingOrchestrator:
         accuracy = float(metrics.get("oos_accuracy", 0) or 0)
         majority = float(metrics.get("oos_majority_baseline_accuracy", 1) or 1)
         auc = float(metrics.get("oos_auc", 0) or 0)
+        auc_ci_low = metrics.get("oos_auc_ci_low")
 
         if accuracy < min_accuracy:
             logger.warning(
@@ -641,6 +662,16 @@ class RetrainingOrchestrator:
         if auc <= 0.5:
             logger.warning("Model validation failed: OOS AUC %.4f does not beat chance", auc)
             return False
+        if (
+            not isinstance(auc_ci_low, int | float)
+            or not np.isfinite(float(auc_ci_low))
+            or float(auc_ci_low) <= 0.5
+        ):
+            logger.warning(
+                "Model validation failed: OOS AUC lower confidence bound is not above chance: %r",
+                auc_ci_low,
+            )
+            return False
         if not model_path.exists():
             logger.error("Model file not found: %s", model_path)
             return False
@@ -651,7 +682,7 @@ class RetrainingOrchestrator:
         )
         return True
 
-    async def _register_model(self, model_path: Path, metrics: dict[str, float]) -> str:
+    async def _register_model(self, model_path: Path, metrics: dict[str, Any]) -> str:
         """Register the new model in the model registry."""
         if self._model_registry and hasattr(self._model_registry, "register"):
             version = self._model_registry.register(
@@ -663,7 +694,9 @@ class RetrainingOrchestrator:
                 sharpe_gate_passed=False,
                 n_trades=None,
                 feature_count=int(metrics.get("feature_count", 0)),
-                symbol="XAU_USD",
+                symbol=str(metrics.get("symbol") or "XAU_USD"),
+                timeframe_s=int(metrics.get("timeframe_s", _CONTINUOUS_TIMEFRAME_S)),
+                target_horizon_bars=int(metrics.get("target_horizon_bars", 1)),
                 data_end=metrics.get("data_end") if isinstance(metrics.get("data_end"), str) else None,
                 oos_majority_baseline_accuracy=metrics.get("oos_majority_baseline_accuracy"),
                 oos_auc_ci_low=metrics.get("oos_auc_ci_low"),
