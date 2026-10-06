@@ -1,6 +1,13 @@
 # Gate injection evidence — Group 2 Rule 1.
 
 [[gate]]
+id = "position_accounting_measurement_integrity"
+kind = "runtime_guard"
+runs = "execution/position_manager.py:PositionManager.open_position; PositionManager.close_position; PositionManager.update_position"
+evidence = "tests/unit/test_position_accounting_measurements.py"
+injected = "Inject NaN/infinity/boolean prices and quantities, invalid marks/protection, corrupt restored entry state and overflowing calculated P&L; reject before account/history mutation. Underflowing/overflowing entry notional must not become zero-return Sharpe evidence. Twenty-five initial refusal cases failed first, followed by eight open-protection and two notional refusal cases before their repairs; a normal closed return remains measured."
+
+[[gate]]
 id = "performance_monitor_loop_ownership"
 kind = "runtime_guard"
 runs = "ml/performance_monitor.py:ModelPerformanceMonitor.run"

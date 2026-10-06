@@ -7880,3 +7880,20 @@ device and latency measurements, and complete runner execution remain open.
 Current CI/Security/Tests jobs on `47a3608d` have no steps and no assigned runner;
 CodeQL's individual jobs are likewise failed and unexecuted. Workflow labels
 do not constitute executed proof. #12 remains open.
+
+
+## 2026-10-06 — Position accounting measurements
+
+Continuation from `ffb3574f`: PositionManager now refuses non-finite/boolean
+quantities and prices, invalid protection/mark updates, corrupt close inputs
+and overflowing computed P&L before account/history mutation. A zero or infinite
+entry notional no longer manufactures a zero-return Sharpe observation.
+Normal P&L calculations and valid closed outcomes remain unchanged.
+
+Failing-first and executed regression evidence is recorded in
+`docs/audit/2026-10-06-position-accounting-measurements.md` and the gate ledger.
+This closes the numeric admission subset of paper-account evidence, not the
+whole lifecycle/backlog row: broker provenance, net costs and multipliers,
+replay/distributed state, the separate engine close path, performance-monitor
+ingestion, deployed UI and full CI proof remain open. No real-money execution
+was enabled.
