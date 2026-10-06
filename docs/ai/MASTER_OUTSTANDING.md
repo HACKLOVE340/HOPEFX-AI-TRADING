@@ -7858,3 +7858,25 @@ provenance, entry-notional normalization, net costs, replay/distributed state,
 other close callers, the performance-monitor outcome path, real Redis and
 deployed runtime/full CI remain open. Earlier forward samples are not certified
 by the new validation. No real-money trading was enabled.
+
+
+## 2026-10-06 — Full Markdown screening and monitor lifecycle
+
+All 443 Markdown paths in the complete tree at `47a3608d` were retrieved and
+screened. The pinned path/SHA inventory and reconciled remaining AI/trading
+queue are recorded in
+`docs/audit/2026-10-06-markdown-backlog-reconciliation.md` and its linked evidence.
+Historical staged counts and old checkbox plans do not reopen the current
+233-live capability rows or already completed repairs.
+
+Four failing-first cases exposed phantom running state and duplicate evaluation
+loops in `ModelPerformanceMonitor`. Loop ownership now survives a stop request
+until cleanup; cancellation clears running state and permits a clean restart.
+The focused lifecycle/recovery suites executed 50 tests successfully. Gated
+promotion and reload behaviour remains intact. Production outcome ingestion,
+distributed learning/circuit evidence, paper close provenance, model research,
+device and latency measurements, and complete runner execution remain open.
+
+Current CI/Security/Tests jobs on `47a3608d` have no steps and no assigned runner;
+CodeQL's individual jobs are likewise failed and unexecuted. Workflow labels
+do not constitute executed proof. #12 remains open.

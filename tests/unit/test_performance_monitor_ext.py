@@ -369,14 +369,14 @@ class TestFireRollbackAlert:
 
 class TestRunLoop:
     @pytest.mark.asyncio
-    async def test_run_sets_running_true(self):
+    async def test_cancelled_sleep_reports_monitor_stopped(self):
         mon = ModelPerformanceMonitor()
         with patch("ml.performance_monitor.asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
             mock_sleep.side_effect = asyncio.CancelledError()
             with pytest.raises(asyncio.CancelledError):
                 await mon.run()
-        # After CancelledError the loop returns cleanly
-        assert mon._running is True  # set before the loop body
+        # Previously asserted the defect: a cancelled task still looked running.
+        assert mon._running is False
 
     @pytest.mark.asyncio
     async def test_run_cancelled_error_returns_cleanly(self):

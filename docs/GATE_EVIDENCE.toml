@@ -1,6 +1,13 @@
 # Gate injection evidence — Group 2 Rule 1.
 
 [[gate]]
+id = "performance_monitor_loop_ownership"
+kind = "runtime_guard"
+runs = "ml/performance_monitor.py:ModelPerformanceMonitor.run"
+evidence = "tests/unit/test_performance_monitor_lifecycle.py"
+injected = "Cancel during evaluation and sleep: running becomes false and restart evaluates again. Invoke a second loop while an owner is blocked, including after stop was requested: no second evaluation starts. All four cases failed before repair. Ownership remains process-local, not a distributed leader attestation."
+
+[[gate]]
 id = "paper_outcome_measurement_integrity"
 kind = "runtime_guard"
 runs = "execution/engine.py:ExecutionEngine._record_paper_clock_fill; execution/paper_runner.py:FillRecorder._record; brokers/oanda_paper_clock.py:OandaPaperClock.record_fill"

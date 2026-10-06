@@ -1,0 +1,3553 @@
+{
+  "branch": "claude/add-new-skills-lys862",
+  "source_sha": "47a3608d502a4afa52e42760f698313502231375",
+  "method": "Recursive GitHub tree inventory; retrieve every .md/.MD text at the pinned SHA; screen open-status markers; inspect living plans and recent repair evidence. Markers are candidates, not verified defects.",
+  "total": 443,
+  "failed": 0,
+  "documents": [
+    {
+      "path": ".claude/skills/api-design-principles/assets/api-design-checklist.md",
+      "sha": "b78148bfb0c2feee84f08c1ff97f2cf02adf950f",
+      "bytes": 3884,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/api-design-principles/references/details.md",
+      "sha": "ba9a03432c900d1349ea87e846304e014c1e7533",
+      "bytes": 9808,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/api-design-principles/references/graphql-schema-design.md",
+      "sha": "beca5f4fe00535fb8566923277b2889569e10bed",
+      "bytes": 9005,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/api-design-principles/references/rest-best-practices.md",
+      "sha": "676be296a55ad12d014422c9844f9d010cb0280b",
+      "bytes": 7571,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": ".claude/skills/api-design-principles/SKILL.md",
+      "sha": "e914fb423af914a6213a72ea537df179a7768233",
+      "bytes": 3603,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/async-python-patterns/references/details.md",
+      "sha": "475eb9ae56926df1e66c59c79770cfacfcda25ab",
+      "bytes": 12523,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/async-python-patterns/SKILL.md",
+      "sha": "0814e85b222e0085bb71fc96d6bae6f83846089a",
+      "bytes": 7522,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/backtesting-frameworks/references/details.md",
+      "sha": "ac76424935f233ae514734412d8839dec0920d84",
+      "bytes": 18185,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/backtesting-frameworks/SKILL.md",
+      "sha": "1da42f3ba2ff366b33467ec0feec86c86668c174",
+      "bytes": 3511,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/brainstorming/SKILL.md",
+      "sha": "31a7d5533544bcac389d6d9344eae674555390c1",
+      "bytes": 15480,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 6
+    },
+    {
+      "path": ".claude/skills/brainstorming/spec-document-reviewer-prompt.md",
+      "sha": "60993129de3c445efeff53987b5297dc1acf3eb1",
+      "bytes": 1747,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/brainstorming/visual-companion.md",
+      "sha": "c145e64388d4441710da016ea665fed5699e2e91",
+      "bytes": 13383,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 8
+    },
+    {
+      "path": ".claude/skills/code-review-excellence/references/review-templates-and-summary.md",
+      "sha": "fbc0ad90897d0bc0c015ccd6be3a6e57dd6c2282",
+      "bytes": 1400,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/code-review-excellence/SKILL.md",
+      "sha": "90cef28244c491e6300304c956e8eae54b615785",
+      "bytes": 12105,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/codebase-audit/references/classification.md",
+      "sha": "6bf611cc3c4d8a02030b6fb3ca238dd5145cd5f8",
+      "bytes": 4652,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/codebase-audit/references/dependency-audit.md",
+      "sha": "13d03f05c97b36a67cfa6c419d9bd0e4f2be0682",
+      "bytes": 6703,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/codebase-audit/references/issue-workflow.md",
+      "sha": "847b3bd12d4d8e8e08ac97c2e602ae3b253352d0",
+      "bytes": 2685,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/codebase-audit/references/review-strategy.md",
+      "sha": "47b59144f6ce848ee0ceb73736c395bd4e93256c",
+      "bytes": 6587,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/codebase-audit/references/security-severity-checklist.md",
+      "sha": "2e610719a6358ca17cbaaa97b0fd1002a42f3878",
+      "bytes": 21825,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": ".claude/skills/codebase-audit/references/verification.md",
+      "sha": "5a862f24ff335ef1423ce790dc09e206ef0bec12",
+      "bytes": 2619,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/codebase-audit/references/worktree-fix.md",
+      "sha": "867a51782d018d6823f758ee22d9467dd0be956c",
+      "bytes": 4143,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/codebase-audit/SKILL.md",
+      "sha": "6d3d9a59a73019499a043e513cb5faaad753ca12",
+      "bytes": 7910,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/data-quality-frameworks/references/details.md",
+      "sha": "8285a5c1ef6f8fe2a43e8123543a9db4b11573a6",
+      "bytes": 11648,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/data-quality-frameworks/SKILL.md",
+      "sha": "ee3b998a470fb11dc1bed7a392c304f05c7e8f0b",
+      "bytes": 4498,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/distributed-tracing/references/details.md",
+      "sha": "88230f853c687e7579bdc824a0c62576e0dccd9b",
+      "bytes": 8163,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 21
+    },
+    {
+      "path": ".claude/skills/distributed-tracing/SKILL.md",
+      "sha": "2ae052f1f640f4302eefda0720243af477f99781",
+      "bytes": 2105,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/doc-freshness-review/references/review-scope.md",
+      "sha": "aa85710b566b6dd851453ed5eca7b72cc7239f9b",
+      "bytes": 2578,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/doc-freshness-review/SKILL.md",
+      "sha": "f81a93118027ebbd1170df8f0e96edf7144ee92a",
+      "bytes": 4170,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": ".claude/skills/e2e-testing-patterns/references/details.md",
+      "sha": "b67a0a1a770583822ab395ff0add5719a4573898",
+      "bytes": 10286,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/e2e-testing-patterns/SKILL.md",
+      "sha": "726341c3cf27fa99c764e4a1743f50d918f0798e",
+      "bytes": 4019,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/executing-plans/SKILL.md",
+      "sha": "b51d97d2cc4c2ecc5eabecf27e499aa8c933efac",
+      "bytes": 2305,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/fastapi-templates/references/details.md",
+      "sha": "b2683d6c3f0935a932b5a03469e66311cc4ba893",
+      "bytes": 11627,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/fastapi-templates/SKILL.md",
+      "sha": "bd8a2abb9f97c4e6c9863efb60528c3338468fa8",
+      "bytes": 3804,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/flow-by-flow/LICENSE.md",
+      "sha": "357a74d09884087d0e512db5d260fa395a8f03ee",
+      "bytes": 1094,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/flow-by-flow/references/audit.md",
+      "sha": "3a312158499049b8ae014fe8fd99e3e24ecf6736",
+      "bytes": 5255,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/flow-by-flow/references/build.md",
+      "sha": "283a9948ca8e0730f8026e200b27756394a18ef9",
+      "bytes": 16848,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 13
+    },
+    {
+      "path": ".claude/skills/flow-by-flow/references/delivery.md",
+      "sha": "2058fa7ab94f402d147be85cd56c651f5ae58331",
+      "bytes": 6700,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/flow-by-flow/references/foundation.md",
+      "sha": "ddd23fafbd9c9c0c9cb1a3bfb49c2992c3e636d8",
+      "bytes": 14395,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/flow-by-flow/references/orchestration.md",
+      "sha": "180e6b51737225d8f1ae9866f06a2b85f2cbf896",
+      "bytes": 5528,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/flow-by-flow/references/review.md",
+      "sha": "7f2251a786350363bfdb5f448bdb9ff914d78e3f",
+      "bytes": 3193,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/flow-by-flow/references/verification.md",
+      "sha": "c525763d250c7e2f66f3b1fe8a7b770075c896fa",
+      "bytes": 5196,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 5
+    },
+    {
+      "path": ".claude/skills/flow-by-flow/SKILL.md",
+      "sha": "57bd4d14c72dcc80af6ed8dab86a09b6d8f1d483",
+      "bytes": 5551,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/flow-by-flow/templates/foundation-pack.md",
+      "sha": "6c7ad74dd96c1537c694c3b7572a0b57fd14c9ce",
+      "bytes": 13531,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 4
+    },
+    {
+      "path": ".claude/skills/flow-prototype/LICENSE.md",
+      "sha": "357a74d09884087d0e512db5d260fa395a8f03ee",
+      "bytes": 1094,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/flow-prototype/references/flow-ui.md",
+      "sha": "302739ea51bf15317047705f3e6f68664e0b0f3f",
+      "bytes": 8504,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/flow-prototype/SKILL.md",
+      "sha": "86999a0304f73abe8bedc663762a23e88800838d",
+      "bytes": 5132,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/frontend-design/SKILL.md",
+      "sha": "decdff43d05908b4c1fc2cfd2d80fc5743440934",
+      "bytes": 8260,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/grafana-dashboards/SKILL.md",
+      "sha": "872f9f4fff16029dc5adab047c056c9dc0dba584",
+      "bytes": 8599,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/hopefx-dead-controls/references/catalogue.md",
+      "sha": "86ba2cbdc80bedbfb215bc7fc61b7b4cbc3213cd",
+      "bytes": 6508,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 4
+    },
+    {
+      "path": ".claude/skills/hopefx-dead-controls/SKILL.md",
+      "sha": "f39f96d71fa87bd2d2911d87315034961ba709d3",
+      "bytes": 9112,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/hopefx-fix-bridge/SKILL.md",
+      "sha": "bf36e7f47f5a41f93bb0b0c8181b87eb7cc7dbe1",
+      "bytes": 7915,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/hopefx-invariants/SKILL.md",
+      "sha": "9033913171593ecd7842ebcee5630a67371ed8a2",
+      "bytes": 5587,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/hopefx-money-precision/SKILL.md",
+      "sha": "c4fe445e0367fc3269c27385c6ef7c190d7f0ef3",
+      "bytes": 7008,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/incident-runbook-templates/references/details.md",
+      "sha": "9b107078b9f88ce7d0a2db46b3b244fe16b6796a",
+      "bytes": 8769,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/incident-runbook-templates/SKILL.md",
+      "sha": "e38d1e3307774e90592860b0831cd6f2da56c1ac",
+      "bytes": 5464,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/k8s-security-policies/references/rbac-patterns.md",
+      "sha": "d5654dab88ff115aee5693b0e15f851fc9e67055",
+      "bytes": 4150,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/k8s-security-policies/SKILL.md",
+      "sha": "0c9bac1f672e421f8e74afa37efce333cbd20911",
+      "bytes": 7192,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/lightweight-charts/references/recipes-and-answer-contract.md",
+      "sha": "1ce80e2f0869dc8731f8622b538a2c7518752db2",
+      "bytes": 1951,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/lightweight-charts/SKILL.md",
+      "sha": "0094874fade11bd84c69219d06ebebb5fc54f947",
+      "bytes": 25963,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 5
+    },
+    {
+      "path": ".claude/skills/manage-local-skills/references/cli-alignment.md",
+      "sha": "aa8966e645e8e53a0c239b728f75c142148e6d1b",
+      "bytes": 3346,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/manage-local-skills/references/install-workflow.md",
+      "sha": "ed449a2f1846e4822e8851e016fc39704e3534b2",
+      "bytes": 2943,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/manage-local-skills/references/mapping-extension.md",
+      "sha": "56042f307ac7aaa245e8090dda118bf1cde35ca9",
+      "bytes": 1311,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/manage-local-skills/references/migration-playbook.md",
+      "sha": "60ad90a1de41e9ab76744a99b9289d5ac2a2633f",
+      "bytes": 2277,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/manage-local-skills/references/source-classification.md",
+      "sha": "8aab20e8c51cb70dbfc228db2350ad9991d89bcd",
+      "bytes": 2151,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/manage-local-skills/SKILL.md",
+      "sha": "3012fe5f0ae4c410182612b0ac2f8232581bb209",
+      "bytes": 4925,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/ml-pipeline-workflow/SKILL.md",
+      "sha": "b7d73300293f07b673b312b27fe467193981ef59",
+      "bytes": 7095,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/on-call-handoff-patterns/references/details.md",
+      "sha": "de0e8df3db7083d5be89043cf79532f69fef780d",
+      "bytes": 6276,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/on-call-handoff-patterns/SKILL.md",
+      "sha": "297e84387563d45e80a0ada03036c20e8f336feb",
+      "bytes": 3706,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/pci-compliance/references/details.md",
+      "sha": "28fa98be5242f3581565e8639000bea1770a0740",
+      "bytes": 4651,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/pci-compliance/SKILL.md",
+      "sha": "abb48889adeb13ac07eb1ab2a942a7f79174b7af",
+      "bytes": 7692,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/postgresql-table-design/SKILL.md",
+      "sha": "f8f641667a89a58c4dea1bf25e5c369c06dc0698",
+      "bytes": 16082,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/postmortem-writing/references/details.md",
+      "sha": "d1a118ed404df8bfc8195e0a6e4b817797015c2c",
+      "bytes": 5711,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": ".claude/skills/postmortem-writing/SKILL.md",
+      "sha": "e57b15105f4fcc163efc2d33f1bf1431a20f9c95",
+      "bytes": 6938,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": ".claude/skills/pr-review-fix/references/ci-pipeline.md",
+      "sha": "ac2ed152bf72abaf556a345e5f9f078247be2376",
+      "bytes": 2919,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/pr-review-fix/references/discovery.md",
+      "sha": "90f4c1c9e953d58e5c1e08c8faee9391ff440e54",
+      "bytes": 2277,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 4
+    },
+    {
+      "path": ".claude/skills/pr-review-fix/references/fix-recipes.md",
+      "sha": "84041b5cba3dcb578979dfb63d1044a47c8d3477",
+      "bytes": 4660,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/pr-review-fix/references/fix-workflow.md",
+      "sha": "9ea4eda3c1f6d4e1611d34a45f144d0dbee3a047",
+      "bytes": 3511,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/pr-review-fix/references/triage.md",
+      "sha": "e73e2b3e89ea14a3cccf9ca559db33df4a481e07",
+      "bytes": 2451,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/pr-review-fix/SKILL.md",
+      "sha": "924f3710d9f4b1ea7ba441deae9df55ef88edb08",
+      "bytes": 4270,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 7
+    },
+    {
+      "path": ".claude/skills/prometheus-configuration/references/details.md",
+      "sha": "289da159fb42cf3c5d6cb87d2f75e025040ca1ef",
+      "bytes": 8524,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/prometheus-configuration/SKILL.md",
+      "sha": "f38371dd5bc691e97c11709298a61060928f1ade",
+      "bytes": 1795,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/python-anti-patterns/SKILL.md",
+      "sha": "5931f5d4f0cec9b32af251a293246d9323fc3d18",
+      "bytes": 8554,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 4
+    },
+    {
+      "path": ".claude/skills/python-background-jobs/references/details.md",
+      "sha": "c290669f81b39e809db623b7258067d09a9e38f3",
+      "bytes": 3429,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/python-background-jobs/SKILL.md",
+      "sha": "0ada2d32cd386e5369199486fd9ad8533d92e998",
+      "bytes": 7312,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/python-error-handling/references/details.md",
+      "sha": "64f6611d90648362561b7c7e90c6516415594e57",
+      "bytes": 4791,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": ".claude/skills/python-error-handling/SKILL.md",
+      "sha": "41214dab84b84df78724236a0da61e7a6209aa8a",
+      "bytes": 6164,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 4
+    },
+    {
+      "path": ".claude/skills/python-observability/references/details.md",
+      "sha": "b5aeff08aa698892e42a96dc2a61c2ccc0dac2ae",
+      "bytes": 5033,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 8
+    },
+    {
+      "path": ".claude/skills/python-observability/SKILL.md",
+      "sha": "5d3b9c844469926164d349be4f91fa80d6e3d927",
+      "bytes": 7098,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/python-performance-optimization/references/advanced-patterns.md",
+      "sha": "10f45b1ac3b5b7003bc522bb77c6d1e239b73e6c",
+      "bytes": 10527,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/python-performance-optimization/references/details.md",
+      "sha": "a378b4866de422cbd1587d95a11d0b0fd1c4cfce",
+      "bytes": 7430,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/python-performance-optimization/SKILL.md",
+      "sha": "32d8363f3d69f19f77368724690269e79b604f88",
+      "bytes": 3253,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/python-resilience/references/details.md",
+      "sha": "491f93480fed2f54856da04b581e5c6fdae87cbc",
+      "bytes": 5376,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/python-resilience/SKILL.md",
+      "sha": "89c1e9d9ba0134709f9b1ac876d0b401362afd4d",
+      "bytes": 6031,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/python-resource-management/references/details.md",
+      "sha": "a1f1775a20bd150d9e227df8540cf346e2fd8be8",
+      "bytes": 4721,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/python-resource-management/SKILL.md",
+      "sha": "553604fe4e1971595954d7844a490487b1e5c983",
+      "bytes": 7012,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/python-testing-patterns/references/advanced-patterns.md",
+      "sha": "da186a91e60c44339a28ddb3b6ce478b7d23af64",
+      "bytes": 9454,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/python-testing-patterns/references/details.md",
+      "sha": "cc494e9da4af4e8421824cb361e0fba9b33d8f32",
+      "bytes": 9270,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/python-testing-patterns/SKILL.md",
+      "sha": "4fe8a4245c55e9e79e70b5f75ab387e2349f91dc",
+      "bytes": 7282,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/python-type-safety/references/details.md",
+      "sha": "9bcaab64b55ae9a17822e447355391f0fcf71c74",
+      "bytes": 5862,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/python-type-safety/SKILL.md",
+      "sha": "cce23771e21618d659eba1f7e8b1cd4e75926b0f",
+      "bytes": 5763,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/README.md",
+      "sha": "348862e8f34a71425601957b706edcb8172202ed",
+      "bytes": 18091,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 6
+    },
+    {
+      "path": ".claude/skills/receiving-code-review/SKILL.md",
+      "sha": "950da7b74bf6dbed6b8726d12ddadd65a9f5fda7",
+      "bytes": 6203,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/requesting-code-review/code-reviewer.md",
+      "sha": "b898cb982e8a368e847d31136ac106001173b1d5",
+      "bytes": 5669,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/requesting-code-review/SKILL.md",
+      "sha": "fa4f2f9965591d6d8a7ef4ad47e6ba4d5ac344d0",
+      "bytes": 2956,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/risk-metrics-calculation/references/details.md",
+      "sha": "5739d06357b20e17a983e47c0ff4686c78b488d7",
+      "bytes": 16924,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/risk-metrics-calculation/SKILL.md",
+      "sha": "11d5af8dbf81335fa70b02797bfcf282e0f63b67",
+      "bytes": 2008,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/sast-configuration/SKILL.md",
+      "sha": "966f01a90fcc85bd106b8bf5460ce1ad15e4ef02",
+      "bytes": 5509,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/slo-implementation/references/details.md",
+      "sha": "8a5b02b8e662cbb63e76b531945378347adce12a",
+      "bytes": 1378,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/slo-implementation/SKILL.md",
+      "sha": "9218d79d49b178e42ac0ada62a30f1f6ce407480",
+      "bytes": 7333,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 13
+    },
+    {
+      "path": ".claude/skills/stripe-integration/references/details.md",
+      "sha": "ce244aae24b8be17560f30ad4e9915c895684c8d",
+      "bytes": 10356,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/stripe-integration/SKILL.md",
+      "sha": "7c9ccb46b0b11c95d2c4e400dd907a2b181e87ff",
+      "bytes": 4177,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/systematic-debugging/condition-based-waiting.md",
+      "sha": "70994f777c586f7d4c43033aac34c7cf0da6688b",
+      "bytes": 3516,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/systematic-debugging/CREATION-LOG.md",
+      "sha": "9aa03092809feaf93c9bfa985252f6f1c9624692",
+      "bytes": 4257,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/systematic-debugging/defense-in-depth.md",
+      "sha": "e2483354dc2b62478a2624e34ca18bc0efe887b2",
+      "bytes": 3650,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/systematic-debugging/root-cause-tracing.md",
+      "sha": "12ef5222e24e19ab92172b82b69ef1b0c30d9bfa",
+      "bytes": 5316,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/systematic-debugging/SKILL.md",
+      "sha": "095d194ac041502905f15b01d22d294fb94db8b2",
+      "bytes": 9465,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/systematic-debugging/test-academic.md",
+      "sha": "23a6ed7a2044e0c44d74c3101406140f4851aa41",
+      "bytes": 653,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/systematic-debugging/test-pressure-1.md",
+      "sha": "8d13b467e4a98abfffd12161cbc3c418021d6023",
+      "bytes": 1900,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/systematic-debugging/test-pressure-2.md",
+      "sha": "2d2315ec8a24ca872bc80d2f4056468ba051462a",
+      "bytes": 2283,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/systematic-debugging/test-pressure-3.md",
+      "sha": "89734b86fdc756488df315d53e5c3ac2d3752cd8",
+      "bytes": 2692,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/test-driven-development/SKILL.md",
+      "sha": "4320d8879a639d0536c2239bb80c9d7257ad8947",
+      "bytes": 9015,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/test-driven-development/writing-good-tests.md",
+      "sha": "d3c4482fd30b4f9084bb61545fe73939a7502c28",
+      "bytes": 8268,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/threat-modelling/references/attack-trees.md",
+      "sha": "967f5a397cdc766ac78b4a9db82d41c8086e727b",
+      "bytes": 19805,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 10
+    },
+    {
+      "path": ".claude/skills/threat-modelling/references/mitigation-mapping.md",
+      "sha": "677c0a4dd5cbb5781df4e1bc9efd15c158fff371",
+      "bytes": 23581,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 6
+    },
+    {
+      "path": ".claude/skills/threat-modelling/references/security-requirements.md",
+      "sha": "1454203e586e6f4e12aee83ea486ea409a33498a",
+      "bytes": 21879,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/threat-modelling/references/stride.md",
+      "sha": "4239af2a636a0c7c7bb521ca55e351332244a828",
+      "bytes": 18481,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/threat-modelling/SKILL.md",
+      "sha": "5e6fd3cffb7903385b5a306b5ec91b6eac72ee2b",
+      "bytes": 5366,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 5
+    },
+    {
+      "path": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "sha": "356edb26ab94f08c92588296f132cb2c0db9ea54",
+      "bytes": 14307,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/using-git-worktrees/SKILL.md",
+      "sha": "1381dacb3516b94382dd6ec736ede21ee8ede2b3",
+      "bytes": 6813,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/verification-before-completion/SKILL.md",
+      "sha": "7d45333cc4a49c57a80df6c1fe2fa777a207afbc",
+      "bytes": 3646,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": ".claude/skills/webapp-testing/SKILL.md",
+      "sha": "9f755c43ccf2361669ab41916ec10a2583b07341",
+      "bytes": 3913,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/writing-plans/plan-document-reviewer-prompt.md",
+      "sha": "1c12c1d6180395262d7150bdb12a9a90efc9cfa0",
+      "bytes": 1713,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/writing-plans/SKILL.md",
+      "sha": "f74605bfa9af7a3fb7e4ad7f17750a86a9b0d728",
+      "bytes": 7053,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/writing-skills/anthropic-best-practices.md",
+      "sha": "15ea9eae223d9081b602618849791c07a7758f3d",
+      "bytes": 46197,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 9
+    },
+    {
+      "path": ".claude/skills/writing-skills/examples/CLAUDE_MD_TESTING.md",
+      "sha": "47881fc85bd6c01b32b84d52ed9a0c73c8d6a089",
+      "bytes": 5423,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/writing-skills/persuasion-principles.md",
+      "sha": "9756416a59600b70ecca4044e0919ee7d4a37b21",
+      "bytes": 5901,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": ".claude/skills/writing-skills/references/evaluation.md",
+      "sha": "e72b61e2d293bee9ab268c1ec10913fdcc867d1e",
+      "bytes": 3864,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/writing-skills/references/examples.md",
+      "sha": "f3a02cefa6260b3522a12475603bfe5889e86f21",
+      "bytes": 2231,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/writing-skills/references/frontmatter-patterns.md",
+      "sha": "945ce9df6263f885a254435d57a69beb0f404e53",
+      "bytes": 3073,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".claude/skills/writing-skills/references/repo-skill-review.md",
+      "sha": "36594004da4cce5ce5f05a762803e26b9c8f4870",
+      "bytes": 6782,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/writing-skills/references/structure-patterns.md",
+      "sha": "87513225b776a035d34a5bad131514eb7d3ce91e",
+      "bytes": 4720,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/writing-skills/references/templates.md",
+      "sha": "a1121b70d6bc3083f929c9b59fd97a32f7880d54",
+      "bytes": 4663,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/writing-skills/references/testing-and-repo-review.md",
+      "sha": "e8bc4d813b664134a89b07c445a73c954cd488b9",
+      "bytes": 14206,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": ".claude/skills/writing-skills/SKILL.md",
+      "sha": "b4b7501582c6038f5d6b71abbadd09a1bffbec15",
+      "bytes": 15506,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".claude/skills/writing-skills/testing-skills-with-subagents.md",
+      "sha": "a5acfeac86f34c7bc625d064e10c8a2f8180b696",
+      "bytes": 12558,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": ".github/copilot-instructions.md",
+      "sha": "d5ca86f4398bb42844076f94b8eea68e0bc81ab0",
+      "bytes": 9057,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".github/instructions/codacy.instructions.md",
+      "sha": "4e40d198627de7176890ef0376b3eafc7999f48d",
+      "bytes": 4478,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".github/PULL_REQUEST_TEMPLATE.md",
+      "sha": "b8a2c751ea377c9dcd8602743c807643b43a45b0",
+      "bytes": 766,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": ".greptile/rules.md",
+      "sha": "6326914cee29dbc245502280ecf07e3681cf012e",
+      "bytes": 903,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "AGENTS-IMPROVEMENT-SPEC.md",
+      "sha": "fdc5244ea9f67372500e0608c4accd51b1f75a11",
+      "bytes": 10442,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "AGENTS.md",
+      "sha": "c5a24fd298ad0137abaa991c1399a0b7254a457f",
+      "bytes": 27556,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 7
+    },
+    {
+      "path": "ai/assistant/platform_facts.md",
+      "sha": "7ceeb944e4b8d7dc5ddbe4f9cc30b58c5c9fd03d",
+      "bytes": 9586,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 4
+    },
+    {
+      "path": "ARCHITECTURE.md",
+      "sha": "760a25d07765a14c5cbd2603cfa81bf074550380",
+      "bytes": 32256,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 8
+    },
+    {
+      "path": "backtesting/README.md",
+      "sha": "a7913ed1574ba20872493b4fb940cfe874f73f8f",
+      "bytes": 1382,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "CHANGELOG.md",
+      "sha": "dccd8be562d58b81ec1df879f53d4f1051e78efe",
+      "bytes": 16372,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 7
+    },
+    {
+      "path": "CLA.md",
+      "sha": "418926e0258447f040275e13391ea4c957520d61",
+      "bytes": 3663,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "CLAUDE.md",
+      "sha": "bfda5b17265dde1eb41a0afa7fba237787d69709",
+      "bytes": 59900,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 20
+    },
+    {
+      "path": "CODE_OF_CONDUCT.md",
+      "sha": "18c91471812cb6f4c4e8d0fc407f70c4612e1648",
+      "bytes": 5202,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "sha": "31d17c72be6816a2c7cf66cb75151c6b85c3d349",
+      "bytes": 5743,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "DEPLOYMENT.md",
+      "sha": "bb0553b7af9da639f5bec52a8e1ed84b6bc20ab2",
+      "bytes": 25087,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "deployment/lowlatency/README.md",
+      "sha": "d8aa4cc3389b61b8f076cc0559cef67ca776dcfb",
+      "bytes": 2698,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "deployments/DEPLOY_VPS.md",
+      "sha": "24c0ea0ce96f92638b48200a615735f417bf818c",
+      "bytes": 9355,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/AB_ML_VS_BASELINE.md",
+      "sha": "ba59a885626ca7ed922a06fec834aef543f04cfb",
+      "bytes": 3973,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/ai_change_ledger.md",
+      "sha": "2bb159ae4db7abda874812c147854f0c3bcd9208",
+      "bytes": 2796,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/AI_PROVIDER.md",
+      "sha": "46b8b00d4d7ce9b70dc3d9d6c704f3973f1a83a1",
+      "bytes": 5580,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 8
+    },
+    {
+      "path": "docs/ai/AI_HUB_DECISIONS.md",
+      "sha": "8921be0985a65fe71abf7b6a62a4837fb59ab3dd",
+      "bytes": 24328,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 10
+    },
+    {
+      "path": "docs/ai/AI_HUB_REMAINING_PLAN.md",
+      "sha": "a9cb9c27d20e22ba30c20c70fe997b033e4acb5f",
+      "bytes": 105069,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 50
+    },
+    {
+      "path": "docs/ai/BACKLOG_GROUPS.md",
+      "sha": "55a78fd4b9a4d0a750bc955eae09101c06da1ff1",
+      "bytes": 14212,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 7
+    },
+    {
+      "path": "docs/ai/GROUP4_ANALYSIS.md",
+      "sha": "2c0f1915dc2ebb448730db42600a9d47c4ffea0e",
+      "bytes": 9549,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 15
+    },
+    {
+      "path": "docs/ai/MASTER_OUTSTANDING.md",
+      "sha": "bdd44cd5c74dd862e05c40bfbda5a7d83bb541ac",
+      "bytes": 426817,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 50
+    },
+    {
+      "path": "docs/ai/MODEL_CATALOGUE.md",
+      "sha": "54e3e7e4746898d173bf2518b135f8b7ebd57b77",
+      "bytes": 4316,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/ai/PROGRAMME_PLAN.md",
+      "sha": "91e024289a483bd07b429402db85802bde63b109",
+      "bytes": 13332,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 8
+    },
+    {
+      "path": "docs/ai/specs/GROUP2_platform_engineering_operations_governance.md",
+      "sha": "29eae0a5ac72a44ef23cc59489d5fbb484f16649",
+      "bytes": 97909,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 50
+    },
+    {
+      "path": "docs/ai/specs/GROUP3_documentation_knowledge_architecture_governance.md",
+      "sha": "e8b1d87dbe4fd99ef2fb70de3800cd10e68a0e3a",
+      "bytes": 61745,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 34
+    },
+    {
+      "path": "docs/ai/specs/GROUP4_CONSTITUTION.md",
+      "sha": "f4b0e669d2dafc8c1b5f7fa0819c98c2856d3a58",
+      "bytes": 27440,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 16
+    },
+    {
+      "path": "docs/ai/specs/GROUP4_VOLUME_INDEX.md",
+      "sha": "b8b10a7537fa131e906a7ac0df36b7c0e7bbe84b",
+      "bytes": 29921,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/ai/specs/SPATIAL_INTELLIGENCE.md",
+      "sha": "d65366e108340adb699a338b8700c6a3220bd1db",
+      "bytes": 11772,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 12
+    },
+    {
+      "path": "docs/API_ENDPOINTS.md",
+      "sha": "b3dd05700717fb979c76961296dc3dad81709ea6",
+      "bytes": 118356,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 25
+    },
+    {
+      "path": "docs/API_GUIDE.md",
+      "sha": "2885b9be96e4fdee03c6e878b198c0f1e521a425",
+      "bytes": 11141,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 5
+    },
+    {
+      "path": "docs/API_REFERENCE.md",
+      "sha": "d8e3a9de444891e12f975b24a019927e10fa7a3f",
+      "bytes": 20498,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 7
+    },
+    {
+      "path": "docs/API.md",
+      "sha": "9318bc616c7bbf750576e103568ddb2a2483a571",
+      "bytes": 15510,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 6
+    },
+    {
+      "path": "docs/architecture.md",
+      "sha": "bff5fe4078f9bf57dd9f445414775d8f406e0d0a",
+      "bytes": 23235,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 5
+    },
+    {
+      "path": "docs/architecture/capability-adapters.md",
+      "sha": "491d07b651eb0633b62f6fdf376a4209be3e2c7b",
+      "bytes": 35953,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 12
+    },
+    {
+      "path": "docs/archive/ALL_TEST_FIXES_COMPLETE.md",
+      "sha": "465e19902f42619fa4ab3957680f0a23fd609b6e",
+      "bytes": 7883,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 8
+    },
+    {
+      "path": "docs/archive/ANALYSIS_AND_ROADMAP.md",
+      "sha": "e074605cdf5d93a4e252f9ac72c0b11bb24fdf4c",
+      "bytes": 12714,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 8
+    },
+    {
+      "path": "docs/archive/banner.md",
+      "sha": "6296ffc3cd89f7a0d18a752efd4bb08479db1d92",
+      "bytes": 1797,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/BROKER_CONNECTIVITY_COMPLETE.md",
+      "sha": "9f13b81b4c27f4d57153045e62a3c5fc6100e0cf",
+      "bytes": 9607,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/BUGS_FIXED_SUMMARY.md",
+      "sha": "7328a48a67911a730ede80d9ce21f418c121b03d",
+      "bytes": 7343,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/CI_FIX_SUMMARY.md",
+      "sha": "25dab5a354394c8cb54d5733414bce0aabba7540",
+      "bytes": 3686,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/archive/CODACY_SETUP_GUIDE.md",
+      "sha": "2d3f506c7e16e534069694e3692b27f04823bf45",
+      "bytes": 7188,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/archive/CODE_QUALITY_REPORT.md",
+      "sha": "7e5359ec4654ed3aceea5fbb1e849d8a1a4eb299",
+      "bytes": 6483,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/archive/COMPETITIVE_ANALYSIS.md",
+      "sha": "0de5c871a985910128ddfe496c25d6bddbd0d49e",
+      "bytes": 20381,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 15
+    },
+    {
+      "path": "docs/archive/COMPLETE_DEEP_DIVE_PHASES_1-3.md",
+      "sha": "f3af47eef425a68817f6f3b139df0bf2c4fe39c3",
+      "bytes": 13112,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 8
+    },
+    {
+      "path": "docs/archive/COMPLETE_IMPLEMENTATION_GUIDE.md",
+      "sha": "8b111f556d32aea8971f1ab0aabf9be181c1e1db",
+      "bytes": 11212,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/COMPLETE_IMPLEMENTATION_STATUS.md",
+      "sha": "3374456872c565ce3035a51a21b705b491c64e51",
+      "bytes": 16736,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 43
+    },
+    {
+      "path": "docs/archive/COMPLETE_PHASE_INVENTORY.md",
+      "sha": "b63f4dd9193cabb837c8983067b8ebd173c1ae0b",
+      "bytes": 27785,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/COMPLETE_PLATFORM_ANALYSIS.md",
+      "sha": "f16765d8ab5f5d462561a3b2a40aca89b87272b3",
+      "bytes": 13713,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/COMPREHENSIVE_DEEP_DIVE_SUMMARY.md",
+      "sha": "abd361526d319844ef57826dcfc0dacfb79f8f6b",
+      "bytes": 9227,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 5
+    },
+    {
+      "path": "docs/archive/COMPREHENSIVE_STATUS_REPORT.md",
+      "sha": "3229361a5655475fbee16179c6786a7fc4c05e69",
+      "bytes": 6910,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/archive/CONTINUE_FIXING_SUMMARY.md",
+      "sha": "3c8dfb3ff1719eac775c2bb66b7aa865a3bb1025",
+      "bytes": 3762,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/CRITICAL_FLAWS.md",
+      "sha": "a5744dc1dcb0f70acc34f77aa336b81cb2d32d4d",
+      "bytes": 23950,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 5
+    },
+    {
+      "path": "docs/archive/CURRENT_STATUS_FINAL.md",
+      "sha": "8cadfb2de0ac7b9db12835aca4533b1499d68c09",
+      "bytes": 8067,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/CURRENT_STATUS.md",
+      "sha": "58fcfc0ee286f39a4eace3342a817bddf7a1bfb9",
+      "bytes": 7223,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/DEBUGGING.md",
+      "sha": "cf19888ca22661427da3f19de29a925d7016a82d",
+      "bytes": 9176,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/DEEP_DIVE_PHASE_2_COMPLETE.md",
+      "sha": "d17906c0fb46e7683f7d5d88c0e347e8d2617ddb",
+      "bytes": 10452,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 13
+    },
+    {
+      "path": "docs/archive/DEEP_DIVE_PLATFORM_SECRETS.md",
+      "sha": "fbe688629c52331ddc17b2ca64a8e7d588875ae6",
+      "bytes": 16566,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 6
+    },
+    {
+      "path": "docs/archive/DEPLOYMENT_CHECKLIST.md",
+      "sha": "dd52e6136e42fe9f3495bbc66744210573e77365",
+      "bytes": 3291,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/DEPLOYMENT_INFRASTRUCTURE.md",
+      "sha": "46571a291cb16ad4b2d970696745586669ed58c7",
+      "bytes": 8695,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/archive/ENHANCED_MONETIZATION_IMPLEMENTATION.md",
+      "sha": "c888fae4216d72beaac72c56f522acac4ff96cb1",
+      "bytes": 14083,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/ENHANCEMENT_PLAN.md",
+      "sha": "cc9ebfd532151fbe642c2490b120b16c55247465",
+      "bytes": 111275,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 40
+    },
+    {
+      "path": "docs/archive/ENTERPRISE_ARCHITECTURE.md",
+      "sha": "21c6f80bb36d3462113da59e85325515d3cb7f4f",
+      "bytes": 2215,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/EVERYTHING_WE_HAVE.md",
+      "sha": "c134cf939128aeacc05d6efea7d9db3315a0a21a",
+      "bytes": 21158,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 4
+    },
+    {
+      "path": "docs/archive/EXECUTIVE_SUMMARY_ALL_FIXES.md",
+      "sha": "27e494354938baa1ce864447173bb91476c1321d",
+      "bytes": 2361,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/EXIT_CODE_1_FIX_SUMMARY.md",
+      "sha": "dd6ce55cab560fd078d5b6b951d2e234f50ea8a6",
+      "bytes": 2497,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/FEATURES.md",
+      "sha": "a1bbf915a4f0bd16aac22a84ff5e7281d99380b7",
+      "bytes": 8862,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/archive/FINAL_CI_STATUS.md",
+      "sha": "cd423d8db6020bdd325ed02318612417513666fd",
+      "bytes": 4408,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/archive/FINAL_STATUS.md",
+      "sha": "0071d6b413b87210e538d858744ebee2b09dc00e",
+      "bytes": 3498,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/archive/FINAL_WORK_SUMMARY.md",
+      "sha": "4e5bfbeb753ea5442fb520ef098135026a8bdeb2",
+      "bytes": 11706,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/archive/FIX_TEST_CALCULATE_POSITION_SIZE.md",
+      "sha": "661539c961c433dee98468972e3833612e8e19fe",
+      "bytes": 2288,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/FIXES_SUMMARY.md",
+      "sha": "d0fc23d7afd3203e83359d28de92c779135fc76c",
+      "bytes": 6391,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/FRAMEWORK_COMPLETE.md",
+      "sha": "2cbef2d795b53b6f7af466edbf59d2f3cd4c9dbf",
+      "bytes": 11587,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/FRAMEWORK_PROGRESS_SUMMARY.md",
+      "sha": "83028a56e9c7a495cbb3757a39f207fd8b1d1643",
+      "bytes": 13984,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 4
+    },
+    {
+      "path": "docs/archive/FRAMEWORK_STATUS.md",
+      "sha": "f98099e6effaf190290e5439a53c1a4b488b63a8",
+      "bytes": 9703,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/HEALTH_ENDPOINT_FIXES.md",
+      "sha": "603d7e9ec7ee2228c0b5ad095e8b2d2f6057c526",
+      "bytes": 1457,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/HTTPX_DEPENDENCY_FIX.md",
+      "sha": "03598881e4548e27398b83d2f7eff6d788b0b1bd",
+      "bytes": 6341,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/IMPLEMENTATION_COMPLETE.md",
+      "sha": "bbffd2affb4a96c32d066e80384ffbdf869a3124",
+      "bytes": 10134,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/IMPLEMENTATION_ROADMAP.md",
+      "sha": "06bdd10fe558a6999659d23d1964372c57b3be2a",
+      "bytes": 17323,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/archive/IMPLEMENTATION_STATUS.md",
+      "sha": "2b38d26af422965bddbc49a40546e149322e2e06",
+      "bytes": 9455,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/archive/IMPLEMENTATION_SUMMARY.md",
+      "sha": "469c0394f03b74054dc8ed41c3a5cbc8f8a2f6be",
+      "bytes": 1123,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/INTEGRATION_STATUS_FINAL.md",
+      "sha": "2a8d2188944042bb990fda1fef2835eee804f831",
+      "bytes": 8751,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/INTEGRATION_TESTING_PLAN.md",
+      "sha": "31af3619ecd60266119ce450a5843d803f6d1f7b",
+      "bytes": 13041,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/INVENTORY_COMPLETE.md",
+      "sha": "ea6b95009b0ad1d0056b8d0a3ea215564068f957",
+      "bytes": 6364,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 4
+    },
+    {
+      "path": "docs/archive/KEY_STRENGTHS_TRADING_PLATFORMS.md",
+      "sha": "68f44c98d79edb5825716b827b2d7e3f7d7bf4ac",
+      "bytes": 21482,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 21
+    },
+    {
+      "path": "docs/archive/MAIN_INTEGRATION.md",
+      "sha": "2beb99428d5935c6607b9fbe2052496b660f07ce",
+      "bytes": 8530,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/MASTER_DIAGNOSIS.md",
+      "sha": "701d1be91a3541b4814dd18682ab0ae67cc019fc",
+      "bytes": 13500,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/archive/NEXT_ACTIONS_PRIORITY.md",
+      "sha": "b1f271d4242147e9dbe7891ee5ac16fde3e377f0",
+      "bytes": 10568,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/archive/NEXT_STEPS_COMPREHENSIVE.md",
+      "sha": "c05155cc660dfc79bdc30302a35ac11933487672",
+      "bytes": 9404,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/archive/NEXT_STEPS.md",
+      "sha": "c9a13e2fa142487ba9f762f69077c58d2d6c4457",
+      "bytes": 5819,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/NOTIFICATION_TEST_MOCK_FIX.md",
+      "sha": "1b3db6219425a073611a57489ed35faca2a3a007",
+      "bytes": 4930,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/NOTIFICATION_TESTS_FIXED.md",
+      "sha": "bc019e7cf0c896dfe933cfcf1406d86be5fcb25c",
+      "bytes": 1022,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/OVERALL_FRAMEWORK_STATUS.md",
+      "sha": "3a2b79f9e32efdd82064f70b6d206ffeaf3c973b",
+      "bytes": 10089,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/archive/OVERALL_STATUS.md",
+      "sha": "7f8492b4fcb675c675b6e0ab30b2dfe878460fa3",
+      "bytes": 11558,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/archive/PHASE2_COMPLETE.md",
+      "sha": "282d623c3d32d4a4db15120a6d67d0f9101a5009",
+      "bytes": 13452,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/archive/PHASE3_COMPLETE_FINAL.md",
+      "sha": "8163d40e9bc8cfc26339bbbf5614c611249aa7f0",
+      "bytes": 18417,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/PHASE3_CONTINUATION_SUMMARY.md",
+      "sha": "09b0ea8ecd067e9206496f2120fb758bef890565",
+      "bytes": 6053,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 4
+    },
+    {
+      "path": "docs/archive/PHASE3_IMPLEMENTATION_COMPLETE.md",
+      "sha": "78825b4b33f62167b8f2fc25d50c8074c7847634",
+      "bytes": 11890,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/archive/PHASE3_STATUS.md",
+      "sha": "ba0d105537c23ae8578849338392cbc904423069",
+      "bytes": 9976,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/PHASE4_SUMMARY.md",
+      "sha": "c732f439b843ff425613db0c92e367b0b9626943",
+      "bytes": 8345,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/archive/PHASE5_COMPLETE.md",
+      "sha": "eca10aa351d3abbbd8ba38ab19cf96eb66af38c2",
+      "bytes": 8672,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/PHASE5_NEWS_INTEGRATION_COMPLETE.md",
+      "sha": "5c84d01ccfcc30b4949f426b2e873cc2dfd5ca84",
+      "bytes": 18072,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/PHASE6_COMPLETE.md",
+      "sha": "bf85df1c6a88f68598e08d127641661c4bf8b9d7",
+      "bytes": 15128,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/PRODUCTION_FIXES.md",
+      "sha": "a70858dfa416f77b0d862f3a51d99dd6163b09b2",
+      "bytes": 90,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/PULL_REQUEST.md",
+      "sha": "da0b862fda880948ac4143dfafd7107163d5423f",
+      "bytes": 989,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/PYTHON_311_FIX_SUMMARY.md",
+      "sha": "2678cde0d6d7e1f318f691a383e03e047faef1e3",
+      "bytes": 4831,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/archive/README_WHATS_NEXT.md",
+      "sha": "6e5d4498023300546af35e26643412a583955db2",
+      "bytes": 3363,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/ROADMAP.md",
+      "sha": "0d1268b478a3b97f040c4dc9f5173edea4ba2dde",
+      "bytes": 14935,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/SECURE_ENV_TEMPLATE.md",
+      "sha": "b2acfc5f756ba3f797584c6600b4736b93ef050c",
+      "bytes": 2546,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/SECURITY_FIXES_SUMMARY.md",
+      "sha": "913084efab111b7d256447a64c9f9c55aecc66a1",
+      "bytes": 15275,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/SECURITY.md",
+      "sha": "45a7d77b5eb5747506069f85da90915c908a184c",
+      "bytes": 7601,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/SETUP_COMPLETE.md",
+      "sha": "2c675b8dff542c2920c3b740b01a1624a0e0f6bb",
+      "bytes": 8329,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/SMC_ITS_ML_IMPLEMENTATION.md",
+      "sha": "2935d2110bd33589cf8b78f432cf2567a25f3d1b",
+      "bytes": 10998,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/TASK_COMPLETION_STATUS.md",
+      "sha": "ac2ec472e1b97ed3c33ba5a6cacbd804d6fd8b3b",
+      "bytes": 7732,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/archive/TASK_COMPLETION_SUMMARY.md",
+      "sha": "e1556917cfd9a02bc6dedbc729a7123e5c33b5f7",
+      "bytes": 12020,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/TEST_COVERAGE_REPORT.md",
+      "sha": "a2b4516d4589f3a11190c016038f543f810cacfe",
+      "bytes": 15318,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/TEST_FAILURES_FIXED_COMPREHENSIVE.md",
+      "sha": "5e8c63c330a3bacf8c36b76e03243b7ac026454d",
+      "bytes": 11035,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 20
+    },
+    {
+      "path": "docs/archive/TEST_FAILURES_FIXED.md",
+      "sha": "3030a6213e062bbdfb1605c495f379b6008cfe7e",
+      "bytes": 15375,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 6
+    },
+    {
+      "path": "docs/archive/TEST_FIXES_SUMMARY.md",
+      "sha": "3fd2c87520d58a45d7ad7103e098579d92c1b369",
+      "bytes": 3312,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/archive/UNIVERSAL_BROKER_CONNECTIVITY.md",
+      "sha": "55e315822d01a54329225f24ada5fbf4806ed936",
+      "bytes": 8422,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/WALLET_PAYMENT_IMPLEMENTATION_SUMMARY.md",
+      "sha": "f34e35b94db51a2ba13ae1222e7a3330f685678d",
+      "bytes": 17184,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/WALLET_PAYMENT_SYSTEM.md",
+      "sha": "91a3547918d30c490546059ddb080b5ecb94acb1",
+      "bytes": 13719,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/archive/WHATS_NEXT_ROADMAP.md",
+      "sha": "cb99efea9741bf0a1007fbffd2bd7503709a88e5",
+      "bytes": 9648,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/archive/WORDMAP.md",
+      "sha": "55222633b20745e9cdbbee615fa1ef5e2a776474",
+      "bytes": 28567,
+      "retrieved": true,
+      "archived": true,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/ASSET_DIVERSIFICATION.md",
+      "sha": "c07902d7a17735fd7d869279bfad3a10f62c9423",
+      "bytes": 13113,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/AUDIT_2026-07-26.md",
+      "sha": "d140b886fedc68c7770f89a975112aa3a58967a9",
+      "bytes": 8372,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/AUDIT_2026-07-27.md",
+      "sha": "a1ac027852c5aa01118ca2cf040f3403862274ef",
+      "bytes": 8133,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/AUDIT_AI_PAGES_2026-07-27.md",
+      "sha": "ebf1710e43c0a7bc63f023b2c6423803ea2ce5f6",
+      "bytes": 8123,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 9
+    },
+    {
+      "path": "docs/AUDIT_PLAYBOOK.md",
+      "sha": "23c4408ba69d0d7c776427142a97cec6791f45ad",
+      "bytes": 15422,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 8
+    },
+    {
+      "path": "docs/AUDIT_SIDEBAR_2026-07-27.md",
+      "sha": "cc3c9126f81076ac46f7b38ae2bc685b86e0edc1",
+      "bytes": 6807,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/AUDIT_SYMBOL_TRADES_2026-07-27.md",
+      "sha": "3af126aab7de3b17d1a2b695a1a33fb679b09ee8",
+      "bytes": 3827,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/audit-2026-08-remediation.md",
+      "sha": "2bc5d0825460e69f9c90c16d37db4cf87ee7524b",
+      "bytes": 10139,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 4
+    },
+    {
+      "path": "docs/audit/2026-09-24-a0-no-edge-investigation.md",
+      "sha": "d0b2c51ad30155aba9a9212c76009c6cae28ac08",
+      "bytes": 23498,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 5
+    },
+    {
+      "path": "docs/audit/2026-09-25-a0-target-research.md",
+      "sha": "853574b2f71467430fee5efaf39e30795ad0d43a",
+      "bytes": 24329,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/audit/2026-09-25-direction-research-2.md",
+      "sha": "00de4b740a49d4afc74ca33a172de0df340bccf9",
+      "bytes": 30991,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/audit/2026-09-25-prediction-component-audit.md",
+      "sha": "8ee64d89ab21927f908d2c3afe593925f187965d",
+      "bytes": 26600,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 30
+    },
+    {
+      "path": "docs/audit/2026-10-06-admin-model-serving-handoff.md",
+      "sha": "c02a5b8e7f12daf6a0c9111640a0d3a9b5fb219e",
+      "bytes": 2264,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/audit/2026-10-06-continuous-learning-distributed-evidence-leadership.md",
+      "sha": "22a12290c2750512e2a3a615eb5f1bd823b0e9c8",
+      "bytes": 2539,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/audit/2026-10-06-continuous-learning-drift-reference.md",
+      "sha": "ac81062fc4a7b50e02061dba80b1e45c7ee6c0b4",
+      "bytes": 1126,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/audit/2026-10-06-continuous-learning-feature-drift-coverage.md",
+      "sha": "87349b922d3b6b31478093db52dfc3fc7af5beeb",
+      "bytes": 1505,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/audit/2026-10-06-continuous-learning-observation-integrity.md",
+      "sha": "f5ff98daf1df1f24d2c166793b9f359db32de3e3",
+      "bytes": 772,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/audit/2026-10-06-continuous-learning-reference-recovery.md",
+      "sha": "8115e14c54322f4c379125dcca67bff3ccc2f581",
+      "bytes": 2568,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/audit/2026-10-06-continuous-learning-retrain-failure-cooldown.md",
+      "sha": "27378849a122ef30cd1c5f87508ef7e32f85a239",
+      "bytes": 1431,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/audit/2026-10-06-continuous-learning-shadow-chain.md",
+      "sha": "51735531825310145832cb3a5c1eba01c3a86a99",
+      "bytes": 2731,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/audit/2026-10-06-continuous-learning-target-horizon.md",
+      "sha": "c570762dbcab0796f63ee1bb2c6dbff2c28632db",
+      "bytes": 2066,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/audit/2026-10-06-continuous-learning-task-lifecycle.md",
+      "sha": "871642d6fc6247235ffe498fa2d8ecc43ee0b4a3",
+      "bytes": 1904,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/audit/2026-10-06-continuous-learning-training-contract.md",
+      "sha": "005ac1398e619d93fb9e548793dfdaca0614f241",
+      "bytes": 1751,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/audit/2026-10-06-daily-serving-session-boundary.md",
+      "sha": "28c139c528ea8adaf7f24f10742edaa0eb3e8147",
+      "bytes": 1557,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/audit/2026-10-06-execution-model-pnl-evidence.md",
+      "sha": "233ea29aa19cd28cf66c6350a79980e7196bcff6",
+      "bytes": 3362,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/audit/2026-10-06-inference-shadow-observation.md",
+      "sha": "d19eb7b3a9fc74e3f2022325f17340b45e6e4412",
+      "bytes": 760,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/audit/2026-10-06-live-inference-eligibility-fail-closed.md",
+      "sha": "5d9c3054de47da8971ec580615e7fff6913803fd",
+      "bytes": 1637,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/audit/2026-10-06-live-model-input-completeness.md",
+      "sha": "1670acf2d3b9072ec9b0b321ecd74699a61a8488",
+      "bytes": 1590,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/audit/2026-10-06-model-promotion-serving-provenance.md",
+      "sha": "285f6ae3ee897a2c631c0adab420288abd2d1493",
+      "bytes": 1752,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/audit/2026-10-06-model-registry-artifact-identity.md",
+      "sha": "9bc7b1eef3f80e78a7e013623e8922d082196f32",
+      "bytes": 2004,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/audit/2026-10-06-model-registry-version-identity.md",
+      "sha": "b6bfb9b9fff1a087eecefca46a8fd3be8b7ac4c1",
+      "bytes": 1382,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/audit/2026-10-06-paper-outcome-measurement-integrity.md",
+      "sha": "0e6b90dbb320b2cf79575e2e2f8d1758629c7af1",
+      "bytes": 3960,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 5
+    },
+    {
+      "path": "docs/audit/2026-10-06-performance-recovery-truthfulness.md",
+      "sha": "935b729b13127534bf8655956e330f911e3b9786",
+      "bytes": 1614,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/audit/2026-10-06-prediction-drift-evidence-truthfulness.md",
+      "sha": "3c2b14ffc49a89cab434c6867a267d3590167d93",
+      "bytes": 2100,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/audit/2026-10-06-prediction-drift-production-wiring.md",
+      "sha": "b53bb99565607ab80ff798c27c4856e8944bacd5",
+      "bytes": 2193,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/audit/2026-10-06-registry-bound-live-serving-identity.md",
+      "sha": "d26a5cad467229578a15e1bc1a5b926a9690c057",
+      "bytes": 2102,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/audit/2026-10-06-registry-verified-snapshot-and-rollback.md",
+      "sha": "48513c0ef4ae544bb87ac3274f547d0fa6be2151",
+      "bytes": 2507,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/audit/2026-10-06-runtime-serving-provenance-eligibility.md",
+      "sha": "3c0246248b639fc37219162d5069cd92efda12f5",
+      "bytes": 1456,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/audit/2026-10-06-serving-timeframe-fail-closed.md",
+      "sha": "1aa8c5a9ea1adf96bfc9dd86cdee2c32fee7dba9",
+      "bytes": 2129,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/audit/2026-10-06-shadow-comparison-semantics.md",
+      "sha": "28780f1af3fc3f1d97da1012bbbeac16e98a4e22",
+      "bytes": 1076,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/audit/AI_CORE_REMAINING.md",
+      "sha": "1ee3a82d72f91e4540ceb3a5189378a3adf6b39f",
+      "bytes": 8267,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 6
+    },
+    {
+      "path": "docs/audit/AI_CORE_SPEC_INTAKE.md",
+      "sha": "45ab976a4f3767cb6b34f8480c4a8826ce4f3704",
+      "bytes": 13837,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 6
+    },
+    {
+      "path": "docs/audit/AI_CORE_SPEC.md",
+      "sha": "3c05d2178badfeb44788b488fdf7c94cf59d6f29",
+      "bytes": 15623,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 6
+    },
+    {
+      "path": "docs/audit/CODE_READING_FINDINGS.md",
+      "sha": "bee65bed683c1c6c450398a8a338c1e3ceb9e352",
+      "bytes": 510012,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 50
+    },
+    {
+      "path": "docs/audit/CORRECTION_REGISTER.md",
+      "sha": "1a97d294db3ce3df7b2283439b80123bd9d33f6c",
+      "bytes": 170336,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 45
+    },
+    {
+      "path": "docs/audit/evidence/prediction-repairs-2026-10-05.md",
+      "sha": "58ee12f45288e65aa267e8eefe2d8a1553ab7dcf",
+      "bytes": 6584,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/audit/FIX_PHASES.md",
+      "sha": "50d856af35503f3b79de126d0e682010594035c4",
+      "bytes": 24613,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 8
+    },
+    {
+      "path": "docs/audit/FRONTEND_HANDOVER.md",
+      "sha": "0b1af3187cb359240d3f87c8f7f16410f206ceb2",
+      "bytes": 32912,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 16
+    },
+    {
+      "path": "docs/audit/LANDING_PLAN.md",
+      "sha": "d1e8da85cb492c485226a4d17b0a196da5b2375c",
+      "bytes": 18182,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 11
+    },
+    {
+      "path": "docs/audit/plans/2026-09-04-phase-c-honest-controls.md",
+      "sha": "2629ead31bb95bfbcbb8876b3aa9d428a5746908",
+      "bytes": 7708,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/audit/plans/2026-09-04-phase-d-ai-core-prereqs.md",
+      "sha": "e852b9721683a174acd8196c765c82f162d24b79",
+      "bytes": 2696,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/audit/plans/2026-09-04-phase-e-risk-gates.md",
+      "sha": "5ef78fcc15419637045f8a284f5a7ea28f4062f6",
+      "bytes": 23431,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 4
+    },
+    {
+      "path": "docs/audit/plans/2026-09-04-phase-g-correctness.md",
+      "sha": "46e23f1d27daf1e5b7f8e752669e2784c170f0c6",
+      "bytes": 8356,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/audit/plans/2026-09-05-ai-core.md",
+      "sha": "7a04e7b32bbe699d7af21b660bb9010d68f06c36",
+      "bytes": 61092,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 15
+    },
+    {
+      "path": "docs/audit/plans/2026-09-11-coverage-floor-programme.md",
+      "sha": "56a7ffeaea79aec5e081cff8da1af899f10f3770",
+      "bytes": 36459,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 11
+    },
+    {
+      "path": "docs/audit/plans/2026-09-15-frontend-ultra.md",
+      "sha": "269ccb510328e75687c98b85923204301ede7883",
+      "bytes": 31579,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 5
+    },
+    {
+      "path": "docs/audit/plans/2026-09-18-wallet-becomes-the-ledger.md",
+      "sha": "eb7ac2d8dbea426662314cc19478984910b5fb64",
+      "bytes": 10763,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/audit/plans/2026-09-24-a0-model-retrain.md",
+      "sha": "8eafd9b00f96ce1bc4c72fa8a0d9d20462385944",
+      "bytes": 20721,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 7
+    },
+    {
+      "path": "docs/audit/PLATFORM_ARCHITECTURE.md",
+      "sha": "834fa2b2dfce86db021d5434943cfe9ca02ac064",
+      "bytes": 14290,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 4
+    },
+    {
+      "path": "docs/audit/REMEDIATION_PLAN.md",
+      "sha": "b8f19f4b3762e28e8a6b25c235968cbe17f1c8d8",
+      "bytes": 24120,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 11
+    },
+    {
+      "path": "docs/audit/SLICE1_MANIFEST.md",
+      "sha": "efa2b38cc83afb123cca2a2f1bfa2a656e97897f",
+      "bytes": 6181,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/audit/SLICE2_MANIFEST.md",
+      "sha": "4a834cbf9f21eb3e385bef697868d4ff37fda017",
+      "bytes": 8957,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/audit/TODO.md",
+      "sha": "eb4b8480b7f606aa4dae54a0c67f0b0fce158e72",
+      "bytes": 58113,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 19
+    },
+    {
+      "path": "docs/BACKTESTING_GUIDE.md",
+      "sha": "5d7f709556fb2dba6662b3d9a4e2c02e370fe57e",
+      "bytes": 10088,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/ci_cd_pipeline.md",
+      "sha": "fd56d3fdb8339ad286abd4ad3e487f41b2ff1913",
+      "bytes": 14069,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 5
+    },
+    {
+      "path": "docs/COMMUNITY.md",
+      "sha": "892d025f7d10917290f11bfe0664b3fb4211dc58",
+      "bytes": 5414,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 7
+    },
+    {
+      "path": "docs/COMPREHENSIVE_FIXES.md",
+      "sha": "aae4960d34d9373f312796c9f42aa13e054e159f",
+      "bytes": 15598,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 4
+    },
+    {
+      "path": "docs/CONSTITUTION_COVERAGE.md",
+      "sha": "71f712cc550d85ad72d791b7757c66aa93fb96ad",
+      "bytes": 20200,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 25
+    },
+    {
+      "path": "docs/CONTRIBUTING.md",
+      "sha": "6ec4c3f2207817b05d436fc5b2e7bc6b036ab5fc",
+      "bytes": 14526,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 7
+    },
+    {
+      "path": "docs/DEBUGGING.md",
+      "sha": "b618b4d994fb0c89a06c11512ef642fee6d7fc8f",
+      "bytes": 26266,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 7
+    },
+    {
+      "path": "docs/decisions/0001-pin-python-to-3-12.md",
+      "sha": "5dbf420348847b9d4797b9f8aa9ff3ab90d3819b",
+      "bytes": 1756,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/0002-commit-model-artefacts-and-the-built-dashboard.md",
+      "sha": "f7febec61e5de68d6e51afefc10767a8488b1b57",
+      "bytes": 1429,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/0003-prop-firm-config-is-tracked-with-placeholders.md",
+      "sha": "9a335c7d993498bcdac8ad61e52053088355d118",
+      "bytes": 1278,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/0004-delegation-is-bounded-three-ways.md",
+      "sha": "3735a58f9448886fd5064d767a00c2eeb9fa6ce2",
+      "bytes": 1332,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/decisions/0005-a-grant-crosses-the-process-boundary.md",
+      "sha": "751064427c2c4064cb5125534a4ca25734ef240f",
+      "bytes": 1413,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/decisions/0006-3d-is-not-webgl-and-must-earn-its-place.md",
+      "sha": "25f8035375440aefaf54b480c27427d0acc64a11",
+      "bytes": 1614,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/0007-the-landmark-model-is-not-vendored.md",
+      "sha": "ab7c29186883b89a76611e0ca90fdf528e53dfa8",
+      "bytes": 1335,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/0008-operational-intelligence-stays-in-group-1.md",
+      "sha": "ef7f4ce8d3e3ca48dc87b43f51fb5d32d2d0d1a2",
+      "bytes": 1229,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/0009-the-camera-was-there-all-along.md",
+      "sha": "833b6b1e90b9de7aef6663b77bed7afa99a27790",
+      "bytes": 2104,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/decisions/0010-where-the-decision-ledger-lives-and-why-it-is-not-a-second-audit-log.md",
+      "sha": "fc652c3cd846304fda5938ba8b900d5940692bfe",
+      "bytes": 3637,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/0011-the-risk-tier-is-derived-from-paths-until-the-package-register-exists.md",
+      "sha": "9d8b63c9556803c5b2a4f75adef7393c5ba6e4a7",
+      "bytes": 2675,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/decisions/0012-the-change-record-gate-warns-rather-than-blocks.md",
+      "sha": "1c1fc8afafa265eb4c8ca7697aa70199830f1654",
+      "bytes": 3450,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/decisions/0013-data-owns-streaming-data-layer-owns-access.md",
+      "sha": "f312f2abf2c46ccad3757b94285f7c8f288a58b5",
+      "bytes": 3301,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/decisions/0014-slow-and-e2e-tests-run-nightly.md",
+      "sha": "8ba6b2f6624e7ddacd85e3a83e7c7e021546a200",
+      "bytes": 1782,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/0015-adopt-embedding-based-news-sentiment.md",
+      "sha": "2b621ed7c1cba88ff94eb2028101e591e15f17fe",
+      "bytes": 3140,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/decisions/0016-root-documents-are-authoritative.md",
+      "sha": "ad7894a0c86051f0e811f176e4d8cb0d57fb9734",
+      "bytes": 3212,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/decisions/0017-an-incomplete-coverage-baseline-may-be-extended-under-four-conditions.md",
+      "sha": "be1e6aab3c9bcfd08f070b39eb82baeb3f0f1721",
+      "bytes": 6155,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/decisions/0018-a-module-unit-tests-import-may-not-be-excluded-from-coverage.md",
+      "sha": "105e194b9c97f65eac02efd5b873c9106ca44eb9",
+      "bytes": 6437,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/decisions/0019-drift-blocking-model-quality-blocking-and-the-z-threshold.md",
+      "sha": "58a7ea35a4e032b0a928ecc2742de7431761e096",
+      "bytes": 11532,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 5
+    },
+    {
+      "path": "docs/decisions/0020-the-decision-ledger-is-a-second-artefact.md",
+      "sha": "285ecaf46feb1d6b37a25c5cc71860ae58f90762",
+      "bytes": 5308,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/decisions/0021-the-fiat-wallet-is-the-ledger-the-money-path-writes-through.md",
+      "sha": "2dc19282117800888b4992eb064d49b638d65e87",
+      "bytes": 5054,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/decisions/0022-ai-drafts-code-changes-humans-apply-them.md",
+      "sha": "1bb66ad098fe2fb43a7388fe13a0347f3bf9b293",
+      "bytes": 4028,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 4
+    },
+    {
+      "path": "docs/decisions/outcomes/0001.md",
+      "sha": "f067aa52563b913e2d180a843b019256bed1a9bc",
+      "bytes": 1735,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/outcomes/0002.md",
+      "sha": "449938aa76d2399ba7082afebd0cc61b155c239a",
+      "bytes": 2214,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/outcomes/0003.md",
+      "sha": "908631299ac0780bb0741b7e65a88b6b5e6a0208",
+      "bytes": 1547,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/outcomes/0004.md",
+      "sha": "2f5c1b6bb12a607a8d290887d6a9b599fae6dac9",
+      "bytes": 1319,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/decisions/outcomes/0005.md",
+      "sha": "f46483058dc5087492ad40a976ba9bb920c0eb4b",
+      "bytes": 1352,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/decisions/outcomes/0006.md",
+      "sha": "ef927a26536f926fa51997e7e791da22b60c9f59",
+      "bytes": 1369,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/decisions/outcomes/0007.md",
+      "sha": "3c7a934c2605ab69000c3941c3b25454d855d4bf",
+      "bytes": 1775,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/outcomes/0008.md",
+      "sha": "3d22a00aa304cbebc35a3f60c6c999c702544329",
+      "bytes": 1513,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/decisions/outcomes/0009.md",
+      "sha": "293a120748260e0b915cc5aa431b029bc9bc6cee",
+      "bytes": 1618,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/decisions/outcomes/0010.md",
+      "sha": "106dbc4db8487991388d1c2c21383f3e7937e229",
+      "bytes": 1881,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/outcomes/0011.md",
+      "sha": "4b031031bacb726904d05765452a8272c1f87ff0",
+      "bytes": 1890,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/outcomes/0012.md",
+      "sha": "34a876d9484ef3b3e4084c4b2c4bddc1b4a064a0",
+      "bytes": 2023,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/decisions/outcomes/0013.md",
+      "sha": "8415daf2ea81e3b51b4da6ba1be25a929fc6e8cb",
+      "bytes": 2007,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/decisions/outcomes/0014.md",
+      "sha": "64e0506edc231101bb60325d19cfcf9e02bb87e7",
+      "bytes": 2541,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/decisions/outcomes/0015.md",
+      "sha": "1c46cc0b90dcd2ec6a24a4003a71235eb3bdc987",
+      "bytes": 2625,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/decisions/outcomes/0016.md",
+      "sha": "f43ab4a71a54d48c85b5c74c5e6fab2dedd651e4",
+      "bytes": 3558,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/outcomes/0017.md",
+      "sha": "24a0ad3cf6dfc5b71d27644c86d34ec174300bd0",
+      "bytes": 1888,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/outcomes/0018.md",
+      "sha": "b2b693a7d1bf8b539c71f5d5db3e17362932b58e",
+      "bytes": 1508,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/outcomes/0020.md",
+      "sha": "7716cdd70c7965da697ea92007109abbc54511b0",
+      "bytes": 2124,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/decisions/outcomes/0021.md",
+      "sha": "06a90add6402bd2adcb120737e32391f458ea0fe",
+      "bytes": 4801,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/decisions/outcomes/0022.md",
+      "sha": "6879c00fff7877642a54ade5263e28493cd46d23",
+      "bytes": 926,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/decisions/README.md",
+      "sha": "619da2ad299c3e5e4067d88c0be8193abcb9e16f",
+      "bytes": 4418,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/DEEP_ANALYSIS.md",
+      "sha": "aef557b126d8a8046be15fcca9ac8a0e50ff4527",
+      "bytes": 15404,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 8
+    },
+    {
+      "path": "docs/DEPLOYMENT.md",
+      "sha": "0166a9ca6c19295362269e59e2f48cbff9478fa7",
+      "bytes": 1800,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/DIAGNOSTIC_REPORT.md",
+      "sha": "c3006df3dd2f3ca6f59520447b39f12ff9717edb",
+      "bytes": 8030,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/ELITE_ARCHITECTURE_ASSESSMENT.md",
+      "sha": "709d16a335e4208c4cb09d5ab0d865ddc4db460d",
+      "bytes": 5046,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/ENTERPRISE_CAPABILITIES.md",
+      "sha": "2f4f57ae0e4d23ed0624428eae5523b7dbd97f78",
+      "bytes": 3835,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/FAQ.md",
+      "sha": "8a89302ea0cacfc6807c0e28ed977075e44fcc48",
+      "bytes": 27113,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 15
+    },
+    {
+      "path": "docs/FOLD2_REGIME_ANALYSIS.md",
+      "sha": "572cf8e61b1197d39d7cf3196bbc9c8e4f69e78d",
+      "bytes": 8170,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/FRONTEND_AUDIT_PLAYBOOK.md",
+      "sha": "80a9f822285e9c1b0df1a9c19f24f4e51410e5dc",
+      "bytes": 11841,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 4
+    },
+    {
+      "path": "docs/GRAFANA_SETUP.md",
+      "sha": "434f5d25018b3d2b01cddf2cee350b07716d95ec",
+      "bytes": 13661,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 7
+    },
+    {
+      "path": "docs/HARDENING_BACKLOG.md",
+      "sha": "d0b36a2b63b77bfcaaa524b5179523169aedabea",
+      "bytes": 449248,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 50
+    },
+    {
+      "path": "docs/index.md",
+      "sha": "941008d4ee5a38370288ccec3b3b172cf85020ff",
+      "bytes": 7144,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/INSTALLATION.md",
+      "sha": "44bb65dc926d16c6b89660a20de7292ce093e02b",
+      "bytes": 9348,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/INSTITUTIONAL_COMPARISON.md",
+      "sha": "ba9e0ecc25c3e677411006982908c6352b80d724",
+      "bytes": 9314,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 5
+    },
+    {
+      "path": "docs/INSTITUTIONAL_READINESS.md",
+      "sha": "9ae81781ed89ed8858a5c129bac8149936b18b94",
+      "bytes": 7890,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/INVARIANT_ROLLOUT.md",
+      "sha": "dcb9ba921d93b84b70cf54fd4ff9bf7dc5c263a4",
+      "bytes": 10295,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 8
+    },
+    {
+      "path": "docs/LIVE_DATA_SETUP.md",
+      "sha": "21b08be326cfe9834fa7ae71eee46ec2021f3069",
+      "bytes": 5222,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/live_trading_gate.md",
+      "sha": "b0120bee08941b78e09a85ebfec7b87e6b67aca1",
+      "bytes": 5075,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/LOCAL_DEVELOPMENT.md",
+      "sha": "0ba3cc5f95708f22e9d8100f83c5cf54b34f4040",
+      "bytes": 6345,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/MASTER_INVARIANT_TRIAGE.md",
+      "sha": "bc64d172ca52110f9a52077bf9c82067cae9e15f",
+      "bytes": 40828,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 15
+    },
+    {
+      "path": "docs/ML_GUIDE.md",
+      "sha": "3e0e3d4be7e4795712724bf145649299094f9371",
+      "bytes": 14046,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/MOBILE_GUIDE.md",
+      "sha": "91badf14aa34b3e87e169741b06d58618c19491e",
+      "bytes": 13461,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/MOBILE_UPGRADE.md",
+      "sha": "9c3998e9a4c69c8acefb811f1d61f2fb8b242445",
+      "bytes": 4811,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/model_performance.md",
+      "sha": "29ca8b8add6628c6dfd483cfdca79ea67a17ccec",
+      "bytes": 5048,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/MONETIZATION.md",
+      "sha": "97c095387808bc77403e0ba09ddf984505e20884",
+      "bytes": 39371,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/NET_EDGE_STANDARD.md",
+      "sha": "93517fef08a450938cd9a1a2c54dd222f96f77ac",
+      "bytes": 7055,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 4
+    },
+    {
+      "path": "docs/oanda_paper_trading_setup.md",
+      "sha": "174c5f03cb99e15d1ea77aa3c4683961799fddc8",
+      "bytes": 6374,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/ONBOARDING.md",
+      "sha": "1ef1cc913e0034add9c28443f2d0033189812520",
+      "bytes": 17777,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 7
+    },
+    {
+      "path": "docs/ORDER_FLOW_GUIDE.md",
+      "sha": "04be6398d392e45ec2456e171221a47e2e8145bc",
+      "bytes": 10961,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/PLATFORM_AUDIT.md",
+      "sha": "2cdd5b4684a7bb6eb64a5deb9445310489c9c050",
+      "bytes": 14087,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 6
+    },
+    {
+      "path": "docs/PROP_FIRM_GUIDE.md",
+      "sha": "f1593bcbd6e80340eaf12054c023e281a65cca9a",
+      "bytes": 8483,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 9
+    },
+    {
+      "path": "docs/QUICKSTART.md",
+      "sha": "d581019f05167cb98031455d6b4a72674cac9083",
+      "bytes": 8800,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/RISK_MANAGEMENT.md",
+      "sha": "2f634fc7fbbba88fe1f471fc7284029b871bd46a",
+      "bytes": 11681,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 15
+    },
+    {
+      "path": "docs/ROADMAP_GAPS.md",
+      "sha": "76320ec7fe91b16ff738bcb5c710d2055f129adf",
+      "bytes": 7388,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 5
+    },
+    {
+      "path": "docs/roadmap.md",
+      "sha": "96f88481b0362972f8cfbb86ad8182628369f3e1",
+      "bytes": 11520,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/runbooks/database-restore.md",
+      "sha": "6351f80f6f732871702ecfb27159207437e49bed",
+      "bytes": 18598,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 9
+    },
+    {
+      "path": "docs/SAMPLE_STRATEGIES.md",
+      "sha": "027504613d93a76b2c9bc061ec6ecd8113764908",
+      "bytes": 32094,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 5
+    },
+    {
+      "path": "docs/SECURITY_DEPENDABOT_2026-07-27.md",
+      "sha": "1364ca65516c97e5841c8bc8e52e69841de44e80",
+      "bytes": 3858,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 6
+    },
+    {
+      "path": "docs/SECURITY_DEPENDENCIES.md",
+      "sha": "5fc4733ad74eae6d2bdcc7fccff384316c1f78fe",
+      "bytes": 5303,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 2
+    },
+    {
+      "path": "docs/SECURITY.md",
+      "sha": "a0c079732349e13f77ab19aa948cca034a3365ff",
+      "bytes": 14504,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 8
+    },
+    {
+      "path": "docs/SETUP_GUIDE.md",
+      "sha": "2b31805a221d0bd778b8a759bfcd00fb629e1878",
+      "bytes": 14393,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "docs/superpowers/plans/2026-09-15-repository-remediation.md",
+      "sha": "22f51c156c2118971db21cee5fce8ec067359e36",
+      "bytes": 9137,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 5
+    },
+    {
+      "path": "docs/TRADING_STACK_REFERENCE.md",
+      "sha": "6960abb922f159aa5b83c8d2a6e4551d3890f437",
+      "bytes": 8429,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 14
+    },
+    {
+      "path": "docs/TROUBLESHOOTING.md",
+      "sha": "289f8932dd88cdd57022b93bd491729e9ee47d2c",
+      "bytes": 8597,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "docs/UPDATE_RUNBOOK.md",
+      "sha": "9ec1d8f29892130ec7b62856be90731a5151f097",
+      "bytes": 4337,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "docs/VIDEO_TUTORIALS.md",
+      "sha": "2e86de990aa1990fce119c3419f67ae5c5c9fac6",
+      "bytes": 35824,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 11
+    },
+    {
+      "path": "docs/WORLD_MONITOR_INTEGRATION.md",
+      "sha": "a8b8fb3fba833e08c821d6cd2fa7e2189ba4c7b7",
+      "bytes": 12997,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 5
+    },
+    {
+      "path": "execution/cpp_shim/README.md",
+      "sha": "fc50b8a21b98173e1bb105dd43c26a30310c5a32",
+      "bytes": 1884,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "LICENSE-COMMERCIAL.md",
+      "sha": "e95a79ac439ee0b2e3dde322443e22e591327e7e",
+      "bytes": 2778,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "ml/saved_models/MODEL_IDENTITY.md",
+      "sha": "205901476313e5417b792f8859b7da370c865786",
+      "bytes": 10345,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 6
+    },
+    {
+      "path": "ml/saved_models/rl/README.md",
+      "sha": "f2ebff0dfb7b7ac18d81d436b542ed3b5b9ce5cb",
+      "bytes": 1197,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "mobile-app/README.md",
+      "sha": "0c462c0d0cc8ecfa00ec17e5332fbea6c3b77925",
+      "bytes": 2802,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "NOTICE.md",
+      "sha": "a42cb4169f4be00cc8d1c22cb8cfa9ac00590354",
+      "bytes": 2647,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 1
+    },
+    {
+      "path": "README.md",
+      "sha": "1df5f414a1f5fcf2dc175d943c9c7fc4d6645efd",
+      "bytes": 23817,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 3
+    },
+    {
+      "path": "redis/WINDOWS_SETUP.md",
+      "sha": "dadf685c09a38198c356feadfe421ec491406009",
+      "bytes": 1107,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "research/README.md",
+      "sha": "450648f2786ebeb3855cbdbb433aade785ddd44d",
+      "bytes": 6384,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "research/results/README.md",
+      "sha": "5ea1be35eed6772ca92542f4425ce4835ce463dc",
+      "bytes": 2755,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    },
+    {
+      "path": "tooling/agent_sdk/README.md",
+      "sha": "001d19af3eebe02d3cceb4f07831d091420c67b9",
+      "bytes": 1557,
+      "retrieved": true,
+      "archived": false,
+      "sampled_open_marker_count": 0
+    }
+  ]
+}

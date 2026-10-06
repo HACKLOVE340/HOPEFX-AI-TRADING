@@ -97,6 +97,7 @@ class ModelPerformanceMonitor:
         self._current_version: str | None = None
         self._previous_version: str | None = None
         self._running = False
+        self._loop_active = False
         self._rollback_count: int = 0
 
     # ── Public API ────────────────────────────────────────────────────────────
@@ -161,7 +162,10 @@ class ModelPerformanceMonitor:
     # ── Background loop ───────────────────────────────────────────────────────
 
     async def run(self) -> None:
-        """Run the evaluation loop until cancelled."""
+        """Run one evaluation loop; retain ownership until its cleanup completes."""
+        if self._loop_active:
+            return
+        self._loop_active = True
         self._running = True
         logger.info(
             "ModelPerformanceMonitor started (window=%d trades, interval=%.0fs, threshold=%.0f%%)",
@@ -169,15 +173,19 @@ class ModelPerformanceMonitor:
             CHECK_INTERVAL,
             ROLLBACK_THRESHOLD * 100,
         )
-        while self._running:
-            try:
-                await self._evaluate()
-            except asyncio.CancelledError:
-                logger.info("ModelPerformanceMonitor stopped")
-                return
-            except Exception as exc:
-                logger.warning("ModelPerformanceMonitor evaluation error: %s", exc)
-            await asyncio.sleep(CHECK_INTERVAL)
+        try:
+            while self._running:
+                try:
+                    await self._evaluate()
+                except asyncio.CancelledError:
+                    return
+                except Exception as exc:
+                    logger.warning("ModelPerformanceMonitor evaluation error: %s", exc)
+                await asyncio.sleep(CHECK_INTERVAL)
+        finally:
+            self._running = False
+            self._loop_active = False
+            logger.info("ModelPerformanceMonitor stopped")
 
     def stop(self) -> None:
         self._running = False
