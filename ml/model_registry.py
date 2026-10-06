@@ -136,6 +136,27 @@ def is_active_state(state: object) -> bool:
     return state == STATE_ACTIVE or state in LEGACY_ACTIVE_STATES
 
 
+def resolve_target_horizon_bars(entry: dict[str, Any] | None) -> int | None:
+    """Resolve one unambiguous positive target horizon from registry provenance."""
+    if not isinstance(entry, dict):
+        return None
+    values: list[int] = []
+    for key in ("target_horizon_bars", "horizon", "hold_period_bars"):
+        raw = entry.get(key)
+        if raw is None or isinstance(raw, bool):
+            continue
+        try:
+            numeric = float(raw)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(numeric) or numeric <= 0 or not numeric.is_integer():
+            return None
+        values.append(int(numeric))
+    if not values or len(set(values)) != 1:
+        return None
+    return values[0]
+
+
 class StaleTrainingDataError(RuntimeError, ValueError):
     """Promotion refused: the candidate's training data is missing a
     ``data_end`` or ends more than ``MODEL_MAX_AGE_DAYS`` ago.

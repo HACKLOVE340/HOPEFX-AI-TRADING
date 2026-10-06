@@ -58,15 +58,10 @@ def _registry_required() -> bool:
     return os.getenv("APP_ENV", "development").strip().lower() not in _LOCAL_ENVIRONMENTS
 
 
-def _active_registry_identity() -> tuple[Path, str] | None:
-    """Return the exact active artifact path/version named by ModelRegistry.
-
-    This is intentionally a cheap identity lookup. Deserialisation still calls
-    ModelRegistry.verify(), which hashes the bytes immediately before joblib.load.
-    """
+def _active_registry_identity() -> tuple[Path, str, int | None] | None:
+    """Return the exact active artifact, version, and target horizon."""
     try:
-        from ml.model_registry import get_registry
-
+        from ml.model_registry import get_registry, resolve_target_horizon_bars
         registry = get_registry()
         active = registry.active_version()
         if not active:
@@ -75,7 +70,7 @@ def _active_registry_identity() -> tuple[Path, str] | None:
         path = registry.active_path()
         if not name or path is None:
             return None
-        return Path(path), name
+        return Path(path), name, resolve_target_horizon_bars(active)
     except Exception as exc:
         logger.warning("Serving model registry identity unavailable: %s", exc)
         return None
@@ -209,12 +204,14 @@ class AdvancedModelPredictor:
         min_bars: int = _MIN_BARS,
         cache: _FeatureCache | None = None,
         model_version: str | None = None,
+        target_horizon_bars: int | None = None,
     ) -> None:
         resolved_version = model_version
+        resolved_horizon = target_horizon_bars
         if model_path is None:
             identity = _active_registry_identity()
             if identity is not None:
-                model_path, resolved_version = identity
+                model_path, resolved_version, resolved_horizon = identity
             else:
                 from ml.model_paths import find_model_file
 
@@ -225,7 +222,9 @@ class AdvancedModelPredictor:
         self._model: Any | None = None
         self._feature_names: list | None = None
         self._expected_registry_version = resolved_version
+        self._expected_target_horizon_bars = resolved_horizon
         self._version = resolved_version or f"unregistered:{self.model_path.stem}"
+        self._target_horizon_bars = resolved_horizon
         self._cache: _FeatureCache = cache or _feature_cache
         # The exact matrix handed to the model on the last successful scoring
         # call. The drift guard in ml/inference_engine.py builds its *own*
@@ -234,6 +233,11 @@ class AdvancedModelPredictor:
         # is what lets the guard watch the right thing.
         # See docs/HARDENING_BACKLOG.md S4-01.
         self._last_scored_features: pd.DataFrame | None = None
+
+    @property
+    def target_horizon_bars(self) -> int | None:
+        """Exact bars-ahead target for the serving registry version, if proven."""
+        return self._target_horizon_bars
 
     @property
     def last_scored_features(self) -> pd.DataFrame | None:
@@ -256,7 +260,7 @@ class AdvancedModelPredictor:
         unregistered version label.
         """
         try:
-            from ml.model_registry import get_registry
+            from ml.model_registry import get_registry, resolve_target_horizon_bars
 
             registry = get_registry()
             active = registry.active_version()
@@ -272,6 +276,7 @@ class AdvancedModelPredictor:
 
             active_name = str(active.get("name") or "").strip()
             active_path = registry.active_path()
+            active_horizon = resolve_target_horizon_bars(active)
             if not active_name or active_path is None:
                 if _registry_required():
                     logger.error("REFUSING to load %s: active registry identity is incomplete", self.model_path)
@@ -308,7 +313,9 @@ class AdvancedModelPredictor:
                 return False
 
             self._expected_registry_version = active_name
+            self._expected_target_horizon_bars = active_horizon
             self._version = active_name
+            self._target_horizon_bars = active_horizon
             return True
         except Exception as exc:
             if _registry_required():
@@ -615,10 +622,11 @@ def get_advanced_predictor() -> AdvancedModelPredictor:
         return _predictor
 
     if identity is not None:
-        desired_path, desired_version = identity
+        desired_path, desired_version, desired_horizon = identity
         if (
             _predictor.version != desired_version
             or _predictor.model_path.resolve() != desired_path.resolve()
+            or _predictor.target_horizon_bars != desired_horizon
         ):
             logger.info(
                 "Serving model identity changed: %s -> %s; replacing lazy predictor",
@@ -628,6 +636,7 @@ def get_advanced_predictor() -> AdvancedModelPredictor:
             _predictor = AdvancedModelPredictor(
                 model_path=desired_path,
                 model_version=desired_version,
+                target_horizon_bars=desired_horizon,
             )
     elif _registry_required() and not _predictor.version.startswith("unregistered:"):
         logger.error(

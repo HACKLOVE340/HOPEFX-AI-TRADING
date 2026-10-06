@@ -1149,6 +1149,22 @@ class InferenceEngine:
         timeframe_s = self._infer_timeframe_seconds(ohlcv)
         if timeframe_s is None:
             return False
+        target_horizon_bars = getattr(predictor, "target_horizon_bars", None)
+        if target_horizon_bars is None:
+            local = os.getenv("APP_ENV", "development").strip().lower()
+            if local in {"development", "dev", "test", "testing", "local"}:
+                target_horizon_bars = 1
+        if (
+            isinstance(target_horizon_bars, bool)
+            or not isinstance(target_horizon_bars, int)
+            or target_horizon_bars <= 0
+        ):
+            logger.warning(
+                "InferenceEngine: scored prediction %s has no proven target horizon; "
+                "continuous-learning evidence will not be emitted",
+                model_version,
+            )
+            return False
         try:
             bar_ts = pd.Timestamp(ohlcv.index[-1])
             if bar_ts.tzinfo is None:
@@ -1188,6 +1204,7 @@ class InferenceEngine:
                         "bar_timestamp": bar_ts.isoformat(),
                         "bar_close": bar_close,
                         "timeframe_s": timeframe_s,
+                        "target_horizon_bars": target_horizon_bars,
                     },
                 ),
                 name="ml_prediction_event",

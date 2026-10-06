@@ -458,7 +458,7 @@ class ShadowResult:
 
 @dataclass
 class PendingShadowObservation:
-    """A scored live bar waiting for its one-bar-ahead realized outcome."""
+    """A scored live bar waiting for its exact target-horizon realized outcome."""
 
     decision_id: str
     symbol: str
@@ -467,6 +467,7 @@ class PendingShadowObservation:
     anchor_close: float
     champion_prediction: float
     shadow_predictions: dict[str, float]
+    target_horizon_bars: int = 1
 
 
 # ── Drift Detection ──────────────────────────────────────────────────────────
@@ -656,6 +657,7 @@ class RetrainingOrchestrator:
         self._model_registry: Any = None
         self._data_store: Any = None
         self._event_bus: Any = None
+        self._target_horizon_bars: int = 1
 
     @property
     def state(self) -> RetrainingState:
@@ -678,6 +680,23 @@ class RetrainingOrchestrator:
         if self._failure_cooldown_until is None:
             return 0.0
         return max(0.0, (self._failure_cooldown_until - datetime.now(UTC)).total_seconds())
+
+    def _resolve_retraining_target_horizon(self) -> int | None:
+        """Use the serving champion's exact target horizon for its challenger."""
+        if self._model_registry is None or not hasattr(self._model_registry, "active_version"):
+            local = os.getenv("APP_ENV", "development").strip().lower()
+            return 1 if local in {"development", "dev", "test", "testing", "local"} else None
+        try:
+            from ml.model_registry import resolve_target_horizon_bars
+
+            active = self._model_registry.active_version()
+            horizon = resolve_target_horizon_bars(active)
+        except Exception as exc:
+            logger.error("Retraining target horizon could not be resolved: %s", exc)
+            return None
+        if horizon is None:
+            logger.error("Retraining refused: active model target horizon is missing or contradictory")
+        return horizon
 
     async def trigger_retraining(
         self,
@@ -744,6 +763,14 @@ class RetrainingOrchestrator:
         self._current_run_id = f"retrain_{int(time.time())}"
 
         try:
+            target_horizon = self._resolve_retraining_target_horizon()
+            if target_horizon is None:
+                self._state = RetrainingState.FAILED
+                if _PROM_OK:
+                    _retraining_runs.labels(outcome="target_horizon_unproven").inc()
+                return None
+            self._target_horizon_bars = target_horizon
+
             # Step 1: Collect data
             self._state = RetrainingState.COLLECTING_DATA
             training_data = await self._collect_training_data()
@@ -933,10 +960,14 @@ class RetrainingOrchestrator:
             from ml.model_artifact_integrity import record_artifact
             from ml.oos_skill import oos_skill_metrics
 
+            target_horizon = int(self._target_horizon_bars)
+            if target_horizon <= 0:
+                raise ValueError("continuous-learning target horizon must be positive")
+
             X, y = build_extended_features(
                 training_data,
                 macro_df=None,
-                horizon=1,
+                horizon=target_horizon,
                 use_filtered_target=False,
                 drop_unlabelled=True,
                 min_move_atr=0.0,
@@ -945,9 +976,9 @@ class RetrainingOrchestrator:
                 raise ValueError(f"extended feature builder produced only {0 if X is None else len(X)} rows")
 
             split_idx = int(len(X) * 0.8)
-            # Purge one label horizon from the end of training so the final
-            # training label cannot use a price inside the OOS window.
-            train_end = max(1, split_idx - 1)
+            # Purge the full target horizon so no training label consumes a
+            # price inside the OOS window.
+            train_end = max(1, split_idx - target_horizon)
             X_train, y_train = X.iloc[:train_end], y.iloc[:train_end]
             X_oos, y_oos = X.iloc[split_idx:], y.iloc[split_idx:]
             if len(X_train) < 500 or len(X_oos) < 100:
@@ -979,10 +1010,9 @@ class RetrainingOrchestrator:
             proba = await asyncio.to_thread(model.predict_proba, X_oos)
             positive = proba[:, 1] if getattr(proba, "ndim", 1) == 2 and proba.shape[1] > 1 else pred.astype(float)
 
-            # Use the repository's single OOS skill definition. This target is
-            # one bar ahead, so a one-bar moving-block bootstrap is the matching
-            # dependence unit for the AUC confidence interval.
-            skill = oos_skill_metrics(y_oos, positive, pred, block_len=1)
+            # Overlapping H-bar labels remain dependent across roughly H bars,
+            # so the AUC bootstrap block matches the target horizon.
+            skill = oos_skill_metrics(y_oos, positive, pred, block_len=target_horizon)
             accuracy = float(skill["oos_accuracy"])
             balanced = float(skill["oos_balanced_accuracy"])
             auc = float(skill["oos_auc"]) if skill.get("oos_auc") is not None else 0.5
@@ -1011,7 +1041,7 @@ class RetrainingOrchestrator:
                 "data_end": data_end,
                 "symbol": "XAU_USD",
                 "timeframe_s": _CONTINUOUS_TIMEFRAME_S,
-                "target_horizon_bars": 1,
+                "target_horizon_bars": target_horizon,
                 # Classification evidence can admit a challenger to SHADOW,
                 # never to live. ModelRegistry.promote() separately requires
                 # artifact-bound trade evidence and a credible Sharpe.
@@ -1145,8 +1175,9 @@ class ShadowDeployment:
         *,
         symbol: str | None = None,
         timeframe_s: int | None = None,
+        target_horizon_bars: int | None = None,
     ) -> dict[str, float]:
-        """Score challengers; unresolved scores do not count as observations."""
+        """Score only challengers matching the champion's serving contract."""
         predictions: dict[str, float] = {}
 
         for version_id, model in self._shadow_models.items():
@@ -1155,7 +1186,9 @@ class ShadowDeployment:
                 expected_symbol = context.get("symbol")
                 expected_timeframe = context.get("timeframe_s")
                 expected_horizon = int(context.get("target_horizon_bars") or 1)
-                if expected_horizon != 1:
+                if expected_horizon <= 0:
+                    continue
+                if target_horizon_bars is not None and expected_horizon != target_horizon_bars:
                     continue
                 if expected_symbol is not None and symbol != expected_symbol:
                     continue
@@ -1598,6 +1631,20 @@ class ContinuousLearningPipeline:
             except Exception as exc:
                 logger.warning("Prediction-drift observation could not be recorded: %s", exc)
 
+        target_raw = message.get("target_horizon_bars")
+        if target_raw is None:
+            local = os.getenv("APP_ENV", "development").strip().lower()
+            if local in {"development", "dev", "test", "testing", "local"}:
+                target_raw = 1
+        if isinstance(target_raw, bool):
+            return
+        try:
+            target_horizon_bars = int(target_raw)
+        except (TypeError, ValueError):
+            return
+        if target_horizon_bars <= 0:
+            return
+
         # Resolve older observations before deciding whether this bar is new.
         # A delayed/repeated call for an already-resolved bar must not be able
         # to reopen that statistical sample with a fresh decision ID.
@@ -1619,6 +1666,7 @@ class ContinuousLearningPipeline:
             champion_prediction=champion,
             symbol=symbol,
             timeframe_s=timeframe_s,
+            target_horizon_bars=target_horizon_bars,
         )
         if not predictions:
             return
@@ -1631,6 +1679,7 @@ class ContinuousLearningPipeline:
             anchor_close=anchor_close,
             champion_prediction=champion,
             shadow_predictions=predictions,
+            target_horizon_bars=target_horizon_bars,
         )
         self._pending_bar_keys[bar_key] = decision_id
         while len(self._pending_predictions) > 5000:
@@ -1651,7 +1700,7 @@ class ContinuousLearningPipeline:
             await self._resolve_pending_outcomes_locked()
 
     async def _resolve_pending_outcomes_locked(self) -> None:
-        """Resolve pending one-bar labels from real aggregated market data."""
+        """Resolve exact target-horizon labels from real aggregated market data."""
         if not self._pending_predictions or self._data_store is None:
             return
         if not hasattr(self._data_store, "to_ohlcv_df"):
@@ -1704,22 +1753,29 @@ class ContinuousLearningPipeline:
                         expired.append(pending.decision_id)
                     continue
 
-                later = frame.loc[frame.index > anchor]
-                if later.empty:
+                target_horizon = int(pending.target_horizon_bars)
+                if target_horizon <= 0:
+                    expired.append(pending.decision_id)
                     continue
-                next_ts = pd.Timestamp(later.index[0])
-                next_complete_at = next_ts.to_pydatetime() + timedelta(seconds=timeframe_s)
-                if now < next_complete_at:
+                target_ts = anchor + pd.Timedelta(seconds=timeframe_s * target_horizon)
+                target_complete_at = target_ts.to_pydatetime() + timedelta(seconds=timeframe_s)
+                if now < target_complete_at:
+                    continue
+                if target_ts not in frame.index:
+                    if now > pending.bar_timestamp + timedelta(
+                        seconds=timeframe_s * (512 + target_horizon)
+                    ):
+                        expired.append(pending.decision_id)
                     continue
 
                 try:
-                    next_close = float(later.iloc[0]["close"])
+                    target_close = float(frame.loc[target_ts, "close"])
                 except (TypeError, ValueError, KeyError):
                     continue
-                if not np.isfinite(next_close) or next_close <= 0:
+                if not np.isfinite(target_close) or target_close <= 0:
                     continue
 
-                market_return = (next_close - pending.anchor_close) / pending.anchor_close
+                market_return = (target_close - pending.anchor_close) / pending.anchor_close
                 if not np.isfinite(market_return):
                     continue
 
@@ -1926,10 +1982,12 @@ class ContinuousLearningPipeline:
                 or isinstance(timeframe_s, bool)
                 or not isinstance(timeframe_s, int)
                 or timeframe_s <= 0
-                or horizon != 1
+                or isinstance(horizon, bool)
+                or not isinstance(horizon, int)
+                or horizon <= 0
             ):
                 logger.error(
-                    "Shadow deployment refused for %s: symbol/timeframe/one-bar target provenance incomplete",
+                    "Shadow deployment refused for %s: symbol/timeframe/target-horizon provenance incomplete",
                     version_id,
                 )
                 return
@@ -1989,6 +2047,7 @@ class ContinuousLearningPipeline:
                 else None
             ),
             "retraining_failure_cooldown_remaining_s": self._retraining.failure_cooldown_remaining_s,
+            "retraining_target_horizon_bars": self._retraining._target_horizon_bars,
             "drift_history_count": len(self._drift_history),
             "latest_drift": self._drift_history[-1].to_dict() if self._drift_history else None,
             "drift_reference_ready": bool(self._drift_detector._reference_distributions),
