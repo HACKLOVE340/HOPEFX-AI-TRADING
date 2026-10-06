@@ -157,11 +157,15 @@ class DriftReport:
 
 @dataclass
 class ShadowResult:
-    """Accumulated results from shadow model deployment."""
+    """Resolved, paired evidence for one challenger against the champion."""
 
     model_version: str
     predictions: int = 0
     correct_predictions: int = 0
+    champion_correct_predictions: int = 0
+    challenger_only_wins: int = 0
+    champion_only_wins: int = 0
+    ties: int = 0
     total_pnl: float = 0.0
     champion_pnl: float = 0.0
     started_at: datetime = field(default_factory=lambda: datetime.now(UTC))
@@ -174,7 +178,22 @@ class ShadowResult:
         return self.correct_predictions / self.predictions
 
     @property
+    def champion_accuracy(self) -> float:
+        if self.predictions == 0:
+            return 0.0
+        return self.champion_correct_predictions / self.predictions
+
+    @property
+    def accuracy_improvement(self) -> float:
+        return self.accuracy - self.champion_accuracy
+
+    @property
     def pnl_improvement(self) -> float:
+        """Relative improvement in simulated one-unit directional return.
+
+        These are shadow pre-screen returns, not broker P&L and not a substitute
+        for ModelRegistry's artifact-bound trade and reconciliation evidence.
+        """
         if self.champion_pnl == 0:
             return 0.0
         return (self.total_pnl - self.champion_pnl) / abs(self.champion_pnl)
@@ -184,14 +203,19 @@ class ShadowResult:
             "model_version": self.model_version,
             "predictions": self.predictions,
             "correct_predictions": self.correct_predictions,
+            "champion_correct_predictions": self.champion_correct_predictions,
             "accuracy": self.accuracy,
+            "champion_accuracy": self.champion_accuracy,
+            "accuracy_improvement": self.accuracy_improvement,
+            "challenger_only_wins": self.challenger_only_wins,
+            "champion_only_wins": self.champion_only_wins,
+            "ties": self.ties,
             "total_pnl": self.total_pnl,
             "champion_pnl": self.champion_pnl,
             "pnl_improvement": self.pnl_improvement,
             "started_at": self.started_at.isoformat(),
             "state": self.state.value,
         }
-
 
 # ── Drift Detection ──────────────────────────────────────────────────────────
 
@@ -717,44 +741,63 @@ class RetrainingOrchestrator:
 
 
 class ShadowDeployment:
-    """
-    Runs challenger models in shadow mode alongside the champion.
-
-    Shadow models receive the same input as the production model but their
-    predictions do not affect live trading. Results are accumulated and
-    compared against the champion for promotion decisions.
-    """
+    """Run challengers beside the champion without affecting trading decisions."""
 
     def __init__(self) -> None:
         self._shadows: dict[str, ShadowResult] = {}
-        self._shadow_models: dict[str, Any] = {}  # version -> model instance
+        self._shadow_models: dict[str, Any] = {}
+        self._shadow_context: dict[str, dict[str, Any]] = {}
 
-    def deploy_shadow(self, version_id: str, model: Any) -> None:
-        """Deploy a model in shadow mode."""
+    def deploy_shadow(
+        self,
+        version_id: str,
+        model: Any,
+        *,
+        symbol: str | None = None,
+        timeframe_s: int | None = None,
+        target_horizon_bars: int = 1,
+    ) -> None:
+        """Deploy an isolated challenger with optional scoring provenance."""
         self._shadow_models[version_id] = model
         self._shadows[version_id] = ShadowResult(model_version=version_id)
+        self._shadow_context[version_id] = {
+            "symbol": symbol,
+            "timeframe_s": timeframe_s,
+            "target_horizon_bars": int(target_horizon_bars),
+        }
         logger.info("Shadow model deployed: %s", version_id)
 
     def remove_shadow(self, version_id: str) -> None:
-        """Remove a shadow model."""
+        """Remove a shadow model and all of its local comparison state."""
         self._shadow_models.pop(version_id, None)
         self._shadows.pop(version_id, None)
+        self._shadow_context.pop(version_id, None)
 
     async def run_shadow_prediction(
         self,
         features: dict[str, float] | np.ndarray,
         champion_prediction: float,
         actual_outcome: float | None = None,
+        *,
+        symbol: str | None = None,
+        timeframe_s: int | None = None,
     ) -> dict[str, float]:
-        """
-        Run all shadow models on the same features and record results.
-
-        Returns a dict of version_id -> prediction for monitoring.
-        """
+        """Score challengers; unresolved scores do not count as observations."""
         predictions: dict[str, float] = {}
 
         for version_id, model in self._shadow_models.items():
             try:
+                context = self._shadow_context.get(version_id, {})
+                expected_symbol = context.get("symbol")
+                expected_timeframe = context.get("timeframe_s")
+                expected_horizon = int(context.get("target_horizon_bars") or 1)
+                if expected_horizon != 1:
+                    continue
+                if expected_symbol is not None and symbol != expected_symbol:
+                    continue
+                if expected_timeframe is not None and timeframe_s != expected_timeframe:
+                    continue
+
                 model_input: Any
                 if isinstance(features, dict):
                     expected = list(getattr(model, "feature_names_in_", []))
@@ -785,18 +828,19 @@ class ShadowDeployment:
                 else:
                     continue
 
-                predictions[version_id] = float(pred)
-
-                # Update shadow results
-                result = self._shadows[version_id]
-                result.predictions += 1
+                pred_value = float(pred)
+                if not np.isfinite(pred_value):
+                    continue
+                predictions[version_id] = pred_value
 
                 if actual_outcome is not None:
-                    # Determine if prediction was correct (binary classification)
-                    pred_direction = 1 if pred > 0.5 else 0
-                    actual_direction = 1 if actual_outcome > 0 else 0
-                    if pred_direction == actual_direction:
-                        result.correct_predictions += 1
+                    self.record_outcome(
+                        version_id,
+                        shadow_prediction=pred_value,
+                        champion_prediction=float(champion_prediction),
+                        actual_outcome=float(actual_outcome),
+                        market_return=float(actual_outcome),
+                    )
 
                 if _PROM_OK:
                     _shadow_predictions.inc()
@@ -806,45 +850,72 @@ class ShadowDeployment:
 
         return predictions
 
+    def record_outcome(
+        self,
+        version_id: str,
+        *,
+        shadow_prediction: float,
+        champion_prediction: float,
+        actual_outcome: float,
+        market_return: float,
+    ) -> None:
+        """Record one realized, paired next-bar comparison."""
+        result = self._shadows.get(version_id)
+        if result is None:
+            return
+
+        actual_direction = 1 if actual_outcome > 0 else 0
+        shadow_direction = 1 if shadow_prediction > 0.5 else 0
+        champion_direction = 1 if champion_prediction > 0.5 else 0
+
+        shadow_correct = shadow_direction == actual_direction
+        champion_correct = champion_direction == actual_direction
+
+        result.predictions += 1
+        result.correct_predictions += int(shadow_correct)
+        result.champion_correct_predictions += int(champion_correct)
+
+        if shadow_correct and not champion_correct:
+            result.challenger_only_wins += 1
+        elif champion_correct and not shadow_correct:
+            result.champion_only_wins += 1
+        else:
+            result.ties += 1
+
+        # One-unit directional return is only a shadow pre-screen. It is not
+        # executable/broker P&L and never satisfies the final promotion ledger.
+        shadow_sign = 1.0 if shadow_direction == 1 else -1.0
+        champion_sign = 1.0 if champion_direction == 1 else -1.0
+        result.total_pnl += shadow_sign * market_return
+        result.champion_pnl += champion_sign * market_return
+
     def record_pnl(self, version_id: str, shadow_pnl: float, champion_pnl: float) -> None:
-        """Record P&L comparison between shadow and champion."""
+        """Compatibility hook for explicitly simulated shadow returns."""
         if version_id in self._shadows:
             self._shadows[version_id].total_pnl += shadow_pnl
             self._shadows[version_id].champion_pnl += champion_pnl
 
     def get_shadow_results(self) -> dict[str, ShadowResult]:
-        """Return all shadow deployment results."""
+        """Return a copy of all shadow result slots."""
         return dict(self._shadows)
 
     def evaluate_for_promotion(self, version_id: str) -> bool:
-        """
-        Evaluate if a shadow model is ready for promotion.
-
-        Requires:
-        - Minimum number of predictions
-        - Statistical significance of improvement
-        - Positive P&L improvement over champion
-        """
+        """Pre-screen resolved paired evidence before registry promotion gates."""
         result = self._shadows.get(version_id)
         if not result:
             return False
-
         if result.predictions < _SHADOW_MIN_PREDICTIONS:
             return False
-
-        # Check accuracy improvement
-        if result.accuracy < 0.55:  # Minimum absolute accuracy
+        if result.accuracy < 0.55:
             return False
-
-        # Check P&L improvement
+        if result.accuracy_improvement < _CHAMPION_MIN_IMPROVEMENT:
+            return False
         if result.pnl_improvement < _CHAMPION_MIN_IMPROVEMENT:
             return False
 
         if _PROM_OK:
             _shadow_accuracy.set(result.accuracy)
-
         return True
-
 
 # ── Champion/Challenger Promotion ─────────────────────────────────────────────
 
@@ -893,14 +964,17 @@ class ChampionChallenger:
             )
             return False
 
-        # Promote in model registry
-        if self._model_registry and hasattr(self._model_registry, "promote"):
-            try:
-                self._model_registry.promote(version_id)
-                logger.info("Model promoted to production: %s", version_id)
-            except Exception as exc:
-                logger.error("Model promotion failed: %s", exc)
-                return False
+        # A local-only "promotion" is not a production promotion. Fail closed
+        # unless the authoritative registry gate is present.
+        if not self._model_registry or not hasattr(self._model_registry, "promote"):
+            logger.error("Model promotion refused for %s: ModelRegistry gate unavailable", version_id)
+            return False
+        try:
+            self._model_registry.promote(version_id)
+            logger.info("Model promoted to production: %s", version_id)
+        except Exception as exc:
+            logger.error("Model promotion failed: %s", exc)
+            return False
 
         # Record promotion
         self._promotion_history.append(
@@ -908,6 +982,8 @@ class ChampionChallenger:
                 "version_id": version_id,
                 "promoted_at": datetime.now(UTC).isoformat(),
                 "accuracy": result.accuracy,
+                "champion_accuracy": result.champion_accuracy,
+                "accuracy_improvement": result.accuracy_improvement,
                 "pnl_improvement": result.pnl_improvement,
                 "predictions": result.predictions,
             }
@@ -923,43 +999,23 @@ class ChampionChallenger:
         return True
 
     def _test_significance(self, result: ShadowResult) -> bool:
-        """
-        Test if the challenger's improvement is statistically significant.
-
-        Uses a one-sided binomial test: H0: accuracy <= 0.5 (random)
-        """
+        """Test paired challenger-vs-champion wins on the same resolved bars."""
+        discordant = result.challenger_only_wins + result.champion_only_wins
+        if discordant <= 0:
+            return False
         try:
             from scipy import stats
 
-            # One-sided binomial test.
-            #
-            # This used to call stats.binom_test, which SciPy REMOVED in 1.12 --
-            # the very version this project pins as its floor (scipy>=1.12.0).
-            # So on every supported install the call raised AttributeError, the
-            # bare `except Exception` below swallowed it, and this returned
-            # False. Not "occasionally too strict": no challenger model could
-            # ever be promoted, which is the one thing this pipeline exists to
-            # do. A 70%-accurate challenger over 1000 predictions was rejected
-            # as "not statistically significant".
-            if hasattr(stats, "binomtest"):
-                p_value = stats.binomtest(
-                    result.correct_predictions,
-                    result.predictions,
-                    0.5,
-                    alternative="greater",
-                ).pvalue
-            else:  # pragma: no cover - SciPy < 1.7 only
-                p_value = stats.binom_test(
-                    result.correct_predictions,
-                    result.predictions,
-                    0.5,
-                    alternative="greater",
-                )
+            p_value = stats.binomtest(
+                result.challenger_only_wins,
+                discordant,
+                0.5,
+                alternative="greater",
+            ).pvalue
             return bool(p_value < (1 - _SHADOW_CONFIDENCE_LEVEL))
-        except ImportError:
-            # Fallback: simple threshold check
-            return result.accuracy > 0.55 and result.predictions >= _SHADOW_MIN_PREDICTIONS
-        except Exception:
+        except Exception as exc:
+            # Missing/broken significance tooling is absent evidence, not a pass.
+            logger.warning("Shadow significance check unavailable: %s", exc)
             return False
 
     @property
