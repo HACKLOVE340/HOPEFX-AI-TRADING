@@ -102,12 +102,15 @@ async def _get_redis() -> Any | None:
 
 class ApproveFixRequest(BaseModel):
     endpoint: str = Field(..., description="API endpoint path of the fix to approve")
-    approved_by: str = Field(default="dashboard", description="Identifier of the approver")
+    # Retained for backward-compatible clients only. Identity is derived from
+    # the authenticated token and this field is never trusted for attribution.
+    approved_by: str = Field(default="dashboard", description="Deprecated; approver identity comes from authentication")
 
 
 class DeclineFixRequest(BaseModel):
     endpoint: str = Field(..., description="API endpoint path of the fix to decline")
-    declined_by: str = Field(default="dashboard", description="Identifier of the decliner")
+    # Retained for backward-compatible clients only; never used as identity.
+    declined_by: str = Field(default="dashboard", description="Deprecated; decliner identity comes from authentication")
     reason: str | None = Field(default=None, description="Optional decline reason")
 
 
@@ -231,8 +234,10 @@ async def approve_fix(
     GitHubPRPublisher.publish(), and archives the result in fixes:approved.
     """
     payload = _require_admin(request)
-    approved_by = body.approved_by or payload.get("sub", "dashboard")
-    approver = payload.get("sub") or approved_by
+    approver = str(payload.get("sub") or "").strip()
+    if not approver:
+        raise HTTPException(status_code=401, detail="Authenticated subject is required")
+    approved_by = approver
     approver_role = payload.get("role", "")
     endpoint = body.endpoint
 
@@ -380,7 +385,9 @@ async def decline_fix(
     Removes from fixes:queue and archives in fixes:declined.
     """
     payload = _require_admin(request)
-    declined_by = body.declined_by or payload.get("sub", "dashboard")
+    declined_by = str(payload.get("sub") or "").strip()
+    if not declined_by:
+        raise HTTPException(status_code=401, detail="Authenticated subject is required")
     endpoint = body.endpoint
 
     redis = await _get_redis()

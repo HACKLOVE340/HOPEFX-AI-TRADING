@@ -532,3 +532,49 @@ def test_the_proposal_row_is_live_and_its_evidence_resolves():
     assert capabilities.verify().discrepancies == ()
     rows = {c.id: c for c in capabilities.by_section("S")}
     assert rows["improve.finding_to_proposal"].state == "live"
+
+
+
+@pytest.mark.asyncio
+async def test_request_body_cannot_spoof_fix_approval_identity(monkeypatch):
+    """Approval attribution is the JWT subject, never caller-supplied text."""
+    from api.security import fixes
+
+    redis = _FakeRedis()
+    record = {"endpoint": "/api/x", "fix": "x = 1\n", "status": "pending", "origin": "ai"}
+    await redis.rpush("fixes:queue", json.dumps(record))
+    monkeypatch.setattr(fixes, "_get_redis", lambda: _async(redis))
+    monkeypatch.setattr(fixes, "_require_admin", lambda _r: _payload("ann", "admin"))
+
+    result = await fixes.approve_fix(
+        fixes.ApproveFixRequest(endpoint="/api/x", approved_by="forged-superadmin"),
+        request=object(),
+        user=None,
+    )
+
+    assert result["status"] == "awaiting_approval"
+    pending = json.loads(redis.lists["fixes:queue"][0])
+    assert pending["approvals"][0]["approver"] == "ann"
+    assert "forged-superadmin" not in json.dumps(pending)
+
+
+@pytest.mark.asyncio
+async def test_request_body_cannot_spoof_fix_decline_identity(monkeypatch):
+    """Decline attribution is the JWT subject too."""
+    from api.security import fixes
+
+    redis = _FakeRedis()
+    record = {"endpoint": "/api/x", "fix": "x = 1\n", "status": "pending", "origin": "ai"}
+    await redis.rpush("fixes:queue", json.dumps(record))
+    monkeypatch.setattr(fixes, "_get_redis", lambda: _async(redis))
+    monkeypatch.setattr(fixes, "_require_admin", lambda _r: _payload("ann", "admin"))
+
+    result = await fixes.decline_fix(
+        fixes.DeclineFixRequest(endpoint="/api/x", declined_by="forged-superadmin"),
+        request=object(),
+    )
+
+    assert result["status"] == "declined"
+    declined = json.loads(redis.lists["fixes:declined"][0])
+    assert declined["declined_by"] == "ann"
+    assert "forged-superadmin" not in json.dumps(declined)
