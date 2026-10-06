@@ -66,6 +66,8 @@ _CONTINUOUS_TIMEFRAME_S = 3600 if _INFERENCE_TIMEFRAME == "intraday" else 86400
 _CONTINUOUS_TIMEFRAME_LABEL = "H1" if _INFERENCE_TIMEFRAME == "intraday" else "D1"
 _DEFAULT_TRAINING_DATA_DAYS = "180" if _INFERENCE_TIMEFRAME == "intraday" else "1825"
 _TRAINING_DATA_DAYS = int(os.getenv("ML_TRAINING_DATA_DAYS", _DEFAULT_TRAINING_DATA_DAYS))
+_DRIFT_REFERENCE_BARS = max(200, int(os.getenv("ML_DRIFT_REFERENCE_BARS", "1000")))
+_DRIFT_REFERENCE_MIN_SAMPLES = max(100, int(os.getenv("ML_DRIFT_REFERENCE_MIN_SAMPLES", "250")))
 _ML_MUTATION_LOCK_KEY = "hopefx:ml:continuous:mutation"
 _ML_RETRAIN_COOLDOWN_KEY = "hopefx:ml:continuous:retrain:cooldown"
 _ML_MUTATION_LOCK_TTL_S = max(60, int(os.getenv("ML_CONTINUOUS_LOCK_TTL_S", "7200")))
@@ -1606,15 +1608,87 @@ class ContinuousLearningPipeline:
             self._trade_outcomes = self._trade_outcomes[-500:]
 
     async def _initialize_reference_distributions(self) -> None:
-        """Load reference distributions from the current production model."""
+        """Build measured PSI references from the real durable market-data path.
+
+        AsyncTickStore does not expose get_training_features(). The previous
+        implementation therefore left every reference distribution empty in
+        normal production startup, making feature drift permanently read as
+        "no drift". Build the repository's canonical extended features from
+        real XAUUSD bars instead. Missing history remains unmeasured; no
+        synthetic distribution is created from summary statistics.
+        """
+        if self._data_store is None or not hasattr(self._data_store, "to_ohlcv_df"):
+            logger.warning(
+                "Continuous-learning drift reference unavailable: durable OHLCV store is not configured"
+            )
+            return
+
         try:
-            if self._data_store and hasattr(self._data_store, "get_training_features"):
-                ref_data = self._data_store.get_training_features()
-                if ref_data is not None:
-                    for col_name in ref_data.columns if hasattr(ref_data, "columns") else []:
-                        self._drift_detector.set_reference(col_name, np.array(ref_data[col_name]))
+            raw = await self._data_store.to_ohlcv_df(
+                "XAU_USD",
+                timeframe_s=_CONTINUOUS_TIMEFRAME_S,
+                limit=_DRIFT_REFERENCE_BARS,
+            )
+            frame = RetrainingOrchestrator._as_ohlcv_frame(raw)
+            if frame is None or len(frame) < _DRIFT_REFERENCE_MIN_SAMPLES:
+                logger.warning(
+                    "Continuous-learning drift reference remains unmeasured: "
+                    "only %d real %s bars are available (need at least %d)",
+                    0 if frame is None else len(frame),
+                    _CONTINUOUS_TIMEFRAME_LABEL,
+                    _DRIFT_REFERENCE_MIN_SAMPLES,
+                )
+                return
+
+            from ml.features_extended import build_extended_features
+
+            features, _ = await asyncio.to_thread(
+                build_extended_features,
+                frame,
+                macro_df=None,
+                horizon=1,
+                use_filtered_target=False,
+                min_move_atr=0.0,
+                drop_unlabelled=False,
+            )
+            if not isinstance(features, pd.DataFrame) or features.empty:
+                logger.warning(
+                    "Continuous-learning drift reference remains unmeasured: feature builder returned no rows"
+                )
+                return
+
+            references: dict[str, np.ndarray] = {}
+            for col_name in features.columns:
+                values = (
+                    pd.to_numeric(features[col_name], errors="coerce")
+                    .replace([np.inf, -np.inf], np.nan)
+                    .dropna()
+                )
+                if len(values) < _DRIFT_REFERENCE_MIN_SAMPLES:
+                    continue
+                references[str(col_name)] = values.tail(_DRIFT_REFERENCE_BARS).to_numpy(dtype=float)
+
+            if not references:
+                logger.warning(
+                    "Continuous-learning drift reference remains unmeasured: "
+                    "no feature has enough finite historical samples"
+                )
+                return
+
+            self._drift_detector._reference_distributions.clear()
+            for col_name, values in references.items():
+                self._drift_detector.set_reference(col_name, values)
+            logger.info(
+                "Continuous-learning drift reference initialized: %d features from %d real %s bars",
+                len(references),
+                len(frame),
+                _CONTINUOUS_TIMEFRAME_LABEL,
+            )
         except Exception as exc:
-            logger.debug("Reference distribution init failed: %s", exc)
+            logger.warning(
+                "Continuous-learning drift reference remains unmeasured: %s",
+                exc,
+            )
 
     async def _monitoring_loop(self) -> None:
         """Main monitoring loop — checks drift and triggers retraining."""
@@ -1745,6 +1819,8 @@ class ContinuousLearningPipeline:
             "can_retrain": self._retraining.can_retrain,
             "drift_history_count": len(self._drift_history),
             "latest_drift": self._drift_history[-1].to_dict() if self._drift_history else None,
+            "drift_reference_ready": bool(self._drift_detector._reference_distributions),
+            "drift_reference_feature_count": len(self._drift_detector._reference_distributions),
             "shadow_models": {k: v.to_dict() for k, v in self._shadow.get_shadow_results().items()},
             "promotion_history": (self._champion_challenger.promotion_history if self._champion_challenger else []),
             "trade_outcome_count": len(self._trade_outcomes),
