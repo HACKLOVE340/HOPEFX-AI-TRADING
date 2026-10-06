@@ -464,7 +464,20 @@ async def approve_patch(
     patch_index: int,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    """Move a pending patch to fixes:approved queue."""
+    """Record approval #1 and forward a legacy healer patch to dual control.
+
+    This endpoint used to move a patch straight back to ``fixes:approved``.
+    That bypassed the two-person repair quorum. It was normally stopped by the
+    HMAC trust gate, but ``HEAL_ALLOW_UNSIGNED_PATCHES`` exists as an explicit
+    development escape, so a single superadmin could otherwise become enough
+    to put code on disk.
+
+    The legacy queue is now only an intake surface. Any apply signature is
+    stripped, the authenticated superadmin is recorded as the first approver,
+    and the patch moves to ``fixes:queue``. A second distinct approver must use
+    the normal security-fixes flow, which creates a pull request rather than
+    applying code locally.
+    """
     _log_superadmin_action(user, "auto_healing_patch_approve", f"index={patch_index}")
     try:
         from cache.redis_client import get_sync_redis_client
@@ -474,10 +487,58 @@ async def approve_patch(
             entries = rc.lrange("heal:pending_approval", 0, -1)
             if patch_index < 0 or patch_index >= len(entries):
                 return {"ok": False, "error": "Invalid patch index"}
-            entry = entries[patch_index]
-            rc.lrem("heal:pending_approval", 1, entry)
-            rc.rpush("fixes:approved", entry)
-            return {"ok": True, "approved_at": _utcnow().isoformat()}
+
+            raw = entries[patch_index]
+            try:
+                record = json.loads(raw)
+            except (TypeError, json.JSONDecodeError):
+                return {"ok": False, "error": "Pending patch is not valid JSON"}
+
+            if not isinstance(record, dict):
+                return {"ok": False, "error": "Pending patch has an invalid shape"}
+
+            subject = str(getattr(user, "sub", "") or "").strip()
+            role = str(getattr(user, "role", "") or "superadmin").strip()
+            if not subject:
+                return {"ok": False, "error": "Authenticated subject is required"}
+
+            # This queue is review-only. A signature that authorized the old
+            # apply path must never survive a transition into the human-review
+            # workflow; later approval metadata also changes the signed bytes.
+            record.pop("_sig", None)
+            record["signed"] = False
+            record["status"] = "pending"
+            record["origin"] = record.get("origin") or "self_healer"
+            record["kind"] = "repair"
+            record["requires_quorum"] = True
+
+            approvals = [
+                a
+                for a in list(record.get("approvals") or [])
+                if isinstance(a, dict) and a.get("approver")
+            ]
+            if not any(a.get("approver") == subject for a in approvals):
+                approvals.append(
+                    {
+                        "approver": subject,
+                        "approver_role": role,
+                        "decision": "approve",
+                        "at": _utcnow().isoformat(),
+                    }
+                )
+            record["approvals"] = approvals
+
+            # Write first, remove second: a Redis failure must leave the legacy
+            # item recoverable rather than lose a patch between queues.
+            rc.rpush("fixes:queue", json.dumps(record))
+            rc.lrem("heal:pending_approval", 1, raw)
+            return {
+                "ok": True,
+                "status": "awaiting_second_approval",
+                "approved_at": _utcnow().isoformat(),
+                "approvals": approvals,
+                "next": "/api/security/fixes/approve",
+            }
     except Exception as exc:
         logger.warning("auto_healing approve_patch: %s", exc)
         return {"ok": False, "error": safe_error(exc)}

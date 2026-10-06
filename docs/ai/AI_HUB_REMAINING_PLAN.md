@@ -1923,10 +1923,14 @@ vanished looks, from the queue, exactly like one that was never made.
 
 **Two things the plan got wrong, found by running the code.**
 
-*"Signed queue entry → `SelfHealer` applies it" was not a real path.* Nothing
-in this repository ever signs a patch entry: `_sign_patch` has no production
-caller, and all three writers of `fixes:approved` push unsigned records.
-Measured:
+*"Signed queue entry → `SelfHealer` applies it" was not a real path.* The
+AI proposal/PR flow never signs an apply entry, and its approved records remain
+deliberately non-applicable by `SelfHealer`. A later 2026-10-06 audit found one
+legacy exception: `/superadmin/auto-healing/approve/{patch_index}` moved a
+previously trusted healer patch straight back to `fixes:approved` after one
+superadmin click. That endpoint now strips any apply signature and forwards the
+record to `fixes:queue` with the superadmin as approval #1; a second distinct
+approver must complete the normal PR flow. Measured:
 
 ```
 HEAL_PATCH_SIGNING_KEY set    -> _patch_entry_is_trusted(...) False   (no _sig)
