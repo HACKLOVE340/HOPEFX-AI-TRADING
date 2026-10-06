@@ -171,7 +171,6 @@ export function useVoice(lang = 'en-US'): UseVoice {
   const [spokenText, setSpokenText] = useState('');
   const [speechProgress, setSpeechProgress] = useState<number | null>(null);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
-  const onFinalRef = useRef<((t: string) => void) | undefined>(undefined);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const stopListening = useCallback(() => {
@@ -182,13 +181,24 @@ export function useVoice(lang = 'en-US'): UseVoice {
   const startListening = useCallback((onFinal?: (text: string) => void) => {
     const Ctor = getRecognitionCtor();
     if (!Ctor) return; // unsupported → no-op
-    onFinalRef.current = onFinal;
     setTranscript('');
     const rec = new Ctor();
+    let lastHeard = '';
+    let delivered = false;
+    let errored = false;
+
+    const deliver = (text: string) => {
+      const clean = text.trim();
+      if (!clean || delivered || recRef.current !== rec) return;
+      delivered = true;
+      onFinal?.(clean);
+    };
+
     rec.lang = lang;
     rec.continuous = false;
     rec.interimResults = true;
     rec.onresult = (e) => {
+      if (recRef.current !== rec) return;
       let finalText = '';
       let interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -198,13 +208,30 @@ export function useVoice(lang = 'en-US'): UseVoice {
         if (r.isFinal) finalText += alt.transcript;
         else interim += alt.transcript;
       }
-      setTranscript((finalText || interim).trim());
-      if (finalText && onFinalRef.current) onFinalRef.current(finalText.trim());
+      const heard = (finalText || interim).trim();
+      if (heard) lastHeard = heard;
+      setTranscript(heard);
+      if (finalText) deliver(finalText);
     };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
+    rec.onerror = () => {
+      if (recRef.current !== rec) return;
+      errored = true;
+      setListening(false);
+    };
+    rec.onend = () => {
+      if (recRef.current !== rec) return;
+      setListening(false);
+      // Safari/WebKit and some OS speech engines occasionally end a session
+      // after producing only an interim hypothesis. Once the recognizer has
+      // ended normally there is no later revision coming, so that last heard
+      // phrase is the best terminal result. Errors never promote an interim.
+      if (!errored && !delivered && lastHeard) deliver(lastHeard);
+    };
     recRef.current = rec;
-    try { rec.start(); setListening(true); } catch { setListening(false); }
+    try { rec.start(); setListening(true); } catch {
+      if (recRef.current === rec) recRef.current = null;
+      setListening(false);
+    }
   }, [lang]);
 
   const stopCloudAudio = useCallback(() => {
