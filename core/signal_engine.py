@@ -478,6 +478,7 @@ async def _fetch_market_data(
             data = await asyncio.wait_for(engine.get_ohlcv(symbol, "1h", 100), timeout=25.0)
             bars = [
                 {
+                    "timestamp": getattr(d, "timestamp", None),
                     "open": d.open,
                     "high": d.high,
                     "low": d.low,
@@ -582,39 +583,44 @@ def _compute_signal(
 
 
 def _build_ohlcv_df(data: dict[str, Any]) -> "pd.DataFrame":
-    """
-    Reconstruct a rolling OHLCV DataFrame from the broker bar list.
+    """Build a model frame only from market fields the caller actually has."""
+    bars = data.get("bars")
+    if isinstance(bars, list) and bars:
+        frame = pd.DataFrame([dict(bar) for bar in bars])
+        frame.columns = [str(column).lower() for column in frame.columns]
+        required = ["open", "high", "low", "close", "volume"]
+        missing = [column for column in required if column not in frame.columns]
+        if missing:
+            raise ValueError(f"OHLCV contract missing columns: {', '.join(missing)}")
+        for column in required:
+            frame[column] = pd.to_numeric(frame[column], errors="coerce")
+        if frame[required].isna().any().any():
+            raise ValueError("OHLCV contract contains non-numeric or missing values")
+        if "timestamp" in frame.columns:
+            raw_ts = frame.pop("timestamp")
+            if raw_ts.notna().all():
+                if pd.api.types.is_numeric_dtype(raw_ts):
+                    index = pd.to_datetime(raw_ts, unit="s", utc=True, errors="coerce")
+                else:
+                    index = pd.to_datetime(raw_ts, utc=True, errors="coerce")
+                if index.isna().any():
+                    raise ValueError("OHLCV contract contains an invalid timestamp")
+                frame.index = index
+        return frame[required]
 
-    The broker feed provides up to 100 bars. The advanced predictor needs
-    >= 100 bars for reliable rolling-window feature computation.
-    """
-
-    _close = data.get("close", 0.0)
-    prices = data.get("prices", [_close])
-    highs = data.get("highs", [data.get("high", _close)])
-    lows = data.get("lows", [data.get("low", _close)])
-    volumes = data.get("volumes", [data.get("volume", 0)])
+    prices = list(data.get("prices") or [])
+    opens = list(data.get("opens") or [])
+    highs = list(data.get("highs") or [])
+    lows = list(data.get("lows") or [])
+    volumes = list(data.get("volumes") or [])
     n = len(prices)
-
-    ohlcv_df = pd.DataFrame(
-        {
-            "open": prices,  # open not tracked per-bar; use close as proxy
-            "high": highs if len(highs) == n else prices,
-            "low": lows if len(lows) == n else prices,
-            "close": prices,
-            "volume": volumes if len(volumes) == n else [0.0] * n,
-        },
+    if n == 0 or not (len(opens) == len(highs) == len(lows) == len(volumes) == n):
+        raise ValueError(
+            "full historical OHLCV bars are required; refusing to fabricate missing history"
+        )
+    return pd.DataFrame(
+        {"open": opens, "high": highs, "low": lows, "close": prices, "volume": volumes}
     )
-    # Overwrite last bar with actual OHLCV from the tick
-    ohlcv_df.iloc[-1] = [
-        data.get("open", _close),
-        data.get("high", _close),
-        data.get("low", _close),
-        _close,
-        data.get("volume", 0),
-    ]
-    return ohlcv_df
-
 
 def _fetch_macro_df(
     ohlcv_df: "pd.DataFrame",
@@ -914,16 +920,14 @@ def _predict_advanced(
         from ml.daily_aggregator import ensure_daily, needs_resampling
 
         if needs_resampling(ohlcv_df):
-            # Assign a proper DatetimeIndex so the resampler can work
+            # A missing timestamp is missing evidence, not permission to invent
+            # an hourly clock ending "now". Refuse the advanced daily model.
             if not isinstance(ohlcv_df.index, pd.DatetimeIndex):
-                idx = pd.date_range(
-                    end=datetime.now(UTC),
-                    periods=len(ohlcv_df),
-                    freq="1h",
-                    tz="UTC",
+                logger.warning(
+                    "_predict_advanced: %s bars have no trustworthy timestamps — abstaining",
+                    symbol,
                 )
-                ohlcv_df = ohlcv_df.copy()
-                ohlcv_df.index = idx
+                return 0.5, f"{adv_predictor.version}:timestamp_contract_refused"
             resampled = ensure_daily(ohlcv_df, min_bars=100)
             if resampled is not None:
                 model_df = resampled
