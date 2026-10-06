@@ -571,3 +571,11 @@ kind = "runtime_guard"
 runs = "execution/smart_router.py:_execute_with_fallback"
 evidence = "tests/unit/test_execution_router_outcome_integrity.py"
 injected = "Partial, pending, unknown, malformed replies and submission exceptions cannot reach another venue. Filled replies missing measured price, quantity or venue identity cannot increment fill counters; explicit rejection may fall back."
+
+
+[[gate]]
+id = "model_performance_measured_outcome"
+kind = "runtime_guard"
+runs = "ml/performance_monitor.py:ModelPerformanceMonitor.record_trade"
+evidence = "tests/unit/test_performance_outcome_measurements.py"
+injected = "Missing, boolean, nonnumeric, numeric-string and nonfinite P&L cannot create model windows or inflate minimum sample counts. Invalid explicit model identities cannot fall back to current. Maximum finite losses and subnormal outcomes retain a representable mean and reach evaluation; valid zero/loss outcomes remain samples."

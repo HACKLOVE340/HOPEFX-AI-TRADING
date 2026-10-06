@@ -15,8 +15,9 @@ is automatically reverted to the previous version and an alert is fired.
 
 Architecture
 ------------
-- ModelPerformanceMonitor.record_trade()  — called by the trade executor
-  after every fill to record the P&L contribution of the active model.
+- ModelPerformanceMonitor.record_trade() — accepts measured closed-trade P&L.
+  Opening fills are not outcomes. A production model-attributed net-close
+  producer is still outstanding; this input boundary does not invent one.
 - ModelPerformanceMonitor.run()           — async background loop that
   evaluates the rolling window every CHECK_INTERVAL_SECONDS.
 - Rollback is performed via ModelRegistry.promote(previous_version_name),
@@ -37,7 +38,7 @@ Usage
     _t = asyncio.create_task(monitor.run())
     _t.add_done_callback(lambda _: None)
 
-    # In trade executor, after every fill:
+    # After an authoritative, model-attributed closed outcome:
     monitor.record_trade(pnl=42.5, model_version="advanced_oos_v4")
 """
 
@@ -46,7 +47,9 @@ from __future__ import annotations
 import asyncio
 import collections
 import logging
+import math
 import os
+import statistics
 from datetime import datetime, timezone
 
 UTC = timezone.utc
@@ -76,7 +79,14 @@ class _VersionWindow:
     def mean_pnl(self) -> float | None:
         if not self.pnl_window:
             return None
-        return sum(self.pnl_window) / len(self.pnl_window)
+        # Exact accumulation avoids both overflow in sum(window) and loss of
+        # subnormal outcomes when dividing each measurement before summing.
+        values = tuple(self.pnl_window)
+        try:
+            mean = statistics.mean(values)
+        except (OverflowError, ValueError):
+            return None
+        return mean if math.isfinite(mean) else None
 
     @property
     def trade_count(self) -> int:
@@ -129,12 +139,27 @@ class ModelPerformanceMonitor:
         model_version : Version name that generated the signal.
                         Defaults to the current active version.
         """
-        version = model_version or self._current_version
-        if version is None:
+        # Reject unmeasured inputs before creating a window or increasing its
+        # sample count. Booleans and numeric strings are not P&L measurements.
+        if isinstance(pnl, bool) or not isinstance(pnl, (int, float)):
+            logger.warning("ModelPerformanceMonitor: ignored nonnumeric outcome")
+            return
+        try:
+            measured_pnl = float(pnl)
+        except (ValueError, OverflowError):
+            logger.warning("ModelPerformanceMonitor: ignored unrepresentable outcome")
+            return
+        if not math.isfinite(measured_pnl):
+            logger.warning("ModelPerformanceMonitor: ignored nonfinite outcome")
+            return
+        # None retains the documented legacy default; an explicitly invalid
+        # identity must never be silently attributed to the current model.
+        version = self._current_version if model_version is None else model_version
+        if not isinstance(version, str) or not version.strip():
             return
         if version not in self._windows:
             self._windows[version] = _VersionWindow(version, WINDOW_TRADES)
-        self._windows[version].record(pnl)
+        self._windows[version].record(measured_pnl)
 
     def get_stats(self) -> dict[str, dict]:
         """Return current rolling stats for all tracked versions."""
