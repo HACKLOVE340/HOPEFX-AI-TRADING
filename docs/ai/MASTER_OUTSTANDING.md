@@ -7838,3 +7838,23 @@ form opens; `hdwallet`'s Windows marker and `requirements.lock` are intact
 (11 tests).
 
 **VPS path, executed:** `docker-compose.yml` post
+
+## 2026-10-06 — Repair program #12: paper outcome evidence
+
+Continuation from `43978f1c4a789bd6c0aee18736e82cb11b6db7c7`, preserving its
+model-P&L input boundary and the current FIX-router accounting repair.
+Opening fills no longer become Sharpe observations through missing-P&L defaults
+or entry-price slippage. The paper-run recorder retains execution history and
+phase fill counts; unmeasured phase P&L stays absent. The clock rejects invalid
+return inputs before mutation. Measured negative, zero and positive outcomes
+remain valid. Live authorization, model promotion and phase thresholds remain
+unchanged.
+
+Test-first and broader execution evidence is recorded in
+`docs/audit/2026-10-06-paper-outcome-measurement-integrity.md` and the runtime
+guard ledger. The selected suite executed 156 tests successfully. This is a
+source repair, not a completed trading attestation: exact closed-trade
+provenance, entry-notional normalization, net costs, replay/distributed state,
+other close callers, the performance-monitor outcome path, real Redis and
+deployed runtime/full CI remain open. Earlier forward samples are not certified
+by the new validation. No real-money trading was enabled.

@@ -1,6 +1,13 @@
 # Gate injection evidence — Group 2 Rule 1.
 
 [[gate]]
+id = "paper_outcome_measurement_integrity"
+kind = "runtime_guard"
+runs = "execution/engine.py:ExecutionEngine._record_paper_clock_fill; execution/paper_runner.py:FillRecorder._record; brokers/oanda_paper_clock.py:OandaPaperClock.record_fill"
+evidence = "tests/unit/test_paper_outcome_evidence.py"
+injected = "Offer an opening fill with no realised P&L, invalid finite/boolean measurements, nonpositive notional, and price-vs-mid slippage. Invalid inputs must not create real Sharpe observations; fill history and phase execution counts remain intact with unmeasured P&L stored as null. Direct invalid clock inputs refuse before mutation. Ten cases failed before repair; explicit negative, zero and positive outcomes remain measured."
+
+[[gate]]
 id = "execution_model_pnl_evidence"
 kind = "runtime_guard"
 runs = "execution/engine.py:ExecutionEngine._update_sharpe_circuit_breaker"

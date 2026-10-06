@@ -1594,12 +1594,11 @@ class ExecutionEngine:
         request: ExecutionRequest,
         report: ExecutionReport,
     ) -> None:
-        """Feed every confirmed fill into the OandaPaperClock Sharpe tracker.
+        """Feed explicitly measured realised outcomes into the Sharpe tracker.
 
         The fractional return is taken from ``report.metadata["realised_pnl"]``
-        divided by notional (fill_price * quantity).  When P&L metadata is
-        absent (e.g. an opening fill with no realised P&L yet) the return is
-        recorded as 0.0 so the fill count still increments.
+        divided by positive finite notional (fill_price * quantity). Opening
+        fills without realised P&L contribute no closed-trade evidence.
 
         This is best-effort — any import or runtime error is logged at DEBUG
         and must not block the fill path.
@@ -1607,9 +1606,21 @@ class ExecutionEngine:
         try:
             from brokers.oanda_paper_clock import get_clock
 
-            notional = float(report.average_price) * float(report.filled_quantity)
-            realised_pnl = float((report.metadata or {}).get("realised_pnl", 0.0))
-            trade_return = realised_pnl / notional if notional != 0.0 else 0.0
+            raw_pnl = (report.metadata or {}).get("realised_pnl")
+            measurements = (raw_pnl, report.average_price, report.filled_quantity)
+            if any(value is None or isinstance(value, bool) for value in measurements):
+                return
+            realised_pnl, price, quantity = map(float, measurements)
+            if not all(math.isfinite(value) for value in (realised_pnl, price, quantity)):
+                return
+            if price <= 0 or quantity <= 0:
+                return
+            notional = price * quantity
+            if not math.isfinite(notional) or notional <= 0:
+                return
+            trade_return = realised_pnl / notional
+            if not math.isfinite(trade_return):
+                return
             get_clock().record_fill(trade_return=trade_return, symbol=request.symbol)
         except Exception as exc:
             logger.debug("ExecutionEngine: paper clock record_fill failed: %s", exc)
