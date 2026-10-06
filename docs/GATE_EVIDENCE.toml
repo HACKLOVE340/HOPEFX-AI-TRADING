@@ -556,3 +556,18 @@ kind = "runtime_guard"
 runs = "brokers/base.py:MarketOrderResult.from_order"
 evidence = "tests/unit/test_market_adapter_fill_integrity.py"
 injected = "Native and dictionary replies omit executed fields but include requested price/quantity; normalization must not invent execution. Invalid quantity or missing broker ID cannot create/count a position or clear its reconciliation intent. Measured quantity without price retains flagged provisional exposure; partial status aliases preserve actual exposure tracking."
+
+
+[[gate]]
+id = "execution_unwind_measured_close"
+kind = "runtime_guard"
+runs = "execution/hopefx_engine.py:_close_position_for_unwind"
+evidence = "tests/unit/test_engine_unwind_evidence.py"
+injected = "Rejected, uncertain, missing identity, partial/overfilled, nonfinite and boolean close evidence retains exposure and cannot record full-close P&L. Cancellation and overlapping unwinds cannot submit a second close. Overflow refuses accounting mutation."
+
+[[gate]]
+id = "execution_router_uncertain_submission"
+kind = "runtime_guard"
+runs = "execution/smart_router.py:_execute_with_fallback"
+evidence = "tests/unit/test_execution_router_outcome_integrity.py"
+injected = "Partial, pending, unknown, malformed replies and submission exceptions cannot reach another venue. Filled replies missing measured price, quantity or venue identity cannot increment fill counters; explicit rejection may fall back."

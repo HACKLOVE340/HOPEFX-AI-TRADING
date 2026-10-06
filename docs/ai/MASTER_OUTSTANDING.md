@@ -7897,3 +7897,20 @@ whole lifecycle/backlog row: broker provenance, net costs and multipliers,
 replay/distributed state, the separate engine close path, performance-monitor
 ingestion, deployed UI and full CI proof remain open. No real-money execution
 was enabled.
+
+
+## 2026-10-06 — Execution unwind and router acknowledgement integrity
+
+Continuation from cb5b06fc3256309ed7bbea431dd22f1bc62485d8; preserves the completed AI/trading repairs and does not enable real-money execution.
+
+**Fixed:** execution/hopefx_engine.py no longer removes a position or records completed-trade P&L from a rejected/unknown/pending/algo-submitted acknowledgement, missing execution identity/measurements, partial/overfilled quantity, boolean/nonfinite values, or overflowing accounting. Full closure requires an explicit filled result, venue order identity, positive finite executed price and the full stored position quantity. There is no entry-price fallback and no invented zero return. In-process per-symbol ownership spans the close submission; cancellation/uncertainty leaves a reconciliation flag and submitted order ID on the retained position rather than permitting blind resubmission. Standby receives the reconciliation state. A definitive rejection permits retry without P&L mutation.
+
+**Related production repair:** execution/smart_router.py can fall back only after an explicit rejection. Partial/pending/unknown/malformed acknowledgements and submission exceptions cannot send the same order to another venue. Filled replies lacking execution identity or measured price/quantity return unknown and cannot increment fill counters. Existing authorization enforcement remains unchanged. Legacy fixtures now provide venue identity; submission exceptions are correctly expected to be unknown.
+
+**Executed evidence:** initial unwind regressions: 10 failed / 1 passed; initial router regressions: 12 failed / 1 passed. After repairs, Python 3.12 focused command below executed **129 passed in 4.67s**. Changed-file Ruff passed. Test doubles are broker/external-observer boundaries; real engine/router callers and their exposure/accounting/counter mutations execute. This is local source/runtime evidence, not deployed broker or frontend proof.
+
+```sh
+PYTHONPATH=/workspace/scratch/c4b2dda32a57/site-packages:/workspace/scratch/79c7358925ac/audit/deps:/workspace/scratch/79c7358925ac/audit/auth-deps python -m pytest tests/unit/test_engine_unwind_evidence.py tests/unit/test_execution_router_outcome_integrity.py tests/unit/test_execution_full.py tests/unit/test_execution_full_ext.py tests/unit/test_execution_coverage12.py -q -o addopts=''
+```
+
+**Remaining:** flagged partial/uncertain unwind exposure still requires authoritative venue reconciliation, not a guessed residual or automatic repeated close. This flag/ownership does not establish a distributed idempotency protocol across independent active engines. Contract-multiplier/cost/net-P&L reconciliation and the production model-attributed closed-outcome feed remain separate outstanding work. A requested quantity echoed by an adapter is not independently proven native execution; adapter evidence remains necessary. AI latency, distributed learning/restart proof, directional edge, device/browser validation, full-run CI and the combined backlog retain their previous evidence classification. No full-program completion or CI pass is claimed; earlier runner-id-zero/no-step workflow failures remain external execution blockage.
