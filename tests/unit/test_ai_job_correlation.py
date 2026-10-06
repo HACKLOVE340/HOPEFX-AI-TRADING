@@ -120,3 +120,77 @@ def test_corrupt_or_legacy_records_are_handled_explicitly(payload):
             JobRecord.from_dict(payload)
     else:
         assert JobRecord.from_dict(payload).progress == []
+
+
+
+@pytest.mark.asyncio
+async def test_explicit_background_correlation_overrides_ambient_request():
+    """Triggered/background work must retain the event chain, not scheduler context."""
+    runner = JobRunner(max_concurrent=1)
+    token = request_id.set("scheduler-loop")
+    try:
+        job_id = runner.submit(
+            prompt="triggered",
+            work=lambda _report: _audit(),
+            operator="system",
+            correlation_id_value="event-chain-42",
+        )
+    finally:
+        request_id.reset(token)
+
+    try:
+        await runner.wait_for([job_id], timeout=5)
+        job = runner.get(job_id)
+        assert job.correlation_id == "event-chain-42"
+        assert job.result == "event-chain-42"
+    finally:
+        runner.shutdown()
+
+
+def test_trigger_dispatcher_passes_event_correlation_to_runner():
+    from types import SimpleNamespace
+
+    from ai.jobs.triggered import TriggeredTask, TriggeredTaskDispatcher
+
+    class Queue:
+        def __init__(self):
+            self.item = SimpleNamespace(
+                payload={
+                    "task": "review",
+                    "trigger": "health",
+                    "message_id": "m1",
+                    "task_id": "t1",
+                    "correlation_id": "event-chain-99",
+                    "trigger_depth": 1,
+                },
+                operator="system",
+                priority="secondary",
+            )
+
+        def pop(self):
+            item, self.item = self.item, None
+            return item
+
+    class Runner:
+        def __init__(self):
+            self.kwargs = None
+
+        def submit(self, **kwargs):
+            self.kwargs = kwargs
+            return "job-1"
+
+    fake_runner = Runner()
+    dispatcher = TriggeredTaskDispatcher(
+        queue=Queue(),
+        runner=fake_runner,
+        tasks={
+            "review": TriggeredTask(
+                name="review",
+                prompt="Review event",
+                build=lambda payload: (lambda _report: payload["message_id"]),
+            )
+        },
+    )
+
+    assert dispatcher.drain(max_items=1) == 1
+    assert fake_runner.kwargs["correlation_id_value"] == "event-chain-99"

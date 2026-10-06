@@ -243,6 +243,7 @@ class JobRunner:
         timeout_s: float = DEFAULT_JOB_TIMEOUT_S,
         on_change: Callable[[Job], None] | None = None,
         priority: str = "secondary",
+        correlation_id_value: str | None = None,
     ) -> str:
         """Queue a job and return its id.
 
@@ -257,11 +258,22 @@ class JobRunner:
         """
         if not prompt or not prompt.strip():
             raise ValueError("a job needs a prompt")
+        if correlation_id_value is not None:
+            if not isinstance(correlation_id_value, str):
+                raise TypeError("correlation_id_value must be a string when supplied")
+            if len(correlation_id_value) > 256:
+                raise ValueError("correlation_id_value exceeds the 256-character event contract")
 
         with self._lock:
             from core.request_correlation import correlation_id
 
-            job = Job(id=str(uuid.uuid4()), prompt=prompt, operator=operator, correlation_id=correlation_id())
+            inherited_correlation = (correlation_id_value or "").strip() or correlation_id()
+            job = Job(
+                id=str(uuid.uuid4()),
+                prompt=prompt,
+                operator=operator,
+                correlation_id=inherited_correlation,
+            )
             start_now = self._running < self.max_concurrent
             if start_now:
                 self._running += 1

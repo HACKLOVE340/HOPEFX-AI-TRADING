@@ -128,6 +128,7 @@ class TriggeredTaskDispatcher:
                     work=work,
                     operator=item.operator,
                     priority=item.priority,
+                    correlation_id_value=payload.get("correlation_id") or None,
                 )
             except Exception as exc:
                 self._record("runner_refused", f"{task_name}: {type(exc).__name__}")
