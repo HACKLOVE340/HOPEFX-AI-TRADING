@@ -1189,7 +1189,8 @@ class TestSmartRouterFull:
             return_value={
                 "status": status,
                 "fill_price": fill_price,
-                "filled_qty": 1.0,
+                "quantity": 1.0,
+                "order_id": "venue-fill",
                 "latency_ms": 10.0,
             }
         )
@@ -1322,7 +1323,7 @@ class TestSmartRouterFull:
         assert result["status"] == "rejected"
 
     @pytest.mark.asyncio
-    async def test_route_broker_error_fallback(self):
+    async def test_route_broker_error_requires_reconciliation(self):
         b1 = AsyncMock()
         b1.place_order = AsyncMock(side_effect=RuntimeError("broker down"))
         b2 = self._broker()
@@ -1340,7 +1341,8 @@ class TestSmartRouterFull:
                 "features": {},
             }
         )
-        assert result["status"] in ("filled", "rejected")
+        assert result["status"] == "unknown"
+        b2.place_order.assert_not_awaited()
 
     def test_get_routing_stats(self):
         r = self._router()

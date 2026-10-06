@@ -1,0 +1,293 @@
+{
+  "commit": "b4a9d315b82dba30c2beeb4436bc45a18ab8a74b",
+  "classification": "No checkout/test/analysis execution in inspected failed jobs; external runner/account condition, not evidence of source failure or test success.",
+  "runs": [
+    {
+      "run": 37489190574,
+      "name": "CodeQL Advanced",
+      "workflow_conclusion": "success",
+      "jobs": [
+        {
+          "id": 112357098213,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357098499,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "run": 37489190524,
+      "name": "Docker Compose Smoke Test",
+      "workflow_conclusion": "failure",
+      "jobs": [
+        {
+          "id": 112357098045,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "run": 37489190409,
+      "name": "CI",
+      "workflow_conclusion": "failure",
+      "jobs": [
+        {
+          "id": 112357097032,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357097553,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357097608,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357097682,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357097707,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357097759,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357097830,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357135607,
+          "conclusion": "skipped",
+          "runner_id": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "run": 37489190381,
+      "name": "Security Scan",
+      "workflow_conclusion": "failure",
+      "jobs": [
+        {
+          "id": 112357096504,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357096862,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357096954,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357096973,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357096976,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357097037,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "run": 37489178775,
+      "name": "Tests",
+      "workflow_conclusion": "failure",
+      "jobs": [
+        {
+          "id": 112357058325,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357058714,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357058741,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357058743,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357058755,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357058792,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357058799,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357058824,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357058845,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357058894,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357058980,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357059017,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357059031,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357059044,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357059047,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357059238,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357059286,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357059312,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357059320,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357059481,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357059715,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357059739,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357059753,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357059847,
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112357086118,
+          "conclusion": "skipped",
+          "runner_id": null,
+          "steps": []
+        }
+      ]
+    }
+  ]
+}

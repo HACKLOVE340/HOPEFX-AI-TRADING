@@ -420,6 +420,7 @@ class TestSmartRouter:
                 "status": status,
                 "fill_price": 1950.0,
                 "quantity": 1.0,
+                "order_id": "venue-fill",
                 "latency_ms": 50.0,
             }
         )
