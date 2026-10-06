@@ -217,6 +217,20 @@ class ShadowResult:
             "state": self.state.value,
         }
 
+
+@dataclass
+class PendingShadowObservation:
+    """A scored live bar waiting for its one-bar-ahead realized outcome."""
+
+    decision_id: str
+    symbol: str
+    timeframe_s: int
+    bar_timestamp: datetime
+    anchor_close: float
+    champion_prediction: float
+    shadow_predictions: dict[str, float]
+
+
 # ── Drift Detection ──────────────────────────────────────────────────────────
 
 
@@ -1047,6 +1061,8 @@ class ContinuousLearningPipeline:
         self._prediction_task: asyncio.Task | None = None
         self._drift_history: list[DriftReport] = []
         self._trade_outcomes: list[dict[str, Any]] = []
+        self._pending_predictions: dict[str, PendingShadowObservation] = {}
+        self._resolved_prediction_ids: dict[str, None] = {}
 
     async def start(
         self,
@@ -1100,22 +1116,181 @@ class ContinuousLearningPipeline:
         logger.info("ContinuousLearningPipeline stopped")
 
     async def _on_prediction(self, message: dict) -> None:
-        """Track drift and score every shadow candidate on the champion's named feature row."""
-        features = message.get("features", {})
+        """Stage only real scored observations for drift and shadow evaluation."""
+        if message.get("type") != "prediction" or message.get("scored") is not True:
+            return
+        model_version = str(message.get("model_version") or "").strip()
+        if not model_version or model_version == "fallback":
+            return
+
+        features = message.get("features")
         if not isinstance(features, dict):
             return
         numeric: dict[str, float] = {}
         for feature_name, value in features.items():
-            if isinstance(value, int | float) and np.isfinite(float(value)):
+            if isinstance(value, int | float) and not isinstance(value, bool) and np.isfinite(float(value)):
                 numeric[str(feature_name)] = float(value)
-                self._drift_detector.add_observation(str(feature_name), float(value))
+        if not numeric:
+            return
 
-        if numeric and self._shadow.get_shadow_results():
+        try:
+            decision_id = str(message["decision_id"]).strip()
+            symbol = str(message["symbol"]).strip()
+            timeframe_s = int(message["timeframe_s"])
+            anchor_close = float(message["bar_close"])
+            champion = float(message["probability"])
+            bar_ts = pd.Timestamp(message["bar_timestamp"])
+            if bar_ts.tzinfo is None:
+                bar_ts = bar_ts.tz_localize("UTC")
+            else:
+                bar_ts = bar_ts.tz_convert("UTC")
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return
+
+        if (
+            not decision_id
+            or not symbol
+            or timeframe_s <= 0
+            or not np.isfinite(anchor_close)
+            or anchor_close <= 0
+            or not np.isfinite(champion)
+            or champion < 0.0
+            or champion > 1.0
+        ):
+            return
+        if decision_id in self._pending_predictions or decision_id in self._resolved_prediction_ids:
+            return
+
+        for feature_name, value in numeric.items():
+            self._drift_detector.add_observation(feature_name, value)
+
+        # Resolve older observations before staging this bar. An unresolved
+        # score is never counted as shadow evidence.
+        await self._resolve_pending_outcomes()
+
+        if not self._shadow.get_shadow_results():
+            return
+        predictions = await self._shadow.run_shadow_prediction(
+            numeric,
+            champion_prediction=champion,
+            symbol=symbol,
+            timeframe_s=timeframe_s,
+        )
+        if not predictions:
+            return
+
+        self._pending_predictions[decision_id] = PendingShadowObservation(
+            decision_id=decision_id,
+            symbol=symbol,
+            timeframe_s=timeframe_s,
+            bar_timestamp=bar_ts.to_pydatetime(),
+            anchor_close=anchor_close,
+            champion_prediction=champion,
+            shadow_predictions=predictions,
+        )
+        while len(self._pending_predictions) > 5000:
+            dropped_id = next(iter(self._pending_predictions))
+            self._pending_predictions.pop(dropped_id, None)
+            logger.warning(
+                "Continuous learning expired unresolved shadow observation %s to keep the queue bounded",
+                dropped_id,
+            )
+
+    async def _resolve_pending_outcomes(self) -> None:
+        """Resolve pending one-bar labels from real aggregated market data."""
+        if not self._pending_predictions or self._data_store is None:
+            return
+        if not hasattr(self._data_store, "to_ohlcv_df"):
+            return
+
+        now = datetime.now(UTC)
+        grouped: dict[tuple[str, int], list[PendingShadowObservation]] = {}
+        for pending in self._pending_predictions.values():
+            grouped.setdefault((pending.symbol, pending.timeframe_s), []).append(pending)
+
+        resolved: list[str] = []
+        expired: list[str] = []
+        for (symbol, timeframe_s), observations in grouped.items():
             try:
-                champion = float(message.get("probability", 0.5))
-            except (TypeError, ValueError):
-                champion = 0.5
-            await self._shadow.run_shadow_prediction(numeric, champion_prediction=champion)
+                data = await self._data_store.to_ohlcv_df(
+                    symbol,
+                    timeframe_s=timeframe_s,
+                    limit=512,
+                )
+                frame = RetrainingOrchestrator._as_ohlcv_frame(data)
+            except Exception as exc:
+                logger.debug(
+                    "Shadow outcome lookup failed for %s/%ss: %s",
+                    symbol,
+                    timeframe_s,
+                    exc,
+                )
+                continue
+
+            if frame is None or frame.empty or not isinstance(frame.index, pd.DatetimeIndex):
+                continue
+            if frame.index.tz is None:
+                frame = frame.copy()
+                frame.index = frame.index.tz_localize("UTC")
+            else:
+                frame = frame.tz_convert("UTC")
+            frame = frame[~frame.index.duplicated(keep="last")].sort_index()
+
+            for pending in observations:
+                anchor = pd.Timestamp(pending.bar_timestamp)
+                if anchor.tzinfo is None:
+                    anchor = anchor.tz_localize("UTC")
+                else:
+                    anchor = anchor.tz_convert("UTC")
+
+                if anchor not in frame.index:
+                    # Never substitute a different bar. If the exact anchor has
+                    # aged out, expire it as unmeasured instead of inventing truth.
+                    if now > pending.bar_timestamp + timedelta(seconds=timeframe_s * 512):
+                        expired.append(pending.decision_id)
+                    continue
+
+                later = frame.loc[frame.index > anchor]
+                if later.empty:
+                    continue
+                next_ts = pd.Timestamp(later.index[0])
+                next_complete_at = next_ts.to_pydatetime() + timedelta(seconds=timeframe_s)
+                if now < next_complete_at:
+                    continue
+
+                try:
+                    next_close = float(later.iloc[0]["close"])
+                except (TypeError, ValueError, KeyError):
+                    continue
+                if not np.isfinite(next_close) or next_close <= 0:
+                    continue
+
+                market_return = (next_close - pending.anchor_close) / pending.anchor_close
+                if not np.isfinite(market_return):
+                    continue
+
+                for version_id, shadow_prediction in pending.shadow_predictions.items():
+                    self._shadow.record_outcome(
+                        version_id,
+                        shadow_prediction=shadow_prediction,
+                        champion_prediction=pending.champion_prediction,
+                        actual_outcome=market_return,
+                        market_return=market_return,
+                    )
+                resolved.append(pending.decision_id)
+
+        for decision_id in resolved:
+            self._pending_predictions.pop(decision_id, None)
+            self._resolved_prediction_ids[decision_id] = None
+        for decision_id in expired:
+            self._pending_predictions.pop(decision_id, None)
+            logger.warning(
+                "Continuous learning discarded expired unmeasured shadow observation %s",
+                decision_id,
+            )
+
+        while len(self._resolved_prediction_ids) > 10000:
+            self._resolved_prediction_ids.pop(next(iter(self._resolved_prediction_ids)))
 
     async def record_trade_outcome(self, message: dict[str, Any]) -> None:
         """Retain real terminal trade evidence without inventing challenger P&L.
@@ -1173,6 +1348,9 @@ class ContinuousLearningPipeline:
                         # Deploy in shadow mode
                         await self._deploy_shadow(version_id)
 
+                # Resolve real next-bar labels before any promotion decision.
+                await self._resolve_pending_outcomes()
+
                 # Check shadow models for promotion
                 await self._check_promotions()
 
@@ -1184,12 +1362,46 @@ class ContinuousLearningPipeline:
             await asyncio.sleep(_DRIFT_CHECK_INTERVAL_S)
 
     async def _deploy_shadow(self, version_id: str) -> None:
-        """Deploy a newly trained model in shadow mode."""
+        """Deploy only a verified staging challenger with serving provenance."""
         try:
-            if self._model_registry and hasattr(self._model_registry, "load_model"):
-                model = self._model_registry.load_model(version_id)
-                self._shadow.deploy_shadow(version_id, model)
-                logger.info("New model deployed in shadow mode: %s", version_id)
+            if (
+                not self._model_registry
+                or not hasattr(self._model_registry, "load_model")
+                or not hasattr(self._model_registry, "get_version")
+            ):
+                logger.error("Shadow deployment refused for %s: ModelRegistry unavailable", version_id)
+                return
+
+            entry = self._model_registry.get_version(version_id)
+            if not isinstance(entry, dict) or entry.get("state") != "staging":
+                logger.error("Shadow deployment refused for %s: version is not staging", version_id)
+                return
+
+            symbol = str(entry.get("symbol") or "").strip()
+            timeframe_s = entry.get("timeframe_s")
+            horizon = entry.get("target_horizon_bars")
+            if (
+                not symbol
+                or isinstance(timeframe_s, bool)
+                or not isinstance(timeframe_s, int)
+                or timeframe_s <= 0
+                or horizon != 1
+            ):
+                logger.error(
+                    "Shadow deployment refused for %s: symbol/timeframe/one-bar target provenance incomplete",
+                    version_id,
+                )
+                return
+
+            model = self._model_registry.load_model(version_id)
+            self._shadow.deploy_shadow(
+                version_id,
+                model,
+                symbol=symbol,
+                timeframe_s=timeframe_s,
+                target_horizon_bars=horizon,
+            )
+            logger.info("New model deployed in shadow mode: %s", version_id)
         except Exception as exc:
             logger.error("Shadow deployment failed for %s: %s", version_id, exc)
 
@@ -1229,6 +1441,8 @@ class ContinuousLearningPipeline:
             "shadow_models": {k: v.to_dict() for k, v in self._shadow.get_shadow_results().items()},
             "promotion_history": (self._champion_challenger.promotion_history if self._champion_challenger else []),
             "trade_outcome_count": len(self._trade_outcomes),
+            "pending_shadow_outcomes": len(self._pending_predictions),
+            "resolved_shadow_outcomes": len(self._resolved_prediction_ids),
             "prediction_stream_connected": self._prediction_task is not None and not self._prediction_task.done(),
             "data_store_configured": self._data_store is not None,
             "model_registry_configured": self._model_registry is not None,
