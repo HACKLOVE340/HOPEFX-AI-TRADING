@@ -292,6 +292,33 @@ async def test_an_endpoint_exposes_the_registry():
     assert "verified" in body and "checked" in body
 
 
+def test_readiness_keeps_implementation_and_reachability_separate():
+    from ai.hub.capabilities import REGISTRY, readiness
+
+    rows = {cap.id: cap for cap in REGISTRY}
+    measured = readiness(rows["ui.layout_engine"])
+    assert measured.implementation == "pass"
+    assert measured.production_reachability == "pass"
+
+    unmeasured = next(cap for cap in REGISTRY if cap.state == "live" and not cap.consumer_evidence)
+    vector = readiness(unmeasured)
+    assert vector.implementation == "pass"
+    assert vector.production_reachability == "unknown"
+
+
+@pytest.mark.asyncio
+async def test_readiness_endpoint_exposes_every_capability_without_guessing_unknowns():
+    from api.ai_core import ai_core_capability_readiness
+    from api.auth import TokenPayload
+
+    body = await ai_core_capability_readiness(TokenPayload(sub="owner", role="superadmin"))
+    assert body["total"] == 233
+    assert len(body["capabilities"]) == 233
+    assert body["production_reachability_measured"] >= 5
+    assert body["production_reachability_unknown"] > 0
+    assert body["invalid_vectors"] == {}
+
+
 @pytest.mark.asyncio
 async def test_the_endpoint_reports_discrepancies_rather_than_hiding_them():
     """If a claim stops resolving — a module renamed, a symbol deleted — the
