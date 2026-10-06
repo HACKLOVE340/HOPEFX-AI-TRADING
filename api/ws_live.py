@@ -1652,8 +1652,9 @@ async def _build_account_message(broker: Any) -> dict | None:
     if broker is None:
         return None
 
-    _acct_coro = broker.get_account_info()
-    acct_raw = await _acct_coro if asyncio.iscoroutine(_acct_coro) else _acct_coro
+    from execution.broker_call import call_broker
+
+    acct_raw = await call_broker(broker.get_account_info)
     if not acct_raw:
         return None
 
@@ -1679,7 +1680,11 @@ async def _build_account_message(broker: Any) -> dict | None:
 
     # This message is sent per user. Shared engine risk statistics would
     # overwrite the authenticated account statistics fetched by REST.
-    closed = broker.get_closed_trades() if hasattr(broker, "get_closed_trades") else []
+    closed = (
+        await call_broker(broker.get_closed_trades)
+        if hasattr(broker, "get_closed_trades")
+        else []
+    )
     pnls = [float(t.realized_pnl) for t in closed]
     win_rate = round(sum(p > 0 for p in pnls) / len(pnls) * 100, 2) if pnls else None
     initial = float(getattr(broker, "initial_balance", 0) or 0)
@@ -1700,8 +1705,11 @@ async def _build_account_message(broker: Any) -> dict | None:
         std = math.sqrt(sum((r - mean) ** 2 for r in returns) / len(returns))
         sharpe = round(mean / std * math.sqrt(252), 3) if std > 0 else None
 
-    _pos_coro = broker.get_positions() if hasattr(broker, "get_positions") else []
-    positions = await _pos_coro if asyncio.iscoroutine(_pos_coro) else _pos_coro
+    positions = (
+        await call_broker(broker.get_positions)
+        if hasattr(broker, "get_positions")
+        else []
+    )
     open_trades = len(positions) if positions else int(_acct_get("open_trades", 0))
 
     return {
