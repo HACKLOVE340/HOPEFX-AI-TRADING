@@ -58,3 +58,19 @@ def test_missing_registered_artifact_cannot_be_loaded(tmp_path):
 
     with pytest.raises(FileNotFoundError, match="does not exist"):
         registry.load_model("candidate_v1")
+
+
+def test_model_registry_has_one_shadow_loader_definition():
+    import ast
+    from pathlib import Path
+
+    source = Path("ml/model_registry.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    registry = next(
+        node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "ModelRegistry"
+    )
+    loaders = [
+        node for node in registry.body if isinstance(node, ast.FunctionDef) and node.name == "load_model"
+    ]
+
+    assert len(loaders) == 1
