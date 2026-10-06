@@ -131,6 +131,30 @@ class TriggeredTaskDispatcher:
                     correlation_id_value=payload.get("correlation_id") or None,
                 )
             except Exception as exc:
+                from ai.jobs.runner import QueueFull
+
+                if isinstance(exc, QueueFull):
+                    # Runner backpressure is transient. Put the reviewed item
+                    # back with its ORIGINAL wait start so ageing is not reset,
+                    # then stop this drain pass rather than immediately popping
+                    # and hammering the same saturated runner again.
+                    try:
+                        self.queue.push(
+                            item.id,
+                            priority=item.priority,
+                            operator=item.operator,
+                            payload=item.payload,
+                            now=item.enqueued_at,
+                        )
+                    except Exception as requeue_exc:
+                        self._record(
+                            "runner_refused_requeue_failed",
+                            f"{task_name}: {type(requeue_exc).__name__}",
+                        )
+                    else:
+                        self._record("runner_full_requeued", f"{task_name}: QueueFull")
+                    break
+
                 self._record("runner_refused", f"{task_name}: {type(exc).__name__}")
                 continue
             submitted += 1

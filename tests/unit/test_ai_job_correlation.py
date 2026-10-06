@@ -194,3 +194,70 @@ def test_trigger_dispatcher_passes_event_correlation_to_runner():
 
     assert dispatcher.drain(max_items=1) == 1
     assert fake_runner.kwargs["correlation_id_value"] == "event-chain-99"
+
+
+
+def test_trigger_dispatcher_requeues_on_runner_backpressure():
+    """A transient full runner must not make event-triggered work disappear."""
+    from ai.jobs.priority import AgeingPriorityQueue
+    from ai.jobs.runner import QueueFull
+    from ai.jobs.triggered import TriggeredTask, TriggeredTaskDispatcher
+
+    queue = AgeingPriorityQueue(max_queued=4, ageing_s=30.0)
+    original = queue.push(
+        "health:m1",
+        priority="secondary",
+        operator="system",
+        now=100.0,
+        payload={
+            "task": "review",
+            "trigger": "health",
+            "message_id": "m1",
+            "task_id": "t1",
+            "correlation_id": "event-chain",
+            "trigger_depth": 1,
+        },
+    )
+
+    class Runner:
+        def __init__(self):
+            self.full = True
+            self.calls = 0
+
+        def submit(self, **_kwargs):
+            self.calls += 1
+            if self.full:
+                raise QueueFull("busy")
+            return "job-1"
+
+    fake_runner = Runner()
+    dispatcher = TriggeredTaskDispatcher(
+        queue=queue,
+        runner=fake_runner,
+        tasks={
+            "review": TriggeredTask(
+                name="review",
+                prompt="Review event",
+                build=lambda payload: (lambda _report: payload["message_id"]),
+            )
+        },
+    )
+
+    assert dispatcher.drain(max_items=32) == 0
+    assert fake_runner.calls == 1, "the same drain pass retried a saturated runner"
+    assert queue.waiting() == 1
+    requeued = queue.pop(now=101.0)
+    assert requeued is not None
+    assert requeued.id == original.id
+    assert requeued.enqueued_at == original.enqueued_at
+    queue.push(
+        requeued.id,
+        priority=requeued.priority,
+        operator=requeued.operator,
+        payload=requeued.payload,
+        now=requeued.enqueued_at,
+    )
+
+    fake_runner.full = False
+    assert dispatcher.drain(max_items=1) == 1
+    assert queue.waiting() == 0
