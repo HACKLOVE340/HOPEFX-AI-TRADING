@@ -35,11 +35,11 @@ durable, so a secret written here outlives the conversation that leaked it.
 from __future__ import annotations
 
 import json
-import uuid
 import logging
 import threading
-from copy import deepcopy
+import uuid
 from collections import deque
+from copy import deepcopy
 from datetime import UTC, datetime
 from typing import Any
 
@@ -248,7 +248,7 @@ def _remember_approved_long_term(
         }
     )
     entry = {
-        "id": f"m{next(_IDS)}",
+        "id": _new_id("m"),
         "tier": "long_term",
         "operator": operator,
         "kind": kind,

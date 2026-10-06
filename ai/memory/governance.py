@@ -13,11 +13,12 @@ A `forget()` that clears the in-process tiers and leaves the durable rows
 returns success, prints a reassuring count, and has deleted nothing that
 survives a restart — the operator was told their data was gone.
 
-`SqlMemoryBackend` had `write` and `read` and no `delete`, so that was not a
-hypothetical: it was the only outcome available. It has a `delete` now, and
-this module still does not assume one exists. A backend without it makes
-`complete` false and names what was left behind, because **an incomplete
-deletion reported as complete is worse than a deletion that failed loudly.**
+`SqlMemoryBackend` has `write` and `read` but no operator-scoped `delete`, so
+this is not hypothetical: department memory cannot honestly claim an operator
+was erased. Operator-tier memory now has its own delete-capable backend; this
+module checks both stores separately. A backend it cannot clear makes `complete`
+false, because **an incomplete deletion reported as complete is worse than a
+deletion that failed loudly.**
 
 ## Correction is not overwriting
 
@@ -36,9 +37,9 @@ and the approver's name is stored with it.
 from __future__ import annotations
 
 import json
-import uuid
 import logging
 import threading
+import uuid
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -133,7 +134,7 @@ def forget(*, operator: str) -> ForgetResult:
             )
         else:
             try:
-                durable_rows = int(deleter(operator=operator) or 0)
+                durable_rows += int(deleter(operator=operator) or 0)
             except Exception as exc:
                 logger.exception("ai.memory: durable delete failed for %s", operator)
                 unreachable.append(f"The durable memory backend refused the delete: {exc}")
