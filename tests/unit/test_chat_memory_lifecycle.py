@@ -35,7 +35,15 @@ def _user(sub: str) -> TokenPayload:
 
 
 def _remember(tier: str, operator: str, session_id: str, text: str) -> None:
-    tiers.remember(tier, operator=operator, session_id=session_id, kind="note", value=text, source="test")
+    tiers.remember(
+        tier,
+        operator=operator,
+        session_id=session_id,
+        kind="note",
+        value=text,
+        source="test",
+        **({"approved_by": operator, "approved_at": "test"} if tier == "long_term" else {}),
+    )
 
 
 def test_chat_turn_clears_only_its_session_and_operators_working_memory():
