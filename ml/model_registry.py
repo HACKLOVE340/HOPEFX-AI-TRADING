@@ -89,6 +89,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import io
 import json
 import logging
 import math
@@ -703,13 +704,18 @@ class ModelRegistry:
         # Resolve the exact registered artifact first so a missing file has a
         # distinct fail-closed error and joblib is never reached.
         artifact = self._require_artifact(name, entry)
-        ok, reason = self.verify(name)
-        if not ok:
-            raise RuntimeError(f"Model load refused for {name!r}: {reason}")
+        # Keep the manifest identity and verified payload in one snapshot. A
+        # concurrent path/manifest replacement cannot substitute unverified bytes.
+        payload = artifact.read_bytes()
+        expected = entry.get("sha256")
+        if not expected:
+            raise RuntimeError(f"Model load refused for {name!r}: No SHA-256 stored")
+        if hashlib.sha256(payload).hexdigest() != expected:
+            raise RuntimeError(f"Model load refused for {name!r}: SHA-256 MISMATCH")
 
         import joblib
 
-        return joblib.load(artifact)  # nosec B301 - SHA-256 verified immediately above
+        return joblib.load(io.BytesIO(payload))  # nosec B301 - exact buffer SHA-256 verified above
 
     def _resolve_artifact(self, entry: dict[str, Any]) -> Path:
         """Where the artifact *entry* describes lives on disk.
@@ -1011,12 +1017,12 @@ class ModelRegistry:
 
     def rollback(self, name: str) -> dict[str, Any]:
         """
-        Force-promote *name* to active, bypassing quality gates.
+        Restore an unchanged, previously promoted model in an emergency.
 
         Used exclusively for emergency rollbacks where a previously-validated
         model must be restored immediately without re-running the Sharpe/PnL
-        gates. The caller (superadmin endpoint) is responsible for ensuring
-        the target version was previously in production or staging.
+        gates. The registry itself requires a prior promotion and refuses staging
+        candidates or changed artifact bytes; rollback cannot replace promotion.
 
         Parameters
         ----------
@@ -1046,6 +1052,14 @@ class ModelRegistry:
 
         entry = manifest["versions"][name]
         artifact = self._require_artifact(name, entry)
+        if (
+            not isinstance(entry.get("promoted_at"), str)
+            or not entry["promoted_at"].strip()
+            or not (entry.get("state") == STATE_RETIRED or is_active_state(entry.get("state")))
+        ):
+            raise RuntimeError(f"Rollback refused for '{name}': version was not previously promoted")
+        if sha256_file(artifact) != entry.get("sha256"):
+            raise RuntimeError(f"Rollback refused for '{name}': model artifact checksum has changed")
 
         # Retire the current active version
         prev_active = manifest.get("active_version")
