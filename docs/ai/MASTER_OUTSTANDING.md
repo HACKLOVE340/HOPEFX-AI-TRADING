@@ -8017,23 +8017,32 @@ GitHub Tests run 37343767834 returned failed jobs with no assigned runner and no
 executed steps; it is not a passing or failing code-test result.
 
 
-## Memory governance repair — 2026-10-05
+## Memory governance repair — 2026-10-05 → hardening follow-up 2026-10-06
 
-AI memory HTTP routes now use the real lowest authenticated role (`starter`),
-replacing the nonexistent `viewer` role that refused every account. Approval
-and rejection look only in the authenticated caller's pending proposals; even
-a superadmin cannot decide another user's personal memory. Corrections and
-pending proposal values run the existing secret scanner before state changes.
-Rejected corrections return a generic 422; failed approval writes preserve
-the proposal for retry. Approval attempts serialize within this process.
+AI memory HTTP routes use the real lowest authenticated role (`starter`).
+Approval and rejection look only in the authenticated caller's pending
+proposals; even a superadmin cannot decide another user's personal memory.
+Both authenticated chat routes now write scoped working/session memory and
+clear it at the correct turn/session boundary, so those capability rows are
+live rather than staged.
 
-Evidence: `tests/unit/test_memory_governance_boundaries.py` and
-`docs/audit/evidence/ai-memory-governance-2026-10-05.json`. This repairs existing
-controls; it does not mark working/session memory writers as complete.
+The 2026-10-06 follow-up closes three gaps found by the earlier review.
+Tier reads, lookups and pending-proposal reads now return defensive copies, so
+callers cannot mutate retained memory through a reference they were handed.
+Secret scanning runs over raw values and metadata recursively before storage,
+instead of relying only on a JSON-escaped value. Public `tiers.remember()`
+now refuses every `long_term` write, including calls that merely supply
+approval-looking strings; the sole production writer is the private
+governance path used after an owned proposal is approved.
 
-Remaining memory gaps from review: process-local retention/restart recovery;
-mutable references returned by tier/proposal stores; content-scanner coverage
-of metadata and escaped secret strings; direct internal long-term tier writes
-are not restricted to governance. These remain open and are not certified by
-this patch. Independent review covered the changed code statically and found
-no blocking issue; test execution was performed by the implementing agent.
+Evidence is encoded in
+`tests/unit/test_memory_governance_boundaries.py`,
+`tests/unit/test_memory_tiers_and_the_right_to_be_forgotten.py`, and
+`tests/unit/test_chat_memory_lifecycle.py`. These tests were added/updated on
+the branch; this entry does **not** claim a fresh local or CI pass until one is
+observed.
+
+**Still open:** tiered operator memory and pending proposals remain process-local,
+so approved/session/project state does not recover after a process restart.
+The separate department-memory backend is durable, but it is keyed by department
+and is deliberately not treated as equivalent to per-operator tier storage.
