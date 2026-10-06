@@ -189,11 +189,11 @@ class TestToDaily:
 
 
 class TestEnsureDaily:
-    def test_resamples_when_intraday(self):
+    def test_daily_serving_refuses_intraday_calendar_resampling(self):
         df = _intraday(500, "1h")
         with patch.object(da_mod, "_INFERENCE_TIMEFRAME", "daily"), patch.object(da_mod, "_MIN_DAILY_BARS", 5):
             result = da_mod.ensure_daily(df, min_bars=5)
-        assert result is not None
+        assert result is None
 
     def test_passthrough_when_already_daily(self):
         df = _daily(150)

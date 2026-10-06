@@ -18,10 +18,13 @@ Feeding sub-daily bars to a daily-trained model causes a regime mismatch:
   - Volatility features are scaled to intraday noise, not daily moves
   - The model's learned thresholds are calibrated to daily return magnitudes
 
-Fix
----
-Resample the intraday buffer to daily bars before calling the model.
-This preserves the model's calibration without requiring a full retrain.
+Safety boundary
+---------------
+The committed training series records only a trade date, not an exchange-session
+close timestamp. Therefore a UTC calendar-day made from broker intraday ticks
+cannot be proven to be the same bar the model learned from. Serving code accepts
+native daily-like bars, or explicit intraday mode for an intraday-trained model;
+it does not manufacture a daily serving bar from intraday input.
 
 Usage
 -----
@@ -200,7 +203,11 @@ def ensure_daily(
         logger.warning("ensure_daily: daily serving cadence is invalid")
         return None
     if median_seconds < _INTRADAY_THRESHOLD_SECONDS:
-        return to_daily(ohlcv, min_bars=min_bars)
+        logger.warning(
+            "ensure_daily: refusing intraday→daily serving conversion; "
+            "training data has no proven session-close boundary"
+        )
+        return None
     if median_seconds > _DAILY_MAX_MEDIAN_SECONDS:
         logger.warning(
             "ensure_daily: median bar interval %.0fs is not a daily serving cadence",
