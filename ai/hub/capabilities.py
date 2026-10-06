@@ -790,7 +790,10 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "separately from what the others answered. A conflict goes to "
         "ai/debate/session.py and is never averaged: averaging two opposite "
         "conclusions produces a number nobody argued for, and cannot express "
-        "UNRESOLVED.",
+        "UNRESOLVED. Production execution is now ai.agent.runtime, reached by "
+        "the scheduled health sweep; graph-ready read-only tasks cross ToolBus "
+        "and publish lifecycle states over AgentBus.",
+        consumer_evidence="ai.agent.sweep:run_orchestrated_health_sweep",
     ),
     _c("agents.trading", "11", "C", "Trading agent", "live", "ai.departments.markets_execution", ""),
     _c(
