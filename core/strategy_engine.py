@@ -187,26 +187,23 @@ class _MLPredictor:
         """
         if self._available and len(ohlcv_df) >= MIN_BARS:
             try:
-                # Resample intraday bars to daily for the ML model
-                model_df = ohlcv_df
                 try:
-                    from ml.daily_aggregator import ensure_daily, needs_resampling
+                    from ml.daily_aggregator import ensure_daily
 
-                    if needs_resampling(ohlcv_df):
-                        resampled = ensure_daily(ohlcv_df, min_bars=MIN_BARS)
-                        if resampled is not None:
-                            model_df = resampled
-                            logger.debug(
-                                "StrategyEngine: resampled %d intraday → %d daily bars",
-                                len(ohlcv_df),
-                                len(model_df),
-                            )
-                        else:
-                            # Not enough daily bars yet — use EMA fallback
-                            logger.debug("StrategyEngine: insufficient daily bars after resampling — EMA fallback")
-                            model_df = None
+                    model_df = ensure_daily(ohlcv_df, min_bars=MIN_BARS)
+                    if model_df is None:
+                        logger.warning(
+                            "StrategyEngine: ML serving timeframe unproven/insufficient — EMA fallback"
+                        )
+                    elif model_df is not ohlcv_df or len(model_df) != len(ohlcv_df):
+                        logger.debug(
+                            "StrategyEngine: aligned %d input → %d serving bars",
+                            len(ohlcv_df),
+                            len(model_df),
+                        )
                 except Exception as _re:
-                    logger.debug("StrategyEngine: resampling skipped: %s", _re)
+                    logger.error("StrategyEngine: ML timeframe alignment failed — EMA fallback: %s", _re)
+                    model_df = None
 
                 if model_df is not None:
                     result = self._predictor.predict_signal(

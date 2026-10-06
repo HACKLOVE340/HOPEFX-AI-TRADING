@@ -1573,33 +1573,32 @@ class InferenceEngine:
         # This prevents the regime mismatch where rolling windows span minutes
         # instead of months and volatility features are scaled to intraday noise.
         try:
-            from ml.daily_aggregator import ensure_daily, needs_resampling
+            from ml.daily_aggregator import ensure_daily
 
-            if needs_resampling(ohlcv):
-                daily_ohlcv = ensure_daily(ohlcv, min_bars=_MIN_BARS)
-                if daily_ohlcv is None:
-                    logger.debug(
-                        "InferenceEngine: insufficient daily bars after resampling "
-                        "(%d intraday → too few daily) — abstaining for %s",
-                        len(ohlcv),
-                        sym_label,
-                    )
-                    base_result["direction"] = "neutral"
-                    return _abstain(
-                        base_result,
-                        "insufficient_daily_bars",
-                        f"{len(ohlcv)} intraday bars resampled to too few daily",
-                    )
-                logger.debug(
-                    "InferenceEngine: resampled %d intraday → %d daily bars for %s",
-                    len(ohlcv),
-                    len(daily_ohlcv),
-                    sym_label,
-                )
-                ohlcv = daily_ohlcv
-                base_result["bars_used"] = len(ohlcv)
+            aligned_ohlcv = ensure_daily(ohlcv, min_bars=_MIN_BARS)
         except Exception as _resample_exc:
-            logger.debug("Daily resampling skipped: %s", _resample_exc)
+            logger.error(
+                "InferenceEngine: serving timeframe alignment failed for %s: %s",
+                sym_label,
+                _resample_exc,
+            )
+            return _abstain(base_result, "timeframe_alignment_failed", str(_resample_exc)[:120])
+
+        if aligned_ohlcv is None:
+            logger.warning(
+                "InferenceEngine: serving timeframe for %s is unproven or insufficient; abstaining",
+                sym_label,
+            )
+            return _abstain(base_result, "timeframe_contract_unproven")
+        if aligned_ohlcv is not ohlcv or len(aligned_ohlcv) != len(ohlcv):
+            logger.debug(
+                "InferenceEngine: aligned %d input bars → %d serving bars for %s",
+                len(ohlcv),
+                len(aligned_ohlcv),
+                sym_label,
+            )
+        ohlcv = aligned_ohlcv
+        base_result["bars_used"] = len(ohlcv)
 
         # Step 1: MacroStore (now auto-populated from FRED via MacroStoreBridge)
         macro_df = self._get_macro_df(ohlcv)

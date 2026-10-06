@@ -914,39 +914,21 @@ def _predict_advanced(
     """
     ohlcv_df = _build_ohlcv_df(data)
 
-    # ── Timeframe alignment: resample H1 → daily before model inference ───────
-    model_df = ohlcv_df
+    # ── Timeframe alignment: the advanced model may only see a proven serving frame.
     try:
-        from ml.daily_aggregator import ensure_daily, needs_resampling
+        from ml.daily_aggregator import ensure_daily
 
-        if needs_resampling(ohlcv_df):
-            # A missing timestamp is missing evidence, not permission to invent
-            # an hourly clock ending "now". Refuse the advanced daily model.
-            if not isinstance(ohlcv_df.index, pd.DatetimeIndex):
-                logger.warning(
-                    "_predict_advanced: %s bars have no trustworthy timestamps — abstaining",
-                    symbol,
-                )
-                return 0.5, f"{adv_predictor.version}:timestamp_contract_refused"
-            resampled = ensure_daily(ohlcv_df, min_bars=100)
-            if resampled is not None:
-                model_df = resampled
-                logger.debug(
-                    "_predict_advanced: resampled %d H1 → %d daily bars for %s",
-                    len(ohlcv_df),
-                    len(model_df),
-                    symbol,
-                )
-            else:
-                logger.debug(
-                    "_predict_advanced: insufficient daily bars after resampling "
-                    "(%d H1 bars) — returning neutral 0.5 for %s",
-                    len(ohlcv_df),
-                    symbol,
-                )
-                return 0.5, adv_predictor.version
+        model_df = ensure_daily(ohlcv_df, min_bars=100)
     except Exception as _re:
-        logger.debug("_predict_advanced: resampling skipped: %s", _re)
+        logger.error("_predict_advanced: serving timeframe alignment failed for %s: %s", symbol, _re)
+        return 0.5, f"{adv_predictor.version}:timeframe_alignment_failed"
+
+    if model_df is None:
+        logger.warning(
+            "_predict_advanced: %s serving timeframe is unproven or insufficient — returning neutral",
+            symbol,
+        )
+        return 0.5, f"{adv_predictor.version}:timeframe_contract_refused"
 
     macro_df = _fetch_macro_df(model_df, symbol)
     mtf_df = _fetch_mtf_df(model_df, app_state=app_state)

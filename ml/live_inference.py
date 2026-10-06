@@ -839,7 +839,21 @@ class LiveInferenceLoop:
             )
             return
 
-        macro = await self._fetch_macro(ohlcv)
+        try:
+            from ml.daily_aggregator import ensure_daily
+
+            model_ohlcv = ensure_daily(ohlcv, min_bars=self.min_bars)
+        except Exception as exc:
+            logger.error("LiveInferenceLoop: timeframe alignment failed for %s: %s", self.symbol, exc)
+            return
+        if model_ohlcv is None:
+            logger.warning(
+                "LiveInferenceLoop: refusing %s score because serving timeframe is unproven or insufficient",
+                self.symbol,
+            )
+            return
+
+        macro = await self._fetch_macro(model_ohlcv)
 
         # Observe promotion/rollback in long-lived loops without process restart.
         self._predictor = get_advanced_predictor()
@@ -871,7 +885,7 @@ class LiveInferenceLoop:
         else:
             try:
                 signal = self._predictor.predict_signal(
-                    ohlcv,
+                    model_ohlcv,
                     macro_df=macro,
                     symbol=self.symbol,
                     threshold_long=self.threshold_long,
@@ -881,7 +895,7 @@ class LiveInferenceLoop:
                 logger.warning("LiveInferenceLoop: predict_signal failed: %s", exc)
                 self._error_count += 1
                 return
-            signal = self._apply_signal_filter(signal, ohlcv)
+            signal = self._apply_signal_filter(signal, model_ohlcv)
 
         signal["symbol"] = self.symbol
         signal["ts"] = datetime.now(UTC).isoformat()
