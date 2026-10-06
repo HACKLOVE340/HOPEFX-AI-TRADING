@@ -585,6 +585,7 @@ class RetrainingOrchestrator:
             from sklearn.pipeline import Pipeline
             from sklearn.preprocessing import StandardScaler
 
+            from ml.feature_set import FEATURE_SET_VERSION, stamp_feature_set_version
             from ml.features_extended import build_extended_features
             from ml.model_artifact_integrity import record_artifact
             from ml.oos_skill import oos_skill_metrics
@@ -625,6 +626,11 @@ class RetrainingOrchestrator:
                 ]
             )
             await asyncio.to_thread(model.fit, X_train, y_train)
+            # Bind the current feature-definition contract to the exact
+            # challenger artifact, just like ml/train_advanced.py. Without this
+            # stamp live inference can interpret a freshly-trained candidate as
+            # a legacy feature-set model after promotion.
+            stamp_feature_set_version(model, FEATURE_SET_VERSION)
 
             pred = await asyncio.to_thread(model.predict, X_oos)
             proba = await asyncio.to_thread(model.predict_proba, X_oos)
@@ -658,6 +664,7 @@ class RetrainingOrchestrator:
                 "oos_auc_ci_low": skill.get("oos_auc_ci_low"),
                 "oos_auc_ci_high": skill.get("oos_auc_ci_high"),
                 "feature_count": int(X.shape[1]),
+                "feature_set_version": FEATURE_SET_VERSION,
                 "data_end": data_end,
                 "symbol": "XAU_USD",
                 "timeframe_s": _CONTINUOUS_TIMEFRAME_S,
@@ -1430,6 +1437,12 @@ class ContinuousLearningPipeline:
                 return
 
             model = self._model_registry.load_model(version_id)
+            # Shadow evidence must never be accumulated for a model whose
+            # feature definitions are incompatible with the current scorer.
+            # This is the same fail-closed contract enforced by live inference.
+            from ml.feature_set import assert_feature_set_compatible
+
+            assert_feature_set_compatible(model)
             self._shadow.deploy_shadow(
                 version_id,
                 model,

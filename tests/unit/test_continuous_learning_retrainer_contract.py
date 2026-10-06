@@ -122,3 +122,60 @@ def test_registry_entry_gets_serving_timeframe_and_target_provenance(tmp_path):
     assert registry.kwargs["symbol"] == "XAU_USD"
     assert registry.kwargs["timeframe_s"] == _CONTINUOUS_TIMEFRAME_S
     assert registry.kwargs["target_horizon_bars"] == 1
+
+
+
+def test_continuous_challenger_artifact_is_stamped_with_current_feature_set(tmp_path, monkeypatch):
+    import joblib
+    import numpy as np
+
+    import ml.continuous_learning as cl
+    import ml.features_extended as fe
+    import ml.oos_skill as oskill
+    from ml.feature_set import FEATURE_SET_VERSION, model_feature_set_version
+
+    idx = pd.date_range("2020-01-01", periods=1200, freq="1D", tz=UTC)
+    training = pd.DataFrame(
+        {
+            "open": np.linspace(1800.0, 1900.0, len(idx)),
+            "high": np.linspace(1801.0, 1901.0, len(idx)),
+            "low": np.linspace(1799.0, 1899.0, len(idx)),
+            "close": np.linspace(1800.5, 1900.5, len(idx)),
+            "volume": 100.0,
+        },
+        index=idx,
+    )
+    X = pd.DataFrame(
+        {
+            "mom": np.sin(np.arange(1200) / 20.0),
+            "vol": np.cos(np.arange(1200) / 17.0),
+        },
+        index=idx,
+    )
+    y = pd.Series((np.arange(1200) % 2).astype(int), index=idx)
+
+    monkeypatch.setattr(fe, "build_extended_features", lambda *a, **k: (X, y))
+    monkeypatch.setattr(
+        oskill,
+        "oos_skill_metrics",
+        lambda *a, **k: {
+            "oos_accuracy": 0.61,
+            "oos_balanced_accuracy": 0.61,
+            "oos_auc": 0.62,
+            "oos_base_rate": 0.5,
+            "oos_majority_baseline_accuracy": 0.5,
+            "oos_p_value_vs_majority": 0.01,
+            "oos_auc_ci_low": 0.53,
+            "oos_auc_ci_high": 0.70,
+        },
+    )
+    monkeypatch.setenv("ML_CONTINUOUS_RF_ESTIMATORS", "50")
+    monkeypatch.chdir(tmp_path)
+
+    retrainer = cl.RetrainingOrchestrator()
+    model_path, metrics = asyncio.run(retrainer._train_model(training))
+
+    assert model_path is not None
+    loaded = joblib.load(model_path)
+    assert model_feature_set_version(loaded) == FEATURE_SET_VERSION
+    assert metrics["feature_set_version"] == FEATURE_SET_VERSION

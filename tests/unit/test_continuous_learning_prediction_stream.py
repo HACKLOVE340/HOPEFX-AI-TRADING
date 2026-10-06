@@ -292,3 +292,38 @@ async def test_repeated_scores_on_one_market_bar_create_only_one_shadow_sample()
     await pipe._resolve_pending_outcomes()
 
     assert pipe._shadow.get_shadow_results()["candidate"].predictions == 1
+
+
+
+@pytest.mark.asyncio
+async def test_shadow_deployment_refuses_feature_set_incompatible_candidate():
+    from ml.continuous_learning import ContinuousLearningPipeline
+    from ml.feature_set import MODEL_ATTR
+
+    class _OldModel:
+        feature_names_in_ = np.array(["ri_regime_mom"])
+
+        def predict_proba(self, frame):
+            return np.array([[0.2, 0.8]])
+
+    model = _OldModel()
+    setattr(model, MODEL_ATTR, 1)
+
+    class _Registry:
+        def get_version(self, version_id):
+            return {
+                "name": version_id,
+                "state": "staging",
+                "symbol": "XAU_USD",
+                "timeframe_s": 86400,
+                "target_horizon_bars": 1,
+            }
+
+        def load_model(self, version_id):
+            return model
+
+    pipe = ContinuousLearningPipeline()
+    pipe._model_registry = _Registry()
+    await pipe._deploy_shadow("candidate")
+
+    assert pipe._shadow.get_shadow_results() == {}

@@ -17,3 +17,10 @@ unmeasured and unchanged; no live-trading gate is relaxed.
 Verification classification: regression tests are included in source. Normal
 GitHub CI execution remains unverified until hosted jobs actually execute
 steps; no test-pass claim is made by this document.
+
+
+The isolated challenger artifact is stamped with the repository's current
+`FEATURE_SET_VERSION` before serialization. Shadow deployment also runs
+`assert_feature_set_compatible()` after the SHA-verified registry load, so a
+stale or redefined feature contract cannot accumulate comparison evidence and
+cannot become a candidate that later fails immediately when served.
