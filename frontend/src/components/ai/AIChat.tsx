@@ -133,6 +133,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
   const inputRef  = useRef<HTMLTextAreaElement | null>(null);
   const fileRef   = useRef<HTMLInputElement | null>(null);
   const mountedRef = useRef(true);
+  const streamAbortRef = useRef<AbortController | null>(null);
   // Dictation can retain a callback from an older render. This lock is read
   // by every callback, so stale closures cannot overlap send and clear.
   const operationRef = useRef(false);
@@ -145,7 +146,11 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
 
   useEffect(() => {
     mountedRef.current = true;
-    return () => { mountedRef.current = false; };
+    return () => {
+      mountedRef.current = false;
+      streamAbortRef.current?.abort();
+      streamAbortRef.current = null;
+    };
   }, []);
 
   // What the assistant raised on its own since this user last looked (risk
@@ -278,6 +283,8 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
 
     try {
       if (typeof aiAssistantApi.stream === 'function') {
+        const controller = new AbortController();
+        streamAbortRef.current = controller;
         await aiAssistantApi.stream(
           content,
           sessionId,
@@ -321,6 +328,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
               }, true);
             }
           },
+          controller.signal,
         );
       } else {
         const res = generationId
@@ -341,6 +349,25 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
       }
     } catch (err) {
       if (!mountedRef.current) return;
+      if ((err as { name?: string })?.name === 'AbortError') {
+        setTurns(prev => {
+          const index = prev.findIndex(t => t.id === assistantId);
+          if (index < 0) {
+            return [...prev, {
+              id: assistantId, role: 'assistant', content: 'Response stopped.', ts: Date.now(),
+              notice: 'Generation stopped by you.', streaming: false,
+            }];
+          }
+          const copy = [...prev];
+          copy[index] = {
+            ...copy[index],
+            streaming: false,
+            notice: 'Generation stopped by you.',
+          };
+          return copy;
+        });
+        return;
+      }
       const failure = describeFailure(err);
       setTurns(prev => {
         const index = prev.findIndex(t => t.id === assistantId);
@@ -359,6 +386,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
         return copy;
       });
     } finally {
+      streamAbortRef.current = null;
       releaseOperation();
       if (mountedRef.current) { setSending(false); inputRef.current?.focus(); }
     }
@@ -389,6 +417,10 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
       if (mountedRef.current) { setClearing(false); inputRef.current?.focus(); }
     }
   }, [sessionId, releaseOperation]);
+
+  const stopGeneration = useCallback(() => {
+    streamAbortRef.current?.abort();
+  }, []);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); }
@@ -633,18 +665,35 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
               {speakReplies ? <Volume2 size="1em" aria-hidden /> : <VolumeX size="1em" aria-hidden />}
             </button>
           )}
-          <button
-            onClick={() => void send(input)}
-            disabled={!canSend}
-            aria-label="Send"
-            style={{
-              background: canSend ? '#3b82f6' : 'var(--raised)', border: 'none', borderRadius: 10,
-              color: canSend ? '#fff' : 'var(--text-faint)', cursor: canSend ? 'pointer' : 'not-allowed',
-              fontSize: fs, fontWeight: 700, padding: compact ? '8px 14px' : '10px 18px',
-            }}
-          >
-            {sending ? '…' : 'Send'}
-          </button>
+          {sending ? (
+            <button
+              type="button"
+              onClick={stopGeneration}
+              disabled={!streamAbortRef.current}
+              aria-label="Stop generating"
+              title="Stop generating"
+              style={{
+                background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10,
+                color: 'var(--text-dim)', cursor: streamAbortRef.current ? 'pointer' : 'not-allowed',
+                fontSize: fs, fontWeight: 700, padding: compact ? '8px 14px' : '10px 18px',
+              }}
+            >
+              <Square size="1em" aria-hidden />
+            </button>
+          ) : (
+            <button
+              onClick={() => void send(input)}
+              disabled={!canSend}
+              aria-label="Send"
+              style={{
+                background: canSend ? '#3b82f6' : 'var(--raised)', border: 'none', borderRadius: 10,
+                color: canSend ? '#fff' : 'var(--text-faint)', cursor: canSend ? 'pointer' : 'not-allowed',
+                fontSize: fs, fontWeight: 700, padding: compact ? '8px 14px' : '10px 18px',
+              }}
+            >
+              Send
+            </button>
+          )}
         </div>
         {!empty && (
           <button disabled={sending || clearing} onClick={() => void clear()} style={{ marginTop: 6, background: 'none', border: 'none', color: 'var(--text-faint)', fontSize: 'var(--fs-label)', cursor: sending || clearing ? 'wait' : 'pointer', padding: 0 }}>

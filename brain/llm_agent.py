@@ -1087,9 +1087,10 @@ class LLMAgent:
                 self._history.append({"role": "assistant", "content": response_text})
         else:
             self._history.append({"role": "user", "content": message})
+            # _call_llm() calls _call_gateway(update_history=True), which owns
+            # the assistant append. Appending it again here duplicated every
+            # plain no-context answer in history.
             response_text, error = await self._call_llm()
-            if not error:
-                self._history.append({"role": "assistant", "content": response_text})
 
         # Recorded so a caller can tell a model's answer from this method's own
         # apology sentence without parsing it.

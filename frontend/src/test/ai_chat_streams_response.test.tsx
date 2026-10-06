@@ -51,3 +51,29 @@ describe('AIChat streaming', () => {
     expect(stream).toHaveBeenCalledTimes(1);
   });
 });
+
+
+it('aborts an in-flight streamed answer from the stop control', async () => {
+  let observedSignal: AbortSignal | undefined;
+  stream.mockImplementationOnce((
+    _message: string,
+    _session: string | undefined,
+    _images: unknown,
+    _generation: string | undefined,
+    _onEvent: (event: unknown) => void,
+    signal?: AbortSignal,
+  ) => new Promise<void>((_resolve, reject) => {
+    observedSignal = signal;
+    signal?.addEventListener('abort', () => reject(new DOMException('stopped', 'AbortError')), { once: true });
+  }));
+
+  render(<AIChat sessionId="assistant-stop" />);
+  fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'long answer' } });
+  fireEvent.click(screen.getByRole('button', { name: /^send$/i }));
+
+  const stop = await screen.findByRole('button', { name: /stop generating/i });
+  fireEvent.click(stop);
+
+  expect(observedSignal?.aborted).toBe(true);
+  expect(await screen.findByText('Response stopped.')).toBeTruthy();
+});
