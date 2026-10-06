@@ -74,7 +74,7 @@ def test_failed_storage_does_not_consume_approved_proposal(monkeypatch):
     def fail(*args, **kwargs):
         raise RuntimeError("store unavailable")
 
-    monkeypatch.setattr(tiers, "remember", fail)
+    monkeypatch.setattr(tiers, "_remember_approved_long_term", fail)
     with pytest.raises(RuntimeError):
         governance.approve_long_term(proposal["id"], by="alice")
     assert len(governance.pending_long_term(operator="alice")) == 1
@@ -190,3 +190,34 @@ def test_public_find_returns_a_defensive_copy():
     found = tiers.find(entry["id"], operator="alice")
     found["value"] = "tampered"
     assert tiers.find(entry["id"], operator="alice")["value"] == "safe"
+
+
+def test_approval_looking_metadata_cannot_bypass_governance():
+    with pytest.raises(PermissionError, match="governance"):
+        tiers.remember(
+            "long_term",
+            operator="alice",
+            kind="fact",
+            value="safe",
+            source="test",
+            approved_by="alice",
+            approved_at="2099-01-01T00:00:00+00:00",
+        )
+    assert tiers.recall("long_term", operator="alice") == []
+
+
+def test_governance_is_the_only_production_long_term_writer():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    production_hits = []
+    needle = "_remember_approved_long_term("
+    for path in root.rglob("*.py"):
+        rel = path.relative_to(root).as_posix()
+        if rel.startswith("tests/"):
+            continue
+        if rel == "ai/memory/tiers.py":
+            continue
+        if needle in path.read_text(encoding="utf-8", errors="replace"):
+            production_hits.append(rel)
+    assert production_hits == ["ai/memory/governance.py"]
