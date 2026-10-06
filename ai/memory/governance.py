@@ -205,8 +205,7 @@ def approve_long_term(proposal_id: str, *, by: str) -> bool:
         proposal = proposals.get(proposal_id)
         if proposal is None:
             return False
-        tiers.remember(
-            "long_term",
+        tiers._remember_approved_long_term(
             operator=by,
             kind=proposal["kind"],
             value=proposal["value"],
