@@ -39,6 +39,7 @@ import itertools
 import json
 import logging
 import threading
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -156,25 +157,27 @@ def correct(entry_id: str, *, operator: str, value: Any, by: str) -> dict[str, A
     "no such entry", deliberately, so an id cannot be used to discover which
     entries exist for somebody else.
     """
-    entry = tiers.find(entry_id, operator=operator)
+    entry = tiers._find_mutable(entry_id, operator=operator)
     if entry is None:
         return None
 
-    # Validate before changing any value or correction provenance.
-    scan_output(json.dumps(value, sort_keys=True, default=str))
+    # Validate raw metadata and value before changing any retained state.
+    tiers._scan_for_secrets({"value": value, "corrected_by": by})
     previous = entry.get("value")
     entry["corrected_from"] = previous
     entry["corrected_by"] = by
     entry["corrected_at"] = datetime.now(UTC).isoformat()
     entry["value"] = value
-    return entry
+    return deepcopy(entry)
 
 
 def propose_long_term(*, operator: str, kind: str, value: Any, source: str) -> dict[str, Any]:
     """Ask for a fact to be kept permanently. It is not kept until approved."""
     if not operator.strip() or not kind.strip() or not source.strip():
         raise ValueError("a proposal requires operator, kind and source")
-    scan_output(json.dumps(value, sort_keys=True, default=str))
+    tiers._scan_for_secrets(
+        {"operator": operator, "kind": kind, "value": value, "source": source}
+    )
     proposal = {
         "id": f"p{next(_IDS)}",
         "operator": operator,
@@ -184,8 +187,8 @@ def propose_long_term(*, operator: str, kind: str, value: Any, source: str) -> d
         "proposed_at": datetime.now(UTC).isoformat(),
     }
     with _LOCK:
-        _PENDING.setdefault(operator, {})[proposal["id"]] = proposal
-    return proposal
+        _PENDING.setdefault(operator, {})[proposal["id"]] = deepcopy(proposal)
+    return deepcopy(proposal)
 
 
 def approve_long_term(proposal_id: str, *, by: str) -> bool:
@@ -227,7 +230,7 @@ def reject_long_term(proposal_id: str, *, by: str) -> bool:
 
 def pending_long_term(*, operator: str) -> list[dict[str, Any]]:
     with _LOCK:
-        return list(_PENDING.get(operator, {}).values())
+        return deepcopy(list(_PENDING.get(operator, {}).values()))
 
 
 def reset_for_testing() -> None:
