@@ -430,6 +430,38 @@ class ModelRegistry:
         return True, (f"Gate passed: acc={acc:.4f}, p={pval:.6f}, sharpe_ok={sharpe_ok}")
 
     @staticmethod
+    def _serving_provenance_check(entry: dict[str, Any]) -> tuple[bool, str]:
+        """Require enough provenance to know what an active artifact may score."""
+        declared: list[str] = []
+        symbol = entry.get("symbol")
+        if isinstance(symbol, str) and symbol.strip():
+            declared.append(symbol.strip())
+        symbols = entry.get("symbols")
+        if isinstance(symbols, (list, tuple, set)):
+            declared.extend(str(value).strip() for value in symbols if str(value).strip())
+        if not declared:
+            return False, "instrument contract missing (no symbol/symbols recorded)"
+
+        raw_timeframe = entry.get("timeframe_s")
+        if isinstance(raw_timeframe, bool):
+            return False, "timeframe contract missing or invalid"
+        try:
+            timeframe_s = int(raw_timeframe)
+        except (TypeError, ValueError):
+            return False, "timeframe contract missing or invalid"
+        if timeframe_s <= 0:
+            return False, "timeframe contract must be a positive number of seconds"
+
+        horizon = resolve_target_horizon_bars(entry)
+        if horizon is None:
+            return False, "target horizon missing, invalid, or contradictory"
+
+        return True, (
+            f"serving provenance recorded: instruments={list(dict.fromkeys(declared))}, "
+            f"timeframe_s={timeframe_s}, target_horizon_bars={horizon}"
+        )
+
+    @staticmethod
     def _base_rate_skill_check(entry: dict[str, Any]) -> tuple[bool, str]:
         """Refuse a candidate that does not beat the base rate of its own window.
 
@@ -503,6 +535,11 @@ class ModelRegistry:
         Gate 0 — Training-data recency (``_data_recency_check``):
           ``data_end`` within MODEL_MAX_AGE_DAYS → else StaleTrainingDataError.
 
+        Gate 0b — Serving provenance (``_serving_provenance_check``):
+          - at least one explicit instrument symbol
+          - positive timeframe_s
+          - one unambiguous positive target horizon
+
         Gate 1 — Statistical quality (``_gate_check``):
           - OOS accuracy >= REGISTRY_MIN_OOS_ACC (default 0.60)
           - OOS p-value  <  REGISTRY_MAX_OOS_PVAL (default 0.05)
@@ -554,6 +591,14 @@ class ModelRegistry:
         fresh, fresh_reason = self._data_recency_check(entry)
         if not fresh:
             raise StaleTrainingDataError(f"Promotion gate BLOCKED for '{name}': {fresh_reason}")
+
+        # Gate 0b: an artifact cannot become active before its serving contract
+        # says which instrument, bar duration, and target horizon it was validated on.
+        provenance_ok, provenance_reason = self._serving_provenance_check(entry)
+        if not provenance_ok:
+            raise RuntimeError(
+                f"Promotion gate BLOCKED for '{name}': serving provenance: {provenance_reason}"
+            )
 
         # Gate 1: OOS accuracy, p-value, Sharpe
         passed, reason = self._gate_check(entry)
@@ -1094,6 +1139,12 @@ class ModelRegistry:
             oos_base_rate=meta.get("oos_base_rate"),
             symbol=meta.get("symbol") or meta.get("instrument"),
             symbols=meta.get("symbols"),
+            timeframe_s=meta.get("timeframe_s"),
+            target_horizon_bars=(
+                meta.get("target_horizon_bars")
+                if meta.get("target_horizon_bars") is not None
+                else meta.get("horizon")
+            ),
         )
 
         if promote:

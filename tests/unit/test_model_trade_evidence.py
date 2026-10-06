@@ -29,6 +29,9 @@ def receipt(tmp_path: Path):
         n_trades=700,
         sharpe=1.5,
         data_end=__import__("datetime").date.today().isoformat(),
+        symbol="XAU_USD",
+        timeframe_s=86400,
+        target_horizon_bars=5,
     )
     bind_trades(registry._path, artifact)
     path = tmp_path / "trade_evidence.json"

@@ -17,6 +17,7 @@ import pytest
 # own OOS window (ml/oos_skill.py). A fixture that must reach promotion records
 # a baseline below its accuracy and an AUC lower bound above 0.5.
 _BEATS_BASE_RATE = {"oos_majority_baseline_accuracy": 0.55, "oos_auc_ci_low": 0.56}
+_SERVING_PROVENANCE = {"symbol": "XAU_USD", "timeframe_s": 86400, "target_horizon_bars": 5}
 
 
 # Promotion now requires a recent training-data end date (A0 Task 1).
@@ -592,6 +593,7 @@ class TestModelRegistry:
             **_BEATS_BASE_RATE,
             n_trades=100,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         assert entry is not None
         assert "v1" in reg.list_versions()
@@ -610,6 +612,7 @@ class TestModelRegistry:
             **_BEATS_BASE_RATE,
             n_trades=100,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         v = reg.get_version("v1")
         assert v is not None
@@ -659,6 +662,7 @@ class TestModelRegistry:
             n_trades=700,
             sharpe=1.5,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         from tests.unit.model_trade_fixture import bind_trades
         from unittest.mock import patch
@@ -683,6 +687,7 @@ class TestModelRegistry:
             **_BEATS_BASE_RATE,
             n_trades=100,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         reg.retire("v1")
         v = reg.get_version("v1")
@@ -702,6 +707,7 @@ class TestModelRegistry:
             **_BEATS_BASE_RATE,
             n_trades=100,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         # Delete the file then verify
         model_file.unlink()
@@ -722,6 +728,7 @@ class TestModelRegistry:
             sharpe_gate_passed=False,
             n_trades=10,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         # Should be in staging, not promoted
         v = reg.get_version("v_bad")

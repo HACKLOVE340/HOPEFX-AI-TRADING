@@ -30,6 +30,7 @@ from tests.unit.model_trade_fixture import bind_trades
 # own OOS window (ml/oos_skill.py). A fixture that must reach promotion records
 # a baseline below its accuracy and an AUC lower bound above 0.5.
 _BEATS_BASE_RATE = {"oos_majority_baseline_accuracy": 0.55, "oos_auc_ci_low": 0.56}
+_SERVING_PROVENANCE = {"symbol": "XAU_USD", "timeframe_s": 86400, "target_horizon_bars": 5}
 
 
 # Promotion now requires a recent training-data end date (A0 Task 1).
@@ -82,6 +83,7 @@ class TestModelRegistryRegister:
             n_trades=700,
             feature_count=176,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         assert entry["name"] == "v1"
         assert entry["state"] == "staging"
@@ -102,6 +104,7 @@ class TestModelRegistryRegister:
             sharpe_gate_passed=True,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         assert entry["sha256"] == expected
         pkl.unlink()
@@ -136,6 +139,7 @@ class TestModelRegistryRegister:
             sharpe_gate_passed=True,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         # Re-load from disk
         reg2 = _make_registry(tmp_path)
@@ -154,6 +158,7 @@ class TestModelRegistryRegister:
                 sharpe_gate_passed=True,
                 **_BEATS_BASE_RATE,
                 data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
             )
             pkl.unlink()
         assert len(reg.list_versions()) == 3
@@ -178,6 +183,7 @@ class TestModelRegistryPromotionGate:
             sharpe=1.5,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         bind_trades(reg._path, pkl)
         return reg, pkl
@@ -228,6 +234,7 @@ class TestModelRegistryPromotionGate:
             sharpe=1.5,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         reg.register(
             "v2",
@@ -239,6 +246,7 @@ class TestModelRegistryPromotionGate:
             sharpe=1.5,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         with patch.object(reg, "_pnl_reconciliation_check", return_value=(True, "P&L gate passed")):
             bind_trades(reg._path, pkl1)
@@ -273,6 +281,7 @@ class TestModelRegistryVerify:
             sharpe_gate_passed=True,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         ok, msg = reg.verify("v_ok")
         assert ok is True
@@ -290,6 +299,7 @@ class TestModelRegistryVerify:
             sharpe_gate_passed=True,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         # Tamper with the file after registration
         pkl.write_bytes(b"tampered-content")
@@ -309,6 +319,7 @@ class TestModelRegistryVerify:
             sharpe_gate_passed=True,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         pkl.unlink()
         ok, msg = reg.verify("v_del")
@@ -340,6 +351,7 @@ class TestModelRegistryVerify:
             sharpe=1.5,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         with patch.object(reg, "_pnl_reconciliation_check", return_value=(True, "P&L gate passed")):
             bind_trades(reg._path, pkl)
@@ -383,6 +395,7 @@ class TestModelRegistryBootstrap:
             "sharpe_gate": {"gate_passed": True, "n_trades": 700, "sharpe": 1.5},
             **_BEATS_BASE_RATE,
             "data_end": _FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         }
         meta_path = tmp_path / "meta.json"
         meta_path.write_text(json.dumps(meta))
@@ -449,6 +462,7 @@ class TestAdvancedPredictorIntegrity:
             sharpe=metrics["sharpe"],
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
 
     def test_integrity_unchecked_before_load(self, tmp_path):

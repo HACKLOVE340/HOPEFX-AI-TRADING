@@ -45,6 +45,9 @@ _PASSES_OLD_GATES = {
     "data_end": _TODAY,
     "n_trades": 700,
     "sharpe": 1.5,
+    "symbol": "XAU_USD",
+    "timeframe_s": 86400,
+    "target_horizon_bars": 5,
 }
 
 

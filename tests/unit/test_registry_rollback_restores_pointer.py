@@ -48,6 +48,9 @@ _GOOD = {
     # A0 fix #1: skill over the base rate of its own OOS window.
     "oos_majority_baseline_accuracy": 0.55,
     "oos_auc_ci_low": 0.56,
+    "symbol": "XAU_USD",
+    "timeframe_s": 86400,
+    "target_horizon_bars": 5,
 }
 
 
