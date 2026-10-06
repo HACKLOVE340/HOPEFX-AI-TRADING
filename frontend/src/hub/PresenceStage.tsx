@@ -387,7 +387,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
       return;
     }
     const media = navigator.mediaDevices as MediaDevices & {
-      getDisplayMedia?: (constraints?: DisplayMediaStreamOptions) => Promise<MediaStream>;
+      getDisplayMedia?: (constraints?: { video?: boolean; audio?: boolean }) => Promise<MediaStream>;
     };
     if (!media?.getDisplayMedia) {
       setScreenReason('This browser does not expose screen capture.');
@@ -416,6 +416,12 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
       setScreenOn(false);
     }
   }, [screenOn, stopScreenShare]);
+
+  useEffect(() => {
+    if (!screenOn || !screenVideoRef.current || !screenStreamRef.current) return;
+    screenVideoRef.current.srcObject = screenStreamRef.current;
+    void screenVideoRef.current.play().catch(() => undefined);
+  }, [screenOn]);
 
   useEffect(
     () => () => {
