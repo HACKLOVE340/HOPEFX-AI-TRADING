@@ -125,11 +125,14 @@ gap = "Depends on AOS-CAP-070. No compiler exists, so no integrity predicate ove
 
 [AOS-EVAL-089]
 title = "Capability-Specific Readiness Vector"
-status = "ABSENT"
-predicates = []
-gap = """The spec requires readiness to be a per-capability VECTOR rather than one boolean.
-`scripts/backlog_report.py` reports live/staged/planned per capability, which is adjacent, but
-there is no readiness vector and no predicate over one."""
+status = "COVERED"
+predicates = ["ai.verify_capability_readiness_vector"]
+gap = ""
+note = """Closed 2026-10-06. `ai.hub.capabilities.readiness` reports declared state,
+implementation evidence, and production reachability as separate dimensions. Missing
+consumer evidence stays `unknown` rather than inheriting success from a live label.
+`/api/ai-core/capabilities/readiness` exposes all vectors, and
+`verify_capability_readiness_vector` refuses collapsed or malformed shapes."""
 
 # ── Evidence ─────────────────────────────────────────────────────────────────
 
