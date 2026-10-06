@@ -29,6 +29,7 @@ import os
 from unittest.mock import MagicMock, patch
 
 import pandas as pd
+import pytest
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -139,31 +140,34 @@ class TestBuildOhlcvDf:
         from core.signal_engine import _build_ohlcv_df
 
         data = _make_data(n=20)
+        data["opens"] = list(data["prices"])
         df = _build_ohlcv_df(data)
         assert isinstance(df, pd.DataFrame)
         assert len(df) == 20
         assert {"open", "high", "low", "close", "volume"}.issubset(df.columns)
 
-    def test_last_bar_overwritten_with_actual_ohlcv(self):
+    def test_historical_bar_preserved_with_actual_ohlcv(self):
         from core.signal_engine import _build_ohlcv_df
 
         data = _make_data(n=10, close=2100.0)
         data["open"] = 2090.0
         data["high"] = 2110.0
         data["low"] = 2085.0
+        data["opens"] = list(data["prices"])
         df = _build_ohlcv_df(data)
-        assert df.iloc[-1]["close"] == 2100.0
-        assert df.iloc[-1]["open"] == 2090.0
-        assert df.iloc[-1]["high"] == 2110.0
-        assert df.iloc[-1]["low"] == 2085.0
+        assert df.iloc[-1]["close"] == data["prices"][-1]
+        assert df.iloc[-1]["open"] == data["opens"][-1]
+        assert df.iloc[-1]["high"] == data["highs"][-1]
+        assert df.iloc[-1]["low"] == data["lows"][-1]
 
-    def test_mismatched_highs_fallback_to_prices(self):
+    def test_mismatched_highs_refuse_fabricated_history(self):
         from core.signal_engine import _build_ohlcv_df
 
         data = _make_data(n=5)
         data["highs"] = [1.0]  # wrong length
-        df = _build_ohlcv_df(data)
-        assert len(df) == 5
+        data["opens"] = list(data["prices"])
+        with pytest.raises(ValueError, match="full historical OHLCV"):
+            _build_ohlcv_df(data)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

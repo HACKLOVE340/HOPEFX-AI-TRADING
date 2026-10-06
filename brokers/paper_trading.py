@@ -563,6 +563,8 @@ class PaperTradingBroker(BrokerConnector):
                 "take_profit": getattr(pos, "take_profit", None),
                 "timestamp": pos.timestamp.isoformat() if getattr(pos, "timestamp", None) else None,
                 "entry_commission": getattr(pos, "entry_commission", 0.0),
+                "model_version": getattr(pos, "model_version", None),
+                "model_realized_pnl": getattr(pos, "model_realized_pnl", 0.0),
             })
         trades = []
         for record in self._closed_trades:
@@ -605,6 +607,7 @@ class PaperTradingBroker(BrokerConnector):
                 if inspect.isawaitable(result):
                     result = asyncio.run(result)
                 self._redis_state.save_account_snapshot(**self._snapshot_payload())
+                self._sync_model_outcomes()
                 return result
             except Exception:
                 self._suspend_redis_writes = False
@@ -750,12 +753,15 @@ class PaperTradingBroker(BrokerConnector):
                     ),
                 )
                 self.positions[sym].entry_commission = float(pos_dict.get("entry_commission", 0))
+                self.positions[sym].model_version = pos_dict.get("model_version")
+                self.positions[sym].model_realized_pnl = pos_dict.get("model_realized_pnl", 0.0)
                 restored_positions += 1
             if log_restored and restored_positions:
                 logger.info(
                     "PaperTradingBroker: restored %d open position(s) from Redis",
                     restored_positions,
                 )
+            self._sync_model_outcomes()
         except Exception as exc:
             logger.warning("PaperTradingBroker: state restore from Redis failed: %s", exc)
 
@@ -794,6 +800,7 @@ class PaperTradingBroker(BrokerConnector):
         stop_price: float | None = None,
         stop_loss: float | None = None,
         take_profit: float | None = None,
+        model_version: str | None = None,
         **kwargs,
     ) -> Order:
         """
@@ -973,6 +980,7 @@ class PaperTradingBroker(BrokerConnector):
                 stop_loss=stop_loss,
                 take_profit=take_profit,
                 commission=commission,
+                model_version=model_version,
             )
             order.brackets_requested = stop_loss is not None or take_profit is not None
             order.brackets_applied = True
@@ -1026,6 +1034,8 @@ class PaperTradingBroker(BrokerConnector):
                 )
             except Exception as _rse:
                 logger.warning("PaperTradingBroker: Redis save_order failed: %s", _rse)
+        if not self._suspend_redis_writes:
+            self._sync_model_outcomes()
         return order
 
     def _deduct_commission(self, quantity: float) -> float:
@@ -1242,6 +1252,12 @@ class PaperTradingBroker(BrokerConnector):
             strategy=getattr(position, "strategy", "paper"),
             entry_time=position.timestamp or datetime.now(UTC),
             exit_time=datetime.now(UTC),
+            execution_mode="paper",
+            model_outcome=(
+                {"model_version": getattr(position, "model_version", None),
+                 "net_pnl": position.model_outcome_pnl}
+                if getattr(position, "model_outcome_pnl", None) is not None else None
+            ),
         )
         self._closed_trades.append(record)
         if self._redis_state is not None and not self._suspend_redis_writes:
@@ -1372,6 +1388,7 @@ class PaperTradingBroker(BrokerConnector):
         quantity: float,
         stop_loss: float | None = None,
         take_profit: float | None = None,
+        model_version: str | None = None,
         **kwargs,
     ):
         """Async market order — delegates to sync place_order."""
@@ -1386,6 +1403,7 @@ class PaperTradingBroker(BrokerConnector):
             quantity=quantity,
             stop_loss=stop_loss,
             take_profit=take_profit,
+            model_version=model_version,
         )
 
     async def close_all_positions(self) -> list[str]:
@@ -1509,6 +1527,7 @@ class PaperTradingBroker(BrokerConnector):
         stop_loss: float | None = None,
         take_profit: float | None = None,
         commission: float = 0.0,
+        model_version: str | None = None,
     ):
         """Update or create position"""
         position_side = "LONG" if side == OrderSide.BUY else "SHORT"
@@ -1532,12 +1551,19 @@ class PaperTradingBroker(BrokerConnector):
                 unrealized_pnl=0,
                 timestamp=position.timestamp,
             )
+            closed.model_version = getattr(position, "model_version", None)
+            prior_pnl = getattr(position, "model_realized_pnl", 0.0)
+            if isinstance(prior_pnl, bool) or not isinstance(prior_pnl, (int, float)):
+                prior_pnl = float("nan")
+            aggregate_net_pnl = prior_pnl + gross - entry_fee - exit_fee
+            closed.model_outcome_pnl = aggregate_net_pnl if closed_qty == position.quantity else None
             self.balance += gross
             self._save_balance_to_redis()
             self._persist_trade(
                 closed, price, gross - entry_fee - exit_fee, commission=entry_fee + exit_fee
             )
             if quantity < position.quantity:
+                position.model_realized_pnl = aggregate_net_pnl
                 position.entry_commission = getattr(position, "entry_commission", 0.0) - entry_fee
                 position.quantity -= quantity
                 self._save_position(symbol)
@@ -1569,6 +1595,8 @@ class PaperTradingBroker(BrokerConnector):
             position.quantity = total_quantity
             position.entry_price = avg_price
             position.entry_commission = getattr(position, "entry_commission", 0.0) + commission
+            if getattr(position, "model_version", None) != model_version:
+                position.model_version = None  # mixed/unattributed entries stay unmeasured
             # Update SL/TP when explicitly provided
             if stop_loss is not None:
                 position.stop_loss = stop_loss
@@ -1588,6 +1616,12 @@ class PaperTradingBroker(BrokerConnector):
                 timestamp=datetime.now(UTC),
             )
             self.positions[symbol].entry_commission = commission
+            self.positions[symbol].model_version = (
+                model_version if isinstance(model_version, str)
+                and model_version.strip() and model_version.lower() not in {"unknown", "none", "fallback"}
+                else None
+            )
+            self.positions[symbol].model_realized_pnl = 0.0
 
         self._save_position(symbol)
 
@@ -1611,7 +1645,18 @@ class PaperTradingBroker(BrokerConnector):
                         "take_profit": pos.take_profit,
                         "timestamp": pos.timestamp.isoformat() if pos.timestamp else None,
                         "entry_commission": getattr(pos, "entry_commission", 0.0),
+                        "model_version": getattr(pos, "model_version", None),
+                        "model_realized_pnl": getattr(pos, "model_realized_pnl", 0.0),
                     }
                 )
             except Exception as _rse:
                 logger.warning("PaperTradingBroker: Redis save_position failed: %s", _rse)
+
+    def _sync_model_outcomes(self) -> None:
+        """Publish an isolated measured paper view; no live recovery mutation."""
+        try:
+            from ml.performance_monitor import get_monitor
+
+            get_monitor().replace_paper_outcomes(self._redis_namespace, self._closed_trades)
+        except Exception as exc:
+            logger.warning("Paper model outcomes unavailable: %s", type(exc).__name__)

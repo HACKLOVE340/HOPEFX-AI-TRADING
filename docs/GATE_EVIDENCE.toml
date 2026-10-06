@@ -579,3 +579,18 @@ kind = "runtime_guard"
 runs = "ml/performance_monitor.py:ModelPerformanceMonitor.record_trade"
 evidence = "tests/unit/test_performance_outcome_measurements.py"
 injected = "Missing, boolean, nonnumeric, numeric-string and nonfinite P&L cannot create model windows or inflate minimum sample counts. Invalid explicit model identities cannot fall back to current. Maximum finite losses and subnormal outcomes retain a representable mean and reach evaluation; valid zero/loss outcomes remain samples."
+
+
+[[gate]]
+id = "paper_entry_model_settlement_feed"
+kind = "runtime_guard"
+runs = "core/signal_engine.py:_place_order_and_notify; execution/engine.py:ExecutionEngine._submit_to_broker; brokers/paper_trading.py:PaperTradingBroker._update_position"
+evidence = "tests/unit/test_paper_model_outcome_feed.py"
+injected = "Enter through signal/executor, partially close then restart/full-close, change closing model, mix entry models and fail shared commit. Only fully settled fee-adjusted entry-attributed outcomes appear. Unusable raw/blended scores lose attribution; signature failure preserves execution."
+
+[[gate]]
+id = "paper_model_evidence_replay_isolation"
+kind = "runtime_guard"
+runs = "ml/performance_monitor.py:ModelPerformanceMonitor.replace_paper_outcomes"
+evidence = "tests/unit/test_paper_model_outcome_feed.py"
+injected = "Replay durable history and reverse unordered records. Count and latest rolling mean remain stable; accounts remain separate and no live rollback window is created."

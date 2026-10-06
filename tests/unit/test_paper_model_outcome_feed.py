@@ -1,0 +1,309 @@
+"""Paper settlement supplies measured, isolated model outcome evidence."""
+
+import pytest
+from types import SimpleNamespace
+from contextlib import nullcontext
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
+
+from brokers.base import OrderSide, OrderType
+from brokers.paper_trading import PaperTradingBroker
+from ml.performance_monitor import ModelPerformanceMonitor
+
+
+@pytest.fixture
+def paper(monkeypatch):
+    monkeypatch.setattr(PaperTradingBroker, "_init_redis_state", lambda self: None)
+    monitor = ModelPerformanceMonitor()
+    monkeypatch.setattr("ml.performance_monitor.get_monitor", lambda: monitor)
+    broker = PaperTradingBroker(namespace="account", slippage_model="zero", commission_per_lot=2)
+    broker._standard_lot_units = 1
+    broker.connected = True
+    broker.update_market_price("XAUUSD", 2000)
+    return broker, monitor
+
+
+@pytest.mark.asyncio
+async def test_public_market_entry_full_close_records_net_outcome_once(paper):
+    broker, monitor = paper
+    await broker.place_market_order("XAUUSD", "buy", 2, model_version="entry-model")
+    assert monitor.status().get("paper_outcomes", {}) == {}
+    broker.update_market_price("XAUUSD", 2010)
+    broker.close_position("XAUUSD")
+    assert monitor.status()["paper_outcomes"][broker._redis_namespace]["entry-model"] == {
+        "mean_net_pnl": 12.0,
+        "trade_count": 1,
+        "evidence_count": 1,
+    }
+    assert monitor.get_stats() == {}  # paper cannot become live recovery samples
+    broker._sync_model_outcomes()
+    broker._sync_model_outcomes()
+    assert (
+        monitor.status()["paper_outcomes"][broker._redis_namespace]["entry-model"]["trade_count"]
+        == 1
+    )
+
+
+def test_partial_closes_accumulate_one_full_position_sample(paper):
+    broker, monitor = paper
+    broker.place_order("XAUUSD", OrderSide.BUY, OrderType.MARKET, 2, model_version="v1")
+    broker.update_market_price("XAUUSD", 2010)
+    broker.place_order("XAUUSD", OrderSide.SELL, OrderType.MARKET, 1, model_version="closing-model")
+    assert monitor.status().get("paper_outcomes", {}) == {}
+    broker.update_market_price("XAUUSD", 2020)
+    broker.close_position("XAUUSD")
+    stats = monitor.status()["paper_outcomes"][broker._redis_namespace]
+    assert stats == {"v1": {"mean_net_pnl": 22.0, "trade_count": 1, "evidence_count": 1}}
+
+
+@pytest.mark.parametrize("second", [None, "v2"])
+def test_mixed_entry_attribution_is_not_guessed(paper, second):
+    broker, monitor = paper
+    broker.place_order("XAUUSD", OrderSide.BUY, OrderType.MARKET, 1, model_version="v1")
+    broker.place_order("XAUUSD", OrderSide.BUY, OrderType.MARKET, 1, model_version=second)
+    broker.update_market_price("XAUUSD", 2010)
+    broker.close_position("XAUUSD")
+    assert monitor.status().get("paper_outcomes", {}) == {}
+
+
+def test_snapshot_preserves_entry_provenance_and_partial_net_pnl(paper):
+    broker, _ = paper
+    broker.place_order("XAUUSD", OrderSide.BUY, OrderType.MARKET, 2, model_version="v1")
+    broker.update_market_price("XAUUSD", 2010)
+    broker.place_order("XAUUSD", OrderSide.SELL, OrderType.MARKET, 1)
+    position = broker._snapshot_payload()["positions"][0]
+    assert position["model_version"] == "v1"
+    assert position["model_realized_pnl"] == 6.0
+
+
+@pytest.mark.asyncio
+async def test_signal_caller_preserves_the_scored_entry_model(paper):
+    from core.signal_engine import _place_order_and_notify
+
+    broker, monitor = paper
+    await _place_order_and_notify(
+        broker,
+        SimpleNamespace(),
+        "XAUUSD",
+        "BUY",
+        2,
+        {"confidence": 0.9, "model_version": "scored-model"},
+    )
+    broker.update_market_price("XAUUSD", 2010)
+    broker.close_position("XAUUSD")
+    assert (
+        monitor.status()["paper_outcomes"][broker._redis_namespace]["scored-model"]["mean_net_pnl"]
+        == 12.0
+    )
+
+
+@pytest.mark.asyncio
+async def test_executor_submission_preserves_explicit_entry_model(paper):
+    import time
+    from execution.engine import ExecutionEngine, ExecutionRequest
+
+    broker, monitor = paper
+    engine = ExecutionEngine.__new__(ExecutionEngine)
+    engine._broker = broker
+    request = ExecutionRequest(
+        symbol="XAUUSD", side="BUY", quantity=2, metadata={"model_version": "executor-model"}
+    )
+    await engine._submit_to_broker(request, time.monotonic())
+    broker.update_market_price("XAUUSD", 2010)
+    broker.close_position("XAUUSD")
+    assert (
+        monitor.status()["paper_outcomes"][broker._redis_namespace]["executor-model"][
+            "mean_net_pnl"
+        ]
+        == 12.0
+    )
+
+
+class SnapshotStore:
+    """Deterministic Redis boundary; production restore/transaction code runs."""
+
+    def __init__(self, snapshot):
+        self.snapshot = deepcopy(snapshot)
+        self.fail = False
+
+    def account_lock(self):
+        return nullcontext()
+
+    def load_balance(self):
+        return self.snapshot["balance"]
+
+    def load_state_on_boot(self):
+        return deepcopy(self.snapshot)
+
+    def load_paper_trades(self):
+        return deepcopy(self.snapshot["trades"])
+
+    def load_equity_history(self):
+        return deepcopy(self.snapshot["equity_history"])
+
+    def save_account_snapshot(self, **snapshot):
+        if self.fail:
+            raise RuntimeError("snapshot not committed")
+        self.snapshot = deepcopy(snapshot)
+
+
+def test_partial_restart_finishes_one_net_outcome(paper):
+    broker, monitor = paper
+    store = SnapshotStore(broker._snapshot_payload())
+    broker._redis_state = store
+    broker.invoke_consistent(
+        "place_order", "XAUUSD", OrderSide.BUY, OrderType.MARKET, 2, model_version="v1"
+    )
+    broker.update_market_price("XAUUSD", 2010)
+    broker.invoke_consistent("place_order", "XAUUSD", OrderSide.SELL, OrderType.MARKET, 1)
+    restarted = PaperTradingBroker(namespace="account", slippage_model="zero", commission_per_lot=2)
+    restarted._standard_lot_units = 1
+    restarted.connected = True
+    restarted._redis_state = store
+    restarted.update_market_price("XAUUSD", 2020)
+    restarted.invoke_consistent("close_position", "XAUUSD")
+    restarted._restore_state_from_redis()
+    restarted._restore_state_from_redis()
+    assert monitor.status()["paper_outcomes"][broker._redis_namespace]["v1"] == {
+        "mean_net_pnl": 22.0,
+        "trade_count": 1,
+        "evidence_count": 1,
+    }
+    assert store.snapshot["positions"] == []
+
+
+def test_failed_shared_commit_cannot_publish_close_evidence(paper):
+    broker, monitor = paper
+    store = SnapshotStore(broker._snapshot_payload())
+    broker._redis_state = store
+    broker.invoke_consistent(
+        "place_order", "XAUUSD", OrderSide.BUY, OrderType.MARKET, 2, model_version="v1"
+    )
+    broker.update_market_price("XAUUSD", 2010)
+    store.fail = True
+    with pytest.raises(RuntimeError):
+        broker.invoke_consistent("close_position", "XAUUSD")
+    assert monitor.status()["paper_outcomes"] == {}
+    assert broker.positions["XAUUSD"].quantity == 2
+    assert broker._closed_trades == []
+
+
+def test_history_replay_isolated_and_deduplicated(paper):
+    broker, monitor = paper
+    broker.place_order("XAUUSD", OrderSide.BUY, OrderType.MARKET, 2, model_version="v1")
+    broker.update_market_price("XAUUSD", 2010)
+    broker.close_position("XAUUSD")
+    records = broker._snapshot_payload()["trades"]
+    monitor.replace_paper_outcomes("other-account", records + records)
+    monitor.replace_paper_outcomes("other-account", records + records)
+    assert monitor.status()["paper_outcomes"]["other-account"]["v1"] == {
+        "mean_net_pnl": 12.0,
+        "trade_count": 1,
+        "evidence_count": 1,
+    }
+    monitor.replace_paper_outcomes("other-account", [])
+    assert set(monitor.status()["paper_outcomes"]) == {broker._redis_namespace}
+    assert monitor.get_stats() == {}
+
+
+@pytest.mark.asyncio
+async def test_optional_signature_failure_does_not_block_existing_broker(paper):
+    from core.signal_engine import _place_order_and_notify
+
+    broker, monitor = paper
+    original = broker.place_market_order
+
+    async def market(**kwargs):
+        return await original(**kwargs)
+
+    market.__signature__ = "unavailable"
+    broker.place_market_order = market
+    await _place_order_and_notify(
+        broker, SimpleNamespace(), "XAUUSD", "BUY", 2, {"confidence": 0.9, "model_version": "v1"}
+    )
+    assert broker.positions["XAUUSD"].quantity == 2
+    assert monitor.status()["paper_outcomes"] == {}
+
+
+def test_restored_unordered_history_keeps_latest_settlement_window():
+    monitor = ModelPerformanceMonitor()
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    records = [
+        {
+            "trade_id": str(i),
+            "execution_mode": "paper",
+            "status": "closed",
+            "is_open": False,
+            "exit_time": (start + timedelta(seconds=i)).isoformat(),
+            "model_outcome": {"model_version": "v1", "net_pnl": float(i)},
+        }
+        for i in range(150)
+    ]
+    monitor.replace_paper_outcomes("account", records)
+    chronological = monitor.status()["paper_outcomes"]["account"]
+    monitor.replace_paper_outcomes("account", list(reversed(records)))
+    assert monitor.status()["paper_outcomes"]["account"] == chronological
+    assert chronological["v1"] == {"mean_net_pnl": 99.5, "trade_count": 100, "evidence_count": 150}
+
+
+def test_unscored_basic_fallback_has_no_entry_model_identity():
+    import numpy as np
+    from core.signal_engine import _predict_basic
+
+    predictor = SimpleNamespace(predict_proba=lambda frame: np.array([[np.nan, np.nan]]))
+    probability, version = _predict_basic(predictor, "v1", {"close": 2000}, "XAUUSD", 0.9)
+    assert probability == 0.9
+    assert version == "none"
+
+
+def test_refused_advanced_timeframe_has_no_entry_model_identity():
+    from core.signal_engine import _predict_advanced
+
+    probability, version = _predict_advanced(
+        SimpleNamespace(version="v1"),
+        {
+            "bars": [
+                {
+                    "open": 2000,
+                    "high": 2001,
+                    "low": 1999,
+                    "close": 2000,
+                    "volume": 1,
+                    "timestamp": "2026-01-01T00:00:00+00:00",
+                }
+            ]
+        },
+        "XAUUSD",
+        None,
+    )
+    assert probability == 0.5
+    assert version == "none"
+
+
+@pytest.mark.parametrize("invalid_stage", ["predictor", "blend"])
+def test_unusable_advanced_score_has_no_entry_model_identity(monkeypatch, invalid_stage):
+    import core.signal_engine as signals
+
+    monkeypatch.setattr(signals, "_fetch_macro_df", lambda *args, **kwargs: None)
+    monkeypatch.setattr(signals, "_fetch_mtf_df", lambda *args, **kwargs: None)
+    start = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    bars = [
+        {
+            "open": 2000,
+            "high": 2001,
+            "low": 1999,
+            "close": 2000,
+            "volume": 1,
+            "timestamp": (start + timedelta(days=i)).isoformat(),
+        }
+        for i in range(120)
+    ]
+    if invalid_stage == "blend":
+        monkeypatch.setattr(signals, "_apply_lstm_signal_blend", lambda *args: float("nan"))
+    predictor = SimpleNamespace(
+        version="v1",
+        predict_proba=lambda *args, **kwargs: float("nan") if invalid_stage == "predictor" else 0.7,
+    )
+    probability, version = signals._predict_advanced(predictor, {"bars": bars}, "XAUUSD", None)
+    assert probability == 0.5
+    assert version == "none"

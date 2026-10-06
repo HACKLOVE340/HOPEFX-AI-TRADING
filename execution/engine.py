@@ -1444,6 +1444,13 @@ class ExecutionEngine:
                 import inspect
 
                 _params = inspect.signature(self._broker.place_order).parameters
+                model_version = request.metadata.get("model_version")
+                if (
+                    "model_version" in _params
+                    and not request.metadata.get("fallback")
+                    and isinstance(model_version, str) and model_version.strip()
+                ):
+                    _po_kwargs["model_version"] = model_version
                 if "client_order_id" in _params or any(
                     p.kind == inspect.Parameter.VAR_KEYWORD for p in _params.values()
                 ):

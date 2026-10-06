@@ -17,7 +17,8 @@ Architecture
 ------------
 - ModelPerformanceMonitor.record_trade() — accepts measured closed-trade P&L.
   Opening fills are not outcomes. A production model-attributed net-close
-  producer is still outstanding; this input boundary does not invent one.
+  live producer remains outstanding; paper settlements have a separate view
+  rebuilt by replace_paper_outcomes, never used for live recovery.
 - ModelPerformanceMonitor.run()           — async background loop that
   evaluates the rolling window every CHECK_INTERVAL_SECONDS.
 - Rollback is performed via ModelRegistry.promote(previous_version_name),
@@ -109,6 +110,7 @@ class ModelPerformanceMonitor:
         self._running = False
         self._loop_active = False
         self._rollback_count: int = 0
+        self._paper_outcomes: dict[str, dict[str, dict]] = {}
 
     # ── Public API ────────────────────────────────────────────────────────────
 
@@ -173,6 +175,69 @@ class ModelPerformanceMonitor:
             for name, w in self._windows.items()
         }
 
+    def replace_paper_outcomes(self, account: str, records: list) -> None:
+        """Rebuild paper evidence from settled history, never increment on replay.
+
+        Account/mode separation prevents simulated outcomes driving live
+        recovery. Only a full-position outcome carries the aggregate net P&L.
+        """
+        if not isinstance(account, str) or not account:
+            return
+        if account not in self._paper_outcomes and len(self._paper_outcomes) >= 128:
+            logger.warning("Paper outcome account capacity reached; evidence unmeasured")
+            return
+        windows: dict[str, _VersionWindow] = {}
+        settled = {}
+        for record in records:
+            if not isinstance(record, dict) and not hasattr(record, "__dict__"):
+                continue
+            raw = record if isinstance(record, dict) else vars(record)
+            outcome = raw.get("model_outcome")
+            trade_id = raw.get("trade_id")
+            if (
+                raw.get("execution_mode") != "paper"
+                or raw.get("status") != "closed" or raw.get("is_open") is not False
+                or not isinstance(outcome, dict)
+                or not isinstance(trade_id, str)
+                or not trade_id
+            ):
+                continue
+            version, pnl = outcome.get("model_version"), outcome.get("net_pnl")
+            if (
+                not isinstance(version, str) or not version.strip()
+                or isinstance(pnl, bool) or not isinstance(pnl, (int, float))
+            ):
+                continue
+            try:
+                measured = float(pnl)
+                closed_at = raw.get("exit_time")
+                if isinstance(closed_at, str):
+                    closed_at = datetime.fromisoformat(closed_at)
+                if not isinstance(closed_at, datetime) or closed_at.tzinfo is None:
+                    continue
+                timestamp = closed_at.timestamp()
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if not math.isfinite(measured) or not math.isfinite(timestamp):
+                continue
+            value = (timestamp, trade_id, version, measured)
+            if trade_id in settled and settled[trade_id] != value:
+                settled[trade_id] = None  # conflicting replay is not evidence
+            else:
+                settled[trade_id] = value
+        # Redis hashes have no iteration order. Sort before retention/windowing.
+        for _, _, version, measured in sorted(v for v in settled.values() if v is not None)[-1000:]:
+            windows.setdefault(version, _VersionWindow(version, WINDOW_TRADES)).record(measured)
+        stats = {
+            version: {"mean_net_pnl": window.mean_pnl, "trade_count": window.trade_count,
+                      "evidence_count": window.total_trades}
+            for version, window in windows.items()
+        }
+        if stats:
+            self._paper_outcomes[account] = stats
+        else:
+            self._paper_outcomes.pop(account, None)
+
     def status(self) -> dict:
         """Return a summary status dict (alias for get_stats with extra metadata)."""
         return {
@@ -182,6 +247,8 @@ class ModelPerformanceMonitor:
             "window_trades": WINDOW_TRADES,
             "rollback_threshold": ROLLBACK_THRESHOLD,
             "versions": self.get_stats(),
+            "paper_outcomes": {account: {version: dict(stats) for version, stats in versions.items()}
+                               for account, versions in self._paper_outcomes.items()},
         }
 
     # ── Background loop ───────────────────────────────────────────────────────

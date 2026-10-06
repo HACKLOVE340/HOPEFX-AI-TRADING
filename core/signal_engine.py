@@ -921,14 +921,14 @@ def _predict_advanced(
         model_df = ensure_daily(ohlcv_df, min_bars=100)
     except Exception as _re:
         logger.error("_predict_advanced: serving timeframe alignment failed for %s: %s", symbol, _re)
-        return 0.5, f"{adv_predictor.version}:timeframe_alignment_failed"
+        return 0.5, "none"
 
     if model_df is None:
         logger.warning(
             "_predict_advanced: %s serving timeframe is unproven or insufficient — returning neutral",
             symbol,
         )
-        return 0.5, f"{adv_predictor.version}:timeframe_contract_refused"
+        return 0.5, "none"
 
     macro_df = _fetch_macro_df(model_df, symbol)
     mtf_df = _fetch_mtf_df(model_df, app_state=app_state)
@@ -939,6 +939,9 @@ def _predict_advanced(
         symbol=symbol,
         mtf_df=mtf_df,
     )
+    if isinstance(prob, bool) or not isinstance(prob, (int, float, np.floating)) or not np.isfinite(prob) or not 0.0 <= prob <= 1.0:
+        logger.warning("_predict_advanced: no usable model score for %s", symbol)
+        return 0.5, "none"
     prob = _apply_anomaly_weighting(prob, model_df, symbol)
     prob = _apply_online_blend(prob, model_df, symbol)
     prob = _apply_deep_ensemble_blend(prob, model_df, symbol)
@@ -948,6 +951,9 @@ def _predict_advanced(
     # Weight is controlled by LSTM_SIGNAL_WEIGHT (default 0.0 = disabled).
     # The LSTM receives the same daily-resampled OHLCV and macro features.
     prob = _apply_lstm_signal_blend(prob, model_df, macro_df, symbol)
+    if isinstance(prob, bool) or not isinstance(prob, (int, float, np.floating)) or not np.isfinite(prob) or not 0.0 <= prob <= 1.0:
+        logger.warning("_predict_advanced: no usable blended score for %s", symbol)
+        return 0.5, "none"
 
     logger.debug(
         "ML chain (%s) %s: final=%.4f [macro=%s mtf=%s daily_bars=%d lstm=%s]",
@@ -1035,11 +1041,11 @@ def _predict_basic(
     elif hasattr(active_model, "predict"):
         prob = float(active_model.predict(X)[0])
     else:
-        prob = base_confidence
+        return base_confidence, "none"
 
     # Final NaN guard — never return a non-finite probability
-    if not np.isfinite(prob):
-        prob = base_confidence
+    if not np.isfinite(prob) or not 0.0 <= prob <= 1.0:
+        return base_confidence, "none"
     logger.debug("Basic ML (%s) prob for %s: %.4f", model_ver, symbol, prob)
     return prob, model_ver
 
@@ -1685,12 +1691,27 @@ async def _place_order_and_notify(
       - Online learner Phase-3 feedback
     """
     try:
+        import inspect
+
+        provenance = {}
+        model_version = signal_payload.get("model_version")
+        try:
+            supports_provenance = "model_version" in inspect.signature(broker.place_market_order).parameters
+        except (TypeError, ValueError):
+            supports_provenance = False
+        if (
+            not signal_payload.get("fallback")
+            and isinstance(model_version, str) and model_version.strip()
+            and supports_provenance
+        ):
+            provenance["model_version"] = model_version
         order = await broker.place_market_order(
             symbol=symbol,
             side=direction.lower(),
             quantity=quantity,
             stop_loss=signal_payload.get("stop_loss"),
             take_profit=signal_payload.get("take_profit"),
+            **provenance,
         )
     except Exception as exc:
         logger.error(

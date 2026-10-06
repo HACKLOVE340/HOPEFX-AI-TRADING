@@ -351,6 +351,8 @@ def test_get_signal_engine_status_has_all_keys():
 
 def test_predict_advanced_with_mock_predictor():
     """With a mock predictor, returns its predict_proba result."""
+    import pandas as pd
+
     data = {
         "close": 1920.0,
         "open": 1900.0,
@@ -359,6 +361,11 @@ def test_predict_advanced_with_mock_predictor():
         "volume": 5000,
         "closes": [1900.0 + i for i in range(50)],
     }
+    data["bars"] = [
+        {"open": 1900.0, "high": 1930.0, "low": 1890.0, "close": 1920.0,
+         "volume": 5000.0, "timestamp": timestamp.isoformat()}
+        for timestamp in pd.date_range("2025-01-01", periods=120, freq="D", tz="UTC")
+    ]
     mock_pred = MagicMock()
     mock_pred.predict_proba.return_value = 0.72
     mock_pred.version = "v2"
