@@ -1,5 +1,7 @@
 # AI Hub — the remaining work, in the order it should be done
 
+> **Current branch audit, 2026-10-06:** 233 rows · 233 live · 0 staged · 0 planned. Five rows that still read staged were not missing features: their production consumers were already wired in `PresenceStage` / `SurfaceView`. The registry now points at those callers directly, and regression coverage fails if the caller disappears. Historical counts below are retained as dated evidence rather than rewritten away.
+
 **Measured, not remembered.** Every number here comes from
 `ai/hub/capabilities.py`'s own verifier (`python -c "from ai.hub.capabilities
 import coverage; print(coverage())"`), which resolves each `live` claim by
