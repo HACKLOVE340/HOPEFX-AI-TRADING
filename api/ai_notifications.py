@@ -34,15 +34,20 @@ from api.auth import TokenPayload, require_role
 
 router = APIRouter(prefix="/api/ai-notifications", tags=["AI Notifications"])
 
-_VIEWER_ROLE = "viewer"
+# AI notifications are per-user account data.  The application role ladder is
+# starter -> user -> trader -> admin -> superadmin; there is deliberately no
+# "viewer" JWT role.  Using require_role("viewer") therefore resolves to rank
+# 999 in api.auth and rejects every real account.  "starter" is the correct
+# authenticated floor, matching the other per-user AI surfaces.
+_AUTHENTICATED_ROLE = "starter"
 
 
-def _viewer(user: TokenPayload = Depends(require_role(_VIEWER_ROLE))) -> TokenPayload:
+def _authenticated(user: TokenPayload = Depends(require_role(_AUTHENTICATED_ROLE))) -> TokenPayload:
     return user
 
 
 @router.get("")
-async def notification_inbox(user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+async def notification_inbox(user: TokenPayload = Depends(_authenticated)) -> dict[str, Any]:
     """What the policy delivered, what it is holding, and what is unacknowledged.
 
     `deferred` is listed alongside `inbox` deliberately. Quiet hours schedule
@@ -60,7 +65,7 @@ async def notification_inbox(user: TokenPayload = Depends(_viewer)) -> dict[str,
 
 
 @router.post("/{key}/acknowledge")
-async def acknowledge_notification(key: str, user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+async def acknowledge_notification(key: str, user: TokenPayload = Depends(_authenticated)) -> dict[str, Any]:
     """Stop a notification escalating. Acknowledging is a statement that it was seen."""
     from ai.notify import service
 
@@ -68,7 +73,7 @@ async def acknowledge_notification(key: str, user: TokenPayload = Depends(_viewe
 
 
 @router.post("/release")
-async def release_deferred_notifications(user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+async def release_deferred_notifications(user: TokenPayload = Depends(_authenticated)) -> dict[str, Any]:
     """Deliver anything whose hold has expired.
 
     A sleep-mode deferral has no scheduled end and stays held until the operator
@@ -81,7 +86,7 @@ async def release_deferred_notifications(user: TokenPayload = Depends(_viewer)) 
 
 
 @router.get("/policy")
-async def notification_policy(user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+async def notification_policy(user: TokenPayload = Depends(_authenticated)) -> dict[str, Any]:
     """This operator's settings, and the floor that no setting can turn off."""
     from ai.notify import CRITICAL_FLOOR_REASON
     from ai.notify import service
@@ -111,7 +116,7 @@ async def notification_policy(user: TokenPayload = Depends(_viewer)) -> dict[str
 @router.put("/policy")
 async def set_notification_policy(
     body: dict[str, Any],
-    user: TokenPayload = Depends(_viewer),
+    user: TokenPayload = Depends(_authenticated),
 ) -> dict[str, Any]:
     """Set quiet hours, sleep mode and rate limits for the calling operator."""
     from ai.notify import Policy, QuietHours
@@ -157,7 +162,7 @@ async def set_notification_policy(
 
 
 @router.get("/watches")
-async def notification_watches(user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+async def notification_watches(user: TokenPayload = Depends(_authenticated)) -> dict[str, Any]:
     """This operator's watches. There is no listing that spans operators."""
     from ai.notify import service
 
@@ -180,7 +185,7 @@ async def notification_watches(user: TokenPayload = Depends(_viewer)) -> dict[st
 
 
 @router.post("/watches")
-async def add_notification_watch(body: dict[str, Any], user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+async def add_notification_watch(body: dict[str, Any], user: TokenPayload = Depends(_authenticated)) -> dict[str, Any]:
     """Add a threshold watch, owned by the caller.
 
     `operator` is taken from the token and never from the body: accepting it
@@ -207,7 +212,7 @@ async def add_notification_watch(body: dict[str, Any], user: TokenPayload = Depe
 
 
 @router.post("/reviewed/{surface_id}")
-async def mark_surface_reviewed(surface_id: str, user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+async def mark_surface_reviewed(surface_id: str, user: TokenPayload = Depends(_authenticated)) -> dict[str, Any]:
     """Record that this operator looked at `surface_id`.
 
     Lives here rather than on `api/ai_core.py` deliberately. That router is

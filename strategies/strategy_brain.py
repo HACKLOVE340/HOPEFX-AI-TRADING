@@ -158,6 +158,18 @@ class StrategyBrain:
         """
         bars = data.get("bars")
         if isinstance(bars, list) and bars:
+            # Stateful one-bar strategies (currently MovingAverageCrossover)
+            # must see exactly one chronological bar per live cycle.  Their
+            # analyze() method owns the rolling history and generate_signal()
+            # consumes that analysis; handing the full DataFrame directly to
+            # generate_signal() bypasses the contract.
+            if getattr(strategy, "input_contract", None) == "bar_dict":
+                latest = dict(bars[-1])
+                latest.setdefault("symbol", data.get("symbol", strategy.config.symbol))
+                latest.setdefault("regime", data.get("regime"))
+                latest.setdefault("timestamp", data.get("timestamp"))
+                return strategy.on_bar(latest)
+
             # Some strategies (currently SMC/ICT and ITS8OS) deliberately
             # analyse a history dictionary whose "prices" member is the
             # original OHLCV bar list.  Do not coerce that contract into a
@@ -654,15 +666,34 @@ class StrategyBrain:
             try:
                 current_price = 0.0
                 ohlcv: list = []
+                bars: list[dict[str, Any]] = []
 
                 if price_engine is not None:
                     try:
                         raw = price_engine.get_ohlcv(symbol, "1h", limit=50)
                         if inspect.iscoroutine(raw):
                             raw = await raw
-                        ohlcv = raw or []
-                        if ohlcv:
-                            current_price = float(ohlcv[-1].close)
+                        ohlcv = list(raw or [])
+
+                        # Normalize the feed boundary once. Price engines return
+                        # either dicts or OHLCV dataclasses; strategy contracts
+                        # must never depend on which provider supplied the bars.
+                        for item in ohlcv:
+                            if isinstance(item, dict):
+                                bar = dict(item)
+                            elif hasattr(item, "to_dict") and callable(item.to_dict):
+                                bar = dict(item.to_dict())
+                            else:
+                                bar = {
+                                    key: getattr(item, key)
+                                    for key in ("timestamp", "open", "high", "low", "close", "volume")
+                                    if hasattr(item, key)
+                                }
+                            if "close" in bar:
+                                bars.append(bar)
+
+                        if bars:
+                            current_price = float(bars[-1]["close"])
                     except Exception:  # nosec B110  # noqa: S110
                         pass
 
@@ -681,7 +712,12 @@ class StrategyBrain:
                 data = {
                     "symbol": symbol,
                     "price": current_price,
-                    "prices": ohlcv,
+                    # Legacy indicator strategies consume a close series.
+                    "prices": [float(bar["close"]) for bar in bars],
+                    # Structure-aware strategies consume the complete OHLCV
+                    # history.  This is the contract _signal_from_strategy()
+                    # already knows how to route for SMC/ICT and ITS8OS.
+                    "bars": bars,
                     "regime": regime_str,
                     "timestamp": __import__("time").time(),
                 }

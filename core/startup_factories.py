@@ -5037,10 +5037,14 @@ async def init_telemetry(s: Any) -> bool:
 async def init_dynamic_strategy_registry(s: Any) -> Any | None:
     """Initialise the Dynamic Strategy Registry."""
     try:
-        from strategies.dynamic_registry import DynamicStrategyRegistry
+        from strategies.dynamic_registry import get_dynamic_registry
 
-        registry = DynamicStrategyRegistry()
-        await registry.start()
+        # The API routes all resolve the module singleton.  Startup must start
+        # that exact object too; constructing a second registry here made
+        # "registered/active" state invisible across startup and HTTP callers.
+        registry = get_dynamic_registry()
+        if not registry._running:
+            await registry.start()
         s.dynamic_strategy_registry = registry
         logger.info(
             "DynamicStrategyRegistry initialised (%d strategy versions loaded)",
