@@ -1330,6 +1330,13 @@ class ContinuousLearningPipeline:
         # manufacturing independent shadow observations under fresh decision IDs.
         self._pending_bar_keys: dict[tuple[str, int, datetime], str] = {}
         self._closed_bar_keys: dict[tuple[str, int, datetime], None] = {}
+        # Drift statistics use market bars as samples too. Repeated API calls
+        # for the same completed bar must not inflate the PSI window.
+        self._drift_bar_keys: dict[tuple[str, int, datetime], None] = {}
+        # The monitor loop and prediction subscriber can both try to resolve
+        # outcomes. Serialize that mutation inside a process so a bar is
+        # credited at most once.
+        self._outcome_resolution_lock = asyncio.Lock()
 
     async def start(
         self,
@@ -1438,8 +1445,12 @@ class ContinuousLearningPipeline:
         bar_dt = bar_ts.to_pydatetime()
         bar_key = (symbol, timeframe_s, bar_dt)
 
-        for feature_name, value in numeric.items():
-            self._drift_detector.add_observation(feature_name, value)
+        if bar_key not in self._drift_bar_keys:
+            for feature_name, value in numeric.items():
+                self._drift_detector.add_observation(feature_name, value)
+            self._drift_bar_keys[bar_key] = None
+            while len(self._drift_bar_keys) > 10000:
+                self._drift_bar_keys.pop(next(iter(self._drift_bar_keys)))
 
         # Resolve older observations before deciding whether this bar is new.
         # A delayed/repeated call for an already-resolved bar must not be able
@@ -1489,6 +1500,11 @@ class ContinuousLearningPipeline:
             )
 
     async def _resolve_pending_outcomes(self) -> None:
+        """Resolve pending labels once even when callbacks overlap."""
+        async with self._outcome_resolution_lock:
+            await self._resolve_pending_outcomes_locked()
+
+    async def _resolve_pending_outcomes_locked(self) -> None:
         """Resolve pending one-bar labels from real aggregated market data."""
         if not self._pending_predictions or self._data_store is None:
             return
@@ -1821,6 +1837,7 @@ class ContinuousLearningPipeline:
             "latest_drift": self._drift_history[-1].to_dict() if self._drift_history else None,
             "drift_reference_ready": bool(self._drift_detector._reference_distributions),
             "drift_reference_feature_count": len(self._drift_detector._reference_distributions),
+            "drift_observed_market_bars": len(self._drift_bar_keys),
             "shadow_models": {k: v.to_dict() for k, v in self._shadow.get_shadow_results().items()},
             "promotion_history": (self._champion_challenger.promotion_history if self._champion_challenger else []),
             "trade_outcome_count": len(self._trade_outcomes),
