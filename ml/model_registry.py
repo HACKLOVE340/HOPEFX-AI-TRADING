@@ -252,6 +252,8 @@ class ModelRegistry:
         oos_auc_ci_low: float | None = None,
         oos_balanced_accuracy: float | None = None,
         oos_base_rate: float | None = None,
+        symbol: str | None = None,
+        symbols: list[str] | tuple[str, ...] | None = None,
     ) -> dict[str, Any]:
         """
         Register a model artifact in the manifest.
@@ -326,6 +328,18 @@ class ModelRegistry:
         }
         if sharpe is not None:
             entry["sharpe"] = round(float(sharpe), 6)
+
+        declared_symbols: list[str] = []
+        if symbol is not None and str(symbol).strip():
+            declared_symbols.append(str(symbol).strip())
+        if symbols is not None:
+            declared_symbols.extend(str(value).strip() for value in symbols if str(value).strip())
+        if declared_symbols:
+            unique_symbols = list(dict.fromkeys(declared_symbols))
+            if len(unique_symbols) == 1:
+                entry["symbol"] = unique_symbols[0]
+            else:
+                entry["symbols"] = unique_symbols
         # Absent stays absent: the promotion gate reads a missing value as
         # "not measured" and refuses, where a 0.0 default would read as a
         # measurement. Same 6-dp rounding as oos_accuracy, so a tie stays a tie.
@@ -1023,6 +1037,8 @@ class ModelRegistry:
             oos_auc_ci_low=meta.get("oos_auc_ci_low"),
             oos_balanced_accuracy=meta.get("oos_balanced_accuracy"),
             oos_base_rate=meta.get("oos_base_rate"),
+            symbol=meta.get("symbol") or meta.get("instrument"),
+            symbols=meta.get("symbols"),
         )
 
         if promote:

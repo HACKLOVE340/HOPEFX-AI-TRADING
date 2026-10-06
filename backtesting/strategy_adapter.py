@@ -192,6 +192,8 @@ class BacktestStrategyAdapter:
                 raise StrategyAdapterError(
                     f"{type(self.strategy).__name__} has unsupported input_contract={contract!r}"
                 )
+        except StrategyAdapterError:
+            raise
         except Exception as exc:
             # Recorded, not swallowed: `errors` is read back by the caller.
             self.errors.append(f"{timestamp}: {type(exc).__name__}: {exc}")

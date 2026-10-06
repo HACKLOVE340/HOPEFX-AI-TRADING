@@ -47,6 +47,7 @@ except ImportError:
     _scipy_stats = None  # type: ignore[assignment]
     SCIPY_AVAILABLE = False
 
+from backtesting.strategy_adapter import StrategyAdapterError
 from backtesting.transaction_costs import OvernightSwapModel, TransactionCostModel, get_swap_model, get_tc_model
 
 logger = logging.getLogger(__name__)
@@ -774,6 +775,8 @@ class BacktestEngine:
                     for signal in signals:
                         self._process_signal(signal, timestamp, current_prices, current_bars)
 
+                except StrategyAdapterError:
+                    raise
                 except Exception as e:
                     logger.error("Strategy error at %s: %s", timestamp, e)
                     # Kept, not just logged. A run where this fired on every bar

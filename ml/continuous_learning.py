@@ -548,6 +548,12 @@ class RetrainingOrchestrator:
                 sharpe_gate_passed=metrics.get("sharpe_ratio", 0) > 0.5,
                 n_trades=int(metrics.get("n_trades", 0)),
                 feature_count=int(metrics.get("feature_count", 0)),
+                symbol="XAU_USD",
+                data_end=metrics.get("data_end") if isinstance(metrics.get("data_end"), str) else None,
+                oos_majority_baseline_accuracy=metrics.get("oos_majority_baseline_accuracy"),
+                oos_auc_ci_low=metrics.get("oos_auc_ci_low"),
+                oos_balanced_accuracy=metrics.get("oos_balanced_accuracy"),
+                oos_base_rate=metrics.get("oos_base_rate"),
             )
             return version.get("name", str(model_path))
 
