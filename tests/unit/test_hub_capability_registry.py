@@ -217,21 +217,18 @@ def test_coverage_counts_by_state_and_says_what_was_measured():
     assert "verified" in c, "coverage does not distinguish what it MEASURED from what it was TOLD"
 
 
-def test_short_lived_memory_stays_staged_without_production_writers():
-    """A callable cleanup method does not prove the memory tier is in use.
+def test_short_lived_memory_is_live_only_with_production_writers():
+    """Working and session memory are live because both authenticated chat routes write them.
 
-    /api/chat now invokes the lifecycle methods, but neither working nor
-    session memory has a production writer, and /api/brain/chat is separate.
-    A future implementation should wire both before promoting these rows.
+    This test guards the opposite drift from the old version: once production
+    writers exist, the registry must not keep describing the tiers as staged.
     """
-    from ai.hub.capabilities import REGISTRY, layer_state
+    from ai.hub.capabilities import REGISTRY
 
     rows = {cap.id: cap for cap in REGISTRY}
     for ident in ("memory.working", "memory.session"):
-        assert rows[ident].state == "staged"
-        assert "no production writer" in rows[ident].note.lower()
-        assert "/api/brain/chat" in rows[ident].note
-    assert layer_state("B") == "staged", "the §4 intelligence rollup should follow its child rows"
+        assert rows[ident].state == "live"
+        assert "authenticated chat routes" in rows[ident].note.lower()
 
 
 def test_coverage_is_measured_rather_than_asserted():
