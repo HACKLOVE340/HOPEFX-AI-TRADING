@@ -254,6 +254,21 @@ def test_the_model_is_told_what_the_platform_is(client, monkeypatch):
     assert "ollama/" in prompt, "the live model routing did not reach the model"
 
 
+def test_chat_core_is_general_purpose_not_trading_confined(client, monkeypatch):
+    local = RecordingProvider("ollama")
+    _install(monkeypatch, {"ollama": local}, local_ready=True)
+
+    client.post(
+        "/api/chat",
+        json={"message": "Help me outline a resignation letter.", "session_id": "assistant"},
+    )
+
+    prompt = local.calls[-1]["prompt"]
+    assert "general-purpose intelligence interface" in prompt
+    assert "Trading is an important specialist domain, not the boundary" in prompt
+    assert "outside trading/finance/platform scope, politely redirect" not in prompt
+
+
 def test_the_brief_reaches_brain_chat_and_the_support_widget_session(client, monkeypatch):
     local = RecordingProvider("ollama")
     _install(monkeypatch, {"ollama": local}, local_ready=True)
