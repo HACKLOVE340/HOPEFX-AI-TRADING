@@ -6,6 +6,7 @@
  */
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PresenceStage } from '../hub/PresenceStage';
@@ -26,7 +27,7 @@ const chart: Surface = {
   data: { points: [3300, 3310, 3320] },
 };
 
-function stage(overrides: Partial<React.ComponentProps<typeof PresenceStage>> = {}) {
+function stage(overrides: Partial<ComponentProps<typeof PresenceStage>> = {}) {
   return render(
     <PresenceStage
       presence={{ state: 'idle' } as never}
