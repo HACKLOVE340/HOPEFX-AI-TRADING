@@ -25,6 +25,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Hand, Mic, Minimize2, Monitor, Send, Square, Volume2, VolumeX, X } from 'lucide-react';
 
 import { PresenceCore } from './PresenceCore';
@@ -46,6 +47,8 @@ import { describePanel } from './panelSchema';
 import { geometryFor } from './layoutStrategy';
 import { CognitiveStream } from './cognitiveStream';
 import { selectSource } from './visionSource';
+import { useDisplays } from './useDisplays';
+import { assignSurfacesToScreens, describeDisplays } from './displays';
 
 const C = {
   void: '#070c16',
@@ -260,6 +263,145 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
   const stacked = visible.filter((p) => p.collapsed);
   const hidden = placements.length - visible.length;
   const hasSurfaces = visible.length > 0;
+
+  // Multi-display permission is requested only by an operator action. Once
+  // measured, secondary surfaces render through React portals into real popup
+  // windows positioned on the measured secondary screens. React state remains
+  // owned by this stage, so callbacks and live updates stay one coherent tree.
+  const { snapshot: displaySnapshot, request: requestDisplays } = useDisplays();
+  const [displayWindows, setDisplayWindows] = useState<Record<string, Window>>({});
+  const displayWindowsRef = useRef<Record<string, Window>>({});
+  const [displayReason, setDisplayReason] = useState('');
+
+  useEffect(() => {
+    displayWindowsRef.current = displayWindows;
+  }, [displayWindows]);
+
+  const displayPlan = useMemo(
+    () =>
+      assignSurfacesToScreens(
+        shown.map(({ surface }) => ({ id: surface.id, priority: surface.priority })),
+        displaySnapshot,
+      ),
+    [shown, displaySnapshot],
+  );
+
+  const offloadedIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const [screenLabel, popup] of Object.entries(displayWindows)) {
+      if (popup.closed) continue;
+      for (const id of displayPlan.byScreen[screenLabel] ?? []) ids.add(id);
+    }
+    return ids;
+  }, [displayWindows, displayPlan]);
+
+  const mainShown = shown.filter(({ surface }) => !offloadedIds.has(surface.id));
+  const spreadActive = Object.values(displayWindows).some((popup) => !popup.closed);
+
+  const gatherDisplays = useCallback(() => {
+    for (const popup of Object.values(displayWindowsRef.current)) {
+      if (!popup.closed) popup.close();
+    }
+    displayWindowsRef.current = {};
+    setDisplayWindows({});
+    setDisplayReason('All surfaces are back on the primary display.');
+  }, []);
+
+  const detectDisplays = useCallback(async () => {
+    const next = await requestDisplays();
+    setDisplayReason(describeDisplays(next));
+  }, [requestDisplays]);
+
+  const spreadDisplays = useCallback(() => {
+    if (displaySnapshot.state !== 'measured' || displaySnapshot.screens.length <= 1) {
+      setDisplayReason(describeDisplays(displaySnapshot));
+      return;
+    }
+    if (shown.length === 0) {
+      setDisplayReason('Open at least one workspace surface before spreading the plane.');
+      return;
+    }
+
+    const primary =
+      displaySnapshot.screens.find((screen) => screen.isPrimary) ?? displaySnapshot.screens[0]!;
+    const opened: Record<string, Window> = {};
+    let blocked = 0;
+
+    displaySnapshot.screens.forEach((screen, index) => {
+      if (screen.label === primary.label) return;
+      const assigned = displayPlan.byScreen[screen.label] ?? [];
+      if (assigned.length === 0) return;
+
+      const safeLabel = screen.label.replace(/[^a-z0-9_-]+/gi, '-').slice(0, 32);
+      const name = 'hopefx-display-' + index + '-' + safeLabel;
+      const features =
+        'popup=yes,left=' + screen.left +
+        ',top=' + screen.top +
+        ',width=' + Math.max(320, screen.width) +
+        ',height=' + Math.max(240, screen.height);
+      const popup = window.open('', name, features);
+      if (!popup) {
+        blocked += 1;
+        return;
+      }
+
+      popup.document.title = 'HOPEFX · ' + screen.label;
+      popup.document.documentElement.style.background = C.void;
+      popup.document.body.style.margin = '0';
+      popup.document.body.style.background = C.void;
+      popup.document.body.style.color = C.text;
+      popup.document.body.setAttribute('data-hopefx-display', screen.label);
+
+      if (!popup.document.head.querySelector('[data-hopefx-shared-style]')) {
+        document.querySelectorAll('link[rel="stylesheet"], style').forEach((node) => {
+          const clone = node.cloneNode(true) as Element;
+          clone.setAttribute('data-hopefx-shared-style', 'true');
+          popup.document.head.appendChild(clone);
+        });
+      }
+
+      opened[screen.label] = popup;
+    });
+
+    if (Object.keys(opened).length === 0) {
+      setDisplayReason(
+        blocked > 0
+          ? 'The browser blocked the secondary display window. Allow popups for this app, then try again.'
+          : 'There are no secondary surfaces to place on another display.',
+      );
+      return;
+    }
+
+    displayWindowsRef.current = opened;
+    setDisplayWindows(opened);
+    setDisplayReason(
+      blocked > 0
+        ? 'Spread to ' + Object.keys(opened).length + ' secondary display window(s); ' + blocked + ' popup(s) were blocked.'
+        : displayPlan.reason,
+    );
+  }, [displaySnapshot, displayPlan, shown.length]);
+
+  // Closing a satellite manually must put its surfaces back here.
+  useEffect(() => {
+    if (!spreadActive) return;
+    const timer = window.setInterval(() => {
+      setDisplayWindows((current) => {
+        const alive = Object.fromEntries(Object.entries(current).filter(([, popup]) => !popup.closed));
+        return Object.keys(alive).length === Object.keys(current).length ? current : alive;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [spreadActive]);
+
+  useEffect(
+    () => () => {
+      for (const popup of Object.values(displayWindowsRef.current)) {
+        if (!popup.closed) popup.close();
+      }
+      displayWindowsRef.current = {};
+    },
+    [],
+  );
 
   /**
    * §18's pointer half, given the caller it never had.
@@ -755,7 +897,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
                 ))}
               </div>
             )}
-            {shown.map(({ surface, span, descriptor, strategy }) => (
+            {mainShown.map(({ surface, span, descriptor, strategy }) => (
               <SurfaceView
                 key={surface.id}
                 surface={surface}
@@ -772,6 +914,61 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
           </div>
         )}
       </div>
+
+      {Object.entries(displayWindows).map(([screenLabel, popup]) => {
+        if (popup.closed) return null;
+        const ids = new Set(displayPlan.byScreen[screenLabel] ?? []);
+        const onThisDisplay = shown.filter(({ surface }) => ids.has(surface.id));
+        if (onThisDisplay.length === 0) return null;
+        return createPortal(
+          <main
+            aria-label={'HOPEFX secondary display ' + screenLabel}
+            style={{
+              minHeight: '100vh',
+              boxSizing: 'border-box',
+              padding: 14,
+              display: 'grid',
+              gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
+              gap: 12,
+              alignContent: 'start',
+              background: C.void,
+              color: C.text,
+            }}
+          >
+            <div
+              style={{
+                gridColumn: 'span 12',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                borderBottom: '1px solid ' + C.edge,
+                paddingBottom: 10,
+              }}
+            >
+              <strong>HOPEFX · {screenLabel}</strong>
+              <span style={label}>
+                {onThisDisplay.length} {onThisDisplay.length === 1 ? 'surface' : 'surfaces'}
+              </span>
+            </div>
+            {onThisDisplay.map(({ surface, descriptor, strategy }) => (
+              <SurfaceView
+                key={surface.id}
+                surface={surface}
+                span={12}
+                descriptor={descriptor}
+                layoutStrategy={strategy}
+                focused={shownFocus === surface.id}
+                spokenAbout={spokenAbout.includes(surface.id)}
+                onClose={() => onCloseSurface(surface.id)}
+                onPin={() => onPinSurface(surface.id)}
+                onDrill={onDrillSurface}
+              />
+            ))}
+          </main>,
+          popup.document.body,
+          'display-' + screenLabel,
+        );
+      })}
 
       {screenOn && (
         <div
@@ -856,6 +1053,27 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         </button>
         <button
           type="button"
+          onClick={() => void detectDisplays()}
+          title={displaySnapshot.reason || 'Read the browser display layout. Permission is requested only from this button.'}
+          style={{ ...control, borderColor: displaySnapshot.state === 'measured' ? C.core : C.edge2 }}
+        >
+          <Monitor size="1em" aria-hidden />
+          {displaySnapshot.state === 'measured'
+            ? String(displaySnapshot.count ?? displaySnapshot.screens.length) + ' displays'
+            : 'Detect displays'}
+        </button>
+        {displaySnapshot.state === 'measured' && (displaySnapshot.count ?? 0) > 1 && (
+          <button
+            type="button"
+            onClick={spreadActive ? gatherDisplays : spreadDisplays}
+            aria-pressed={spreadActive}
+            style={{ ...control, borderColor: spreadActive ? C.core : C.edge2 }}
+          >
+            <Monitor size="1em" aria-hidden /> {spreadActive ? 'Gather displays' : 'Spread displays'}
+          </button>
+        )}
+        <button
+          type="button"
           onClick={() => void toggleScreenShare()}
           aria-pressed={screenOn}
           title={screenReason || (screenOn ? 'Stop sharing the selected screen.' : 'Share a screen; this permission is separate from camera access.')}
@@ -863,9 +1081,9 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         >
           <Monitor size="1em" aria-hidden /> {screenOn ? 'Screen on' : 'Screen'}
         </button>
-        {screenReason && (
+        {(screenReason || displayReason) && (
           <span role="status" style={{ color: C.quiet, fontSize: 'var(--fs-label)' }}>
-            {screenReason}
+            {[screenReason, displayReason].filter(Boolean).join(' · ')}
           </span>
         )}
       </form>
