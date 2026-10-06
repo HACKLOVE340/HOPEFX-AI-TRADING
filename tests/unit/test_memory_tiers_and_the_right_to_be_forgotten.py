@@ -63,7 +63,14 @@ def test_forgetting_removes_the_fact_from_every_tier():
     from ai.memory import governance, tiers
 
     for tier in tiers.TIERS:
-        tiers.remember(tier, operator="owner", kind="note", value=f"something in {tier}", source="test")
+        tiers.remember(
+            tier,
+            operator="owner",
+            kind="note",
+            value=f"something in {tier}",
+            source="test",
+            **({"approved_by": "owner", "approved_at": "test"} if tier == "long_term" else {}),
+        )
 
     result = governance.forget(operator="owner")
     assert result.complete is True
@@ -215,7 +222,14 @@ def test_every_tier_is_bounded():
 
     for tier in tiers.TIERS:
         for i in range(tiers.LIMITS[tier] + 25):
-            tiers.remember(tier, operator="owner", kind="n", value=i, source="test")
+            tiers.remember(
+                tier,
+                operator="owner",
+                kind="n",
+                value=i,
+                source="test",
+                **({"approved_by": "owner", "approved_at": "test"} if tier == "long_term" else {}),
+            )
         assert len(tiers.recall(tier, operator="owner", limit=10_000)) <= tiers.LIMITS[tier]
 
 
@@ -259,7 +273,14 @@ def test_a_credential_is_refused_at_every_tier():
     try:
         for tier in tiers.TIERS:
             with pytest.raises(GuardrailViolation):
-                tiers.remember(tier, operator="owner", kind="n", value="sk-live-abcdef0123456789", source="test")
+                tiers.remember(
+                    tier,
+                    operator="owner",
+                    kind="n",
+                    value="sk-live-abcdef0123456789",
+                    source="test",
+                    **({"approved_by": "owner", "approved_at": "test"} if tier == "long_term" else {}),
+                )
     finally:
         reset_known_secrets()
 
