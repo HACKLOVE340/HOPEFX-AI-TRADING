@@ -155,6 +155,7 @@ class StrategyVersion:
     #: The dry-run report this version was admitted on (§A24) — bound to
     #: `source_hash`, so the evidence describes exactly this code.
     dry_run: dict[str, Any] | None = None
+    activation_scope: ExecutionScope | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -170,6 +171,7 @@ class StrategyVersion:
             "validation_errors": self.validation_errors,
             "performance_metrics": self.performance_metrics,
             "dry_run": self.dry_run,
+            "activation_scope": self.activation_scope.value if self.activation_scope else None,
         }
 
 
@@ -371,6 +373,9 @@ class DynamicStrategyRegistry:
         # Phase 2: Compilation in isolated namespace
         try:
             instance = self._compile_strategy(name, source_code, symbol=symbol, timeframe=timeframe)
+            # Match the two-step candles-history contract used by the mandatory dry run.
+            if not getattr(instance, "input_contract", None):
+                instance.input_contract = "candles_history"
             version.instance = instance
             version.state = StrategyState.VALIDATED
         except Exception as exc:
@@ -416,27 +421,42 @@ class DynamicStrategyRegistry:
         """
         async with self._lock:
             version = self._versions.get(version_id)
-            if version and version.candidate is not None:
+            if not version:
+                raise ValueError(f"Version not found: {version_id}")
+            if scope is ExecutionScope.LIVE and version.candidate is None:
+                raise ValueError(
+                    "Strategy activation denied (LIVE_APPROVAL_REQUIRED): "
+                    "dry-run-only strategies are paper-only until a validated "
+                    "ResearchCandidate and explicit live approval exist"
+                )
+            if version.candidate is not None:
                 decision = self._execution_boundary.evaluate(version.candidate, scope, approval)
                 if not decision.allowed:
                     raise ValueError(f"Strategy activation denied ({decision.reason_code}): {decision.reason}")
-            version = self._versions.get(version_id)
-            if not version:
-                raise ValueError(f"Version not found: {version_id}")
             if version.state not in (StrategyState.VALIDATED, StrategyState.PAUSED):
                 raise ValueError(
                     f"Cannot activate strategy in state '{version.state.value}'. Must be 'validated' or 'paused'."
                 )
+            if version.instance is None:
+                raise ValueError("Cannot activate strategy without a compiled runtime instance")
+            starter = getattr(version.instance, "start", None)
+            if callable(starter):
+                starter()
 
             # Deactivate previous version for this strategy name
             prev = self._active.get(version.name)
             if prev and prev.version_id != version_id:
+                stopper = getattr(prev.instance, "stop", None)
+                if callable(stopper):
+                    stopper()
                 prev.state = StrategyState.RETIRED
+                prev.activation_scope = None
                 prev.instance = None  # Free memory
                 await self._persist_version(prev)
 
             # Activate new version
             version.state = StrategyState.ACTIVE
+            version.activation_scope = scope
             version.activated_at = datetime.now(UTC)
             self._active[version.name] = version
 
@@ -453,7 +473,11 @@ class DynamicStrategyRegistry:
             version = self._active.pop(name, None)
             if not version:
                 raise ValueError(f"No active strategy with name '{name}'")
+            pauser = getattr(version.instance, "pause", None)
+            if callable(pauser):
+                pauser()
             version.state = StrategyState.PAUSED
+            version.activation_scope = None
             await self._persist_version(version)
 
         await self._publish_update(version.version_id, "deactivated")
@@ -481,6 +505,9 @@ class DynamicStrategyRegistry:
             "total_versions": len(self._versions),
             "active_strategies": len(self._active),
             "active_names": list(self._active.keys()),
+            "durable": False,
+            "cross_worker_coherent": False,
+            "storage": "memory_only",
             "states": {
                 state.value: sum(1 for v in self._versions.values() if v.state == state) for state in StrategyState
             },

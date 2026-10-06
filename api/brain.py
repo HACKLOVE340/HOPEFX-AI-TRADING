@@ -24,6 +24,7 @@ import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone as _tz
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
@@ -177,7 +178,7 @@ class DeployRequest(BaseModel):
     strategy_code: str
     symbol: str = "XAU_USD"
     timeframe: str = "H1"
-    mode: str = "paper"
+    mode: Literal["paper", "live"] = "paper"
 
 
 class DeployResponse(BaseModel):
@@ -511,6 +512,18 @@ async def deploy_strategy(
 
     registry = get_dynamic_registry()
 
+    requested_scope = ExecutionScope(req.mode)
+    actual_scope = _activation_scope()
+    if requested_scope is not actual_scope:
+        return DeployResponse(
+            success=False,
+            message=(
+                f"Requested {req.mode} activation does not match this deployment's "
+                f"{actual_scope.value} broker mode. Nothing was activated."
+            ),
+            status="mode_mismatch",
+        )
+
     # Phase 1: register (AST safety validation + isolated compilation).
     try:
         version_id = await registry.register_strategy(
@@ -558,7 +571,7 @@ async def deploy_strategy(
 
     # Phase 2: activate (atomic swap into the live active strategy set).
     try:
-        await registry.activate_strategy(scope=_activation_scope(), version_id=version_id)
+        await registry.activate_strategy(scope=actual_scope, version_id=version_id)
     except Exception as exc:
         # Registered/validated but activation failed — be honest about the
         # partial state instead of reporting a successful deploy.
@@ -567,7 +580,7 @@ async def deploy_strategy(
             success=False,
             message=(
                 f"Strategy '{req.strategy_name}' validated and registered but activation FAILED — "
-                "it is NOT live. Check server logs."
+                "it is NOT active for execution. Check validation/approval logs."
             ),
             strategy_id=version_id,
             status="validated_not_activated",
@@ -579,8 +592,9 @@ async def deploy_strategy(
     return DeployResponse(
         success=True,
         message=(
-            f"Strategy '{req.strategy_name}' passed its dry run and was deployed and activated for {req.mode} "
-            f"trading. Dry run: {dry_run.get('reason') if dry_run else 'n/a'}"
+            f"Strategy '{req.strategy_name}' passed its dry run and is active for {req.mode} execution. "
+            "Paper activation is an evidence-gathering experiment, not live approval. "
+            f"Dry run: {dry_run.get('reason') if dry_run else 'n/a'}"
         ),
         strategy_id=version_id,
         status="active",

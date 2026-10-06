@@ -27,6 +27,24 @@ they are not equally trustworthy, so they are separated:
 ---
 
 
+## Generated strategy activation repair — 2026-10-06
+
+The notification role, registry identity, MovingAverage live contract and OHLCV
+bridge were repaired at branch head 205bd730. This follow-up closes generated
+strategy reachability without weakening live controls. Active dynamic versions
+record the scope that was actually authorised and start their compiled instance.
+Runtime uses the same candles-history contract exercised by the mandatory dry
+run. Generated strategies reach the canonical StrategyBrain -> risk -> execution
+path only when both activation scope and deployment broker are paper.
+Candidate-less generated code is refused at live scope; live still requires the
+validated-candidate evidence and explicit human approval boundary.
+
+The registry remains memory-only and reports durable=false,
+cross_worker_coherent=false and storage=memory_only. Redis/multiworker restart
+proof, deployed browser paper proof, model/provider latency, physical
+voice/vision devices, live-venue behavior and hosted CI remain runtime
+verification items. No live activation or model promotion is certified here.
+
 ## AI and trading runtime repair — 2026-10-06
 
 Warm workers now read durable memory from SQL; correction, deletion, session

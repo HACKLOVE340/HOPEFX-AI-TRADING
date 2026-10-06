@@ -20,6 +20,7 @@ Features:
 """
 
 import logging
+import os
 from collections import deque
 from datetime import datetime, timezone
 
@@ -30,6 +31,7 @@ import numpy as np
 import pandas as pd
 
 from .base import BaseStrategy, Signal, SignalType, StrategyStatus
+from .strategy_execution_boundary import ExecutionScope
 
 logger = logging.getLogger(__name__)
 
@@ -197,6 +199,40 @@ class StrategyBrain:
                     )
                     return None
                 return raw_signal
+
+            if getattr(strategy, "input_contract", None) == "candles_history":
+                history = dict(data)
+                history["candles"] = [dict(bar) for bar in bars]
+                raw_signal = strategy.generate_signal(strategy.analyze(history))
+                if raw_signal is None:
+                    return None
+                if isinstance(raw_signal, Signal):
+                    return raw_signal
+                if not isinstance(raw_signal, dict):
+                    return None
+                direction = raw_signal.get("type", raw_signal.get("signal_type"))
+                text = str(getattr(direction, "value", direction) or "").upper()
+                if text in {"BUY", "LONG", "STRONG_BUY"}:
+                    signal_type = SignalType.BUY
+                elif text in {"SELL", "SHORT", "STRONG_SELL"}:
+                    signal_type = SignalType.SELL
+                else:
+                    return None
+                try:
+                    price = float(raw_signal.get("entry_price", raw_signal.get("price", bars[-1]["close"])))
+                    confidence = float(raw_signal.get("confidence", 0.0))
+                except (TypeError, ValueError):
+                    return None
+                if not np.isfinite(price) or price <= 0.0 or not np.isfinite(confidence) or confidence < 0.0:
+                    return None
+                return Signal(
+                    signal_type=signal_type,
+                    symbol=strategy.config.symbol,
+                    price=price,
+                    timestamp=datetime.now(UTC),
+                    confidence=min(confidence, 1.0),
+                    metadata=dict(raw_signal.get("metadata") or {}),
+                )
 
             frame = pd.DataFrame(bars)
             frame.columns = [str(column).lower() for column in frame.columns]
@@ -657,7 +693,15 @@ class StrategyBrain:
         """
         import inspect
 
-        if not self.strategies:
+        try:
+            from strategies.dynamic_registry import get_dynamic_registry
+
+            dynamic_versions = get_dynamic_registry().get_active_strategies()
+        except Exception as exc:
+            logger.warning("Strategy Brain: dynamic registry unavailable: %s", exc)
+            dynamic_versions = {}
+
+        if not self.strategies and not dynamic_versions:
             return []
 
         result_signals: list[dict] = []
@@ -722,29 +766,57 @@ class StrategyBrain:
                     "timestamp": __import__("time").time(),
                 }
 
-                consensus = self.analyze_joint(data)
+                if self.strategies:
+                    consensus = self.analyze_joint(data)
+                    if consensus.get("consensus_reached") and consensus.get("consensus_signal"):
+                        sig = consensus["consensus_signal"]
+                        action = "buy" if sig.signal_type is SignalType.BUY else "sell"
+                        meta = sig.metadata or {}
+                        agreeing = meta.get("agreeing_strategies") or ["strategy_brain"]
+                        result_signals.append(
+                            {
+                                "action": action,
+                                "symbol": symbol,
+                                "size": float(meta.get("size", 0.01)),
+                                "confidence": float(sig.confidence),
+                                "price": float(sig.price),
+                                "entry_price": float(sig.price),
+                                "strategy": agreeing[0] if agreeing else "strategy_brain",
+                                "regime": regime_str,
+                            }
+                        )
 
-                if consensus.get("consensus_reached") and consensus.get("consensus_signal"):
-                    sig = consensus["consensus_signal"]
-                    action = (
-                        "buy"
-                        if sig.signal_type == __import__("strategies.base", fromlist=["SignalType"]).SignalType.BUY
-                        else "sell"
-                    )
-                    meta = sig.metadata or {}
-                    agreeing = meta.get("agreeing_strategies") or ["strategy_brain"]
-                    result_signals.append(
-                        {
-                            "action": action,
-                            "symbol": symbol,
-                            "size": float(meta.get("size", 0.01)),
-                            "confidence": float(sig.confidence),
-                            "price": float(sig.price),
-                            "entry_price": float(sig.price),
-                            "strategy": agreeing[0] if agreeing else "strategy_brain",
-                            "regime": regime_str,
-                        }
-                    )
+                if os.getenv("BROKER_TYPE", "paper").strip().lower() == "paper":
+                    symbol_key = "".join(ch for ch in str(symbol).upper() if ch.isalnum())
+                    for version in dynamic_versions.values():
+                        if getattr(version, "activation_scope", None) is not ExecutionScope.PAPER:
+                            continue
+                        version_symbol = "".join(
+                            ch for ch in str(getattr(version, "symbol", "")).upper() if ch.isalnum()
+                        )
+                        if version_symbol and version_symbol != symbol_key:
+                            continue
+                        strategy = getattr(version, "instance", None)
+                        if strategy is None or getattr(strategy, "status", None) is not StrategyStatus.RUNNING:
+                            continue
+                        sig = self._signal_from_strategy(strategy, data)
+                        if sig is None:
+                            continue
+                        meta = sig.metadata or {}
+                        result_signals.append(
+                            {
+                                "action": "buy" if sig.signal_type is SignalType.BUY else "sell",
+                                "symbol": symbol,
+                                "size": float(meta.get("size", 0.01)),
+                                "confidence": float(sig.confidence),
+                                "price": float(sig.price),
+                                "entry_price": float(sig.price),
+                                "strategy": f"dynamic::{version.name}",
+                                "dynamic_version_id": version.version_id,
+                                "paper_experiment": True,
+                                "regime": regime_str,
+                            }
+                        )
 
             except Exception as e:
                 logger.error("generate_signals error for %s: %s", symbol, e)
