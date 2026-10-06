@@ -571,10 +571,18 @@ class TestFixesRouter:
             body = ApproveFixRequest(endpoint="/api/auth/login")
             result = await approve_fix(body, mock_request)
 
-        # Still returns approved — PR error is surfaced but doesn't block
-        assert result["status"] == "approved"
+        # Delivery failure is not completion: the quorum-approved proposal
+        # stays pending so publication can be retried.
+        assert result["status"] == "approval_complete_pr_failed"
         assert result["pr_status"] == "error"
         assert result["pr_error"] == "token invalid"
+        assert "fixes:approved" not in [
+            call.args[0] for call in mock_redis.rpush.call_args_list if call.args
+        ]
+        pending_write = json.loads(mock_redis.rpush.call_args_list[-1].args[1])
+        assert pending_write["status"] == "pending"
+        assert pending_write["pr_status"] == "error"
+        assert len(pending_write["approvals"]) == 2
 
     @pytest.mark.asyncio
     async def test_decline_fix_archives_record(self):

@@ -275,23 +275,25 @@ async def approve_fix(
     #
     # The rule now lives in one place and both callers use it.
     approvals: list[dict[str, Any]] = list(fix_record.get("approvals") or [])
-    if any(a.get("approver") == approver for a in approvals):
+    already_approved = any(a.get("approver") == approver for a in approvals)
+    if not already_approved:
+        approvals.append(
+            {
+                "approver": approver,
+                "approver_role": approver_role,
+                "decision": "approve",
+                "at": datetime.now(UTC).isoformat(),
+            }
+        )
+        fix_record["approvals"] = approvals
+
+    kind = fix_record.get("kind") or ("repair" if fix_record.get("origin") == "ai" else "manual")
+    verdict = quorum(approvals, kind=kind)
+    if already_approved and not verdict.met:
         raise HTTPException(
             status_code=409,
             detail="This approver has already decided on the fix; a quorum needs distinct people",
         )
-    approvals.append(
-        {
-            "approver": approver,
-            "approver_role": approver_role,
-            "decision": "approve",
-            "at": datetime.now(UTC).isoformat(),
-        }
-    )
-    fix_record["approvals"] = approvals
-
-    kind = fix_record.get("kind") or ("repair" if fix_record.get("origin") == "ai" else "manual")
-    verdict = quorum(approvals, kind=kind)
     if not verdict.met:
         # Put the record back with the approval recorded on it. Removing it here
         # and re-adding it on the second approval would lose it if this process
@@ -316,11 +318,9 @@ async def approve_fix(
             "approvals": approvals,
         }
 
-    if redis and raw_match is not None:
-        await redis.lrem("fixes:queue", 1, raw_match)
-
-    # Trigger GitHub PR pipeline
-    pr_result: dict[str, Any] = {"status": "skipped"}
+    # Trigger GitHub PR pipeline. Keep the proposal pending until a PR
+    # actually exists: quorum approval and delivery are two different facts.
+    pr_result: dict[str, Any] = {"status": "error", "error": "PR publisher did not run"}
     try:
         from security.github_pr_publisher import get_pr_publisher
 
@@ -332,10 +332,35 @@ async def approve_fix(
             fix_ts=fix_record.get("ts"),
         )
     except Exception as exc:
-        logger.error("fixes router: PR publisher error for %s: %s", endpoint, exc)
+        logger.error("fixes router: PR publisher error for %s: %s", endpoint, type(exc).__name__)
         pr_result = {"status": "error", "error": "PR publish failed — check server logs"}
 
-    # Archive approved record
+    pr_created = pr_result.get("status") == "created" and bool(pr_result.get("pr_url"))
+    if not pr_created:
+        # Preserve both approvals and the delivery failure on the pending
+        # record. An existing quorum approver may retry publication without
+        # manufacturing a third approval.
+        fix_record["approvals"] = approvals
+        fix_record["quorum"] = verdict.reason
+        fix_record["pr_status"] = "error"
+        fix_record["pr_error"] = pr_result.get("error") or "PR publisher did not return a created PR"
+        if redis and raw_match is not None:
+            await redis.lrem("fixes:queue", 1, raw_match)
+            await redis.rpush("fixes:queue", json.dumps(fix_record))
+        logger.error("fixes router: approval quorum met but PR was not created for %s", endpoint)
+        return {
+            "status": "approval_complete_pr_failed",
+            "endpoint": endpoint,
+            "reason": "Approval quorum is complete, but no pull request was created; the fix remains pending",
+            "pr_status": "error",
+            "pr_error": fix_record["pr_error"],
+            "approvals": approvals,
+        }
+
+    if redis and raw_match is not None:
+        await redis.lrem("fixes:queue", 1, raw_match)
+
+    # Archive only after a real pull request exists.
     approved_record = {
         **fix_record,
         "status": "approved",

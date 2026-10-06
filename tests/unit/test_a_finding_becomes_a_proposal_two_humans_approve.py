@@ -578,3 +578,50 @@ async def test_request_body_cannot_spoof_fix_decline_identity(monkeypatch):
     declined = json.loads(redis.lists["fixes:declined"][0])
     assert declined["declined_by"] == "ann"
     assert "forged-superadmin" not in json.dumps(declined)
+
+
+
+@pytest.mark.asyncio
+async def test_quorum_approver_can_retry_pr_after_delivery_failure(monkeypatch):
+    """A failed PR is retriable without inventing a third human approval."""
+    from api.security import fixes
+
+    redis = _FakeRedis()
+    record = {
+        "endpoint": "/api/x",
+        "fix": "x = 1\n",
+        "status": "pending",
+        "origin": "ai",
+        "approvals": [
+            {"approver": "ann", "approver_role": "admin", "decision": "approve"},
+            {"approver": "sue", "approver_role": "superadmin", "decision": "approve"},
+        ],
+        "pr_status": "error",
+    }
+    await redis.rpush("fixes:queue", json.dumps(record))
+    monkeypatch.setattr(fixes, "_get_redis", lambda: _async(redis))
+    monkeypatch.setattr(fixes, "_require_admin", lambda _r: _payload("sue", "superadmin"))
+
+    class _Publisher:
+        async def publish(self, **_kwargs):
+            return {
+                "status": "created",
+                "pr_url": "https://example.invalid/pr/2",
+                "pr_number": 2,
+                "branch": "auto-heal/retry",
+                "file_path": "api/x.py",
+            }
+
+    monkeypatch.setattr("security.github_pr_publisher.get_pr_publisher", lambda: _Publisher())
+
+    result = await fixes.approve_fix(
+        fixes.ApproveFixRequest(endpoint="/api/x"),
+        request=object(),
+        user=None,
+    )
+
+    assert result["status"] == "approved"
+    archived = json.loads(redis.lists["fixes:approved"][0])
+    assert len(archived["approvals"]) == 2
+    assert {a["approver"] for a in archived["approvals"]} == {"ann", "sue"}
+    assert redis.lists["fixes:queue"] == []
