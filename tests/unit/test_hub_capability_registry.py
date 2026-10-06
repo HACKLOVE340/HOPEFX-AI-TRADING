@@ -247,7 +247,8 @@ def test_ai_hub_live_rows_point_at_their_real_production_consumers():
     }
     for ident, (path, needle) in expected.items():
         assert rows[ident].state == "live", f"{ident} regressed from its wired production state"
-        assert rows[ident].evidence.startswith(path), f"{ident} evidence no longer points at its consumer"
+        assert rows[ident].evidence, f"{ident} lost implementation evidence"
+        assert rows[ident].consumer_evidence.startswith(path), f"{ident} lost its production consumer evidence"
         source = Path(path).read_text(encoding="utf-8")
         assert needle in source, f"{ident} is marked live but its production consumer no longer names {needle!r}"
 
