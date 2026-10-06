@@ -21,4 +21,17 @@ describe('security fixes API contract', () => {
     });
     post.mockRestore();
   });
+
+  it('requires the scan payload the backend model expects', async () => {
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { status: 'queued' } });
+    const payload = {
+      endpoint: '/api/trading/order',
+      code: 'dangerous code',
+      severity: 'high' as const,
+      rule: 'manual',
+    };
+    await securityFixesApi.scan(payload);
+    expect(post).toHaveBeenCalledWith('/security/fixes/scan', payload);
+    post.mockRestore();
+  });
 });

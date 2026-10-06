@@ -1333,7 +1333,8 @@ export const securityFixesApi = {
   // the authenticated token and deliberately ignore client-supplied names.
   approve:    (endpoint: string)                 => api.post('/security/fixes/approve', { endpoint }),
   decline:    (endpoint: string, reason?: string)=> api.post('/security/fixes/decline', { endpoint, reason }),
-  scan:       ()                                 => api.post('/security/fixes/scan'),
+  scan:       (payload: { endpoint: string; code: string; severity?: 'high' | 'medium' | 'low'; rule?: string }) =>
+    api.post('/security/fixes/scan', payload),
 };
 
 // ── Affiliate API ─────────────────────────────────────────────────────────────

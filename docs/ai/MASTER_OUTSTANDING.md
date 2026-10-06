@@ -8157,3 +8157,9 @@ each decision. It never manufactures a terminal approval locally; two-person
 quorum and PR-delivery truth remain server-owned.
 
 Evidence: `frontend/src/test/security_fixes_api_contract.test.ts`.
+
+
+The same contract pass corrected the currently-unused frontend
+`securityFixesApi.scan` helper: it now requires the backend's scan payload
+instead of issuing an empty POST. No production caller was found, so this is a
+contract hardening change, not a claim that a scan UI is wired.
