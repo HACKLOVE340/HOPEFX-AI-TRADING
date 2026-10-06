@@ -7,11 +7,11 @@
  * would be `hopefx-dead-controls` wearing a camera: a component that exists,
  * reads correctly, and never runs.
  *
- * So what is built here is the half that is genuinely available and genuinely
- * useful: **pointer gestures**, which need no camera and no consent, and
- * **object reference**, which is a hit test against the scene graph. The two
- * registry rows stay `staged` with the missing half named, rather than claiming
- * a capability the platform does not have.
+ * Pointer gestures remain the zero-consent fallback, and object reference is
+ * still a hit test against the measured scene graph. The camera half later
+ * gained a real caller through `useHandGestures`/`HandDetector` and executable
+ * Chromium proof, so the corresponding registry rows are now `live`; this
+ * module does not infer that status from pointer support alone.
  *
  * ## Null rather than the nearest gesture
  *

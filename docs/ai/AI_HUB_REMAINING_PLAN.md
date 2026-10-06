@@ -8,8 +8,10 @@ import coverage; print(coverage())"`), which resolves each `live` claim by
 importing the module or reading the file it names. A row is not built because
 somebody said so.
 
-At the time of writing: **230 capabilities · 223 live · 7 staged · 0 planned ·
-230/230 evidence resolved · 0 discrepancies · 97% built.**
+**Historical initial snapshot:** **230 capabilities · 223 live · 7 staged · 0 planned ·
+230/230 evidence resolved · 0 discrepancies · 97% built.** This is retained as
+point-in-time evidence; the current-branch audit at the top of this file is the
+operative status.
 
 > **As of 2026-09-09 that is 233 rows · 233 live · 0 staged · 0 planned ·
 > 233/233 evidence resolves · 0 discrepancies.** Every number in this document
@@ -31,7 +33,7 @@ it was wrong before, not now.
 Sections finished (nothing planned or staged): §5, §6, §7, §8, §11, §12, §13,
 §14, §15, §16, §17, §19, §20, §22, §23, §25, §27, and both owner tracks — P and S.
 
-**7 rows remain**, across four sections. The owner asked for everything I had
+**Historical Phase H snapshot: 7 rows remained at this point**, across four sections. The owner asked for everything I had
 called blocking to be built, and re-examining the list found I was **wrong
 about four of the six** — I had labelled work I declined to do as
 infrastructure that did not exist:

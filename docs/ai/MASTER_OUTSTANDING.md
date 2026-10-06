@@ -239,7 +239,12 @@ These are not blocked on engineering. They are blocked on someone deciding.
 >   `ml.features_extended.build_inference_features` is the training builder,
 >   used by both live scorers. Test:
 >   `test_live_scorer_builds_extended_features_instead_of_zero_filling_them`.
-> - `train_final_model`'s 80/20 split has no purge gap.
+> - ~~`train_final_model`'s 80/20 split has no purge gap.~~ **Fixed 2026-10-06.**
+>   `ml.train_advanced._purged_holdout_split` removes a gap equal to the
+>   forward-label horizon before the final holdout, and `train_final_model`
+>   records `purge_gap` / `purged_rows` in its metrics. The dated OOS split
+>   also purges the same horizon. Evidence:
+>   `tests/unit/test_a0_oos_split_by_date.py` plus the final-model tests.
 >
 > **Prediction-component audit, 2026-09-25 → 2026-10-01:
 > `docs/audit/2026-09-25-prediction-component-audit.md`.** The owner asked
@@ -6578,6 +6583,15 @@ whether broad event-triggered work has a production execution path.
 The Phase B state gate permits precisely the health-notice caller while the
 row stays staged; a further production reference fails its fixed caller count
 and requires a fresh scope review.
+**2026-10-06 superseding runtime evidence:** the narrow-notice limitation above
+no longer describes the current branch. `ai.jobs.triggered.TriggeredTaskDispatcher`
+subscribes and enqueues reviewed task names,
+`core.startup_factories.init_ai_triggered_tasks` starts the dispatcher/drain
+loop, and `ai.agent.runtime` is reached by the scheduled orchestrated health
+sweep. `parallel.event_triggered` is therefore live in
+`ai/hub/capabilities.py`; the 2026-09-28 paragraph is retained only as the
+historical state before that wiring landed.
+
 
 ## §E49 — The omit list was an accumulation, not a policy (2026-09-10)
 
