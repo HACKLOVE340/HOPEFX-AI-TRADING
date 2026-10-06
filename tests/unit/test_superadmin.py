@@ -903,24 +903,29 @@ class TestMLEndpoints:
         assert resp.status_code == 403
 
     def test_rollback_model_200(self, sa_client):
-        # Mock the registry so the rollback always finds a staging candidate,
+        # Mock the registry so the rollback finds a previously promoted target,
         # regardless of the real registry state on disk.
         mock_registry = MagicMock()
         mock_registry._load.return_value = {
             "active_version": "xgb_v2",
             "versions": {
                 "xgb_v2": {"state": "active", "registered_at": "2026-05-01T00:00:00+00:00"},
-                "xgb_v1": {"state": "staging", "registered_at": "2026-04-01T00:00:00+00:00"},
+                "xgb_v1": {"state": "retired", "promoted_at": "2026-04-01T00:00:00+00:00"},
             },
         }
         mock_registry.rollback = MagicMock()
+        mock_engine = MagicMock()
+        mock_engine.reload_model.return_value = True
         with (
             _two_factor_verified_override(sa_client),
             patch("api.admin.log_activity"),
             patch("ml.model_registry.get_registry", return_value=mock_registry),
+            patch("ml.inference_engine.get_inference_engine", return_value=mock_engine),
         ):
             resp = sa_client.post("/api/superadmin/ml/rollback/xgboost")
         assert resp.status_code == 200
+        mock_registry.rollback.assert_called_once_with("xgb_v1")
+        mock_engine.reload_model.assert_called_once_with()
 
     def test_deploy_model_403_without_2fa(self, sa_client):
         # Mocked for the same reason as the rollback case above: a regressed
@@ -935,13 +940,18 @@ class TestMLEndpoints:
     def test_deploy_model_200(self, sa_client):
         mock_registry = MagicMock()
         mock_registry.promote = MagicMock()
+        mock_engine = MagicMock()
+        mock_engine.reload_model.return_value = True
         with (
             _two_factor_verified_override(sa_client),
             patch("api.admin.log_activity"),
             patch("ml.model_registry.get_registry", return_value=mock_registry),
+            patch("ml.inference_engine.get_inference_engine", return_value=mock_engine),
         ):
             resp = sa_client.post("/api/superadmin/ml/deploy", json={"model": "xgboost", "version": "v3"})
         assert resp.status_code == 200
+        mock_registry.promote.assert_called_once_with("xgboost")
+        mock_engine.reload_model.assert_called_once_with()
 
 
 # ---------------------------------------------------------------------------

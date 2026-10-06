@@ -342,6 +342,14 @@ async def retrain_model(model_name: str, user: TokenPayload = Depends(_require_s
     return {"ok": True, "model": model_name, "status": "retrain_queued"}
 
 
+def _reload_registry_active_model() -> bool:
+    """Use the engine's integrity-checked, registry-bound serving reload."""
+    from ml.inference_engine import get_inference_engine
+
+    reload_model = getattr(get_inference_engine(), "reload_model", None)
+    return callable(reload_model) and reload_model() is True
+
+
 @router.post("/ml/deploy")
 async def deploy_model(body: DeployModelBody, user: TokenPayload = Depends(require_superadmin_2fa)) -> dict:
     _log_superadmin_action(user, "deploy_model", f"{body.model}@{body.version}")
@@ -350,16 +358,14 @@ async def deploy_model(body: DeployModelBody, user: TokenPayload = Depends(requi
 
         registry = get_registry()
         registry.promote(body.model)
-        # Reload the inference engine so it picks up the newly promoted model
-        try:
-            from ml.inference_engine import get_inference_engine
-
-            engine = get_inference_engine()
-            if hasattr(engine, "reload"):
-                await engine.reload() if hasattr(engine.reload, "__await__") else engine.reload()
-        except Exception as exc:
-            logger.warning("deploy_model: inference engine reload failed: %s", exc)
+        if not _reload_registry_active_model():
+            raise HTTPException(
+                status_code=503,
+                detail="Registry promotion recorded, but serving reload was not verified.",
+            )
         return {"ok": True, "model": body.model, "version": body.version, "status": "deployed"}
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.warning("deploy_model %s@%s failed: %s", body.model, body.version, exc)
         raise HTTPException(status_code=500, detail="Deploy failed.") from exc
@@ -369,37 +375,34 @@ async def deploy_model(body: DeployModelBody, user: TokenPayload = Depends(requi
 async def rollback_model(model_name: str, user: TokenPayload = Depends(require_superadmin_2fa)) -> dict:
     _log_superadmin_action(user, "rollback_model", model_name)
     try:
-        from ml.model_registry import STATE_STAGING, get_registry, is_active_state
+        from ml.model_registry import STATE_RETIRED, get_registry, is_active_state
 
         registry = get_registry()
-        # Retire the current active version, then restore the most recent
-        # other active-or-staging version if one exists.
+        # Restore only an unchanged, previously qualified model. Staging is
+        # deliberately excluded: emergency restore cannot bypass promotion.
         manifest = registry._load()
         versions = manifest.get("versions", {})
         active = manifest.get("active_version")
-        # Find the most recent non-active active-state or staging version
         candidates = [
             (name, info)
             for name, info in versions.items()
-            if name != active and (is_active_state(info.get("state")) or info.get("state") == STATE_STAGING)
+            if name != active
+            and (is_active_state(info.get("state")) or info.get("state") == STATE_RETIRED)
+            and isinstance(info.get("promoted_at"), str)
+            and info["promoted_at"].strip()
         ]
         if not candidates:
             raise HTTPException(status_code=404, detail="No previous version available for rollback")
-        # Sort by registered_at descending and pick the most recent
-        candidates.sort(key=lambda x: x[1].get("registered_at", ""), reverse=True)
+        candidates.sort(key=lambda x: x[1]["promoted_at"], reverse=True)
         prev_name, _ = candidates[0]
         # Use rollback() which bypasses quality gates — this is an emergency
         # restore of a previously-validated model, not a new promotion.
         registry.rollback(prev_name)
-        # Reload inference engine
-        try:
-            from ml.inference_engine import get_inference_engine
-
-            engine = get_inference_engine()
-            if hasattr(engine, "reload"):
-                await engine.reload() if hasattr(engine.reload, "__await__") else engine.reload()
-        except Exception as exc:
-            logger.warning("rollback_model: inference engine reload failed: %s", exc)
+        if not _reload_registry_active_model():
+            raise HTTPException(
+                status_code=503,
+                detail="Registry rollback recorded, but serving reload was not verified.",
+            )
         return {"ok": True, "model": model_name, "rolled_back_to": prev_name, "status": "rolled_back"}
     except HTTPException:
         raise
