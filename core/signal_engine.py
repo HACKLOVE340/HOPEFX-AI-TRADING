@@ -2176,6 +2176,20 @@ async def _tick(app_state: Any) -> None:
 
         data: dict[str, Any] | None = await _fetch_market_data(symbol, app_state=app_state)
         if not data:
+            # The scheduled evaluation happened, but no valid price existed.
+            # Record the EVALUATION REQUEST only. There is no direction/order
+            # to replay, so recovery still requires a fresh decision.
+            try:
+                from data_layer.orchestrator import defer_feed_work
+
+                defer_feed_work(
+                    kind="signal_tick",
+                    payload={"symbol": symbol, "source": "signal_engine"},
+                    reason="market_data_unavailable",
+                )
+            except Exception as exc:
+                # Outage bookkeeping is not an availability dependency.
+                logger.error("Could not record deferred signal evaluation for %s: %s", symbol, exc)
             continue
 
         # ── MTF live bar update ───────────────────────────────────────────────

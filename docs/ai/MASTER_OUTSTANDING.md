@@ -4516,10 +4516,13 @@ Proven by execution on the real orchestrator method, not only in tests:
 
 * Failover covers **gold only**. A non-gold symbol gets `None` rather than a
   chain — correct (better than a wrong price) but not covered.
-* Nothing calls `supervisor.defer()` yet. The queue is wired and observed;
-  the decision engine and scheduler have not been taught to use it, so today it
-  records outages without holding work. That is the next step and is named
-  rather than implied.
+* **Signal-engine outage deferral is wired on 2026-10-06.** When the
+  scheduled signal cycle cannot obtain valid market data it records a
+  `signal_tick` evaluation request through the data-layer public surface.
+  The payload carries no direction, order id or approval state, so recovery
+  cannot replay a stale trade; the normal next cycle re-decides on fresh data.
+  Other schedulers still need explicit integrations if they create work while
+  the feed is unavailable.
 * The frontend does not read `/feed-status` yet — §E26 item 2.
 
 ---

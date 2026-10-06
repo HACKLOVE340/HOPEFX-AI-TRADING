@@ -248,3 +248,39 @@ class TestTheSupervisorTiesThemTogether:
         assert sup.outage_since is not None
         sup.observe(last_tick_at=_at(0.5), sources_up=4, sources_total=6)
         assert sup.outage_since is None, "recovery clears the outage start"
+
+
+
+def test_signal_engine_records_evaluation_when_market_data_is_unavailable(monkeypatch):
+    """A feed outage records skipped evaluation work without creating an order."""
+    import asyncio
+    from types import SimpleNamespace
+
+    import core.signal_engine as signal_engine
+    import data_layer.orchestrator as orchestrator_module
+
+    recorded: list[dict] = []
+
+    async def no_data(_symbol, *, app_state):
+        return None
+
+    monkeypatch.setattr(signal_engine, "_SYMBOLS", ["XAUUSD"])
+    monkeypatch.setattr(signal_engine, "_fetch_market_data", no_data)
+    monkeypatch.setattr(
+        orchestrator_module,
+        "defer_feed_work",
+        lambda **kwargs: recorded.append(kwargs) or {"kind": kwargs["kind"]},
+    )
+
+    asyncio.run(signal_engine._tick(SimpleNamespace(strategy_brain=object())))
+
+    assert recorded == [
+        {
+            "kind": "signal_tick",
+            "payload": {"symbol": "XAUUSD", "source": "signal_engine"},
+            "reason": "market_data_unavailable",
+        }
+    ]
+    assert "direction" not in recorded[0]["payload"]
+    assert "order_id" not in recorded[0]["payload"]
+    assert "approved" not in recorded[0]["payload"]
