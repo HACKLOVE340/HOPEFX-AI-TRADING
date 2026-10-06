@@ -868,6 +868,36 @@ class ModelRegistry:
         """Return a single version entry by name, or None."""
         return self._load()["versions"].get(name)
 
+    def load_model(self, name: str) -> Any:
+        """Load a registered model only after verifying its recorded bytes.
+
+        Staging challengers need to be executable in shadow mode before they
+        can accumulate evidence. The registry is the authority for which file
+        belongs to a version, so loading uses that exact entry and recomputes
+        its SHA-256 immediately before deserialisation. Changed or unregistered
+        bytes are refused; joblib.load is never called on an identity mismatch.
+        """
+        manifest = self._load()
+        if name not in manifest["versions"]:
+            raise KeyError(f"Version '{name}' not found in registry")
+
+        entry = manifest["versions"][name]
+        artifact = self._require_artifact(name, entry)
+        expected = str(entry.get("sha256") or "").strip()
+        if not expected:
+            raise RuntimeError(f"Model load BLOCKED for '{name}': no SHA-256 is recorded")
+
+        actual = sha256_file(artifact)
+        if actual != expected:
+            raise RuntimeError(
+                f"Model load BLOCKED for '{name}': SHA-256 MISMATCH "
+                f"(expected {expected[:16]}… got {actual[:16]}…)"
+            )
+
+        import joblib
+
+        return joblib.load(artifact)  # nosec B301 - artifact identity verified above
+
     def refresh_digest(self, name: str) -> str:
         """Recompute and persist the SHA-256 digest for *name* after the artifact changes.
 

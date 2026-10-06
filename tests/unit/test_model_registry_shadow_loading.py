@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+from unittest.mock import patch
+
+import joblib
+import pytest
+
+pytestmark = pytest.mark.unit
+
+
+def _registry(tmp_path):
+    from ml.model_registry import ModelRegistry
+
+    return ModelRegistry(tmp_path / "registry.json")
+
+
+def test_registered_staging_model_can_be_loaded_for_shadow(tmp_path):
+    artifact = tmp_path / "candidate.pkl"
+    joblib.dump({"kind": "shadow-candidate", "value": 7}, artifact)
+
+    registry = _registry(tmp_path)
+    registry.register("candidate_v1", artifact, symbol="XAU_USD")
+
+    loaded = registry.load_model("candidate_v1")
+
+    assert loaded == {"kind": "shadow-candidate", "value": 7}
+
+
+def test_tampered_registered_model_is_refused_before_deserialisation(tmp_path):
+    artifact = tmp_path / "candidate.pkl"
+    joblib.dump({"kind": "original"}, artifact)
+
+    registry = _registry(tmp_path)
+    registry.register("candidate_v1", artifact, symbol="XAU_USD")
+    artifact.write_bytes(b"tampered after registration")
+
+    with patch("joblib.load") as loader:
+        with pytest.raises(RuntimeError, match="SHA-256 MISMATCH"):
+            registry.load_model("candidate_v1")
+
+    loader.assert_not_called()
+
+
+def test_unknown_shadow_version_cannot_be_loaded(tmp_path):
+    registry = _registry(tmp_path)
+
+    with pytest.raises(KeyError, match="not found"):
+        registry.load_model("missing")
+
+
+def test_missing_registered_artifact_cannot_be_loaded(tmp_path):
+    artifact = tmp_path / "candidate.pkl"
+    joblib.dump({"kind": "candidate"}, artifact)
+
+    registry = _registry(tmp_path)
+    registry.register("candidate_v1", artifact, symbol="XAU_USD")
+    artifact.unlink()
+
+    with pytest.raises(FileNotFoundError, match="does not exist"):
+        registry.load_model("candidate_v1")
