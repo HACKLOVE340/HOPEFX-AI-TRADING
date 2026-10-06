@@ -25,7 +25,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Hand, Mic, Minimize2, Send, Square, Volume2, VolumeX, X } from 'lucide-react';
+import { Hand, Mic, Minimize2, Monitor, Send, Square, Volume2, VolumeX, X } from 'lucide-react';
 
 import { PresenceCore } from './PresenceCore';
 import { useRovingFocus } from './useRovingFocus';
@@ -42,6 +42,10 @@ import { singleProjection, type Projection, type Representation } from './projec
 import { SurfaceView } from './SurfaceView';
 import { useViewportWidth } from './useViewportWidth';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
+import { describePanel } from './panelSchema';
+import { geometryFor } from './layoutStrategy';
+import { CognitiveStream } from './cognitiveStream';
+import { selectSource } from './visionSource';
 
 const C = {
   void: '#070c16',
@@ -186,11 +190,22 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
     [typed, onCommand],
   );
 
-  const lastFew = useMemo(() => transcript.slice(-3), [transcript]);
+  const lastFew = useMemo(() => {
+    const cognitive = new CognitiveStream({ limit: 200 });
+    return transcript
+      .map((line) => {
+        if (line.who !== 'ai') return line;
+        cognitive.step({ say: line.text });
+        const operator = cognitive.forOperator();
+        return { ...line, text: operator.lines[operator.lines.length - 1] ?? 'Working.' };
+      })
+      .slice(-3);
+  }, [transcript]);
 
   // Measured, not assumed. A three-of-twelve panel is ninety pixels wide on a
   // phone: it renders, it passes a screenshot test, and nobody can read it.
   const width = useViewportWidth();
+  const reducedMotion = usePrefersReducedMotion();
 
   // §7 projections. The first one drives the main presence; a split adds the
   // rest as smaller companions beside it.
@@ -215,10 +230,31 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
    */
   const shownFocus = gestureFocus ?? focusedId;
 
-  const placements = useMemo(
-    () => place(surfaces, { layout, focusedId: shownFocus, viewport: { width }, collapseBackground: true }),
-    [surfaces, layout, shownFocus, width],
-  );
+  const placements = useMemo(() => {
+    const placed = place(surfaces, {
+      layout,
+      focusedId: shownFocus,
+      viewport: { width },
+      collapseBackground: true,
+    });
+    const geometry = geometryFor(
+      placed.map(({ surface, span }) => ({ id: surface.id, span, priority: surface.priority })),
+      { viewport: { width } },
+    );
+    const byId = new Map(geometry.map((item) => [item.id, item]));
+    return placed.map((item) => {
+      const geometryItem = byId.get(item.surface.id);
+      return {
+        ...item,
+        span: geometryItem?.span ?? item.span,
+        strategy: geometryItem?.strategy ?? 'grid',
+        descriptor: describePanel(
+          { kind: item.surface.kind, intent: item.surface.meaning, data: item.surface.data },
+          { reducedMotion },
+        ),
+      };
+    });
+  }, [surfaces, layout, shownFocus, width, reducedMotion]);
   const visible = placements.filter((p) => p.visible);
   const shown = visible.filter((p) => !p.collapsed);
   const stacked = visible.filter((p) => p.collapsed);
@@ -319,7 +355,76 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
    * this is false, and releases every camera track the moment it goes back.
    */
   const [handsOn, setHandsOn] = useState(false);
-  const hands = useHandGestures({ enabled: handsOn, onTrack: applyGesture });
+  const openHandsCamera = useCallback(async (): Promise<MediaStream> => {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    const selected = selectSource('camera', { consent: { camera: true, screen: false } });
+    if (!selected.allowed) {
+      for (const track of stream.getTracks()) track.stop();
+      throw new Error(selected.reason || 'camera selection was refused');
+    }
+    return stream;
+  }, []);
+  const hands = useHandGestures({ enabled: handsOn, onTrack: applyGesture, openCamera: openHandsCamera });
+
+  const [screenOn, setScreenOn] = useState(false);
+  const [screenReason, setScreenReason] = useState('');
+  const screenStreamRef = useRef<MediaStream | null>(null);
+  const screenVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  const stopScreenShare = useCallback(() => {
+    selectSource('none', { consent: { camera: false, screen: false } });
+    const stream = screenStreamRef.current;
+    screenStreamRef.current = null;
+    if (stream) for (const track of stream.getTracks()) track.stop();
+    if (screenVideoRef.current) screenVideoRef.current.srcObject = null;
+    setScreenOn(false);
+  }, []);
+
+  const toggleScreenShare = useCallback(async () => {
+    if (screenOn) {
+      stopScreenShare();
+      setScreenReason('');
+      return;
+    }
+    const media = navigator.mediaDevices as MediaDevices & {
+      getDisplayMedia?: (constraints?: DisplayMediaStreamOptions) => Promise<MediaStream>;
+    };
+    if (!media?.getDisplayMedia) {
+      setScreenReason('This browser does not expose screen capture.');
+      return;
+    }
+    try {
+      const stream = await media.getDisplayMedia({ video: true, audio: false });
+      const selected = selectSource('screen', { consent: { camera: false, screen: true } });
+      if (!selected.allowed) {
+        for (const track of stream.getTracks()) track.stop();
+        setScreenReason(selected.reason);
+        return;
+      }
+      screenStreamRef.current = stream;
+      if (screenVideoRef.current) {
+        screenVideoRef.current.srcObject = stream;
+        void screenVideoRef.current.play().catch(() => undefined);
+      }
+      for (const track of stream.getTracks()) {
+        track.addEventListener?.('ended', stopScreenShare, { once: true });
+      }
+      setScreenReason('');
+      setScreenOn(true);
+    } catch {
+      setScreenReason('Screen capture was not granted.');
+      setScreenOn(false);
+    }
+  }, [screenOn, stopScreenShare]);
+
+  useEffect(
+    () => () => {
+      const stream = screenStreamRef.current;
+      screenStreamRef.current = null;
+      if (stream) for (const track of stream.getTracks()) track.stop();
+    },
+    [],
+  );
 
   /**
    * §26. What the machine can currently afford, measured rather than assumed.
@@ -333,7 +438,6 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
    * several, and applying it twice in two places is how the two come to
    * disagree.
    */
-  const reducedMotion = usePrefersReducedMotion();
   const budget = useFrameBudget({ reducedMotion });
 
   // The collapsed stack is a horizontal toolbar: one tab stop, arrows within.
@@ -566,7 +670,11 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
               style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 4, maxWidth: '46ch' }}
             >
               {lastFew.map((line, i) => (
-                <li key={`${line.at}-${i}`} style={{ fontSize: 'var(--fs-body)', color: C.dim, textAlign: 'center' }}>
+                <li
+                  key={`${line.at}-${i}`}
+                  data-cognitive-stream={line.who === 'ai' ? 'operator' : undefined}
+                  style={{ fontSize: 'var(--fs-body)', color: C.dim, textAlign: 'center' }}
+                >
                   <span style={{ color: line.who === 'ai' ? C.core : C.quiet, fontWeight: 700 }}>
                     {line.who === 'ai' ? '' : 'You: '}
                   </span>
@@ -641,11 +749,13 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
                 ))}
               </div>
             )}
-            {shown.map(({ surface, span }) => (
+            {shown.map(({ surface, span, descriptor, strategy }) => (
               <SurfaceView
                 key={surface.id}
                 surface={surface}
                 span={span}
+                descriptor={descriptor}
+                layoutStrategy={strategy}
                 focused={shownFocus === surface.id}
                 spokenAbout={spokenAbout.includes(surface.id)}
                 onClose={() => onCloseSurface(surface.id)}
@@ -656,6 +766,21 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
           </div>
         )}
       </div>
+
+      {screenOn && (
+        <div
+          aria-label="Selected screen source preview"
+          style={{ padding: '0 18px 10px', borderTop: `1px solid ${C.edge}` }}
+        >
+          <video
+            ref={screenVideoRef}
+            muted
+            playsInline
+            aria-label="Shared screen preview"
+            style={{ width: 180, maxHeight: 100, objectFit: 'contain', borderRadius: 8, border: `1px solid ${C.edge2}` }}
+          />
+        </div>
+      )}
 
       {/* Ask. One line, always here, because the way to make something appear
           should never be hidden behind a menu. */}
@@ -723,6 +848,20 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         >
           <Hand size="1em" aria-hidden /> {handsOn ? 'Hands on' : 'Hands'}
         </button>
+        <button
+          type="button"
+          onClick={() => void toggleScreenShare()}
+          aria-pressed={screenOn}
+          title={screenReason || (screenOn ? 'Stop sharing the selected screen.' : 'Share a screen; this permission is separate from camera access.')}
+          style={{ ...control, borderColor: screenOn ? C.core : C.edge2 }}
+        >
+          <Monitor size="1em" aria-hidden /> {screenOn ? 'Screen on' : 'Screen'}
+        </button>
+        {screenReason && (
+          <span role="status" style={{ color: C.quiet, fontSize: 'var(--fs-label)' }}>
+            {screenReason}
+          </span>
+        )}
       </form>
     </div>
   );
