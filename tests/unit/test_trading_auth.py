@@ -176,19 +176,35 @@ def app(mock_broker, mock_brain, tmp_path, monkeypatch):
     os.environ["SECURITY_JWT_SECRET"] = _SECRET
 
     import types
+    from core.account_registry import reset_account_registry
+    from core.app_state import app_state
+    from risk.manager import RiskManager
+
+    monkeypatch.setenv("BROKER_TYPE", "paper")
+    monkeypatch.setenv("INITIAL_BALANCE", "1000000")
+    reset_account_registry()
+    feed = types.SimpleNamespace(
+        get_last_price=lambda symbol: types.SimpleNamespace(
+            bid={"XAUUSD": 1950, "EURUSD": 1.1, "BTCUSD": 60000}.get(symbol, 1950),
+            ask={"XAUUSD": 1950, "EURUSD": 1.1, "BTCUSD": 60000}.get(symbol, 1950),
+            timestamp=time.time(),
+        )
+    )
+    monkeypatch.setattr(app_state, "price_engine", feed)
 
     state = types.SimpleNamespace(
         broker=mock_broker,
         brain=mock_brain,
-        price_engine=None,
-        # Disable risk/compliance/prop-firm gates so they don't interfere with auth tests
-        risk_manager=None,
+        price_engine=feed,
+        # Keep real risk controls healthy; authorization success must not need
+        # a missing risk manager or a fabricated quote to pass.
+        risk_manager=RiskManager(initial_balance=1000000),
         compliance_manager=None,
         prop_firm_manager=None,
         ws_manager=None,
         db_session_factory=None,
     )
-    trading_module.set_state(state)
+    monkeypatch.setattr(trading_module, "app_state", state)
 
     # Inject a fresh, inactive KillSwitch so that any kill switch activated by
     # a previous test module (e.g. test_risk.py triggering a drawdown halt)
@@ -209,6 +225,7 @@ def app(mock_broker, mock_brain, tmp_path, monkeypatch):
     application.include_router(router)
 
     yield application
+    reset_account_registry()
 
     # Restore to None so other test modules get a clean slate.
     trading_module._set_kill_switch(None)
@@ -508,7 +525,7 @@ class TestBrokerRejectionHandling:
         async def _fake_place(*args, **kwargs):
             return rejected_order
 
-        monkeypatch.setattr(trading_module, "_user_broker_call", _fake_place)
+        monkeypatch.setattr(trading_module, "_route_to_broker", _fake_place)
 
         resp = client.post(
             "/api/trading/order",
@@ -524,7 +541,7 @@ class TestBrokerRejectionHandling:
         async def _fake_place(*args, **kwargs):
             return {"order_id": "ord-str-rej", "status": "rejected", "reason": "Risk limit"}
 
-        monkeypatch.setattr(trading_module, "_user_broker_call", _fake_place)
+        monkeypatch.setattr(trading_module, "_route_to_broker", _fake_place)
 
         resp = client.post(
             "/api/trading/order",
@@ -549,7 +566,7 @@ class TestBrokerRejectionHandling:
         async def _fake_place(*args, **kwargs):
             return error_order
 
-        monkeypatch.setattr(trading_module, "_user_broker_call", _fake_place)
+        monkeypatch.setattr(trading_module, "_route_to_broker", _fake_place)
 
         resp = client.post(
             "/api/trading/order",
@@ -576,7 +593,7 @@ class TestBrokerRejectionHandling:
         async def _fake_place(*args, **kwargs):
             return filled_order
 
-        monkeypatch.setattr(trading_module, "_user_broker_call", _fake_place)
+        monkeypatch.setattr(trading_module, "_route_to_broker", _fake_place)
 
         resp = client.post(
             "/api/trading/order",

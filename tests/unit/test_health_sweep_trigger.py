@@ -42,7 +42,10 @@ def test_foreign_operator_cannot_feed_system_trigger_and_close_unsubscribes():
     bus = AgentBus()
     notices = []
     runtime = create_health_failure_notice(bus, notices.append)
-    bus.publish(AgentMessage(task_id="foreign", sender="x", recipient="health.sweep.failed"), operator="other")
+    bus.publish(
+        AgentMessage(task_id="foreign", sender="x", recipient="health.sweep.failed"),
+        operator="other",
+    )
     assert runtime.drain() == 0
     assert bus.subscriber_count(operator="system") == 1
     runtime.close()
@@ -63,8 +66,8 @@ async def test_late_agent_bus_receives_failures_and_sweep_keeps_running(monkeypa
     monkeypatch.setattr(admin, "log_activity", notices.append)
     monkeypatch.setattr(
         sweep,
-        "run_health_sweep",
-        lambda **kwargs: SimpleNamespace(completed=False, tool_calls=0, stopped_reason="budget"),
+        "run_orchestrated_health_sweep",
+        lambda **kwargs: SimpleNamespace(succeeded=False, graph={"failed": 1}),
     )
     state = SimpleNamespace(ai_tool_bus=object(), ai_agent_bus=None, background_tasks=[])
     task = await init_ai_agent_sweep(state)
@@ -72,7 +75,7 @@ async def test_late_agent_bus_receives_failures_and_sweep_keeps_running(monkeypa
         await asyncio.sleep(0.02)
         state.ai_agent_bus = AgentBus()
         await asyncio.sleep(0.05)
-        assert any("AI health sweep stopped for system_ops" in entry for entry in notices)
+        assert any("AI health sweep stopped for orchestrator" in entry for entry in notices)
     finally:
         task.cancel()
         with pytest.raises(asyncio.CancelledError):

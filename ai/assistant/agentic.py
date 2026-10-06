@@ -42,6 +42,7 @@ import asyncio
 import json
 import logging
 import re
+import threading
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -75,7 +76,9 @@ CHAT_TOOLS: dict[str, ChatTool] = {
     ),
     "risk_status": ChatTool(
         action="assistant.risk_status",
-        description=("The user's own risk snapshot: equity, daily P&L, drawdown, open positions, margin, kill switch."),
+        description=(
+            "The user's own risk snapshot: equity, daily P&L, drawdown, open positions, margin, kill switch."
+        ),
     ),
     "account_balance": ChatTool(
         action="assistant.account_balance",
@@ -115,7 +118,9 @@ def protocol_text() -> str:
         "You cannot place, change or cancel orders or settings; tell the user where in the app to do it.",
     ]
     for name, tool in CHAT_TOOLS.items():
-        params = ", ".join(f"{p} ({t.__name__}: {d})" for p, (t, d) in tool.params.items()) or "none"
+        params = (
+            ", ".join(f"{p} ({t.__name__}: {d})" for p, (t, d) in tool.params.items()) or "none"
+        )
         lines.append(f"- {name}: {tool.description} Params: {params}.")
     return "\n".join(lines)
 
@@ -181,6 +186,7 @@ class _Turn:
     seen: int = 0
     final: str | None = None
     planned: str | None = None
+    timed_out: bool = False
 
 
 def _absorb(turn: _Turn, observations: list[dict[str, Any]]) -> None:
@@ -190,10 +196,19 @@ def _absorb(turn: _Turn, observations: list[dict[str, Any]]) -> None:
     for observation in observations[turn.seen :]:
         value = observation.get("value")
         available = isinstance(value, dict) and value.get("available") is True
-        reason = None if available else str((value or {}).get("reason") if isinstance(value, dict) else "no result")
+        reason = (
+            None
+            if available
+            else str((value or {}).get("reason") if isinstance(value, dict) else "no result")
+        )
         turn.outcomes.append(ToolOutcome(observation["tool"], available, value, reason))
         turn.scratch.append(
-            {"role": "user", "content": ToolResult(observation["tool"], True, _model_view(value)).as_prompt_data()}
+            {
+                "role": "user",
+                "content": ToolResult(
+                    observation["tool"], True, _model_view(value)
+                ).as_prompt_data(),
+            }
         )
     turn.seen = len(observations)
 
@@ -203,7 +218,10 @@ def _refuse(turn: _Turn, name: str, why: str) -> None:
 
     turn.outcomes.append(ToolOutcome(name or "(unnamed)", False, None, why))
     turn.scratch.append(
-        {"role": "user", "content": ToolResult(name or "(unnamed)", False, None, (why,)).as_prompt_data()}
+        {
+            "role": "user",
+            "content": ToolResult(name or "(unnamed)", False, None, (why,)).as_prompt_data(),
+        }
     )
 
 
@@ -229,21 +247,45 @@ async def converse_with_tools(
     loop = asyncio.get_running_loop()
     turn = _Turn()
     call_timeout = max(5.0, timeout_s)
+    pending_lock = threading.Lock()
+    cancelled = threading.Event()
+    pending_model: Any = None
 
-    def ask(final: bool) -> str:
-        coro = agent.chat(
-            message,
-            images,
-            extra_context=_FINAL if final else protocol_text(),
-            scratch=tuple(turn.scratch),
-            persist=False,
+    def ask(final: bool, remaining_seconds: float | None) -> str:
+        nonlocal pending_model
+        with pending_lock:
+            if cancelled.is_set():
+                raise TimeoutError("chat turn was cancelled")
+            coro = agent.chat(
+                message,
+                images,
+                extra_context=_FINAL if final else protocol_text(),
+                scratch=tuple(turn.scratch),
+                persist=False,
+            )
+            future = asyncio.run_coroutine_threadsafe(coro, loop)
+            pending_model = future
+        wait_s = (
+            min(call_timeout, remaining_seconds) if remaining_seconds is not None else call_timeout
         )
-        return asyncio.run_coroutine_threadsafe(coro, loop).result(timeout=call_timeout)
+        try:
+            return future.result(timeout=max(0.0, wait_s))
+        except TimeoutError:
+            # Stop the async waiter, so a timed-out planner cannot continue
+            # mutating this turn or start another generation. A synchronous
+            # adapter already running in a worker may still finish and bill.
+            turn.timed_out = True
+            future.cancel()
+            raise
+        finally:
+            with pending_lock:
+                if pending_model is future:
+                    pending_model = None
 
     def planner(ctx: LoopContext) -> Plan:
         _absorb(turn, ctx.observations)
         final = len(ctx.observations) >= MAX_TOOL_CALLS
-        text = ask(final)
+        text = ask(final, ctx.remaining_seconds)
         if getattr(agent, "last_error", None):
             turn.final = text
             return Plan(action=None, rationale="the model failed")
@@ -252,14 +294,25 @@ async def converse_with_tools(
             turn.final = text
             return Plan(action=None, rationale="answered")
         turn.scratch.append(
-            {"role": "assistant", "content": _TOOL_CALL.search(text).group(0) if _TOOL_CALL.search(text) else text}
+            {
+                "role": "assistant",
+                "content": _TOOL_CALL.search(text).group(0) if _TOOL_CALL.search(text) else text,
+            }
         )
         tool = resolve(call["tool"])
         if tool is None or call.get("malformed"):
-            _refuse(turn, call["tool"], "that tool is not available in chat; only " + ", ".join(CHAT_TOOLS))
+            _refuse(
+                turn,
+                call["tool"],
+                "that tool is not available in chat; only " + ", ".join(CHAT_TOOLS),
+            )
             return Plan(action=None, rationale=f"refused {call['tool']!r}")
         turn.planned = tool.action
-        return Plan(action=tool.action, params=clean_params(tool, call["params"]), rationale=f"look up {tool.action}")
+        return Plan(
+            action=tool.action,
+            params=clean_params(tool, call["params"]),
+            rationale=f"look up {tool.action}",
+        )
 
     def run() -> Any:
         tool_bus = bus or _default_bus()
@@ -272,13 +325,33 @@ async def converse_with_tools(
                 bus=tool_bus,
                 operator=caller.subject,
                 planner=planner,
-                budget=LoopBudget(max_steps=MAX_TOOL_CALLS + 1, max_tool_calls=MAX_TOOL_CALLS, max_seconds=timeout_s),
+                budget=LoopBudget(
+                    max_steps=MAX_TOOL_CALLS + 1,
+                    max_tool_calls=MAX_TOOL_CALLS,
+                    max_seconds=timeout_s,
+                ),
             )
 
-    result = await asyncio.to_thread(run)
+    try:
+        result = await asyncio.to_thread(run)
+    except asyncio.CancelledError:
+        # Route timeouts/disconnects cancel this waiter too. Prevent a worker
+        # still unwinding the read-only loop from scheduling another model.
+        with pending_lock:
+            cancelled.set()
+            turn.timed_out = True
+            if pending_model is not None:
+                pending_model.cancel()
+        raise
     _absorb(turn, result.observations)
+    if turn.timed_out or result.stopped_reason == "time_budget_exhausted":
+        # The route owns the honest offline/timeout reply. Generating another
+        # final answer here used to restart spending after the turn expired.
+        raise TimeoutError("chat turn exceeded its deadline")
     if result.stopped_reason == "tool_refused" and turn.planned:
-        refusal = next((s.detail for s in reversed(result.steps) if s.phase == "execute"), "refused")
+        refusal = next(
+            (s.detail for s in reversed(result.steps) if s.phase == "execute"), "refused"
+        )
         turn.outcomes.append(ToolOutcome(turn.planned, False, None, refusal))
 
     if getattr(agent, "last_error", None):
@@ -286,7 +359,9 @@ async def converse_with_tools(
 
     final = turn.final
     if final is None:
-        final = await agent.chat(message, images, extra_context=_FINAL, scratch=tuple(turn.scratch), persist=False)
+        final = await agent.chat(
+            message, images, extra_context=_FINAL, scratch=tuple(turn.scratch), persist=False
+        )
         if getattr(agent, "last_error", None):
             return final, [o.as_dict() for o in turn.outcomes]
     if _TOOL_CALL.search(final or ""):

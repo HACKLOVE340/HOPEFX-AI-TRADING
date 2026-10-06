@@ -78,7 +78,9 @@ def test_refuses_candidate_below_majority_baseline(reg):
         oos_auc_ci_low=0.56,
         **_PASSES_OLD_GATES,
     )
-    with pytest.raises(NoSkillOverBaseRateError, match=r"0\.6200 .*not above .*always-majority .*0\.6500"):
+    with pytest.raises(
+        NoSkillOverBaseRateError, match=r"0\.6200 .*not above .*always-majority .*0\.6500"
+    ):
         r.promote("cand")
     _assert_not_promoted(r, "cand")
 
@@ -132,7 +134,9 @@ def test_refuses_candidate_with_no_base_rate_metrics(reg):
 
 def test_refuses_candidate_missing_only_the_auc_bound(reg):
     r, art = reg
-    r.register("cand", art, oos_accuracy=0.90, oos_majority_baseline_accuracy=0.55, **_PASSES_OLD_GATES)
+    r.register(
+        "cand", art, oos_accuracy=0.90, oos_majority_baseline_accuracy=0.55, **_PASSES_OLD_GATES
+    )
     with pytest.raises(NoSkillOverBaseRateError, match="oos_auc_ci_low.*missing"):
         r.promote("cand")
 
@@ -141,7 +145,12 @@ def test_refuses_candidate_missing_only_the_auc_bound(reg):
 def test_refuses_non_finite_or_non_numeric_metric(reg, bad):
     r, art = reg
     r.register(
-        "cand", art, oos_accuracy=0.90, oos_majority_baseline_accuracy=0.55, oos_auc_ci_low=0.6, **_PASSES_OLD_GATES
+        "cand",
+        art,
+        oos_accuracy=0.90,
+        oos_majority_baseline_accuracy=0.55,
+        oos_auc_ci_low=0.6,
+        **_PASSES_OLD_GATES,
     )
     manifest = json.loads(r._path.read_text())
     manifest["versions"]["cand"]["oos_auc_ci_low"] = bad
@@ -209,7 +218,7 @@ _SKILFUL = {"oos_accuracy": 0.70, "oos_majority_baseline_accuracy": 0.55, "oos_a
 
 def test_stale_training_data_gate_still_fires(reg):
     r, art = reg
-    old = (dt.date.today() - dt.timedelta(days=183)).isoformat()
+    old = (dt.datetime.now(dt.UTC).date() - dt.timedelta(days=183)).isoformat()
     r.register("cand", art, oos_p_value=0.001, sharpe_gate_passed=True, data_end=old, **_SKILFUL)
     with pytest.raises(StaleTrainingDataError, match="183 days old > MODEL_MAX_AGE_DAYS"):
         r.promote("cand")
@@ -220,14 +229,18 @@ def test_stale_gate_fires_before_the_skill_gate(reg):
     """Stale AND skill-less: the recency refusal is the one reported."""
     r, art = reg
     old = (dt.date.today() - dt.timedelta(days=183)).isoformat()
-    r.register("cand", art, oos_accuracy=0.90, oos_p_value=0.001, sharpe_gate_passed=True, data_end=old)
+    r.register(
+        "cand", art, oos_accuracy=0.90, oos_p_value=0.001, sharpe_gate_passed=True, data_end=old
+    )
     with pytest.raises(StaleTrainingDataError):
         r.promote("cand")
 
 
 def test_sharpe_gate_still_fires(reg):
     r, art = reg
-    r.register("cand", art, oos_p_value=0.001, sharpe_gate_passed=False, data_end=_TODAY, **_SKILFUL)
+    r.register(
+        "cand", art, oos_p_value=0.001, sharpe_gate_passed=False, data_end=_TODAY, **_SKILFUL
+    )
     with pytest.raises(RuntimeError, match="Sharpe gate not passed") as exc_info:
         r.promote("cand")
     assert not isinstance(exc_info.value, NoSkillOverBaseRateError)
@@ -267,7 +280,9 @@ def test_random_predictor_biased_like_the_window_is_refused():
 
     y = _window()
     rng = np.random.default_rng(7)
-    proba = np.clip(rng.normal(0.62, 0.1, len(y)), 0, 1)  # says "up" most of the time, knows nothing
+    proba = np.clip(
+        rng.normal(0.62, 0.1, len(y)), 0, 1
+    )  # says "up" most of the time, knows nothing
     m = oos_skill_metrics(y, proba)
     assert m["oos_auc_ci_low"] <= 0.5 < m["oos_auc_ci_high"]
     ok, _ = skill_over_base_rate_check(m)
@@ -329,7 +344,9 @@ def test_computed_metrics_flow_through_register_and_promote(reg):
 def _synthetic_split(n_cv: int = 260, n_oos: int = 140, seed: int = 11):
     rng = np.random.default_rng(seed)
     idx = pd.date_range("2020-01-01", periods=n_cv + n_oos, freq="B")
-    X = pd.DataFrame(rng.normal(size=(n_cv + n_oos, 6)), index=idx, columns=[f"f{i}" for i in range(6)])
+    X = pd.DataFrame(
+        rng.normal(size=(n_cv + n_oos, 6)), index=idx, columns=[f"f{i}" for i in range(6)]
+    )
     y = pd.Series((X["f0"] + rng.normal(0, 1.0, len(X)) > 0).astype(int), index=idx)
     return X.iloc[:n_cv], y.iloc[:n_cv], X.iloc[n_cv:], y.iloc[n_cv:]
 
@@ -351,7 +368,9 @@ def test_oos_eval_advanced_records_base_rate_metrics(tmp_path, monkeypatch):
         assert "oos_balanced_accuracy" in source
     # Recorded at the same precision as oos_accuracy, so a tie stays a tie.
     assert meta["oos_accuracy"] == round(meta["oos_accuracy"], 4)
-    assert meta["oos_majority_baseline_accuracy"] == round(meta["oos_majority_baseline_accuracy"], 4)
+    assert meta["oos_majority_baseline_accuracy"] == round(
+        meta["oos_majority_baseline_accuracy"], 4
+    )
 
 
 def test_bootstrap_from_meta_carries_the_base_rate_metrics(reg, tmp_path):

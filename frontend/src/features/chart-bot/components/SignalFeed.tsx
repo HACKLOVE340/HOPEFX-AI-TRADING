@@ -243,7 +243,7 @@ const SignalFeed: React.FC = () => {
       },
       {
         onSuccess: (result) => {
-          setToast({ message: `Order ${result.status} @ ${formatPrice(result.fill_price)}`, success: result.status === 'filled' });
+          setToast({ message: result.message ?? `Order ${result.status}`, success: result.severity === 'success' });
           setTimeout(() => setToast(null), 4000);
         },
         onError: () => {

@@ -19,6 +19,7 @@ import csv
 import io
 import json as _json
 import logging
+import math
 import os
 import time
 from datetime import datetime, timezone
@@ -57,7 +58,7 @@ router = APIRouter(prefix="/api/trading", tags=["Trading"])
 # Kill switch guard
 # Imported lazily so the trading router can be loaded without app.py being
 # fully initialised (e.g. in tests).  The live instance is the module-level
-# `kill_switch` object created in app.py; tests can inject a replacement via
+# `kill_switch` singleton re-exported by app.py; tests can inject a replacement via
 # the `_set_kill_switch` helper below.
 # ---------------------------------------------------------------------------
 _kill_switch_instance = None
@@ -70,24 +71,34 @@ def _set_kill_switch(ks) -> None:
 
 
 def _get_kill_switch():
-    """Return the active KillSwitch, falling back to the app.py singleton."""
+    """Return the authoritative running singleton without importing the app."""
     global _kill_switch_instance
     if _kill_switch_instance is not None:
         return _kill_switch_instance
     try:
-        from app import kill_switch as _app_ks
+        from kill_switch import kill_switch as switch
 
-        _kill_switch_instance = _app_ks
-        return _kill_switch_instance
-    except Exception:  # nosec B110 — app not yet initialised; kill switch checks disabled
-        logger.debug("Kill switch singleton unavailable — kill switch checks disabled")
+        _kill_switch_instance = switch
+        return switch
+    except Exception as exc:
+        logger.error("Kill switch singleton unavailable — orders must be refused: %s", exc)
         return None
 
 
 def _check_kill_switch() -> None:
-    """Raise HTTP 503 immediately if the kill switch is active."""
+    """Refuse orders when the kill switch is active or cannot be read."""
     ks = _get_kill_switch()
-    if ks is not None and ks.is_active():
+    try:
+        if ks is None:
+            raise RuntimeError("kill switch unavailable")
+        active = ks.is_active()
+    except Exception as exc:
+        logger.error("Kill switch check unavailable — blocking order: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Trading halted — kill switch check unavailable",
+        ) from exc
+    if active:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Trading halted — kill switch active: {ks.reason}",
@@ -409,10 +420,11 @@ class PositionResponse(BaseModel):
 
 
 class OrderResponse(BaseModel):
-    """Response returned after a successful order fill."""
+    """Broker acknowledgement, with measured fills only when confirmed."""
 
     status: str
     order_id: str
+    reason: str | None = None
     filled_price: float | None = None
     filled_quantity: float | None = None
     # True only when a requested stop_loss/take_profit was actually placed with
@@ -582,8 +594,8 @@ async def _validate_order(order: "OrderRequest", user_id: str) -> None:
 def _order_reference_price(symbol: str) -> float:
     """Best-effort current price for pre-trade notional sizing.
 
-    Returns 0.0 when no price is available (caller skips the notional gate
-    rather than blocking all trading on a transient price-feed gap).
+    Returns 0.0 when no price is available; the caller refuses an order whose
+    notional cannot be measured.
     """
     try:
         pe = getattr(app_state, "price_engine", None)
@@ -664,7 +676,7 @@ async def _run_standard_risk_check(order: "OrderRequest", user_id: str) -> None:
         ref_price = _order_reference_price(order.symbol)
         if resolution.isolated and hasattr(resolution.broker, "get_market_price"):
             ref_price = float(await _call_on(resolution.broker, "get_market_price", order.symbol))
-        if ref_price > 0:
+        if math.isfinite(ref_price) and ref_price > 0:
             notional = abs(order.quantity) * ref_price
             ok, size_reason = risk_manager.can_open_position(notional)
             if not ok:
@@ -680,9 +692,9 @@ async def _run_standard_risk_check(order: "OrderRequest", user_id: str) -> None:
                     detail=f"Risk check failed: {size_reason}",
                 ) from None
         else:
-            logger.warning(
-                "Position-size gate skipped — no reference price for %s (other gates still apply)",
-                order.symbol,
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Reference price unavailable — position risk cannot be verified",
             )
     except HTTPException:
         raise
@@ -732,7 +744,10 @@ async def _apply_risk_checks(order: "OrderRequest", user_id: str) -> None:
     the standard risk check passes.
     """
     if not (hasattr(app_state, "risk_manager") and app_state.risk_manager is not None):
-        return
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Risk manager unavailable — order rejected for safety",
+        )
     await _run_standard_risk_check(order, user_id)
     await _run_cvar_gate(user_id)
 
@@ -958,68 +973,109 @@ async def _record_fill(
       5. Paper-trading gate + online learner feedback
     """
 
-    # Normalise result: brokers return either an Order object or a fill dict.
-    def _get(attr: str, dict_key: str | None = None) -> Any:
-        """Get attribute from Order object or key from fill dict."""
-        if hasattr(result, attr):
-            return getattr(result, attr)
-        if isinstance(result, dict):
-            return result.get(dict_key or attr)
+    # Requested quantity and an order acknowledgement cannot establish a fill.
+    # Broker objects and dicts must carry explicit executed quantities/prices.
+    def _get(*names: str) -> Any:
+        for name in names:
+            value = result.get(name) if isinstance(result, dict) else getattr(result, name, None)
+            if value is not None:
+                return value
         return None
 
-    order_id = _get("id", "order_id") or "unknown"
-    fill_price = (_get("average_fill_price") or _get("average_price") or _get("fill_price")) or 0.0
-    filled_qty = _get("filled_quantity", "quantity") or order.quantity
-
-    # Reject if broker signalled a failure status in the result.
-    # Order.status is an OrderStatus enum; normalise to lowercase string so
-    # the comparison works regardless of whether the broker returns an enum
-    # value (e.g. OrderStatus.REJECTED) or a plain string (e.g. "rejected").
+    raw_id = _get("id", "order_id")
+    order_id = str(raw_id) if raw_id is not None else "unknown"
     raw_status = _get("status")
-    result_status_str = (
-        raw_status.value if hasattr(raw_status, "value") else str(raw_status or "")
-    ).lower()
-    if result_status_str in ("rejected", "error", "cancelled"):
-        # Prefer rejected_reason attribute (Order dataclass), then generic reason.
-        reason = _get("rejected_reason") or _get("reason") or result_status_str
+    result_status = str(getattr(raw_status, "value", raw_status) or "").lower()
+    if result_status in ("rejected", "error", "cancelled"):
+        reason = _get("rejected_reason", "reason") or result_status
         logger.error(
-            "Order rejected by broker: user=%s symbol=%s side=%s status=%s reason=%s",
-            user_id,
-            order.symbol,
-            order.side,
-            result_status_str,
-            reason,
+            "Order rejected by broker: user=%s order=%s status=%s", user_id, order_id, result_status
         )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Order rejected: {reason}",
         )
 
+    raw_quantity = _get("filled_quantity")
+    if (
+        raw_id
+        and result_status in ("pending", "open", "accepted", "new", "submitted")
+        and (raw_quantity is None or raw_quantity == 0)
+    ):
+        return {
+            "status": result_status,
+            "order_id": order_id,
+            "filled_price": None,
+            "filled_quantity": 0.0,
+            "stop_loss_placed": None,
+        }
+
+    def _positive_number(value: Any) -> float | None:
+        if isinstance(value, bool):
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return number if math.isfinite(number) and number > 0 else None
+
+    filled_qty = _positive_number(raw_quantity)
+    fill_price = _positive_number(_get("average_fill_price", "average_price", "fill_price"))
+    if (
+        result_status not in ("filled", "partial", "partially_filled", "partial_fill")
+        or not raw_id
+        or filled_qty is None
+        or fill_price is None
+        or filled_qty > order.quantity
+    ):
+        logger.error(
+            "Broker fill unverified: user=%s order=%s status=%s", user_id, order_id, result_status
+        )
+        return {
+            "status": "uncertain",
+            "order_id": order_id,
+            "reason": "Broker fill unverified; reconcile this order before retrying",
+            "filled_price": None,
+            "filled_quantity": None,
+            "stop_loss_placed": None,
+        }
+
+    from types import SimpleNamespace
+
+    # Every fill consumer gets actual execution values, including dict results
+    # and partial fills; none may send the requested size as the filled size.
+    executed_order = order.model_copy(update={"quantity": filled_qty})
+    executed_result = SimpleNamespace(
+        id=order_id,
+        average_fill_price=fill_price,
+        filled_quantity=filled_qty,
+        pnl=_get("pnl"),
+        commission=_get("commission"),
+    )
     logger.info(
-        "Order placed: user=%s symbol=%s side=%s qty=%s order_id=%s",
+        "Order filled: user=%s symbol=%s side=%s qty=%s order_id=%s",
         user_id,
         order.symbol,
         order.side,
-        order.quantity,
+        filled_qty,
         order_id,
     )
-    await _broadcast_fill_ws(order, result, user_id)
-    _send_fill_push(order, result, user_id)
-    _send_fill_email(order, result, user_id)
-    _increment_fill_metrics(order)
-    _notify_paper_gate_and_online_learner(order, result)
+    await _broadcast_fill_ws(executed_order, executed_result, user_id)
+    _send_fill_push(executed_order, executed_result, user_id)
+    _send_fill_email(executed_order, executed_result, user_id)
+    _increment_fill_metrics(executed_order)
+    _notify_paper_gate_and_online_learner(executed_order, executed_result)
 
-    # Report the bracket outcome truthfully. None when the caller asked for no
-    # stop; False when they asked and the broker never received it (F151).
-    _brackets_req = getattr(result, "brackets_requested", False)
-    _sl_placed = getattr(result, "brackets_applied", True) if _brackets_req else None
-
+    brackets_requested = bool(_get("brackets_requested"))
+    sl_placed = bool(_get("brackets_applied")) if brackets_requested else None
     return {
-        "status": "success",
+        "status": (
+            "success" if result_status == "filled" and filled_qty == order.quantity else "partial"
+        ),
         "order_id": order_id,
         "filled_price": fill_price,
         "filled_quantity": filled_qty,
-        "stop_loss_placed": _sl_placed,
+        "stop_loss_placed": sl_placed,
     }
 
 
@@ -1501,36 +1557,15 @@ async def close_position(
             detail="Broker not initialised — cannot close position. The paper trading engine starts automatically on server startup.",
         )
 
-    # Ownership check: verify the position belongs to the requesting user.
-    # Positions opened via the DB-backed path carry user_id; broker-native
-    # positions (no DB row) fall through and are allowed for role >= trader.
-    if app_state.db_session_factory is not None:
-        try:
-            from database.models import Position as _Pos
-
-            with app_state.db_session_factory() as _db:
-                _pos_row = _db.query(_Pos).filter(_Pos.id == position_id).first()
-                # No operator exemption. This used to let admin and superadmin
-                # close another user's position through the ordinary endpoint.
-                # It is also dead weight now — close_position acts on the
-                # caller's own account, which physically cannot hold somebody
-                # else's position — but leaving the carve-out in would say the
-                # opposite of what the code does.
-                if _pos_row is not None and _pos_row.user_id and _pos_row.user_id != user.sub:
-                    logger.warning(
-                        "IDOR blocked: user=%s tried to close position=%s owned by user=%s",
-                        user.sub,
-                        position_id,
-                        _pos_row.user_id,
-                    )
-                    raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail="You do not own this position",
-                    )
-        except HTTPException:
-            raise
-        except Exception as _idor_exc:
-            logger.debug("Ownership check skipped (non-fatal): %s", _idor_exc)
+    resolution = await _resolve_account(user.sub)
+    # An isolated paper broker physically holds only this caller's positions.
+    # A shared venue requires positive database attribution; missing rows or
+    # failed queries are not permission to close another trader's position.
+    if not resolution.isolated and position_id not in _owned_position_ids(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Position ownership could not be verified for this user",
+        )
 
     success = await _user_broker_call(user.sub, "close_position", position_id)
     if not success:
@@ -1581,7 +1616,7 @@ async def close_position(
             except (
                 RuntimeError
             ):  # nosec B110 — no running loop in sync context; publish is non-fatal
-                pass
+                logger.debug("POSITION_CLOSED event not published: no running event loop")
     except Exception as _pc_exc:
         logger.debug("POSITION_CLOSED event publish skipped: %s", _pc_exc)
 

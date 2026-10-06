@@ -264,36 +264,36 @@ def _remember_approved_long_term(
     return deepcopy(entry)
 
 
-def recall(tier: str, *, operator: str, kind: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+def recall(
+    tier: str, *, operator: str, kind: str | None = None, limit: int = 50
+) -> list[dict[str, Any]]:
     """What this operator has at this tier, newest first.
 
-    Durable tiers merge the database view with this process's cache, keyed by
-    entry id. The cache wins for an id so a write that reached memory but whose
-    database write failed remains usable for the rest of this process.
+    SQL is authoritative for durable tiers. A worker-local copy cannot prove
+    that another worker has not corrected or deleted a retained fact.
     """
     if tier not in LIMITS:
         raise ValueError(f"unknown tier {tier!r}")
     with _LOCK:
         local_rows = deepcopy(list(_bucket(operator, tier)))
 
-    rows_by_id = {row["id"]: row for row in local_rows}
+    rows = local_rows
     if tier != "working" and _BACKEND is not None:
         try:
-            durable_rows = _BACKEND.read_entries(
+            rows = _BACKEND.read_entries(
                 operator=operator,
                 tier=tier,
                 kind=kind,
                 limit=LIMITS[tier],
             )
-            for row in durable_rows:
-                rows_by_id.setdefault(row["id"], row)
         except Exception:
             logger.exception(
                 "ai.memory: durable operator-memory read failed for tier=%s",
                 tier,
             )
-
-    rows = list(rows_by_id.values())
+            # Neither a stale cache nor an empty success can establish what
+            # the operator currently retains during a database outage.
+            raise RuntimeError("durable memory read unavailable") from None
     if kind:
         rows = [r for r in rows if r["kind"] == kind]
     rows.sort(key=lambda r: str(r.get("at", "")), reverse=True)
@@ -376,6 +376,8 @@ def find(entry_id: str, *, operator: str) -> dict[str, Any] | None:
     """
     with _LOCK:
         for tier in TIERS:
+            if tier != "working" and _BACKEND is not None:
+                continue
             for entry in _ENTRIES.get((operator, tier), ()):
                 if entry["id"] == entry_id:
                     return deepcopy(entry)
@@ -385,10 +387,8 @@ def find(entry_id: str, *, operator: str) -> dict[str, Any] | None:
             entry = _BACKEND.find_entry(entry_id=entry_id, operator=operator)
         except Exception:
             logger.exception("ai.memory: durable operator-memory lookup failed")
-            return None
+            raise RuntimeError("durable memory lookup unavailable") from None
         if entry is not None:
-            with _LOCK:
-                _bucket(operator, entry["tier"]).append(deepcopy(entry))
             return deepcopy(entry)
     return None
 

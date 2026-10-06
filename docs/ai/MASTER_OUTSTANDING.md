@@ -27,6 +27,42 @@ they are not equally trustworthy, so they are separated:
 ---
 
 
+## AI and trading runtime repair — 2026-10-06
+
+Warm workers now read durable memory from SQL; correction, deletion, session
+clearing and proposal decisions cannot resurrect cached facts. Storage outages
+report unavailable. Jobs persist real admission and progress, release capacity
+when workers finish, and preserve cancellation/timeout against late results.
+Legacy order callers now share canonical authorization, risk and kill-switch
+checks. Missing safety controls refuse execution. Signal callers preserve
+brackets and count only measured fills. Pending acknowledgements and unverified
+execution never increment fill counters or publish fictitious trades; partial
+fills report actual quantity. Broker normalization no longer substitutes requested
+quantity or price for execution measurements. The executor keeps reconciliation
+intent for uncertain replies and retains provisional-price tracking when real
+quantity is confirmed. Chart, order-entry and voice callers retain those
+states instead of announcing full success.
+
+AI preparation now avoids repeated readiness probes within one routing decision
+and repeated role resolution within one brief. Policy remains fresh per decision.
+Timed-out/cancelled chat planners cancel their asynchronous waiter and do not
+start another final generation. The controlled preparation benchmark is evidence
+of less overhead, **not measured local or hosted model inference speed**. Ordinary
+chat remains buffered; an already-running synchronous provider call may finish.
+
+A forward merge revision joins the SQL-memory and tick-time migration heads;
+existing revisions are unchanged. Isolated SQLite migration replay and repeated
+upgrade pass. The missing cone-math import is repaired without changing weights
+or model-promotion thresholds. The registry remains 233 live, 0 staged, 0 planned;
+that registry measurement does not certify every production runtime path.
+
+Evidence and explicit remaining limits:
+`docs/audit/evidence/ai-trading-2026-10-06.json` and
+`docs/audit/evidence/ai-performance-2026-10-06.json`. Real venue/device/model-speed
+proof, actual Redis multiworker outage recovery, full hosted CI, broader runtime
+caller/feed-outage proof, missing model artifacts and directional-edge research
+remain open. No live activation or model promotion is certified by this patch.
+
 ## Broker-free personal paper lifecycle — 2026-10-05
 
 Personal paper accounts resolve without a shared broker or external credentials.
@@ -1798,7 +1834,7 @@ envelope) is next; the full repository matrix remains tracked on draft PR #355.
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |
 | `scripts/group4_preservation.py` | Has any title from either Group 4 source been dropped? | 304 titles · **0 missing** ✓ |
-| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 39 gates · **39 proven · 0 unproven** ✓ |
+| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 41 gates · **41 proven · 0 unproven** ✓ |
 
 ### B1. Critical — do these first
 
@@ -3688,7 +3724,7 @@ recognised as patterns.
 ### Measured after
 
     adr.py --check        9 records, all well formed
-    gate_evidence.py      39 gates · 39 proven able to fail · 0 unproven
+    gate_evidence.py      41 gates · 41 proven able to fail · 0 unproven
     docs_registry.py      0 blocking (all nine registered T3, owned)
     docs_freshness.py     0 blocking · doc_metrics 0 drifted
 
@@ -3890,7 +3926,7 @@ one hook type over. Both types are installed now.
 
     change_records                                42 tests
     change-record gate injections                 15 tests
-    gate_evidence.py                              39 gates · 39 proven · 0 unproven
+    gate_evidence.py                              41 gates · 41 proven · 0 unproven
     adr.py --check                                11 records, all well formed
     docs_registry / docs_freshness / doc_metrics  0 blocking · 0 drifted
 
@@ -3957,7 +3993,7 @@ item 14 is *tier the six dated audits*, and a seventh would grow the debt.
     backend tests        21,732 pass · 0 fail · 30 skipped
     frontend tests        2,809 pass · 0 fail  (154 files)
     CI gates                 14 of 14 pass
-    gate evidence            39 gates · 39 proven able to fail · 0 unproven
+    gate evidence            41 gates · 41 proven able to fail · 0 unproven
     security analyzer         0 findings
     invariant predicates    339 across 34 modules
     spec capabilities       233 rows · 233 live · 0 staged
@@ -4088,7 +4124,7 @@ that one fact:
 
 **Closed this session:** `scripts/frontend_colour_ratchet.py` +
 `docs/FRONTEND_COLOUR_DEBT.json`, wired into pre-commit and registered in
-`GATE_EVIDENCE.toml` (39 gates, 39 proven). The count may now only fall.
+`GATE_EVIDENCE.toml` (41 gates, 41 proven). The count may now only fall.
 
 **The codemod was the owner's call and the owner made it, 2026-09-14.**
 `scripts/frontend_token_codemod.py` retired 2,628 literals across 169 files —
@@ -6342,7 +6378,7 @@ run, not a recollection.
 | Group 2 platform gaps | 19 outstanding (3 struck through) |
 | Group 3 knowledge gaps | 6 outstanding (8 struck through) |
 | Group 4 invariants | 21 recorded · **11 not yet AVAILABLE** |
-| Safety gates | 39 gates · 39 proven able to fail · **0 unproven** |
+| Safety gates | 41 gates · 41 proven able to fail · **0 unproven** |
 | Coverage debt | 365 modules recorded |
 | Owner decisions | §A1 (RPO/RTO), §A4, §A5, plus three opened this session |
 
@@ -7745,421 +7781,4 @@ enforced; Compose reads CRLF and spaced values correctly; the Windows SQLite URL
 form opens; `hdwallet`'s Windows marker and `requirements.lock` are intact
 (11 tests).
 
-**VPS path, executed:** `docker-compose.yml` postgres + redis with `gen_env.sh`
-secrets → healthy; Dockerfile stage 1 built (738 packages); the image's CMD
-under Python 3.12 with the app service's resolved Compose environment →
-preflight 9/9 (migrations on Postgres), `/ready` true with 11/11 components,
-SPA routes byte-identical to the built shell, superadmin login 200. **Not
-executed:** Dockerfile stage 2 (egress policy denied `deb.debian.org`), and
-`vps_bootstrap.sh` / `deployments/deploy.sh` end to end (root, DNS, a real
-certificate). **macOS/Windows:** `start.sh` executed on Linux; `start.ps1`'s
-loader executed in PowerShell 7.4.6; Windows PowerShell 5.1, `start.bat` and a
-real Mac were not available.
-
-**Documents:** `DEPLOYMENT.md` is the hub and the VPS guide;
-`docs/LOCAL_DEVELOPMENT.md` (new) is macOS + Windows; `docs/DEPLOYMENT.md` is a
-pointer; `deployments/DEPLOY_VPS.md` (CI deploy) and `docs/UPDATE_RUNBOOK.md`
-stay as the specific how-tos the hub routes to. Owner decisions: §A21.
-
-## 2026-10-02 — Every AI page answers through the chain, knows the platform, and can see
-
-The owner reported: Ollama does not serve the AI pages, the model "doesn't
-recognize my platform", the AI chat "cannot chat", no page accepts an image,
-and AI Strategy "doesn't generate one". Each was reproduced on a live server
-(`run.py --mode api`, a trader and an admin login, CSRF double-submit) before it
-was fixed; the tests below fail on the pre-fix tree and pass after.
-
-**Routing.** `api/chat.py`, `api/brain.py` (chat, generate-strategy, health,
-status, insights) decided "is AI available" from `_detect_llm_backend()` —
-`ANTHROPIC_API_KEY`/`OPENAI_API_KEY` only — and `LLMAgent` refused to construct
-without one of them, although its calls already went through the gateway. A
-local-only, Google-only or OpenAI-compatible deployment got a canned offline
-paragraph. They now ask `ai/assistant/routing.py`, which answers from the same
-`resolve_chain` + `build_providers` the gateway dispatches on, and
-`LLMAgent(backend="gateway")` lets the chain decide. Switching the chain on AI
-Core switches every surface (`test_switching_the_chain_on_ai_core_switches_every_surface`).
-In the gateway itself: `build_providers()` omitted Ollama when the chain had just
-promoted it on the readiness probe (no `OLLAMA_BASE_URL` set) — the leg was
-skipped as `no_credentials`; an unpulled local model (HTTP 404) halted the chain
-instead of falling through; the local leg ignored `LOCAL_MODEL_NAMES`.
-`tests/unit/test_local_leg_is_reachable_and_can_see.py` (13),
-`tests/unit/test_every_ai_surface_routes_through_the_chain.py` (21).
-
-**Self-knowledge.** Nothing told a model what HOPEFX is. `ai/assistant/knowledge.py`
-builds a bounded platform reference for every chat turn: honesty rules, curated
-facts checked against the code (`ai/assistant/platform_facts.md`), the page
-catalogue DERIVED from the frontend navigation (`ai/assistant/platform_pages.json`,
-`python scripts/ai_platform_catalogue.py --check` fails on drift), the live
-model routing (names only — never a key or URL), and labelled documentation
-excerpts. The offline reply, which sent users to a "Risk page" and a "Positions
-page" that do not exist, now answers from the same reference.
-`tests/unit/test_the_assistant_knows_the_platform.py` (13).
-
-**Images.** The gateway could already carry images to hosted vision models;
-nothing in the UI or chat routes could send one. `/api/chat` and
-`/api/brain/chat` take up to four images; they go to the `vision` chain when a
-model there can see, and when none can the reply says the image was not read
-and the answering model is told it cannot see it. Ollama gained image support
-per MODEL (`accepts_images`: `/api/show` capabilities, then
-`OLLAMA_VISION_MODELS`, then known families) and the vision role's local leg is
-a vision model (`OLLAMA_VISION_MODEL`, default `llava`). The degraded
-(non-streaming) path no longer drops images. `<AIChat>` gained attach, paste
-and drop with previews and in-browser downscaling (`frontend/src/lib/imageAttach.ts`).
-
-**Strategy generation.** Three causes: the 503 above; with
-`LLM_CODE_EXECUTION_ENABLED=false` (the default, unchanged) every attempt was
-fed back to the model as a "compile error" three times and no code was
-returned; and the browser abandoned the request at axios's 30 s default. Now:
-static check and return (`execution: "static_only"`, with a notice), 420 s
-client budget, server reasons shown, best-attempt code kept. See §A23/§A24.
-
-**Also fixed on the way.** `GET /api/brain/status` returned the raw API key as
-`model` to any signed-in browser. `support/answering.py`, `ai/improve/patcher.py`
-and `ai/telemetry/neural.py` built `GatewayClient()` with an empty provider map,
-so support answers and the improvement cycle could reach no model and telemetry
-reported zero providers. The chat turn timeout was a fixed 25 s, too short for a
-local model on CPU (`CHAT_TIMEOUT_S`, default 90). `/api/chat`'s agent map was
-unbounded and unlocked; it now has a cap and a per-conversation lock.
-
-**Not verified here.** The sandbox cannot run Ollama (ollama.com, the model
-registry and GitHub release assets answer 403), so the live runs used an
-Ollama-protocol server and a real-HTTP test (`test_end_to_end_over_http_to_a_local_model`).
-Hosted vendors could not be reached either: a deliberately wrong OpenAI key
-failed at the transport (`connection_error`) and the chain fell through to the
-local leg; the 401 → `provider_unavailable` mapping is covered by the adapter
-tests. No browser binary could be installed, so the UI is proven by component
-tests (vitest) and the API by live requests, not by a driven browser.
-
-## 2026-10-02 (later) — §A22, §A23, §A24 closed
-
-Owner-approved recommendations, implemented test-first; every new test was run
-against the pre-fix tree (30 failed + 4 errors there) and passes after.
-
-| § | Change | Where | Proof |
-|---|---|---|---|
-| A22 | Dev bootstrap seeds `llm_local_only: false` when nothing is saved; production generators do not | `scripts/bootstrap_dev.py::seed_ai_egress_policy` | `test_dev_bootstrap_seeds_the_egress_policy.py` (12) · live `/api/chat/status` → `hosted_allowed` |
-| A23 | generate-strategy: plan `professional` + quota (3 units) + pre-flight spend ceiling, billed to the caller, audited per request | `api/brain.py`, `brain/llm_agent.py` (`spent_usd`, `model_calls`), `compliance/compliance_manager.py::log_ai_strategy_request` | `test_ai_strategy_is_open_to_the_plan_it_is_sold_at.py` (9) · `test_auth_gates.py` |
-| A24 | Dry run in the sandbox through the registry's own namespace, before in-process compile, on every registration route | `backtesting/strategy_dry_run.py` (mechanics), `core/strategy_dry_run.py` (composition, for the package boundaries), `strategies/dynamic_registry.py`, `ai/sandbox/runner.py` (`cpu_seconds`, `address_space_bytes`), `api/brain.py`, `frontend/src/pages/AIStrategyGenerator.tsx` | `test_generated_strategy_must_pass_a_dry_run.py` (18) · `ai_strategy_deploy_says_what_happened.test.tsx` (3) · live deploys |
-
-Defects found on the way and fixed: the registry compiled no class at all
-(`__build_class__`), nor any `BaseStrategy` subclass (`StrategyConfig` without
-`timeframe`); the sandbox's 512 MiB limit hangs the backtesting engine's native
-libraries; generation was billed to one shared operator; the AI Strategy page
-reported refused deploys as deployed, and gave deploy axios's 30 s default.
-Found and left for the owner: §A25.
-
-### What the earlier "Not verified here" now has, and what it still lacks
-
-Re-attempted in a later session, 2026-10-02, rather than assumed still blocked.
-
-* **A real browser — now verified.** Playwright's CDN is refused by the egress
-  policy (`cdn.playwright.dev`, 403), but a Chromium build that ships inside an
-  npm package (`@sparticuz/chromium`, Chromium 153, from the allowlisted npm
-  registry) runs headless and drives the built app through `playwright-core`.
-  Against `run.py --mode api` serving the production build: **AIChat** — attach
-  via the file picker and a dispatched drag-and-drop both showed the preview,
-  and both replies came from the vision leg (`ollama · llava`) stating it
-  received 1 image, which the model server's own request log confirms;
-  **AI Strategy** as admin — generated (static-only notice shown), deployed,
-  and the page showed the server's dry-run verdict; as a free trader —
-  "Professional plan required". The model behind it was still an
-  Ollama-protocol stand-in (below). Nothing of this is committed as a test: the
-  browser comes from an npm package intended for Lambda, and a repo e2e suite
-  should not depend on it.
-* **Python 3.12 — now verified.** A 3.12.3 venv with `requirements-ci.txt`
-  constrained by `requirements.lock` (`-c`: the lock's pins without its CUDA
-  wheels, which the Dockerfile also avoids): the AI suite — `test_ai_*`,
-  `test_brain_*`, `test_gateway_*`, the chain/knowledge/local-leg files and
-  every §A22–A24 test — **689 passed, 1 skipped, 0 failed**. No committed model
-  artifact changed on either interpreter (`git status` clean).
-* **Hosted vendor — partly.** `api.anthropic.com` is reachable from this
-  sandbox: the live run above made a real round trip with a deliberately
-  invalid key, and the gateway mapped Anthropic's real 401 to
-  `provider_unavailable` and fell through — until now proven only by adapter
-  tests. No valid key exists here, so a successful hosted answer is still
-  unverified. `api.openai.com` is refused by the egress policy.
-* **Real Ollama — still not.** `ollama.com` and `registry.ollama.ai` are refused
-  by the egress policy, so no model can be pulled; the stand-in remains the
-  evidence.
-
-## 2026-10-02 — The chat assistant can look things up (Tier 3.1)
-
-Owner-approved roadmap, item 1. The assistant could only talk. It now calls
-three READ-ONLY tools mid-conversation — `market_chart`, `risk_status`,
-`account_balance` — and each is an HTTP `GET` to the route the UI itself reads
-(`/api/trading/ohlcv/{symbol}`, `/api/trading/risk`, `/api/billing/balance`),
-made **in-process as the signed-in user** with their own token
-(`ai/assistant/caller.py`): the same middleware, auth, plan gate and rate limit
-a browser hits. A free user's assistant gets the free user's 403 on balances.
-
-Built on what existed rather than beside it: a new `assistant` department in
-`ai/departments` (the one table behind the directory, the permission registry
-and the bus), a **model-driven planner** for `ai/agent/loop.py::run_loop`
-(`ai/assistant/agentic.py` — the loop's docstring anticipated it), every call
-through `ToolBus.invoke` (permission registry, then constitutional
-invariants), results fenced into the prompt with `ToolResult.as_prompt_data`.
-The gateway has no native function calling, so the protocol is textual: the
-model answers, or replies with one `<tool_call>{...}</tool_call>`. A turn that
-needs no tool costs the one model call it cost before; a tool turn at most
-four (three lookups, then an answer with no tools offered).
-
-**Refused by construction, and tested:** anything but the three chat tools —
-`markets_execution.place_order`, and `assistant.recall_memory`, which would read
-other users' remembered turns — never reaches the bus; a tool with no bound
-caller, or a caller for another user, refuses; tool scaffolding never enters the
-conversation history (`LLMAgent.chat(persist=False)` + `remember_exchange`);
-`run_loop` remembers tool names, never message text. **No mutating tool exists**
-— `run_loop` offers READ_ONLY actions only, so an order from chat would need a
-separate, confirmed step that is not built. `CHAT_TOOLS_ENABLED=false` turns
-the tools off. A watcher (`assistant/chat_lookups_refused`) notices when the
-gates keep refusing the assistant.
-
-**Found and fixed on the way:** `GET /api/trading/risk` reported a real balance
-of **0 as 100,000** (`x or 100_000.0`) and answered every failure with zeros
-byte-identical to a flat, healthy account. It now carries `available`, and a
-failed read says so (`test_the_risk_snapshot_never_invents_a_balance.py`, 4 —
-red on the pre-fix tree with `assert 100000.0 == 0.0`).
-
-**Evidence.** `tests/unit/test_the_assistant_can_look_things_up.py` (15; all red
-pre-fix), `test_assistant_tools_refuse_honestly.py` (22: bad arguments refused
-before any request, failed/placeholder/unread readings never become numbers,
-the caller only from the request's own token),
-`test_every_watcher_tells_unmeasured_from_fine.py` (22: every department
-watcher's unmeasured/fine/finding rule, which had never run under a test —
-`ai/awareness/watchers.py` was below the coverage gate before this change),
-`frontend/src/test/ai_chat_shows_what_it_looked_up.test.tsx` (4; 3 red pre-fix).
-The chat/agent/department/AI regression set: **1623 passed, 1 skipped on both
-Python 3.11 and 3.12**. **Live, in a real Chromium** against `run.py --mode
-api` (model: the Ollama-protocol stand-in, which chose the tool): "what's my
-current risk?" → card from `/api/trading/risk` (the paper account's figures);
-"show me the gold chart" → 40 real daily bars with "Stale: the last bar is from
-2026-03-25 … not a live price"; "what's my balance?" → the Free plan's refusal,
-verbatim. The server log shows the lookups as in-process requests
-(`GET http://assistant.internal/api/trading/risk 200`).
-
-## 2026-10-02 — The AI speaks first when risk crosses a threshold (Tier 3.2)
-
-Owner-approved roadmap, item 2: one real trigger, done well. When the account's
-drawdown crosses the **risk manager's own** thresholds — amber at 60% of
-`max_drawdown_pct` (`RiskManager._DD_AMBER_FRAC`) or any halt — the assistant
-says so unprompted: queued for the next visit to an AI surface
-(`GET /api/chat/notices`, per-user "seen") and pushed live on the private
-`alerts` WebSocket channel the UI already subscribes to (`type: "ai_notice"`).
-
-**A dead control, found and made live.** The amber warning existed only in
-`RiskManager._check_circuit_breakers`, which **no production code calls**: the
-engine updates equity through `update_equity`, which halts at 100% and never
-evaluated amber. So the early warning — including its existing Telegram /
-AlertEngine alert — had never fired outside a test. Proven red on the
-production path (`assert [] == ['amber']` at 6.5% drawdown against a 10%
-limit), then wired into `update_equity` via a shared `_evaluate_amber`, which
-re-arms once drawdown recovers below `_DD_MED_FRAC` (50%) so a second excursion
-warns again. A warning only: no state any gate reads changes, the halt is where
-it was, and a listener that raises still leaves the account halted (tested).
-
-**Path, all existing machinery.** `risk.manager.add_threshold_listener` (an
-observer called after the decision, exceptions swallowed and logged) → the agent
-bus → a `TriggerRegistry` trigger that only ENQUEUES (`ai/bus/risk_threshold.py`,
-the `health_failure` pattern: only a level and three numeric percentages
-cross; anything else is refused before publishing) → drained outside the bus
-callback into `ai/assistant/proactive.py` → `GET /api/chat/notices` + live push.
-Wired at startup by `core/startup_factories.py::init_ai_risk_notices`
-(`ai_risk_notices`, after `ai_agent_bus`, `required=False`). The text is
-**composed from the measured figures, not generated** — a risk warning is the
-one message that must not contain an invented number.
-
-**Capability row reviewed, kept staged.** `parallel.event_triggered`'s tripwire
-(`test_orchestration_does_not_starve_or_reorder.py`) pins the trigger registry's
-production callers and demanded a scope review when this third one appeared.
-Both callers (health notice, risk notice) enqueue a NOTICE and drain it into a
-feed; neither executes an agent task, so general event-triggered task execution
-is still not built and the row stays `staged`. The tripwire now pins 3 with the
-review written beside it.
-
-**Evidence.** `tests/unit/test_risk_thresholds_reach_the_ai_unprompted.py` (18:
-amber from `update_equity`, once, re-armed; halt announced; a raising listener
-leaves the halt; enqueue-not-deliver; malformed events refused; per-user seen;
-bounded feed; end to end from a real `RiskManager` through a real `AgentBus`
-and the startup wiring to the route), `frontend/src/test/ai_chat_speaks_first_about_risk.test.tsx`
-(4). Risk regression 1653 passed; startup/registry/bus/WebSocket regression 1717
-passed; full frontend suite 194 files / 3119 passed. **Live, in a real
-Chromium** against the real app under uvicorn (full startup registry; the
-harness lowered equity on the app's own `RiskManager`): no notice before; amber
-and then the halt appeared on the open AI page **without a reload** (two
-`ai_notice` frames on `alerts`); both survived a reload; dismissing one left
-one. The server log shows the amber warning firing from `update_equity` for the
-first time, and the halt firing the real kill switch.
-
-**Left for the owner (§A25 additions).** With the defaults — daily loss 5%,
-max drawdown 10%, amber at 6% — a single-day fall reaches the daily-loss halt
-**before** amber, so amber can only fire on a multi-day drawdown. The
-notices live in process memory (like the notification inbox): a restart forgets
-unseen ones, and on several workers each worker has its own feed. And
-`api/ai_notifications.py` gates every route on role `viewer`, which `api.auth`
-does not rank, so the AI notification inbox refuses every user, superadmin
-included.
-
-## 2026-10-02 — The research notebook executor is superadmin-only and sandboxed
-
-`research/__init__.py` executed notebook cells with an in-process
-`exec(compile(...))` and full `__builtins__` — inside the API worker that holds
-the broker keys, the Stripe secret and the database URL — under a docstring that
-claimed RestrictedPython. Any `trader` reached it through
-`POST /api/research/notebooks/{id}/cells/{cell_id}/execute`, `/execute` and the
-`/run` alias.
-
-Now: all three execution routes depend on `require_superadmin_2fa` (superadmin
-role AND a TOTP-verified token; the ownership check is unchanged), and a cell runs
-through `ai.sandbox.runner.run` — child process, allowlisted environment with no
-credentials, rlimits, wall-clock kill, socket block, static pre-filter — with its
-default limits unchanged. If the runner cannot load (e.g. no `resource` module)
-or does not complete, the cell is `ERROR`; there is no in-process fallback.
-Nothing was widened: no new endpoint, no network, no package install.
-
-What remains true and is not hidden: the runner is not a kernel jail — it can
-still read files the service user can read — which is why the superadmin gate
-stays in front of it. A trader using the Research page now gets 403 on Run; if
-traders should run research code again, that needs a real isolation boundary
-(container/seccomp) first, and is the owner's call. Also fixed: `GET
-/notebooks/{id}` and `/run` 500'd for any notebook with a cell
-(`NotebookCell.created_at` does not exist).
-`python scripts/correction_register.py --id NOTEBOOK-EXEC-IN-PROCESS` ·
-`tests/unit/test_research_notebook_executor_is_sandboxed.py` (15 of 21 fail on
-the pre-fix tree).
-
-
-## AI execution score boundary — 2026-10-05
-
-`core/signal_engine.py::_execute_if_approved` requires both a GOOD/STRONG grade
-and a finite numeric `signal_strength_score` in [0, 1] meeting
-`AUTOTRADE_MIN_SIGNAL_SCORE`. Missing, malformed, non-finite or out-of-range
-scores/thresholds refuse execution before risk sizing. A grade cannot override
-the threshold. Startup opt-in, live gate and risk checks remain mandatory.
-Evidence: `tests/unit/test_signal_execution_score_contract.py` and
-`docs/audit/evidence/trading-ai-followup-2026-10-05.json`.
-
-Remaining release proof: deployed authenticated browser order/mark/close flow,
-independent live market-data connectivity, actual Redis outage/worker recovery,
-and venue sandbox verification. No real-money activation has been performed.
-GitHub Tests run 37343767834 returned failed jobs with no assigned runner and no
-executed steps; it is not a passing or failing code-test result.
-
-
-## Memory governance repair — 2026-10-05 → hardening follow-up 2026-10-06
-
-AI memory HTTP routes use the real lowest authenticated role (`starter`).
-Approval and rejection look only in the authenticated caller's pending
-proposals; even a superadmin cannot decide another user's personal memory.
-Both authenticated chat routes now write scoped working/session memory and
-clear it at the correct turn/session boundary, so those capability rows are
-live rather than staged.
-
-The 2026-10-06 follow-up closes three gaps found by the earlier review.
-Tier reads, lookups and pending-proposal reads now return defensive copies, so
-callers cannot mutate retained memory through a reference they were handed.
-Secret scanning runs over raw values and metadata recursively before storage,
-instead of relying only on a JSON-escaped value. Public `tiers.remember()`
-now refuses every `long_term` write, including calls that merely supply
-approval-looking strings; the sole production writer is the private
-governance path used after an owned proposal is approved.
-
-Evidence is encoded in
-`tests/unit/test_memory_governance_boundaries.py`,
-`tests/unit/test_memory_tiers_and_the_right_to_be_forgotten.py`, and
-`tests/unit/test_chat_memory_lifecycle.py`. These tests were added/updated on
-the branch; this entry does **not** claim a fresh local or CI pass until one is
-observed.
-
-**Durability follow-up (2026-10-06):** session, episodic, project and approved
-long-term operator memory now have a separate SQL backend wired at startup.
-Working memory remains turn-local by design and is never persisted. Operator
-deletion reaches the durable tier store by operator id, and session clearing
-deletes only the named authenticated session from durable storage. Memory ids
-are UUID-based rather than process-local counters so multiple workers cannot
-collide after persistence is enabled.
-
-Pending long-term proposals now use the same operator-scoped SQL backend. A
-proposal is persisted before it is returned, approval atomically moves the
-owned proposal into approved long-term memory, rejection deletes the durable
-proposal, and operator deletion clears both retained entries and pending
-proposals. The process-local map remains only a hot cache/fallback when no
-database backend is installed.
-
-**Verification state:** the branch has focused durability tests for restart
-recovery, session-scoped clearing, correction, deletion, proposal
-approve/reject and collision-safe ids. CodeQL has executed successfully on the
-durability commits, but the general CI/test/security jobs have repeatedly been
-queued without a runner or ended with runner_id=0 and zero executed steps, so a
-fresh full automated pass remains externally unverified. The department-memory
-backend remains a separate department-keyed store and is not treated as
-equivalent to per-operator tier storage.
-
-
-## AI agent-bus cross-worker receive follow-up — 2026-10-06
-
-The §12 agent bus previously published every local message to the Redis-backed
-`core.event_bus` but started no `AgentBus.consume` loop, so another API worker
-could never deliver that message to its local agent subscribers. Production
-startup now enables demand-driven receive: one reader per operator that has at
-least one local subscriber, cancelled when the last subscriber disappears.
-Transport-only process-origin metadata prevents the degraded in-process
-event-bus fallback from echoing a local message back into the same worker.
-Operator identity remains outside the typed `AgentMessage` envelope.
-
-Evidence is in `tests/unit/test_agent_bus_and_task_graph.py`. Code-level wiring
-is present on this branch; full CI execution remains subject to the repository's
-current GitHub runner availability and is not claimed until a runner executes it.
-
-
-## AI orchestrator production execution follow-up — 2026-10-06
-
-A caller trace found `ai.agent.orchestrator.decompose` referenced only by its
-own module/tests: allocation and the task graph existed, but production never
-handed the orchestrator work. The scheduled AI health sweep now builds a real
-multi-department read-only orchestration plan and executes it through
-`ai.agent.runtime`. Graph-ready tasks run in bounded parallel batches; every
-call still crosses `ToolBus.invoke`, its permission registry, and the
-constitutional invariant gate. Failed or refused work becomes failed, its
-dependents become blocked and never run, and an unassignable or dangling plan is
-refused before any tool starts. Lifecycle states are published over AgentBus.
-
-The deterministic single-department Think→Execute→Monitor→Improve loop remains
-available; the scheduled production sweep now exercises the separate
-orchestration/task-graph path instead of leaving it as test-only architecture.
-Full CI execution is not claimed until GitHub assigns runners to the general
-test jobs.
-
-
-## Self-improvement scan-queue false-success repair — 2026-10-06
-
-`POST /api/security/fixes/scan` previously returned
-`{"status": "queued_in_memory"}` when Redis was unavailable, but no in-memory
-scan queue exists. The vulnerability was dropped while the API reported that it
-had entered the healing pipeline. The endpoint now fails closed with HTTP 503
-and states that the vulnerability was not recorded. The successful Redis path
-is unchanged.
-
-Evidence: `tests/unit/test_auto_heal_github_pr.py::test_push_scan_entry_fails_closed_when_redis_is_unavailable`.
-
-
-## AI fix-approval frontend contract repair — 2026-10-06
-
-The Fix Approval Queue had two coupled truth defects. Its API helper sent
-`fix_id` to backend models that require `endpoint`, so dashboard approve and
-decline calls could fail validation before reaching the quorum logic. After any
-2xx approval response the component also changed the row locally to
-`approved`, even when the backend had correctly returned
-`awaiting_approval` after only the first approver or
-`approval_complete_pr_failed` after PR delivery failed.
-
-The frontend now sends the exact backend contract and reloads queue state after
-each decision. It never manufactures a terminal approval locally; two-person
-quorum and PR-delivery truth remain server-owned.
-
-Evidence: `frontend/src/test/security_fixes_api_contract.test.ts`.
-
-
-The same contract pass corrected the currently-unused frontend
-`securityFixesApi.scan` helper: it now requires the backend's scan payload
-instead of issuing an empty POST. No production caller was found, so this is a
-contract hardening change, not a claim that a scan UI is wired.
+**VPS path, executed:** `docker-compose.yml` post

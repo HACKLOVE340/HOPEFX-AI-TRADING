@@ -247,7 +247,7 @@ def run(
     if profile == "heavy":
         # A bounded process should not create one BLAS worker per host CPU.
         # Apply after extra_env so callers cannot silently oversubscribe it.
-        env.update({name: "1" for name in _NUMERICAL_THREADS})
+        env.update(dict.fromkeys(_NUMERICAL_THREADS, "1"))
 
     body = code if net else _PREAMBLE_NO_NET + "\n" + code
 

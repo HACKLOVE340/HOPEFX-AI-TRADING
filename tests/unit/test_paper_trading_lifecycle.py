@@ -251,7 +251,7 @@ def http_app(monkeypatch):
     monkeypatch.setattr(app_state, "price_engine", None)
     monkeypatch.setattr(trading, "app_state", app_state)
     monkeypatch.setattr(app_state, "db_session_factory", None)
-    monkeypatch.setattr(trading, "_get_kill_switch", lambda: None)
+    monkeypatch.setattr(trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: False))
     app = FastAPI()
     app.include_router(broker_api.router)
     app.include_router(trading.router)

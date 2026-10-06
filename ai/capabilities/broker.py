@@ -136,9 +136,11 @@ class BrokerContext:
             raise TypeError("active_confirmation must be boolean")
         if not isinstance(self.unattended, bool):
             raise TypeError("unattended must be boolean")
-        if self.active_scope:
-            if not isinstance(self.active_scope, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.:-]{0,127}", self.active_scope):
-                raise ValueError("active_scope must be an opaque bounded scope identifier")
+        if self.active_scope and (
+            not isinstance(self.active_scope, str)
+            or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.:-]{0,127}", self.active_scope)
+        ):
+            raise ValueError("active_scope must be an opaque bounded scope identifier")
 
 
 @dataclass(frozen=True)

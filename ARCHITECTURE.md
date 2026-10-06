@@ -33,6 +33,20 @@ The legacy directory is kept as a compatibility shim and must not receive new co
 
 ---
 
+## AI/trading runtime boundaries
+
+Canonical orders and compatibility HTTP callers converge on `api/trading.py`.
+Fill side effects require measured execution; acknowledgement is separate from
+fill. `brokers/base.py` normalizes measured fields only; `execution/trade_executor.py`
+retains uncertain intents and tracks confirmed exposure with provisional price
+when needed. `core/signal_engine.py` preserves protective brackets and actual executed
+quantity. Frontend acknowledgement wording is shared in `frontend/src/lib/utils.ts`.
+Durable memory reads SQL through `ai/memory/tiers.py`; working memory stays local.
+`ai/jobs/runner.py` owns admission and atomic terminal transitions. Chat deadlines
+are enforced by `ai/assistant/agentic.py`; gateway policy is refreshed per resolve,
+with readiness deduplicated only within that operation. These are not an end-to-end
+inference-speed or live-venue certification. See the 2026-10-06 audit evidence.
+
 ## Key Entry Points
 
 | File | Purpose |

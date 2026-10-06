@@ -29,16 +29,33 @@ deletion that fails loudly.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.exc import SQLAlchemyError
 
+from ai.guardrails.output import GuardrailViolation
 from api.auth import TokenPayload, require_role
 
 router = APIRouter(prefix="/api/ai-memory", tags=["AI Memory"])
 
 # Every authenticated account can govern its own memory, including free-tier users.
 _VIEWER_ROLE = "starter"
+
+
+@contextmanager
+def _storage_available() -> Iterator[None]:
+    """An unavailable durable store is neither empty nor a missing entry."""
+    try:
+        yield
+    except GuardrailViolation:
+        raise
+    except (RuntimeError, SQLAlchemyError):
+        raise HTTPException(
+            status_code=503, detail="Memory storage temporarily unavailable"
+        ) from None
 
 
 def _viewer(user: TokenPayload = Depends(require_role(_VIEWER_ROLE))) -> TokenPayload:
@@ -50,7 +67,8 @@ async def memory_review(user: TokenPayload = Depends(_viewer)) -> dict[str, Any]
     """Everything remembered about the caller, by tier."""
     from ai.memory import governance
 
-    return governance.review(operator=user.sub)
+    with _storage_available():
+        return governance.review(operator=user.sub)
 
 
 @router.get("/tiers")
@@ -88,9 +106,10 @@ async def memory_correct(
     from ai.guardrails.output import GuardrailViolation
 
     try:
-        corrected = governance.correct(
-            entry_id, operator=user.sub, value=body["value"], by=user.sub
-        )
+        with _storage_available():
+            corrected = governance.correct(
+                entry_id, operator=user.sub, value=body["value"], by=user.sub
+            )
     except GuardrailViolation:
         raise HTTPException(
             status_code=422, detail="Memory correction rejected by content guard"
@@ -105,7 +124,8 @@ async def memory_pending_long_term(user: TokenPayload = Depends(_viewer)) -> dic
     """Facts proposed for permanent retention, awaiting the caller's decision."""
     from ai.memory import governance
 
-    return {"operator": user.sub, "pending": governance.pending_long_term(operator=user.sub)}
+    with _storage_available():
+        return {"operator": user.sub, "pending": governance.pending_long_term(operator=user.sub)}
 
 
 @router.post("/long-term/{proposal_id}/approve")
@@ -115,7 +135,11 @@ async def memory_approve_long_term(
     """Keep a fact permanently. Nothing reaches long-term without this."""
     from ai.memory import governance
 
-    return {"approved": governance.approve_long_term(proposal_id, by=user.sub), "id": proposal_id}
+    with _storage_available():
+        return {
+            "approved": governance.approve_long_term(proposal_id, by=user.sub),
+            "id": proposal_id,
+        }
 
 
 @router.post("/long-term/{proposal_id}/reject")
@@ -124,7 +148,11 @@ async def memory_reject_long_term(
 ) -> dict[str, Any]:
     from ai.memory import governance
 
-    return {"rejected": governance.reject_long_term(proposal_id, by=user.sub), "id": proposal_id}
+    with _storage_available():
+        return {
+            "rejected": governance.reject_long_term(proposal_id, by=user.sub),
+            "id": proposal_id,
+        }
 
 
 @router.post("/forget")

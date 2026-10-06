@@ -94,7 +94,13 @@ def _isolate(monkeypatch):
     from api import brain as brain_api
     from api import chat as chat_api
 
-    for var in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY", "OLLAMA_BASE_URL"):
+    for var in (
+        "ANTHROPIC_API_KEY",
+        "OPENAI_API_KEY",
+        "GOOGLE_API_KEY",
+        "GEMINI_API_KEY",
+        "OLLAMA_BASE_URL",
+    ):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setattr("ai.cache.store.shared_cache", lambda: None)
     budget.reset_for_testing()
@@ -109,14 +115,20 @@ def _isolate(monkeypatch):
     chat_api._agents.clear()
 
 
-def _install(monkeypatch, providers: dict, *, config: dict | None = None, local_ready: bool = False):
+def _install(
+    monkeypatch, providers: dict, *, config: dict | None = None, local_ready: bool = False
+):
     """Replace the vendor boundary and the saved platform config."""
     from ai.gateway import adapters
 
     monkeypatch.setattr(adapters, "build_providers", lambda: dict(providers))
-    monkeypatch.setattr("ai.gateway.chain._stored_config", lambda: dict(config or {"llm_local_only": False}))
+    monkeypatch.setattr(
+        "ai.gateway.chain._stored_config", lambda: dict(config or {"llm_local_only": False})
+    )
     monkeypatch.setattr("ai.gateway.chain._local_is_ready", lambda: local_ready)
-    monkeypatch.setattr("ai.gateway.chain._credentialed_providers", lambda: frozenset(providers) - {"ollama"})
+    monkeypatch.setattr(
+        "ai.gateway.chain._credentialed_providers", lambda: frozenset(providers) - {"ollama"}
+    )
 
 
 @pytest.fixture()
@@ -142,7 +154,9 @@ def test_assistant_chat_is_answered_by_a_local_only_deployment(client, monkeypat
     local = RecordingProvider("ollama")
     _install(monkeypatch, {"ollama": local}, local_ready=True)
 
-    body = client.post("/api/chat", json={"message": "hello there", "session_id": "assistant"}).json()
+    body = client.post(
+        "/api/chat", json={"message": "hello there", "session_id": "assistant"}
+    ).json()
 
     assert local.calls, f"the local model was never asked; reply was {body!r}"
     assert body["provider"] == "ollama"
@@ -173,7 +187,9 @@ def test_switching_the_chain_on_ai_core_switches_every_surface(client, monkeypat
     google, local = RecordingProvider("google"), RecordingProvider("ollama")
 
     def use(primary: str) -> None:
-        legs = [{"provider": primary, "model": "gemini-3.1-pro" if primary == "google" else "llama3"}]
+        legs = [
+            {"provider": primary, "model": "gemini-3.1-pro" if primary == "google" else "llama3"}
+        ]
         _install(
             monkeypatch,
             {"google": google, "ollama": local},
@@ -182,15 +198,31 @@ def test_switching_the_chain_on_ai_core_switches_every_surface(client, monkeypat
         )
 
     use("google")
-    assert client.post("/api/chat", json={"message": "a", "session_id": "s1"}).json()["provider"] == "google"
-    assert client.post("/api/brain/chat", json={"message": "a", "session_id": "s1"}).json()["provider"] == "google"
-    gen = client.post("/api/brain/generate-strategy", json={"prompt": "RSI mean reversion on gold"}).json()
+    assert (
+        client.post("/api/chat", json={"message": "a", "session_id": "s1"}).json()["provider"]
+        == "google"
+    )
+    assert (
+        client.post("/api/brain/chat", json={"message": "a", "session_id": "s1"}).json()["provider"]
+        == "google"
+    )
+    gen = client.post(
+        "/api/brain/generate-strategy", json={"prompt": "RSI mean reversion on gold"}
+    ).json()
     assert gen["provider"] == "google"
 
     use("ollama")
-    assert client.post("/api/chat", json={"message": "b", "session_id": "s2"}).json()["provider"] == "ollama"
-    assert client.post("/api/brain/chat", json={"message": "b", "session_id": "s2"}).json()["provider"] == "ollama"
-    gen = client.post("/api/brain/generate-strategy", json={"prompt": "RSI mean reversion on gold"}).json()
+    assert (
+        client.post("/api/chat", json={"message": "b", "session_id": "s2"}).json()["provider"]
+        == "ollama"
+    )
+    assert (
+        client.post("/api/brain/chat", json={"message": "b", "session_id": "s2"}).json()["provider"]
+        == "ollama"
+    )
+    gen = client.post(
+        "/api/brain/generate-strategy", json={"prompt": "RSI mean reversion on gold"}
+    ).json()
     assert gen["provider"] == "ollama"
 
 
@@ -233,7 +265,9 @@ def test_with_no_model_at_all_the_reply_says_why_and_names_real_pages(client, mo
     body = client.post("/api/chat", json={"message": "how does the kill switch work?"}).json()
 
     assert body["mode"] == "offline"
-    assert "OLLAMA" in body["response"] or "Ollama" in body["response"], "the offline note must name the local option"
+    assert (
+        "OLLAMA" in body["response"] or "Ollama" in body["response"]
+    ), "the offline note must name the local option"
     _assert_only_real_pages(body["response"])
 
 
@@ -244,7 +278,10 @@ def test_the_model_is_told_what_the_platform_is(client, monkeypatch):
     local = RecordingProvider("ollama")
     _install(monkeypatch, {"ollama": local}, local_ready=True)
 
-    client.post("/api/chat", json={"message": "What is XAUUSD risk management here? How does the kill switch work?"})
+    client.post(
+        "/api/chat",
+        json={"message": "What is XAUUSD risk management here? How does the kill switch work?"},
+    )
 
     prompt = local.calls[-1]["prompt"]
     assert "HOPEFX platform reference" in prompt
@@ -265,7 +302,7 @@ def test_chat_core_is_general_purpose_not_trading_confined(client, monkeypatch):
 
     prompt = local.calls[-1]["prompt"]
     assert "general-purpose intelligence interface" in prompt
-    assert "Trading is an important specialist domain, not the boundary" in prompt
+    assert "Trading is an important specialist domain, not the boundary" in " ".join(prompt.split())
     assert "outside trading/finance/platform scope, politely redirect" not in prompt
 
 
@@ -276,7 +313,9 @@ def test_the_brief_reaches_brain_chat_and_the_support_widget_session(client, mon
     client.post("/api/brain/chat", json={"message": "which page shows my P&L?"})
     client.post("/api/chat", json={"message": "which page shows my P&L?", "session_id": "support"})
 
-    assert len(local.calls) == 2, "an empty list satisfies all(); both surfaces must have asked the model"
+    assert (
+        len(local.calls) == 2
+    ), "an empty list satisfies all(); both surfaces must have asked the model"
     assert all("HOPEFX platform reference" in call["prompt"] for call in local.calls)
 
 
@@ -310,7 +349,10 @@ def test_an_attached_image_reaches_a_model_that_can_see(client, monkeypatch):
 
     body = client.post(
         "/api/chat",
-        json={"message": "what does this chart show?", "images": [{"media_type": "image/png", "data_b64": PNG}]},
+        json={
+            "message": "what does this chart show?",
+            "images": [{"media_type": "image/png", "data_b64": PNG}],
+        },
     ).json()
 
     assert eyes.calls and eyes.calls[-1]["images"], "the image never reached the vision model"
@@ -336,7 +378,10 @@ def test_a_data_url_image_is_accepted(client, monkeypatch):
 
     client.post(
         "/api/chat",
-        json={"message": "look", "images": [{"media_type": "image/png", "data_b64": f"data:image/png;base64,{PNG}"}]},
+        json={
+            "message": "look",
+            "images": [{"media_type": "image/png", "data_b64": f"data:image/png;base64,{PNG}"}],
+        },
     )
 
     assert eyes.calls[-1]["images"][0].data_b64 == PNG
@@ -348,7 +393,10 @@ def test_with_no_vision_model_the_image_is_acknowledged_never_silently_dropped(c
 
     body = client.post(
         "/api/chat",
-        json={"message": "what is in this picture?", "images": [{"media_type": "image/png", "data_b64": PNG}]},
+        json={
+            "message": "what is in this picture?",
+            "images": [{"media_type": "image/png", "data_b64": PNG}],
+        },
     ).json()
 
     assert body["images_seen"] is False
@@ -364,11 +412,15 @@ def test_a_bad_image_is_refused_before_anything_is_spent(client, monkeypatch):
     _install(monkeypatch, {"google": eyes})
 
     resp = client.post(
-        "/api/chat", json={"message": "look", "images": [{"media_type": "application/pdf", "data_b64": PNG}]}
+        "/api/chat",
+        json={"message": "look", "images": [{"media_type": "application/pdf", "data_b64": PNG}]},
     )
     assert resp.status_code == 400
     too_many = [{"media_type": "image/png", "data_b64": PNG}] * 5
-    assert client.post("/api/chat", json={"message": "look", "images": too_many}).status_code in (400, 422)
+    assert client.post("/api/chat", json={"message": "look", "images": too_many}).status_code in (
+        400,
+        422,
+    )
     assert not eyes.calls
 
 
@@ -387,7 +439,8 @@ def test_brain_chat_accepts_images_too(client, monkeypatch):
     )
 
     body = client.post(
-        "/api/brain/chat", json={"message": "read this", "images": [{"media_type": "image/png", "data_b64": PNG}]}
+        "/api/brain/chat",
+        json={"message": "read this", "images": [{"media_type": "image/png", "data_b64": PNG}]},
     ).json()
 
     assert eyes.calls[-1]["images"]
@@ -401,7 +454,9 @@ def test_strategy_generation_works_without_an_anthropic_or_openai_key(client, mo
     local = RecordingProvider("ollama")
     _install(monkeypatch, {"ollama": local}, local_ready=True)
 
-    resp = client.post("/api/brain/generate-strategy", json={"prompt": "Buy gold when RSI is below 30"})
+    resp = client.post(
+        "/api/brain/generate-strategy", json={"prompt": "Buy gold when RSI is below 30"}
+    )
 
     assert resp.status_code == 200, resp.text
     body = resp.json()
@@ -418,7 +473,9 @@ def test_with_code_execution_off_the_strategy_is_returned_checked_not_run(client
     local = RecordingProvider("ollama")
     _install(monkeypatch, {"ollama": local}, local_ready=True)
 
-    body = client.post("/api/brain/generate-strategy", json={"prompt": "Trend following with EMAs"}).json()
+    body = client.post(
+        "/api/brain/generate-strategy", json={"prompt": "Trend following with EMAs"}
+    ).json()
 
     assert body["success"] is True
     assert body["execution"] == "static_only"
@@ -454,7 +511,9 @@ def test_a_non_admin_still_cannot_generate(monkeypatch):
     app = FastAPI()
     app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="t", role="trader")
     app.include_router(brain_router)
-    resp = TestClient(app).post("/api/brain/generate-strategy", json={"prompt": "RSI strategy please"})
+    resp = TestClient(app).post(
+        "/api/brain/generate-strategy", json={"prompt": "RSI strategy please"}
+    )
     assert resp.status_code == 403
 
 
@@ -514,7 +573,9 @@ class _OllamaProtocol(BaseHTTPRequestHandler):
         type(self).received.append({"path": self.path, "body": body})
         if self.path == "/api/show":
             return self._send({"capabilities": ["completion"]})
-        self._send({"response": "served over HTTP", "done": True, "prompt_eval_count": 1, "eval_count": 1})
+        self._send(
+            {"response": "served over HTTP", "done": True, "prompt_eval_count": 1, "eval_count": 1}
+        )
 
 
 def test_end_to_end_over_http_to_a_local_model(client, monkeypatch):
@@ -525,7 +586,9 @@ def test_end_to_end_over_http_to_a_local_model(client, monkeypatch):
     _OllamaProtocol.received = []
     try:
         monkeypatch.setenv("OLLAMA_BASE_URL", f"http://127.0.0.1:{server.server_address[1]}")
-        monkeypatch.setattr(chain, "_stored_config", lambda: {"llm_local_only": True, "llm_local_model": "llama3"})
+        monkeypatch.setattr(
+            chain, "_stored_config", lambda: {"llm_local_only": True, "llm_local_model": "llama3"}
+        )
         monkeypatch.setattr(chain, "_local_is_ready", lambda: True)
         assert "ollama" in adapters.build_providers()
 
@@ -546,7 +609,9 @@ def _assert_only_real_pages(text: str) -> None:
 
     from ai.assistant.knowledge import page_catalogue
 
-    real = {p["path"] for p in page_catalogue()["pages"]} | {h["path"] for h in page_catalogue()["hubs"]}
+    real = {p["path"] for p in page_catalogue()["pages"]} | {
+        h["path"] for h in page_catalogue()["hubs"]
+    }
     mentioned = set(re.findall(r"(?<![\w/])(/[a-z][a-z0-9-]+)", text))
     invented = sorted(m for m in mentioned if m not in real)
     assert not invented, f"the reply sends the user to pages that do not exist: {invented}"

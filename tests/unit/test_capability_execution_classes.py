@@ -12,7 +12,7 @@ from ai.capabilities.contracts import InvokeRequest
 from ai.capabilities.state import CapabilityState, CapabilityStatus
 from ai.capabilities.status import CapabilityMetadata, ExecutionClass
 
-from test_capability_adapter_broker import AllowPolicy, FakeAdapter, _schema
+from tests.unit.test_capability_adapter_broker import AllowPolicy, FakeAdapter, _schema
 
 
 def _broker(execution_class: ExecutionClass, *, scopes=()):

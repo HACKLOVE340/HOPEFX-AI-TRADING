@@ -70,7 +70,7 @@ def test_active_model_weight_is_zero_when_registry_integrity_is_not_proven(monke
     registry.verify_active.return_value = (False, "checksum mismatch")
     registry.audit_manifest.return_value = {"ok": False, "metric_conflicts": [{"active_among_them": True}]}
 
-    import ml.model_registry as model_registry
+    from ml import model_registry
 
     monkeypatch.setattr(model_registry, "get_registry", lambda: registry)
     weight = active_model_weight()
@@ -92,10 +92,11 @@ def test_active_model_weight_requires_consistent_manifest(monkeypatch):
     registry.verify_active.return_value = (True, "ok")
     registry.audit_manifest.return_value = {"ok": False, "metric_conflicts": [{"active_among_them": True}]}
 
-    import ml.model_registry as model_registry
+    from ml import model_registry
 
     monkeypatch.setattr(model_registry, "get_registry", lambda: registry)
     weight = active_model_weight()
 
     assert weight.weight == 0.0
     assert "manifest" in weight.reason.lower()
+

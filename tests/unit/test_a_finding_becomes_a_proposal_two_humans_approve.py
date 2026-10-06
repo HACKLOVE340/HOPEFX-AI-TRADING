@@ -127,7 +127,11 @@ def test_the_proposer_cannot_reach_the_signing_key_or_the_applied_queue():
     forbidden = {"HEAL_PATCH_SIGNING_KEY", "_sign_patch", "fixes:approved", "_apply_patch"}
 
     for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings:
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in docstrings
+        ):
             assert node.value not in forbidden, f"line {node.lineno} is the literal {node.value!r}"
         if isinstance(node, ast.Name):
             assert node.id not in forbidden, f"line {node.lineno} references {node.id}"
@@ -174,7 +178,9 @@ def test_a_protected_path_is_refused_before_the_sandbox_runs(monkeypatch):
     ran = []
     monkeypatch.setattr(proposal, "_validate", lambda *a, **k: ran.append(1))
 
-    prepared = proposal.prepare(_finding(path="risk/manager.py", line=1), new_source="x = 1\n", proposer="code-walker")
+    prepared = proposal.prepare(
+        _finding(path="risk/manager.py", line=1), new_source="x = 1\n", proposer="code-walker"
+    )
     assert prepared.accepted is False
     assert "protected" in prepared.refused_because
     assert ran == [], "the sandbox ran on a path that should never have got that far"
@@ -277,7 +283,9 @@ async def test_queueing_a_refused_proposal_is_itself_refused():
     from ai.improve import proposal
 
     redis = _FakeRedis()
-    prepared = proposal.prepare(_finding(path="risk/manager.py", line=1), new_source="x=1\n", proposer="w")
+    prepared = proposal.prepare(
+        _finding(path="risk/manager.py", line=1), new_source="x=1\n", proposer="w"
+    )
     result = await proposal.queue(prepared, redis=redis)
 
     assert result["queued"] is False
@@ -302,7 +310,9 @@ async def test_no_redis_is_reported_as_unavailable_rather_than_as_queued():
 def test_one_admin_is_not_a_quorum_for_a_repair():
     from ai.policy.roles import quorum
 
-    verdict = quorum([{"approver": "ann", "approver_role": "admin", "decision": "approve"}], kind="repair")
+    verdict = quorum(
+        [{"approver": "ann", "approver_role": "admin", "decision": "approve"}], kind="repair"
+    )
     assert verdict.met is False
     assert verdict.distinct_approvers == 1
 
@@ -406,7 +416,9 @@ async def test_one_admin_no_longer_approves_an_ai_authored_fix(monkeypatch):
     monkeypatch.setattr(fixes, "_get_redis", lambda: _async(redis))
     monkeypatch.setattr(fixes, "_require_admin", lambda _r: _payload("ann", "admin"))
 
-    result = await fixes.approve_fix(fixes.ApproveFixRequest(endpoint="/api/x"), request=object(), user=None)
+    result = await fixes.approve_fix(
+        fixes.ApproveFixRequest(endpoint="/api/x"), request=object(), user=None
+    )
 
     assert result["status"] == "awaiting_approval"
     assert "fixes:approved" not in redis.lists
@@ -429,7 +441,9 @@ async def test_the_same_admin_cannot_approve_twice(monkeypatch):
 
     await fixes.approve_fix(fixes.ApproveFixRequest(endpoint="/api/x"), request=object(), user=None)
     with pytest.raises(HTTPException) as exc:
-        await fixes.approve_fix(fixes.ApproveFixRequest(endpoint="/api/x"), request=object(), user=None)
+        await fixes.approve_fix(
+            fixes.ApproveFixRequest(endpoint="/api/x"), request=object(), user=None
+        )
     assert exc.value.status_code == 409
 
 
@@ -446,7 +460,9 @@ async def test_a_second_admin_is_still_not_enough_without_a_superadmin(monkeypat
     await fixes.approve_fix(fixes.ApproveFixRequest(endpoint="/api/x"), request=object(), user=None)
 
     monkeypatch.setattr(fixes, "_require_admin", lambda _r: _payload("bo", "admin"))
-    result = await fixes.approve_fix(fixes.ApproveFixRequest(endpoint="/api/x"), request=object(), user=None)
+    result = await fixes.approve_fix(
+        fixes.ApproveFixRequest(endpoint="/api/x"), request=object(), user=None
+    )
 
     assert result["status"] == "awaiting_approval"
     assert "superadmin" in result["reason"]
@@ -475,7 +491,9 @@ async def test_an_admin_then_a_superadmin_completes_the_approval(monkeypatch):
     await fixes.approve_fix(fixes.ApproveFixRequest(endpoint="/api/x"), request=object(), user=None)
 
     monkeypatch.setattr(fixes, "_require_admin", lambda _r: _payload("sue", "superadmin"))
-    result = await fixes.approve_fix(fixes.ApproveFixRequest(endpoint="/api/x"), request=object(), user=None)
+    result = await fixes.approve_fix(
+        fixes.ApproveFixRequest(endpoint="/api/x"), request=object(), user=None
+    )
 
     assert result["status"] == "approved"
     assert redis.lists["fixes:queue"] == []
@@ -504,7 +522,7 @@ async def test_the_record_that_reaches_the_applied_queue_is_still_unsigned(monke
 
     class _Publisher:
         async def publish(self, **_kwargs):
-            return {"status": "created"}
+            return {"status": "created", "pr_url": "https://github.com/owner/repo/pull/1"}
 
     monkeypatch.setattr("security.github_pr_publisher.get_pr_publisher", lambda: _Publisher())
 
@@ -532,7 +550,6 @@ def test_the_proposal_row_is_live_and_its_evidence_resolves():
     assert capabilities.verify().discrepancies == ()
     rows = {c.id: c for c in capabilities.by_section("S")}
     assert rows["improve.finding_to_proposal"].state == "live"
-
 
 
 @pytest.mark.asyncio
@@ -578,7 +595,6 @@ async def test_request_body_cannot_spoof_fix_decline_identity(monkeypatch):
     declined = json.loads(redis.lists["fixes:declined"][0])
     assert declined["declined_by"] == "ann"
     assert "forged-superadmin" not in json.dumps(declined)
-
 
 
 @pytest.mark.asyncio

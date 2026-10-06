@@ -1703,6 +1703,8 @@ async def _place_order_and_notify(
             symbol=symbol,
             side=direction.lower(),
             quantity=quantity,
+            stop_loss=signal_payload.get("stop_loss"),
+            take_profit=signal_payload.get("take_profit"),
         )
     except Exception as exc:
         logger.error(
@@ -1718,6 +1720,7 @@ async def _place_order_and_notify(
     order_status = getattr(order, "status", None) or (
         order.get("status") if isinstance(order, dict) else None
     )
+    order_status = str(getattr(order_status, "value", order_status) or "").lower()
     if order_status in ("rejected", "error", "cancelled"):
         reason = getattr(order, "reason", None) or (
             order.get("reason") if isinstance(order, dict) else "unknown"
@@ -1732,9 +1735,50 @@ async def _place_order_and_notify(
         )
         return
 
+    if order_status not in ("filled", "partial", "partially_filled"):
+        logger.warning(
+            "Auto-trade acknowledgement is not a confirmed fill: %s status=%s", symbol, order_status
+        )
+        return
+
+    def _field(name: str) -> Any:
+        return order.get(name) if isinstance(order, dict) else getattr(order, name, None)
+
+    raw_quantity = _field("filled_quantity")
+    raw_price = _field("average_fill_price") or _field("average_price") or _field("fill_price")
+    if (
+        not (_field("order_id") or _field("id"))
+        or isinstance(raw_quantity, bool)
+        or isinstance(raw_price, bool)
+    ):
+        logger.error(
+            "Auto-trade fill is not identifiable or numeric for %s; reconciliation required", symbol
+        )
+        return
+    try:
+        filled_quantity = float(raw_quantity)
+        fill_price = float(raw_price)
+    except (TypeError, ValueError, OverflowError):
+        logger.error(
+            "Auto-trade fill could not be measured for %s; reconciliation required", symbol
+        )
+        return
+    if (
+        not math.isfinite(filled_quantity)
+        or filled_quantity <= 0
+        or not math.isfinite(fill_price)
+        or fill_price <= 0
+    ):
+        logger.error(
+            "Auto-trade fill has invalid measurements for %s; reconciliation required", symbol
+        )
+        return
+    quantity = filled_quantity
+
     order_id = getattr(order, "id", None) or (
         order.get("order_id") if isinstance(order, dict) else "unknown"
     )
+    order_id = getattr(order, "order_id", None) or order_id
     logger.info(
         "Auto-trade executed: %s %s confidence=%.2f qty=%s order_id=%s",
         direction,
@@ -1810,6 +1854,7 @@ async def _broadcast_fill(
         )
         trade_id = (
             getattr(order, "id", None)
+            or getattr(order, "order_id", None)
             or (order.get("order_id") if isinstance(order, dict) else None)
             or "unknown"
         )
@@ -2286,7 +2331,6 @@ async def _tick(app_state: Any) -> None:
                 )
         except Exception as _fac_exc:
             logger.debug("Factor enrichment skipped (non-fatal): %s", _fac_exc)
-
 
         await _publish_and_broadcast(app_state, symbol, signal_payload)
         await _execute_if_approved(app_state, symbol, signal_payload, data=data)

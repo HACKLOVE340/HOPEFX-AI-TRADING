@@ -102,7 +102,7 @@ class TestCheckKillSwitch:
         ks = MagicMock()
         ks.is_active.return_value = False
         ks.reason = ""
-        with patch("core.live_trading_gate.KillSwitch", return_value=ks):
+        with patch("core.live_trading_gate.kill_switch", ks):
             passed, msg = gate._check_kill_switch()
         assert passed is True
         assert "inactive" in msg.lower()
@@ -112,7 +112,7 @@ class TestCheckKillSwitch:
         ks = MagicMock()
         ks.is_active.return_value = True
         ks.reason = "drawdown exceeded"
-        with patch("core.live_trading_gate.KillSwitch", return_value=ks):
+        with patch("core.live_trading_gate.kill_switch", ks):
             passed, msg = gate._check_kill_switch()
         assert passed is False
         assert "ACTIVE" in msg

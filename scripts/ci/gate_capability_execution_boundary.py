@@ -80,9 +80,7 @@ def findings(path: Path) -> list[str]:
                 problems.append(f"{path}:{node.lineno}: forbidden import {node.module}")
         elif isinstance(node, ast.Call):
             name = _dotted(node.func)
-            if name in FORBIDDEN_BUILTINS:
-                problems.append(f"{path}:{node.lineno}: forbidden call {name}")
-            elif name.startswith("os.") and name.split(".", 1)[1] in FORBIDDEN_OS_CALLS:
+            if name in FORBIDDEN_BUILTINS or name.startswith("os.") and name.split(".", 1)[1] in FORBIDDEN_OS_CALLS:
                 problems.append(f"{path}:{node.lineno}: forbidden call {name}")
             elif name.endswith(tuple(f".{item}" for item in FORBIDDEN_PATH_CALLS)):
                 base = name.rsplit(".", 1)[0]
@@ -118,3 +116,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

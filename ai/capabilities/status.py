@@ -31,6 +31,7 @@ _REVIEW_STATES: Final[frozenset[str]] = frozenset(
     {"unknown", "required", "reviewed", "not_applicable"}
 )
 _SYMBOL = re.compile(r"^[A-Za-z][A-Za-z0-9_.:-]{0,127}$")
+_MAX_QUOTA_REQUIREMENT_LENGTH: Final[int] = 200
 
 
 def _symbols(values: tuple[str, ...], *, label: str) -> tuple[str, ...]:
@@ -86,7 +87,7 @@ class CapabilityMetadata:
             raise ValueError("invalid terms review state")
         if not isinstance(self.quota_requirement, str) or not self.quota_requirement.strip():
             raise ValueError("quota requirement must be non-empty")
-        if len(self.quota_requirement) > 200:
+        if len(self.quota_requirement) > _MAX_QUOTA_REQUIREMENT_LENGTH:
             raise ValueError("quota requirement is too long")
 
 

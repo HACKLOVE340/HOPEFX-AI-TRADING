@@ -142,6 +142,10 @@ def test_session_writer_refuses_secret_bearing_text_instead_of_persisting_it():
 
 
 def test_brain_chat_history_clear_ends_only_that_authenticated_session():
+    # Offline chat does not allocate an LLM conversation. Seed existing
+    # conversations so this also proves eviction preserves other warm tabs.
+    for key in (("alice", "a"), ("alice", "b"), ("bob", "a")):
+        asyncio.run(brain._get_conversation(key, object))
     asyncio.run(
         brain.chat(
             brain.ChatRequest(message="keep a", session_id="a"),

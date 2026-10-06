@@ -19,7 +19,7 @@ from typing import Any, Sequence
 
 
 class Verdict(str, Enum):
-    PASS = "PASS"
+    PASS = "PASS"  # noqa: S105 -- evaluation verdict, not a credential
     WATCH = "WATCH"
     FAIL = "FAIL"
     NOT_CERTIFIABLE = "NOT_CERTIFIABLE"
@@ -57,7 +57,7 @@ class EdgeRun:
         )
 
     @classmethod
-    def from_backtest_result(cls, label: str, result: Any) -> "EdgeRun":
+    def from_backtest_result(cls, label: str, result: Any) -> EdgeRun:
         """Build evidence from the canonical BacktestResult without optimistic defaults."""
         metrics = dict(getattr(result, "metrics", {}) or {})
         error_count = int(metrics.get("strategy_error_count", 0) or 0)

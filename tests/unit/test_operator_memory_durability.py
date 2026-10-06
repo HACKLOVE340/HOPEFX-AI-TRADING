@@ -18,7 +18,11 @@ pytestmark = pytest.mark.unit
 
 @pytest.fixture
 def durable_memory():
-    engine = create_engine("sqlite:///:memory:")
+    from sqlalchemy.pool import StaticPool
+
+    engine = create_engine(
+        "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
     OperatorMemoryEntry.__table__.create(engine)
     OperatorMemoryProposal.__table__.create(engine)
     backend = SqlOperatorMemoryBackend(sessionmaker(bind=engine))
@@ -126,7 +130,6 @@ def test_memory_ids_do_not_repeat_after_process_cache_reset(durable_memory):
     assert first["id"] != second["id"]
 
 
-
 def test_pending_long_term_proposal_survives_restart_and_approves_once(durable_memory):
     proposal = governance.propose_long_term(
         operator="alice",
@@ -177,3 +180,154 @@ def test_forget_removes_pending_durable_proposals(durable_memory):
     assert result.durable_rows == 1
     _restart(durable_memory)
     assert governance.pending_long_term(operator="alice") == []
+
+
+def test_other_worker_correction_overrides_a_warm_cache(durable_memory):
+    entry = tiers.remember("project", operator="alice", kind="fact", value="old", source="test")
+    corrected = {**entry, "value": "new", "corrected_from": "old", "corrected_by": "alice"}
+    durable_memory.update_entry(corrected)
+    assert tiers.find(entry["id"], operator="alice")["value"] == "new"
+    assert tiers.recall("project", operator="alice")[0]["corrected_from"] == "old"
+
+
+def test_other_worker_deletion_cannot_return_from_a_warm_cache(durable_memory):
+    entry = tiers.remember("project", operator="alice", kind="fact", value="alice", source="test")
+    tiers.remember("project", operator="bob", kind="fact", value="bob", source="test")
+    durable_memory.delete_operator(operator="alice")
+    assert tiers.find(entry["id"], operator="alice") is None
+    assert tiers.recall("project", operator="alice") == []
+    assert tiers.recall("project", operator="bob")[0]["value"] == "bob"
+
+
+@pytest.mark.parametrize("decision", ["approve", "reject"])
+def test_other_worker_resolved_proposal_does_not_remain_pending(durable_memory, decision):
+    proposal = governance.propose_long_term(
+        operator="alice", kind="fact", value="fact", source="test"
+    )
+    if decision == "approve":
+        assert (
+            durable_memory.approve_proposal(
+                proposal_id=proposal["id"], operator="alice", approved_at="test"
+            )
+            is not None
+        )
+    else:
+        assert durable_memory.reject_proposal(proposal_id=proposal["id"], operator="alice")
+    assert governance.pending_long_term(operator="alice") == []
+
+
+def test_other_worker_session_cleanup_is_visible_without_restart(durable_memory):
+    for session in ("a", "b"):
+        tiers.remember(
+            "session",
+            operator="alice",
+            session_id=session,
+            kind="message",
+            value=session,
+            source="test",
+        )
+    durable_memory.delete_scope(operator="alice", tiers=("session",), session_id="a")
+    assert [row["value"] for row in tiers.recall("session", operator="alice")] == ["b"]
+
+
+def test_durable_read_outage_never_reports_stale_or_empty_success(durable_memory, monkeypatch):
+    entry = tiers.remember("project", operator="alice", kind="fact", value="old", source="test")
+
+    def unavailable(**kwargs):
+        raise ConnectionError("test database outage")
+
+    monkeypatch.setattr(durable_memory, "read_entries", unavailable)
+    monkeypatch.setattr(durable_memory, "find_entry", unavailable)
+    with pytest.raises(RuntimeError, match="durable memory read unavailable"):
+        governance.review(operator="alice")
+    with pytest.raises(RuntimeError, match="durable memory lookup unavailable"):
+        tiers.find(entry["id"], operator="alice")
+
+
+def test_stale_worker_cannot_claim_it_rejected_an_approved_fact(durable_memory):
+    proposal = governance.propose_long_term(
+        operator="alice", kind="fact", value="fact", source="test"
+    )
+    assert (
+        durable_memory.approve_proposal(
+            proposal_id=proposal["id"], operator="alice", approved_at="test"
+        )
+        is not None
+    )
+    assert governance.reject_long_term(proposal["id"], by="alice") is False
+    assert tiers.recall("long_term", operator="alice")[0]["value"] == "fact"
+
+
+def test_http_memory_outage_is_unavailable_not_empty_or_missing(durable_memory, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from api import ai_memory
+    from api.auth import TokenPayload, get_current_user
+
+    entry = tiers.remember("project", operator="alice", kind="fact", value="old", source="test")
+
+    def unavailable(**kwargs):
+        raise ConnectionError("database endpoint must not appear in response")
+
+    monkeypatch.setattr(durable_memory, "read_entries", unavailable)
+    monkeypatch.setattr(durable_memory, "find_entry", unavailable)
+    app = FastAPI()
+    app.include_router(ai_memory.router)
+    app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="alice", role="starter")
+    with TestClient(app, raise_server_exceptions=False) as client:
+        for response in (
+            client.get("/api/ai-memory"),
+            client.patch(f'/api/ai-memory/{entry["id"]}', json={"value": "new"}),
+        ):
+            assert response.status_code == 503
+            assert "database endpoint" not in response.text
+
+
+def test_both_chat_routes_persist_owned_sessions_across_cache_restart(durable_memory, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from api import ai_memory, brain, chat
+    from api.auth import TokenPayload, get_current_user
+
+    monkeypatch.setattr(brain, "_detect_llm_backend", lambda: (None, None))
+    monkeypatch.setattr(brain, "_keyless_chat_reply", lambda message: f"offline:{message}")
+    app = FastAPI()
+    for router in (chat.router, brain.router, ai_memory.router):
+        app.include_router(router)
+    app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="alice", role="admin")
+    with TestClient(app) as client:
+        assert (
+            client.post("/api/chat", json={"message": "alice chat", "session_id": "a"}).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                "/api/brain/chat", json={"message": "alice brain", "session_id": "b"}
+            ).status_code
+            == 200
+        )
+        app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="bob", role="admin")
+        assert (
+            client.post("/api/chat", json={"message": "bob chat", "session_id": "a"}).status_code
+            == 200
+        )
+        _restart(durable_memory)
+        chat._agents.clear()
+        brain._reset_chat_agents_for_test()
+        app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="alice", role="admin")
+        response = client.get("/api/ai-memory")
+        assert response.status_code == 200
+        memory = response.json()["tiers"]
+        assert memory["working"] == []
+        assert {row["session_id"] for row in memory["session"]} == {"alice:a", "alice:b"}
+        assert len(memory["session"]) == 4
+        assert all(
+            row["source"].startswith(("api.chat", "api.brain.chat")) for row in memory["session"]
+        )
+        assert client.delete("/api/chat/history", params={"session_id": "a"}).status_code == 200
+        _restart(durable_memory)
+        assert {
+            row["session_id"] for row in client.get("/api/ai-memory").json()["tiers"]["session"]
+        } == {"alice:b"}
+        app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="bob", role="admin")
+        assert len(client.get("/api/ai-memory").json()["tiers"]["session"]) == 2

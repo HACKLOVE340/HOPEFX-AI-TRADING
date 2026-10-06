@@ -36,7 +36,6 @@ and the approver's name is stored with it.
 
 from __future__ import annotations
 
-import json
 import logging
 import threading
 import uuid
@@ -45,7 +44,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from ai.guardrails.output import scan_output
 from ai.memory import graph, store, tiers
 
 logger = logging.getLogger(__name__)
@@ -191,9 +189,7 @@ def propose_long_term(*, operator: str, kind: str, value: Any, source: str) -> d
     """Ask for a fact to be kept permanently. It is not kept until approved."""
     if not operator.strip() or not kind.strip() or not source.strip():
         raise ValueError("a proposal requires operator, kind and source")
-    tiers._scan_for_secrets(
-        {"operator": operator, "kind": kind, "value": value, "source": source}
-    )
+    tiers._scan_for_secrets({"operator": operator, "kind": kind, "value": value, "source": source})
     proposal = {
         "id": f"p{uuid.uuid4().hex}",
         "operator": operator,
@@ -272,7 +268,8 @@ def reject_long_term(proposal_id: str, *, by: str) -> bool:
 
     with _LOCK:
         proposal = _PENDING.get(by, {}).pop(proposal_id, None)
-    if durable_rejected or proposal is not None:
+    rejected = durable_rejected if backend is not None else proposal is not None
+    if rejected:
         logger.info("ai.memory: long-term proposal %s rejected by %s", proposal_id, by)
         return True
     return False
@@ -288,8 +285,9 @@ def pending_long_term(*, operator: str) -> list[dict[str, Any]]:
         reader = getattr(backend, "read_proposals", None)
         if not callable(reader):
             raise RuntimeError("durable memory backend cannot read long-term proposals")
-        for proposal in reader(operator=operator):
-            by_id.setdefault(proposal["id"], proposal)
+        # Successful proposal writes are durable before entering _PENDING.
+        # Another worker may already have approved/rejected/deleted them.
+        by_id = {proposal["id"]: proposal for proposal in reader(operator=operator)}
     return deepcopy(sorted(by_id.values(), key=lambda p: p["proposed_at"], reverse=True))
 
 

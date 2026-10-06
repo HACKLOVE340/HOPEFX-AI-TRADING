@@ -7,6 +7,7 @@
  */
 
 import { api } from '../../../hooks/useApi';
+import { describeOrderAcknowledgement } from '../../../lib/utils';
 import type {
   OHLCVBar,
   MLSignal,
@@ -366,8 +367,19 @@ function buildDefaultAnalysis(context: ChartClickContext): AIAnalysis {
 // ─── Trade Execution ──────────────────────────────────────────────────────────
 
 export async function placeOrder(order: TradeOrder): Promise<TradeResult> {
-  const res = await api.post<TradeResult>('/trading/orders', order);
-  return res.data;
+  const { size, signal_id: _signalId, ...fields } = order;
+  const res = await api.post<{ order_id: string; fill_time?: string }>('/trading/orders', {
+    ...fields, quantity: size,
+  });
+  const outcome = describeOrderAcknowledgement(res.data, {
+    symbol: order.symbol, side: order.side, quantity: size,
+  });
+  return {
+    order_id: res.data.order_id, status: outcome.status, severity: outcome.severity,
+    fill_price: outcome.fillPrice, filled_quantity: outcome.filledQuantity,
+    fill_time: typeof res.data.fill_time === 'string' ? res.data.fill_time : null,
+    message: outcome.message,
+  };
 }
 
 export async function closePosition(positionId: string): Promise<void> {

@@ -87,7 +87,14 @@ class TestFeedHealthIsObservable:
 
         h = FeedHealth.from_tick(last_tick_at=_at(2.0), sources_up=2, sources_total=6)
         payload = json.loads(json.dumps(h.as_dict()))
-        assert set(payload) >= {"state", "is_live", "age_s", "sources_up", "sources_total", "observed_at"}
+        assert set(payload) >= {
+            "state",
+            "is_live",
+            "age_s",
+            "sources_up",
+            "sources_total",
+            "observed_at",
+        }
         assert payload["state"] in ("healthy", "degraded", "outage")
 
 
@@ -154,7 +161,9 @@ class TestReplayIsNeverAutomatic:
         q = DeferredWorkQueue(maxlen=5)
         forbidden = {"execute", "submit", "send", "place_order", "replay_now", "on_drain"}
         surface = {name for name in dir(q) if not name.startswith("_")}
-        assert not (surface & forbidden), f"the queue must not be able to act: {surface & forbidden}"
+        assert not (
+            surface & forbidden
+        ), f"the queue must not be able to act: {surface & forbidden}"
 
     def test_an_item_older_than_the_limit_is_marked_expired(self):
         from data_layer.outage import DeferredWorkQueue
@@ -250,14 +259,15 @@ class TestTheSupervisorTiesThemTogether:
         assert sup.outage_since is None, "recovery clears the outage start"
 
 
-
 def test_signal_engine_records_evaluation_when_market_data_is_unavailable(monkeypatch):
     """A feed outage records skipped evaluation work without creating an order."""
     import asyncio
     from types import SimpleNamespace
 
-    import core.signal_engine as signal_engine
-    import data_layer.orchestrator as orchestrator_module
+    from core import signal_engine
+    from importlib import import_module
+
+    orchestrator_module = import_module("data_layer.orchestrator")
 
     recorded: list[dict] = []
 

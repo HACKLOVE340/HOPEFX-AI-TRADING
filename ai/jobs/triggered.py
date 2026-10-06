@@ -18,6 +18,7 @@ from typing import Any, Final
 logger = logging.getLogger(__name__)
 
 _FAILURE_LIMIT: Final[int] = 100
+_MAX_PAYLOAD_TEXT_LENGTH: Final[int] = 256
 _ALLOWED_PAYLOAD_KEYS: Final[frozenset[str]] = frozenset(
     {
         "task",
@@ -88,7 +89,7 @@ class TriggeredTaskDispatcher:
             else:
                 if not isinstance(item, str):
                     return None
-                if len(item) > 256:
+                if len(item) > _MAX_PAYLOAD_TEXT_LENGTH:
                     return None
             out[str(key)] = item
         task = out.get("task")

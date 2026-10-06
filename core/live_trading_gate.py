@@ -63,13 +63,13 @@ logger = logging.getLogger(__name__)
 ROOT = Path(__file__).parent.parent
 
 # ── Module-level lazy imports (patchable in tests) ────────────────────────────
-# KillSwitch and get_clock are imported at module level so unit tests can
-# patch ``core.live_trading_gate.KillSwitch`` and
+# kill_switch and get_clock are imported at module level so unit tests can
+# patch ``core.live_trading_gate.kill_switch`` and
 # ``core.live_trading_gate.get_clock`` without entering the method body.
 try:
-    from kill_switch import KillSwitch
+    from kill_switch import kill_switch
 except Exception:  # pragma: no cover
-    KillSwitch = None  # type: ignore[assignment,misc]
+    kill_switch = None  # type: ignore[assignment]
 
 try:
     from brokers.oanda_paper_clock import get_clock
@@ -163,12 +163,12 @@ class LiveTradingGate:
             if "kill_switch" in sys.modules and sys.modules["kill_switch"] is None:
                 return False, "Kill-switch module unavailable"
 
-            # Use the module-level name so ``patch("core.live_trading_gate.KillSwitch")``
-            # overrides work in tests.
-            _ks_cls = KillSwitch
-            if _ks_cls is None:
+            # Read the running singleton, including its memory-only halt.
+            # A fresh instance only restores disk state; failed propagation
+            # must never turn an active emergency stop into an approval.
+            ks = kill_switch
+            if ks is None:
                 return False, "Kill-switch module unavailable"
-            ks = _ks_cls()
             if ks.is_active():
                 return False, f"Kill-switch is ACTIVE: {ks.reason}"
             return True, "Kill-switch inactive"

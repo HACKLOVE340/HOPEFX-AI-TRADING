@@ -43,7 +43,7 @@ def test_kill_switch_blocks_when_active():
     mock_ks_cls = MagicMock()
     mock_ks_cls.return_value.is_active.return_value = True
     mock_ks_cls.return_value.reason = "drawdown breach"
-    with patch.object(gate_mod, "KillSwitch", mock_ks_cls):
+    with patch.object(gate_mod, "kill_switch", mock_ks_cls.return_value):
         passed, msg = g._check_kill_switch()
     assert not passed
 
@@ -52,14 +52,14 @@ def test_kill_switch_passes_when_inactive():
     g = LiveTradingGate()
     mock_ks_cls = MagicMock()
     mock_ks_cls.return_value.is_active.return_value = False
-    with patch.object(gate_mod, "KillSwitch", mock_ks_cls):
+    with patch.object(gate_mod, "kill_switch", mock_ks_cls.return_value):
         passed, msg = g._check_kill_switch()
     assert passed
 
 
 def test_kill_switch_blocks_when_unavailable():
     g = LiveTradingGate()
-    with patch.object(gate_mod, "KillSwitch", None):
+    with patch.object(gate_mod, "kill_switch", None):
         passed, msg = g._check_kill_switch()
     assert not passed
 

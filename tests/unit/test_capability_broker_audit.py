@@ -13,7 +13,7 @@ from ai.capabilities.broker import BrokerRefused
 from ai.capabilities.contracts import InvokeRequest
 from compliance.compliance_manager import ComplianceManager
 from database.models import AuditLogEntry
-from test_capability_adapter_broker import DenyPolicy, _broker, _context
+from tests.unit.test_capability_adapter_broker import DenyPolicy, _broker, _context
 
 
 def invoke(broker, writer, arguments=None):

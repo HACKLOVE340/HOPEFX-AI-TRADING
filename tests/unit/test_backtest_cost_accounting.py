@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import pytest
 
@@ -66,21 +66,24 @@ def test_short_round_trip_trade_net_pnl_reconciles_to_account_equity():
 
 
 def test_overnight_financing_is_attributed_to_closed_trade_and_equity():
+    # Reserve cash for entry costs instead of requesting the full cash notional.
     broker = SimulatedBroker(_config())
-    entry = broker.place_market_order("XAUUSD", "buy", 100.0, 1000.0)
+    entry = broker.place_market_order("XAUUSD", "buy", 90.0, 1000.0)
     assert entry["success"]
 
     broker.update_time(datetime(2026, 1, 2))
     financing = broker.total_overnight_cost
     assert financing > 0
 
-    exit_ = broker.place_market_order("XAUUSD", "sell", 100.0, 1000.0)
+    exit_ = broker.place_market_order("XAUUSD", "sell", 90.0, 1000.0)
     assert exit_["success"]
     trade = broker.trades[-1]
 
     expected_net = -(entry["commission"] + exit_["commission"] + financing)
     assert trade["financing"] == pytest.approx(financing)
-    assert trade["total_costs"] == pytest.approx(entry["commission"] + exit_["commission"] + financing)
+    assert trade["total_costs"] == pytest.approx(
+        entry["commission"] + exit_["commission"] + financing
+    )
     assert trade["net_pnl"] == pytest.approx(expected_net)
     assert broker.get_equity() == pytest.approx(100_000.0 + expected_net)
 
@@ -145,7 +148,9 @@ def test_cost_multiplier_must_be_finite_and_positive(value):
 
 def test_open_position_at_end_blocks_complete_cost_certification():
     config = _config()
-    engine = __import__("backtesting.engine_config", fromlist=["BacktestEngine"]).BacktestEngine(config)
+    engine = __import__("backtesting.engine_config", fromlist=["BacktestEngine"]).BacktestEngine(
+        config
+    )
 
     assert engine.broker.place_market_order("XAUUSD", "buy", 1.0, 2000.0)["success"]
     assert engine.broker.place_market_order("XAUUSD", "sell", 1.0, 2050.0)["success"]

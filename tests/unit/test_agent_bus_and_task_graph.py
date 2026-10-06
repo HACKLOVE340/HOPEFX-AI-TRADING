@@ -83,7 +83,9 @@ def test_the_bus_package_does_not_import_the_tool_bus():
     a proposal and never acts, because it cannot reach the thing that acts.
     """
     modules = sorted((_ROOT / "ai" / "bus").glob("*.py"))
-    assert len(modules) >= 4, "this guard passes vacuously on an empty package; it must see the real modules"
+    assert (
+        len(modules) >= 4
+    ), "this guard passes vacuously on an empty package; it must see the real modules"
 
     # Parsed, not grepped: these modules *discuss* the tool bus at length, and a
     # substring search would flag the paragraph explaining why they never call it.
@@ -108,7 +110,9 @@ def test_the_bus_package_does_not_import_the_tool_bus():
 
 def test_a_subscriber_is_handed_one_frozen_message_and_nothing_callable(bus):
     seen: list = []
-    bus.subscribe("risk", lambda *a, **k: seen.append((a, k)), operator="op-1", subscriber="risk-agent")
+    bus.subscribe(
+        "risk", lambda *a, **k: seen.append((a, k)), operator="op-1", subscriber="risk-agent"
+    )
     bus.publish(_message(), operator="op-1")
 
     assert len(seen) == 1
@@ -132,7 +136,9 @@ def test_the_message_carries_no_operator_identity_a_subscriber_could_act_as(bus)
 
     payload = seen[0].as_dict()
     assert "operator" not in payload
-    assert "op-1" not in json.dumps(payload), "the publishing operator must not travel inside the envelope"
+    assert "op-1" not in json.dumps(
+        payload
+    ), "the publishing operator must not travel inside the envelope"
 
 
 # ── the envelope ──────────────────────────────────────────────────────────────
@@ -183,9 +189,9 @@ def test_an_expired_message_is_refused_and_the_refusal_says_why(bus):
     assert seen == [], "stale evidence must not be delivered as if it were current"
     assert result.accepted is False
     assert "expired" in result.rejected
-    assert result.fanout == "not attempted: the message was rejected", (
-        "a rejected message must not report the fan-out state of a message that was sent"
-    )
+    assert (
+        result.fanout == "not attempted: the message was rejected"
+    ), "a rejected message must not report the fan-out state of a message that was sent"
 
 
 # ── operator scoping ──────────────────────────────────────────────────────────
@@ -231,7 +237,9 @@ def test_a_raising_subscriber_does_not_stop_the_others(bus):
 
     assert len(survived) == 1
     assert result.delivered == 1
-    assert result.failed == ("broken",), "a failed subscriber is named, not folded into the delivered count"
+    assert result.failed == (
+        "broken",
+    ), "a failed subscriber is named, not folded into the delivered count"
 
 
 def test_a_wildcard_subscriber_sees_every_topic_for_its_own_operator(bus):
@@ -287,7 +295,9 @@ def test_fanout_states_what_happened_on_the_other_workers(bus):
 def lifecycle(bus):
     from ai.bus.lifecycle import TaskLifecycle
 
-    return TaskLifecycle(bus, operator="op-1", task_id="task-1", sender="orchestrator", recipient="workbench")
+    return TaskLifecycle(
+        bus, operator="op-1", task_id="task-1", sender="orchestrator", recipient="workbench"
+    )
 
 
 def test_each_transition_is_published_as_a_message(bus, lifecycle):
@@ -547,9 +557,12 @@ async def test_startup_enables_one_remote_reader_per_subscribed_operator(monkeyp
 
     started: list[str] = []
     release = asyncio.Event()
+    consumers_started = asyncio.Event()
 
     async def fake_consume(_bus, operator):
         started.append(operator)
+        if len(started) == 2:
+            consumers_started.set()
         await release.wait()
 
     monkeypatch.setattr(agent_bus, "consume", fake_consume)
@@ -560,14 +573,18 @@ async def test_startup_enables_one_remote_reader_per_subscribed_operator(monkeyp
         sub_a = bus.subscribe("risk", lambda _m: None, operator="op-1", subscriber="a")
         sub_b = bus.subscribe("news", lambda _m: None, operator="op-1", subscriber="b")
         sub_c = bus.subscribe("risk", lambda _m: None, operator="op-2", subscriber="c")
-        await asyncio.sleep(0)
+        # subscribe schedules a callback, which then creates the receiver
+        # task. One event-loop yield cannot guarantee both stages ran.
+        await asyncio.wait_for(consumers_started.wait(), timeout=1)
 
         assert sorted(started) == ["op-1", "op-2"]
         assert bus.remote_receiver_count() == 2
 
         bus.unsubscribe(sub_a)
         await asyncio.sleep(0)
-        assert bus.remote_receiver_count() == 2, "one remaining op-1 subscriber still needs the reader"
+        assert (
+            bus.remote_receiver_count() == 2
+        ), "one remaining op-1 subscriber still needs the reader"
 
         bus.unsubscribe(sub_b)
         await asyncio.sleep(0)
@@ -610,7 +627,9 @@ def test_a_message_from_another_worker_is_rebuilt_through_the_typed_envelope(bus
     assert seen[0].task_id == sent.task_id
 
     with pytest.raises(ValueError):
-        bus.deliver_remote({"type": "agent_message", **sent.as_dict(), "confidence": 4.0}, operator="op-1")
+        bus.deliver_remote(
+            {"type": "agent_message", **sent.as_dict(), "confidence": 4.0}, operator="op-1"
+        )
 
 
 def test_a_remote_message_is_not_published_back_out(bus):
@@ -623,4 +642,6 @@ def test_a_remote_message_is_not_published_back_out(bus):
     assert published == [], "a received message must not be re-published"
 
     bus.publish(_message(), operator="op-1")
-    assert published == ["hopefx:ai:agent:op-1"], "a locally published message fans out on the operator's own channel"
+    assert published == [
+        "hopefx:ai:agent:op-1"
+    ], "a locally published message fans out on the operator's own channel"

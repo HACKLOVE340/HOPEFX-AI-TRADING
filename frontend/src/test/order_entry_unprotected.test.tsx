@@ -1,43 +1,30 @@
-/**
- * F169 — the order form must tell a trader when a filled order left the
- * position UNPROTECTED because the broker never received the stop.
- *
- * These assert the contract, not the rendering: the API field exists, the
- * component reads it, and a warning result is not auto-dismissed.
- */
+/** Bracket feedback is conditional on a real, measured fill. */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { describeOrderAcknowledgement } from '../lib/utils';
 
-const SRC = readFileSync(
-  resolve(__dirname, '../components/panels/OrderEntryForm.tsx'),
-  'utf-8',
-);
+const request = { side: 'buy', symbol: 'XAUUSD', quantity: 2 };
+const fill = { order_id: 'fill-1', status: 'success', filled_quantity: 2, filled_price: 2000 };
 
-describe('F169 — unprotected-position warning', () => {
-  it('reads stop_loss_placed from the order response', () => {
-    expect(SRC).toContain('stop_loss_placed');
+describe('unprotected-position warning', () => {
+  it('a measured unprotected fill is a warning the trader can act on', () => {
+    const outcome = describeOrderAcknowledgement({ ...fill, stop_loss_placed: false }, request);
+    expect(outcome.severity).toBe('warning');
+    expect(outcome.message).toContain('UNPROTECTED');
+    expect(outcome.message).toContain('close it or set a stop');
   });
 
-  it('treats stop_loss_placed === false as a NON-ok result', () => {
-    // must branch on the explicit false, not on falsy — null means "no bracket
-    // was requested" and is not a warning condition
-    expect(SRC).toMatch(/slPlaced === false/);
-    const i = SRC.indexOf('slPlaced === false');
-    const branch = SRC.slice(i, i + 400);
-    expect(branch).toMatch(/ok:\s*false/);
+  it('absent bracket requests do not become unprotected warnings', () => {
+    const outcome = describeOrderAcknowledgement({ ...fill, stop_loss_placed: null }, request);
+    expect(outcome.severity).toBe('success');
+    expect(outcome.message).not.toContain('UNPROTECTED');
   });
 
-  it('names the consequence in words a trader can act on', () => {
-    expect(SRC).toMatch(/UNPROTECTED/);
-  });
-
-  it('does NOT auto-dismiss a non-ok result', () => {
-    // the 4s timer must be gated on result.ok
-    expect(SRC).toMatch(/if \(!result\.ok\) return;/);
-    const timerIdx = SRC.indexOf('setTimeout(() => setResult(null), 4_000)');
-    const guardIdx = SRC.indexOf('if (!result.ok) return;');
-    expect(guardIdx).toBeGreaterThan(-1);
-    expect(guardIdx).toBeLessThan(timerIdx);
+  it('an accepted order cannot become a filled position from its bracket metadata', () => {
+    const outcome = describeOrderAcknowledgement({
+      order_id: 'pending-1', status: 'accepted', filled_quantity: 0, stop_loss_placed: false,
+    }, request);
+    expect(outcome.status).toBe('pending');
+    expect(outcome.message).toContain('awaiting a confirmed fill');
+    expect(outcome.message).not.toContain('UNPROTECTED');
   });
 });

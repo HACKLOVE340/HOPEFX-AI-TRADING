@@ -6,10 +6,9 @@
 from __future__ import annotations
 
 from ai.capabilities.broker import CapabilityBroker
-from ai.capabilities.contracts import InvokeRequest
 from ai.capabilities.state import CapabilityState, CapabilityStatus
 
-from test_capability_adapter_broker import AllowPolicy, FakeAdapter, _schema
+from tests.unit.test_capability_adapter_broker import AllowPolicy, FakeAdapter, _schema
 
 
 def _status(state=CapabilityState.HEALTHY, reason_code="health_passed", reason="Ready."):
