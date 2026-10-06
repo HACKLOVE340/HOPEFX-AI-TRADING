@@ -317,6 +317,52 @@ class TestDriftDetectorPsi:
         assert report.score == 0.0
         assert report.affected_features == []
 
+    def test_a_fresh_detector_is_explicitly_unmeasured(self):
+        report = DriftDetector().check_drift()
+
+        assert report.details["measurement_status"] == "unmeasured"
+        assert report.details["measured_feature_count"] == 0
+
+    def test_live_only_feature_is_reported_unreferenced_not_silently_stable(self):
+        detector = DriftDetector()
+        for value in np.linspace(0.0, 1.0, 150):
+            detector.add_observation("dl_order_flow", float(value))
+
+        report = detector.check_drift()
+
+        assert report.is_drifted is False
+        assert report.details["measurement_status"] == "unmeasured"
+        assert report.details["unreferenced_observed_features"] == ["dl_order_flow"]
+        assert report.details["unreferenced_observed_feature_count"] == 1
+        assert report.details["psi_scores"] == {}
+
+    def test_mixed_historical_and_live_only_features_report_partial_coverage(self):
+        detector = DriftDetector()
+        reference = np.random.default_rng(0).normal(0, 1, 500)
+        detector.set_reference("historical_feature", reference)
+        for value in reference[:150]:
+            detector.add_observation("historical_feature", float(value))
+            detector.add_observation("dl_live_only", float(value))
+
+        report = detector.check_drift()
+
+        assert report.details["measurement_status"] == "partial"
+        assert report.details["measured_feature_count"] == 1
+        assert report.details["unreferenced_observed_features"] == ["dl_live_only"]
+
+    def test_all_scored_features_with_reference_and_samples_report_measured(self):
+        detector = DriftDetector()
+        reference = np.random.default_rng(0).normal(0, 1, 500)
+        detector.set_reference("rsi", reference)
+        for value in reference[:150]:
+            detector.add_observation("rsi", float(value))
+
+        report = detector.check_drift()
+
+        assert report.details["measurement_status"] == "measured"
+        assert report.details["measured_feature_count"] == 1
+        assert report.details["unreferenced_observed_feature_count"] == 0
+
     def test_the_window_is_bounded(self):
         detector = DriftDetector()
         for i in range(2500):

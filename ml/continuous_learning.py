@@ -498,6 +498,39 @@ class DriftDetector:
         if len(self._current_window[feature_name]) > self._window_size:
             self._current_window[feature_name] = self._current_window[feature_name][-self._window_size :]
 
+    def coverage(self, *, min_samples: int = 100) -> dict[str, Any]:
+        """Describe which *actually scored* features have measurable references.
+
+        Historical references are intentionally built only from causal historical
+        data. Live/data-layer-only features therefore remain explicitly
+        unreferenced instead of receiving fabricated baselines.
+        """
+        reference_names = set(self._reference_distributions)
+        observed_names = {name for name, values in self._current_window.items() if values}
+        comparable = observed_names & reference_names
+        measured = {name for name in comparable if len(self._current_window.get(name, [])) >= min_samples}
+        warming = comparable - measured
+        unreferenced = observed_names - reference_names
+
+        if not observed_names or not measured:
+            status = "unmeasured"
+        elif unreferenced or warming:
+            status = "partial"
+        else:
+            status = "measured"
+
+        return {
+            "measurement_status": status,
+            "reference_feature_count": len(reference_names),
+            "observed_feature_count": len(observed_names),
+            "comparable_feature_count": len(comparable),
+            "measured_feature_count": len(measured),
+            "unreferenced_observed_feature_count": len(unreferenced),
+            "unreferenced_observed_features": sorted(unreferenced),
+            "warming_observed_feature_count": len(warming),
+            "warming_observed_features": sorted(warming),
+        }
+
     def check_drift(self) -> DriftReport:
         """
         Run drift detection on all tracked features.
@@ -520,12 +553,15 @@ class DriftDetector:
             if psi > _DRIFT_PSI_THRESHOLD:
                 affected.append(feature_name)
 
-        # Overall drift score is the max PSI across features
+        # A numeric zero is retained for the dataclass score for compatibility,
+        # but coverage says whether that zero was actually measured. Operators
+        # must never interpret an empty PSI set as proof of stability.
         overall_score = max(psi_scores.values()) if psi_scores else 0.0
-        is_drifted = overall_score > _DRIFT_PSI_THRESHOLD
+        is_drifted = bool(psi_scores) and overall_score > _DRIFT_PSI_THRESHOLD
+        coverage = self.coverage(min_samples=100)
 
         if _PROM_OK:
-            _current_drift_score.set(overall_score)
+            _current_drift_score.set(overall_score if psi_scores else float("nan"))
             if is_drifted:
                 _drift_detections.labels(drift_type="feature_drift").inc()
 
@@ -535,7 +571,7 @@ class DriftDetector:
             score=overall_score,
             threshold=_DRIFT_PSI_THRESHOLD,
             is_drifted=is_drifted,
-            details={"psi_scores": psi_scores},
+            details={"psi_scores": psi_scores, **coverage},
             affected_features=affected,
         )
 
@@ -1933,6 +1969,7 @@ class ContinuousLearningPipeline:
             "latest_drift": self._drift_history[-1].to_dict() if self._drift_history else None,
             "drift_reference_ready": bool(self._drift_detector._reference_distributions),
             "drift_reference_feature_count": len(self._drift_detector._reference_distributions),
+            "feature_drift_coverage": self._drift_detector.coverage(),
             "drift_observed_market_bars": len(self._drift_bar_keys),
             "shadow_models": {k: v.to_dict() for k, v in self._shadow.get_shadow_results().items()},
             "promotion_history": (self._champion_challenger.promotion_history if self._champion_challenger else []),
