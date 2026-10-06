@@ -35,6 +35,16 @@ def _user(sub: str) -> TokenPayload:
 
 
 def _remember(tier: str, operator: str, session_id: str, text: str) -> None:
+    if tier == "long_term":
+        tiers._remember_approved_long_term(
+            operator=operator,
+            kind="note",
+            value=text,
+            source="test",
+            approved_by=operator,
+            approved_at="test",
+        )
+        return
     tiers.remember(
         tier,
         operator=operator,
@@ -42,7 +52,6 @@ def _remember(tier: str, operator: str, session_id: str, text: str) -> None:
         kind="note",
         value=text,
         source="test",
-        **({"approved_by": operator, "approved_at": "test"} if tier == "long_term" else {}),
     )
 
 
