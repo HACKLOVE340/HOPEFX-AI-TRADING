@@ -1,128 +1,143 @@
 # HOPEFX-AI-TRADING
 # Copyright (c) 2025-2026
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
-"""Production executor for reviewed read-only orchestration plans.
+"""Production execution for §11's read-only orchestration graph.
 
-The planner and graph already existed. This module is the missing runtime:
-graph-ready tasks execute in bounded parallel batches through the same ToolBus
-every other agent uses, and lifecycle messages travel over the AgentBus.
+This is deliberately narrower than the ToolBus: generic orchestration may
+coordinate read-only evidence gathering, but it may not acquire approval or
+turn a plan into a write. Consequential tools stay on their existing approval
+surfaces.
 """
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
+import asyncio
+import time
 from typing import Any
 
-from ai.agent.orchestrator import OrchestrationPlan, merge, track
-
-_MAX_PARALLEL = 8
+from ai.agent import orchestrator
+from ai.agent.orchestrator import Step
+from ai.bus.agent_bus import get_agent_bus
+from ai.departments import build_tool_bus
 
 
 class OrchestrationRefused(RuntimeError):
-    """The declared plan is incomplete or unsafe to execute."""
+    pass
 
 
-@dataclass(frozen=True)
-class RuntimeReport:
-    request: str
-    results: dict[str, Any]
-    failures: dict[str, str]
-    graph: dict[str, Any]
-    merged: dict[str, Any]
-
-    @property
-    def succeeded(self) -> bool:
-        return bool(self.graph.get("complete")) and not self.failures and bool(
-            self.merged.get("complete")
-        )
-
-
-def execute(
-    plan: OrchestrationPlan,
+async def execute_read_only(
     *,
-    tool_bus: Any,
-    agent_bus: Any,
+    request: str,
+    tools: list[str],
     operator: str,
-    max_parallel: int = 4,
-) -> RuntimeReport:
-    """Execute the plan until the graph settles.
+    deadline_s: float = 30.0,
+    params: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    if not tools:
+        raise OrchestrationRefused("the approved plan has no executable tools")
+    if not 0.5 <= float(deadline_s) <= 120.0:
+        raise ValueError("deadline_s must be between 0.5 and 120 seconds")
 
-    The allocator has already refused missing and non-read-only actions. This
-    function refuses the whole plan when any step is unassignable rather than
-    executing a partial plan and presenting the missing work as a result.
-    """
-    if not operator or not operator.strip():
-        raise ValueError("orchestration needs an operator scope")
-    if type(max_parallel) is not int or not 1 <= max_parallel <= _MAX_PARALLEL:
-        raise ValueError(f"max_parallel must be between 1 and {_MAX_PARALLEL}")
-    if plan.unassignable:
-        detail = ", ".join(f"{task}: {why}" for task, why in plan.unassignable)
-        raise OrchestrationRefused(f"plan contains unassignable work: {detail}")
-    if unknown := plan.graph.unknown_dependencies():
-        raise OrchestrationRefused(
-            "plan has dependencies that were never declared: " + ", ".join(unknown)
+    steps: list[Step] = []
+    for index, qualified in enumerate(tools):
+        if "." not in qualified:
+            raise OrchestrationRefused(f"{qualified!r} is not a department.action tool name")
+        department, action = qualified.split(".", 1)
+        steps.append(
+            Step(
+                task_id=f"tool-{index + 1}",
+                department=department,
+                action=action,
+                params=dict((params or {}).get(qualified) or {}),
+            )
         )
 
-    assignments = {assignment.task_id: assignment for assignment in plan.assignments}
-    steps = {step.task_id: step for step in plan.steps}
+    plan = orchestrator.decompose(request, steps)
+    if plan.unassignable:
+        detail = "; ".join(f"{task}: {why}" for task, why in plan.unassignable)
+        raise OrchestrationRefused(detail)
+
+    agent_bus = get_agent_bus()
+    tool_bus = build_tool_bus(live_mode=False)
+    assignment_by_id = {a.task_id: a for a in plan.assignments}
+    step_by_id = {s.task_id: s for s in plan.steps}
     results: dict[str, Any] = {}
-    failures: dict[str, str] = {}
+    errors: dict[str, str] = {}
+    deliveries: list[dict[str, Any]] = []
+    started = time.monotonic()
+    deadline = started + float(deadline_s)
+
+    async def run_one(task_id: str) -> tuple[str, bool, Any]:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return task_id, False, "deadline_exhausted"
+        assignment = assignment_by_id[task_id]
+        step = step_by_id[task_id]
+        qualified = f"{assignment.department}.{assignment.action}"
+        try:
+            value = await asyncio.wait_for(
+                asyncio.to_thread(
+                    tool_bus.invoke,
+                    qualified,
+                    operator=operator,
+                    allowed_actions={qualified},
+                    **dict(step.params),
+                ),
+                timeout=remaining,
+            )
+            return task_id, True, getattr(value, "value", value)
+        except TimeoutError:
+            return task_id, False, "deadline_exhausted"
+        except Exception as exc:
+            return task_id, False, f"{type(exc).__name__}: {exc}"
 
     while True:
-        ready = tuple(task_id for task_id in plan.graph.ready() if task_id in assignments)
+        ready = plan.graph.ready()
         if not ready:
             break
+        if time.monotonic() >= deadline:
+            for task_id in ready:
+                plan.graph.started(task_id)
+                orchestrator.track(
+                    plan, task_id, "running", bus=agent_bus, operator=operator, deliveries=deliveries
+                )
+                plan.graph.completed(task_id, "timed_out")
+                orchestrator.track(
+                    plan, task_id, "timed_out", bus=agent_bus, operator=operator, deliveries=deliveries
+                )
+                errors[task_id] = "deadline_exhausted"
+            break
 
-        # The graph remains single-writer. Worker threads touch ToolBus only.
         for task_id in ready:
             plan.graph.started(task_id)
-            track(plan, task_id, "running", bus=agent_bus, operator=operator)
-
-        def _invoke(task_id: str) -> Any:
-            assignment = assignments[task_id]
-            step = steps[task_id]
-            qualified = f"{assignment.department}.{assignment.action}"
-            return tool_bus.invoke(
-                qualified,
-                operator=operator,
-                allowed_actions={qualified},
-                **dict(step.params),
+            orchestrator.track(
+                plan, task_id, "running", bus=agent_bus, operator=operator, deliveries=deliveries
             )
 
-        with ThreadPoolExecutor(
-            max_workers=min(max_parallel, len(ready)),
-            thread_name_prefix="hopefx-ai-orchestrator",
-        ) as pool:
-            futures = {pool.submit(_invoke, task_id): task_id for task_id in ready}
-            for future in as_completed(futures):
-                task_id = futures[future]
-                try:
-                    tool_result = future.result()
-                except Exception as exc:
-                    plan.graph.completed(task_id, "failed")
-                    failures[task_id] = type(exc).__name__
-                    track(plan, task_id, "failed", bus=agent_bus, operator=operator)
-                    continue
-
-                if not getattr(tool_result, "allowed", False):
-                    plan.graph.completed(task_id, "failed")
-                    failures[task_id] = "tool_refused"
-                    track(plan, task_id, "failed", bus=agent_bus, operator=operator)
-                    continue
-
-                results[task_id] = getattr(tool_result, "value", None)
+        batch = await asyncio.gather(*(run_one(task_id) for task_id in ready))
+        for task_id, ok, value in batch:
+            if ok:
+                results[task_id] = value
                 plan.graph.completed(task_id, "succeeded")
-                track(plan, task_id, "succeeded", bus=agent_bus, operator=operator)
+                status = "succeeded"
+            else:
+                errors[task_id] = str(value)
+                status = "timed_out" if value == "deadline_exhausted" else "failed"
+                plan.graph.completed(task_id, status)
+            orchestrator.track(
+                plan, task_id, status, bus=agent_bus, operator=operator, deliveries=deliveries
+            )
 
-    merged = merge(plan, results)
-    return RuntimeReport(
-        request=plan.request,
-        results=dict(results),
-        failures=dict(failures),
-        graph=plan.graph.report(),
-        merged=merged,
-    )
+    merged = orchestrator.merge(plan, results)
+    return {
+        "plan": plan.summary(),
+        "results": merged,
+        "errors": errors,
+        "tracking": deliveries,
+        "elapsed_s": round(time.monotonic() - started, 4),
+        "deadline_s": float(deadline_s),
+        "read_only_enforced": True,
+    }
 
 
-__all__ = ["OrchestrationRefused", "RuntimeReport", "execute"]
+__all__ = ["OrchestrationRefused", "execute_read_only"]

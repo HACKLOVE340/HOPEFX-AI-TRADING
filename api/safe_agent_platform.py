@@ -813,6 +813,26 @@ class TaskExecutionRequest(BaseModel):
     task_id: str
     mode: str = Field(default="dry_run", pattern="^(dry_run|paper)$")
     confirmation: str = Field(min_length=8, max_length=120)
+    deadline_s: float = Field(default=30.0, ge=0.5, le=120.0)
+
+
+class ConflictEvidenceRequest(BaseModel):
+    claim: str = Field(min_length=1, max_length=1000)
+    source: str = Field(min_length=1, max_length=500)
+    quality: str = Field(pattern="^(measured|reported|inferred|recalled)$")
+    observed_at: datetime | None = None
+
+
+class ConflictPositionRequest(BaseModel):
+    agent: str = Field(min_length=1, max_length=120)
+    stance: str = Field(min_length=1, max_length=500)
+    argument: str = Field(min_length=1, max_length=4000)
+    evidence: list[ConflictEvidenceRequest] = Field(default_factory=list, max_length=50)
+
+
+class ConflictRequest(BaseModel):
+    subject: str = Field(min_length=1, max_length=1000)
+    positions: list[ConflictPositionRequest] = Field(min_length=2, max_length=20)
 
 
 class ResearchRequest(BaseModel):
@@ -1063,17 +1083,33 @@ async def execute_supervisor_task(
         raise HTTPException(status_code=409, detail="Task requires a current human-approved plan")
     if request.confirmation != "EXECUTE APPROVED PLAN":
         raise HTTPException(status_code=400, detail="Explicit execution confirmation is required")
+    from ai.agent.runtime import OrchestrationRefused, execute_read_only
+
+    approved_tools = list(task.get("plan", {}).get("tools", []) or [])
+    try:
+        runtime = await execute_read_only(
+            request=str(task.get("prompt") or task.get("plan", {}).get("summary") or request.task_id),
+            tools=approved_tools,
+            operator=user.sub,
+            deadline_s=request.deadline_s,
+        )
+    except OrchestrationRefused as exc:
+        raise HTTPException(status_code=409, detail=f"Approved plan cannot execute: {exc}") from None
+
     execution = {
         "id": _id("execution", [request.task_id, datetime.now(UTC).isoformat()]),
         "task_id": request.task_id,
         "mode": request.mode,
-        "status": "completed_dry_run",
-        "tool_calls": [
-            {"tool": tool, "status": "simulated_no_side_effect"} for tool in task.get("plan", {}).get("tools", [])
-        ],
-        "external_calls": "blocked_without_authorized_connector",
-        "trading": "paper_only",
-        "rollback_checkpoint": "not_needed_no_mutation",
+        "status": "completed_read_only_run",
+        "tool_calls": runtime["results"],
+        "errors": runtime["errors"],
+        "tracking": runtime["tracking"],
+        "graph": runtime["plan"]["graph"],
+        "deadline_s": runtime["deadline_s"],
+        "elapsed_s": runtime["elapsed_s"],
+        "external_calls": "only_if_an_approved_read_only_tool_performed_one",
+        "trading": "not_permitted_by_generic_orchestrator",
+        "rollback_checkpoint": "not_needed_read_only_tools_only",
         "executed_by": user.sub,
         "executed_at": datetime.now(UTC).isoformat(),
     }
@@ -1086,7 +1122,44 @@ async def execute_supervisor_task(
     return {
         "task": copy.deepcopy(task),
         "execution": execution,
-        "message": "Restricted execution completed without live mutation, credential access, or trade placement.",
+        "message": "Approved read-only orchestration completed through the real tool and task-graph path.",
+    }
+
+
+@router.post("/supervisor/conflicts/resolve")
+async def resolve_supervisor_conflict(
+    request: ConflictRequest,
+    user: TokenPayload = Depends(_admin),
+) -> dict[str, Any]:
+    """Weigh a real multi-agent disagreement; never average it into consensus."""
+    from ai.agent import orchestrator
+    from ai.debate.evidence import Evidence, EvidenceQuality
+    from ai.debate.session import Position
+
+    positions = []
+    for item in request.positions:
+        evidence = tuple(
+            Evidence(
+                claim=e.claim,
+                source=e.source,
+                quality=EvidenceQuality(e.quality),
+                observed_at=e.observed_at,
+            )
+            for e in item.evidence
+        )
+        positions.append(
+            Position(
+                agent=item.agent,
+                stance=item.stance,
+                argument=item.argument,
+                evidence=evidence,
+            )
+        )
+    result = orchestrator.resolve(subject=request.subject, positions=positions)
+    return {
+        "result": result.as_dict(),
+        "resolved_by": user.sub,
+        "side_effects": "none",
     }
 
 
