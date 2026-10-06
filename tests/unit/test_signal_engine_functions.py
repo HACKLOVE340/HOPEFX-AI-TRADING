@@ -683,3 +683,15 @@ class TestGetSignalEngineStatus:
         with patch("core.signal_engine._get_anomaly_store", return_value=store):
             status = get_signal_engine_status()
         assert status["phase2_anomaly"]["fitted"] is True
+
+
+
+def test_tick_has_one_factor_attribution_path():
+    """A signal must query/enrich portfolio factor attribution only once."""
+    import inspect
+
+    from core.signal_engine import _tick
+
+    source = inspect.getsource(_tick)
+    assert source.count("_enrich_signal_with_factors(") == 1
+    assert source.count("await _broker.get_positions()") == 1
