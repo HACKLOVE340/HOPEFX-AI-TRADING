@@ -32,6 +32,7 @@ Usage
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import functools
 import hashlib
@@ -1828,6 +1829,39 @@ class InferenceEngine:
         evidence_hash = hashlib.sha256(
             json.dumps(evidence_payload, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
+
+        # Feed drift/shadow evaluation with the exact named feature row that
+        # produced this prediction. Publishing is non-blocking; inference never
+        # waits on Redis. If called from a worker thread without an event loop,
+        # the prediction still returns and the missing event is explicit at DEBUG.
+        try:
+            from core.event_bus import bus as _event_bus
+
+            feature_event = {
+                str(name): float(value)
+                for name, value in X.iloc[-1].items()
+                if isinstance(value, (int, float, np.integer, np.floating)) and np.isfinite(float(value))
+            }
+            loop = asyncio.get_running_loop()
+            loop.create_task(
+                _event_bus.publish(
+                    "ml:prediction",
+                    {
+                        "type": "prediction",
+                        "decision_id": decision_id,
+                        "symbol": sym_label,
+                        "probability": float(cal_prob),
+                        "direction": direction,
+                        "features": feature_event,
+                        "model_version": model_version,
+                    },
+                ),
+                name="ml_prediction_event",
+            )
+        except RuntimeError:
+            logger.debug("InferenceEngine: no running event loop; ml:prediction event not emitted")
+        except Exception as event_exc:
+            logger.debug("InferenceEngine: ml:prediction publish setup failed: %s", event_exc)
 
         return {
             "direction": direction,

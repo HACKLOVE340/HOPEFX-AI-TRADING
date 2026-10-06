@@ -709,7 +709,7 @@ class ShadowDeployment:
 
     async def run_shadow_prediction(
         self,
-        features: np.ndarray,
+        features: dict[str, float] | np.ndarray,
         champion_prediction: float,
         actual_outcome: float | None = None,
     ) -> dict[str, float]:
@@ -722,10 +722,33 @@ class ShadowDeployment:
 
         for version_id, model in self._shadow_models.items():
             try:
-                if hasattr(model, "predict"):
-                    pred = model.predict(features.reshape(1, -1))[0]
-                elif hasattr(model, "predict_proba"):
-                    pred = model.predict_proba(features.reshape(1, -1))[0][1]
+                model_input: Any
+                if isinstance(features, dict):
+                    expected = list(getattr(model, "feature_names_in_", []))
+                    if expected:
+                        missing = [name for name in expected if name not in features]
+                        if missing:
+                            logger.debug(
+                                "Shadow prediction skipped for %s: %d required live features missing (e.g. %s)",
+                                version_id,
+                                len(missing),
+                                missing[:5],
+                            )
+                            continue
+                        model_input = pd.DataFrame(
+                            [{name: features[name] for name in expected}],
+                            columns=expected,
+                        )
+                    else:
+                        model_input = np.asarray(list(features.values()), dtype=float).reshape(1, -1)
+                else:
+                    model_input = np.asarray(features, dtype=float).reshape(1, -1)
+
+                if hasattr(model, "predict_proba"):
+                    raw = model.predict_proba(model_input)
+                    pred = raw[0][1] if getattr(raw, "ndim", 1) == 2 and raw.shape[1] > 1 else raw[0]
+                elif hasattr(model, "predict"):
+                    pred = model.predict(model_input)[0]
                 else:
                     continue
 
@@ -932,7 +955,9 @@ class ContinuousLearningPipeline:
         self._event_bus: Any = None
         self._running = False
         self._monitor_task: asyncio.Task | None = None
+        self._prediction_task: asyncio.Task | None = None
         self._drift_history: list[DriftReport] = []
+        self._trade_outcomes: list[dict[str, Any]] = []
 
     async def start(
         self,
@@ -940,41 +965,81 @@ class ContinuousLearningPipeline:
         data_store: Any = None,
         event_bus: Any = None,
     ) -> None:
-        """Start the continuous learning pipeline."""
-        self._model_registry = model_registry
-        self._data_store = data_store
-        self._event_bus = event_bus
-        self._champion_challenger = ChampionChallenger(model_registry)
-        self._running = True
+        """Start the continuous learning pipeline without duplicating background loops."""
+        if model_registry is not None:
+            self._model_registry = model_registry
+        if data_store is not None:
+            self._data_store = data_store
+        if event_bus is not None:
+            self._event_bus = event_bus
+        self._champion_challenger = ChampionChallenger(self._model_registry)
 
-        # Initialize reference distributions from current model's training data
-        await self._initialize_reference_distributions()
+        if not self._running:
+            self._running = True
+            await self._initialize_reference_distributions()
+            self._monitor_task = asyncio.create_task(
+                self._monitoring_loop(),
+                name="continuous_learning_monitor",
+            )
 
-        # Start monitoring loop
-        self._monitor_task = asyncio.create_task(self._monitoring_loop())
-
-        # Subscribe to prediction events for drift tracking
-        if self._event_bus:
-            with contextlib.suppress(Exception):
-                self._event_bus.subscribe_local("ml:prediction", self._on_prediction)
+        # Redis-aware subscription. subscribe_local() only receives the degraded
+        # in-process path; run_subscriber() consumes Redis when healthy and
+        # transparently falls back locally when it is not.
+        if (
+            self._event_bus is not None
+            and hasattr(self._event_bus, "run_subscriber")
+            and (self._prediction_task is None or self._prediction_task.done())
+        ):
+            self._prediction_task = asyncio.create_task(
+                self._event_bus.run_subscriber("ml:prediction", self._on_prediction),
+                name="continuous_learning_predictions",
+            )
 
         logger.info("ContinuousLearningPipeline started")
 
     async def stop(self) -> None:
         """Stop the pipeline."""
         self._running = False
-        if self._monitor_task:
-            self._monitor_task.cancel()
+        for task in (self._monitor_task, self._prediction_task):
+            if task is None:
+                continue
+            task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
-                await self._monitor_task
+                await task
+        self._monitor_task = None
+        self._prediction_task = None
         logger.info("ContinuousLearningPipeline stopped")
 
-    def _on_prediction(self, message: dict) -> None:
-        """Handle prediction events for drift tracking."""
+    async def _on_prediction(self, message: dict) -> None:
+        """Track drift and score every shadow candidate on the champion's named feature row."""
         features = message.get("features", {})
+        if not isinstance(features, dict):
+            return
+        numeric: dict[str, float] = {}
         for feature_name, value in features.items():
-            if isinstance(value, int | float):
-                self._drift_detector.add_observation(feature_name, float(value))
+            if isinstance(value, int | float) and np.isfinite(float(value)):
+                numeric[str(feature_name)] = float(value)
+                self._drift_detector.add_observation(str(feature_name), float(value))
+
+        if numeric and self._shadow.get_shadow_results():
+            try:
+                champion = float(message.get("probability", 0.5))
+            except (TypeError, ValueError):
+                champion = 0.5
+            await self._shadow.run_shadow_prediction(numeric, champion_prediction=champion)
+
+    async def record_trade_outcome(self, message: dict[str, Any]) -> None:
+        """Retain real terminal trade evidence without inventing challenger P&L.
+
+        A champion fill/close does not prove a shadow model would have taken the
+        same trade, so this record is intentionally not credited to any shadow
+        result. Promotion still requires its own artifact-bound trade ledger.
+        """
+        if message.get("type") not in ("fill", "closed"):
+            return
+        self._trade_outcomes.append(dict(message))
+        if len(self._trade_outcomes) > 1000:
+            self._trade_outcomes = self._trade_outcomes[-500:]
 
     async def _initialize_reference_distributions(self) -> None:
         """Load reference distributions from the current production model."""
@@ -1057,7 +1122,7 @@ class ContinuousLearningPipeline:
 
     async def run_shadow_predictions(
         self,
-        features: np.ndarray,
+        features: dict[str, float] | np.ndarray,
         champion_prediction: float,
         actual_outcome: float | None = None,
     ) -> dict[str, float]:
@@ -1074,6 +1139,10 @@ class ContinuousLearningPipeline:
             "latest_drift": self._drift_history[-1].to_dict() if self._drift_history else None,
             "shadow_models": {k: v.to_dict() for k, v in self._shadow.get_shadow_results().items()},
             "promotion_history": (self._champion_challenger.promotion_history if self._champion_challenger else []),
+            "trade_outcome_count": len(self._trade_outcomes),
+            "prediction_stream_connected": self._prediction_task is not None and not self._prediction_task.done(),
+            "data_store_configured": self._data_store is not None,
+            "model_registry_configured": self._model_registry is not None,
         }
 
 
