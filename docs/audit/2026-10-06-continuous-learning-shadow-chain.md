@@ -36,3 +36,19 @@ not create additional shadow samples. While unresolved, a newer score replaces
 the pending view for that bar; after resolution or expiry, that bar is closed
 and cannot be reopened. This prevents API/request frequency from inflating the
 shadow sample count or paired significance test.
+
+
+## Cross-worker mutation safety
+
+Production can launch several Uvicorn workers, so the Python singleton is not
+treated as a cluster singleton. Retraining/registration and promotion now share
+one owned Redis mutation lease. The lease uses an owner token with compare-and-
+renew and compare-and-delete semantics, so one process cannot release another
+process's lock. A successful retrain also leaves a shared Redis cooldown marker
+for the configured cooldown period, preventing a second worker from retraining
+sequentially as soon as the operation lease is released.
+
+When `APP_ENV=production` or `WEB_CONCURRENCY>1`, missing/degraded Redis
+coordination refuses model mutation. Ordinary inference may degrade
+independently, but retraining, registry writes, and promotion never fall back to
+unsafe per-process coordination.

@@ -39,6 +39,7 @@ import contextlib
 import logging
 import os
 import time
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from enum import Enum
@@ -65,6 +66,193 @@ _CONTINUOUS_TIMEFRAME_S = 3600 if _INFERENCE_TIMEFRAME == "intraday" else 86400
 _CONTINUOUS_TIMEFRAME_LABEL = "H1" if _INFERENCE_TIMEFRAME == "intraday" else "D1"
 _DEFAULT_TRAINING_DATA_DAYS = "180" if _INFERENCE_TIMEFRAME == "intraday" else "1825"
 _TRAINING_DATA_DAYS = int(os.getenv("ML_TRAINING_DATA_DAYS", _DEFAULT_TRAINING_DATA_DAYS))
+_ML_MUTATION_LOCK_KEY = "hopefx:ml:continuous:mutation"
+_ML_RETRAIN_COOLDOWN_KEY = "hopefx:ml:continuous:retrain:cooldown"
+_ML_MUTATION_LOCK_TTL_S = max(60, int(os.getenv("ML_CONTINUOUS_LOCK_TTL_S", "7200")))
+
+
+class ContinuousLearningCoordinationError(RuntimeError):
+    """Shared coordination required for an ML mutation but unavailable."""
+
+
+def _distributed_coordination_required() -> bool:
+    """True whenever per-process state is insufficient for safe mutation."""
+    if os.getenv("APP_ENV", "development").lower() == "production":
+        return True
+    try:
+        return int(os.getenv("WEB_CONCURRENCY", "1")) > 1
+    except (TypeError, ValueError):
+        return True
+
+
+def _coordination_redis(event_bus: Any) -> Any:
+    """Use the already-configured Sentinel/TLS-aware EventBus Redis client."""
+    if not _distributed_coordination_required():
+        return None
+    if event_bus is None or getattr(event_bus, "_degraded", False):
+        raise ContinuousLearningCoordinationError(
+            "continuous-learning mutation requires shared Redis coordination"
+        )
+    client = getattr(event_bus, "_redis", None)
+    if client is None:
+        raise ContinuousLearningCoordinationError(
+            "continuous-learning mutation requires a connected shared Redis client"
+        )
+    return client
+
+
+class _MLMutationLease:
+    """Owned Redis lease serialising registry-changing ML work across workers."""
+
+    _RENEW_SCRIPT = (
+        "if redis.call('get', KEYS[1]) == ARGV[1] then "
+        "return redis.call('expire', KEYS[1], ARGV[2]) else return 0 end"
+    )
+    _DELETE_SCRIPT = (
+        "if redis.call('get', KEYS[1]) == ARGV[1] then "
+        "return redis.call('del', KEYS[1]) else return 0 end"
+    )
+
+    def __init__(self, event_bus: Any) -> None:
+        self._event_bus = event_bus
+        self._redis: Any = None
+        self._token = f"{os.getpid()}:{uuid.uuid4().hex}"
+        self._owned = False
+        self._lost = False
+        self._renew_task: asyncio.Task | None = None
+
+    @property
+    def token(self) -> str:
+        return self._token
+
+    async def acquire(self) -> bool:
+        if not _distributed_coordination_required():
+            self._owned = True
+            return True
+        self._redis = _coordination_redis(self._event_bus)
+        try:
+            self._owned = bool(
+                await self._redis.set(
+                    _ML_MUTATION_LOCK_KEY,
+                    self._token,
+                    nx=True,
+                    ex=_ML_MUTATION_LOCK_TTL_S,
+                )
+            )
+        except Exception as exc:
+            raise ContinuousLearningCoordinationError(
+                f"continuous-learning Redis lease acquisition failed: {exc}"
+            ) from exc
+        if self._owned:
+            self._renew_task = asyncio.create_task(
+                self._renew_loop(),
+                name="continuous_learning_mutation_lease",
+            )
+        return self._owned
+
+    async def _renew_loop(self) -> None:
+        interval = max(10.0, _ML_MUTATION_LOCK_TTL_S / 3.0)
+        while self._owned:
+            try:
+                await asyncio.sleep(interval)
+                renewed = await self._redis.eval(
+                    self._RENEW_SCRIPT,
+                    1,
+                    _ML_MUTATION_LOCK_KEY,
+                    self._token,
+                    _ML_MUTATION_LOCK_TTL_S,
+                )
+                if int(renewed or 0) != 1:
+                    self._lost = True
+                    logger.error("Continuous-learning distributed mutation lease was lost")
+                    return
+            except asyncio.CancelledError:
+                return
+            except Exception as exc:
+                self._lost = True
+                logger.error("Continuous-learning mutation lease renewal failed: %s", exc)
+                return
+
+    async def ensure_owned(self) -> None:
+        if not _distributed_coordination_required():
+            return
+        if not self._owned or self._lost or self._redis is None:
+            raise ContinuousLearningCoordinationError(
+                "continuous-learning mutation lease is not owned"
+            )
+        try:
+            owner = await self._redis.get(_ML_MUTATION_LOCK_KEY)
+        except Exception as exc:
+            self._lost = True
+            raise ContinuousLearningCoordinationError(
+                f"continuous-learning mutation lease cannot be verified: {exc}"
+            ) from exc
+        if owner != self._token:
+            self._lost = True
+            raise ContinuousLearningCoordinationError(
+                "continuous-learning mutation lease ownership changed"
+            )
+
+    async def release(self) -> None:
+        task = self._renew_task
+        self._renew_task = None
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+        if _distributed_coordination_required() and self._owned and self._redis is not None:
+            with contextlib.suppress(Exception):
+                await self._redis.eval(
+                    self._DELETE_SCRIPT,
+                    1,
+                    _ML_MUTATION_LOCK_KEY,
+                    self._token,
+                )
+        self._owned = False
+
+
+async def _shared_retrain_cooldown_active(event_bus: Any) -> bool:
+    if not _distributed_coordination_required() or _RETRAIN_COOLDOWN_HOURS <= 0:
+        return False
+    client = _coordination_redis(event_bus)
+    try:
+        return bool(await client.exists(_ML_RETRAIN_COOLDOWN_KEY))
+    except Exception as exc:
+        raise ContinuousLearningCoordinationError(
+            f"continuous-learning cooldown check failed: {exc}"
+        ) from exc
+
+
+async def _claim_shared_retrain_cooldown(event_bus: Any, token: str) -> bool:
+    if not _distributed_coordination_required() or _RETRAIN_COOLDOWN_HOURS <= 0:
+        return True
+    client = _coordination_redis(event_bus)
+    try:
+        return bool(
+            await client.set(
+                _ML_RETRAIN_COOLDOWN_KEY,
+                token,
+                nx=True,
+                ex=max(1, _RETRAIN_COOLDOWN_HOURS * 3600),
+            )
+        )
+    except Exception as exc:
+        raise ContinuousLearningCoordinationError(
+            f"continuous-learning cooldown reservation failed: {exc}"
+        ) from exc
+
+
+async def _release_shared_retrain_cooldown(event_bus: Any, token: str) -> None:
+    if not _distributed_coordination_required() or _RETRAIN_COOLDOWN_HOURS <= 0:
+        return
+    client = _coordination_redis(event_bus)
+    script = (
+        "if redis.call('get', KEYS[1]) == ARGV[1] then "
+        "return redis.call('del', KEYS[1]) else return 0 end"
+    )
+    with contextlib.suppress(Exception):
+        await client.eval(script, 1, _ML_RETRAIN_COOLDOWN_KEY, token)
+
 
 # ── Prometheus metrics ────────────────────────────────────────────────────────
 
@@ -379,6 +567,7 @@ class RetrainingOrchestrator:
         self._current_run_id: str | None = None
         self._model_registry: Any = None
         self._data_store: Any = None
+        self._event_bus: Any = None
 
     @property
     def state(self) -> RetrainingState:
@@ -397,12 +586,52 @@ class RetrainingOrchestrator:
         drift_report: DriftReport,
         model_registry: Any = None,
         data_store: Any = None,
+        event_bus: Any = None,
     ) -> str | None:
-        """
-        Trigger a retraining run.
+        """Trigger one globally serialized retraining run."""
+        if model_registry is not None:
+            self._model_registry = model_registry
+        if data_store is not None:
+            self._data_store = data_store
+        if event_bus is not None:
+            self._event_bus = event_bus
+        if self._model_registry is None or not hasattr(self._model_registry, "register"):
+            logger.error("Retraining refused: ModelRegistry registration gate unavailable")
+            return None
 
-        Returns the new model version ID on success, None on failure.
-        """
+        lease = _MLMutationLease(self._event_bus)
+        try:
+            acquired = await lease.acquire()
+        except ContinuousLearningCoordinationError as exc:
+            logger.error("Retraining refused: %s", exc)
+            if _PROM_OK:
+                _retraining_runs.labels(outcome="coordination_unavailable").inc()
+            return None
+        if not acquired:
+            logger.info("Retraining skipped: another worker owns the ML mutation lease")
+            if _PROM_OK:
+                _retraining_runs.labels(outcome="concurrent").inc()
+            return None
+
+        try:
+            if await _shared_retrain_cooldown_active(self._event_bus):
+                logger.info("Retraining skipped: shared cross-worker cooldown is active")
+                return None
+            return await self._trigger_retraining_locked(drift_report, lease)
+        except ContinuousLearningCoordinationError as exc:
+            logger.error("Retraining refused: %s", exc)
+            if _PROM_OK:
+                _retraining_runs.labels(outcome="coordination_unavailable").inc()
+            return None
+        finally:
+            await lease.release()
+
+    async def _trigger_retraining_locked(
+        self,
+        drift_report: DriftReport,
+        lease: _MLMutationLease,
+    ) -> str | None:
+        """Run retraining while the global mutation lease is held."""
         if not self.can_retrain:
             logger.info(
                 "Retraining skipped: cooldown period active (last: %s)",
@@ -414,8 +643,6 @@ class RetrainingOrchestrator:
             logger.warning("Retraining already in progress (state: %s)", self._state.value)
             return None
 
-        self._model_registry = model_registry
-        self._data_store = data_store
         self._current_run_id = f"retrain_{int(time.time())}"
 
         try:
@@ -449,8 +676,21 @@ class RetrainingOrchestrator:
                     _retraining_runs.labels(outcome="validation_failed").inc()
                 return None
 
-            # Step 4: Register in model registry
-            version_id = await self._register_model(model_path, metrics)
+            # Step 4: mutate the registry only while shared ownership is proven.
+            await lease.ensure_owned()
+            cooldown_claimed = await _claim_shared_retrain_cooldown(
+                self._event_bus,
+                lease.token,
+            )
+            if not cooldown_claimed:
+                logger.info("Retraining registration skipped: shared cooldown is already claimed")
+                self._state = RetrainingState.IDLE
+                return None
+            try:
+                version_id = await self._register_model(model_path, metrics)
+            except Exception:
+                await _release_shared_retrain_cooldown(self._event_bus, lease.token)
+                raise
 
             self._state = RetrainingState.IDLE
             self._last_retrain = datetime.now(UTC)
@@ -949,8 +1189,9 @@ class ChampionChallenger:
     the champion before promotion.
     """
 
-    def __init__(self, model_registry: Any = None) -> None:
+    def __init__(self, model_registry: Any = None, event_bus: Any = None) -> None:
         self._model_registry = model_registry
+        self._event_bus = event_bus
         self._promotion_history: list[dict[str, Any]] = []
 
     async def promote_if_ready(
@@ -990,12 +1231,24 @@ class ChampionChallenger:
         if not self._model_registry or not hasattr(self._model_registry, "promote"):
             logger.error("Model promotion refused for %s: ModelRegistry gate unavailable", version_id)
             return False
+        lease = _MLMutationLease(self._event_bus)
         try:
+            acquired = await lease.acquire()
+        except ContinuousLearningCoordinationError as exc:
+            logger.error("Model promotion refused for %s: %s", version_id, exc)
+            return False
+        if not acquired:
+            logger.info("Model promotion deferred for %s: ML mutation lease is busy", version_id)
+            return False
+        try:
+            await lease.ensure_owned()
             self._model_registry.promote(version_id)
             logger.info("Model promoted to production: %s", version_id)
         except Exception as exc:
             logger.error("Model promotion failed: %s", exc)
             return False
+        finally:
+            await lease.release()
 
         # Record promotion
         self._promotion_history.append(
@@ -1089,7 +1342,11 @@ class ContinuousLearningPipeline:
             self._data_store = data_store
         if event_bus is not None:
             self._event_bus = event_bus
-        self._champion_challenger = ChampionChallenger(self._model_registry)
+        self._retraining._event_bus = self._event_bus
+        self._champion_challenger = ChampionChallenger(
+            self._model_registry,
+            self._event_bus,
+        )
 
         if not self._running:
             self._running = True
@@ -1385,6 +1642,7 @@ class ContinuousLearningPipeline:
                         drift_report=drift_report,
                         model_registry=self._model_registry,
                         data_store=self._data_store,
+                        event_bus=self._event_bus,
                     )
 
                     if version_id:
@@ -1495,6 +1753,15 @@ class ContinuousLearningPipeline:
             "prediction_stream_connected": self._prediction_task is not None and not self._prediction_task.done(),
             "data_store_configured": self._data_store is not None,
             "model_registry_configured": self._model_registry is not None,
+            "distributed_coordination_required": _distributed_coordination_required(),
+            "distributed_coordination_available": (
+                not _distributed_coordination_required()
+                or (
+                    self._event_bus is not None
+                    and not getattr(self._event_bus, "_degraded", False)
+                    and getattr(self._event_bus, "_redis", None) is not None
+                )
+            ),
         }
 
 
