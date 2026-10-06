@@ -9,6 +9,7 @@ Covers _FeatureCache, AdvancedModelPredictor, LiveInferenceLoop.
 from __future__ import annotations
 
 import time
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import numpy as np
@@ -314,6 +315,14 @@ class TestLiveInferenceLoop:
             "last_close": 2000.0,
         }
         loop._predictor = mock_pred
+        loop._check_model_eligibility = MagicMock(
+            return_value=SimpleNamespace(
+                allowed=True,
+                code="ELIGIBLE",
+                reason="test fixture eligible",
+                model="v1",
+            )
+        )
         return loop
 
     def test_add_and_remove_callback(self):
@@ -366,6 +375,35 @@ class TestLiveInferenceLoop:
             await loop._tick()
         cb.assert_called_once()
         assert loop._tick_count == 1
+
+    @pytest.mark.asyncio
+    async def test_tick_never_scores_an_ineligible_active_model(self):
+        loop = self._make_loop()
+        loop._check_model_eligibility = MagicMock(
+            return_value=SimpleNamespace(
+                allowed=False,
+                code="LEAKAGE_CONTAMINATED",
+                reason="active model evidence is leakage contaminated",
+                model="xgb_horizon5_v3",
+            )
+        )
+        cb = MagicMock()
+        loop.add_callback(cb)
+
+        with (
+            patch.object(loop, "_fetch_ohlcv", return_value=_ohlcv(120)),
+            patch.object(loop, "_fetch_macro", return_value=None),
+        ):
+            await loop._tick()
+
+        loop._predictor.predict_signal.assert_not_called()
+        cb.assert_called_once()
+        signal = cb.call_args.args[0]
+        assert signal["direction"] == "neutral"
+        assert signal["filtered"] is False
+        assert signal["filter_gate"] == "model_eligibility"
+        assert signal["eligibility_code"] == "LEAKAGE_CONTAMINATED"
+        assert loop.status["last_eligibility_code"] == "LEAKAGE_CONTAMINATED"
 
     @pytest.mark.asyncio
     async def test_tick_handles_predict_exception(self):
@@ -451,13 +489,17 @@ class TestLiveInferenceLoop:
         result = await loop._fetch_macro()
         assert result is None
 
-    def test_apply_signal_filter_passes_through_on_error(self):
+    def test_apply_signal_filter_fails_closed_on_error(self):
         loop = self._make_loop()
-        signal = {"direction": "long", "probability": 0.7}
+        signal = {"direction": "long", "probability": 0.7, "confidence": 0.4}
         with patch.dict("sys.modules", {"ml.signal_filter": None}):
             result = loop._apply_signal_filter(signal, _ohlcv(120))
-        assert result["filtered"] is True
+        assert result["filtered"] is False
+        assert result["direction"] == "neutral"
+        assert result["probability"] == pytest.approx(0.5)
+        assert result["confidence"] == pytest.approx(0.0)
         assert result["filter_reason"] == "filter_unavailable"
+        assert result["filter_gate"] == "signal_filter"
 
     def test_apply_signal_filter_uses_signal_filter(self):
         loop = self._make_loop()

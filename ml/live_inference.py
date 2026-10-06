@@ -685,7 +685,7 @@ class LiveInferenceLoop:
           "confidence": 0.44,
           "filtered": True | False,
           "filter_reason": "...",
-          "model_version": "advanced_oos_v1",
+          "model_version": "<registry-active-version>",
           "ts": "2025-01-01T12:00:00+00:00",
         }
     """
@@ -710,6 +710,7 @@ class LiveInferenceLoop:
         self._tick_count: int = 0
         self._error_count: int = 0
         self._last_signal: dict[str, Any] | None = None
+        self._last_eligibility_code: str | None = None
         self._lock = threading.Lock()
 
     def add_callback(self, fn: Callable[[dict[str, Any]], None]) -> None:
@@ -784,6 +785,15 @@ class LiveInferenceLoop:
             logger.debug("LiveInferenceLoop._fetch_macro: %s", exc)
             return None
 
+    def _check_model_eligibility(self):
+        """Apply the same authoritative eligibility gate used by InferenceEngine."""
+        from ml.model_eligibility import active_model_eligibility
+
+        return active_model_eligibility(
+            self.symbol,
+            expected_path=getattr(self._predictor, "model_path", None),
+        )
+
     def _apply_signal_filter(self, signal: dict[str, Any], ohlcv: pd.DataFrame) -> dict[str, Any]:
         """
         Run SignalFilter gates and annotate the signal dict.
@@ -804,10 +814,14 @@ class LiveInferenceLoop:
             signal["filter_reason"] = result.reason
             signal["filter_gate"] = result.gate
         except Exception as exc:
-            logger.debug("LiveInferenceLoop: signal filter failed: %s", exc)
-            signal["filtered"] = True  # pass-through on filter error
+            # A safety filter that cannot run is not permission to trade.
+            logger.error("LiveInferenceLoop: signal filter unavailable; blocking signal: %s", exc)
+            signal["direction"] = "neutral"
+            signal["probability"] = 0.5
+            signal["confidence"] = 0.0
+            signal["filtered"] = False
             signal["filter_reason"] = "filter_unavailable"
-            signal["filter_gate"] = ""
+            signal["filter_gate"] = "signal_filter"
         return signal
 
     async def _tick(self) -> None:
@@ -828,22 +842,47 @@ class LiveInferenceLoop:
         # Observe promotion/rollback in long-lived loops without process restart.
         self._predictor = get_advanced_predictor()
 
-        try:
-            signal = self._predictor.predict_signal(
-                ohlcv,
-                macro_df=macro,
-                symbol=self.symbol,
-                threshold_long=self.threshold_long,
-                threshold_short=self.threshold_short,
+        eligibility = self._check_model_eligibility()
+        self._last_eligibility_code = eligibility.code
+        if not eligibility.allowed:
+            # Publish a neutral, explicitly blocked status so operators can see
+            # why the loop is idle, but never call the ineligible model.
+            logger.error(
+                "LiveInferenceLoop: model %s is ineligible for %s (%s): %s",
+                eligibility.model or getattr(self._predictor, "version", "unknown"),
+                self.symbol,
+                eligibility.code,
+                eligibility.reason,
             )
-        except Exception as exc:
-            logger.warning("LiveInferenceLoop: predict_signal failed: %s", exc)
-            self._error_count += 1
-            return
+            signal = {
+                "direction": "neutral",
+                "probability": 0.5,
+                "confidence": 0.0,
+                "model_version": eligibility.model or getattr(self._predictor, "version", "ineligible"),
+                "bars_used": len(ohlcv),
+                "last_close": float(ohlcv["close"].iloc[-1]) if "close" in ohlcv.columns else None,
+                "filtered": False,
+                "filter_reason": eligibility.reason,
+                "filter_gate": "model_eligibility",
+                "eligibility_code": eligibility.code,
+            }
+        else:
+            try:
+                signal = self._predictor.predict_signal(
+                    ohlcv,
+                    macro_df=macro,
+                    symbol=self.symbol,
+                    threshold_long=self.threshold_long,
+                    threshold_short=self.threshold_short,
+                )
+            except Exception as exc:
+                logger.warning("LiveInferenceLoop: predict_signal failed: %s", exc)
+                self._error_count += 1
+                return
+            signal = self._apply_signal_filter(signal, ohlcv)
 
         signal["symbol"] = self.symbol
         signal["ts"] = datetime.now(UTC).isoformat()
-        signal = self._apply_signal_filter(signal, ohlcv)
 
         with self._lock:
             self._last_signal = signal
@@ -899,5 +938,6 @@ class LiveInferenceLoop:
                 "tick_count": self._tick_count,
                 "error_count": self._error_count,
                 "interval_seconds": self.interval_seconds,
+                "last_eligibility_code": self._last_eligibility_code,
                 "last_signal": self._last_signal,
             }
