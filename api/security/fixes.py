@@ -101,7 +101,11 @@ async def _get_redis() -> Any | None:
 
 
 class ApproveFixRequest(BaseModel):
-    endpoint: str = Field(..., description="API endpoint path of the fix to approve")
+    endpoint: str = Field(..., description="API endpoint path or target file of the fix to approve")
+    proposal_id: str | None = Field(
+        default=None,
+        description="Exact proposal id. Required when more than one pending proposal targets the same endpoint/file.",
+    )
     # Retained for backward-compatible clients only. Identity is derived from
     # the authenticated token and this field is never trusted for attribution.
     approved_by: str = Field(default="dashboard", description="Deprecated; approver identity comes from authentication")
@@ -243,26 +247,40 @@ async def approve_fix(
 
     redis = await _get_redis()
 
-    # Find matching pending record
-    fix_record: dict[str, Any] | None = None
-    raw_match: str | None = None
+    # Find matching pending record. File-targeted AI proposals can produce
+    # several findings for the same file in one cycle, so endpoint-only matching
+    # is ambiguous and must not silently approve whichever Redis returns first.
+    matches: list[tuple[dict[str, Any], str]] = []
     if redis:
         raw_list = await redis.lrange("fixes:queue", 0, 199)
         for raw in raw_list:
             try:
                 rec = json.loads(raw)
-                if rec.get("endpoint") == endpoint and rec.get("status") == "pending":
-                    fix_record = rec
-                    raw_match = raw
-                    break
             except json.JSONDecodeError:
                 continue
+            if rec.get("status") != "pending":
+                continue
+            if body.proposal_id:
+                if rec.get("id") == body.proposal_id:
+                    matches.append((rec, raw))
+            elif rec.get("endpoint") == endpoint:
+                matches.append((rec, raw))
 
-    if fix_record is None:
+    if not matches:
         raise HTTPException(
             status_code=404,
             detail=f"No pending fix found for endpoint '{endpoint}'",
         )
+    if not body.proposal_id and len(matches) > 1:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"{len(matches)} pending fixes target '{endpoint}'. "
+                "Select the exact proposal_id so the wrong patch cannot be approved."
+            ),
+        )
+
+    fix_record, raw_match = matches[0]
 
     # ── Approval quorum ───────────────────────────────────────────────────────
     #
@@ -324,12 +342,16 @@ async def approve_fix(
     try:
         from security.github_pr_publisher import get_pr_publisher
 
+        ai_full_file = fix_record.get("origin") == "ai" and bool(fix_record.get("file"))
         pr_result = await get_pr_publisher().publish(
             endpoint=endpoint,
             original_code=fix_record.get("original", ""),
             fix_code=fix_record.get("fix", ""),
             approved_by=approved_by,
-            fix_ts=fix_record.get("ts"),
+            fix_ts=fix_record.get("ts") or fix_record.get("proposed_at"),
+            target_file=fix_record.get("file") if ai_full_file else None,
+            replace_entire_file=ai_full_file,
+            expected_base_sha256=fix_record.get("base_sha256") if ai_full_file else None,
         )
     except Exception as exc:
         logger.error("fixes router: PR publisher error for %s: %s", endpoint, type(exc).__name__)

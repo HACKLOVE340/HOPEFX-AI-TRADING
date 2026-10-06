@@ -88,6 +88,7 @@ class Prepared:
     new_source: str = ""
     refused_because: str = ""
     proposal_id: str = ""
+    base_sha256: str = ""
     checks_passed: tuple[str, ...] = field(default_factory=tuple)
 
     def as_queue_entry(self) -> dict[str, Any]:
@@ -115,6 +116,7 @@ class Prepared:
             "proposed_by": self.proposer,
             "proposed_at": time.time(),
             "checks_passed": list(self.checks_passed),
+            "base_sha256": self.base_sha256,
             #: Stated rather than implied. An entry with neither a signature nor
             #: a word about it reads, to whoever finds it, as one that could be
             #: applied.
@@ -166,13 +168,15 @@ def prepare(finding: Finding, *, new_source: str, proposer: str) -> Prepared:
         return _refused(finding, proposer, f"the repair sandbox refused it: {', '.join(validation.reason_codes)}")
     passed.append("sandbox")
 
-    digest = hashlib.sha256(f"{finding.evidence}|{new_source}".encode()).hexdigest()[:16]
+    base_sha256 = hashlib.sha256(current.encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(f"{finding.evidence}|{base_sha256}|{new_source}".encode()).hexdigest()[:16]
     return Prepared(
         accepted=True,
         finding=finding,
         proposer=proposer,
         new_source=new_source,
         proposal_id=f"prop-{digest}",
+        base_sha256=base_sha256,
         checks_passed=tuple(passed),
     )
 
