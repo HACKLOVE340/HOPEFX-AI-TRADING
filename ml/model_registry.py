@@ -254,6 +254,8 @@ class ModelRegistry:
         oos_base_rate: float | None = None,
         symbol: str | None = None,
         symbols: list[str] | tuple[str, ...] | None = None,
+        timeframe_s: int | None = None,
+        target_horizon_bars: int | None = None,
     ) -> dict[str, Any]:
         """
         Register a model artifact in the manifest.
@@ -288,6 +290,8 @@ class ModelRegistry:
         oos_auc_ci_low : Lower 95% bound on OOS AUC (moving-block bootstrap).
                         Required for :meth:`promote`; must be above 0.5.
         oos_balanced_accuracy, oos_base_rate : Recorded for the reader.
+        timeframe_s   : Bar duration in seconds used by this model.
+        target_horizon_bars : Number of bars ahead used by its target.
 
         Returns
         -------
@@ -340,6 +344,18 @@ class ModelRegistry:
                 entry["symbol"] = unique_symbols[0]
             else:
                 entry["symbols"] = unique_symbols
+
+        if timeframe_s is not None:
+            parsed_timeframe = int(timeframe_s)
+            if parsed_timeframe <= 0:
+                raise ValueError("timeframe_s must be positive when provided")
+            entry["timeframe_s"] = parsed_timeframe
+        if target_horizon_bars is not None:
+            parsed_horizon = int(target_horizon_bars)
+            if parsed_horizon <= 0:
+                raise ValueError("target_horizon_bars must be positive when provided")
+            entry["target_horizon_bars"] = parsed_horizon
+
         # Absent stays absent: the promotion gate reads a missing value as
         # "not measured" and refuses, where a 0.0 default would read as a
         # measurement. Same 6-dp rounding as oos_accuracy, so a tie stays a tie.

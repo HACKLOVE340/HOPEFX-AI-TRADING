@@ -74,3 +74,35 @@ def test_model_registry_has_one_shadow_loader_definition():
     ]
 
     assert len(loaders) == 1
+
+
+def test_shadow_registration_records_serving_provenance(tmp_path):
+    artifact = tmp_path / "candidate.pkl"
+    joblib.dump({"kind": "candidate"}, artifact)
+    registry = _registry(tmp_path)
+
+    entry = registry.register(
+        "candidate_v1",
+        artifact,
+        symbol="XAU_USD",
+        timeframe_s=86400,
+        target_horizon_bars=1,
+    )
+
+    assert entry["symbol"] == "XAU_USD"
+    assert entry["timeframe_s"] == 86400
+    assert entry["target_horizon_bars"] == 1
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("timeframe_s", 0), ("target_horizon_bars", -1)],
+)
+def test_invalid_shadow_provenance_is_refused(tmp_path, field, value):
+    artifact = tmp_path / "candidate.pkl"
+    joblib.dump({"kind": "candidate"}, artifact)
+    registry = _registry(tmp_path)
+
+    kwargs = {field: value}
+    with pytest.raises(ValueError, match=field):
+        registry.register("candidate_v1", artifact, **kwargs)
