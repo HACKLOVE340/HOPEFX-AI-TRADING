@@ -298,6 +298,10 @@ class GatewayClient:
 
         attempts: list[dict[str, Any]] = []
         started = time.perf_counter()
+        # One deadline for the whole request, not one fresh timeout per
+        # fallback leg.  With three configured providers the old code could
+        # spend request.timeout_s three times before returning.
+        deadline = started + max(0.001, float(request.timeout_s))
 
         chain_legs = resolve_chain(request.role)
         for leg in chain_legs:
@@ -321,13 +325,18 @@ class GatewayClient:
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "provider_unavailable"})
                 logger.info("ai.gateway: %s/%s cannot accept images; trying the next leg", leg.provider, leg.model)
                 continue
+            remaining = deadline - time.perf_counter()
+            if remaining <= 0:
+                attempts.append({"provider": leg.provider, "model": leg.model, "reason": "timeout"})
+                break
+
             reservation = _hold_paid_attempt(operator, leg, request)
             billed = reservation.estimated_usd if reservation is not None else 0.0
             try:
                 kwargs: dict[str, Any] = {
                     "model": leg.model,
                     "prompt": request.prompt,
-                    "timeout_s": request.timeout_s,
+                    "timeout_s": max(0.001, remaining),
                 }
                 if request.images:
                     kwargs["images"] = request.images
@@ -340,6 +349,13 @@ class GatewayClient:
                 # for a malformed prompt would remove a leg the chain needs.
                 breakers.record_outcome(leg.provider, reason=exc.reason)
                 if should_fall_through(exc.reason):
+                    if time.perf_counter() >= deadline:
+                        logger.info(
+                            "ai.gateway: %s failed (%s) at the request deadline; no fallback time remains",
+                            leg.provider,
+                            exc.reason,
+                        )
+                        break
                     logger.info("ai.gateway: %s failed (%s); trying the next leg", leg.provider, exc.reason)
                     continue
                 self._audit(request, operator, attempts, None, None, started, 0.0, 0, 0)
@@ -468,6 +484,7 @@ class GatewayClient:
 
         attempts: list[dict[str, Any]] = []
         started = time.perf_counter()
+        deadline = started + max(0.001, float(request.timeout_s))
 
         chain_legs = resolve_chain(request.role)
         for leg in chain_legs:
@@ -483,6 +500,10 @@ class GatewayClient:
                 logger.info("ai.gateway: %s/%s cannot accept images; trying the next leg", leg.provider, leg.model)
                 continue
 
+            if time.perf_counter() >= deadline:
+                attempts.append({"provider": leg.provider, "model": leg.model, "reason": "timeout"})
+                break
+
             reservation = _hold_paid_attempt(operator, leg, request)
 
             served, fell_through = yield from self._stream_one_leg(
@@ -495,6 +516,7 @@ class GatewayClient:
                 on_complete,
                 reservation,
                 chain_legs[0] if chain_legs else None,
+                deadline,
             )
             if served:
                 return
@@ -519,6 +541,7 @@ class GatewayClient:
         on_complete: Callable[[ModelResponse], None] | None = None,
         reservation: budget.Reservation | None = None,
         primary_leg: ChainLeg | None = None,
+        deadline: float | None = None,
     ) -> Any:
         """Run one leg. Yields text; returns (served, may_fall_through).
 
@@ -575,15 +598,28 @@ class GatewayClient:
             self._audit(request, operator, attempts, leg, leg.model, started, cost, tokens_in, tokens_out)
 
         try:
+            # The adapter timeout gets only the time left in the request-wide
+            # budget.  A provider that failed first cannot grant the fallback a
+            # fresh full timeout.
+            remaining = (
+                max(0.0, deadline - time.perf_counter())
+                if deadline is not None
+                else max(0.0, float(request.timeout_s))
+            )
+            if remaining <= 0:
+                raise ProviderError("timeout", provider=leg.provider, model=leg.model)
+
             if getattr(provider, "supports_streaming", False):
                 kwargs: dict[str, Any] = {
                     "model": leg.model,
                     "prompt": request.prompt,
-                    "timeout_s": request.timeout_s,
+                    "timeout_s": max(0.001, remaining),
                 }
                 if request.images:
                     kwargs["images"] = request.images
                 for chunk in provider.stream(**kwargs):
+                    if deadline is not None and time.perf_counter() >= deadline:
+                        raise ProviderError("timeout", provider=leg.provider, model=leg.model)
                     tokens_in += int(getattr(chunk, "tokens_in", 0) or 0)
                     tokens_out += int(getattr(chunk, "tokens_out", 0) or 0)
                     text = str(getattr(chunk, "text", "") or "")
@@ -606,7 +642,7 @@ class GatewayClient:
                 buffered: dict[str, Any] = {
                     "model": leg.model,
                     "prompt": request.prompt,
-                    "timeout_s": request.timeout_s,
+                    "timeout_s": max(0.001, remaining),
                 }
                 # The images travel on the degraded path too. Dropping them here
                 # asked a vision model about a picture it was never sent.
