@@ -8095,3 +8095,22 @@ Operator identity remains outside the typed `AgentMessage` envelope.
 Evidence is in `tests/unit/test_agent_bus_and_task_graph.py`. Code-level wiring
 is present on this branch; full CI execution remains subject to the repository's
 current GitHub runner availability and is not claimed until a runner executes it.
+
+
+## AI orchestrator production execution follow-up — 2026-10-06
+
+A caller trace found `ai.agent.orchestrator.decompose` referenced only by its
+own module/tests: allocation and the task graph existed, but production never
+handed the orchestrator work. The scheduled AI health sweep now builds a real
+multi-department read-only orchestration plan and executes it through
+`ai.agent.runtime`. Graph-ready tasks run in bounded parallel batches; every
+call still crosses `ToolBus.invoke`, its permission registry, and the
+constitutional invariant gate. Failed or refused work becomes failed, its
+dependents become blocked and never run, and an unassignable or dangling plan is
+refused before any tool starts. Lifecycle states are published over AgentBus.
+
+The deterministic single-department Think→Execute→Monitor→Improve loop remains
+available; the scheduled production sweep now exercises the separate
+orchestration/task-graph path instead of leaving it as test-only architecture.
+Full CI execution is not claimed until GitHub assigns runners to the general
+test jobs.

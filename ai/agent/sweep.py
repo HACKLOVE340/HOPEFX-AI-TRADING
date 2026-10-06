@@ -52,7 +52,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from ai.agent.loop import LoopBudget, LoopContext, LoopRun, Plan, run_loop
+from ai.agent.loop import LoopBudget, LoopContext, LoopRun, Plan, permitted_actions, run_loop
+from ai.agent.orchestrator import Step, decompose
+from ai.agent.runtime import RuntimeReport, execute
 
 logger = logging.getLogger(__name__)
 
@@ -105,6 +107,42 @@ def health_sweep_planner(context: LoopContext) -> Plan:
     return Plan(action=None, rationale="health sweep: every available check has been run")
 
 
+def build_health_orchestration(departments: list[str] | tuple[str, ...]):
+    """Build one independent read-only health task per available check."""
+    steps: list[Step] = []
+    for department in departments:
+        for qualified in sweepable_actions(permitted_actions(department)):
+            _prefix, action = qualified.split(".", 1)
+            steps.append(
+                Step(
+                    task_id=f"{department}:{action}",
+                    department=department,
+                    action=action,
+                )
+            )
+    if not steps:
+        raise ValueError("no sweepable health actions exist for the requested departments")
+    return decompose("scheduled AI department health orchestration", steps)
+
+
+def run_orchestrated_health_sweep(
+    *,
+    tool_bus: Any,
+    agent_bus: Any,
+    departments: list[str] | tuple[str, ...],
+    operator: str = "system",
+    max_parallel: int = 4,
+) -> RuntimeReport:
+    """Execute scheduled health checks through the real task graph."""
+    return execute(
+        build_health_orchestration(departments),
+        tool_bus=tool_bus,
+        agent_bus=agent_bus,
+        operator=operator,
+        max_parallel=max_parallel,
+    )
+
+
 def run_health_sweep(
     *,
     bus: Any,
@@ -128,4 +166,11 @@ def run_health_sweep(
     )
 
 
-__all__ = ["HEALTH_CHECKS", "health_sweep_planner", "run_health_sweep", "sweepable_actions"]
+__all__ = [
+    "HEALTH_CHECKS",
+    "build_health_orchestration",
+    "health_sweep_planner",
+    "run_health_sweep",
+    "run_orchestrated_health_sweep",
+    "sweepable_actions",
+]

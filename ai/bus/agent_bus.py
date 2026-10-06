@@ -419,8 +419,9 @@ def install_redis_fanout(
 async def consume(bus: AgentBus, operator: str) -> None:
     """Read one operator's channel and deliver into this process. Runs forever.
 
-    Kept explicit rather than started automatically: an unread channel is a
-    visible gap, and a subscription that silently never fires is not.
+    Startup enables this on demand for operators that actually have local
+    subscribers. Keeping the coroutine explicit lets tests and lifecycle code
+    prove when a reader exists instead of hiding transport work in an import.
     """
     from core.event_bus import bus as core_bus
 

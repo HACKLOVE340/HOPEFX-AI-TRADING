@@ -668,3 +668,98 @@ def test_the_phase_b_rows_evidence_resolves_and_their_state_matches_who_calls_th
             f"{'finds no production caller beyond its own definition' if screen.uncalled else 'finds a production caller'}"
             f" ({screen.symbol}, prod={screen.production_files}). Promote or demote the row to match."
         )
+
+
+
+def test_runtime_executes_ready_graph_tasks_and_blocks_dependents_on_failure():
+    from ai.agent.orchestrator import Step, decompose
+    from ai.agent.runtime import execute
+    from ai.hub.contracts import AgentMessage
+    from ai.tools.bus import ToolResult
+
+    class FakeToolBus:
+        def __init__(self):
+            self.calls = []
+
+        def invoke(self, tool, *, operator, allowed_actions, **context):
+            self.calls.append((tool, operator, allowed_actions, context))
+            if tool.endswith(".fetch_headlines"):
+                raise RuntimeError("feed down")
+            return ToolResult(tool=tool, allowed=True, value={"ok": tool})
+
+    class FakeAgentBus:
+        def __init__(self):
+            self.messages = []
+
+        def publish(self, message, *, operator, topic=""):
+            assert isinstance(message, AgentMessage)
+            self.messages.append((message.task_id, message.status, operator))
+
+    plan = decompose(
+        "runtime",
+        [
+            Step(task_id="health", department="system_ops", action="service_health"),
+            Step(task_id="news", department="news_intelligence", action="fetch_headlines"),
+            Step(
+                task_id="synth",
+                department="news_intelligence",
+                action="score_geopolitical_risk",
+                depends_on=("news",),
+                params={"text": "safe"},
+            ),
+        ],
+    )
+    tool_bus = FakeToolBus()
+    agent_bus = FakeAgentBus()
+
+    report = execute(
+        plan,
+        tool_bus=tool_bus,
+        agent_bus=agent_bus,
+        operator="system",
+        max_parallel=2,
+    )
+
+    assert report.graph["succeeded"] == 1
+    assert report.graph["failed"] == 1
+    assert report.graph["blocked"] == 1
+    assert report.succeeded is False
+    assert {call[0] for call in tool_bus.calls} == {
+        "system_ops.service_health",
+        "news_intelligence.fetch_headlines",
+    }
+    assert ("synth", "running", "system") not in agent_bus.messages
+
+
+def test_runtime_refuses_a_partial_plan_before_any_tool_runs():
+    from ai.agent.orchestrator import Step, decompose
+    from ai.agent.runtime import OrchestrationRefused, execute
+
+    class NeverBus:
+        def invoke(self, *args, **kwargs):
+            raise AssertionError("partial plan reached a tool")
+
+    class MessageBus:
+        def publish(self, *args, **kwargs):
+            raise AssertionError("partial plan emitted a lifecycle event")
+
+    plan = decompose(
+        "partial",
+        [Step(task_id="missing", department="no_department", action="anything")],
+    )
+    with pytest.raises(OrchestrationRefused):
+        execute(
+            plan,
+            tool_bus=NeverBus(),
+            agent_bus=MessageBus(),
+            operator="system",
+        )
+
+
+def test_scheduled_health_sweep_builds_a_real_orchestration_plan():
+    from ai.agent.sweep import build_health_orchestration
+
+    plan = build_health_orchestration(("system_ops", "data_ops"))
+    assert plan.steps
+    assert {step.department for step in plan.steps} == {"system_ops", "data_ops"}
+    assert plan.unassignable == ()

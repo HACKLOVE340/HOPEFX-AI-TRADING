@@ -1055,7 +1055,7 @@ async def init_ai_agent_sweep(s: Any) -> Any:
     delay the trading engine. The interval is deliberately loose: this notices
     a condition, it does not poll.
     """
-    from ai.agent.sweep import run_health_sweep
+    from ai.agent.sweep import run_orchestrated_health_sweep
     from ai.bus.health_failure import create_health_failure_notice
     from api.admin import log_activity
 
@@ -1092,27 +1092,32 @@ async def init_ai_agent_sweep(s: Any) -> Any:
     async def _loop() -> None:
         try:
             while True:
-                for department in departments:
-                    try:
-                        run = await asyncio.to_thread(
-                            run_health_sweep, bus=bus, operator="system", department=department
-                        )
-                        logger.info(
-                            "AI agent sweep %s: %s, %d tool call(s) — %s",
-                            department,
-                            "completed" if run.completed else "stopped",
-                            run.tool_calls,
-                            run.stopped_reason,
-                        )
-                        if not run.completed:
-                            _report_failure(department, "stopped")
-                    except asyncio.CancelledError:
-                        raise
-                    except Exception:
-                        # One department's sweep failing must not stop the others,
-                        # nor end the schedule.
-                        logger.exception("AI agent sweep failed for %s; the schedule continues", department)
-                        _report_failure(department, "raised")
+                try:
+                    current_agent_bus = getattr(s, "ai_agent_bus", None)
+                    if current_agent_bus is None:
+                        raise RuntimeError("agent bus unavailable")
+                    report = await asyncio.to_thread(
+                        run_orchestrated_health_sweep,
+                        tool_bus=bus,
+                        agent_bus=current_agent_bus,
+                        departments=departments,
+                        operator="system",
+                        max_parallel=min(4, max(1, len(departments))),
+                    )
+                    logger.info(
+                        "AI orchestrated health sweep: %s — %d succeeded, %d failed, %d blocked",
+                        "completed" if report.succeeded else "stopped",
+                        int(report.graph.get("succeeded", 0)),
+                        int(report.graph.get("failed", 0)),
+                        int(report.graph.get("blocked", 0)),
+                    )
+                    if not report.succeeded:
+                        _report_failure("orchestrator", "stopped")
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.exception("AI orchestrated health sweep failed; the schedule continues")
+                    _report_failure("orchestrator", "raised")
                 await asyncio.sleep(interval_s)
         finally:
             if notice is not None:

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import logging
 import inspect
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -116,6 +117,7 @@ class ToolBus:
         self._live_mode = live_mode
         self._tools: dict[str, _Registered] = {}
         self._audit: list[dict[str, Any]] = []
+        self._audit_lock = threading.RLock()
 
     def register(self, name: str, handler: Callable[..., Any], *, allowed_actions: set[str] | None = None) -> None:
         """Register a handler.
@@ -142,7 +144,8 @@ class ToolBus:
         self._tools[name] = _Registered(handler, frozenset(allowed_actions or {name}), wants_operator=wants)
 
     def audit(self) -> list[dict[str, Any]]:
-        return list(self._audit)
+        with self._audit_lock:
+            return list(self._audit)
 
     def invoke(
         self,
@@ -239,17 +242,18 @@ class ToolBus:
         never happened, which is the repudiation gap the plan's STRIDE notes
         call out.
         """
-        self._audit.append(
-            {
-                "at": datetime.now(UTC).isoformat(),
-                "tool": tool,
-                "operator": operator,
-                "allowed": allowed,
-                "reason_codes": list(reason_codes),
-                "permission_version": self._registry.version,
-            }
-        )
-        del self._audit[:-_AUDIT_LIMIT]
+        with self._audit_lock:
+            self._audit.append(
+                {
+                    "at": datetime.now(UTC).isoformat(),
+                    "tool": tool,
+                    "operator": operator,
+                    "allowed": allowed,
+                    "reason_codes": list(reason_codes),
+                    "permission_version": self._registry.version,
+                }
+            )
+            del self._audit[:-_AUDIT_LIMIT]
         if not allowed:
             logger.warning("ai.tools: refused %s for %s (%s)", tool, operator, ", ".join(reason_codes))
 
