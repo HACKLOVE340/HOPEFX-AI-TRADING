@@ -20,7 +20,9 @@ Usage
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import threading
 from collections import deque
 from datetime import datetime, timezone
@@ -40,6 +42,14 @@ _MIN_REFERENCE_SAMPLES = 100
 _MIN_WINDOW_SAMPLES = 30
 _DRIFT_P_THRESHOLD = 0.05
 _WINDOW_SIZE = 200
+_SHARED_REPORT_KEY = "hopefx:ml:prediction-drift:report"
+_SHARED_REPORT_TTL_S = max(3600, int(os.getenv("ML_PREDICTION_DRIFT_REPORT_TTL_S", "604800")))
+_REFERENCE_META_ALIASES = {
+    # AdvancedModelPredictor reports this serving version while the measured
+    # held-out probabilities live beside the exact advanced_oos artifact.
+    "advanced_oos_v1": "advanced_oos_meta.json",
+    "advanced_oos_v2": "advanced_oos_meta.json",
+}
 
 _MONITORED_MODELS = [
     "advanced_oos",
@@ -212,6 +222,8 @@ class DriftDetectorService:
         self._trackers: dict[str, ModelDriftTracker] = {}
         self._lock = threading.Lock()
         self._initialised = False
+        self._last_observation_at: str | None = None
+        self._last_observed_model: str | None = None
         # Tests/research can inject an isolated directory. Production uses the
         # canonical configured-first, packaged-fallback model path resolver.
         self._saved_model_dir = saved_model_dir
@@ -228,18 +240,27 @@ class DriftDetectorService:
                 self._load_reference(model, tracker)
             self._initialised = True
 
+    def _reference_meta_path(self, model: str) -> Path | None:
+        """Resolve only a measured sidecar that is valid for this serving model."""
+        filenames = [f"{model}_meta.json"]
+        alias = _REFERENCE_META_ALIASES.get(model)
+        if alias and alias not in filenames:
+            filenames.append(alias)
+
+        for filename in filenames:
+            if self._saved_model_dir is not None:
+                candidate = self._saved_model_dir / filename
+                if candidate.exists():
+                    return candidate
+            else:
+                candidate = find_model_file(filename)
+                if candidate is not None:
+                    return candidate
+        return None
+
     def _load_reference(self, model: str, tracker: ModelDriftTracker) -> None:
         """Load measured OOS probabilities; absence remains explicitly unmeasured."""
-        import json
-
-        filename = f"{model}_meta.json"
-        if self._saved_model_dir is not None:
-            meta_path = self._saved_model_dir / filename
-            if not meta_path.exists():
-                meta_path = None
-        else:
-            meta_path = find_model_file(filename)
-
+        meta_path = self._reference_meta_path(model)
         if meta_path is None:
             logger.warning(
                 "DriftDetector[%s]: no measured OOS probability reference is available",
@@ -275,9 +296,14 @@ class DriftDetectorService:
             return
         self._ensure_initialised()
         with self._lock:
-            if model not in self._trackers:
-                self._trackers[model] = ModelDriftTracker(model)
-        self._trackers[model].record(measured)
+            tracker = self._trackers.get(model)
+            if tracker is None:
+                tracker = ModelDriftTracker(model)
+                self._trackers[model] = tracker
+                self._load_reference(model, tracker)
+        tracker.record(measured)
+        self._last_observation_at = datetime.now(UTC).isoformat()
+        self._last_observed_model = model
 
     def get_drift_report(self, model: str) -> dict[str, Any]:
         """Get drift report for a single model."""
@@ -331,6 +357,8 @@ class DriftDetectorService:
             "models_unmeasured": len(reports) - measured_count,
             "status_counts": state_counts,
             "overall_status": overall_status,
+            "last_observation_at": self._last_observation_at,
+            "last_observed_model": self._last_observed_model,
             "last_checked": datetime.now(UTC).isoformat(),
         }
 
@@ -341,6 +369,88 @@ class DriftDetectorService:
             if model not in self._trackers:
                 self._trackers[model] = ModelDriftTracker(model)
         self._trackers[model].set_reference(data)
+
+
+async def persist_shared_drift_report(redis_client: Any, report: dict[str, Any]) -> dict[str, Any] | None:
+    """Publish the evidence leader's report for every API worker to read."""
+    if redis_client is None:
+        return None
+    payload = dict(report)
+    payload.update(
+        {
+            "scope": "deployment_shared",
+            "shared_state_available": True,
+            "shared_at": datetime.now(UTC).isoformat(),
+        }
+    )
+    try:
+        await redis_client.set(
+            _SHARED_REPORT_KEY,
+            json.dumps(payload, separators=(",", ":")),
+            ex=_SHARED_REPORT_TTL_S,
+        )
+    except Exception as exc:
+        logger.warning("Prediction-drift shared report could not be persisted: %s", exc)
+        return None
+    return payload
+
+
+async def record_deployment_prediction(
+    model: str,
+    probability: float,
+    *,
+    redis_client: Any = None,
+) -> dict[str, Any]:
+    """Record one deduplicated scored probability and publish its deployment report.
+
+    The caller is responsible for deployment-wide sample deduplication. Production
+    uses the continuous-learning evidence leader, which admits at most one sample
+    per symbol/timeframe/market bar before calling this function.
+    """
+    detector = get_drift_detector()
+    detector.record_prediction(model, probability)
+    local = detector.get_all_drift()
+    shared = await persist_shared_drift_report(redis_client, local)
+    if shared is not None:
+        return shared
+    return {
+        **local,
+        "scope": "process_local",
+        "shared_state_available": False,
+    }
+
+
+async def get_deployment_drift_report() -> dict[str, Any]:
+    """Return the deployment-shared report, never pretending local state is global."""
+    redis_client = None
+    try:
+        from cache.redis_client import get_redis
+
+        redis_client = await get_redis()
+        if redis_client is not None:
+            raw = await redis_client.get(_SHARED_REPORT_KEY)
+            if raw:
+                decoded = json.loads(raw)
+                if isinstance(decoded, dict):
+                    return decoded
+    except Exception as exc:
+        logger.warning("Prediction-drift shared report could not be read: %s", exc)
+
+    local = get_drift_detector().get_all_drift()
+    payload = {
+        **local,
+        "scope": "process_local",
+        "shared_state_available": False,
+    }
+    distributed_required = os.getenv("APP_ENV", "development").strip().lower() == "production"
+    try:
+        distributed_required = distributed_required or int(os.getenv("WEB_CONCURRENCY", "1")) > 1
+    except ValueError:
+        distributed_required = True
+    if distributed_required:
+        payload["local_overall_status"] = local["overall_status"]
+        payload["overall_status"] = "shared_state_unavailable"
+    return payload
 
 
 # ── Singleton ─────────────────────────────────────────────────────────────────

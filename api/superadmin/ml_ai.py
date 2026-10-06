@@ -516,12 +516,11 @@ async def list_ab_tests(user: TokenPayload = Depends(_require_superadmin)) -> di
 async def get_model_drift(user: TokenPayload = Depends(_require_superadmin)) -> dict:
     """Model drift metrics for all deployed models."""
     try:
-        from ml.drift_detector import get_drift_detector  # type: ignore[import]
+        from ml.drift_detector import get_deployment_drift_report  # type: ignore[import]
 
-        detector = get_drift_detector()
-        return detector.get_all_drift()
-    except Exception:  # nosec B110  # noqa: S110
-        pass
+        return await get_deployment_drift_report()
+    except Exception as exc:
+        logger.warning("prediction drift report unavailable: %s", exc)
     # No drift detector available and no real metrics to return.
     # Return an empty list rather than synthetic data — callers must handle
     # the empty case and prompt the operator to configure drift monitoring.

@@ -1530,6 +1530,20 @@ class ContinuousLearningPipeline:
             while len(self._drift_bar_keys) > 10000:
                 self._drift_bar_keys.pop(next(iter(self._drift_bar_keys)))
 
+            # The same evidence-leader + same-bar gate that protects feature PSI
+            # also protects model-output drift. Persist the report to Redis so an
+            # admin request handled by another API worker sees the same evidence.
+            try:
+                from ml.drift_detector import record_deployment_prediction
+
+                await record_deployment_prediction(
+                    model_version,
+                    champion,
+                    redis_client=getattr(self._event_bus, "_redis", None),
+                )
+            except Exception as exc:
+                logger.warning("Prediction-drift observation could not be recorded: %s", exc)
+
         # Resolve older observations before deciding whether this bar is new.
         # A delayed/repeated call for an already-resolved bar must not be able
         # to reopen that statistical sample with a fresh decision ID.

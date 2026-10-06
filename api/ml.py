@@ -1986,11 +1986,12 @@ async def get_model_drift(user: TokenPayload = Depends(require_role("admin"))) -
     Return per-model prediction distribution drift using Kolmogorov-Smirnov
     tests on a sliding window of recent predictions vs the reference distribution.
 
-    Status values: ``stable`` | ``warning`` | ``drift_detected``
+    Status values distinguish unmeasured/warming/evaluation-unavailable states
+    from a statistically measured ``stable`` or ``drift_detected`` state.
     """
-    from ml.drift_detector import get_drift_detector
+    from ml.drift_detector import get_deployment_drift_report
 
-    return get_drift_detector().get_all_drift()
+    return await get_deployment_drift_report()
 
 
 # ── A/B Testing ───────────────────────────────────────────────────────────────
