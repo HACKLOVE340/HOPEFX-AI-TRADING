@@ -1063,6 +1063,11 @@ class ContinuousLearningPipeline:
         self._trade_outcomes: list[dict[str, Any]] = []
         self._pending_predictions: dict[str, PendingShadowObservation] = {}
         self._resolved_prediction_ids: dict[str, None] = {}
+        # Statistical samples are market bars, not API calls. These indexes
+        # prevent repeated inference on the same symbol/timeframe/bar from
+        # manufacturing independent shadow observations under fresh decision IDs.
+        self._pending_bar_keys: dict[tuple[str, int, datetime], str] = {}
+        self._closed_bar_keys: dict[tuple[str, int, datetime], None] = {}
 
     async def start(
         self,
@@ -1133,6 +1138,8 @@ class ContinuousLearningPipeline:
         if not numeric:
             return
 
+        if isinstance(message.get("timeframe_s"), bool):
+            return
         try:
             decision_id = str(message["decision_id"]).strip()
             symbol = str(message["symbol"]).strip()
@@ -1156,17 +1163,31 @@ class ContinuousLearningPipeline:
             or not np.isfinite(champion)
             or champion < 0.0
             or champion > 1.0
+            or pd.isna(bar_ts)
         ):
             return
         if decision_id in self._pending_predictions or decision_id in self._resolved_prediction_ids:
             return
 
+        bar_dt = bar_ts.to_pydatetime()
+        bar_key = (symbol, timeframe_s, bar_dt)
+
         for feature_name, value in numeric.items():
             self._drift_detector.add_observation(feature_name, value)
 
-        # Resolve older observations before staging this bar. An unresolved
-        # score is never counted as shadow evidence.
+        # Resolve older observations before deciding whether this bar is new.
+        # A delayed/repeated call for an already-resolved bar must not be able
+        # to reopen that statistical sample with a fresh decision ID.
         await self._resolve_pending_outcomes()
+        if bar_key in self._closed_bar_keys:
+            return
+
+        # Repeated scoring on the SAME unresolved market bar replaces the
+        # pending view rather than increasing N. The newest real score wins,
+        # but there can still be at most one eventual sample for this bar.
+        previous_decision_id = self._pending_bar_keys.get(bar_key)
+        if previous_decision_id is not None:
+            self._pending_predictions.pop(previous_decision_id, None)
 
         if not self._shadow.get_shadow_results():
             return
@@ -1183,14 +1204,19 @@ class ContinuousLearningPipeline:
             decision_id=decision_id,
             symbol=symbol,
             timeframe_s=timeframe_s,
-            bar_timestamp=bar_ts.to_pydatetime(),
+            bar_timestamp=bar_dt,
             anchor_close=anchor_close,
             champion_prediction=champion,
             shadow_predictions=predictions,
         )
+        self._pending_bar_keys[bar_key] = decision_id
         while len(self._pending_predictions) > 5000:
             dropped_id = next(iter(self._pending_predictions))
-            self._pending_predictions.pop(dropped_id, None)
+            dropped = self._pending_predictions.pop(dropped_id, None)
+            if dropped is not None:
+                dropped_key = (dropped.symbol, dropped.timeframe_s, dropped.bar_timestamp)
+                self._pending_bar_keys.pop(dropped_key, None)
+                self._closed_bar_keys[dropped_key] = None
             logger.warning(
                 "Continuous learning expired unresolved shadow observation %s to keep the queue bounded",
                 dropped_id,
@@ -1280,10 +1306,18 @@ class ContinuousLearningPipeline:
                 resolved.append(pending.decision_id)
 
         for decision_id in resolved:
-            self._pending_predictions.pop(decision_id, None)
+            pending = self._pending_predictions.pop(decision_id, None)
             self._resolved_prediction_ids[decision_id] = None
+            if pending is not None:
+                bar_key = (pending.symbol, pending.timeframe_s, pending.bar_timestamp)
+                self._pending_bar_keys.pop(bar_key, None)
+                self._closed_bar_keys[bar_key] = None
         for decision_id in expired:
-            self._pending_predictions.pop(decision_id, None)
+            pending = self._pending_predictions.pop(decision_id, None)
+            if pending is not None:
+                bar_key = (pending.symbol, pending.timeframe_s, pending.bar_timestamp)
+                self._pending_bar_keys.pop(bar_key, None)
+                self._closed_bar_keys[bar_key] = None
             logger.warning(
                 "Continuous learning discarded expired unmeasured shadow observation %s",
                 decision_id,
@@ -1291,6 +1325,8 @@ class ContinuousLearningPipeline:
 
         while len(self._resolved_prediction_ids) > 10000:
             self._resolved_prediction_ids.pop(next(iter(self._resolved_prediction_ids)))
+        while len(self._closed_bar_keys) > 10000:
+            self._closed_bar_keys.pop(next(iter(self._closed_bar_keys)))
 
     async def record_trade_outcome(self, message: dict[str, Any]) -> None:
         """Retain real terminal trade evidence without inventing challenger P&L.

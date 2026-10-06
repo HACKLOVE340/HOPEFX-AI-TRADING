@@ -255,3 +255,40 @@ async def test_shadow_deployment_loads_verified_staging_candidate_with_provenanc
 
     assert "candidate" in pipe._shadow.get_shadow_results()
     assert pipe._shadow._shadow_models["candidate"] is model
+
+
+
+@pytest.mark.asyncio
+async def test_repeated_scores_on_one_market_bar_create_only_one_shadow_sample():
+    from ml.continuous_learning import ContinuousLearningPipeline
+
+    store = _OutcomeStore()
+    pipe = ContinuousLearningPipeline()
+    pipe._data_store = store
+    pipe._shadow.deploy_shadow(
+        "candidate",
+        _NamedModel(),
+        symbol="XAU_USD",
+        timeframe_s=86400,
+    )
+
+    first = _event(store, 0)
+    second = dict(first)
+    second["decision_id"] = "same-bar-new-decision"
+    second["probability"] = 0.4
+
+    await pipe._on_prediction(first)
+    await pipe._on_prediction(second)
+    await pipe._resolve_pending_outcomes()
+
+    result = pipe._shadow.get_shadow_results()["candidate"]
+    assert result.predictions == 1
+    assert pipe.health()["pending_shadow_outcomes"] == 0
+
+    # A delayed third call for the already-resolved bar also cannot reopen it.
+    third = dict(first)
+    third["decision_id"] = "same-bar-after-resolution"
+    await pipe._on_prediction(third)
+    await pipe._resolve_pending_outcomes()
+
+    assert pipe._shadow.get_shadow_results()["candidate"].predictions == 1

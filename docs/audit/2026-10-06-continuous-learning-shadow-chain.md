@@ -26,3 +26,13 @@ No real-money trading is enabled.
 
 Verification classification: source regression tests are committed, but hosted
 normal CI is not claimed as passing until GitHub jobs execute real steps.
+
+
+## Same-bar sample integrity
+
+A market bar is the statistical unit. Repeated inference calls on the same
+symbol/timeframe/bar timestamp — including calls with fresh decision IDs — do
+not create additional shadow samples. While unresolved, a newer score replaces
+the pending view for that bar; after resolution or expiry, that bar is closed
+and cannot be reopened. This prevents API/request frequency from inflating the
+shadow sample count or paired significance test.
