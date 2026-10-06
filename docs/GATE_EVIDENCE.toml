@@ -594,3 +594,10 @@ kind = "runtime_guard"
 runs = "ml/performance_monitor.py:ModelPerformanceMonitor.replace_paper_outcomes"
 evidence = "tests/unit/test_paper_model_outcome_feed.py"
 injected = "Replay durable history and reverse unordered records. Count and latest rolling mean remain stable; accounts remain separate and no live rollback window is created."
+
+[[gate]]
+id = "paper_sql_close_after_account_commit"
+kind = "runtime_guard"
+runs = "brokers/paper_trading.py:PaperTradingBroker.invoke_consistent; PaperTradingBroker._persist_trade"
+evidence = "tests/unit/test_paper_model_outcome_feed.py:test_database_close_is_published_only_after_shared_commit"
+injected = "Observe real SQLite Trade rows during shared snapshot commit, then reject that commit. No precommit SQL close may appear; failed account commit retains exposure and no SQL close, successful commit publishes one matching settled record. Both cases failed before repair."

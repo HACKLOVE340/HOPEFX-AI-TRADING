@@ -600,6 +600,7 @@ class PaperTradingBroker(BrokerConnector):
 
         with self._redis_state.account_lock():
             self._restore_state_from_redis(log_restored=False)
+            prior_trade_count = len(self._closed_trades)
             self._consistency_depth.value = 1
             self._suspend_redis_writes = True
             try:
@@ -607,6 +608,10 @@ class PaperTradingBroker(BrokerConnector):
                 if inspect.isawaitable(result):
                     result = asyncio.run(result)
                 self._redis_state.save_account_snapshot(**self._snapshot_payload())
+                # SQL is a projection of committed account history. Publishing
+                # inside _persist_trade would leave phantom closes on rollback.
+                for record in self._closed_trades[prior_trade_count:]:
+                    self._persist_trade_to_db(record)
                 self._sync_model_outcomes()
                 return result
             except Exception:
@@ -1232,7 +1237,7 @@ class PaperTradingBroker(BrokerConnector):
         realized_pnl: float,
         commission: float = 0.0,
     ) -> None:
-        """Write a closed trade record to the DB trades table."""
+        """Stage closed history; defer SQL until a shared account commit succeeds."""
         from core.side import normalise_side
 
         record = SimpleNamespace(
@@ -1268,6 +1273,11 @@ class PaperTradingBroker(BrokerConnector):
                 self._redis_state.save_paper_trade(payload)
             except Exception as exc:
                 logger.error("Paper history not persisted: %s", type(exc).__name__)
+        if not self._suspend_redis_writes:
+            self._persist_trade_to_db(record)
+
+    def _persist_trade_to_db(self, record: SimpleNamespace) -> None:
+        """Publish a settled account record to the existing SQL projection."""
         if not self._session_factory:
             return
         try:
@@ -1280,34 +1290,34 @@ class PaperTradingBroker(BrokerConnector):
             # every paper trade failed to persist; and anything that was not
             # recognisably a buy was recorded as a SELL. An unrecognised side
             # now raises and is logged below — never guessed.
-            side = normalise_side(position.side)
+            side = normalise_side(record.side)
 
             trade = Trade(
                 trade_id=record.trade_id,
-                user_id=self._user_id,
-                symbol=position.symbol,
+                user_id=record.user_id,
+                symbol=record.symbol,
                 side=side,
-                entry_price=float(position.entry_price),
-                entry_quantity=float(position.quantity),
-                exit_price=float(exit_price),
-                exit_quantity=float(position.quantity),
-                realized_pnl=float(realized_pnl),
-                total_pnl=float(realized_pnl),
-                commission=commission,
+                entry_price=float(record.entry_price),
+                entry_quantity=float(record.entry_quantity),
+                exit_price=float(record.exit_price),
+                exit_quantity=float(record.exit_quantity),
+                realized_pnl=float(record.realized_pnl),
+                total_pnl=float(record.total_pnl),
+                commission=record.commission,
                 status=TradeStatus.CLOSED,
                 is_open=False,
-                strategy=getattr(position, "strategy", "paper"),
+                strategy=record.strategy,
                 entry_time=record.entry_time,
-                exit_time=datetime.now(UTC),
+                exit_time=record.exit_time,
             )
             with self._session_factory() as session:
                 session.add(trade)
                 session.commit()
             logger.debug(
                 "Trade persisted: %s %s pnl=%.2f",
-                position.symbol,
-                position.side,
-                realized_pnl,
+                record.symbol,
+                record.side,
+                record.realized_pnl,
             )
         except Exception as exc:
             # ERROR, not WARNING: the trade happened and the record of it did
@@ -1315,9 +1325,9 @@ class PaperTradingBroker(BrokerConnector):
             # without anyone being told.
             logger.error(
                 "TRADE NOT PERSISTED: %s %s pnl=%.2f — %s",
-                getattr(position, "symbol", "?"),
-                getattr(position, "side", "?"),
-                realized_pnl,
+                getattr(record, "symbol", "?"),
+                getattr(record, "side", "?"),
+                record.realized_pnl,
                 exc,
             )
 

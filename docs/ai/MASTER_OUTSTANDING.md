@@ -7963,3 +7963,21 @@ PYTHONPATH=/workspace/scratch/c4b2dda32a57/site-packages:/workspace/scratch/79c7
 Changed-file Ruff and py_compile passed. Tests exercise actual broker entry/close, partial/restart, isolation, transaction rollback, unordered replay and production signal/executor calls. External model scoring and Redis persistence use deterministic boundary doubles; no real Redis integration result is claimed.
 
 **Still OPEN:** live model-attributed reconciled close production; real Redis multi-worker/restart proof; deployed frontend/account-isolation proof; full CI execution; distributed learning, memory/self-improvement, AI latency, strategy/ML edge and device evidence. The paper monitor view is not yet a user-facing endpoint. This is scoped continuation evidence, not completion of the combined repair program.
+
+## 2026-10-07 — Paper SQL close publication follows account commit
+
+Continuation from 14ddfb98738580c8f73cbc8881e9696f2ec63915 on claude/add-new-skills-lys862. The close/recent-trades/performance flow had another concrete persistence defect: _persist_trade committed its SQL row inside an uncommitted shared-account operation. A failed Redis snapshot restored the position but left a SQL close behind. That database row could describe a settlement absent from the authoritative account history.
+
+**Repair:** shared operations defer SQL publication until save_account_snapshot succeeds. The existing SQL writer receives the settled record, preserving its trade ID, owner, measured prices/quantity/P&L, commissions and settlement timestamp. Direct memory-only broker operations retain immediate SQL publication. This does not enable real-money trading or alter risk/model gates.
+
+**Failing-first proof:** two tests used the real Trade SQLAlchemy model and a temporary SQLite database. Before repair, both successful and failed snapshot cases observed one SQL close BEFORE shared commit (2 failed). The same tests now assert no precommit SQL row; a failed snapshot has no SQL outcome and retains its position, while success publishes one matching measured close. Redis is represented by a deterministic snapshot boundary, not a running Redis service.
+
+**Executed:** 192 passed in 6.48s, with Python 3.12:
+```sh
+PYTHONPATH=/workspace/scratch/c4b2dda32a57/site-packages:/workspace/scratch/79c7358925ac/audit/deps:/workspace/scratch/79c7358925ac/audit/auth-deps python -m pytest tests/unit/test_paper_model_outcome_feed.py tests/unit/test_paper_trading_lifecycle.py tests/unit/test_paper_trading_broker.py tests/unit/test_paper_trading_slippage_models.py -q -o addopts='' --tb=short
+```
+Focused Ruff, py_compile and Black also passed. This is local SQL/runtime evidence; no deployed browser or real Redis claim is made.
+
+**Remaining:** SQL remains the existing best-effort projection. A crash or SQL failure AFTER account commit can still leave that projection incomplete; durable projection replay/outbox and reconciliation remain open. This repair prevents precommit phantom closes, not an atomic transaction across Redis and SQL. All broader live outcome, distributed runtime, AI latency, device, model-edge and full CI evidence gaps remain open.
+
+Independent review found no blocking defect and independently executed the 18-test feed suite (18 passed in 2.78s). Its minor stale docstring finding was corrected.

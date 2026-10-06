@@ -188,6 +188,49 @@ def test_failed_shared_commit_cannot_publish_close_evidence(paper):
     assert broker._closed_trades == []
 
 
+@pytest.mark.parametrize("fail_snapshot", [False, True])
+def test_database_close_is_published_only_after_shared_commit(paper, tmp_path, fail_snapshot):
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import sessionmaker
+    from database.models import Trade
+
+    broker, _ = paper
+    engine = create_engine(f"sqlite:///{tmp_path / 'paper.db'}")
+    Trade.__table__.create(engine)
+    factory = sessionmaker(bind=engine)
+    broker._session_factory = factory
+    store = SnapshotStore(broker._snapshot_payload())
+    broker._redis_state = store
+    broker.invoke_consistent("place_order", "XAUUSD", OrderSide.BUY, OrderType.MARKET, 2)
+    broker.update_market_price("XAUUSD", 2010)
+    observed_before_commit = []
+    save = store.save_account_snapshot
+
+    def observe_save(**snapshot):
+        with factory() as session:
+            observed_before_commit.append(len(session.scalars(select(Trade)).all()))
+        save(**snapshot)
+
+    store.save_account_snapshot = observe_save
+    store.fail = fail_snapshot
+    try:
+        if fail_snapshot:
+            with pytest.raises(RuntimeError, match="snapshot not committed"):
+                broker.invoke_consistent("close_position", "XAUUSD")
+        else:
+            assert broker.invoke_consistent("close_position", "XAUUSD") is True
+        assert observed_before_commit == [0]
+        with factory() as session:
+            rows = session.scalars(select(Trade)).all()
+            assert len(rows) == (0 if fail_snapshot else 1)
+            if rows:
+                assert rows[0].trade_id == store.snapshot["trades"][0]["trade_id"]
+                assert rows[0].realized_pnl == 12
+        assert bool(broker.positions) is fail_snapshot
+    finally:
+        engine.dispose()
+
+
 def test_history_replay_isolated_and_deduplicated(paper):
     broker, monitor = paper
     broker.place_order("XAUUSD", OrderSide.BUY, OrderType.MARKET, 2, model_version="v1")
