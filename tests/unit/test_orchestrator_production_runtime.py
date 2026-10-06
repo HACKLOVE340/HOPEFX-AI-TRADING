@@ -66,7 +66,7 @@ def test_runtime_marks_a_deadline_instead_of_waiting_forever(monkeypatch):
 
     class ToolBus:
         def invoke(self, tool, **kwargs):
-            time.sleep(0.1)
+            time.sleep(0.6)
             return SimpleNamespace(value="late")
 
     class AgentBus:
@@ -81,7 +81,7 @@ def test_runtime_marks_a_deadline_instead_of_waiting_forever(monkeypatch):
             request="bounded",
             tools=["system_ops.service_health"],
             operator="admin-1",
-            deadline_s=0.01,
+            deadline_s=0.5,
         )
     )
     assert "deadline_exhausted" in result["errors"].values()
