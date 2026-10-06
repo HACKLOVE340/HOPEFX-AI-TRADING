@@ -127,7 +127,7 @@ def remember(
     if session_id is not None and not session_id.strip():
         raise ValueError("a scoped memory entry needs a session id")
 
-    if tier == "long_term" and not (extra.get("approved_by") and extra.get("approved_at")):
+    if tier == "long_term":
         raise PermissionError("long-term memory requires the governance approval path")
 
     try:
@@ -164,6 +164,61 @@ def remember(
         _bucket(operator, tier).append(deepcopy(entry))
     return deepcopy(entry)
 
+
+def _remember_approved_long_term(
+    *,
+    operator: str,
+    kind: str,
+    value: Any,
+    source: str,
+    approved_by: str,
+    approved_at: str,
+) -> dict[str, Any]:
+    """Governance-only writer for approved long-term facts.
+
+    Public remember() deliberately refuses the long-term tier even when a
+    caller supplies approval-looking metadata. Keeping the sole write door in
+    a separately named private function makes an attempted bypass visible in
+    code review and source scans instead of turning two strings into authority.
+    """
+    if not approved_by.strip() or not approved_at.strip():
+        raise PermissionError("long-term memory requires an identified approval")
+    if not operator.strip():
+        raise ValueError("a memory entry belongs to one operator")
+    if not kind.strip():
+        raise ValueError("a memory entry needs a kind")
+    if not source.strip():
+        raise ValueError("a memory entry needs a source; provenance is not optional")
+
+    try:
+        json.dumps(value, sort_keys=True, default=str)
+    except TypeError as exc:
+        raise ValueError(f"memory value is not JSON-serialisable: {exc}") from None
+
+    _scan_for_secrets(
+        {
+            "operator": operator,
+            "kind": kind,
+            "value": value,
+            "source": source,
+            "approved_by": approved_by,
+            "approved_at": approved_at,
+        }
+    )
+    entry = {
+        "id": f"m{next(_IDS)}",
+        "tier": "long_term",
+        "operator": operator,
+        "kind": kind,
+        "value": value,
+        "source": source,
+        "at": datetime.now(UTC).isoformat(),
+        "approved_by": approved_by,
+        "approved_at": approved_at,
+    }
+    with _LOCK:
+        _bucket(operator, "long_term").append(deepcopy(entry))
+    return deepcopy(entry)
 
 def recall(tier: str, *, operator: str, kind: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
     """What this operator has at this tier, newest first."""
