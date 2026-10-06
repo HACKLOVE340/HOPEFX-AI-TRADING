@@ -846,6 +846,10 @@ class RetrainingOrchestrator:
                     seconds=_RETRAIN_FAILURE_COOLDOWN_S
                 )
                 self._state = RetrainingState.IDLE
+            elif self._state != RetrainingState.IDLE:
+                # Cancellation must not strand the singleton in COLLECTING_DATA
+                # or TRAINING after the outer lease has been released.
+                self._state = RetrainingState.IDLE
 
     @staticmethod
     def _as_ohlcv_frame(data: Any) -> pd.DataFrame | None:
@@ -1473,6 +1477,7 @@ class ContinuousLearningPipeline:
         # outcomes. Serialize that mutation inside a process so a bar is
         # credited at most once.
         self._outcome_resolution_lock = asyncio.Lock()
+        self._lifecycle_lock = asyncio.Lock()
 
     async def start(
         self,
@@ -1481,6 +1486,15 @@ class ContinuousLearningPipeline:
         event_bus: Any = None,
     ) -> None:
         """Start the continuous learning pipeline without duplicating background loops."""
+        async with self._lifecycle_lock:
+            await self._start_locked(model_registry, data_store, event_bus)
+
+    async def _start_locked(
+        self,
+        model_registry: Any = None,
+        data_store: Any = None,
+        event_bus: Any = None,
+    ) -> None:
         if model_registry is not None:
             self._model_registry = model_registry
         if data_store is not None:
@@ -1493,7 +1507,12 @@ class ContinuousLearningPipeline:
             self._event_bus,
         )
 
-        if not self._running:
+        if not self._running or self._monitor_task is None or self._monitor_task.done():
+            if self._monitor_task is not None and self._monitor_task.done():
+                if not self._monitor_task.cancelled():
+                    failure = self._monitor_task.exception()
+                    if failure is not None:
+                        logger.error("Continuous-learning monitor exited: %s", failure)
             self._running = True
             await self._initialize_reference_distributions()
             self._monitor_task = asyncio.create_task(
@@ -1518,13 +1537,19 @@ class ContinuousLearningPipeline:
 
     async def stop(self) -> None:
         """Stop the pipeline."""
+        async with self._lifecycle_lock:
+            await self._stop_locked()
+
+    async def _stop_locked(self) -> None:
         self._running = False
-        for task in (self._monitor_task, self._prediction_task):
-            if task is None:
-                continue
+        tasks = [task for task in (self._monitor_task, self._prediction_task) if task is not None]
+        for task in tasks:
             task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+        if tasks:
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+            for result in results:
+                if isinstance(result, BaseException) and not isinstance(result, asyncio.CancelledError):
+                    logger.error("Continuous-learning background task stopped with error: %s", result)
         self._monitor_task = None
         self._prediction_task = None
         if self._evidence_lease is not None:
