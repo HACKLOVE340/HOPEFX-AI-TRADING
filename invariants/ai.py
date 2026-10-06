@@ -26,6 +26,50 @@ from invariants.constitution import (
 )
 
 
+# ── capability readiness ───────────────────────────────────────────────────────
+def verify_capability_readiness_vector(vector: dict[str, Any]) -> list[Violation]:
+    """A capability readiness claim must remain a vector, never one success boolean.
+
+    Unknown is valid and important: an unmeasured production caller is not a
+    failure, but it is also not proof of readiness. The predicate checks the
+    shape and vocabulary so callers cannot collapse independent dimensions.
+    """
+
+    required = {"declared_state", "implementation", "production_reachability"}
+    missing = sorted(required - set(vector))
+    if missing:
+        return [
+            _v(
+                "No Silent Failure",
+                CRITICAL,
+                f"capability readiness vector missing dimension(s): {missing}",
+                missing=missing,
+            )
+        ]
+
+    if vector.get("declared_state") not in {"live", "staged", "planned"}:
+        return [
+            _v(
+                "No Silent Failure",
+                CRITICAL,
+                f"capability readiness has invalid declared_state {vector.get('declared_state')!r}",
+            )
+        ]
+
+    allowed = {"pass", "fail", "unknown", "not_applicable"}
+    for dimension in ("implementation", "production_reachability"):
+        value = vector.get(dimension)
+        if value not in allowed:
+            return [
+                _v(
+                    "No Silent Failure",
+                    CRITICAL,
+                    f"capability readiness dimension {dimension!r} has invalid value {value!r}",
+                )
+            ]
+    return []
+
+
 # ── model integrity & governance ────────────────────────────────────────────────
 def verify_model_approved(model_hash: str, approved_hash: str, approved: bool = True) -> list[Violation]:
     """Only an approved, integrity-checked model may run (No Unverified AI Decision)."""
