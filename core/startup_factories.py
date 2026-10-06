@@ -200,7 +200,7 @@ async def init_env(s: Any) -> bool:
 # ── Model registry ────────────────────────────────────────────────────────────
 
 
-async def init_model_registry(s: Any) -> bool:
+async def init_model_registry(s: Any) -> Any | None:
     """
     Bootstrap and verify the model registry on FastAPI startup.
 
@@ -213,9 +213,9 @@ async def init_model_registry(s: Any) -> bool:
     is_production = app_env == "production"
 
     try:
-        from ml.model_registry import ModelRegistry
+        from ml.model_registry import get_registry
 
-        reg = ModelRegistry()
+        reg = get_registry()
         manifest = reg._load()
 
         # Bootstrap from existing artifacts if registry is empty
@@ -231,7 +231,7 @@ async def init_model_registry(s: Any) -> bool:
                 )
             else:
                 logger.warning("ModelRegistry: bootstrap skipped — advanced_oos.pkl not found")
-            return True
+            return reg
 
         # Verify active production model
         active = manifest.get("active_version")
@@ -240,7 +240,7 @@ async def init_model_registry(s: Any) -> bool:
                 "ModelRegistry: no active production model — all versions staging. Registered: %s",
                 list(manifest["versions"].keys()),
             )
-            return True
+            return reg
 
         ok, msg = reg.verify_active()
         if ok:
@@ -256,8 +256,9 @@ async def init_model_registry(s: Any) -> bool:
             logger.critical("ModelRegistry: startup check failed in production: %s — aborting.", exc)
             sys.exit(1)
         logger.warning("ModelRegistry: startup check skipped: %s", exc)
+        return None
 
-    return True
+    return reg
 
 
 class _ConfigDatabaseDefaults:
@@ -5081,6 +5082,15 @@ async def init_continuous_learning(s: Any) -> Any | None:
 
         inference_engine = getattr(s, "inference_engine", None)
         model_registry = getattr(s, "model_registry", None)
+        event_bus = getattr(s, "event_bus", None)
+
+        # Continuous learning consumes the same durable tick history the rest
+        # of the data layer writes. Creating the singleton here does not create
+        # a second backend; AsyncTickStore wraps get_tick_store().
+        from data_layer.tick_store import get_async_tick_store
+
+        data_store = get_async_tick_store()
+
         # The module singleton, not a fresh ContinuousLearningPipeline().
         #
         # This constructed its own instance and started that, while every
@@ -5096,11 +5106,13 @@ async def init_continuous_learning(s: Any) -> Any | None:
         # running drift checks and promotions against the same models, which is
         # the worse failure the split was one step away from.
         pipeline = get_continuous_learning_pipeline()
-        if inference_engine is not None and hasattr(pipeline, "inference_engine"):
+        if inference_engine is not None:
             pipeline.inference_engine = inference_engine
-        if model_registry is not None and hasattr(pipeline, "model_registry"):
-            pipeline.model_registry = model_registry
-        await pipeline.start()
+        await pipeline.start(
+            model_registry=model_registry,
+            data_store=data_store,
+            event_bus=event_bus,
+        )
         s.continuous_learning = pipeline
         logger.info("ContinuousLearningPipeline initialised")
         return pipeline

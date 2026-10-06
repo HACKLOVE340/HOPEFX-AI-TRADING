@@ -602,6 +602,24 @@ class ModelRegistry:
 
         return entry
 
+    def load_model(self, name: str) -> Any:
+        """Integrity-check and load a registered artifact for shadow/research use.
+
+        Loading does not promote the model and does not change current.pkl.
+        """
+        manifest = self._load()
+        entry = manifest.get("versions", {}).get(name)
+        if not entry:
+            raise KeyError(f"Unknown model version: {name}")
+        ok, reason = self.verify(name)
+        if not ok:
+            raise RuntimeError(f"Model load refused for {name!r}: {reason}")
+        artifact = self._require_artifact(name, entry)
+
+        import joblib
+
+        return joblib.load(artifact)  # nosec B301 - SHA-256 verified immediately above
+
     def _resolve_artifact(self, entry: dict[str, Any]) -> Path:
         """Where the artifact *entry* describes lives on disk.
 
