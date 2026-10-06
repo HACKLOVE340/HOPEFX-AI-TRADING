@@ -97,6 +97,9 @@ class StrategyConfig:
 
 
 class BaseStrategy(ABC):
+    # Default live/backtest contract for conventional indicator strategies.
+    # Specialized stateful/structure strategies override this explicitly.
+    input_contract = "ohlcv_frame"
     """
     Base class for all trading strategies.
 
