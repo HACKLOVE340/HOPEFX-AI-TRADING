@@ -130,3 +130,63 @@ def test_concurrent_approvals_store_once():
     assert sum(results) == 1
     assert len(tiers.recall("long_term", operator="alice")) == 1
     assert governance.pending_long_term(operator="alice") == []
+
+
+
+def test_recall_returns_defensive_copies():
+    entry = tiers.remember("project", operator="alice", kind="note", value={"x": 1}, source="test")
+    recalled = tiers.recall("project", operator="alice")[0]
+    recalled["value"]["x"] = 999
+    recalled["source"] = "tampered"
+
+    stored = tiers.find(entry["id"], operator="alice")
+    assert stored["value"] == {"x": 1}
+    assert stored["source"] == "test"
+
+
+def test_pending_proposals_return_defensive_copies():
+    proposal = governance.propose_long_term(operator="alice", kind="fact", value={"x": 1}, source="test")
+    pending = governance.pending_long_term(operator="alice")[0]
+    pending["value"]["x"] = 999
+
+    fresh = governance.pending_long_term(operator="alice")[0]
+    assert fresh["id"] == proposal["id"]
+    assert fresh["value"] == {"x": 1}
+
+
+def test_secret_in_memory_metadata_is_refused():
+    register_known_secret("fixture", "memory-meta-secret-123456")
+    with pytest.raises(GuardrailViolation):
+        tiers.remember(
+            "project",
+            operator="alice",
+            kind="note",
+            value="safe",
+            source="memory-meta-secret-123456",
+        )
+
+
+def test_secret_in_nested_metadata_is_refused_before_storage():
+    register_known_secret("fixture", "memory-extra-secret-123456")
+    with pytest.raises(GuardrailViolation):
+        tiers.remember(
+            "project",
+            operator="alice",
+            kind="note",
+            value="safe",
+            source="test",
+            metadata={"nested": ["memory-extra-secret-123456"]},
+        )
+    assert tiers.recall("project", operator="alice") == []
+
+
+def test_long_term_write_without_approval_metadata_is_refused():
+    with pytest.raises(PermissionError, match="approval"):
+        tiers.remember("long_term", operator="alice", kind="fact", value="safe", source="test")
+
+
+def test_public_find_returns_a_defensive_copy():
+    entry = tiers.remember("project", operator="alice", kind="note", value="safe", source="test")
+    found = tiers.find(entry["id"], operator="alice")
+    found["value"] = "tampered"
+    assert tiers.find(entry["id"], operator="alice")["value"] == "safe"
