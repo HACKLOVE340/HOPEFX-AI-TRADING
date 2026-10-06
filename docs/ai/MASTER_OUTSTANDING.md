@@ -4523,7 +4523,11 @@ Proven by execution on the real orchestrator method, not only in tests:
   cannot replay a stale trade; the normal next cycle re-decides on fresh data.
   Other schedulers still need explicit integrations if they create work while
   the feed is unavailable.
-* The frontend does not read `/feed-status` yet — §E26 item 2.
+* **Frontend feed-status is now wired.** The Status page reads
+  `/api/data-layer/feed-status` and shows the server supervisor's
+  healthy/degraded/outage state, source count, valid-tick age, outage start and
+  deferred/dropped work. This is displayed separately from browser WebSocket
+  status because transport liveness and provider health are different facts.
 
 ---
 

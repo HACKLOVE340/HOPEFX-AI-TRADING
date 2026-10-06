@@ -601,6 +601,7 @@ export const performanceApi = {
 
 export const dataLayerApi = {
   health:         ()                   => api.get('/data-layer/health'),
+  feedStatus:     ()                   => api.get('/data-layer/feed-status'),
   tick:           (symbol = 'XAU_USD') => api.get('/data-layer/tick', { params: { symbol } }),
   sentiment:      ()                   => api.get('/data-layer/sentiment'),
   macro:          ()                   => api.get('/data-layer/macro'),

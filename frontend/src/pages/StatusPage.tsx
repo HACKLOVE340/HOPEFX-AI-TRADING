@@ -29,6 +29,24 @@ interface HistoryDay {
   uptime_pct: number;
 }
 
+interface FeedOutageStatus {
+  health: {
+    state: 'healthy' | 'degraded' | 'outage';
+    is_live: boolean;
+    age_s: number | null;
+    sources_up: number;
+    sources_total: number;
+    observed_at: string;
+  };
+  queue: {
+    pending: number;
+    dropped: number;
+    maxlen: number;
+    max_replay_age_s: number;
+  };
+  outage_since: string | null;
+}
+
 /** GET /status/live-trading/gate — may the engine trade live right now. */
 interface LiveGate {
   allowed: boolean;
@@ -151,6 +169,7 @@ const StatusPage: React.FC = () => {
   const [liveGate, setLiveGate]   = useState<LiveGate | null>(null);
   const [paperGate, setPaperGate] = useState<PaperGate | null>(null);
   const [sharpe, setSharpe]       = useState<SharpeProgress | null>(null);
+  const [feedOutage, setFeedOutage] = useState<FeedOutageStatus | null>(null);
 
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -161,7 +180,7 @@ const StatusPage: React.FC = () => {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [statusRes, histRes, incidentRes, liveRes, paperRes, sharpeRes] =
+      const [statusRes, histRes, incidentRes, liveRes, paperRes, sharpeRes, feedOutageRes] =
         await Promise.allSettled([
           api.get<StatusData>('/status/json'),
           api.get<{ history?: HistoryDay[] }>('/status/history'),
@@ -169,6 +188,7 @@ const StatusPage: React.FC = () => {
           api.get<LiveGate>('/status/live-trading/gate'),
           api.get<PaperGate>('/status/paper-trading/gate'),
           api.get<SharpeProgress>('/status/sharpe-progress'),
+          api.get<FeedOutageStatus>('/data-layer/feed-status'),
         ]);
       if (!mountedRef.current) return;
       // Each is independent: a readiness endpoint being down must not blank
@@ -176,6 +196,7 @@ const StatusPage: React.FC = () => {
       setLiveGate(liveRes.status === 'fulfilled' ? liveRes.value.data : null);
       setPaperGate(paperRes.status === 'fulfilled' ? paperRes.value.data : null);
       setSharpe(sharpeRes.status === 'fulfilled' ? sharpeRes.value.data : null);
+      setFeedOutage(feedOutageRes.status === 'fulfilled' ? feedOutageRes.value.data : null);
       if (statusRes.status === 'fulfilled') {
         setData(statusRes.value.data);
       } else {
@@ -410,6 +431,59 @@ const StatusPage: React.FC = () => {
           Live market data stream
         </span>
       </div>
+
+      {/* Server-side market-feed truth. Kept separate from WebSocket transport:
+          a socket can be connected while every price provider is down, and a
+          healthy provider can exist while the browser's socket is stalled. */}
+      {feedOutage && (
+        <div style={{
+          display: 'flex', alignItems: 'flex-start', gap: 10,
+          background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10,
+          padding: '10px 16px', marginBottom: 16,
+        }}>
+          <span style={{
+            width: 9, height: 9, borderRadius: '50%', flexShrink: 0, marginTop: 5,
+            background:
+              feedOutage.health.state === 'healthy'
+                ? '#22c55e'
+                : feedOutage.health.state === 'degraded'
+                  ? '#f59e0b'
+                  : '#ef4444',
+          }} />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
+              Price-provider health:{' '}
+              <strong style={{
+                color:
+                  feedOutage.health.state === 'healthy'
+                    ? '#22c55e'
+                    : feedOutage.health.state === 'degraded'
+                      ? '#f59e0b'
+                      : '#ef4444',
+                textTransform: 'capitalize',
+              }}>
+                {feedOutage.health.state}
+              </strong>
+              {' · '}
+              {feedOutage.health.sources_up}/{feedOutage.health.sources_total} sources up
+              {' · '}
+              {feedOutage.health.age_s == null
+                ? 'no valid tick observed'
+                : `last valid tick ${Math.max(0, Math.round(feedOutage.health.age_s))}s ago`}
+            </div>
+            {(feedOutage.queue.pending > 0 || feedOutage.queue.dropped > 0 || feedOutage.outage_since) && (
+              <div style={{ marginTop: 3, fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>
+                {feedOutage.outage_since ? `Outage since ${fmtTime(feedOutage.outage_since)} · ` : ''}
+                {feedOutage.queue.pending} deferred evaluation{feedOutage.queue.pending === 1 ? '' : 's'}
+                {feedOutage.queue.dropped > 0 ? ` · ${feedOutage.queue.dropped} dropped by queue bound` : ''}
+              </div>
+            )}
+          </div>
+          <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-label)', color: 'var(--text-faint)', whiteSpace: 'nowrap' }}>
+            Server feed supervisor
+          </span>
+        </div>
+      )}
 
       {/* Components */}
       <div style={styles.sectionTitle}>Components</div>
