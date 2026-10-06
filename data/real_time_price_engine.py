@@ -781,8 +781,13 @@ class RealTimePriceEngine:
         Resolution order:
         1. WebSocket in-memory buffer (when primary feed is active)
         2. REST feed (Coinbase / configured endpoint)
-        3. yfinance (free, no API key required) — always available
-        4. Paper broker market_prices synthetic bars (last resort)
+        3. yfinance only when config/multi_source_feed.yaml declares a ticker
+        4. Paper broker market_prices synthetic bars (last resort, deliberately
+           degenerate and rejected by trading/ML callers that require movement)
+
+        A different contract/future is never substituted for the requested
+        instrument. An empty yfinance_ticker in the feed config is an explicit
+        refusal, not a hole to fill with a proxy.
 
         Applies the data validation layer before returning bars to callers so
         that strategies and the ML pipeline never receive malformed data.
@@ -809,28 +814,39 @@ class RealTimePriceEngine:
 
     # ── yfinance OHLCV fallback ───────────────────────────────────────────────
 
-    # Map internal symbol names to yfinance tickers
-    _YF_TICKER_MAP: dict[str, str] = {
-        "XAUUSD": "GC=F",
-        "XAGUSD": "SI=F",
-        "XPTUSD": "PL=F",
-        "EURUSD": "EURUSD=X",
-        "GBPUSD": "GBPUSD=X",
-        "USDJPY": "JPY=X",
-        "USDCHF": "CHF=X",
-        "AUDUSD": "AUDUSD=X",
-        "NZDUSD": "NZDUSD=X",
-        "USDCAD": "CAD=X",
-        "BTCUSD": "BTC-USD",
-        "BTC/USD": "BTC-USD",
-        "ETHUSD": "ETH-USD",
-        "ETH/USD": "ETH-USD",
-        "US30": "YM=F",
-        "US500": "ES=F",
-        "NAS100": "NQ=F",
-        "USOIL": "CL=F",
-        "UKOIL": "BZ=F",
-    }
+    @staticmethod
+    def _configured_yfinance_ticker(symbol: str) -> str | None:
+        """Return the canonical configured Yahoo ticker, or None to refuse.
+
+        config/multi_source_feed.yaml is the one source of truth. In
+        particular, spot metals and oil intentionally carry an empty ticker
+        because their futures/ETF proxies are different instruments.
+        """
+        try:
+            from pathlib import Path
+            import yaml
+
+            config_path = Path(__file__).resolve().parent.parent / "config" / "multi_source_feed.yaml"
+            with config_path.open("r", encoding="utf-8") as fh:
+                cfg = yaml.safe_load(fh) or {}
+            symbols = (cfg.get("multi_source_feed") or {}).get("symbols") or {}
+            canonical = symbol.replace("/", "").replace("_", "").upper()
+            entry = symbols.get(canonical)
+            if not isinstance(entry, dict) or "yfinance_ticker" not in entry:
+                logger.warning(
+                    "OHLCV yfinance: %s has no declared ticker in multi_source_feed.yaml — refusing fallback",
+                    symbol,
+                )
+                return None
+            ticker = str(entry.get("yfinance_ticker") or "").strip()
+            return ticker or None
+        except Exception as exc:
+            logger.warning(
+                "OHLCV yfinance config unavailable for %s (%s) — refusing fallback rather than guessing a ticker",
+                symbol,
+                exc,
+            )
+            return None
 
     _YF_INTERVAL_MAP: dict[str, str] = {
         "1m": "1m",
@@ -871,7 +887,13 @@ class RealTimePriceEngine:
             import yfinance as yf
             import pandas as pd
 
-            ticker_sym = self._YF_TICKER_MAP.get(symbol.upper(), symbol)
+            ticker_sym = self._configured_yfinance_ticker(symbol)
+            if not ticker_sym:
+                logger.info(
+                    "OHLCV yfinance: no valid configured fallback for %s — leaving data unavailable",
+                    symbol,
+                )
+                return []
             interval = self._YF_INTERVAL_MAP.get(timeframe, "1h")
 
             # Determine period based on limit + interval.
@@ -975,7 +997,11 @@ class RealTimePriceEngine:
         Resolution order:
         1. WebSocket feed in-memory buffer
         2. REST feed in-memory buffer
-        3. Paper broker market_prices (synthesise a Tick on the fly)
+
+        Seed prices in PaperTradingBroker are not a live feed and are therefore
+        never converted into a fresh current-time tick here. Callers that need
+        offline/demo seed prices can read the paper broker explicitly; callers
+        using this interface are asking for observed market data.
         """
         # 1. WebSocket buffer
         tick = self._ws_feed.get_last_price(symbol)
@@ -987,33 +1013,6 @@ class RealTimePriceEngine:
         if tick is not None:
             return tick
 
-        # 3. Paper broker static prices
-        try:
-            from core.app_state import app_state  # type: ignore[import]
-
-            broker = getattr(app_state, "broker", None)
-            market_prices = getattr(broker, "market_prices", {}) if broker else {}
-            price = market_prices.get(symbol)
-            if price and price > 0:
-                spread_map = {
-                    "XAUUSD": 0.30,
-                    "XAGUSD": 0.03,
-                    "EURUSD": 0.0001,
-                    "GBPUSD": 0.0002,
-                    "USDJPY": 0.02,
-                    "BTCUSD": 10.0,
-                }
-                spread = spread_map.get(symbol, price * 0.0002)
-                return Tick(
-                    symbol=symbol,
-                    timestamp=time.time(),
-                    bid=round(price - spread / 2, 5),
-                    ask=round(price + spread / 2, 5),
-                    mid=round(price, 5),
-                    volume=0.0,
-                )
-        except Exception:  # noqa: S110
-            pass
         return None
 
     def _validate_ohlcv_list(self, bars: list, symbol: str) -> list:

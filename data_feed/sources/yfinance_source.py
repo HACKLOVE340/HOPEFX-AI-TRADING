@@ -15,7 +15,7 @@ The adapter runs yfinance.download() in a thread-pool executor so the
 async event loop is never blocked by the synchronous yfinance HTTP call.
 
 Symbol mapping is driven by the ``yfinance_ticker`` field in
-config/multi_source_feed.yaml (e.g. XAUUSD → "GC=F").
+config/multi_source_feed.yaml (e.g. EURUSD → "EURUSD=X"). Blank entries are explicit refusals.
 """
 
 from __future__ import annotations
