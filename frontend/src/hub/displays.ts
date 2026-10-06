@@ -119,7 +119,7 @@ export async function readDisplays(options: ReadOptions = {}): Promise<DisplaySn
     );
   }
 
-  const screens: ScreenInfo[] = raw
+  const measured: ScreenInfo[] = raw
     .map((entry, index) => {
       const s = (entry ?? {}) as Record<string, unknown>;
       return {
@@ -132,6 +132,19 @@ export async function readDisplays(options: ReadOptions = {}): Promise<DisplaySn
       };
     })
     .filter(usable);
+
+  // ScreenDetailed.label is descriptive, not an identifier. Two identical
+  // monitors can both be called e.g. "DELL U2720Q"; using that string as the
+  // byScreen key would merge the two destinations and one popup would replace
+  // the other. Keep the human label when unique and disambiguate duplicates
+  // from measured geometry, which is already what window placement uses.
+  const totals = new Map<string, number>();
+  for (const screen of measured) totals.set(screen.label, (totals.get(screen.label) ?? 0) + 1);
+  const screens = measured.map((screen) =>
+    (totals.get(screen.label) ?? 0) > 1
+      ? { ...screen, label: `${screen.label} @ ${screen.left},${screen.top}` }
+      : screen,
+  );
 
   if (screens.length === 0) {
     return unmeasured('unsupported', 'the browser reported no usable screens, which cannot be right');
