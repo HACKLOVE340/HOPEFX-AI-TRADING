@@ -531,31 +531,66 @@ async def test_the_startup_factory_installs_the_fanout_when_called():
         after = bus.publish(_message(), operator="op-1").fanout
         assert after != before, "the factory ran and the fan-out is still not installed"
         assert "core.event_bus" in after
+        assert "receive loops start" in after
     finally:
         agent_bus.reset_for_testing()
 
 
-def test_the_fanout_report_admits_that_nothing_reads_the_channel_yet():
-    """Publishing to a channel no worker subscribes to is not delivery.
+@pytest.mark.asyncio
+async def test_startup_enables_one_remote_reader_per_subscribed_operator(monkeypatch):
+    """Cross-worker receive must be started by production wiring, not by tests."""
 
-    `AgentBus.consume` exists and no factory starts one, so cross-worker
-    RECEIVE is not live. The label says so, in the words a reader of a
-    `Delivery` will see — the alternative is a caller inferring reach from a
-    line that mentions Redis.
-    """
+    from types import SimpleNamespace
+
+    import core.startup_factories as F
     from ai.bus import agent_bus
 
+    started: list[str] = []
+    release = asyncio.Event()
+
+    async def fake_consume(_bus, operator):
+        started.append(operator)
+        await release.wait()
+
+    monkeypatch.setattr(agent_bus, "consume", fake_consume)
     agent_bus.reset_for_testing()
     bus = agent_bus.get_agent_bus()
     try:
-        loop = asyncio.new_event_loop()
-        try:
-            label = agent_bus.install_redis_fanout(bus, loop)
-            assert "only where AgentBus.consume is running" in label
-        finally:
-            loop.close()
+        await F.init_ai_agent_bus(SimpleNamespace())
+        sub_a = bus.subscribe("risk", lambda _m: None, operator="op-1", subscriber="a")
+        sub_b = bus.subscribe("news", lambda _m: None, operator="op-1", subscriber="b")
+        sub_c = bus.subscribe("risk", lambda _m: None, operator="op-2", subscriber="c")
+        await asyncio.sleep(0)
+
+        assert sorted(started) == ["op-1", "op-2"]
+        assert bus.remote_receiver_count() == 2
+
+        bus.unsubscribe(sub_a)
+        await asyncio.sleep(0)
+        assert bus.remote_receiver_count() == 2, "one remaining op-1 subscriber still needs the reader"
+
+        bus.unsubscribe(sub_b)
+        await asyncio.sleep(0)
+        assert bus.remote_receiver_count() == 1
+
+        bus.unsubscribe(sub_c)
+        await asyncio.sleep(0)
+        assert bus.remote_receiver_count() == 0
     finally:
+        release.set()
+        bus.disable_remote_receive()
         agent_bus.reset_for_testing()
+
+
+def test_fanout_transport_marks_origin_without_putting_operator_in_the_envelope(bus):
+    published: list[dict] = []
+    bus.enable_fanout(
+        lambda _channel, payload: published.append(payload),
+        label="test transport",
+    )
+    bus.publish(_message(), operator="op-1")
+    assert published[0]["_agent_origin"]
+    assert "operator" not in published[0]
 
 
 def test_a_message_from_another_worker_is_rebuilt_through_the_typed_envelope(bus):

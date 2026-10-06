@@ -8072,3 +8072,19 @@ queued without a runner or ended with runner_id=0 and zero executed steps, so a
 fresh full automated pass remains externally unverified. The department-memory
 backend remains a separate department-keyed store and is not treated as
 equivalent to per-operator tier storage.
+
+
+## AI agent-bus cross-worker receive follow-up — 2026-10-06
+
+The §12 agent bus previously published every local message to the Redis-backed
+`core.event_bus` but started no `AgentBus.consume` loop, so another API worker
+could never deliver that message to its local agent subscribers. Production
+startup now enables demand-driven receive: one reader per operator that has at
+least one local subscriber, cancelled when the last subscriber disappears.
+Transport-only process-origin metadata prevents the degraded in-process
+event-bus fallback from echoing a local message back into the same worker.
+Operator identity remains outside the typed `AgentMessage` envelope.
+
+Evidence is in `tests/unit/test_agent_bus_and_task_graph.py`. Code-level wiring
+is present on this branch; full CI execution remains subject to the repository's
+current GitHub runner availability and is not claimed until a runner executes it.

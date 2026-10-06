@@ -766,18 +766,19 @@ async def init_ai_agent_bus(s: Any) -> Any:
     This points its fan-out at `core.event_bus`, which is already connected by
     the `event_bus` factory this one depends on.
 
-    **Fan-out is publish only.** Receiving another worker's messages needs a
-    reader loop per operator (`ai.bus.agent_bus.consume`), and nothing starts one
-    yet. That gap is reported in words by every `Delivery.fanout`, rather than
-    being left for a reader to infer from a number that looks fine.
+    Receiving is demand-driven rather than global. Each operator with at least
+    one local subscriber gets exactly one `AgentBus.consume` task; removing the
+    last subscriber cancels it. The Redis transport therefore never needs an
+    unbounded list of every operator that has ever existed, and degraded local
+    fallback is protected against self-echo by process-origin metadata.
     """
     from ai.bus.agent_bus import get_agent_bus, install_redis_fanout
     from api.admin import log_activity
 
     bus = get_agent_bus()
-    label = install_redis_fanout(bus, asyncio.get_running_loop())
+    label = install_redis_fanout(bus, asyncio.get_running_loop(), receive=True)
     s.ai_agent_bus = bus
-    log_activity(f"AI agent bus cross-worker fan-out installed — {label}")
+    log_activity(f"AI agent bus cross-worker transport installed — {label}")
     return bus
 
 
