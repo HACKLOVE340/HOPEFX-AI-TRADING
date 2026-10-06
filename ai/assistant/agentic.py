@@ -81,6 +81,18 @@ CHAT_TOOLS: dict[str, ChatTool] = {
         action="assistant.account_balance",
         description="The user's own balance, where it came from, and whether its sources agree.",
     ),
+    "platform_status": ChatTool(
+        action="assistant.platform_status",
+        description=(
+            "Current HOPEFX platform health from real status checks: overall state, uptime, "
+            "component states, messages, and response times."
+        ),
+    ),
+    "recent_incidents": ChatTool(
+        action="assistant.recent_incidents",
+        description="Recent platform incidents and degraded-uptime days.",
+        params={"limit": (int, "incidents to return, 1-20")},
+    ),
 }
 
 _TOOL_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
