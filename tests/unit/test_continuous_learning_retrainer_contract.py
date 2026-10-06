@@ -179,3 +179,51 @@ def test_continuous_challenger_artifact_is_stamped_with_current_feature_set(tmp_
     loaded = joblib.load(model_path)
     assert model_feature_set_version(loaded) == FEATURE_SET_VERSION
     assert metrics["feature_set_version"] == FEATURE_SET_VERSION
+
+@pytest.mark.asyncio
+async def test_failed_retrain_cooldown_does_not_sleep_or_hold_monitoring(monkeypatch):
+    import ml.continuous_learning as cl
+
+    retrainer = cl.RetrainingOrchestrator()
+
+    async def _no_data():
+        return None
+
+    sleep_calls: list[float] = []
+
+    async def _sleep(seconds):
+        sleep_calls.append(float(seconds))
+
+    monkeypatch.setattr(retrainer, "_collect_training_data", _no_data)
+    monkeypatch.setattr(cl.asyncio, "sleep", _sleep)
+
+    report = cl.DriftReport(
+        timestamp=cl.datetime.now(cl.UTC),
+        drift_type=cl.DriftType.FEATURE_DRIFT,
+        score=1.0,
+        threshold=0.2,
+        is_drifted=True,
+    )
+    lease = object()  # insufficient-data path never reaches lease.ensure_owned()
+
+    result = await retrainer._trigger_retraining_locked(report, lease)
+
+    assert result is None
+    assert sleep_calls == []
+    assert retrainer.state == cl.RetrainingState.IDLE
+    assert retrainer.can_retrain is False
+    assert retrainer.failure_cooldown_remaining_s > 0
+    assert retrainer._last_failure_at is not None
+
+
+def test_failed_retrain_cooldown_expires_without_mutating_success_timestamp():
+    import ml.continuous_learning as cl
+
+    retrainer = cl.RetrainingOrchestrator()
+    retrainer._last_failure_at = cl.datetime.now(cl.UTC) - cl.timedelta(minutes=2)
+    retrainer._failure_cooldown_until = cl.datetime.now(cl.UTC) - cl.timedelta(seconds=1)
+
+    assert retrainer.can_retrain is True
+    assert retrainer.failure_cooldown_remaining_s == 0.0
+    assert retrainer._last_retrain is None
+

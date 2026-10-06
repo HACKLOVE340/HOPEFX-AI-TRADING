@@ -60,6 +60,7 @@ _DRIFT_KS_THRESHOLD = float(os.getenv("ML_DRIFT_KS_THRESHOLD", "0.1"))
 _SHADOW_MIN_PREDICTIONS = int(os.getenv("ML_SHADOW_MIN_PREDICTIONS", "500"))
 _SHADOW_CONFIDENCE_LEVEL = float(os.getenv("ML_SHADOW_CONFIDENCE_LEVEL", "0.95"))
 _RETRAIN_COOLDOWN_HOURS = int(os.getenv("ML_RETRAIN_COOLDOWN_HOURS", "24"))
+_RETRAIN_FAILURE_COOLDOWN_S = max(1.0, float(os.getenv("ML_RETRAIN_FAILURE_COOLDOWN_S", "60")))
 _CHAMPION_MIN_IMPROVEMENT = float(os.getenv("ML_CHAMPION_MIN_IMPROVEMENT", "0.02"))
 _INFERENCE_TIMEFRAME = os.getenv("INFERENCE_TIMEFRAME", "daily").lower()
 _CONTINUOUS_TIMEFRAME_S = 3600 if _INFERENCE_TIMEFRAME == "intraday" else 86400
@@ -649,6 +650,8 @@ class RetrainingOrchestrator:
     def __init__(self) -> None:
         self._state = RetrainingState.IDLE
         self._last_retrain: datetime | None = None
+        self._last_failure_at: datetime | None = None
+        self._failure_cooldown_until: datetime | None = None
         self._current_run_id: str | None = None
         self._model_registry: Any = None
         self._data_store: Any = None
@@ -660,11 +663,21 @@ class RetrainingOrchestrator:
 
     @property
     def can_retrain(self) -> bool:
-        """Check if enough time has passed since last retraining."""
+        """Check success and failure cooldowns without blocking the monitor task."""
+        now = datetime.now(UTC)
+        if self._failure_cooldown_until is not None and now < self._failure_cooldown_until:
+            return False
         if self._last_retrain is None:
             return True
         cooldown = timedelta(hours=_RETRAIN_COOLDOWN_HOURS)
-        return datetime.now(UTC) - self._last_retrain > cooldown
+        return now - self._last_retrain > cooldown
+
+    @property
+    def failure_cooldown_remaining_s(self) -> float:
+        """Seconds until a failed retrain may be attempted again."""
+        if self._failure_cooldown_until is None:
+            return 0.0
+        return max(0.0, (self._failure_cooldown_until - datetime.now(UTC)).total_seconds())
 
     async def trigger_retraining(
         self,
@@ -798,8 +811,13 @@ class RetrainingOrchestrator:
             return None
         finally:
             if self._state == RetrainingState.FAILED:
-                # Reset to idle after a delay to allow retry
-                await asyncio.sleep(60)
+                # A failed retrain must not sleep while holding the mutation lease
+                # or block outcome resolution/promotion monitoring. Record a
+                # non-blocking retry deadline and return the state machine to idle.
+                self._last_failure_at = datetime.now(UTC)
+                self._failure_cooldown_until = self._last_failure_at + timedelta(
+                    seconds=_RETRAIN_FAILURE_COOLDOWN_S
+                )
                 self._state = RetrainingState.IDLE
 
     @staticmethod
@@ -1965,6 +1983,12 @@ class ContinuousLearningPipeline:
             "running": self._running,
             "retraining_state": self._retraining.state.value,
             "can_retrain": self._retraining.can_retrain,
+            "retraining_last_failure_at": (
+                self._retraining._last_failure_at.isoformat()
+                if self._retraining._last_failure_at is not None
+                else None
+            ),
+            "retraining_failure_cooldown_remaining_s": self._retraining.failure_cooldown_remaining_s,
             "drift_history_count": len(self._drift_history),
             "latest_drift": self._drift_history[-1].to_dict() if self._drift_history else None,
             "drift_reference_ready": bool(self._drift_detector._reference_distributions),
