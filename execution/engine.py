@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import time
 import traceback
@@ -1299,11 +1300,25 @@ class ExecutionEngine:
             logger.debug("CH_ORDER publish skipped: %s", _bus_exc)
 
     def _update_sharpe_circuit_breaker(self, request: ExecutionRequest, report: ExecutionReport) -> None:
-        """Record trade P&L in the Sharpe circuit breaker for live model gating."""
-        model_version = request.metadata.get("model_version") or request.strategy_id
-        if not model_version:
+        """Record explicit, finite model-attributed realised P&L only.
+
+        An opening fill has no measured outcome; a strategy name is not model
+        provenance. Neither may manufacture a sample in the safety window.
+        """
+        model_version = request.metadata.get("model_version")
+        if not isinstance(model_version, str) or not model_version.strip():
             return
-        pnl = report.metadata.get("realised_pnl", 0.0)
+        pnl = report.metadata.get("realised_pnl")
+        if pnl is None or isinstance(pnl, bool):
+            return
+        try:
+            pnl = float(pnl)
+        except (TypeError, ValueError, OverflowError):
+            logger.warning("SharpeCircuitBreaker skipped invalid realised P&L")
+            return
+        if not math.isfinite(pnl):
+            logger.warning("SharpeCircuitBreaker skipped non-finite realised P&L")
+            return
         try:
             from ml.sharpe_circuit_breaker import get_sharpe_cb
 

@@ -1,6 +1,13 @@
 # Gate injection evidence — Group 2 Rule 1.
 
 [[gate]]
+id = "execution_model_pnl_evidence"
+kind = "runtime_guard"
+runs = "execution/engine.py:ExecutionEngine._update_sharpe_circuit_breaker"
+evidence = "tests/unit/test_execution_model_pnl_evidence.py"
+injected = "Supply absent, null, NaN, infinite, malformed or boolean realised P&L and a strategy label without an explicit model version. None may create circuit evidence. All seven refusal cases failed before repair. Explicit finite negative, zero and positive outcomes still record exactly one sample. This does not certify closed-trade attribution or distributed replay deduplication."
+
+[[gate]]
 id = "gate_candidate_model"
 kind = "ci_gate"
 runs = "scripts/ci/gate_candidate_model.py"
