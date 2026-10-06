@@ -531,16 +531,10 @@ class FIXRouter:
 
         fill_price = getattr(order, "average_price", mid_price) or mid_price
 
-        # Record fill in the paper trading clock for Sharpe tracking
-        try:
-            from brokers.oanda_paper_clock import get_clock
-
-            if mid_price > 0:
-                trade_return = (fill_price - mid_price) / mid_price * (1 if direction == "BUY" else -1)
-                get_clock().record_fill(trade_return=trade_return, symbol=symbol)
-        except Exception as _exc:
-            logger.debug("FIXRouter[paper]: clock record_fill skipped: %s", _exc)
-
+        # FillRecorder is the single owner of paper-clock/gate accounting.
+        # Recording here as well counted every paper execution twice. Carry the
+        # signal mid in the confirmation so the recorder can compute the real
+        # execution-vs-signal return instead of defaulting mid=fill_price (0).
         return {
             "type": "fill_confirmation",
             "source": "paper_trading",
@@ -549,6 +543,7 @@ class FIXRouter:
             "direction": direction,
             "units": getattr(order, "filled_quantity", units),
             "price": fill_price,
+            "mid": mid_price,
             "latency_ms": round(latency_ms, 2),
             "timestamp": datetime.now(UTC).isoformat(),
         }
@@ -568,10 +563,9 @@ class FIXRouter:
             fill.get("source"),
         )
 
-        # Always deliver to in-process subscribers immediately (tests/local).
-        await bus.publish_local(CH_ORDER, fill)
-
-        # Keep Redis-backed distribution for cross-process consumers.
+        # One delivery path only. EventBus.publish() already falls back to the
+        # in-process bus when Redis is unavailable/uninitialised. Publishing
+        # locally first delivered the same fill twice in degraded mode.
         await bus.publish_order(fill)
 
     # ── fill logger ───────────────────────────────────────────────────────────
