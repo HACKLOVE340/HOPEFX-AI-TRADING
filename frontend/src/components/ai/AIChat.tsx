@@ -47,6 +47,8 @@ interface ChatTurn {
   failed?: boolean;
   /** Read-only lookups the assistant made for this answer, rendered under it. */
   tools?: ChatToolOutcome[];
+  /** True while token chunks are still arriving. */
+  streaming?: boolean;
 }
 
 interface ChatReply {
@@ -195,7 +197,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
   useEffect(() => {
     if (!speakReplies) return;
     const last = turns[turns.length - 1];
-    if (last && last.role === 'assistant' && last.id !== spokenRef.current) {
+    if (last && last.role === 'assistant' && !last.streaming && last.id !== spokenRef.current) {
       spokenRef.current = last.id;
       voice.speak(last.content);
     }
@@ -238,33 +240,124 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
     setAttachments([]);
     setAttachError(null);
     const userTurn: ChatTurn = {
-      id: `u-${Date.now()}`, role: 'user', content, ts: Date.now(),
+      id: 'u-' + Date.now(), role: 'user', content, ts: Date.now(),
       images: pending.map(a => ({ name: a.name, preview: a.preview })),
     };
     setTurns(prev => [...prev, userTurn]);
     setSending(true);
-    try {
-      const images = pending.map(a => ({ media_type: a.media_type, data_b64: a.data_b64 }));
-      const imagesPayload = images.length ? images : undefined;
-      const res = generationId
-        ? await aiAssistantApi.send(content, sessionId, imagesPayload, generationId)
-        : await aiAssistantApi.send(content, sessionId, imagesPayload);
-      const data = (res.data ?? {}) as ChatReply;
-      const reply = data.response ?? 'No response.';
+
+    const images = pending.map(a => ({ media_type: a.media_type, data_b64: a.data_b64 }));
+    const imagesPayload = images.length ? images : undefined;
+    const assistantId = 'a-' + Date.now();
+    let receivedStreamText = false;
+
+    const finishStream = (data: ChatReply, failed = false) => {
       const servedBy = data.mode === 'offline'
         ? 'offline — platform reference'
-        : data.provider ? `${data.provider}${data.model ? ` · ${data.model}` : ''}` : undefined;
-      if (!mountedRef.current) return;
-      setTurns(prev => [...prev, {
-        id: `a-${Date.now()}`, role: 'assistant', content: reply, ts: Date.now(),
-        servedBy, notice: data.notice ?? undefined,
-        tools: Array.isArray(data.tools) ? data.tools : undefined,
-      }]);
+        : data.provider ? data.provider + (data.model ? ' · ' + data.model : '') : undefined;
+      setTurns(prev => {
+        const index = prev.findIndex(t => t.id === assistantId);
+        const existing = index >= 0 ? prev[index] : undefined;
+        const completed: ChatTurn = {
+          id: assistantId,
+          role: 'assistant',
+          content: existing?.content || data.response || (failed ? data.notice || 'The response ended early.' : 'No response.'),
+          ts: existing?.ts ?? Date.now(),
+          servedBy,
+          notice: data.notice ?? undefined,
+          tools: Array.isArray(data.tools) ? data.tools : undefined,
+          failed: failed || data.mode === 'partial',
+          streaming: false,
+        };
+        if (index < 0) return [...prev, completed];
+        const copy = [...prev];
+        copy[index] = { ...existing, ...completed };
+        return copy;
+      });
+    };
+
+    try {
+      if (typeof aiAssistantApi.stream === 'function') {
+        await aiAssistantApi.stream(
+          content,
+          sessionId,
+          imagesPayload,
+          generationId,
+          (event) => {
+            if (!mountedRef.current) return;
+            if (event.type === 'delta' && event.text) {
+              receivedStreamText = true;
+              setTurns(prev => {
+                const index = prev.findIndex(t => t.id === assistantId);
+                if (index < 0) {
+                  return [...prev, {
+                    id: assistantId, role: 'assistant', content: event.text || '',
+                    ts: Date.now(), streaming: true,
+                  }];
+                }
+                const copy = [...prev];
+                copy[index] = {
+                  ...copy[index],
+                  content: copy[index].content + event.text,
+                  streaming: true,
+                };
+                return copy;
+              });
+            } else if (event.type === 'done') {
+              finishStream({
+                response: event.response,
+                provider: event.provider,
+                model: event.model,
+                mode: event.mode,
+                notice: event.notice,
+                images_seen: event.images_seen,
+                tools: event.tools as ChatToolOutcome[] | undefined,
+              });
+            } else if (event.type === 'error') {
+              finishStream({
+                response: receivedStreamText ? undefined : event.message,
+                mode: 'partial',
+                notice: event.message || 'The response stream ended early.',
+              }, true);
+            }
+          },
+        );
+      } else {
+        const res = generationId
+          ? await aiAssistantApi.send(content, sessionId, imagesPayload, generationId)
+          : await aiAssistantApi.send(content, sessionId, imagesPayload);
+        const data = (res.data ?? {}) as ChatReply;
+        const reply = data.response ?? 'No response.';
+        const servedBy = data.mode === 'offline'
+          ? 'offline — platform reference'
+          : data.provider ? data.provider + (data.model ? ' · ' + data.model : '') : undefined;
+        if (!mountedRef.current) return;
+        setTurns(prev => [...prev, {
+          id: assistantId, role: 'assistant', content: reply, ts: Date.now(),
+          servedBy, notice: data.notice ?? undefined,
+          tools: Array.isArray(data.tools) ? data.tools : undefined,
+          streaming: false,
+        }]);
+      }
     } catch (err) {
       if (!mountedRef.current) return;
-      setTurns(prev => [...prev, {
-        id: `a-${Date.now()}`, role: 'assistant', content: describeFailure(err), ts: Date.now(), failed: true,
-      }]);
+      const failure = describeFailure(err);
+      setTurns(prev => {
+        const index = prev.findIndex(t => t.id === assistantId);
+        if (index < 0) {
+          return [...prev, {
+            id: assistantId, role: 'assistant', content: failure, ts: Date.now(), failed: true, streaming: false,
+          }];
+        }
+        const copy = [...prev];
+        copy[index] = {
+          ...copy[index],
+          failed: true,
+          streaming: false,
+          notice: failure,
+        };
+        return copy;
+      });
     } finally {
       releaseOperation();
       if (mountedRef.current) { setSending(false); inputRef.current?.focus(); }

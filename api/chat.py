@@ -26,6 +26,8 @@ registered account looping this route still drains the LLM budget.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import json
 import logging
 import os
 from datetime import timezone
@@ -35,6 +37,7 @@ UTC = timezone.utc
 from api.auth import TokenPayload, get_current_user
 from core.ai_quota import ai_quota
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
@@ -284,6 +287,196 @@ async def ai_chat(
         tiers.end_turn(user.sub, session_id=session_key)
 
 
+@router.post("/stream", summary="Stream a message from the AI assistant")
+async def ai_chat_stream(
+    body: ChatRequest,
+    request: Request,
+    user: TokenPayload = Depends(ai_quota(feature="chat")),
+):
+    """Stream guardrail-safe answer chunks as newline-delimited JSON.
+
+    The buffered POST /api/chat remains for older clients. This endpoint uses
+    the same per-user agent, lock, tool loop, quota, memory path and gateway
+    controls; only delivery changes. Tool-call protocol text is held until it
+    has been executed, so internal tool JSON never appears in the UI.
+    """
+    from ai.memory import tiers
+    from ai.memory.conversation import (
+        try_remember_assistant_reply,
+        try_remember_user_message,
+    )
+    from ai.assistant import caller as caller_mod
+    from ai.assistant import routing, service
+    from ai.assistant.workbench import WorkbenchContextError, conversation_message
+    from api.brain import _keyless_chat_reply
+
+    session_key = f"{user.sub}:{body.session_id}" if body.session_id else user.sub
+    try:
+        images = service.parse_images(body.images)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+
+    try:
+        message = await asyncio.to_thread(conversation_message, body.message, body.generation_id, user.sub)
+    except WorkbenchContextError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from None
+
+    def encode(payload: dict) -> bytes:
+        return (json.dumps(payload, default=str, separators=(",", ":")) + "\n").encode("utf-8")
+
+    async def events():
+        try_remember_user_message(
+            operator=user.sub,
+            session_id=session_key,
+            text=body.message,
+            source="api.chat:stream",
+        )
+        try:
+            if not routing.can_answer("reasoning"):
+                status_now = routing.routing_status()
+                offline_reply = _keyless_chat_reply(body.message)
+                try_remember_assistant_reply(
+                    operator=user.sub,
+                    session_id=session_key,
+                    text=offline_reply,
+                    source="api.chat:stream:offline",
+                )
+                yield encode({"type": "delta", "text": offline_reply})
+                yield encode({
+                    "type": "done",
+                    "response": offline_reply,
+                    "session_id": session_key,
+                    "mode": "offline",
+                    "grounded": True,
+                    "notice": status_now.get("detail") or routing.NO_MODEL_HELP,
+                    "images_seen": False if images else None,
+                    "tools": [],
+                })
+                return
+
+            agent, key = _get_agent(session_key)
+            lock = _agent_locks.setdefault(key, asyncio.Lock())
+            queue: asyncio.Queue[str] = asyncio.Queue()
+            emitted: list[str] = []
+
+            async def emit(piece: str) -> None:
+                if piece:
+                    await queue.put(piece)
+
+            async def invoke():
+                async with lock:
+                    return await asyncio.wait_for(
+                        service.converse_stream(
+                            agent,
+                            message,
+                            images,
+                            caller=caller_mod.from_request(request, user.sub),
+                            emit=emit,
+                        ),
+                        timeout=service.chat_timeout_s(),
+                    )
+
+            task = asyncio.create_task(invoke(), name=f"chat-stream:{user.sub}")
+            try:
+                while not task.done() or not queue.empty():
+                    if not queue.empty():
+                        piece = queue.get_nowait()
+                        emitted.append(piece)
+                        yield encode({"type": "delta", "text": piece})
+                        continue
+
+                    next_piece = asyncio.create_task(queue.get())
+                    done, _pending = await asyncio.wait(
+                        {next_piece, task},
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                    if next_piece in done:
+                        piece = next_piece.result()
+                        emitted.append(piece)
+                        yield encode({"type": "delta", "text": piece})
+                    else:
+                        next_piece.cancel()
+                        with contextlib.suppress(asyncio.CancelledError):
+                            await next_piece
+
+                reply = await task
+            except asyncio.CancelledError:
+                task.cancel()
+                raise
+            except Exception as exc:
+                task.cancel()
+                logger.warning("Streaming LLM chat unavailable (%s)", type(exc).__name__)
+                if emitted:
+                    yield encode({
+                        "type": "error",
+                        "message": (
+                            f"The model stream stopped before it completed within "
+                            f"{service.chat_timeout_s():.0f}s."
+                            if isinstance(exc, (TimeoutError, asyncio.TimeoutError))
+                            else "The model stream stopped before it completed."
+                        ),
+                        "partial": True,
+                    })
+                    return
+
+                offline_reply = _keyless_chat_reply(body.message)
+                try_remember_assistant_reply(
+                    operator=user.sub,
+                    session_id=session_key,
+                    text=offline_reply,
+                    source="api.chat:stream:offline",
+                )
+                yield encode({"type": "delta", "text": offline_reply})
+                yield encode({
+                    "type": "done",
+                    "response": offline_reply,
+                    "session_id": key,
+                    "mode": "offline",
+                    "grounded": True,
+                    "notice": (
+                        f"The AI model did not answer within {service.chat_timeout_s():.0f}s."
+                        if isinstance(exc, (TimeoutError, asyncio.TimeoutError))
+                        else "The AI model failed to answer; this is the platform's own reference."
+                    ),
+                    "images_seen": False if images else None,
+                    "tools": [],
+                })
+                return
+
+            if reply.text and not emitted:
+                emitted.append(reply.text)
+                yield encode({"type": "delta", "text": reply.text})
+
+            if reply.mode != "partial":
+                try_remember_assistant_reply(
+                    operator=user.sub,
+                    session_id=session_key,
+                    text=reply.text,
+                    source="api.chat:stream:model" if reply.mode == "model" else "api.chat:stream:offline",
+                )
+
+            yield encode({
+                "type": "done",
+                "response": reply.text,
+                "session_id": key,
+                "provider": reply.provider,
+                "model": reply.model,
+                "mode": reply.mode,
+                "grounded": reply.grounded,
+                "notice": reply.notice,
+                "images_seen": reply.images_seen,
+                "tools": list(reply.tools),
+            })
+        finally:
+            tiers.end_turn(user.sub, session_id=session_key)
+
+    return StreamingResponse(
+        events(),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 @router.delete("/history", summary="Clear conversation history for a session")
 async def clear_chat_history(
     session_id: str | None = None,
@@ -362,6 +555,7 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)):
         "detail": routing["detail"],
         "active_sessions": len(user_sessions),
         "max_history_turns": int(os.getenv("CHAT_MAX_HISTORY_TURNS", "20")),
+        "streaming": True,
         "error": llm_error,
         "checked_at": datetime.now(UTC).isoformat(),
     }

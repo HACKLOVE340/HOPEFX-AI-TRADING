@@ -1548,6 +1548,108 @@ export interface ChatImagePayload {
   data_b64: string;
 }
 
+
+export interface AIChatStreamEvent {
+  type: 'delta' | 'done' | 'error';
+  text?: string;
+  response?: string;
+  session_id?: string | null;
+  provider?: string | null;
+  model?: string | null;
+  mode?: string;
+  grounded?: boolean;
+  notice?: string | null;
+  images_seen?: boolean | null;
+  tools?: unknown[];
+  message?: string;
+  partial?: boolean;
+}
+
+async function _streamChatRequest(
+  message: string,
+  sessionId: string | undefined,
+  images: ChatImagePayload[] | undefined,
+  generationId: string | undefined,
+  onEvent: (event: AIChatStreamEvent) => void | Promise<void>,
+  signal?: AbortSignal,
+): Promise<void> {
+  const body = {
+    message,
+    session_id: sessionId,
+    ...(images && images.length ? { images } : {}),
+    ...(generationId ? { generation_id: generationId } : {}),
+  };
+
+  const requestOnce = async (bearer: string | null, csrf: string | null): Promise<Response> => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (bearer) headers.Authorization = 'Bearer ' + bearer;
+    if (csrf) headers[CSRF_HEADER] = csrf;
+    return fetch(BASE_URL + '/chat/stream', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(body),
+      signal,
+    });
+  };
+
+  let bearer = useStore.getState().token;
+  let csrf = await _getCsrfToken();
+  let response = await requestOnce(bearer, csrf);
+
+  if (response.status === 401) {
+    const refreshed = await _silentRefresh();
+    if (refreshed) {
+      bearer = refreshed;
+      response = await requestOnce(bearer, csrf);
+    }
+  }
+
+  if (response.status === 403) {
+    const probe = await response.clone().json().catch(() => ({})) as { detail?: unknown };
+    if (String(probe?.detail ?? '').toLowerCase().includes('csrf')) {
+      resetCsrfCache();
+      csrf = await _fetchCsrfToken();
+      response = await requestOnce(bearer, csrf);
+    }
+  }
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({ detail: 'AI stream request failed.' }));
+    const err = Object.assign(new Error('AI stream request failed with status ' + response.status), {
+      response: { status: response.status, data },
+    });
+    throw err;
+  }
+  if (!response.body) throw new Error('AI stream response had no body.');
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = '';
+
+  const consumeLine = async (line: string) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    const event = JSON.parse(trimmed) as AIChatStreamEvent;
+    await onEvent(event);
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      pending += decoder.decode(value, { stream: true });
+      const lines = pending.split('\n');
+      pending = lines.pop() ?? '';
+      for (const line of lines) await consumeLine(line);
+    }
+    pending += decoder.decode();
+    if (pending.trim()) await consumeLine(pending);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export const aiAssistantApi = {
   /** Send a message (and optionally images) to the AI assistant. `session_id`
    *  isolates conversation history (e.g. "assistant" vs "support"). The model
@@ -1562,6 +1664,15 @@ export const aiAssistantApi = {
                       ...(generationId ? { generation_id: generationId } : {}) },
                     { timeout: 130_000 },
                   ),
+  /** Stream the same chat path as newline-delimited events. */
+  stream:       (
+                  message: string,
+                  sessionId: string | undefined,
+                  images: ChatImagePayload[] | undefined,
+                  generationId: string | undefined,
+                  onEvent: (event: AIChatStreamEvent) => void | Promise<void>,
+                  signal?: AbortSignal,
+                ) => _streamChatRequest(message, sessionId, images, generationId, onEvent, signal),
   /** Clear conversation history for a session. */
   clearHistory: (sessionId?: string) =>
                   api.delete('/chat/history', { params: sessionId ? { session_id: sessionId } : {} }),
