@@ -1095,6 +1095,97 @@ class InferenceEngine:
             self._drift_scope_warned = True
         return fallback
 
+    @staticmethod
+    def _infer_timeframe_seconds(ohlcv: pd.DataFrame) -> int | None:
+        """Return the measured bar interval, or None when it cannot be proven."""
+        if not isinstance(ohlcv.index, pd.DatetimeIndex) or len(ohlcv) < 2:
+            return None
+        try:
+            diffs = ohlcv.index.to_series().diff().dropna()
+            seconds = float(diffs.median().total_seconds())
+            if not np.isfinite(seconds) or seconds <= 0:
+                return None
+            return max(1, int(round(seconds)))
+        except Exception:
+            return None
+
+    def _publish_prediction_observation(
+        self,
+        *,
+        predictor: Any,
+        ohlcv: pd.DataFrame,
+        symbol: str,
+        probability: float,
+        direction: str,
+        model_version: str,
+        decision_id: str,
+    ) -> bool:
+        """Publish one bounded shadow-learning observation after a real score.
+
+        Fallbacks, abstentions, unnamed feature vectors, and bars whose
+        timestamp or timeframe cannot be measured emit no learning evidence.
+        """
+        if not model_version or model_version == "fallback":
+            return False
+        scored = getattr(predictor, "last_scored_features", None)
+        if not isinstance(scored, pd.DataFrame) or scored.empty:
+            return False
+        if not isinstance(ohlcv.index, pd.DatetimeIndex) or ohlcv.empty or "close" not in ohlcv.columns:
+            return False
+
+        timeframe_s = self._infer_timeframe_seconds(ohlcv)
+        if timeframe_s is None:
+            return False
+        try:
+            bar_ts = pd.Timestamp(ohlcv.index[-1])
+            if bar_ts.tzinfo is None:
+                bar_ts = bar_ts.tz_localize("UTC")
+            else:
+                bar_ts = bar_ts.tz_convert("UTC")
+            bar_close = float(ohlcv["close"].iloc[-1])
+        except Exception:
+            return False
+        if not np.isfinite(bar_close):
+            return False
+
+        feature_event = {
+            str(name): float(value)
+            for name, value in scored.iloc[-1].items()
+            if isinstance(value, (int, float, np.integer, np.floating)) and np.isfinite(float(value))
+        }
+        if not feature_event:
+            return False
+
+        try:
+            from core.event_bus import bus as _event_bus
+
+            loop = asyncio.get_running_loop()
+            loop.create_task(
+                _event_bus.publish(
+                    "ml:prediction",
+                    {
+                        "type": "prediction",
+                        "scored": True,
+                        "decision_id": decision_id,
+                        "symbol": symbol,
+                        "probability": float(probability),
+                        "direction": direction,
+                        "features": feature_event,
+                        "model_version": model_version,
+                        "bar_timestamp": bar_ts.isoformat(),
+                        "bar_close": bar_close,
+                        "timeframe_s": timeframe_s,
+                    },
+                ),
+                name="ml_prediction_event",
+            )
+            return True
+        except RuntimeError:
+            logger.debug("InferenceEngine: no running event loop; ml:prediction event not emitted")
+        except Exception as event_exc:
+            logger.debug("InferenceEngine: ml:prediction publish setup failed: %s", event_exc)
+        return False
+
     def _model_quality_gate(self):
         """The gate, configured from the constants this file already enforced.
 
@@ -1830,39 +1921,17 @@ class InferenceEngine:
             json.dumps(evidence_payload, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
 
-        # Feed drift/shadow evaluation with the exact named feature row that
-        # produced this prediction. Publishing is non-blocking; inference never
-        # waits on Redis. If called from a worker thread without an event loop,
-        # the prediction still returns and the missing event is explicit at DEBUG.
-        try:
-            from core.event_bus import bus as _event_bus
-
-            feature_event = {
-                str(name): float(value)
-                for name, value in X.iloc[-1].items()
-                if isinstance(value, (int, float, np.integer, np.floating)) and np.isfinite(float(value))
-            }
-            loop = asyncio.get_running_loop()
-            loop.create_task(
-                _event_bus.publish(
-                    "ml:prediction",
-                    {
-                        "type": "prediction",
-                        "decision_id": decision_id,
-                        "symbol": sym_label,
-                        "probability": float(cal_prob),
-                        "direction": direction,
-                        "features": feature_event,
-                        "model_version": model_version,
-                    },
-                ),
-                name="ml_prediction_event",
-            )
-        except RuntimeError:
-            logger.debug("InferenceEngine: no running event loop; ml:prediction event not emitted")
-        except Exception as event_exc:
-            logger.debug("InferenceEngine: ml:prediction publish setup failed: %s", event_exc)
-
+        # Shadow/drift learning sees only a real model score and the exact
+        # named matrix the predictor actually scored.
+        self._publish_prediction_observation(
+            predictor=predictor,
+            ohlcv=ohlcv,
+            symbol=sym_label,
+            probability=float(cal_prob),
+            direction=direction,
+            model_version=model_version,
+            decision_id=decision_id,
+        )
         return {
             "direction": direction,
             "probability": round(raw_prob, 4),
