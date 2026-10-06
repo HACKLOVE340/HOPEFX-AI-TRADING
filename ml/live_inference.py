@@ -390,6 +390,19 @@ class AdvancedModelPredictor:
         # drift guard must not then check the previous call's vector (S4-01).
         self._last_scored_features = None
 
+        from ml.model_eligibility import active_model_eligibility
+
+        eligibility = active_model_eligibility(symbol, expected_path=self.model_path)
+        if not eligibility.allowed:
+            logger.warning(
+                "AdvancedModelPredictor: refusing %s for %s (%s): %s",
+                eligibility.model,
+                symbol,
+                eligibility.code,
+                eligibility.reason,
+            )
+            return 0.5
+
         if not self._load():
             return 0.5
 

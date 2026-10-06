@@ -586,6 +586,23 @@ class AdvancedPredictor:
         self._predict_count += 1
         self._last_feature_window = None  # never judge this call on a previous window
 
+        from ml.model_eligibility import active_model_eligibility
+
+        eligibility = active_model_eligibility(symbol, expected_path=self._model_path)
+        if not eligibility.allowed:
+            logger.warning(
+                "AdvancedPredictor: refusing %s for %s (%s): %s",
+                eligibility.model,
+                symbol,
+                eligibility.code,
+                eligibility.reason,
+            )
+            return self._neutral(
+                ohlcv,
+                reason=f"model_ineligible:{eligibility.code.lower()}",
+                t0=t0,
+            )
+
         # ── Staleness gate — block predictions from an aged artifact ─────────
         if self._is_stale():
             return self._neutral(ohlcv, reason="model_stale", t0=t0)

@@ -1438,6 +1438,14 @@ class InferenceEngine:
         if len(ohlcv) < _MIN_BARS:
             return _abstain(base_result, "insufficient_bars", f"{len(ohlcv)} < {_MIN_BARS}")
 
+        from ml.model_eligibility import active_model_eligibility
+
+        eligibility = active_model_eligibility(symbol)
+        if not eligibility.allowed:
+            base_result["model_version"] = eligibility.model or "ineligible"
+            base_result["eligibility_code"] = eligibility.code
+            return _abstain(base_result, "model_ineligible", eligibility.reason)
+
         # Step 0: Timeframe alignment — resample intraday bars to daily when
         # the model was trained on daily data (INFERENCE_TIMEFRAME=daily, default).
         # This prevents the regime mismatch where rolling windows span minutes
