@@ -145,3 +145,91 @@ async def test_shared_success_cooldown_is_owner_safe(monkeypatch):
     assert await cl._shared_retrain_cooldown_active(bus) is True
     await cl._release_shared_retrain_cooldown(bus, "owner-a")
     assert await cl._shared_retrain_cooldown_active(bus) is False
+
+@pytest.mark.asyncio
+async def test_multiworker_prediction_evidence_has_single_leader(monkeypatch):
+    import ml.continuous_learning as cl
+
+    monkeypatch.setenv("WEB_CONCURRENCY", "2")
+    monkeypatch.setenv("APP_ENV", "development")
+    redis = _FakeRedis()
+    bus = SimpleNamespace(_redis=redis, _degraded=False)
+    first = cl.ContinuousLearningPipeline()
+    second = cl.ContinuousLearningPipeline()
+    first._event_bus = bus
+    second._event_bus = bus
+
+    message = {
+        "type": "prediction",
+        "scored": True,
+        "model_version": "champion-v1",
+        "decision_id": "decision-a",
+        "symbol": "XAU_USD",
+        "timeframe_s": 86400,
+        "bar_close": 2500.0,
+        "probability": 0.61,
+        "bar_timestamp": "2026-10-05T00:00:00+00:00",
+        "features": {"rsi": 52.0},
+    }
+
+    await first._on_prediction(message)
+    await second._on_prediction(message)
+
+    assert len(first._drift_bar_keys) + len(second._drift_bar_keys) == 1
+    assert first.health()["distributed_evidence_leader"] is True
+    assert second.health()["distributed_evidence_leader"] is False
+
+    await first._evidence_lease.release()
+    await second._evidence_lease.release()
+
+
+@pytest.mark.asyncio
+async def test_multiworker_evidence_fails_closed_without_shared_redis(monkeypatch):
+    import ml.continuous_learning as cl
+
+    monkeypatch.setenv("WEB_CONCURRENCY", "2")
+    monkeypatch.setenv("APP_ENV", "development")
+    pipeline = cl.ContinuousLearningPipeline()
+    pipeline._event_bus = SimpleNamespace(_redis=None, _degraded=True)
+
+    await pipeline._on_prediction(
+        {
+            "type": "prediction",
+            "scored": True,
+            "model_version": "champion-v1",
+            "decision_id": "decision-a",
+            "symbol": "XAU_USD",
+            "timeframe_s": 86400,
+            "bar_close": 2500.0,
+            "probability": 0.61,
+            "bar_timestamp": "2026-10-05T00:00:00+00:00",
+            "features": {"rsi": 52.0},
+        }
+    )
+
+    assert pipeline._drift_bar_keys == {}
+    health = pipeline.health()
+    assert health["distributed_evidence_leader"] is False
+    assert health["distributed_evidence_leadership_error"]
+
+
+@pytest.mark.asyncio
+async def test_evidence_leadership_can_fail_over_after_release(monkeypatch):
+    import ml.continuous_learning as cl
+
+    monkeypatch.setenv("WEB_CONCURRENCY", "2")
+    monkeypatch.setenv("APP_ENV", "development")
+    redis = _FakeRedis()
+    bus = SimpleNamespace(_redis=redis, _degraded=False)
+    first = cl.ContinuousLearningPipeline()
+    second = cl.ContinuousLearningPipeline()
+    first._event_bus = bus
+    second._event_bus = bus
+
+    assert await first._ensure_evidence_leadership() is True
+    assert await second._ensure_evidence_leadership() is False
+    await first._evidence_lease.release()
+    assert await second._ensure_evidence_leadership() is True
+
+    await second._evidence_lease.release()
+

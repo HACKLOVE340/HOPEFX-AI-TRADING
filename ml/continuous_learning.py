@@ -71,6 +71,9 @@ _DRIFT_REFERENCE_MIN_SAMPLES = max(100, int(os.getenv("ML_DRIFT_REFERENCE_MIN_SA
 _ML_MUTATION_LOCK_KEY = "hopefx:ml:continuous:mutation"
 _ML_RETRAIN_COOLDOWN_KEY = "hopefx:ml:continuous:retrain:cooldown"
 _ML_MUTATION_LOCK_TTL_S = max(60, int(os.getenv("ML_CONTINUOUS_LOCK_TTL_S", "7200")))
+_ML_EVIDENCE_LEADER_KEY = "hopefx:ml:continuous:evidence-leader"
+_ML_EVIDENCE_LEADER_TTL_S = max(30, int(os.getenv("ML_CONTINUOUS_EVIDENCE_LEADER_TTL_S", "90")))
+_ML_EVIDENCE_LEADER_RETRY_S = max(1.0, float(os.getenv("ML_CONTINUOUS_EVIDENCE_LEADER_RETRY_S", "5")))
 
 
 class ContinuousLearningCoordinationError(RuntimeError):
@@ -104,7 +107,7 @@ def _coordination_redis(event_bus: Any) -> Any:
 
 
 class _MLMutationLease:
-    """Owned Redis lease serialising registry-changing ML work across workers."""
+    """Owned Redis lease serialising one class of continuous-learning work."""
 
     _RENEW_SCRIPT = (
         "if redis.call('get', KEYS[1]) == ARGV[1] then "
@@ -115,64 +118,95 @@ class _MLMutationLease:
         "return redis.call('del', KEYS[1]) else return 0 end"
     )
 
-    def __init__(self, event_bus: Any) -> None:
+    def __init__(
+        self,
+        event_bus: Any,
+        *,
+        key: str = _ML_MUTATION_LOCK_KEY,
+        ttl_s: int = _ML_MUTATION_LOCK_TTL_S,
+        label: str = "mutation",
+    ) -> None:
         self._event_bus = event_bus
         self._redis: Any = None
+        self._key = key
+        self._ttl_s = ttl_s
+        self._label = label
         self._token = f"{os.getpid()}:{uuid.uuid4().hex}"
         self._owned = False
         self._lost = False
         self._renew_task: asyncio.Task | None = None
+        self._acquire_lock = asyncio.Lock()
 
     @property
     def token(self) -> str:
         return self._token
 
+    @property
+    def owned(self) -> bool:
+        return self._owned and not self._lost
+
     async def acquire(self) -> bool:
-        if not _distributed_coordination_required():
-            self._owned = True
-            return True
-        self._redis = _coordination_redis(self._event_bus)
-        try:
-            self._owned = bool(
-                await self._redis.set(
-                    _ML_MUTATION_LOCK_KEY,
-                    self._token,
-                    nx=True,
-                    ex=_ML_MUTATION_LOCK_TTL_S,
+        async with self._acquire_lock:
+            if self._owned:
+                try:
+                    await self.ensure_owned()
+                    return True
+                except ContinuousLearningCoordinationError:
+                    await self.release()
+
+            self._lost = False
+            if not _distributed_coordination_required():
+                self._owned = True
+                return True
+            self._redis = _coordination_redis(self._event_bus)
+            try:
+                self._owned = bool(
+                    await self._redis.set(
+                        self._key,
+                        self._token,
+                        nx=True,
+                        ex=self._ttl_s,
+                    )
                 )
-            )
-        except Exception as exc:
-            raise ContinuousLearningCoordinationError(
-                f"continuous-learning Redis lease acquisition failed: {exc}"
-            ) from exc
-        if self._owned:
-            self._renew_task = asyncio.create_task(
-                self._renew_loop(),
-                name="continuous_learning_mutation_lease",
-            )
-        return self._owned
+            except Exception as exc:
+                raise ContinuousLearningCoordinationError(
+                    f"continuous-learning Redis {self._label} lease acquisition failed: {exc}"
+                ) from exc
+            if self._owned:
+                self._renew_task = asyncio.create_task(
+                    self._renew_loop(),
+                    name=f"continuous_learning_{self._label}_lease",
+                )
+            return self._owned
 
     async def _renew_loop(self) -> None:
-        interval = max(10.0, _ML_MUTATION_LOCK_TTL_S / 3.0)
+        interval = max(10.0, self._ttl_s / 3.0)
         while self._owned:
             try:
                 await asyncio.sleep(interval)
                 renewed = await self._redis.eval(
                     self._RENEW_SCRIPT,
                     1,
-                    _ML_MUTATION_LOCK_KEY,
+                    self._key,
                     self._token,
-                    _ML_MUTATION_LOCK_TTL_S,
+                    self._ttl_s,
                 )
                 if int(renewed or 0) != 1:
                     self._lost = True
-                    logger.error("Continuous-learning distributed mutation lease was lost")
+                    logger.error(
+                        "Continuous-learning distributed %s lease was lost",
+                        self._label,
+                    )
                     return
             except asyncio.CancelledError:
                 return
             except Exception as exc:
                 self._lost = True
-                logger.error("Continuous-learning mutation lease renewal failed: %s", exc)
+                logger.error(
+                    "Continuous-learning %s lease renewal failed: %s",
+                    self._label,
+                    exc,
+                )
                 return
 
     async def ensure_owned(self) -> None:
@@ -180,19 +214,19 @@ class _MLMutationLease:
             return
         if not self._owned or self._lost or self._redis is None:
             raise ContinuousLearningCoordinationError(
-                "continuous-learning mutation lease is not owned"
+                f"continuous-learning {self._label} lease is not owned"
             )
         try:
-            owner = await self._redis.get(_ML_MUTATION_LOCK_KEY)
+            owner = await self._redis.get(self._key)
         except Exception as exc:
             self._lost = True
             raise ContinuousLearningCoordinationError(
-                f"continuous-learning mutation lease cannot be verified: {exc}"
+                f"continuous-learning {self._label} lease cannot be verified: {exc}"
             ) from exc
         if owner != self._token:
             self._lost = True
             raise ContinuousLearningCoordinationError(
-                "continuous-learning mutation lease ownership changed"
+                f"continuous-learning {self._label} lease ownership changed"
             )
 
     async def release(self) -> None:
@@ -207,10 +241,23 @@ class _MLMutationLease:
                 await self._redis.eval(
                     self._DELETE_SCRIPT,
                     1,
-                    _ML_MUTATION_LOCK_KEY,
+                    self._key,
                     self._token,
                 )
         self._owned = False
+        self._lost = False
+
+
+class _MLEvidenceLease(_MLMutationLease):
+    """Elect one worker to own drift/shadow evidence for Redis pub/sub broadcasts."""
+
+    def __init__(self, event_bus: Any) -> None:
+        super().__init__(
+            event_bus,
+            key=_ML_EVIDENCE_LEADER_KEY,
+            ttl_s=_ML_EVIDENCE_LEADER_TTL_S,
+            label="evidence",
+        )
 
 
 async def _shared_retrain_cooldown_active(event_bus: Any) -> bool:
@@ -1318,6 +1365,8 @@ class ContinuousLearningPipeline:
         self._model_registry: Any = None
         self._data_store: Any = None
         self._event_bus: Any = None
+        self._evidence_lease: _MLEvidenceLease | None = None
+        self._evidence_leadership_error: str | None = None
         self._running = False
         self._monitor_task: asyncio.Task | None = None
         self._prediction_task: asyncio.Task | None = None
@@ -1391,7 +1440,34 @@ class ContinuousLearningPipeline:
                 await task
         self._monitor_task = None
         self._prediction_task = None
+        if self._evidence_lease is not None:
+            await self._evidence_lease.release()
         logger.info("ContinuousLearningPipeline stopped")
+
+    async def _ensure_evidence_leadership(self) -> bool:
+        """Elect exactly one worker to mutate drift/shadow evidence in distributed mode.
+
+        Redis pub/sub broadcasts each prediction to every worker subscriber. Process-local
+        deduplication therefore cannot prevent the same market bar being counted once per
+        worker. A renewable deployment-wide lease makes evidence accumulation single-writer.
+        Missing shared coordination fails closed: the worker records no drift or shadow sample.
+        """
+        if not _distributed_coordination_required():
+            self._evidence_leadership_error = None
+            return True
+        if self._evidence_lease is None:
+            self._evidence_lease = _MLEvidenceLease(self._event_bus)
+        try:
+            owned = await self._evidence_lease.acquire()
+        except ContinuousLearningCoordinationError as exc:
+            message = str(exc)
+            if message != self._evidence_leadership_error:
+                logger.error("Continuous-learning evidence disabled: %s", message)
+            self._evidence_leadership_error = message
+            return False
+        if owned:
+            self._evidence_leadership_error = None
+        return owned
 
     async def _on_prediction(self, message: dict) -> None:
         """Stage only real scored observations for drift and shadow evaluation."""
@@ -1399,6 +1475,8 @@ class ContinuousLearningPipeline:
             return
         model_version = str(message.get("model_version") or "").strip()
         if not model_version or model_version == "fallback":
+            return
+        if not await self._ensure_evidence_leadership():
             return
 
         features = message.get("features")
@@ -1710,6 +1788,10 @@ class ContinuousLearningPipeline:
         """Main monitoring loop — checks drift and triggers retraining."""
         while self._running:
             try:
+                if not await self._ensure_evidence_leadership():
+                    await asyncio.sleep(_ML_EVIDENCE_LEADER_RETRY_S)
+                    continue
+
                 # Check for drift
                 drift_report = self._drift_detector.check_drift()
                 self._drift_history.append(drift_report)
@@ -1847,6 +1929,11 @@ class ContinuousLearningPipeline:
             "data_store_configured": self._data_store is not None,
             "model_registry_configured": self._model_registry is not None,
             "distributed_coordination_required": _distributed_coordination_required(),
+            "distributed_evidence_leader": (
+                not _distributed_coordination_required()
+                or (self._evidence_lease is not None and self._evidence_lease.owned)
+            ),
+            "distributed_evidence_leadership_error": self._evidence_leadership_error,
             "distributed_coordination_available": (
                 not _distributed_coordination_required()
                 or (
