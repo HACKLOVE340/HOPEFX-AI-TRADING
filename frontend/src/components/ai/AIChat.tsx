@@ -124,6 +124,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
   const [turns, setTurns]     = useState<ChatTurn[]>([]);
   const [input, setInput]     = useState('');
   const [sending, setSending] = useState(false);
+  const [canCancel, setCanCancel] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [clearError, setClearError] = useState<string | null>(null);
   const [speakReplies, setSpeakReplies] = useState(false);
@@ -285,6 +286,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
       if (typeof aiAssistantApi.stream === 'function') {
         const controller = new AbortController();
         streamAbortRef.current = controller;
+        setCanCancel(true);
         await aiAssistantApi.stream(
           content,
           sessionId,
@@ -387,6 +389,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
       });
     } finally {
       streamAbortRef.current = null;
+      if (mountedRef.current) setCanCancel(false);
       releaseOperation();
       if (mountedRef.current) { setSending(false); inputRef.current?.focus(); }
     }
@@ -669,12 +672,12 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
             <button
               type="button"
               onClick={stopGeneration}
-              disabled={!streamAbortRef.current}
+              disabled={!canCancel}
               aria-label="Stop generating"
               title="Stop generating"
               style={{
                 background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10,
-                color: 'var(--text-dim)', cursor: streamAbortRef.current ? 'pointer' : 'not-allowed',
+                color: 'var(--text-dim)', cursor: canCancel ? 'pointer' : 'not-allowed',
                 fontSize: fs, fontWeight: 700, padding: compact ? '8px 14px' : '10px 18px',
               }}
             >

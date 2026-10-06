@@ -209,6 +209,7 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
     account != null ? (account.balance != null && account.balance >= 0) : undefined;
 
   const [closingId, setClosingId]       = useState<string | null>(null);
+  const [partialClosingId, setPartialClosingId] = useState<string | null>(null);
   const [closingAll, setClosingAll]     = useState(false);
   const [error, setError]               = useState<string | null>(null);
   const [confirmCloseAll, setConfirmCloseAll] = useState(false);
@@ -248,6 +249,42 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
       setClosingId(null);
     }
   }, [removePos, onClosed, invalidate]);
+
+  const handlePartialClose = useCallback(async (pos: Position) => {
+    const quantity = Number(pos.size) / 2;
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      setError('Cannot partially close a position with an invalid size.');
+      return;
+    }
+    setPartialClosingId(pos.id);
+    setError(null);
+    try {
+      await tradingApi.partialClosePosition(pos.id, quantity);
+      // Partial close keeps the position open. Refresh from the authoritative
+      // account instead of subtracting locally: fill rounding, commission and
+      // a bracket-triggered close can all change the actual remainder.
+      const refreshed = await tradingApi.positions();
+      const rows = Array.isArray(refreshed.data) ? refreshed.data : [];
+      setPositions(rows);
+      invalidate();
+    } catch (e: unknown) {
+      const outcome = describeSubmitFailure(e, 'partial close');
+      setError(outcome.message);
+      if (!outcome.outcomeKnown) {
+        try {
+          const refreshed = await tradingApi.positions();
+          const rows = Array.isArray(refreshed.data) ? refreshed.data : [];
+          setPositions(rows);
+        } catch {
+          // Keep the existing row and the uncertainty message. A failed
+          // recovery read is not evidence that the close did or did not occur.
+        }
+        invalidate();
+      }
+    } finally {
+      setPartialClosingId(null);
+    }
+  }, [setPositions, invalidate]);
 
   const handleCloseAllConfirmed = useCallback(async () => {
     setConfirmCloseAll(false);
@@ -328,6 +365,8 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
                   key={pos.id}
                   pos={pos}
                   closing={closingId === pos.id}
+                  partialClosing={partialClosingId === pos.id}
+                  onPartialClose={() => handlePartialClose(pos)}
                   onClose={() => handleClose(pos.id)}
                 />
               ))}
@@ -344,10 +383,14 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
 function PositionRow({
   pos,
   closing,
+  partialClosing,
+  onPartialClose,
   onClose,
 }: {
   pos: Position;
   closing: boolean;
+  partialClosing: boolean;
+  onPartialClose: () => void;
   onClose: () => void;
 }) {
   // F5-02: `pos.side === 'long' ? 1 : -1` decided the sign of this number, and
@@ -410,12 +453,19 @@ function PositionRow({
         {fmtDateTime(pos.opened_at)}
       </td>
       <td className="px-3 py-2.5">
-        <CloseBtn
-          label="Close"
-          onClick={onClose}
-          loading={closing}
-          danger
-        />
+        <div className="flex items-center gap-1.5">
+          <CloseBtn
+            label="Close 50%"
+            onClick={onPartialClose}
+            loading={partialClosing}
+          />
+          <CloseBtn
+            label="Close"
+            onClick={onClose}
+            loading={closing}
+            danger
+          />
+        </div>
       </td>
     </tr>
   );

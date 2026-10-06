@@ -416,6 +416,10 @@ export const tradingApi = {
     api.get(`/trading/ohlcv/${encodeURIComponent(symbol)}`, { params: { timeframe, limit }, timeout: 30_000 }),
   placeOrder:     (order: object) => api.post('/trading/orders', order),
   closePosition:  (id: string)    => api.delete(`/trading/positions/${id}`),
+  partialClosePosition: (id: string, quantity: number) =>
+    api.post(`/trading/positions/${id}/partial-close`, { quantity }),
+  modifyPosition: (id: string, payload: { stop_loss?: number; take_profit?: number; trailing_stop?: number }) =>
+    api.patch(`/trading/positions/${id}`, payload),
   closeAllPositions: ()           => api.delete('/trading/positions'),
   orders:         (params?: { status?: string; limit?: number; offset?: number }) =>
     api.get('/trading/orders', { params }),
