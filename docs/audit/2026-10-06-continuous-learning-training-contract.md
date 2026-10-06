@@ -24,3 +24,10 @@ The isolated challenger artifact is stamped with the repository's current
 `assert_feature_set_compatible()` after the SHA-verified registry load, so a
 stale or redefined feature contract cannot accumulate comparison evidence and
 cannot become a candidate that later fails immediately when served.
+
+
+Startup wiring is fail-closed for this optional component: the component registry
+now declares both `model_registry` and `event_bus` as dependencies, and the
+factory refuses to report a running continuous-learning pipeline when either
+instance is absent. Redis outage is still supported through the EventBus local
+fallback; an absent EventBus object is not.

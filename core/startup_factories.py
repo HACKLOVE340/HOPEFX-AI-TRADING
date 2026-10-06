@@ -3961,7 +3961,7 @@ def build_component_registry(app, feature_flags):
             "continuous_learning",
             F.init_continuous_learning,
             required=False,
-            deps=["inference_engine", "model_registry"],
+            deps=["inference_engine", "model_registry", "event_bus"],
         )
         .register(
             "tenant_isolation",
@@ -5083,6 +5083,10 @@ async def init_continuous_learning(s: Any) -> Any | None:
         inference_engine = getattr(s, "inference_engine", None)
         model_registry = getattr(s, "model_registry", None)
         event_bus = getattr(s, "event_bus", None)
+        if model_registry is None:
+            raise RuntimeError("Continuous learning requires the real ModelRegistry instance")
+        if event_bus is None:
+            raise RuntimeError("Continuous learning requires the real EventBus instance")
 
         # Continuous learning consumes the same durable tick history the rest
         # of the data layer writes. Creating the singleton here does not create
