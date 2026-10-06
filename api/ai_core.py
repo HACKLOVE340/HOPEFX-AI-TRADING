@@ -474,11 +474,11 @@ async def ai_core_capability_readiness(_: TokenPayload = Depends(_viewer)) -> di
     from invariants.ai import verify_capability_readiness_vector
 
     rows = readiness_report()
-    invalid = {
-        capability_id: [violation.message for violation in verify_capability_readiness_vector(vector)]
-        for capability_id, vector in rows.items()
-        if verify_capability_readiness_vector(vector)
-    }
+    invalid: dict[str, list[str]] = {}
+    for capability_id, vector in rows.items():
+        violations = verify_capability_readiness_vector(vector)
+        if violations:
+            invalid[capability_id] = [violation.message for violation in violations]
     measured = sum(1 for vector in rows.values() if vector["production_reachability"] != "unknown")
     return {
         "total": len(rows),
