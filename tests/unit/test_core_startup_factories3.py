@@ -104,7 +104,7 @@ async def test_init_model_registry_integrity_ok(monkeypatch):
     mock_reg = MagicMock()
     mock_reg._load.return_value = {"versions": {"v1": {}}, "active_version": "v1"}
     mock_reg.verify_active.return_value = (True, "SHA-256 OK")
-    mock_module = MagicMock(ModelRegistry=MagicMock(return_value=mock_reg))
+    mock_module = MagicMock(get_registry=MagicMock(return_value=mock_reg))
 
     with patch.dict("sys.modules", {"ml.model_registry": mock_module}):
         result = await sf.init_model_registry(s)
@@ -119,7 +119,7 @@ async def test_init_model_registry_integrity_fail_dev(monkeypatch):
     mock_reg = MagicMock()
     mock_reg._load.return_value = {"versions": {"v1": {}}, "active_version": "v1"}
     mock_reg.verify_active.return_value = (False, "hash mismatch")
-    mock_module = MagicMock(ModelRegistry=MagicMock(return_value=mock_reg))
+    mock_module = MagicMock(get_registry=MagicMock(return_value=mock_reg))
 
     with patch.dict("sys.modules", {"ml.model_registry": mock_module}):
         result = await sf.init_model_registry(s)

@@ -46,6 +46,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 UTC = timezone.utc
 logger = logging.getLogger(__name__)
@@ -434,15 +435,53 @@ class RetrainingOrchestrator:
                 await asyncio.sleep(60)
                 self._state = RetrainingState.IDLE
 
-    async def _collect_training_data(self) -> np.ndarray | None:
-        """Collect recent training data from the data store."""
+    @staticmethod
+    def _as_ohlcv_frame(data: Any) -> pd.DataFrame | None:
+        """Normalise a historical-store response without guessing unnamed arrays."""
+        if data is None:
+            return None
+        if isinstance(data, pd.DataFrame):
+            frame = data.copy()
+        elif isinstance(data, (list, tuple)) and data and isinstance(data[0], dict):
+            frame = pd.DataFrame(data)
+        else:
+            logger.error(
+                "Continuous learning refused historical data of type %s: OHLCV column names are required",
+                type(data).__name__,
+            )
+            return None
+
+        frame.columns = [str(c).lower() for c in frame.columns]
+        if "bar_ts_ns" in frame.columns and "timestamp" not in frame.columns:
+            frame["timestamp"] = pd.to_datetime(frame["bar_ts_ns"], unit="ns", utc=True)
+        elif "ts_ns" in frame.columns and "timestamp" not in frame.columns:
+            frame["timestamp"] = pd.to_datetime(frame["ts_ns"], unit="ns", utc=True)
+        elif "timestamp" in frame.columns:
+            frame["timestamp"] = pd.to_datetime(frame["timestamp"], utc=True, errors="coerce")
+
+        if "timestamp" in frame.columns:
+            frame = frame.dropna(subset=["timestamp"]).set_index("timestamp")
+
+        required = ["open", "high", "low", "close"]
+        if any(col not in frame.columns for col in required):
+            logger.error("Continuous learning OHLCV response is missing columns: %s", [c for c in required if c not in frame.columns])
+            return None
+        if "volume" not in frame.columns:
+            frame["volume"] = 0.0
+        frame = frame[["open", "high", "low", "close", "volume"]].apply(pd.to_numeric, errors="coerce").dropna()
+        if not frame.index.is_monotonic_increasing:
+            frame = frame.sort_index()
+        return frame
+
+    async def _collect_training_data(self) -> pd.DataFrame | None:
+        """Collect recent real OHLCV data from the configured durable store."""
         if not self._data_store:
             logger.warning("No data store configured for retraining")
             return None
 
         try:
-            # Use the data layer orchestrator to get recent OHLCV data
             cutoff = datetime.now(UTC) - timedelta(days=_TRAINING_DATA_DAYS)
+            data: Any = None
 
             if hasattr(self._data_store, "get_historical_data"):
                 data = await self._data_store.get_historical_data(
@@ -451,67 +490,139 @@ class RetrainingOrchestrator:
                     start=cutoff,
                     end=datetime.now(UTC),
                 )
-                return np.array(data) if data else None
+            elif hasattr(self._data_store, "to_ohlcv_df"):
+                # AsyncTickStore's real API. 90 days of M15 has at most 8,640
+                # bars; TimescaleDB can satisfy it, while short-retention Redis
+                # or memory stores honestly fall through to insufficient_data.
+                limit = max(1000, _TRAINING_DATA_DAYS * 24 * 4)
+                data = await self._data_store.to_ohlcv_df(
+                    "XAU_USD",
+                    timeframe_s=15 * 60,
+                    limit=limit,
+                )
+            elif hasattr(self._data_store, "ohlcv"):
+                limit = max(1000, _TRAINING_DATA_DAYS * 24 * 4)
+                maybe = self._data_store.ohlcv("XAU_USD", timeframe_s=15 * 60, limit=limit)
+                data = await maybe if asyncio.iscoroutine(maybe) else maybe
             elif hasattr(self._data_store, "read_range"):
-                data = self._data_store.read_range(
+                maybe = self._data_store.read_range(
                     symbol="XAU_USD",
                     start_ts=cutoff.timestamp(),
                     end_ts=time.time(),
                 )
-                return np.array(data) if data else None
+                data = await maybe if asyncio.iscoroutine(maybe) else maybe
+            else:
+                logger.error(
+                    "Configured retraining store %s exposes no supported historical OHLCV method",
+                    type(self._data_store).__name__,
+                )
+                return None
 
-            return None
+            return self._as_ohlcv_frame(data)
         except Exception as exc:
             logger.error("Data collection failed: %s", exc)
             return None
 
-    async def _train_model(self, training_data: np.ndarray) -> tuple[Path | None, dict[str, float]]:
-        """Train a new model using the existing training pipeline."""
+    async def _train_model(self, training_data: pd.DataFrame) -> tuple[Path | None, dict[str, Any]]:
+        """Train a chronological challenger on the same extended feature family used live."""
         try:
-            from ml.train_advanced import AdvancedTrainer
+            import joblib
+            from scipy import stats
+            from sklearn.ensemble import RandomForestClassifier
+            from sklearn.metrics import accuracy_score, balanced_accuracy_score, roc_auc_score
+            from sklearn.pipeline import Pipeline
+            from sklearn.preprocessing import StandardScaler
 
-            trainer = AdvancedTrainer()
-            model_path = Path(f"ml/saved_models/retrained_{int(time.time())}.pkl")
+            from ml.features_extended import build_extended_features
+            from ml.model_artifact_integrity import record_artifact
 
-            # Split data: 80% train, 20% OOS validation
-            split_idx = int(len(training_data) * 0.8)
-            train_split = training_data[:split_idx]
-            val_split = training_data[split_idx:]
+            X, y = build_extended_features(
+                training_data,
+                macro_df=None,
+                horizon=1,
+                use_filtered_target=False,
+                drop_unlabelled=True,
+                min_move_atr=0.0,
+            )
+            if X is None or y is None or len(X) < 1000:
+                raise ValueError(f"extended feature builder produced only {0 if X is None else len(X)} rows")
 
-            metrics = trainer.train(
-                train_data=train_split,
-                val_data=val_split,
-                output_path=str(model_path),
+            split_idx = int(len(X) * 0.8)
+            # Purge one label horizon from the end of training so the final
+            # training label cannot use a price inside the OOS window.
+            train_end = max(1, split_idx - 1)
+            X_train, y_train = X.iloc[:train_end], y.iloc[:train_end]
+            X_oos, y_oos = X.iloc[split_idx:], y.iloc[split_idx:]
+            if len(X_train) < 500 or len(X_oos) < 100:
+                raise ValueError(f"insufficient chronological split train={len(X_train)} oos={len(X_oos)}")
+
+            estimators = max(50, int(os.getenv("ML_CONTINUOUS_RF_ESTIMATORS", "300")))
+            model = Pipeline(
+                [
+                    ("scale", StandardScaler()),
+                    (
+                        "model",
+                        RandomForestClassifier(
+                            n_estimators=estimators,
+                            class_weight="balanced",
+                            random_state=42,
+                            n_jobs=-1,
+                        ),
+                    ),
+                ]
+            )
+            await asyncio.to_thread(model.fit, X_train, y_train)
+
+            pred = await asyncio.to_thread(model.predict, X_oos)
+            proba = await asyncio.to_thread(model.predict_proba, X_oos)
+            positive = proba[:, 1] if getattr(proba, "ndim", 1) == 2 and proba.shape[1] > 1 else pred.astype(float)
+
+            accuracy = float(accuracy_score(y_oos, pred))
+            balanced = float(balanced_accuracy_score(y_oos, pred))
+            classes = set(int(v) for v in np.unique(y_oos))
+            auc = float(roc_auc_score(y_oos, positive)) if len(classes) == 2 else 0.5
+            base_rate = float(np.mean(y_oos))
+            majority = max(base_rate, 1.0 - base_rate)
+            correct = int(np.sum(np.asarray(pred) == np.asarray(y_oos)))
+            p_value = float(
+                stats.binomtest(correct, len(y_oos), majority, alternative="greater").pvalue
             )
 
+            model_path = Path("ml/saved_models") / f"continuous_learning_{int(time.time())}.pkl"
+            model_path.parent.mkdir(parents=True, exist_ok=True)
+            await asyncio.to_thread(joblib.dump, model, model_path)
+            record_artifact(model_path)
+
+            end_value = training_data.index[-1] if len(training_data.index) else None
+            data_end = end_value.isoformat() if hasattr(end_value, "isoformat") else None
+            metrics: dict[str, Any] = {
+                "oos_accuracy": accuracy,
+                "oos_auc": auc,
+                "oos_p_value": p_value,
+                "oos_balanced_accuracy": balanced,
+                "oos_base_rate": base_rate,
+                "oos_majority_baseline_accuracy": majority,
+                "feature_count": int(X.shape[1]),
+                "data_end": data_end,
+                # Classification evidence can admit a challenger to SHADOW,
+                # never to live. ModelRegistry.promote() separately requires
+                # artifact-bound trade evidence and a credible Sharpe.
+                "sharpe_gate_passed": False,
+                "n_trades": None,
+                "sharpe": None,
+            }
             return model_path, metrics
 
-        except ImportError as exc:
-            # There is no second trainer to fall back to. This branch used to
-            # import `train_model` from ml.training, which does not exist; the
-            # nearest real function is `train_ml_pipeline`, and it could not
-            # have served as a fallback either — it takes a pandas DataFrame and
-            # does df.iloc / FeatureEngineer.create_features, while this method
-            # receives an np.ndarray. So the fallback was dead twice over, and
-            # only reachable if ml.train_advanced stopped importing at all,
-            # which is a deployment fault rather than a runtime condition.
-            logger.error(
-                "AdvancedTrainer could not be imported (%s) — no fallback trainer exists, "
-                "so this retrain is abandoned. Check that ml/train_advanced.py imports cleanly.",
-                exc,
-            )
-            return None, {}
         except Exception as exc:
-            logger.error("Model training failed: %s", exc)
+            logger.error("Model training failed: %s", exc, exc_info=True)
             return None, {}
 
-    async def _validate_model(self, model_path: Path, metrics: dict[str, float]) -> bool:
-        """Validate the trained model meets minimum quality thresholds."""
+    async def _validate_model(self, model_path: Path, metrics: dict[str, Any]) -> bool:
+        """Validate classification evidence before admitting a challenger to shadow."""
         min_accuracy = float(os.getenv("ML_MIN_OOS_ACCURACY", "0.55"))
-        min_sharpe = float(os.getenv("ML_MIN_SHARPE_RATIO", "0.5"))
-
-        accuracy = metrics.get("oos_accuracy", 0)
-        sharpe = metrics.get("sharpe_ratio", 0)
+        accuracy = float(metrics.get("oos_accuracy", 0) or 0)
+        majority = float(metrics.get("oos_majority_baseline_accuracy", 1) or 1)
+        auc = float(metrics.get("oos_auc", 0) or 0)
 
         if accuracy < min_accuracy:
             logger.warning(
@@ -520,20 +631,24 @@ class RetrainingOrchestrator:
                 min_accuracy,
             )
             return False
-
-        if sharpe < min_sharpe:
+        if accuracy <= majority:
             logger.warning(
-                "Model validation failed: Sharpe %.4f < threshold %.4f",
-                sharpe,
-                min_sharpe,
+                "Model validation failed: accuracy %.4f does not beat OOS majority baseline %.4f",
+                accuracy,
+                majority,
             )
             return False
-
-        # Verify model file integrity
+        if auc <= 0.5:
+            logger.warning("Model validation failed: OOS AUC %.4f does not beat chance", auc)
+            return False
         if not model_path.exists():
             logger.error("Model file not found: %s", model_path)
             return False
 
+        logger.info(
+            "Continuous-learning candidate passed classification admission only; "
+            "live promotion remains blocked until ModelRegistry trade-evidence gates pass."
+        )
         return True
 
     async def _register_model(self, model_path: Path, metrics: dict[str, float]) -> str:
@@ -545,8 +660,8 @@ class RetrainingOrchestrator:
                 oos_accuracy=metrics.get("oos_accuracy", 0),
                 oos_auc=metrics.get("oos_auc", 0),
                 oos_p_value=metrics.get("oos_p_value", 1.0),
-                sharpe_gate_passed=metrics.get("sharpe_ratio", 0) > 0.5,
-                n_trades=int(metrics.get("n_trades", 0)),
+                sharpe_gate_passed=False,
+                n_trades=None,
                 feature_count=int(metrics.get("feature_count", 0)),
                 symbol="XAU_USD",
                 data_end=metrics.get("data_end") if isinstance(metrics.get("data_end"), str) else None,
@@ -554,6 +669,11 @@ class RetrainingOrchestrator:
                 oos_auc_ci_low=metrics.get("oos_auc_ci_low"),
                 oos_balanced_accuracy=metrics.get("oos_balanced_accuracy"),
                 oos_base_rate=metrics.get("oos_base_rate"),
+                notes=(
+                    "Continuous-learning shadow candidate. Classification evidence only; "
+                    "live promotion requires separate artifact-bound trade evidence."
+                ),
+                sharpe=None,
             )
             return version.get("name", str(model_path))
 
