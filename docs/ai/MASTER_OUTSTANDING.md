@@ -8140,3 +8140,20 @@ and states that the vulnerability was not recorded. The successful Redis path
 is unchanged.
 
 Evidence: `tests/unit/test_auto_heal_github_pr.py::test_push_scan_entry_fails_closed_when_redis_is_unavailable`.
+
+
+## AI fix-approval frontend contract repair — 2026-10-06
+
+The Fix Approval Queue had two coupled truth defects. Its API helper sent
+`fix_id` to backend models that require `endpoint`, so dashboard approve and
+decline calls could fail validation before reaching the quorum logic. After any
+2xx approval response the component also changed the row locally to
+`approved`, even when the backend had correctly returned
+`awaiting_approval` after only the first approver or
+`approval_complete_pr_failed` after PR delivery failed.
+
+The frontend now sends the exact backend contract and reloads queue state after
+each decision. It never manufactures a terminal approval locally; two-person
+quorum and PR-delivery truth remain server-owned.
+
+Evidence: `frontend/src/test/security_fixes_api_contract.test.ts`.

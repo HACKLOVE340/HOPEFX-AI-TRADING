@@ -1328,8 +1328,11 @@ export const securityFixesApi = {
   approved:   (params?: Record<string, unknown>) => api.get('/security/fixes/approved', { params }),
   declined:   (params?: Record<string, unknown>) => api.get('/security/fixes/declined', { params }),
   stats:      ()                                 => api.get('/security/fixes/stats'),
-  approve:    (fixId: string, notes?: string)    => api.post('/security/fixes/approve', { fix_id: fixId, notes }),
-  decline:    (fixId: string, reason?: string)   => api.post('/security/fixes/decline', { fix_id: fixId, reason }),
+  // Backend request models are keyed by `endpoint`, not `fix_id`.
+  // Keep identity out of this payload: approve/decline derive the actor from
+  // the authenticated token and deliberately ignore client-supplied names.
+  approve:    (endpoint: string)                 => api.post('/security/fixes/approve', { endpoint }),
+  decline:    (endpoint: string, reason?: string)=> api.post('/security/fixes/decline', { endpoint, reason }),
   scan:       ()                                 => api.post('/security/fixes/scan'),
 };
 
