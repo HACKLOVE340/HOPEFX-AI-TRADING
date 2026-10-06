@@ -514,43 +514,45 @@ class AdvancedModelPredictor:
                 logger.debug("MTF feature append failed (non-fatal): %s", mtf_exc)
 
         try:
-            # Align feature columns to what the model was trained on.
-            # Missing features (e.g. macro columns when no FRED key is set)
-            # are filled with 0 (neutral/unknown) so the model still runs.
+            # Align feature columns to the exact train-time contract. Missing
+            # required columns are missing evidence, not zeros. Zero-filling
+            # changes the model input distribution and can manufacture a score.
             if hasattr(self._model, "feature_names_in_"):
-                expected = list(self._model.feature_names_in_)
+                expected = [str(name) for name in self._model.feature_names_in_]
             elif hasattr(self._model, "steps") and hasattr(self._model.steps[0][1], "feature_names_in_"):
-                expected = list(self._model.steps[0][1].feature_names_in_)
+                expected = [str(name) for name in self._model.steps[0][1].feature_names_in_]
             else:
                 expected = None
 
             if expected is not None:
                 missing = [c for c in expected if c not in X.columns]
                 if missing:
-                    impute_frac = len(missing) / max(len(expected), 1)
-                    if impute_frac > 0.20:
-                        logger.warning(
-                            "High feature imputation: %d/%d (%.0f%%) columns zeroed for %s — "
-                            "MacroStore or data layer likely unavailable; signal quality degraded",
-                            len(missing),
-                            len(expected),
-                            impute_frac * 100,
-                            symbol,
-                        )
-                    else:
-                        logger.debug(
-                            "Filling %d missing features with 0 for %s",
-                            len(missing),
-                            symbol,
-                        )
-                    for col in missing:
-                        X[col] = 0.0
-                X = X[expected]  # enforce column order
+                    logger.error(
+                        "AdvancedModelPredictor: refusing score for %s because %d/%d required "
+                        "features are absent (examples=%s)",
+                        symbol,
+                        len(missing),
+                        len(expected),
+                        missing[:8],
+                    )
+                    return 0.5
+                X = X[expected]  # exact train-time order
 
-            # Replace any inf/nan that slipped through
-            X = X.replace([np.inf, -np.inf], np.nan).fillna(0.0)
-            # Record what the model actually receives, so the drift guard can
-            # watch these features rather than a vector nobody scores (S4-01).
+            # Non-finite required inputs are also unmeasured. Coercing them to
+            # zero would silently change feature meaning, so refuse the score.
+            numeric_X = X.apply(pd.to_numeric, errors="coerce").replace([np.inf, -np.inf], np.nan)
+            invalid_count = int(numeric_X.isna().sum().sum())
+            if invalid_count:
+                logger.error(
+                    "AdvancedModelPredictor: refusing score for %s because the model input "
+                    "contains %d non-finite/non-numeric values",
+                    symbol,
+                    invalid_count,
+                )
+                return 0.5
+            X = numeric_X
+
+            # Record only the exact finite matrix that was actually scored.
             self._last_scored_features = X.copy()
             proba = self._model.predict_proba(X)
             prob_up = float(proba[0][1]) if proba.shape[1] > 1 else float(proba[0][0])

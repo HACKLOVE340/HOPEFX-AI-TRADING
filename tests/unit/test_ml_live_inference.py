@@ -243,6 +243,65 @@ class TestAdvancedModelPredictor:
             result = p.predict_proba(_ohlcv(120))
         assert 0.0 <= result <= 1.0
 
+    def test_predict_proba_refuses_missing_required_features_instead_of_zero_filling(self, tmp_path):
+        p = self._make(tmp_path)
+        mock_model = MagicMock()
+        mock_model.feature_names_in_ = np.array(["f0", "f1", "f2"])
+        mock_model.predict_proba.return_value = np.array([[0.2, 0.8]])
+        p._model = mock_model
+        X = pd.DataFrame({"f0": [1.0], "f1": [2.0]})
+        eligible = SimpleNamespace(allowed=True, model="v1", code="ELIGIBLE", reason="ok")
+
+        with (
+            patch("ml.model_eligibility.active_model_eligibility", return_value=eligible),
+            patch.object(p, "_build_features", return_value=X),
+        ):
+            result = p.predict_proba(_ohlcv(120))
+
+        assert result == pytest.approx(0.5)
+        mock_model.predict_proba.assert_not_called()
+        assert p.last_scored_features is None
+
+    def test_predict_proba_refuses_nonfinite_required_input(self, tmp_path):
+        p = self._make(tmp_path)
+        mock_model = MagicMock()
+        mock_model.feature_names_in_ = np.array(["f0", "f1"])
+        mock_model.predict_proba.return_value = np.array([[0.2, 0.8]])
+        p._model = mock_model
+        X = pd.DataFrame({"f0": [1.0], "f1": [np.inf]})
+        eligible = SimpleNamespace(allowed=True, model="v1", code="ELIGIBLE", reason="ok")
+
+        with (
+            patch("ml.model_eligibility.active_model_eligibility", return_value=eligible),
+            patch.object(p, "_build_features", return_value=X),
+        ):
+            result = p.predict_proba(_ohlcv(120))
+
+        assert result == pytest.approx(0.5)
+        mock_model.predict_proba.assert_not_called()
+        assert p.last_scored_features is None
+
+    def test_predict_proba_scores_only_complete_finite_required_vector(self, tmp_path):
+        p = self._make(tmp_path)
+        mock_model = MagicMock()
+        mock_model.feature_names_in_ = np.array(["f0", "f1"])
+        mock_model.predict_proba.return_value = np.array([[0.3, 0.7]])
+        p._model = mock_model
+        X = pd.DataFrame({"f1": [2.0], "f0": [1.0], "extra": [99.0]})
+        eligible = SimpleNamespace(allowed=True, model="v1", code="ELIGIBLE", reason="ok")
+
+        with (
+            patch("ml.model_eligibility.active_model_eligibility", return_value=eligible),
+            patch.object(p, "_build_features", return_value=X),
+        ):
+            result = p.predict_proba(_ohlcv(120))
+
+        assert result == pytest.approx(0.7)
+        scored = mock_model.predict_proba.call_args.args[0]
+        assert list(scored.columns) == ["f0", "f1"]
+        assert np.isfinite(scored.to_numpy(dtype=float)).all()
+        assert p.last_scored_features is not None
+
     def test_predict_proba_with_mtf_features(self, tmp_path):
         p = self._make(tmp_path)
         mock_model = MagicMock()
