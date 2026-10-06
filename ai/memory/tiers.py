@@ -38,6 +38,7 @@ import itertools
 import json
 import logging
 import threading
+from copy import deepcopy
 from collections import deque
 from datetime import UTC, datetime
 from typing import Any
@@ -85,6 +86,23 @@ def _bucket(operator: str, tier: str) -> deque[dict[str, Any]]:
     return _ENTRIES[key]
 
 
+def _scan_for_secrets(value: Any) -> None:
+    """Scan raw leaves before JSON escaping can hide a credential pattern."""
+    if isinstance(value, str):
+        scan_output(value)
+        return
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _scan_for_secrets(str(key))
+            _scan_for_secrets(item)
+        return
+    if isinstance(value, (list, tuple, set)):
+        for item in value:
+            _scan_for_secrets(item)
+        return
+    scan_output(str(value))
+
+
 def remember(
     tier: str,
     *,
@@ -109,14 +127,26 @@ def remember(
     if session_id is not None and not session_id.strip():
         raise ValueError("a scoped memory entry needs a session id")
 
+    if tier == "long_term" and not (extra.get("approved_by") and extra.get("approved_at")):
+        raise PermissionError("long-term memory requires the governance approval path")
+
     try:
-        encoded = json.dumps(value, sort_keys=True, default=str)
+        json.dumps(value, sort_keys=True, default=str)
     except TypeError as exc:
         raise ValueError(f"memory value is not JSON-serialisable: {exc}") from None
 
-    # Before storage, at every tier. Durable memory is exactly where a leaked
-    # credential does the most damage.
-    scan_output(encoded)
+    # Scan RAW fields as well as values. JSON escaping can otherwise transform a
+    # credential containing quotes/backslashes before the guardrail sees it.
+    _scan_for_secrets(
+        {
+            "operator": operator,
+            "kind": kind,
+            "value": value,
+            "source": source,
+            "session_id": session_id,
+            "extra": extra,
+        }
+    )
 
     entry = {
         "id": f"m{next(_IDS)}",
@@ -131,8 +161,8 @@ def remember(
     if session_id is not None:
         entry["session_id"] = session_id
     with _LOCK:
-        _bucket(operator, tier).append(entry)
-    return entry
+        _bucket(operator, tier).append(deepcopy(entry))
+    return deepcopy(entry)
 
 
 def recall(tier: str, *, operator: str, kind: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
@@ -140,7 +170,7 @@ def recall(tier: str, *, operator: str, kind: str | None = None, limit: int = 50
     if tier not in LIMITS:
         raise ValueError(f"unknown tier {tier!r}")
     with _LOCK:
-        rows = list(_bucket(operator, tier))
+        rows = deepcopy(list(_bucket(operator, tier)))
     if kind:
         rows = [r for r in rows if r["kind"] == kind]
     return list(reversed(rows))[: max(0, limit)]
@@ -205,6 +235,20 @@ def find(entry_id: str, *, operator: str) -> dict[str, Any] | None:
 
     Scoped on purpose: an id is a guessable handle, and a lookup that ignored
     the owner would be a read of somebody else's memory by trying numbers.
+    """
+    with _LOCK:
+        for tier in TIERS:
+            for entry in _ENTRIES.get((operator, tier), ()):
+                if entry["id"] == entry_id:
+                    return deepcopy(entry)
+    return None
+
+
+def _find_mutable(entry_id: str, *, operator: str) -> dict[str, Any] | None:
+    """Governance-only mutable lookup.
+
+    Public readers receive defensive copies; correction needs one internal
+    mutation point so callers cannot edit retained memory by holding a reference.
     """
     with _LOCK:
         for tier in TIERS:
