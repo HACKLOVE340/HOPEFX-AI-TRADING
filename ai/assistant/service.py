@@ -197,6 +197,96 @@ async def converse(agent: Any, message: str, images: tuple[Any, ...] = (), *, ca
     )
 
 
+async def converse_stream(
+    agent: Any,
+    message: str,
+    images: tuple[Any, ...] = (),
+    *,
+    caller: Any = None,
+    emit: Any,
+) -> AssistantReply:
+    """Stream one turn while preserving routing, tools, history and attribution."""
+    from ai.assistant.routing import VISION_HELP, vision_leg
+
+    notice: str | None = None
+    images_seen: bool | None = None
+    tools: list[dict[str, Any]] = []
+    agent.last_response = None
+    agent.last_error = None
+
+    send_message, send_images = message, images
+    if images:
+        if vision_leg() is not None:
+            images_seen = True
+        else:
+            send_message, send_images = message + _unseen_image_note(len(images)), ()
+            images_seen = False
+            notice = f"Your image was not read. {VISION_HELP}"
+
+    if caller is not None and chat_tools_enabled() and hasattr(agent, "remember_exchange"):
+        from ai.assistant.agentic import converse_with_tools_stream
+
+        text, tools = await converse_with_tools_stream(
+            agent,
+            send_message,
+            send_images,
+            caller,
+            emit=emit,
+            timeout_s=max(5.0, chat_timeout_s() - 5.0),
+        )
+    else:
+        pieces: list[str] = []
+        async for piece in agent.stream_chat(
+            send_message,
+            images=send_images,
+            timeout_s=max(5.0, chat_timeout_s() - 5.0),
+        ):
+            pieces.append(piece)
+            await emit(piece)
+        text = "".join(pieces)
+
+    failure = getattr(agent, "last_error", None)
+    if failure:
+        if text.strip():
+            return AssistantReply(
+                text=text,
+                mode="partial",
+                grounded=getattr(agent, "_platform_context", None) is not None,
+                notice=f"The model stream ended before a complete answer: {failure}",
+                images_seen=images_seen,
+                tools=tuple(tools),
+            )
+        return offline_reply(message, detail=str(failure), images_seen=False if images else None)
+
+    response = getattr(agent, "last_response", None)
+    if response is None:
+        return AssistantReply(
+            text=text,
+            mode="model",
+            grounded=getattr(agent, "_platform_context", None) is not None,
+            notice=notice,
+            images_seen=images_seen,
+            tools=tuple(tools),
+        )
+
+    downgraded = getattr(response, "downgraded_from", None)
+    if downgraded and not notice:
+        notice = (
+            f"Answered by the fallback model ({response.provider}/{response.model}) because "
+            f"{downgraded} was unavailable ({getattr(response, 'downgrade_reason', '') or 'unavailable'})."
+        )
+    return AssistantReply(
+        text=text,
+        mode="model",
+        provider=response.provider,
+        model=response.model,
+        grounded=getattr(agent, "_platform_context", None) is not None,
+        notice=notice,
+        images_seen=images_seen,
+        tools=tuple(tools),
+    )
+
+
 _CODE_REF = re.compile(r"\s*\[[^\]]*(?:\.py|\.ts|\.json|\.md|CLAUDE)[^\]]*\]")
 
 

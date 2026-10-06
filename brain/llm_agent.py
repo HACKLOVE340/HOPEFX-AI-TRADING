@@ -1111,6 +1111,68 @@ class LLMAgent:
         self._history.append({"role": "user", "content": remembered})
         self._history.append({"role": "assistant", "content": answer})
 
+
+    async def stream_chat(
+        self,
+        message: str,
+        images: tuple[Any, ...] = (),
+        *,
+        extra_context: str = "",
+        scratch: tuple[dict[str, str], ...] | list[dict[str, str]] = (),
+        persist: bool = True,
+        timeout_s: float | None = None,
+    ):
+        """Stream one chat turn through the same gateway controls as chat.
+
+        Context construction and history semantics intentionally mirror chat.
+        The only difference is delivery: text is yielded as the gateway releases
+        guardrail-safe chunks. persist=False is used by the tool planner so its
+        scaffolding never enters conversation history.
+        """
+        if not self._history:
+            self._history.append({"role": "system", "content": _CHAT_SYSTEM_PROMPT})
+        elif self._history[0].get("content") == _SYSTEM_PROMPT:
+            self._history[0] = {"role": "system", "content": _CHAT_SYSTEM_PROMPT}
+
+        live_context = self._build_live_context()
+        rag_context = await self._fetch_rag_context()
+        platform_context = self._platform_context_for(message)
+
+        ephemeral_parts: list[str] = []
+        if platform_context:
+            ephemeral_parts.append(platform_context)
+        if live_context:
+            ephemeral_parts.append(live_context)
+        if rag_context:
+            ephemeral_parts.append(rag_context)
+        if extra_context:
+            ephemeral_parts.append(extra_context)
+
+        messages = [*list(self._history)]
+        if ephemeral_parts:
+            messages.append({"role": "system", "content": "\n\n".join(ephemeral_parts)})
+        messages.append({"role": "user", "content": message})
+        messages.extend(dict(m) for m in scratch)
+
+        remembered = message if not images else f"{message}\n[attached {len(images)} image(s)]"
+        parts: list[str] = []
+        role = "vision" if images else "reasoning"
+        async for piece in self._stream_gateway(
+            messages,
+            role=role,
+            images=images,
+            timeout_s=timeout_s,
+        ):
+            parts.append(piece)
+            yield piece
+
+        if self.last_error:
+            return
+        answer = "".join(parts)
+        if persist:
+            self._history.append({"role": "user", "content": remembered})
+            self._history.append({"role": "assistant", "content": answer})
+
     def _platform_context_for(self, message: str) -> str:
         """The platform reference for this question, or "" — never raises."""
         if self._platform_context is None:
@@ -1251,6 +1313,124 @@ class LLMAgent:
                 continue
             parts.append(content if role == "user" else f"[{role}]\n{content}")
         return "\n\n".join(parts)
+
+
+    async def _stream_gateway(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        role: str = "reasoning",
+        images: tuple[Any, ...] = (),
+        timeout_s: float | None = None,
+    ):
+        """Bridge the synchronous controlled gateway stream onto asyncio.
+
+        HTTP adapters are synchronous today. They run in one worker thread while
+        chunks cross an asyncio queue, so the event loop and UI are not blocked.
+        Cancellation stops accepting chunks and closes the generator at its next
+        yield boundary. A synchronous read already in progress is bounded by the
+        gateway request-wide deadline.
+        """
+        import asyncio
+        import threading
+
+        from ai.gateway.adapters import build_providers
+        from ai.gateway.client import (
+            BudgetExceeded,
+            GatewayClient,
+            ModelRequest,
+            NoProviderAvailable,
+            ProviderError,
+        )
+        from ai.guardrails.output import GuardrailViolation
+
+        prompt = self._flatten(messages)
+        self.last_error = None
+        self.last_response = None
+        if not prompt.strip():
+            self.last_error = "LLM call failed: no prompt content"
+            return
+
+        providers = build_providers()
+        if not providers:
+            self.last_error = "No LLM vendor is configured"
+            return
+
+        try:
+            request = ModelRequest(
+                role=role,
+                prompt=prompt,
+                timeout_s=max(0.001, float(timeout_s if timeout_s is not None else self.timeout_s)),
+                images=tuple(images),
+            )
+        except ValueError as exc:
+            self.last_error = f"LLM call refused: {exc}"
+            return
+
+        client = GatewayClient(providers)
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
+        cancelled = threading.Event()
+        completed: dict[str, Any] = {}
+
+        def on_complete(response: Any) -> None:
+            completed["response"] = response
+
+        def worker() -> None:
+            stream = None
+            try:
+                stream = client.stream_sync(request, operator=self.operator, on_complete=on_complete)
+                for piece in stream:
+                    if cancelled.is_set():
+                        break
+                    loop.call_soon_threadsafe(queue.put_nowait, ("piece", piece))
+            except Exception as exc:
+                loop.call_soon_threadsafe(queue.put_nowait, ("error", exc))
+            finally:
+                if cancelled.is_set() and stream is not None:
+                    with contextlib.suppress(Exception):
+                        stream.close()
+                loop.call_soon_threadsafe(queue.put_nowait, ("done", None))
+
+        waiter = asyncio.create_task(asyncio.to_thread(worker), name="llm-stream")
+        normal_finish = False
+        try:
+            while True:
+                kind, payload = await queue.get()
+                if kind == "piece":
+                    if payload:
+                        yield str(payload)
+                    continue
+                if kind == "error":
+                    exc = payload
+                    if isinstance(exc, GuardrailViolation):
+                        self.last_error = f"Guardrail refused the prompt: {exc}"
+                    elif isinstance(exc, BudgetExceeded):
+                        self.last_error = f"Model budget exhausted: {exc}"
+                    elif isinstance(exc, ProviderError):
+                        self.last_error = f"LLM call failed: {exc.reason}"
+                    elif isinstance(exc, NoProviderAvailable):
+                        self.last_error = f"No LLM vendor answered: {exc}"
+                    else:
+                        self.last_error = f"LLM call failed: {type(exc).__name__}"
+                    continue
+                if kind == "done":
+                    normal_finish = True
+                    break
+        finally:
+            if not normal_finish:
+                cancelled.set()
+                waiter.cancel()
+            else:
+                with contextlib.suppress(asyncio.CancelledError):
+                    await waiter
+
+        response = completed.get("response")
+        if response is not None and not self.last_error:
+            self.last_response = response
+            self.model_calls += 1
+            if not getattr(response, "cached", False):
+                self.spent_usd += max(0.0, float(getattr(response, "cost_usd", 0.0) or 0.0))
 
     async def _call_gateway(
         self,
