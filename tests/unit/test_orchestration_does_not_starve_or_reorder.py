@@ -625,17 +625,15 @@ def test_the_phase_b_rows_evidence_resolves_and_their_state_matches_who_calls_th
     Re-asserting `live` to get it green would have been precisely the F176
     defect this registry exists to prevent: a capability certified by a
     hand-typed literal while the code it names is reachable from nothing.
-    In 2026-09 the health sweep gained one narrow production caller: it uses
-    the registry for bounded operational notices, without running general
-    triggered work. This test permits exactly that caller while the broader
-    capability remains staged. A further production reference fails the gate.
+    The later production wiring adds `ai.jobs.triggered.TriggeredTaskDispatcher`
+    and `core.startup_factories.init_ai_triggered_tasks`: the subscriber still
+    only enqueues, while a separate loop drains reviewed fixed task names into
+    the bounded JobRunner. The capability can therefore be live without making
+    the message bus an execution path.
 
-    So no state is typed here any more. Each row is compared against
-    `Row.uncalled` from the screen itself rather than against a literal, and the
-    predicate is imported rather than re-derived — a second copy of "does
-    anything call this" is how the two answers drift apart. The narrow notice
-    is an explicit exception with a fixed reference count, so another caller
-    requires review rather than silently certifying broad task execution.
+    No state is typed here. Each row is compared against `Row.uncalled` from
+    the screen itself rather than against a literal, so future dead wiring
+    demotes itself instead of being hidden by this test.
     """
     from scripts.capability_callers import sweep
 
@@ -652,17 +650,6 @@ def test_the_phase_b_rows_evidence_resolves_and_their_state_matches_who_calls_th
 
         screen = screened.get(row)
         assert screen is not None, f"{row} is not covered by the caller screen — it should be"
-        if row == "parallel.event_triggered" and cap.state == "staged":
-            # Reviewed callers, each a bounded NOTICE path (enqueue, then drain
-            # outside the bus callback into a feed), neither executing an agent
-            # task: the health-sweep notice (ai/bus/health_failure.py) and, from
-            # 2026-10-02, the risk-threshold notice (ai/bus/risk_threshold.py,
-            # Tier 3.2 — the AI speaking first at amber/halt). General
-            # event-triggered task execution is still not built, so the row
-            # stays staged. A fourth production reference needs the same review.
-            assert screen.symbol == "TriggerRegistry"
-            assert screen.production_files == 3, "review the new trigger caller before claiming this remains staged"
-            continue
         assert cap.state == ("staged" if screen.uncalled else "live"), (
             f"{row} is recorded {cap.state}, but the caller screen "
             f"{'finds no production caller beyond its own definition' if screen.uncalled else 'finds a production caller'}"

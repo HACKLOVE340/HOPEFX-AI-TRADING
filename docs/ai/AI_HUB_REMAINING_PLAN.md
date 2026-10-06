@@ -121,13 +121,10 @@ would mean the first task in the cycle had already run.
    why `AgentBus` delivers in-process directly and treats Redis as additive
    fan-out rather than as its transport.
 
-3. **Cross-worker RECEIVE is not live, and says so.** `AgentBus.consume` exists;
-   no factory starts one. So `Delivery.fanout` always reports in words what
-   happened on the other workers — "in-process only…", or "published to
-   core.event_bus … a worker receives them only where AgentBus.consume is
-   running". Silence there would read, to a caller, as having reached them.
-   Starting a reader belongs to Phase B, where the orchestrator is the first
-   thing that needs another worker's messages.
+3. **Cross-worker receive is live.** Production startup enables demand-driven
+   `AgentBus.consume` readers: one per operator with local subscribers, removed
+   when the last subscriber leaves. Transport-only process-origin metadata
+   suppresses self-echo when the Redis event bus degrades to its local fallback.
 
 ## Phase B — §14 task orchestration  ✅ DONE
 
@@ -136,13 +133,15 @@ Track S at the owner's direction (2026-09-07).
 
 | Row | State |
 |---|---|
-| Event-triggered tasks | planned |
-| Long-running research jobs | planned |
-| Concurrency limits and priority queues | staged |
-| §11 Orchestrator — decompose, allocate, track, merge, resolve | staged |
+| Event-triggered tasks | **live** |
+| Long-running research jobs | **live** |
+| Concurrency limits and priority queues | **live** |
+| §11 Orchestrator — decompose, allocate, track, merge, resolve | **live** |
 
 **Built:** `ai/jobs/priority.py`, `ai/bus/triggers.py`,
-`ai/agent/orchestrator.py`, plus admission wiring in `ai/jobs/runner.py`.
+`ai/jobs/triggered.py`, `ai/agent/orchestrator.py`, plus admission wiring in
+`ai/jobs/runner.py`, durable job storage, and
+`core/startup_factories.py:init_ai_triggered_tasks`.
 
 **Rule held — a priority queue must not starve.** Rank is priority *minus* how
 long an item has waited, so a `background` item overtakes a just-arrived
@@ -173,13 +172,11 @@ thing §12 was built not to be. Every triggered item carries a depth one higher
 than the message that caused it, because a task that publishes the event that
 triggers it is a loop that eats the queue.
 
-**`parallel.long_running` is staged, not live** — the honest half-verdict. The
-*scheduling* half is built: a job can carry any deadline at `background`
-priority without starving interactive work and, because the queue ages, without
-being starved by it. The *durability* half is not: `JobRunner` holds jobs in an
-in-process dict, so an hour-long research job dies with the process and its
-result is unrecoverable. Calling it live would promise something a restart
-disproves.
+**`parallel.long_running` is live with durable recovery.** The runner can bind
+a durable job store; persisted terminal jobs survive restart and work that was
+`running` when a process died is recovered honestly as `interrupted`, never
+as still running. Without the store the runner reports `durable=False` with a
+reason rather than implying restart survival.
 
 **Three tests my own arithmetic got wrong**, fixed against the code rather than
 the other way round: a "just arrived" critical item is one enqueued at the
