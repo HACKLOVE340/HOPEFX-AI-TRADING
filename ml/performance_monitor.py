@@ -248,10 +248,8 @@ class ModelPerformanceMonitor:
 
     async def _rollback(self, current: str, previous: str, reason: str) -> None:
         """Revert to the previous model version."""
-        self._rollback_count += 1
         logger.critical(
-            "ModelPerformanceMonitor: AUTO-ROLLBACK #%d — reverting '%s' → '%s'. Reason: %s",
-            self._rollback_count,
+            "ModelPerformanceMonitor: recovery attempt '%s' → '%s'. Reason: %s",
             current,
             previous,
             reason,
@@ -261,17 +259,16 @@ class ModelPerformanceMonitor:
             from ml.model_registry import get_registry
 
             registry = get_registry()
-            manifest = registry._load()
-
-            # Re-stage the previous version so it can be promoted again
-            prev_entry = manifest["versions"].get(previous)
-            if prev_entry and prev_entry.get("state") == "retired":
-                prev_entry["state"] = "staging"
-                registry._save(manifest)
-
+            # Automatic recovery retains every authoritative promotion gate.
+            # A failed gate must not leave the prior entry re-staged.
             registry.promote(previous)
+            from ml.inference_engine import get_inference_engine
+
+            if get_inference_engine().reload_model() is not True:
+                raise RuntimeError("Registry recovery recorded but serving reload was not verified")
             self._current_version = previous
             self._previous_version = None  # prevent rollback loop
+            self._rollback_count += 1
 
             logger.info(
                 "ModelPerformanceMonitor: rollback complete — '%s' is now active",
@@ -284,6 +281,7 @@ class ModelPerformanceMonitor:
                 previous,
                 exc,
             )
+            return
 
         # Fire alert
         self._fire_rollback_alert(current, previous, reason)
