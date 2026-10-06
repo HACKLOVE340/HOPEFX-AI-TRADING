@@ -148,8 +148,14 @@ class TestTheStatusLadder:
         assert report["status"] == "drift_detected"
         assert report["drifted"] is True
 
-    def test_the_ladder_covers_every_state_exactly_once(self):
-        assert {"reference_insufficient", "warming_up", "stable", "drift_detected"}
+    def test_the_ladder_names_every_truthful_state(self):
+        assert {
+            "reference_insufficient",
+            "warming_up",
+            "evaluation_unavailable",
+            "stable",
+            "drift_detected",
+        }
 
 
 class TestTheReportShape:
@@ -284,8 +290,8 @@ class TestEvaluate:
         assert result["ks_statistic"] >= 0.0
         assert isinstance(result["drifted"], bool)
 
-    def test_without_scipy_it_falls_back_to_a_mean_shift_test(self, monkeypatch):
-        """scipy is optional; the detector must still answer without it."""
+    def test_without_scipy_the_statistical_verdict_is_unavailable(self, monkeypatch):
+        """Missing SciPy is missing evidence, not permission to invent a p-value."""
         import builtins
 
         real_import = builtins.__import__
@@ -304,9 +310,13 @@ class TestEvaluate:
         result = tracker._evaluate()
 
         assert result is not None
-        assert result["drifted"] is True
+        assert result["drifted"] is None
+        assert result["p_value"] is None
+        assert result["ks_statistic"] is None
+        assert result["evaluation_error"] == "ks_unavailable"
+        assert tracker.get_report()["status"] == "evaluation_unavailable"
 
-    def test_the_scipy_free_fallback_calls_a_matching_stream_stable(self, monkeypatch):
+    def test_without_scipy_a_matching_stream_is_also_unmeasured(self, monkeypatch):
         import builtins
 
         real_import = builtins.__import__
@@ -322,7 +332,9 @@ class TestEvaluate:
         tracker.set_reference(_reference(loc=0.5, seed=1))
         _fill(tracker, [0.5] * 50)
 
-        assert tracker._evaluate()["drifted"] is False
+        result = tracker._evaluate()
+        assert result["drifted"] is None
+        assert result["p_value"] is None
 
 
 class TestThreadSafety:
@@ -346,10 +358,9 @@ class TestThreadSafety:
 
 
 @pytest.fixture
-def service(tmp_path, monkeypatch):
+def service(tmp_path):
     """A service with no saved-model metadata in reach."""
-    monkeypatch.chdir(tmp_path)
-    return DriftDetectorService()
+    return DriftDetectorService(saved_model_dir=tmp_path / "models")
 
 
 class TestServiceInitialisation:
@@ -369,58 +380,52 @@ class TestServiceInitialisation:
 
         assert "injected" in service._trackers
 
-    def test_without_metadata_a_neutral_prior_is_synthesised(self, service):
-        """A model with no saved OOS distribution still needs a baseline."""
+    def test_without_metadata_reference_remains_unmeasured(self, service):
+        """Missing OOS evidence must never be replaced with a synthetic prior."""
         service._ensure_initialised()
         tracker = service._trackers["advanced_oos"]
 
-        assert tracker._reference is not None
-        assert len(tracker._reference) >= _MIN_REFERENCE_SAMPLES
-        assert float(tracker._reference.min()) >= 0.0
-        assert float(tracker._reference.max()) <= 1.0
+        assert tracker._reference is None
+        assert tracker.get_report()["status"] == "reference_insufficient"
 
-    def test_a_saved_oos_distribution_is_used_when_present(self, tmp_path, monkeypatch):
-        monkeypatch.chdir(tmp_path)
-        saved = tmp_path / "ml" / "saved_models"
+    def test_a_saved_oos_distribution_is_used_when_present(self, tmp_path):
+        saved = tmp_path / "models"
         saved.mkdir(parents=True)
         probs = [0.31] * 150
         (saved / "advanced_oos_meta.json").write_text(json.dumps({"oos_probabilities": probs}))
 
-        svc = DriftDetectorService()
+        svc = DriftDetectorService(saved_model_dir=saved)
         svc._ensure_initialised()
 
         assert float(svc._trackers["advanced_oos"]._reference.mean()) == pytest.approx(0.31)
 
-    def test_a_validation_distribution_is_the_second_choice(self, tmp_path, monkeypatch):
-        monkeypatch.chdir(tmp_path)
-        saved = tmp_path / "ml" / "saved_models"
+    def test_a_validation_distribution_is_the_second_choice(self, tmp_path):
+        saved = tmp_path / "models"
         saved.mkdir(parents=True)
         (saved / "lstm_signal_meta.json").write_text(json.dumps({"val_probabilities": [0.62] * 150}))
 
-        svc = DriftDetectorService()
+        svc = DriftDetectorService(saved_model_dir=saved)
         svc._ensure_initialised()
 
         assert float(svc._trackers["lstm_signal"]._reference.mean()) == pytest.approx(0.62)
 
-    def test_too_few_saved_probabilities_are_ignored(self, tmp_path, monkeypatch):
-        monkeypatch.chdir(tmp_path)
-        saved = tmp_path / "ml" / "saved_models"
+    def test_too_few_saved_probabilities_are_ignored(self, tmp_path):
+        saved = tmp_path / "models"
         saved.mkdir(parents=True)
         (saved / "advanced_oos_meta.json").write_text(json.dumps({"oos_probabilities": [0.9] * 5}))
 
-        svc = DriftDetectorService()
+        svc = DriftDetectorService(saved_model_dir=saved)
         svc._ensure_initialised()
 
         assert svc._trackers["advanced_oos"]._reference is None
 
-    def test_corrupt_metadata_is_survivable(self, tmp_path, monkeypatch):
+    def test_corrupt_metadata_is_survivable(self, tmp_path):
         """A half-written meta file must not take the drift endpoint down."""
-        monkeypatch.chdir(tmp_path)
-        saved = tmp_path / "ml" / "saved_models"
+        saved = tmp_path / "models"
         saved.mkdir(parents=True)
         (saved / "advanced_oos_meta.json").write_text("{ not json")
 
-        svc = DriftDetectorService()
+        svc = DriftDetectorService(saved_model_dir=saved)
         svc._ensure_initialised()  # must not raise
 
         assert "advanced_oos" in svc._trackers
@@ -462,11 +467,25 @@ class TestGetAllDrift:
         assert payload["total"] == len(_MONITORED_MODELS)
         assert len(payload["drift_reports"]) == len(_MONITORED_MODELS)
 
-    def test_a_quiet_system_is_stable(self, service):
+    def test_a_quiet_unmeasured_system_is_not_reported_stable(self, service):
+        payload = service.get_all_drift()
+
+        assert payload["overall_status"] == "reference_insufficient"
+        assert payload["models_drifted"] == 0
+        assert payload["models_measured"] == 0
+        assert payload["models_unmeasured"] == len(_MONITORED_MODELS)
+
+    def test_all_measured_matching_models_are_stable(self, service):
+        for model in _MONITORED_MODELS:
+            service.set_reference(model, _reference(seed=1))
+            for value in _reference(n=_MIN_WINDOW_SAMPLES + 10, seed=2):
+                service.record_prediction(model, value)
+
         payload = service.get_all_drift()
 
         assert payload["overall_status"] == "stable"
-        assert payload["models_drifted"] == 0
+        assert payload["models_measured"] == len(_MONITORED_MODELS)
+        assert payload["models_unmeasured"] == 0
 
     def test_one_drifting_model_flips_the_overall_status(self, service):
         """This is the value the superadmin dashboard renders."""
