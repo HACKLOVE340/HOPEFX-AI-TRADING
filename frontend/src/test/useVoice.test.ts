@@ -84,6 +84,97 @@ describe('useVoice — unsupported environment', () => {
   });
 });
 
+describe('useVoice — recognition finalization', () => {
+  class FakeRecognition {
+    static latest: FakeRecognition | null = null;
+    lang = '';
+    continuous = false;
+    interimResults = false;
+    onresult: ((event: any) => void) | null = null;
+    onerror: ((event: { error?: string }) => void) | null = null;
+    onend: (() => void) | null = null;
+    start = vi.fn();
+    stop = vi.fn();
+    abort = vi.fn();
+
+    constructor() {
+      FakeRecognition.latest = this;
+    }
+
+    interim(text: string) {
+      this.onresult?.({
+        resultIndex: 0,
+        results: { 0: { 0: { transcript: text }, isFinal: false }, length: 1 },
+      });
+    }
+
+    final(text: string) {
+      this.onresult?.({
+        resultIndex: 0,
+        results: { 0: { 0: { transcript: text }, isFinal: true }, length: 1 },
+      });
+    }
+  }
+
+  beforeEach(() => {
+    FakeRecognition.latest = null;
+    vi.stubGlobal('SpeechRecognition', FakeRecognition);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('delivers the last heard phrase when recognition ends normally without a final flag', () => {
+    const onFinal = vi.fn();
+    const { result } = renderHook(() => useVoice());
+
+    act(() => result.current.startListening(onFinal));
+    const rec = FakeRecognition.latest;
+    expect(rec).not.toBeNull();
+
+    act(() => {
+      rec!.interim('tell me about ancient Rome');
+      rec!.onend?.();
+    });
+
+    expect(onFinal).toHaveBeenCalledTimes(1);
+    expect(onFinal).toHaveBeenCalledWith('tell me about ancient Rome');
+  });
+
+  it('does not deliver an interim phrase after a recognition error', () => {
+    const onFinal = vi.fn();
+    const { result } = renderHook(() => useVoice());
+
+    act(() => result.current.startListening(onFinal));
+    const rec = FakeRecognition.latest;
+
+    act(() => {
+      rec!.interim('possibly misheard');
+      rec!.onerror?.({ error: 'network' });
+      rec!.onend?.();
+    });
+
+    expect(onFinal).not.toHaveBeenCalled();
+  });
+
+  it('delivers a real final result only once even when onend follows', () => {
+    const onFinal = vi.fn();
+    const { result } = renderHook(() => useVoice());
+
+    act(() => result.current.startListening(onFinal));
+    const rec = FakeRecognition.latest;
+
+    act(() => {
+      rec!.final('hello core');
+      rec!.onend?.();
+    });
+
+    expect(onFinal).toHaveBeenCalledTimes(1);
+    expect(onFinal).toHaveBeenCalledWith('hello core');
+  });
+});
+
 describe('voicePrefs', () => {
   beforeEach(() => { localStorage.clear(); });
   afterEach(() => { localStorage.clear(); });
