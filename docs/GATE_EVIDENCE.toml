@@ -637,3 +637,11 @@ kind = "runtime_guard"
 runs = "hopefx_engine.py:HopeFXEngine._execute_decision; HopeFXEngine._on_nuclear_signal; HopeFXEngine._execution_binding_is_safe"
 evidence = "tests/unit/test_shared_paper_execution_truth.py"
 injected = "Missing/foreign executor, unknown mode, pending/rejected/error reports, executor exceptions, invalid measurements/identity, partial position exposure and quote preservation, nuclear refusal, live refusal without retry, and opening-fill feedback. Original 13-test baseline failed; current 16 boundary tests pass. Copied-engine nuclear kill-switch and zero-skill bypasses caused failures. Deterministic executor only; full pre-commit and broker integration are pending, explicitly deferred to owner verification."
+
+
+[[gate]]
+id = "oms_confirmed_execution_observations"
+kind = "runtime_guard"
+runs = "execution/oms.py:OrderLifecycleManager.record_execution_fill; OrderLifecycleManager.fill_order; OrderLifecycleManager.cancel_order; OrderLifecycleManager.expire_orders; hopefx_engine.py:HopeFXEngine._record_execution_in_oms"
+evidence = "tests/unit/test_oms_execution_observations.py; tests/unit/test_shared_paper_execution_truth.py; evidence/flows/shared-paper-oms/command-transcript.json"
+injected = "Real OMS engine regressions reproduce zero-fill/new-ID orders and omitted nuclear fills. Invalid cumulative Decimal measurements/status, identity conflict, quantity/status regression, duplicate and terminal underfilled observations, overfill and synthetic delta fills are exercised. Local cancel/expiry cannot invent broker outcomes; recording invokes no submission/callback. A copied-tree synthetic-fill refusal bypass caused a failure. 32 scoped tests pass; full repository pre-commit and broker/protection/recovery integration remain pending under explicit owner verification handoff."

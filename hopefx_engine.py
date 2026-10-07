@@ -821,6 +821,7 @@ class HopeFXEngine:
                             take_profit=float(take_profit) if take_profit else sized.take_profit_usd,
                         )
                         await self._position_tracker.add_position(pos)
+                    self._record_execution_in_oms(req, report)
                     logger.info(
                         "NuclearSignal executed: fill=%.5f latency=%.1fms",
                         report.average_price,
@@ -1296,6 +1297,33 @@ class HopeFXEngine:
         except Exception as exc:
             logger.debug("_maybe_dispatch_news_event error: %s", exc)
 
+    def _record_execution_in_oms(self, request, report) -> None:
+        """Record execution evidence without a second order submission."""
+        if self._oms is None:
+            return
+        from decimal import Decimal
+
+        try:
+            self._oms.record_execution_fill(
+                order_id=report.order_id,
+                symbol=request.symbol,
+                side=request.side,
+                quantity=Decimal(str(request.quantity)),
+                filled_quantity=Decimal(str(report.filled_quantity)),
+                fill_price=Decimal(str(report.average_price)),
+                status=report.status.name,
+                order_type=request.order_type,
+                price=Decimal(str(request.price)) if request.price is not None else None,
+                strategy_id=request.strategy_id,
+                request_id=request.request_id,
+            )
+        except (ValueError, TypeError, AttributeError) as exc:
+            logger.error(
+                "Confirmed execution %s could not be recorded in OMS; reconciliation required: %s",
+                report.order_id,
+                exc,
+            )
+
     def _execution_binding_is_safe(self) -> bool:
         """Paper signals may only reach the same canonical simulated broker."""
         if self.trading_mode == "live":
@@ -1468,21 +1496,8 @@ class HopeFXEngine:
                         )
                         await self._position_tracker.add_position(pos)
 
-                    # Register with OMS for full order lifecycle tracking
-                    if self._oms is not None:
-                        try:
-                            from decimal import Decimal as _D
-
-                            _oms_order = self._oms.create_order(
-                                symbol=symbol,
-                                side=side,
-                                order_type=order_type,
-                                quantity=_D(str(quantity)),
-                                price=_D(str(exec_price)) if order_type == "LIMIT" else None,
-                            )
-                            self._oms.submit_order(_oms_order.id)
-                        except Exception as _oms_exc:
-                            logger.warning("OMS create_order failed: %s", _oms_exc)
+                    # Observe the already executed fill; never submit it again.
+                    self._record_execution_in_oms(req, report)
 
                     # Opening simulated fills are not settled model outcomes.
                     if self.trading_mode == "paper":

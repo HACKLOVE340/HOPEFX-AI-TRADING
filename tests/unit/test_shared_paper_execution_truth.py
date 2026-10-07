@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sys
 import unittest
+from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType, SimpleNamespace
@@ -18,6 +19,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from brokers.paper_trading import PaperTradingBroker
 from execution.engine import ExecutionReport, ExecutionStatus
+from execution.oms import OMS, OrderStatus
 from execution.position_tracker import PositionTracker
 from hopefx_engine import HopeFXEngine
 from monitoring.trade_logger import TradeLogger
@@ -295,3 +297,44 @@ class TestSharedPaperExecutionTruth(unittest.IsolatedAsyncioTestCase):
             sys.modules, {"kill_switch": switch, "ml.component_skill": skill}
         ):
             await self.engine._on_nuclear_signal(signal)
+
+    async def test_confirmed_partial_fill_is_measured_in_real_oms(self):
+        self.engine._oms = OMS()
+        self.executor(ExecutionStatus.PARTIAL)
+        await self.run_decision()
+        self.assertEqual(list(self.engine._oms.orders), ["paper-order-1"])
+        order = self.engine._oms.orders["paper-order-1"]
+        self.assertEqual(order.status, OrderStatus.PARTIALLY_FILLED)
+        self.assertEqual(order.quantity, Decimal("0.01"))
+        self.assertEqual(order.filled_quantity, Decimal("0.004"))
+        self.assertEqual(order.avg_fill_price, Decimal("2001.0"))
+        self.assertEqual(order.remaining_quantity, Decimal("0.006"))
+        self.assertEqual(
+            self.engine._oms.get_order_book("XAUUSD")["bids"][0]["quantity"], 0.006
+        )
+
+    async def test_confirmed_full_fill_never_resubmits_through_oms(self):
+        submissions = []
+
+        async def submit(*args, **kwargs):
+            submissions.append((args, kwargs))
+            return {"status": "filled", "order_id": "duplicate"}
+
+        self.engine._oms = OMS(broker=SimpleNamespace(place_order=submit))
+        self.executor(filled_quantity=0.01)
+        await self.run_decision()
+        self.assertEqual(list(self.engine._oms.orders), ["paper-order-1"])
+        order = self.engine._oms.orders["paper-order-1"]
+        self.assertEqual(order.status, OrderStatus.FILLED)
+        self.assertEqual(order.filled_quantity, Decimal("0.01"))
+        self.assertEqual(self.engine._oms.get_order_book("XAUUSD")["bids"], [])
+        self.assertEqual(submissions, [])
+
+    async def test_nuclear_confirmed_fill_reaches_real_oms(self):
+        self.engine._oms = OMS()
+        self.executor(ExecutionStatus.PARTIAL)
+        await self.run_nuclear()
+        self.assertEqual(list(self.engine._oms.orders), ["paper-order-1"])
+        order = self.engine._oms.orders["paper-order-1"]
+        self.assertEqual(order.filled_quantity, Decimal("0.004"))
+        self.assertEqual(order.status, OrderStatus.PARTIALLY_FILLED)
