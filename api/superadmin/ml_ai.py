@@ -4,6 +4,7 @@
 """SuperAdmin ML/AI sub-router."""
 
 import logging
+import math
 import re
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -73,6 +74,22 @@ def _live_drift_score() -> float | None:
 
 
 # ── ML / AI ───────────────────────────────────────────────────────────────────
+
+
+def _oos_accuracy_percent(raw: object) -> float | None:
+    """Return a finite percent, or absence for malformed training metrics."""
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError, OverflowError):
+        logger.warning("OOS accuracy is unmeasured: invalid registry or engine value")
+        return None
+    percent = value * 100 if value <= 1.0 else value
+    if not math.isfinite(percent) or not 0.0 <= percent <= 100.0:
+        logger.warning("OOS accuracy is unmeasured: value outside the finite 0–100 percent range")
+        return None
+    return round(percent, 2)
 
 
 def _base_rate_fields(entry: dict | None) -> dict:
@@ -179,10 +196,9 @@ async def get_ml_status(user: TokenPayload = Depends(_require_superadmin)) -> di
         result["predictions_today"] = int(health.get("predict_count", 0))
 
         # oos_accuracy is stored as a fraction (0–1); frontend shows as percentage
-        raw_oos_acc = health.get("oos_accuracy")
-        if raw_oos_acc is not None:
-            oos_acc = float(raw_oos_acc)
-            result["accuracy_7d"] = round(oos_acc * 100 if oos_acc <= 1.0 else oos_acc, 2)
+        oos_acc = _oos_accuracy_percent(health.get("oos_accuracy"))
+        if oos_acc is not None:
+            result["accuracy_7d"] = oos_acc
             result["accuracy_measured"] = True
 
     except Exception as exc:
@@ -237,7 +253,7 @@ async def list_ml_models(user: TokenPayload = Depends(_require_superadmin)) -> d
 
         for name, info in versions.items():
             state = info.get("state", "staging")
-            raw_oos_acc = info.get("oos_accuracy")
+            oos_acc = _oos_accuracy_percent(info.get("oos_accuracy"))
             # Map registry state → MLModel status values. The serving entry
             # says "active" (ml.model_registry.STATE_ACTIVE); this map knew
             # only the legacy "production", so the served model listed as
@@ -257,10 +273,8 @@ async def list_ml_models(user: TokenPayload = Depends(_require_superadmin)) -> d
                     "status": status,
                     # oos_accuracy is stored as a fraction (0–1); the frontend
                     # AccuracyBar expects a 0–100 percent (matches accuracy_7d).
-                    "accuracy": round((lambda a: a * 100 if a <= 1.0 else a)(float(raw_oos_acc)), 2)
-                    if raw_oos_acc is not None
-                    else 0.0,
-                    "accuracy_measured": raw_oos_acc is not None,
+                    "accuracy": oos_acc if oos_acc is not None else 0.0,
+                    "accuracy_measured": oos_acc is not None,
                     "last_trained": info.get("registered_at", _utcnow().isoformat()),
                     "predictions_today": preds_today,
                     # Only the serving (active) model has a live drift score.

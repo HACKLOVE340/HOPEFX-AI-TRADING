@@ -877,6 +877,11 @@ class TestMLEndpoints:
             ({"status": "healthy", "oos_accuracy": None}, False, 0.0),
             ({"status": "healthy", "oos_accuracy": 0.0}, True, 0.0),
             ({"status": "healthy", "oos_accuracy": 0.5734}, True, 57.34),
+            ({"status": "healthy", "oos_accuracy": float("nan")}, False, 0.0),
+            ({"status": "healthy", "oos_accuracy": float("inf")}, False, 0.0),
+            ({"status": "healthy", "oos_accuracy": -0.1}, False, 0.0),
+            ({"status": "healthy", "oos_accuracy": 101.0}, False, 0.0),
+            ({"status": "healthy", "oos_accuracy": "invalid"}, False, 0.0),
         ],
     )
     def test_ml_status_distinguishes_missing_accuracy_from_zero(self, sa_client, health, measured, accuracy):
@@ -901,6 +906,11 @@ class TestMLEndpoints:
             ({"oos_accuracy": None}, False, 0.0),
             ({"oos_accuracy": 0.0}, True, 0.0),
             ({"oos_accuracy": 0.5734}, True, 57.34),
+            ({"oos_accuracy": float("nan")}, False, 0.0),
+            ({"oos_accuracy": float("inf")}, False, 0.0),
+            ({"oos_accuracy": -0.1}, False, 0.0),
+            ({"oos_accuracy": 101.0}, False, 0.0),
+            ({"oos_accuracy": "invalid"}, False, 0.0),
         ],
     )
     def test_ml_model_row_distinguishes_missing_accuracy_from_zero(self, sa_client, entry, measured, accuracy):
