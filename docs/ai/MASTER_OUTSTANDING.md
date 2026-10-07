@@ -1603,8 +1603,9 @@ a real one-sided rally, so treat the first sustained uptrend as new behaviour.
 
 ### A19. Four decisions in `strategies/manager.py`, the package's most-imported module
 
-Found covering it from 31.7% to 90.6%. All four are measured; none is patched,
-because each fix changes a number the platform reports or trades on.
+Found covering it from 31.7% to 90.6%. All four are measured. F285 is fixed
+below; the other three remain open because they change a number the platform
+reports or trades on.
 
 **1. A mean-reversion stop on the wrong side of its own entry (F286, HIGH).**
 The stop is anchored to the band, not the fill: `stop_loss = lower * 0.99` on a
@@ -1634,9 +1635,12 @@ instead of equity. A percentage needs capital in the denominator and P&L does no
 carry it, so the choice is: report drawdown in currency, take a starting-capital
 input, or keep the fraction and document that it is P&L-relative.
 
-**4. `profit_factor` is `float("inf")` with no losses (F285).** Not
-JSON-serialisable under a strict encoder. `None` is the honest value; it changes
-the field's type for consumers.
+**4. ~~`profit_factor` is `float("inf")` with no losses (F285).~~ Fixed
+2026-10-07.** It is now `None` until a gross-loss denominator exists, and a
+finite ratio after losses. The focused unittest failed on `inf` before the
+change, then passed with strict JSON serialization; the existing strategy
+manager tests were updated to the new contract. Full pytest and pre-commit
+remain unverified in the partial workspace.
 
 ### A20. Is the fiat wallet the withdrawal ledger, or is it retired?
 

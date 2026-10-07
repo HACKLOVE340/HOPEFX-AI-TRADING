@@ -154,7 +154,7 @@ class BaseStrategy(abc.ABC):
             "losing_trades": 0,
             "total_pnl": 0.0,
             "win_rate": 0.0,
-            "profit_factor": 0.0,
+            "profit_factor": None,
             "sharpe_ratio": 0.0,
             "max_drawdown": 0.0,
             "last_signal_at": None,
@@ -197,7 +197,7 @@ class BaseStrategy(abc.ABC):
         # Profit factor = gross profit / gross loss
         gross_profit = sum(p for p in self._pnl_history if p > 0)
         gross_loss = abs(sum(p for p in self._pnl_history if p < 0))
-        m["profit_factor"] = round(gross_profit / gross_loss, 4) if gross_loss else float("inf")
+        m["profit_factor"] = round(gross_profit / gross_loss, 4) if gross_loss else None
 
         # Sharpe ratio (annualised, assuming hourly bars)
         if len(self._pnl_history) >= 2:

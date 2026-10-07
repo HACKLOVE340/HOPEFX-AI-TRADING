@@ -27,13 +27,12 @@ consulted the manager.
 **F284 — `max_drawdown` can report more than 100%.** It divides by cumulative
 P&L rather than by account equity, so +10 then −20 measures as `2.0`.
 
-**F285 — `profit_factor` is `float("inf")` when nothing has lost.** `round(inf, 4)`
-is `inf`, and `json.dumps(..., allow_nan=False)` refuses it.
+**F285 — `profit_factor` was `float("inf")` when nothing had lost.** It now
+reports `None` until gross loss provides a denominator; strict JSON writes null.
 
 `risk-metrics-calculation` is the skill those last two come from: *document
 assumptions* and *don't rely on a single metric*. A drawdown figure that exceeds
-1.0 and a profit factor that cannot be serialised are both reporting the
-arithmetic rather than the account.
+1.0 is still reporting the arithmetic rather than the account (F284 remains).
 
 The `backtesting-frameworks` sweep is clean — the two built-in strategies read
 `closes[-period:]` and compare against the last bar, with no window that
@@ -231,25 +230,19 @@ class TestTheTwoMetricsThatCannotBeRight:
             strategy.update_performance({"pnl": pnl})
         assert 0.0 <= strategy.performance_metrics["max_drawdown"] <= 1.0
 
-    def test_the_profit_factor_is_infinity_when_nothing_has_lost(self):
+    def test_the_profit_factor_is_unmeasured_when_nothing_has_lost(self):
         strategy = TrendFollowingStrategy()
         for pnl in (5.0, 10.0):
             strategy.update_performance({"pnl": pnl})
-        assert strategy.performance_metrics["profit_factor"] == float("inf")
+        assert strategy.performance_metrics["profit_factor"] is None
 
-    def test_that_infinity_is_not_valid_json(self):
-        """Which is the part that bites: `list_strategies()` embeds the whole
-        metrics dict under `"performance"`, and a strict encoder refuses it.
-        `json.dumps` allows it by default and emits the non-standard literal
-        `Infinity`, which many clients reject.
-        """
+    def test_unmeasured_profit_factor_is_valid_strict_json(self):
+        """`list_strategies()` embeds these metrics under `performance`."""
         strategy = TrendFollowingStrategy()
         strategy.update_performance({"pnl": 5.0})
         metrics = strategy.performance_metrics
 
-        with pytest.raises(ValueError, match="not JSON compliant"):
-            json.dumps(metrics, allow_nan=False)
-        assert "Infinity" in json.dumps(metrics)
+        assert json.loads(json.dumps(metrics, allow_nan=False))["profit_factor"] is None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
