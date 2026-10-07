@@ -1,0 +1,59 @@
+{
+  "date": "2026-10-07",
+  "parent_commit": "4ace6ecc9d94e45ad2edf9cdef387cb36606c70c",
+  "scope": "Three Python test files and two stale living/historical documents on active branch",
+  "runs": [
+    {
+      "argv": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "-m",
+        "ruff",
+        "format",
+        "--check",
+        "--config",
+        "source-snapshot/pyproject.toml",
+        "gate-check/tests/unit/test_docs_freshness.py",
+        "gate-check/tests/unit/test_execution_engine.py",
+        "gate-check/tests/unit/test_symlink_integrity.py"
+      ],
+      "environment_overrides": {
+        "PYTHONPATH": "task-deps"
+      },
+      "exit_code": 0,
+      "stdout": "3 files already formatted\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+        "-m",
+        "py_compile",
+        "gate-check/tests/unit/test_docs_freshness.py",
+        "gate-check/tests/unit/test_execution_engine.py",
+        "gate-check/tests/unit/test_symlink_integrity.py"
+      ],
+      "environment_overrides": {},
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ],
+  "gate_a_probes": {
+    "current_brain_violations": [],
+    "injected_unauthenticated_route_violations": [
+      "  api/brain_negative.py:306  generate_strategy()"
+    ]
+  },
+  "current_gateway_analyzer_findings": [],
+  "doc_claim_pattern_matches": 0,
+  "test_file_eof": "exactly one LF for each of three files",
+  "unverified": [
+    "full repository pre-commit, doc_metrics and pytest unavailable in partial checkout",
+    "CI job root causes; latest observed job steps empty"
+  ],
+  "notes": [
+    "Gate A factory authentication and chain exception logging already corrected on parent branch; no production changes to those modules.",
+    "Ruff check diagnostics in isolated scratch retain three parent findings due path classification and intentional test Exception; no new lint introduced."
+  ],
+  "format_ast_equivalence": "Three parent/current Python ASTs identical without location attributes"
+}

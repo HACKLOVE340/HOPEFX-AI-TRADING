@@ -19,7 +19,12 @@ from pathlib import Path
 
 import pytest
 
-from scripts.docs_freshness import Baseline, check_all, check_document, checkable_documents
+from scripts.docs_freshness import (
+    Baseline,
+    check_all,
+    check_document,
+    checkable_documents,
+)
 
 pytestmark = [pytest.mark.unit]
 
@@ -49,7 +54,11 @@ class TestTheThreeHistoricalErrors:
         # "Python 3.10 ... is what `Dockerfile` runs". `Dockerfile` EXISTS, so
         # nothing referential is wrong. Only comparing the stated version against
         # the image catches it.
-        doc = _doc(repo, "d.md", "**Python 3.10** is the production target — it is what `Dockerfile` runs.\n")
+        doc = _doc(
+            repo,
+            "d.md",
+            "**Python 3.10** is the production target — it is what `Dockerfile` runs.\n",
+        )
         rules = {f.rule for f in check_document(doc, repo)}
         assert rules == {"python_version_claim"}
 
@@ -73,43 +82,67 @@ class TestTheThreeHistoricalErrors:
         # "`ml/` is legacy data files" — the path exists and no claim pattern
         # covers "what a package is for". Stated so the module's limits are pinned
         # rather than implied.
-        doc = _doc(repo, "d.md", "The `ml/` directory holds legacy data files that are no longer used.\n")
+        doc = _doc(
+            repo,
+            "d.md",
+            "The `ml/` directory holds legacy data files that are no longer used.\n",
+        )
         assert check_document(doc, repo) == []
 
 
 class TestItDistinguishesAssertingFromQuoting:
-    def test_a_document_reporting_the_old_error_is_not_reported(self, repo: Path) -> None:
+    def test_a_document_reporting_the_old_error_is_not_reported(
+        self, repo: Path
+    ) -> None:
         # The first version fired on two documents that DESCRIBE the historical
         # mistake — a backlog table quoting the old wording and the chapter citing
         # it. Same shape as a guard test that banned the strings its own docstrings
         # contained: a checker that cannot tell asserting from quoting fires
         # hardest on the documents written to record the problem.
-        doc = _doc(repo, "d.md", "`CLAUDE.md` stated Python 3.10 matched the Docker image. It did not.\n")
+        doc = _doc(
+            repo,
+            "d.md",
+            "`CLAUDE.md` stated Python 3.10 matched the Docker image. It did not.\n",
+        )
         assert check_document(doc, repo) == []
 
     def test_a_quoted_claim_is_not_reported(self, repo: Path) -> None:
-        doc = _doc(repo, "d.md", 'The old text read "Python 3.10 is the production target" in the Dockerfile note.\n')
+        doc = _doc(
+            repo,
+            "d.md",
+            'The old text read "Python 3.10 is the production target" in the Dockerfile note.\n',
+        )
         assert check_document(doc, repo) == []
 
     def test_but_the_present_tense_claim_still_fires(self, repo: Path) -> None:
         # The half that proves the narrowing did not simply disable the rule.
-        doc = _doc(repo, "d.md", "**Python 3.11** is the production target — it is what `Dockerfile` runs.\n")
+        doc = _doc(
+            repo,
+            "d.md",
+            "**Python 3.11** is the production target — it is what `Dockerfile` runs.\n",
+        )
         assert [f.rule for f in check_document(doc, repo)] == ["python_version_claim"]
 
 
 class TestPrecisionOverRecall:
-    def test_a_missing_file_in_an_existing_directory_is_reported(self, repo: Path) -> None:
+    def test_a_missing_file_in_an_existing_directory_is_reported(
+        self, repo: Path
+    ) -> None:
         doc = _doc(repo, "d.md", "See `ai/gateway/gone.py` for details.\n")
         assert [f.rule for f in check_document(doc, repo)] == ["stale_path"]
 
-    def test_a_path_whose_parent_does_not_exist_is_an_illustration(self, repo: Path) -> None:
+    def test_a_path_whose_parent_does_not_exist_is_an_illustration(
+        self, repo: Path
+    ) -> None:
         # `made_up/` does not exist at all, so this is almost certainly an example
         # rather than a file that moved. Reporting it is how a checker earns a
         # reputation for noise and gets disabled.
         doc = _doc(repo, "d.md", "Put it in `made_up/thing.py` when you get there.\n")
         assert check_document(doc, repo) == []
 
-    def test_a_path_inside_the_git_directory_is_not_a_stale_reference(self, repo: Path) -> None:
+    def test_a_path_inside_the_git_directory_is_not_a_stale_reference(
+        self, repo: Path
+    ) -> None:
         # `.git/` is not part of the work tree. Git can neither track nor ignore
         # it, so the `_is_ignored` guard — which asks `git check-ignore` — returns
         # False and lets the finding through. `.git/hooks/pre-commit` is written
@@ -131,18 +164,28 @@ class TestPrecisionOverRecall:
         doc = _doc(repo, "d.md", "See `.github/workflows/gone.yml`.\n")
         assert [f.rule for f in check_document(doc, repo)] == ["stale_path"]
 
-    def test_a_module_reference_without_its_extension_resolves(self, repo: Path) -> None:
+    def test_a_module_reference_without_its_extension_resolves(
+        self, repo: Path
+    ) -> None:
         # `ml/inference_engine` is an ordinary way to name `ml/inference_engine.py`.
         # Both of the first version's findings in the CONSTITUTION documents were
         # exactly this, and being wrong there costs most.
-        doc = _doc(repo, "d.md", "Strict typing on `ml/inference_engine` and `ai/gateway/client`.\n")
+        doc = _doc(
+            repo,
+            "d.md",
+            "Strict typing on `ml/inference_engine` and `ai/gateway/client`.\n",
+        )
         assert check_document(doc, repo) == []
 
     def test_fenced_code_blocks_are_skipped(self, repo: Path) -> None:
         # The path is BACKTICKED inside the fence. The first version of this test
         # used a bare path, which `_candidate_paths` would not have seen anywhere
         # — so it passed whether or not fences were skipped, and proved nothing.
-        doc = _doc(repo, "d.md", "Text.\n\n```bash\ncat `ai/gateway/whatever.py`\n```\n\nMore.\n")
+        doc = _doc(
+            repo,
+            "d.md",
+            "Text.\n\n```bash\ncat `ai/gateway/whatever.py`\n```\n\nMore.\n",
+        )
         assert check_document(doc, repo) == []
 
     def test_the_same_path_outside_a_fence_is_reported(self, repo: Path) -> None:
@@ -151,7 +194,11 @@ class TestPrecisionOverRecall:
         assert [f.rule for f in check_document(doc, repo)] == ["stale_path"]
 
     def test_placeholders_are_skipped(self, repo: Path) -> None:
-        for body in ("Use `ai/gateway/<your-file>.py`.", "See `path/to/thing.py`.", "Try `ai/gateway/example.py`."):
+        for body in (
+            "Use `ai/gateway/<your-file>.py`.",
+            "See `path/to/thing.py`.",
+            "Try `ai/gateway/example.py`.",
+        ):
             doc = _doc(repo, "d.md", body + "\n")
             assert check_document(doc, repo) == [], body
 
@@ -160,7 +207,9 @@ class TestPrecisionOverRecall:
         doc = _doc(repo, "d.md", "Logs go to `/var/log/hopefx.log`.\n")
         assert check_document(doc, repo) == []
 
-    def test_a_missing_but_gitignored_path_is_not_reported(self, tmp_path: Path) -> None:
+    def test_a_missing_but_gitignored_path_is_not_reported(
+        self, tmp_path: Path
+    ) -> None:
         # data/oanda_paper_start.json is gitignored (.gitignore:166) — it is
         # written at runtime by _stamp_oanda_paper_start() on first OANDA
         # connection and is legitimately absent from a fresh checkout. CHANGELOG.md
@@ -169,14 +218,22 @@ class TestPrecisionOverRecall:
         # Needs the real work tree, same as the gitignore_claim tests above —
         # git check-ignore has nothing to check in a tmp_path with no .git.
         real = Path(__file__).resolve().parent.parent.parent
-        doc = _doc(tmp_path, "d.md", "Gate: `data/oanda_paper_start.json`, started 2026-03-27.\n")
+        doc = _doc(
+            tmp_path,
+            "d.md",
+            "Gate: `data/oanda_paper_start.json`, started 2026-03-27.\n",
+        )
         assert check_document(doc, real) == []
 
-    def test_a_missing_path_that_is_not_gitignored_is_still_reported(self, tmp_path: Path) -> None:
+    def test_a_missing_path_that_is_not_gitignored_is_still_reported(
+        self, tmp_path: Path
+    ) -> None:
         # The positive control: gitignore-awareness must not swallow every miss,
         # only the ones the repo has actually declared as generated.
         real = Path(__file__).resolve().parent.parent.parent
-        doc = _doc(tmp_path, "d.md", "See `ai/gateway/definitely_does_not_exist_xyz.py`.\n")
+        doc = _doc(
+            tmp_path, "d.md", "See `ai/gateway/definitely_does_not_exist_xyz.py`.\n"
+        )
         assert [f.rule for f in check_document(doc, real)] == ["stale_path"]
 
 
@@ -185,7 +242,9 @@ class TestItIsScopedWhereStalenessIsADefect:
         # A postmortem naming a file that later moved is still an accurate record
         # of what was true then. 172 of the first 250 findings were in
         # docs/archive/, and reporting those every run buries the ones that matter.
-        checkable = set(checkable_documents(Path(__file__).resolve().parent.parent.parent))
+        checkable = set(
+            checkable_documents(Path(__file__).resolve().parent.parent.parent)
+        )
         assert not [p for p in checkable if p.startswith("docs/archive/")]
 
     def test_the_living_corpus_is_actually_checked(self) -> None:
@@ -199,7 +258,9 @@ class TestItIsScopedWhereStalenessIsADefect:
 class TestTheRatchet:
     def test_the_committed_baseline_holds_the_corpus_clean(self) -> None:
         blocking = [f for f in check_all() if f.blocking]
-        assert not blocking, "new findings: " + "; ".join(f"{f.document}:{f.line} {f.detail}" for f in blocking[:5])
+        assert not blocking, "new findings: " + "; ".join(
+            f"{f.document}:{f.line} {f.detail}" for f in blocking[:5]
+        )
 
     def test_the_baseline_has_not_silenced_the_checker(self, tmp_path: Path) -> None:
         """The checker still FINDS a stale reference when one exists.
@@ -235,7 +296,9 @@ class TestTheRatchet:
 
         # Positive control on the harness itself: a scope that found no
         # documents would make the assertion below vacuous.
-        assert len(checkable_documents(tmp_path)) >= 1, "the checker saw no documents at all"
+        assert len(checkable_documents(tmp_path)) >= 1, (
+            "the checker saw no documents at all"
+        )
 
         findings = check_all(repo=tmp_path, baseline=Baseline())
         assert findings, (

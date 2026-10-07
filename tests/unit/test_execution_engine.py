@@ -70,12 +70,16 @@ def _data_layer_reports_safe(monkeypatch):
 
 class TestExecutionRequest:
     def test_valid_buy_market(self):
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0, order_type="MARKET")
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=1.0, order_type="MARKET"
+        )
         assert req.symbol == "XAUUSD"
         assert req.side == "BUY"
 
     def test_valid_sell_limit(self):
-        req = ExecutionRequest(symbol="XAUUSD", side="SELL", quantity=1.0, order_type="LIMIT", price=1950.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="SELL", quantity=1.0, order_type="LIMIT", price=1950.0
+        )
         assert req.price == 1950.0
 
     def test_invalid_side_raises(self):
@@ -112,7 +116,9 @@ class TestExecutionRequest:
 
     def test_invalid_order_type_raises(self):
         with pytest.raises(ValueError, match="order_type"):
-            ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0, order_type="TWAP")
+            ExecutionRequest(
+                symbol="XAUUSD", side="BUY", quantity=1.0, order_type="TWAP"
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -191,7 +197,9 @@ class _ConnectedPaperBroker(PaperTradingBroker):
     def is_connected(self) -> bool:
         return self.connected
 
-    def place_order(self, symbol, side, order_type, quantity, price=None, stop_price=None, **kwargs):
+    def place_order(
+        self, symbol, side, order_type, quantity, price=None, stop_price=None, **kwargs
+    ):
         order = super().place_order(symbol, side, order_type, quantity, price=price)
         if order is not None and self._forced_status != OrderStatus.FILLED:
             order.status = self._forced_status
@@ -209,7 +217,9 @@ class _ConnectedPaperBroker(PaperTradingBroker):
         )
 
 
-def _make_broker_manager(order_status: OrderStatus = OrderStatus.FILLED) -> _ConnectedPaperBroker:
+def _make_broker_manager(
+    order_status: OrderStatus = OrderStatus.FILLED,
+) -> _ConnectedPaperBroker:
     """Return a real connected PaperTradingBroker for ExecutionEngine tests."""
     return _ConnectedPaperBroker(order_status)
 
@@ -312,13 +322,24 @@ class TestExecutionEngine:
         class _FailingBroker(_ConnectedPaperBroker):
             """Real broker that always raises on place_order to trigger circuit breaker."""
 
-            def place_order(self, symbol, side, order_type, quantity, price=None, stop_price=None, **kwargs):
+            def place_order(
+                self,
+                symbol,
+                side,
+                order_type,
+                quantity,
+                price=None,
+                stop_price=None,
+                **kwargs,
+            ):
                 raise RuntimeError("broker down")
 
         broker = _FailingBroker()
         risk = _make_risk_manager()
         engine = ExecutionEngine(broker, risk)
-        engine._circuit_breaker = EngineCircuitBreaker(max_failures=2, window_sec=60.0, reset_sec=9999.0)
+        engine._circuit_breaker = EngineCircuitBreaker(
+            max_failures=2, window_sec=60.0, reset_sec=9999.0
+        )
         await engine.start()
 
         req = ExecutionRequest(
@@ -417,7 +438,16 @@ class TestExecutionEngine:
         class _ErrorBroker(_ConnectedPaperBroker):
             """Real broker that raises on place_order to test error handling."""
 
-            def place_order(self, symbol, side, order_type, quantity, price=None, stop_price=None, **kwargs):
+            def place_order(
+                self,
+                symbol,
+                side,
+                order_type,
+                quantity,
+                price=None,
+                stop_price=None,
+                **kwargs,
+            ):
                 raise RuntimeError("connection lost")
 
         broker = _ErrorBroker()
@@ -441,7 +471,16 @@ class TestExecutionEngine:
         class _CatastrophicBroker(_ConnectedPaperBroker):
             """Real broker that raises an unexpected exception."""
 
-            def place_order(self, symbol, side, order_type, quantity, price=None, stop_price=None, **kwargs):
+            def place_order(
+                self,
+                symbol,
+                side,
+                order_type,
+                quantity,
+                price=None,
+                stop_price=None,
+                **kwargs,
+            ):
                 raise Exception("catastrophic failure")
 
         broker = _CatastrophicBroker()
