@@ -645,3 +645,11 @@ kind = "runtime_guard"
 runs = "execution/oms.py:OrderLifecycleManager.record_execution_fill; OrderLifecycleManager.fill_order; OrderLifecycleManager.cancel_order; OrderLifecycleManager.expire_orders; hopefx_engine.py:HopeFXEngine._record_execution_in_oms"
 evidence = "tests/unit/test_oms_execution_observations.py; tests/unit/test_shared_paper_execution_truth.py; evidence/flows/shared-paper-oms/command-transcript.json"
 injected = "Real OMS engine regressions reproduce zero-fill/new-ID orders and omitted nuclear fills. Invalid cumulative Decimal measurements/status, identity conflict, quantity/status regression, duplicate and terminal underfilled observations, overfill and synthetic delta fills are exercised. Local cancel/expiry cannot invent broker outcomes; recording invokes no submission/callback. A copied-tree synthetic-fill refusal bypass caused a failure. 32 scoped tests pass; full repository pre-commit and broker/protection/recovery integration remain pending under explicit owner verification handoff."
+
+
+[[gate]]
+id = "shared_paper_tick_truth"
+kind = "runtime_guard"
+runs = "hopefx_engine.py:HopeFXEngine._init_broker; HopeFXEngine._poll_symbol; HopeFXEngine._on_tick; brokers/paper_trading.py:PaperTradingBroker.observe_tick"
+evidence = "tests/unit/test_shared_paper_tick_bridge.py; evidence/flows/shared-paper-ticks/command-transcript.json"
+injected = "Static paper seed cannot turn into a feed quote; missing broker connection and Redis-dependent multiworker startup refuse. Inject stale, future, wrong-symbol, malformed, out-of-order and equal-time replayed ticks and stale enrichment. Brokers must not mark or trigger brackets from these. Real fresh quotes update broker, execution and tracker before H1 closes; measured bracket close reconciles only matching opening-order identity, side, entry and quantity, while unrelated exposure is retained. Brackets use bid for long liquidation and ask for short liquidation; cached enrichment cannot mask a fresh feed quote. Four reviewer-driven tests failed first, then 18 bridge and 32 execution tests passed locally. Full pre-commit and integration checks remain pending under explicit owner verification handoff."

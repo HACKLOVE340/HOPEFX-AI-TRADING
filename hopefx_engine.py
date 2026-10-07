@@ -579,6 +579,16 @@ class HopeFXEngine:
             self._init_mt5()
         else:
             self._init_generic_broker()
+        # The paper connector starts disconnected. Never advertise execution
+        # before its account restore / multi-worker consistency check succeeds.
+        from brokers.paper_trading import PaperTradingBroker
+
+        if (
+            isinstance(self._broker, PaperTradingBroker)
+            and not self._broker.connected
+            and not await self._broker.connect()
+        ):
+            raise RuntimeError("Paper broker connection refused; execution unavailable")
 
     async def _init_oanda(self) -> None:
         """
@@ -943,6 +953,22 @@ class HopeFXEngine:
     async def _poll_symbol(self, symbol: str) -> None:
         try:
             price_data: Any = None
+            from brokers.paper_trading import PaperTradingBroker
+
+            if isinstance(self._broker, PaperTradingBroker):
+                # The seed table is not feed evidence. Replay only the original
+                # timestamped tick; _on_tick validates its age before marking.
+                tick = self._broker._read_tick(symbol)
+                if tick is None:
+                    return
+                await self._on_tick(
+                    symbol=symbol.replace("_", "/"),
+                    bid=tick.bid,
+                    ask=tick.ask,
+                    mid=tick.mid,
+                    tick_timestamp=tick.timestamp,
+                )
+                return
             if hasattr(self._broker, "get_price"):
                 price_data = self._broker.get_price(symbol)
             elif hasattr(self._broker, "market_prices"):
@@ -968,7 +994,14 @@ class HopeFXEngine:
 
     # ── tick handler ──────────────────────────────────────────────────────────
 
-    async def _on_tick(self, symbol: str, bid: float, ask: float, mid: float) -> None:
+    async def _on_tick(
+        self,
+        symbol: str,
+        bid: float,
+        ask: float,
+        mid: float,
+        tick_timestamp: datetime | None = None,
+    ) -> None:
         """
         Full intelligence pipeline for one tick.
 
@@ -980,16 +1013,45 @@ class HopeFXEngine:
         consensus tick (which has real bid/ask from GoldAPI). This ensures the
         OHLCV window has realistic spread-derived high/low rather than doji bars.
         """
+        import math
+        from types import SimpleNamespace
+
+        if (
+            any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in (bid, ask, mid))
+            or not all(math.isfinite(value) and value > 0 for value in (bid, ask, mid))
+            or not bid <= mid <= ask
+        ):
+            logger.warning("Invalid market tick refused for %s", symbol)
+            return
+
         sym_key = symbol.replace("/", "_")
-
-        # Feed mid-price into rolling correlation calculator for risk checks.
-        if self._risk_manager is not None:
-            with contextlib.suppress(Exception):
-                self._risk_manager.update_correlation_prices(sym_key, mid)
-
-        if sym_key not in self._ohlcv_window:
-            self._ohlcv_window[sym_key] = deque(maxlen=500)
-
+        received_at = datetime.now(timezone.utc)
+        source_timestamp = received_at if tick_timestamp is None else tick_timestamp
+        source_seconds = received_at.timestamp()
+        if tick_timestamp is not None:
+            try:
+                if isinstance(tick_timestamp, bool):
+                    raise TypeError("Boolean timestamp is not a tick time")
+                source_seconds = (
+                    source_timestamp.timestamp()
+                    if isinstance(source_timestamp, datetime) else float(source_timestamp)
+                )
+                if (
+                    not math.isfinite(source_seconds)
+                    or source_seconds > received_at.timestamp() + 5
+                ):
+                    logger.warning("Invalid source tick time refused for %s", symbol)
+                    return
+            except (TypeError, ValueError, OverflowError):
+                logger.warning("Invalid source timestamp refused for %s", symbol)
+                return
+        if (
+            self.trading_mode == "paper"
+            and self._broker._price_stale_secs > 0
+            and received_at.timestamp() - source_seconds > self._broker._price_stale_secs
+        ):
+            logger.warning("Stale paper source tick refused for %s", symbol)
+            return
         # Enrich with real bid/ask from data layer orchestrator when available.
         # NuclearStreamer delivers bid=ask=mid (no spread). The orchestrator's
         # consensus tick has real bid/ask from GoldAPI — use it to compute a
@@ -998,15 +1060,133 @@ class HopeFXEngine:
         if self._dl_orchestrator:
             try:
                 dl_tick = self._dl_orchestrator.get_latest_tick()
-                if dl_tick and dl_tick.is_valid() and abs(dl_tick.mid - mid) / max(mid, 1.0) < 0.005:
+                dl_stamp = getattr(dl_tick, "timestamp", None)
+                dl_symbol = str(getattr(dl_tick, "symbol", ""))
+                dl_age = (
+                    (received_at - dl_stamp).total_seconds()
+                    if isinstance(dl_stamp, datetime) and dl_stamp.tzinfo is not None
+                    else float("inf")
+                )
+                dl_limit = 120.0
+                if self.trading_mode == "paper" and self._broker._price_stale_secs > 0:
+                    dl_limit = min(dl_limit, self._broker._price_stale_secs)
+                previously_seen = float("-inf")
+                if self.trading_mode == "paper":
+                    previously_seen = max(
+                        (
+                            stamp for alias, stamp in self._broker._price_timestamps.items()
+                            if alias.replace("/", "").replace("_", "").upper()
+                            == symbol.replace("/", "").replace("_", "").upper()
+                            and alias in self._broker._fed_symbols
+                        ),
+                        default=float("-inf"),
+                    )
+                if (
+                    dl_tick
+                    and dl_tick.is_valid()
+                    and dl_symbol.replace("/", "").replace("_", "").upper()
+                    == symbol.replace("/", "").replace("_", "").upper()
+                    and -5 <= dl_age <= dl_limit
+                    and dl_stamp.timestamp() > previously_seen
+                    and (
+                        tick_timestamp is None
+                        or dl_stamp.timestamp() >= source_seconds
+                    )
+                    and all(
+                        math.isfinite(value) and value > 0
+                        for value in (dl_tick.bid, dl_tick.mid, dl_tick.ask)
+                    )
+                    and dl_tick.bid <= dl_tick.mid <= dl_tick.ask
+                    and abs(dl_tick.mid - mid) / max(mid, 1.0) < 0.005
+                ):
                     # Use orchestrator mid if NuclearStreamer price is within 0.5%
                     # (sanity check — reject if sources diverge significantly)
                     _real_bid = dl_tick.bid
                     _real_ask = dl_tick.ask
                     spread = dl_tick.spread
                     mid = dl_tick.mid
+                    source_timestamp = dl_stamp
             except Exception:  # nosec B110 - intentional fallback to NuclearStreamer price
                 ...  # nosec B110
+
+        if (
+            not all(math.isfinite(value) and value > 0 for value in (_real_bid, _real_ask, mid))
+            or not _real_bid <= mid <= _real_ask
+        ):
+            logger.warning("Invalid enriched quote refused for %s", symbol)
+            return
+
+        # The source tick's timestamp stays attached through polling, so a
+        # stale quote cannot become fresh merely by being polled again.
+        tick = SimpleNamespace(
+            symbol=symbol,
+            bid=_real_bid,
+            ask=_real_ask,
+            mid=mid,
+            timestamp=source_timestamp,
+            source="hopefx_engine",
+        )
+        if self.trading_mode == "paper":
+            from brokers.paper_trading import PaperTradingBroker
+
+            if not isinstance(self._broker, PaperTradingBroker):
+                logger.error("Paper tick refused: canonical broker unavailable")
+                return
+            try:
+                if not self._broker.observe_tick(tick):
+                    logger.warning("Paper tick refused for %s", symbol)
+                    return
+            except (RuntimeError, ValueError, ConnectionError) as exc:
+                logger.error("Paper tick unavailable for %s: %s", symbol, type(exc).__name__)
+                return
+
+        if self.trading_mode == "paper" and self._position_tracker is not None:
+            for closed in self._broker._last_observed_closures:
+                closed_symbol = str(closed.symbol).replace("/", "").replace("_", "").upper()
+                from core.side import normalise_side
+
+                same_symbol = [
+                    pos for pos in self._position_tracker.get_all_positions()
+                    if pos.symbol.replace("/", "").replace("_", "").upper() == closed_symbol
+                ]
+                candidates = [
+                    pos for pos in same_symbol
+                    if pos.id == getattr(closed, "position_id", None)
+                    and normalise_side(pos.side) == normalise_side(closed.side)
+                ]
+                exit_quantity = float(closed.exit_quantity)
+                if (
+                    not getattr(closed, "position_id", None)
+                    or len(candidates) != len(same_symbol)
+                    or not candidates
+                    or not math.isclose(
+                        sum(pos.quantity for pos in candidates), exit_quantity, rel_tol=1e-9
+                    )
+                    or not math.isclose(
+                        sum(pos.entry_price * pos.quantity for pos in candidates) / exit_quantity,
+                        float(closed.entry_price), rel_tol=1e-9, abs_tol=1e-8,
+                    )
+                ):
+                    logger.error("Paper closure exposure mismatch for %s; reconciliation required", closed.symbol)
+                    continue
+                for pos in candidates:
+                    await self._position_tracker.close_position(pos.id, float(closed.exit_price))
+                if self._risk_manager is not None:
+                    self._risk_manager.notify_position_closed(closed.symbol)
+
+        if self._execution_engine is not None:
+            self._execution_engine.update_last_tick(symbol, tick)
+        if self._position_tracker is not None:
+            for alias in dict.fromkeys((symbol, sym_key, sym_key.replace("_", ""))):
+                await self._position_tracker.update_prices(alias, mid)
+
+        # Feed mid-price into rolling correlation calculator for risk checks.
+        if self._risk_manager is not None:
+            with contextlib.suppress(Exception):
+                self._risk_manager.update_correlation_prices(sym_key, mid)
+
+        if sym_key not in self._ohlcv_window:
+            self._ohlcv_window[sym_key] = deque(maxlen=500)
 
         # Build OHLCV bar: use spread to give high/low realistic range.
         # Without spread, every bar is a doji — the ML model gets zero ATR signal.

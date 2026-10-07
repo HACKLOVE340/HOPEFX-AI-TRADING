@@ -26,6 +26,34 @@ they are not equally trustworthy, so they are separated:
 
 ---
 
+## Shared paper market-tick bridge — 2026-10-07
+
+The canonical paper broker is connected and its account restore checked before the
+engine advertises readiness. Seed prices are not treated as feed ticks. A fresh,
+timestamped quote marks the same broker used for fills and stop/target exits,
+the execution tick cache and the position tracker even before an H1 bar closes.
+Only measured broker closures with matching opening-order lineage, symbol, side,
+exposure and entry price remove tracker positions; disagreement is logged for
+reconciliation. Brackets test the executable bid for long exits and ask for
+short exits.
+Data-layer enrichment requires matching symbol, valid quote shape and its own
+fresh source timestamp. Source ticks cannot be refreshed by enrichment, and
+older or replayed paper quotes cannot trigger brackets after newer quotes. A cached
+enrichment tick cannot suppress a newer feed quote.
+
+Four reviewer-driven regression assertions failed against the draft before the
+fixes (stale enrichment, timestamp preservation, opposite-side deletion and
+out-of-order bracket closure). The local scoped bridge suite has 18 passing
+cases and the related execution suite 32 passing cases. The changed test file
+passes Ruff; the two production files retain exactly 66 existing Ruff findings
+from the branch baseline, with no added finding. Compilation passes.
+Full repository pre-commit and integration checks cannot be run in the partial
+source snapshot and remain pending under the owner's explicit verification
+handoff. Redis multiworker restore and timestamp ordering, full feed/browser/venue behavior,
+and durable tracker reconciliation still need end-to-end proof. Model edge is unproven;
+live signals remain off. See `tests/unit/test_shared_paper_tick_bridge.py` and
+`evidence/flows/shared-paper-ticks/command-transcript.json`.
+
 
 ## AI/ML final-verification continuation — 2026-10-06
 

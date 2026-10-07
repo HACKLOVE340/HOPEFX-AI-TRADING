@@ -340,6 +340,9 @@ class PaperTradingBroker(BrokerConnector):
         self.orders: dict[str, Order] = {}
         self.positions: dict[str, Position] = {}
         self._closed_trades: list[Any] = []
+        # Closure evidence produced by the most recent accepted tick in this
+        # instance; never infer a close from a price alone.
+        self._last_observed_closures: tuple[Any, ...] = ()
         # Actual slippage-adjusted fill price of the most recent close, keyed by
         # the reference passed to close_position (symbol and/or position id).
         # Consumed via get_last_close_fill_price() so callers book realised P&L
@@ -1069,6 +1072,7 @@ class PaperTradingBroker(BrokerConnector):
                 take_profit=take_profit,
                 commission=commission,
                 model_version=model_version,
+                order_id=order_id,
             )
             order.brackets_requested = stop_loss is not None or take_profit is not None
             order.brackets_applied = True
@@ -1218,12 +1222,25 @@ class PaperTradingBroker(BrokerConnector):
         return {"status": "ok", "position_id": position_id, "closed_quantity": quantity}
 
     @_consistent_account
-    def _check_brackets(self, symbol: str) -> None:
+    def _check_brackets(self, symbol: str, tick=None) -> None:
         position = self.positions.get(symbol)
         if position is None:
             return
-        price = self.market_prices.get(symbol, 0)
         is_buy = position.side == OrderSide.BUY
+        if tick is None:
+            tick = self._latest_ticks.get(symbol)
+        if tick is not None:
+            stamp = getattr(tick, "timestamp", None)
+            stamp = stamp.timestamp() if isinstance(stamp, datetime) else stamp
+            if stamp is None or (
+                self._price_stale_secs > 0 and time.time() - float(stamp) > self._price_stale_secs
+            ):
+                return
+            # Long liquidation sells at bid; short liquidation buys at ask.
+            price = float(tick.bid if is_buy else tick.ask)
+        else:
+            # Explicit scalar price updates retain their legacy demo behavior.
+            price = self.market_prices.get(symbol, 0)
         sl, tp = position.stop_loss, position.take_profit
         stop_hit = sl is not None and (price <= sl if is_buy else price >= sl)
         profit_hit = tp is not None and (price >= tp if is_buy else price <= tp)
@@ -1257,6 +1274,40 @@ class PaperTradingBroker(BrokerConnector):
         self._fed_symbols.add(symbol)
         self._latest_ticks[symbol] = tick
 
+    @_consistent_account
+    def observe_tick(self, tick) -> bool:
+        """Accept a fresh quote for opening fills, marks and existing brackets."""
+        if not self.connected:
+            return False
+        try:
+            symbol = str(tick.symbol)
+            bid, ask, mid = float(tick.bid), float(tick.ask), float(tick.mid)
+            stamp = tick.timestamp
+            stamp = stamp.timestamp() if isinstance(stamp, datetime) else float(stamp)
+        except (TypeError, ValueError, AttributeError, OverflowError):
+            return False
+        if (
+            not symbol
+            or not all(math.isfinite(value) and value > 0 for value in (bid, ask, mid, stamp))
+            or not bid <= mid <= ask
+            or stamp > time.time() + 5
+            or (self._price_stale_secs > 0 and time.time() - stamp > self._price_stale_secs)
+        ):
+            return False
+        normalized = symbol.replace("/", "").replace("_", "").upper()
+        if any(
+            existing.replace("/", "").replace("_", "").upper() == normalized
+            and stamp <= previous
+            for existing, previous in self._price_timestamps.items()
+            if existing in self._fed_symbols
+        ):
+            return False
+        before_closes = len(self._closed_trades)
+        self._apply_tick(symbol, tick)
+        self._apply_tick_and_brackets(tick)
+        self._last_observed_closures = tuple(self._closed_trades[before_closes:])
+        return True
+
     def _apply_tick_and_brackets(self, tick) -> None:
         """Apply one feed tick to exposure restored inside the account operation."""
         normalized = str(tick.symbol).replace("/", "").replace("_", "").upper()
@@ -1265,7 +1316,7 @@ class PaperTradingBroker(BrokerConnector):
             if symbol.replace("/", "").replace("_", "").upper() != normalized:
                 continue
             self._apply_tick(symbol, tick)
-            self._check_brackets(symbol)
+            self._check_brackets(symbol, tick=tick)
 
     def _refresh_mark(self, symbol: str) -> None:
         """Refresh marks from the broker-independent feed, preserving tick age."""
@@ -1348,6 +1399,7 @@ class PaperTradingBroker(BrokerConnector):
 
         record = SimpleNamespace(
             trade_id=str(uuid.uuid4()),
+            position_id=position.id if position.id and position.id != position.symbol else None,
             user_id=self._user_id,
             symbol=position.symbol,
             side=normalise_side(position.side),
@@ -1746,6 +1798,7 @@ class PaperTradingBroker(BrokerConnector):
         take_profit: float | None = None,
         commission: float = 0.0,
         model_version: str | None = None,
+        order_id: str | None = None,
     ):
         """Update or create position"""
         position_side = "LONG" if side == OrderSide.BUY else "SHORT"
@@ -1761,6 +1814,7 @@ class PaperTradingBroker(BrokerConnector):
                 * (1 if position.side == OrderSide.BUY else -1)
             )
             closed = Position(
+                id=position.id,
                 symbol=symbol,
                 side=position.side,
                 quantity=closed_qty,
@@ -1802,6 +1856,8 @@ class PaperTradingBroker(BrokerConnector):
         if symbol in self.positions:
             # Update existing position
             position = self.positions[symbol]
+            # Multiple opening orders have no single tracker identity.
+            position.id = ""
 
             total_quantity = position.quantity + quantity
             if total_quantity <= 0:
@@ -1823,6 +1879,7 @@ class PaperTradingBroker(BrokerConnector):
         else:
             # Create new position
             self.positions[symbol] = Position(
+                id=order_id or "",
                 symbol=symbol,
                 side=position_side,
                 quantity=quantity,
