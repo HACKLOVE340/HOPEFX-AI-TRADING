@@ -629,3 +629,11 @@ kind = "runtime_guard"
 runs = "brokers/paper_trading.py:_consistent_account; PaperTradingBroker.invoke_consistent; PaperTradingBroker.close_all_positions; PaperTradingBroker.get_equity_history; core/account_registry.py:AccountRegistry._on_price_tick"
 evidence = "tests/unit/test_paper_direct_account_operations.py; tests/unit/test_paper_connect_restore.py"
 injected = "Call ordinary broker entry methods from two stale workers and require one committed book; trigger bracket closes from price, position read and feed callback; close-all from a stale worker; refuse API_WORKERS>1 without Redis at method and connect boundaries; refresh equity without rewriting a snapshot; skip full tick snapshot on unexposed accounts. Deterministic shared boundary, not a real Redis concurrency run."
+
+
+[[gate]]
+id = "shared_paper_execution_truth"
+kind = "runtime_guard"
+runs = "hopefx_engine.py:HopeFXEngine._execute_decision; HopeFXEngine._on_nuclear_signal; HopeFXEngine._execution_binding_is_safe"
+evidence = "tests/unit/test_shared_paper_execution_truth.py"
+injected = "Missing/foreign executor, unknown mode, pending/rejected/error reports, executor exceptions, invalid measurements/identity, partial position exposure and quote preservation, nuclear refusal, live refusal without retry, and opening-fill feedback. Original 13-test baseline failed; current 16 boundary tests pass. Copied-engine nuclear kill-switch and zero-skill bypasses caused failures. Deterministic executor only; full pre-commit and broker integration are pending, explicitly deferred to owner verification."

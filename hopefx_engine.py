@@ -34,13 +34,14 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from typing import Any, ClassVar
 import logging
+import math
 import os
 import signal
 import sys
 from collections import deque
 from datetime import datetime, timezone
+from typing import Any, ClassVar
 
 # ── Prometheus metrics ────────────────────────────────────────────────────────
 # Imported from core.metrics so they are registered in the shared Prometheus
@@ -68,6 +69,29 @@ logging.basicConfig(
     datefmt="%H:%M:%S",
 )
 logger = logging.getLogger("hopefx")
+
+
+def _confirmed_execution_fill(report: object) -> bool:
+    """Require a measured, identifiable fill before recording its effects."""
+    if getattr(getattr(report, "status", None), "name", None) not in ("FILLED", "PARTIAL"):
+        return False
+    order_id = getattr(report, "order_id", None)
+    if not isinstance(order_id, str) or not order_id.strip():
+        return False
+    measurements = (
+        getattr(report, "filled_quantity", None),
+        getattr(report, "average_price", None),
+    )
+    try:
+        return all(
+            not isinstance(value, bool)
+            and isinstance(value, (int, float))
+            and math.isfinite(value)
+            and value > 0
+            for value in measurements
+        )
+    except (TypeError, ValueError, OverflowError):
+        return False
 
 
 # ── config helpers ────────────────────────────────────────────────────────────
@@ -681,6 +705,8 @@ class HopeFXEngine:
         the canonical ExecutionEngine path (OTel, TCA, pre-trade gate, SL/TP).
         Falls back to _execute_decision() if ExecutionEngine is unavailable.
         """
+        if not self._execution_binding_is_safe():
+            return
         try:
             # Kill-switch gate (fail closed). The ExecutionEngine path enforces
             # this too, but the fallback to direct broker calls below does not —
@@ -768,11 +794,7 @@ class HopeFXEngine:
                     metadata={"confidence": confidence, "source": "nuclear_agent"},
                 )
                 report = await self._execution_engine.execute(req)
-                if (
-                    report.status.name in ("FILLED", "PARTIAL")
-                    and report.filled_quantity > 0
-                    and report.average_price > 0
-                ):
+                if _confirmed_execution_fill(report):
                     self._trade_logger.log_fill(
                         symbol=symbol,
                         side=side,
@@ -780,6 +802,7 @@ class HopeFXEngine:
                         requested_price=entry_price,
                         fill_price=report.average_price,
                         broker=self.broker_name,
+                        order_id=report.order_id,
                         notes=f"nuclear|latency={report.latency_ms:.1f}ms",
                     )
                     self._risk_manager.notify_position_opened(symbol)
@@ -1273,6 +1296,30 @@ class HopeFXEngine:
         except Exception as exc:
             logger.debug("_maybe_dispatch_news_event error: %s", exc)
 
+    def _execution_binding_is_safe(self) -> bool:
+        """Paper signals may only reach the same canonical simulated broker."""
+        if self.trading_mode == "live":
+            return True  # Existing live authorization and risk gates still apply.
+        if self.trading_mode != "paper":
+            logger.error("Order refused: unknown trading mode %r", self.trading_mode)
+            return False
+        try:
+            from brokers.paper_trading import PaperTradingBroker
+
+            broker = getattr(self, "_broker", None)
+            executor = getattr(self, "_execution_engine", None)
+            if (
+                executor is not None
+                and isinstance(broker, PaperTradingBroker)
+                and getattr(executor, "_broker", None) is broker
+            ):
+                return True
+        except ImportError as exc:
+            logger.error("Paper execution binding unavailable: %s", type(exc).__name__)
+            return False
+        logger.error("Paper order refused: canonical paper execution binding unavailable")
+        return False
+
     async def _execute_decision(
         self,
         decision,
@@ -1283,13 +1330,17 @@ class HopeFXEngine:
         """
         Execute a brain decision through the canonical ExecutionEngine path.
 
-        Routes through ExecutionEngine (OTel tracing, TCA, 12-check pre-trade
-        gate, SL/TP monitor, Redis state persistence) when available.  Falls
-        back to direct broker calls only if ExecutionEngine failed to start.
+        Routes paper and live through ExecutionEngine (OTel tracing, TCA,
+        pre-trade gate, SL/TP monitor, Redis state persistence). Paper refuses
+        when its canonical simulated broker binding is unavailable. The existing
+        direct broker fallback is restricted to live mode.
 
         When ``sniper_setup`` is provided the order is placed as a LIMIT order
         at the CE level with sniper-derived SL/TP; otherwise MARKET at ``price``.
         """
+        if not self._execution_binding_is_safe():
+            return
+
         import inspect as _inspect
 
         side = "BUY" if decision.action == "long" else "SELL"
@@ -1334,33 +1385,7 @@ class HopeFXEngine:
             )
             quantity = max_qty
 
-        if self.trading_mode != "live":
-            logger.info(
-                "[PAPER] %s %s %s %.4f lots @ %.5f  sl=%.5f tp=%.5f  conf=%.3f  reason=%s",
-                order_type,
-                side,
-                symbol,
-                quantity,
-                exec_price,
-                stop_loss_price,
-                take_profit_price,
-                decision.confidence,
-                decision.reason,
-            )
-            self._trade_logger.log_fill(
-                symbol=symbol,
-                side=side,
-                lots=quantity,
-                requested_price=exec_price,
-                fill_price=price,
-                pnl=0.0,
-                broker=self.broker_name,
-                notes=f"paper|{decision.reason}",
-            )
-            self._risk_manager.notify_position_opened(symbol)
-            return
-
-        # ── Live execution — route through ExecutionEngine (canonical path) ────
+        # ── Measured execution — route through ExecutionEngine ────────────────
         # ExecutionEngine provides: OTel tracing, TCA recording, 12-check
         # pre-trade gate, SL/TP monitor, Redis state persistence, and circuit
         # breaker.  Falls back to direct SmartRouter → broker call only when
@@ -1387,9 +1412,6 @@ class HopeFXEngine:
                         "source": "hopefx_engine",
                     },
                 )
-                # Feed latest tick so ExecutionEngine can enrich price
-                self._execution_engine.update_last_tick(symbol, None)
-
                 report = await self._execution_engine.execute(req)
 
                 if report.status.name not in ("FILLED", "PARTIAL"):
@@ -1398,7 +1420,7 @@ class HopeFXEngine:
                     # pre-trade gate and can duplicate an in-flight order.
                     logger.warning("ExecutionEngine order not filled (%s): %s", report.status.value, report.message)
                     return
-                if report.filled_quantity <= 0 or report.average_price <= 0:
+                if not _confirmed_execution_fill(report):
                     logger.error(
                         "ExecutionEngine returned an unconfirmed fill for %s — reconcile before retry",
                         req.request_id,
@@ -1413,6 +1435,7 @@ class HopeFXEngine:
                         requested_price=exec_price,
                         fill_price=fill_price,
                         broker=self.broker_name,
+                        order_id=report.order_id,
                         notes=f"{getattr(decision, 'reason', 'brain')}|latency={report.latency_ms:.1f}ms",
                     )
                     logger.info(
@@ -1460,6 +1483,10 @@ class HopeFXEngine:
                             self._oms.submit_order(_oms_order.id)
                         except Exception as _oms_exc:
                             logger.warning("OMS create_order failed: %s", _oms_exc)
+
+                    # Opening simulated fills are not settled model outcomes.
+                    if self.trading_mode == "paper":
+                        return
 
                     # Online learner feedback
                     try:
