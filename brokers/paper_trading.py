@@ -461,7 +461,8 @@ class PaperTradingBroker(BrokerConnector):
         }
 
     async def __aenter__(self):
-        await self.connect()
+        if not await self.connect():
+            raise ConnectionError("paper broker connection refused: account restore incomplete")
         return self
 
     async def __aexit__(self, *args):
@@ -634,13 +635,25 @@ class PaperTradingBroker(BrokerConnector):
 
     async def connect(self) -> bool:
         """Connect to paper trading broker and restore persisted state."""
+        self.connected = False
+        if self._redis_state is not None:
+            try:
+                # Other workers must not commit a different snapshot midway
+                # through this broker's initial balance/book/history restore.
+                with self._redis_state.account_lock():
+                    self._restore_state_from_redis()
+                    if self._account_restore_failed or self._history_restore_failed:
+                        logger.error("Paper broker connection refused: account restore incomplete")
+                        return False
+            except Exception as exc:
+                logger.error("Paper broker connection refused: account restore unavailable: %s", type(exc).__name__)
+                return False
+            # SQL is a projection; keep its potentially slow replay outside
+            # the short Redis lease, as with invoke_consistent().
+            self._reconcile_sql_history()
         self.connected = True
         logger.info("Connected to %s (Paper Trading)", self.name)
         logger.info("Initial balance: $%.2f", self.initial_balance)
-        # Restore orders and positions persisted from the previous session.
-        if self._redis_state is not None:
-            self._restore_state_from_redis()
-            self._reconcile_sql_history()
         return True
 
     def _save_balance_to_redis(self) -> None:
@@ -813,7 +826,8 @@ class PaperTradingBroker(BrokerConnector):
                     "PaperTradingBroker: restored %d open position(s) from Redis",
                     restored_positions,
                 )
-            self._sync_model_outcomes()
+            if not self._account_restore_failed and not self._history_restore_failed:
+                self._sync_model_outcomes()
         except Exception as exc:
             self._account_restore_failed = True
             logger.warning("PaperTradingBroker: state restore from Redis failed: %s", exc)

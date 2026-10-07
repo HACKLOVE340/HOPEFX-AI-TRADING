@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 
 import pytest
 
@@ -44,6 +45,11 @@ class _FakeRedis:
     def __init__(self) -> None:
         self.kv: dict[str, str] = {}
         self.sets: dict[str, set[str]] = {}
+        self.lists: dict[str, list[str]] = {}
+        self._lock = threading.RLock()
+
+    def lock(self, *args, **kwargs):
+        return self._lock
 
     def set(self, key, value, ex=None):
         self.kv[key] = value
@@ -53,6 +59,17 @@ class _FakeRedis:
 
     def delete(self, key):
         self.kv.pop(key, None)
+        self.lists.pop(key, None)
+
+    def rpush(self, key, value):
+        self.lists.setdefault(key, []).append(value)
+
+    def lrange(self, key, start, end):
+        rows = self.lists.get(key, [])
+        return rows[start:] if end == -1 else rows[start:end + 1]
+
+    def ltrim(self, key, start, end):
+        self.lists[key] = self.lrange(key, start, end)
 
     def sadd(self, key, member):
         self.sets.setdefault(key, set()).add(member)

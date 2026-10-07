@@ -2108,7 +2108,8 @@ async def _connect_paper_broker(
 
     balance = float(os.getenv("PAPER_TRADING_BALANCE", os.getenv("INITIAL_BALANCE", "100000")))
     broker = PaperTradingBroker(initial_balance=balance, session_factory=s.db_session_factory)
-    await broker.connect()
+    if not await broker.connect():
+        raise RuntimeError("paper broker connection refused: account restore incomplete")
 
     if broker_type == "oanda" and not (oanda_token and oanda_account):
         logger.warning(

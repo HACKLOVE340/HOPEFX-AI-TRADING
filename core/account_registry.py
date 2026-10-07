@@ -262,7 +262,8 @@ class AccountRegistry:
             namespace=f"user:{user_id}",
             initial_balance=_starting_balance(),
         )
-        await broker.connect()
+        if not await broker.connect():
+            raise RuntimeError("paper broker connection refused: account restore incomplete")
         # Personal accounts must not treat a fixed seed as a live price.
         # Operators can explicitly enable offline/demo fills with false.
         broker._raise_on_stale = os.getenv("PAPER_RAISE_ON_STALE", "true").lower() in (
