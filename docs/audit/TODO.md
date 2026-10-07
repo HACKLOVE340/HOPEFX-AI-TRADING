@@ -802,6 +802,10 @@ real assertion or a name that admits what it does. Do not delete them wholesale.
 **Done when:** no assertion-free test remains in `risk/`, `execution/` or
 `kill_switch` coverage files.
 
+2026-10-07: `test_execution_coverage10.py` now makes the fill-callback case
+deterministic and checks recorded fill state after a callback raises. The wider
+F223 inventory remains open.
+
 ### 12. F104 — the job named "Coverage gate (>=70%)" cannot fail · HIGH
 
 `tests.yml:500-595`. Four steps: checkout, download artifact, extract

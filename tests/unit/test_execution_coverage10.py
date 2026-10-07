@@ -97,15 +97,23 @@ class TestSimulateFill:
 
     @pytest.mark.asyncio
     async def test_on_fill_callback_fires(self):
-        from execution.async_engine import OrderStatus
+        from datetime import datetime, timezone
+
+        from execution.async_engine import Fill, OrderStatus
 
         e = await _engine_with_price()
         fills_received = []
         e.on_fill = lambda f: fills_received.append(f)
         order = _order(side="buy", qty=0.01)
-        await e._simulate_fill(order)
-        if order.status in (OrderStatus.FILLED, OrderStatus.PARTIAL_FILL):
-            assert len(fills_received) >= 1
+        e.orders[order.id] = order
+        e.order_locks[order.id] = asyncio.Lock()
+        fill = Fill(order.id, order.symbol, 0.01, 2350.0, datetime.now(timezone.utc), order.side)
+
+        await e._apply_fill(order, fill)
+
+        assert fills_received == [fill]
+        assert order.status == OrderStatus.FILLED
+        assert e.fill_stats[order.symbol]["count"] == 1
 
     @pytest.mark.asyncio
     async def test_on_order_update_callback_fires(self):
@@ -166,6 +174,8 @@ class TestApplyFill:
 
         e = await _engine_with_price()
         e.on_fill = lambda f: (_ for _ in ()).throw(RuntimeError("cb error"))
+        updates = []
+        e.on_order_update = lambda updated: updates.append(updated)
         order = _order(qty=1.0)
         order.status = OrderStatus.SUBMITTED
         e.orders[order.id] = order
@@ -179,8 +189,11 @@ class TestApplyFill:
             timestamp=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
             side="buy",
         )
-        # Should not raise
         await e._apply_fill(order, fill)
+        assert order.status == OrderStatus.FILLED
+        assert order.filled_qty == pytest.approx(1.0)
+        assert e.fill_stats[order.symbol]["count"] == 1
+        assert updates == [order]
 
 
 class TestModifyOrder:
