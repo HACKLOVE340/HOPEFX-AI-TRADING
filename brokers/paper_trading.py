@@ -340,8 +340,8 @@ class PaperTradingBroker(BrokerConnector):
         self.orders: dict[str, Order] = {}
         self.positions: dict[str, Position] = {}
         self._closed_trades: list[Any] = []
-        # Closure evidence produced by the most recent accepted tick in this
-        # instance; never infer a close from a price alone.
+        # Pending closures remain until the engine acknowledges their trade IDs.
+        # An account query may settle a bracket before the next engine tick.
         self._last_observed_closures: tuple[Any, ...] = ()
         # Actual slippage-adjusted fill price of the most recent close, keyed by
         # the reference passed to close_position (symbol and/or position id).
@@ -929,23 +929,16 @@ class PaperTradingBroker(BrokerConnector):
             try:
                 tick = self._read_tick(symbol)
                 if tick is not None:
-                    tick_bid = float(getattr(tick, "bid", 0) or 0)
-                    tick_ask = float(getattr(tick, "ask", 0) or 0)
-                    tick_mid = getattr(tick, "mid", None)
-                    if tick_mid is None and tick_bid > 0 and tick_ask > 0:
-                        tick_mid = (tick_bid + tick_ask) / 2.0
-                    tick_mid = float(tick_mid or 0)
-                    if tick_mid > 0:
-                        self._refresh_mark(symbol)
-                        current_price = self.market_prices.get(symbol, current_price)
-                    # Preserve real bid/ask for directional fill pricing
-                    if (
-                        math.isfinite(tick_bid)
-                        and math.isfinite(tick_ask)
-                        and 0 < tick_bid <= tick_ask
-                    ):
-                        _live_bid = tick_bid
-                        _live_ask = tick_ask
+                    self._refresh_mark(symbol)
+                    current_price = self.market_prices.get(symbol, current_price)
+                    # Only an accepted, age-checked quote may supply a fill side.
+                    accepted = self._latest_ticks.get(symbol)
+                    if accepted is not None and symbol in self._fed_symbols:
+                        stamp = getattr(accepted, "timestamp", None)
+                        stamp = stamp.timestamp() if isinstance(stamp, datetime) else stamp
+                        if stamp == self._price_timestamps.get(symbol):
+                            _live_bid = float(accepted.bid)
+                            _live_ask = float(accepted.ask)
             except Exception as _exc:
                 logger.debug("price_feed lookup failed for %s: %s", symbol, _exc)
 
@@ -1281,6 +1274,10 @@ class PaperTradingBroker(BrokerConnector):
             return False
         try:
             symbol = str(tick.symbol)
+            if any(isinstance(value, bool) for value in (tick.bid, tick.ask, tick.mid, tick.timestamp)):
+                return False
+            if isinstance(tick.timestamp, datetime) and tick.timestamp.tzinfo is None:
+                return False
             bid, ask, mid = float(tick.bid), float(tick.ask), float(tick.mid)
             stamp = tick.timestamp
             stamp = stamp.timestamp() if isinstance(stamp, datetime) else float(stamp)
@@ -1305,8 +1302,16 @@ class PaperTradingBroker(BrokerConnector):
         before_closes = len(self._closed_trades)
         self._apply_tick(symbol, tick)
         self._apply_tick_and_brackets(tick)
-        self._last_observed_closures = tuple(self._closed_trades[before_closes:])
+        self._last_observed_closures += tuple(self._closed_trades[before_closes:])
         return True
+
+    @_consistent_account
+    def acknowledge_observed_closures(self, trade_ids: set[str]) -> None:
+        """Remove only broker closes already matched to tracker exposure."""
+        self._last_observed_closures = tuple(
+            closed for closed in self._last_observed_closures
+            if closed.trade_id not in trade_ids
+        )
 
     def _apply_tick_and_brackets(self, tick) -> None:
         """Apply one feed tick to exposure restored inside the account operation."""
@@ -1319,11 +1324,11 @@ class PaperTradingBroker(BrokerConnector):
             self._check_brackets(symbol, tick=tick)
 
     def _refresh_mark(self, symbol: str) -> None:
-        """Refresh marks from the broker-independent feed, preserving tick age."""
+        """Refresh marks only through the same quote checks as tick execution."""
         try:
             tick = self._read_tick(symbol)
             if tick is not None:
-                self._apply_tick(symbol, tick)
+                self.observe_tick(tick)
         except (TypeError, ValueError, AttributeError) as exc:
             logger.warning("Paper mark unavailable for %s: %s", symbol, type(exc).__name__)
 
@@ -1333,7 +1338,6 @@ class PaperTradingBroker(BrokerConnector):
         positions = []
         for position in list(self.positions.values()):
             self._refresh_mark(position.symbol)
-            self._check_brackets(position.symbol)
             if position.symbol not in self.positions:
                 continue
             current_price = self.market_prices.get(

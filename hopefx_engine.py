@@ -1141,6 +1141,7 @@ class HopeFXEngine:
                 return
 
         if self.trading_mode == "paper" and self._position_tracker is not None:
+            reconciled_trade_ids: set[str] = set()
             for closed in self._broker._last_observed_closures:
                 closed_symbol = str(closed.symbol).replace("/", "").replace("_", "").upper()
                 from core.side import normalise_side
@@ -1171,8 +1172,11 @@ class HopeFXEngine:
                     continue
                 for pos in candidates:
                     await self._position_tracker.close_position(pos.id, float(closed.exit_price))
+                reconciled_trade_ids.add(closed.trade_id)
                 if self._risk_manager is not None:
                     self._risk_manager.notify_position_closed(closed.symbol)
+            if reconciled_trade_ids:
+                self._broker.acknowledge_observed_closures(reconciled_trade_ids)
 
         if self._execution_engine is not None:
             self._execution_engine.update_last_tick(symbol, tick)

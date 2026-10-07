@@ -55,6 +55,29 @@ live signals remain off. See `tests/unit/test_shared_paper_tick_bridge.py` and
 `evidence/flows/shared-paper-ticks/command-transcript.json`.
 
 
+## Paper account-query quote and closure continuation — 2026-10-07
+
+Account queries and fill-time feed refreshes now send candidate quotes through the
+same broker acceptance checks as event ticks. A rejected feed quote cannot
+rewrite the account mark, settle a bracket or supply the directional fill price.
+Boolean quote fields also refuse. The broker retains query-time bracket closure
+evidence by trade ID until the shared engine matches its opening identity,
+closes tracker exposure and acknowledges that exact trade; unmatched closures
+remain flagged for reconciliation.
+
+Five follow-up regressions failed locally before these repairs: malformed and
+stale account-query quotes, wrong-symbol directional fill, boolean quote and a
+query-time close lost on the next tick. The combined bridge suite has 23 passing
+cases; the related execution suite has 32. Changed tests pass Ruff, compilation
+passes, and the two production files retain the branch's 66 pre-existing Ruff
+findings with no additions. See `tests/unit/test_shared_paper_tick_bridge.py`
+and `evidence/flows/shared-paper-query/command-transcript.json`.
+
+Pending closure evidence and tick ordering remain process-local. Redis
+multiworker/restart durability, unmatched-closure retention and full feed/venue
+integration still require proof; full repository pre-commit is pending under
+the owner's explicit verification handoff. Live signals remain off.
+
 ## AI/ML final-verification continuation — 2026-10-06
 
 Continuation of repair program #12, preserving the newer branch commits rather

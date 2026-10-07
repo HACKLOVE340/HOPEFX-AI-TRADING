@@ -653,3 +653,11 @@ kind = "runtime_guard"
 runs = "hopefx_engine.py:HopeFXEngine._init_broker; HopeFXEngine._poll_symbol; HopeFXEngine._on_tick; brokers/paper_trading.py:PaperTradingBroker.observe_tick"
 evidence = "tests/unit/test_shared_paper_tick_bridge.py; evidence/flows/shared-paper-ticks/command-transcript.json"
 injected = "Static paper seed cannot turn into a feed quote; missing broker connection and Redis-dependent multiworker startup refuse. Inject stale, future, wrong-symbol, malformed, out-of-order and equal-time replayed ticks and stale enrichment. Brokers must not mark or trigger brackets from these. Real fresh quotes update broker, execution and tracker before H1 closes; measured bracket close reconciles only matching opening-order identity, side, entry and quantity, while unrelated exposure is retained. Brackets use bid for long liquidation and ask for short liquidation; cached enrichment cannot mask a fresh feed quote. Four reviewer-driven tests failed first, then 18 bridge and 32 execution tests passed locally. Full pre-commit and integration checks remain pending under explicit owner verification handoff."
+
+
+[[gate]]
+id = "paper_query_quote_and_closure_truth"
+kind = "runtime_guard"
+runs = "brokers/paper_trading.py:PaperTradingBroker._refresh_mark; PaperTradingBroker.place_order; PaperTradingBroker.observe_tick; PaperTradingBroker.acknowledge_observed_closures; hopefx_engine.py:HopeFXEngine._on_tick"
+evidence = "tests/unit/test_shared_paper_tick_bridge.py; evidence/flows/shared-paper-query/command-transcript.json"
+injected = "Inject malformed and stale account-query feed quotes and a wrong-symbol directional fill; accepted marks, positions and fill prices must not change. Boolean bid refuses. Close a real bracket during account query, follow it with a no-closure engine tick, then require exact tracker reconciliation and acknowledgement; unmatched closures remain pending. Five follow-up regression tests failed first. 23 bridge and 32 execution tests pass locally; full pre-commit, Redis multiworker and restart durability remain pending under explicit owner verification handoff."
