@@ -5,8 +5,10 @@
 
 from __future__ import annotations
 
+import copy
 import os
 import unittest
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -23,6 +25,31 @@ class TickRecorder:
 
     def update_last_tick(self, symbol, tick):
         self.ticks[symbol] = tick
+
+
+class SharedSnapshot:
+    def __init__(self):
+        self.payload = {}
+
+    @contextmanager
+    def account_lock(self):
+        yield
+
+    def load_balance(self):
+        return self.payload.get("balance")
+
+    def load_state_on_boot(self):
+        return {key: copy.deepcopy(self.payload.get(key, []))
+                for key in ("orders", "positions", "market_state")}
+
+    def load_paper_trades(self):
+        return copy.deepcopy(self.payload.get("trades", []))
+
+    def load_equity_history(self):
+        return copy.deepcopy(self.payload.get("equity_history", []))
+
+    def save_account_snapshot(self, **payload):
+        self.payload = copy.deepcopy(payload)
 
 
 class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
@@ -466,3 +493,35 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertIsNotNone(tracker.get_position(order.id))
         self.assertEqual(len(self.broker._last_observed_closures), 1)
+
+    async def test_other_worker_committed_close_reaches_matching_tracker(self):
+        store = SharedSnapshot()
+        self.broker._redis_state = store
+        await self.broker.connect()
+        now = datetime.now(timezone.utc)
+        await self.engine._on_tick("XAU/USD", 1999.9, 2000.1, 2000.0, now)
+        order = await self.broker.place_market_order(
+            "XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
+        )
+        await self.engine._position_tracker.add_position(Position(
+            id=order.id, symbol="XAU/USD", side="long", quantity=0.01,
+            entry_price=order.average_price, current_price=order.average_price,
+        ))
+        with patch.object(PaperTradingBroker, "_init_redis_state"):
+            other = PaperTradingBroker(user_id="tick-bridge", seed=1)
+        other._redis_state = store
+        self.assertTrue(await other.connect())
+        self.assertTrue(other.observe_tick(SimpleNamespace(
+            symbol="XAU/USD", bid=2024.9, ask=2025.1, mid=2025.0,
+            timestamp=now + timedelta(milliseconds=1),
+        )))
+        self.assertEqual(len(store.payload["trades"]), 1)
+        self.assertEqual(self.broker._last_observed_closures, ())
+        self.assertIsNotNone(self.engine._position_tracker.get_position(order.id))
+
+        await self.engine._on_tick(
+            "XAU/USD", 2025.9, 2026.1, 2026.0,
+            now + timedelta(milliseconds=2),
+        )
+        self.assertIsNone(self.engine._position_tracker.get_position(order.id))
+        self.assertEqual(len(store.payload["trades"]), 1)

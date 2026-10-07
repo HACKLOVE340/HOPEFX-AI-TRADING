@@ -1142,7 +1142,19 @@ class HopeFXEngine:
 
         if self.trading_mode == "paper" and self._position_tracker is not None:
             reconciled_trade_ids: set[str] = set()
-            for closed in self._broker._last_observed_closures:
+            # Committed broker history can contain a closure made by another
+            # worker. Consume it only for an exact locally tracked opening ID.
+            local_open_ids = {
+                pos.id for pos in self._position_tracker.get_all_positions()
+            }
+            pending_closures = {
+                closed.trade_id: closed for closed in self._broker._last_observed_closures
+            }
+            for closed in self._broker._closed_trades:
+                position_id = getattr(closed, "position_id", None)
+                if isinstance(position_id, str) and position_id in local_open_ids:
+                    pending_closures.setdefault(closed.trade_id, closed)
+            for closed in pending_closures.values():
                 closed_symbol = str(closed.symbol).replace("/", "").replace("_", "").upper()
                 from core.side import normalise_side
 
