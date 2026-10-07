@@ -157,7 +157,7 @@ vi.mock('../hooks/useApi', () => ({
         }});
       }
       if (typeof url === 'string' && url.includes('/security/attacks')) {
-        return Promise.resolve({ data: { total: 0, by_type: {}, recent: [] } });
+        return Promise.resolve({ data: { events: [], total: 0, feed_status: 'unwired' } });
       }
       if (typeof url === 'string' && url.includes('/security/lockdown')) {
         return Promise.resolve({ data: { active: false, reason: null, activated_at: null } });
@@ -394,6 +394,16 @@ describe('SecurityDashboard page', () => {
     await renderSecurityDashboard();
     await waitFor(() => {
       expect(document.body.textContent).toMatch(/attack|threat|blocked|security/i);
+    }, { timeout: 3000 });
+  });
+
+  it('does not present an unwired attack feed as zero threats', async () => {
+    await renderSecurityDashboard();
+    await waitFor(() => {
+      const card = screen.getByText('Total Threats').parentElement?.parentElement;
+      expect(card?.textContent).toContain('Feed not connected');
+      expect(card?.textContent).toContain('—');
+      expect(card?.textContent).not.toMatch(/Total Threats\s*0/);
     }, { timeout: 3000 });
   });
 

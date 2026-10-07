@@ -77,20 +77,24 @@ async def get_attack_log(
     Return recent attack events: brute-force attempts, rate-limit violations,
     invalid JWT floods, SQL injection probes, etc.
 
-    Data is sourced from the security_monitor service when available.
-    Falls back to the in-memory ring buffer populated by middleware.
+    Both available buffers lack a production recorder. Report that state
+    explicitly so an empty buffer cannot be shown as zero actual attacks.
     """
     try:
         from security.monitor import get_security_monitor
 
         monitor = get_security_monitor()
-        return {"events": monitor.recent_attacks(limit=limit), "total": monitor.attack_count()}
+        return {
+            "events": monitor.recent_attacks(limit=limit),
+            "total": monitor.attack_count(),
+            "feed_status": "unwired",
+        }
     except Exception as exc:
         logger.debug("Security monitor unavailable: %s", exc)
 
     # Fallback: in-memory buffer
     recent = _attack_log[-limit:]
-    return {"events": list(reversed(recent)), "total": len(_attack_log)}
+    return {"events": list(reversed(recent)), "total": len(_attack_log), "feed_status": "unwired"}
 
 
 def record_attack_event(event_type: str, ip: str, details: dict | None = None) -> None:

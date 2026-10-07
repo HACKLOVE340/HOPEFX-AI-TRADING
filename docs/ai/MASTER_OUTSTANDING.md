@@ -1461,13 +1461,14 @@ $ grep -rn "record_attack" --include="*.py" . | grep -v ./.venv
 ```
 
 `record_attack_event`'s own docstring says *"Called by middleware / auth
-rate-limiter to record an attack."* Nothing calls it. The endpoint therefore
-returns `{"events": [], "total": 0}` whatever is happening to the platform —
-shown to an operator who is looking at it precisely because they suspect
-something is wrong. Recorded as F273.
+rate-limiter to record an attack."* Nothing calls it. The endpoint's buffers therefore
+read empty regardless of real attacks. It now returns `feed_status: "unwired"`;
+the dashboard shows an unknown total and "Feed not connected" rather than
+presenting that empty buffer as zero actual threats. Recorder wiring remains
+F273.
 
-**Why this is not a patch.** Three questions have to be answered before anything
-is wired, and none of them has a defensible default:
+**Why recorder wiring remains open.** Three questions have to be answered
+before anything is recorded, and none has a defensible default:
 
 | Question | Why it cannot be defaulted |
 |---|---|
@@ -1478,10 +1479,9 @@ is wired, and none of them has a defensible default:
 **Holding position:** the buffer's semantics are pinned by
 `tests/unit/test_security_monitor_feed.py` (newest-first, bounded, a total that
 keeps counting past the window it can hold), so the day it is wired the
-behaviour is already specified. The feed stays honestly empty until then —
-which is better than the alternative only because nobody currently believes it.
-That last part is the risk: the dashboard does not say "not wired", it says
-"0 attacks".
+behaviour is already specified. The feed remains unwired; the API and
+dashboard now state that explicitly. A real attack count still requires the
+owner's event policy and a production recorder, followed by runtime proof.
 
 ### A16. Which router owns the lockdown path, and should clearing it reach Redis?
 

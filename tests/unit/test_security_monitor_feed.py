@@ -68,6 +68,25 @@ def feed() -> monitor_mod.SecurityMonitor:
 
 
 class TestWhatTheOperatorSeesWhenNothingHasHappened:
+    @pytest.mark.asyncio
+    async def test_dashboard_marks_the_unwired_feed_as_unavailable(self):
+        from api.security_dashboard import get_attack_log
+
+        response = await get_attack_log(limit=100, user=object())
+        assert response["events"] == []
+        assert response["total"] == 0
+        assert response["feed_status"] == "unwired"
+
+    @pytest.mark.asyncio
+    async def test_fallback_buffer_does_not_claim_a_connected_feed(self):
+        from unittest.mock import patch
+
+        from api.security_dashboard import get_attack_log
+
+        with patch("security.monitor.get_security_monitor", side_effect=RuntimeError("monitor down")):
+            response = await get_attack_log(limit=100, user=object())
+        assert response["feed_status"] == "unwired"
+
     def test_an_untouched_feed_is_empty_rather_than_absent(self, feed):
         assert feed.recent_attacks() == []
         assert feed.attack_count() == 0
