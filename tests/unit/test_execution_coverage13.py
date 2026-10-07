@@ -399,7 +399,9 @@ class TestTradeExecutorMiscPaths:
         assert "trading_halted" in status
 
     @pytest.mark.asyncio
-    async def test_notify_inference_engine_fill_no_crash(self):
+    async def test_open_fill_does_not_train_without_realized_pnl(self):
+        from unittest.mock import patch
+
         from execution.trade_executor import ExecutionResult, OrderStatus
 
         ex = self._executor()
@@ -412,8 +414,11 @@ class TestTradeExecutorMiscPaths:
             status=OrderStatus.FILLED,
             message="ok",
         )
-        # Should not raise even if inference engine is unavailable
-        await ex._notify_inference_engine_fill(result, {"symbol": "XAUUSD", "confidence": 0.8})
+        with patch("ml.inference_engine.get_inference_engine") as get_engine:
+            await ex._notify_inference_engine_fill(result, {"symbol": "XAUUSD", "confidence": 0.8})
+
+        ex.position_tracker.get_position.assert_called_once_with("o1")
+        get_engine.return_value.update_online.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_async_callback_fires(self):

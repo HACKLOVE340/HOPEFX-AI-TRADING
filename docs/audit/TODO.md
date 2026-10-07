@@ -803,8 +803,9 @@ real assertion or a name that admits what it does. Do not delete them wholesale.
 `kill_switch` coverage files.
 
 2026-10-07: `test_execution_coverage10.py` now makes the fill-callback case
-deterministic and checks recorded fill state after a callback raises. The wider
-F223 inventory remains open.
+deterministic and checks recorded fill state after a callback raises.
+`test_execution_coverage13.py` now asserts that an open fill without realized
+P&L cannot train the online learner. The wider F223 inventory remains open.
 
 ### 12. F104 — the job named "Coverage gate (>=70%)" cannot fail · HIGH
 
