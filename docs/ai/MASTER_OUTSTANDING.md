@@ -1699,6 +1699,14 @@ disburses nothing. That is precisely why it is worth closing now: the day
 without ever touching the gate, and the gate will still look wired to anyone
 who reads startup.
 
+**2026-10-07 incremental control:** `_screen_withdrawal_for_aml` is now on
+the withdrawal route. An unavailable gate returns 503 when `APP_ENV` is unset,
+production, or unrecognised; only explicit development retains the local
+pass-through (subject to `HOPEFX_REQUIRE_AML_STRICT`). The unset-environment
+regression is covered in `tests/unit/test_withdrawal_is_screened_by_aml.py`.
+This does not complete the wallet-as-ledger work: daily count and volume still
+need a production writer and end-to-end proof before disbursement is enabled.
+
 ### A21. Deployment: seven dead artifacts, two generators, and what SIGTERM should mean *(new, 2026-10-01)*
 
 The deployment consolidation (§E60) made one guide per target and fixed what it

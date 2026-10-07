@@ -131,6 +131,32 @@ class TestAnUnavailableGateFailsClosedInProduction:
         assert exc.value.status_code == 503
 
     @pytest.mark.asyncio
+    async def test_unset_app_env_also_refuses_when_the_gate_is_unavailable(self, monkeypatch):
+        """An omitted APP_ENV uses the repository's production default."""
+        from fastapi import HTTPException
+
+        monkeypatch.delenv("APP_ENV", raising=False)
+        monkeypatch.delenv("HOPEFX_REQUIRE_AML_STRICT", raising=False)
+        with patch("compliance.aml.get_aml_gate", side_effect=RuntimeError("not initialised")):
+            with pytest.raises(HTTPException) as exc:
+                await _withdraw(_request(500.0))
+
+        assert exc.value.status_code == 503
+
+    @pytest.mark.asyncio
+    async def test_unrecognised_app_env_refuses_when_the_gate_is_unavailable(self, monkeypatch):
+        """A misspelled environment must not silently bypass withdrawal screening."""
+        from fastapi import HTTPException
+
+        monkeypatch.setenv("APP_ENV", "prodcution")
+        monkeypatch.delenv("HOPEFX_REQUIRE_AML_STRICT", raising=False)
+        with patch("compliance.aml.get_aml_gate", side_effect=RuntimeError("not initialised")):
+            with pytest.raises(HTTPException) as exc:
+                await _withdraw(_request(500.0))
+
+        assert exc.value.status_code == 503
+
+    @pytest.mark.asyncio
     async def test_development_passes_through_when_nothing_is_wired(self, monkeypatch):
         """Tests and local runs wire no AML gate; that must not block them."""
         monkeypatch.setenv("APP_ENV", "development")

@@ -763,16 +763,16 @@ def _screen_withdrawal_for_aml(user: TokenPayload, amount: float) -> None:
     precisely so that it is already in the path on the day `FIAT_PROVIDER` is
     configured and the endpoint is made real.
 
-    Strictness mirrors `require_kyc`, which guards this same endpoint: reject in
-    production when the gate cannot be reached, pass through in development
-    where nothing wires one, and `HOPEFX_REQUIRE_AML_STRICT` overrides either
-    way. `payments/wallet.py` fails closed unconditionally; that is stricter,
+    Strictness mirrors `require_kyc`, which guards this same endpoint: reject
+    when the gate cannot be reached unless development is explicitly selected,
+    where nothing wires one. `HOPEFX_REQUIRE_AML_STRICT` overrides either way.
+    `payments/wallet.py` fails closed unconditionally; that is stricter,
     and it is the right default for a ledger method with no dev callers. This
     endpoint has them, and a blanket fail-closed here would reject every local
     and test run — which is how a gate gets disabled by whoever is trying to
     work.
     """
-    strict_default = "true" if os.getenv("APP_ENV", "development").lower() == "production" else "false"
+    strict_default = "false" if os.getenv("APP_ENV", "production").lower() == "development" else "true"
     strict = os.getenv("HOPEFX_REQUIRE_AML_STRICT", strict_default).lower() in ("true", "1", "yes")
 
     try:
