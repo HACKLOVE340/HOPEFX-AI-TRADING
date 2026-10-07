@@ -7851,13 +7851,13 @@ capability is runnable only when it has a reviewed adapter, pinned and verified
 installation provenance, a passing health check, and an authorization decision
 for the current context. No catalog import may execute an installer.
 
-**Current repository assessment:** the resumed repository snapshot contains the
-existing AI capability registry references and policy-oriented execution code,
-but no verified end-to-end capability-adapter broker, standard result envelope,
-append-only invocation audit, or complete source inventory was found in the
-available tree. These are implementation gaps, not evidence that the upstream
-capabilities are installed. Phase 0 must therefore be completed before any
-connector is presented as usable.
+**Current repository assessment (2026-10-07):** the earlier snapshot
+lacked a capability broker, result envelope, and invocation audit. CA-01
+through CA-04 now have focused proof; CA-05 through CA-08, CA-14, CA-15,
+and CA-18 have implementations and focused evidence as detailed below.
+Full runtime CI and deployment proof remain pending. The complete upstream
+inventory and active-tool worker contract remain open, and no catalog entry
+may be presented as installed merely because its metadata is discoverable.
 
 ### Capability-adapter backlog
 

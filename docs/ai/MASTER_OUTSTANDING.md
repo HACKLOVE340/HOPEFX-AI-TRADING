@@ -1913,13 +1913,14 @@ Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones
 ### Active programme — capability adapters
 
 Round 27 is tracked in `docs/HARDENING_BACKLOG.md` (CA-01 through CA-18).
-CA-01 is complete: `docs/architecture/capability-adapters.md` records the
-binding authority, trust, audit, storage, secret and deployment boundaries.
-CA-02 through CA-04 are complete: the versioned lifecycle, seven-state
-model, and fail-closed schema/policy/health broker now live under
-`ai/capabilities/`. Their tests were captured red, then passed 33/33 together
-on Python 3.12, with Ruff and MyPy clean. CA-05 (the provenance-bearing result
-envelope) is next; the full repository matrix remains tracked on draft PR #355.
+CA-01 through CA-04 are complete. CA-05 through CA-08, CA-14, CA-15, and
+CA-18 have focused implementations: the result envelope, redacted durable
+audit, passive status, no-shell Gate N, execution classes, untrusted-data
+boundary, and a network-free reference vertical slice. The hardening backlog
+records their focused test evidence and marks full runtime CI pending; do not
+treat these as a validated deployment. CA-09 through CA-13, CA-16, and CA-17
+remain open, with upstream/license review and isolated-worker constraints.
+The full repository matrix remains tracked on draft PR #355.
 ### B0. Where each number comes from
 
 | Source | What it measures | Reading on 2026-09-08 |
