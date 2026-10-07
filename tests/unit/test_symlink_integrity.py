@@ -66,13 +66,9 @@ def verify_no_broken_or_absolute_symlinks_in_repo() -> None:
         except ValueError:
             outside_repo.append(f"{rel_link} -> {resolved}")
 
-    assert not absolute, (
-        f"Found {len(absolute)} absolute symlink(s) in repository (must be relative): {absolute}"
-    )
+    assert not absolute, f"Found {len(absolute)} absolute symlink(s) in repository (must be relative): {absolute}"
     assert not broken, f"Found {len(broken)} broken symlink(s) in repository: {broken}"
-    assert not outside_repo, (
-        f"Found {len(outside_repo)} symlink(s) pointing outside repository: {outside_repo}"
-    )
+    assert not outside_repo, f"Found {len(outside_repo)} symlink(s) pointing outside repository: {outside_repo}"
 
 
 def verify_shellcheckrc_and_hadolint_symlinks_are_relative() -> None:
@@ -81,13 +77,9 @@ def verify_shellcheckrc_and_hadolint_symlinks_are_relative() -> None:
         link_path = REPO_ROOT / filename
         assert link_path.is_symlink(), f"{filename} should be a symlink."
         target = os.readlink(link_path)
-        assert not os.path.isabs(target), (
-            f"{filename} target {target!r} must be relative."
-        )
+        assert not os.path.isabs(target), f"{filename} target {target!r} must be relative."
         expected_target = f".qlty/configs/{filename}"
-        assert target == expected_target, (
-            f"{filename} target is {target!r}, expected {expected_target!r}"
-        )
+        assert target == expected_target, f"{filename} target is {target!r}, expected {expected_target!r}"
         assert link_path.exists(), f"{filename} symlink target does not exist on disk."
 
 

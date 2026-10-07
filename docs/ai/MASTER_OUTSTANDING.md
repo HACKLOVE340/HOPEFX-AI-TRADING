@@ -8191,3 +8191,12 @@ A worker with a locally tracked opening order now checks committed broker trade 
 Executed evidence: a two-worker shared-snapshot injection produced one failure before repair (27 bridge tests): the broker outcome existed, while the other worker's matching tracker exposure stayed open. After repair, 71 available local unit tests pass; new test Ruff and Python compilation pass, and production engine Ruff remains at 46 parent diagnostics with none added. Transcript: `evidence/flows/paper-cross-worker-closure/command-transcript.json`.
 
 OPEN: the shared adapter is an external-I/O double. A real Redis restart and deployed multiworker lifecycle remain unverified. Local tracker convergence does not establish a global exactly-once acknowledgement or risk notification owner, nor does it hydrate broker positions into a fresh engine on startup. Full repo pre-commit and pytest remain unverified in this partial workspace. Live strategy signals remain off.
+
+### 2026-10-07 continuation — pinned formatter hygiene
+
+The pinned Ruff 0.16.0 formatter's remaining three test-file findings were
+resolved in `test_docs_freshness.py`, `test_execution_engine.py`, and
+`test_symlink_integrity.py`. The before/after Python ASTs are identical; each
+file has one final newline. Changed-file Ruff lint, format check, and Python
+compilation pass. Full repository pre-commit and pytest remain unverified in
+this partial workspace.

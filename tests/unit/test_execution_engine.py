@@ -70,16 +70,12 @@ def _data_layer_reports_safe(monkeypatch):
 
 class TestExecutionRequest:
     def test_valid_buy_market(self):
-        req = ExecutionRequest(
-            symbol="XAUUSD", side="BUY", quantity=1.0, order_type="MARKET"
-        )
+        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0, order_type="MARKET")
         assert req.symbol == "XAUUSD"
         assert req.side == "BUY"
 
     def test_valid_sell_limit(self):
-        req = ExecutionRequest(
-            symbol="XAUUSD", side="SELL", quantity=1.0, order_type="LIMIT", price=1950.0
-        )
+        req = ExecutionRequest(symbol="XAUUSD", side="SELL", quantity=1.0, order_type="LIMIT", price=1950.0)
         assert req.price == 1950.0
 
     def test_invalid_side_raises(self):
@@ -116,9 +112,7 @@ class TestExecutionRequest:
 
     def test_invalid_order_type_raises(self):
         with pytest.raises(ValueError, match="order_type"):
-            ExecutionRequest(
-                symbol="XAUUSD", side="BUY", quantity=1.0, order_type="TWAP"
-            )
+            ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0, order_type="TWAP")
 
 
 # ---------------------------------------------------------------------------
@@ -197,9 +191,7 @@ class _ConnectedPaperBroker(PaperTradingBroker):
     def is_connected(self) -> bool:
         return self.connected
 
-    def place_order(
-        self, symbol, side, order_type, quantity, price=None, stop_price=None, **kwargs
-    ):
+    def place_order(self, symbol, side, order_type, quantity, price=None, stop_price=None, **kwargs):
         order = super().place_order(symbol, side, order_type, quantity, price=price)
         if order is not None and self._forced_status != OrderStatus.FILLED:
             order.status = self._forced_status
@@ -337,9 +329,7 @@ class TestExecutionEngine:
         broker = _FailingBroker()
         risk = _make_risk_manager()
         engine = ExecutionEngine(broker, risk)
-        engine._circuit_breaker = EngineCircuitBreaker(
-            max_failures=2, window_sec=60.0, reset_sec=9999.0
-        )
+        engine._circuit_breaker = EngineCircuitBreaker(max_failures=2, window_sec=60.0, reset_sec=9999.0)
         await engine.start()
 
         req = ExecutionRequest(
@@ -424,9 +414,7 @@ class TestExecutionEngine:
         fills = []
         engine.add_fill_callback(fills.append)
 
-        report = await engine.execute(
-            ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0)
-        )
+        report = await engine.execute(ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0))
 
         assert report.status == ExecutionStatus.SUBMITTED
         assert report.filled_quantity == 0
