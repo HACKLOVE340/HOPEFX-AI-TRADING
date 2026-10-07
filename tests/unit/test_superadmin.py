@@ -870,6 +870,24 @@ class TestMLEndpoints:
         resp = sa_client.get("/api/superadmin/ml/status")
         assert resp.status_code == 200
 
+    @pytest.mark.parametrize(
+        ("health", "measured", "accuracy"),
+        [
+            ({"status": "healthy"}, False, 0.0),
+            ({"status": "healthy", "oos_accuracy": None}, False, 0.0),
+            ({"status": "healthy", "oos_accuracy": 0.0}, True, 0.0),
+            ({"status": "healthy", "oos_accuracy": 0.5734}, True, 57.34),
+        ],
+    )
+    def test_ml_status_distinguishes_missing_accuracy_from_zero(self, sa_client, health, measured, accuracy):
+        with patch("ml.inference_engine.get_inference_engine") as get_engine:
+            get_engine.return_value.health.return_value = health
+            resp = sa_client.get("/api/superadmin/ml/status")
+
+        assert resp.status_code == 200
+        assert resp.json()["accuracy_measured"] is measured
+        assert resp.json()["accuracy_7d"] == accuracy
+
     def test_list_ml_models_200(self, sa_client):
         resp = sa_client.get("/api/superadmin/ml/models")
         assert resp.status_code == 200

@@ -123,6 +123,8 @@ async def get_ml_status(user: TokenPayload = Depends(_require_superadmin)) -> di
                              computes one yet. The UI labels it "Training OOS Accuracy",
                              which is honest — the field name is the part that
                              lies, and renaming it is tracked separately.
+      accuracy_measured    — whether the active engine supplied an OOS value;
+                             a measured 0.0 is distinct from missing data.
       drift_score          — feature drift score, or null when drift could not
                              be measured. Read drift_state before this value.
       drift_state          — "measured" | "unmeasured". 0.0 is the best value
@@ -139,6 +141,7 @@ async def get_ml_status(user: TokenPayload = Depends(_require_superadmin)) -> di
         "inference_latency_ms": 0.0,
         "predictions_today": 0,
         "accuracy_7d": 0.0,
+        "accuracy_measured": False,
         "drift_score": None,
         "drift_state": "unmeasured",
         "accuracy_baseline": None,
@@ -176,8 +179,11 @@ async def get_ml_status(user: TokenPayload = Depends(_require_superadmin)) -> di
         result["predictions_today"] = int(health.get("predict_count", 0))
 
         # oos_accuracy is stored as a fraction (0–1); frontend shows as percentage
-        oos_acc = float(health.get("oos_accuracy") or 0.0)
-        result["accuracy_7d"] = round(oos_acc * 100 if oos_acc <= 1.0 else oos_acc, 2)
+        raw_oos_acc = health.get("oos_accuracy")
+        if raw_oos_acc is not None:
+            oos_acc = float(raw_oos_acc)
+            result["accuracy_7d"] = round(oos_acc * 100 if oos_acc <= 1.0 else oos_acc, 2)
+            result["accuracy_measured"] = True
 
     except Exception as exc:
         # WARNING, not DEBUG: this leaves every figure below at its default and
