@@ -305,11 +305,7 @@ class KillSwitch:
 
         # Wire up legacy in-process event-bus subscription (kept for backward compat)
         if self._event_bus is not None:
-            try:
-                self._event_bus.subscribe("KILL_SWITCH", self.on_bus_event)
-                logger.info("Kill switch subscribed to event bus KILL_SWITCH events")
-            except Exception as exc:
-                logger.warning("Could not subscribe to event bus: %s", exc)
+            self._subscribe_legacy_event_bus(self._event_bus)
 
         # Start Redis breach subscription for cross-pod kill propagation
         self._redis_sub_task = asyncio.create_task(self._redis_breach_listener(), name="kill_switch_redis_sub")
@@ -1215,18 +1211,43 @@ class KillSwitch:
         """
         Attach an event-bus instance after construction.
 
-        Subscribes the kill switch to incoming KILL_SWITCH events so that
-        activation signals published by other components are honoured.
+        Callback-based legacy buses receive a KILL_SWITCH subscription.
+        The Redis stream bus is attached for publishing; its incoming breach
+        events are consumed by ``_redis_breach_listener`` after ``start()``.
 
         Args:
-            event_bus: Event bus instance (must expose ``subscribe`` and
-                       ``publish`` methods).
+            event_bus: Legacy callback bus or Redis stream bus.
         """
         self._event_bus = event_bus
+        self._subscribe_legacy_event_bus(event_bus)
+
+    def _subscribe_legacy_event_bus(self, event_bus) -> bool:
+        """Register a callback only when the bus actually accepts callbacks.
+
+        The Redis bus's ``subscribe(*channels)`` is an async stream. Calling
+        it with a handler returns an inert iterator, so it never registered
+        the kill switch despite earlier success logs. Redis reception is
+        handled separately by ``_redis_breach_listener``.
+        """
+        import inspect
+
+        subscribe = getattr(event_bus, "subscribe", None)
+        if inspect.isasyncgenfunction(subscribe) or inspect.iscoroutinefunction(subscribe):
+            logger.info("Kill switch Redis stream bus attached; dedicated Redis breach listener handles reception")
+            return False
+        if not callable(subscribe):
+            logger.warning("Kill switch event bus has no callback subscription method")
+            return False
+        if getattr(self, "_legacy_subscribed_bus", None) is event_bus:
+            return True
         try:
-            event_bus.subscribe("KILL_SWITCH", self.on_bus_event)
+            subscribe("KILL_SWITCH", self.on_bus_event)
+            self._legacy_subscribed_bus = event_bus
+            logger.info("Kill switch subscribed to legacy event bus KILL_SWITCH events")
+            return True
         except Exception as exc:
-            logger.warning("Could not subscribe kill switch to event bus: %s", exc)
+            logger.warning("Could not subscribe kill switch to legacy event bus: %s", exc)
+            return False
 
     def on_bus_event(self, event) -> None:
         """Handle incoming KILL_SWITCH events from the event bus (public API)."""

@@ -777,13 +777,20 @@ covered async success/failure, a synchronous broker, an off-loop caller, and a
 legacy same-loop caller. The latter now schedules a retained task and logs
 that cancellation is pending instead of deadlocking for 10 seconds.
 
-**Still open:** `on_bus_event` is a synchronous callback and may execute on an
-event-loop thread; it can only schedule broker cancellation and log it as
-unconfirmed. Convert its event-bus contract to an awaited path if the bus
-supports that, and run the ASGI route, full pytest suite, and pre-commit gates
-in a complete checkout before closing 7c. Native synchronous broker calls
-also remain direct and can block an async caller; their bounded/async adapter
-needs a separate venue-aware design. Do not call a scheduled task confirmed.
+**Wiring correction (2026-10-07):** the app attaches `core.event_bus.bus`,
+whose `subscribe(*channels)` is an async stream, not a callback registration.
+The earlier `subscribe("KILL_SWITCH", on_bus_event)` returned an inert iterator
+while logging that the handler was wired. `set_event_bus` and `start` now
+recognize that bus and state that the dedicated Redis breach listener is the
+receiver. A callback-based legacy bus still registers once.
+
+**Still open:** direct `on_bus_event` on an event-loop thread is synchronous;
+it can only schedule broker cancellation and log it as unconfirmed. The live
+Redis receiver is already awaited. Run the ASGI route, full pytest suite, and
+pre-commit gates in a complete checkout before closing 7c. Native synchronous
+broker calls remain direct and can block an async caller; their bounded/async
+adapter needs a separate venue-aware design. Do not call a scheduled task
+confirmed.
 
 ---
 
