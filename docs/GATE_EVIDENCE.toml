@@ -668,3 +668,10 @@ kind = "runtime_guard"
 runs = "brokers/paper_trading.py:PaperTradingBroker._restore_market_state; PaperTradingBroker.has_live_price; PaperTradingBroker.invoke_consistent; execution/redis_state.py:RedisStateStore.save_account_snapshot"
 evidence = "tests/unit/test_paper_quote_recovery.py"
 injected = "Restore a second worker, replay an older bracket tick, expire a source timestamp, corrupt quote metadata or snapshot parsing, and fail a snapshot write or pending-closure acknowledgement. Preserve original source age and executable side, reject stale/replayed or unavailable evidence, and roll back pending closures. Eleven parent-source cases produced ten failures; the later unreadable-state case also failed before repair. Twelve recovery cases pass. Real Redis runtime and durable closure consumption remain unverified; transcript in evidence/flows/paper-quote-recovery/command-transcript.json."
+
+[[gate]]
+id = "paper_closure_ack_measured"
+kind = "runtime_guard"
+runs = "hopefx_engine.py:HopeFXEngine._on_tick"
+evidence = "tests/unit/test_shared_paper_tick_bridge.py::SharedPaperTickBridgeTests::test_tracker_close_without_a_position_keeps_closure_pending"
+injected = "Return None from the tracker close after an exact bracket candidate was selected. Before repair, the engine removed the pending broker closure and notified risk despite no measured tracker close. After repair, keep the trade ID pending and suppress the risk notification. Local 68-case unittest suite passes; atomic identity-checked tracker ownership and cross-worker delivery remain open. Transcript in evidence/flows/paper-closure-ack/command-transcript.json."

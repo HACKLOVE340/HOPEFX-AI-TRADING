@@ -386,3 +386,25 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIsNone(self.engine._position_tracker.get_position(order.id))
         self.assertEqual(self.broker._last_observed_closures, ())
+
+    async def test_tracker_close_without_a_position_keeps_closure_pending(self):
+        await self.broker.connect()
+        now = datetime.now(timezone.utc)
+        await self.engine._on_tick("XAU/USD", 1999.9, 2000.1, 2000.0, now)
+        order = await self.broker.place_market_order(
+            "XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
+        )
+        await self.engine._position_tracker.add_position(Position(
+            id=order.id, symbol="XAU/USD", side="long", quantity=0.01,
+            entry_price=order.average_price, current_price=order.average_price,
+        ))
+        tracker = self.engine._position_tracker
+        self.engine._risk_manager = SimpleNamespace(notify_position_closed=unittest.mock.Mock())
+        with patch.object(tracker, "close_position", new_callable=AsyncMock, return_value=None):
+            await self.engine._on_tick(
+                "XAU/USD", 2024.9, 2025.1, 2025.0,
+                now + timedelta(milliseconds=1),
+            )
+        self.assertEqual(len(self.broker._last_observed_closures), 1)
+        self.assertIsNotNone(tracker.get_position(order.id))
+        self.engine._risk_manager.notify_position_closed.assert_not_called()

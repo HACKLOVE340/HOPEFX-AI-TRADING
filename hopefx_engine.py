@@ -1170,8 +1170,20 @@ class HopeFXEngine:
                 ):
                     logger.error("Paper closure exposure mismatch for %s; reconciliation required", closed.symbol)
                     continue
+                closed_positions = []
                 for pos in candidates:
-                    await self._position_tracker.close_position(pos.id, float(closed.exit_price))
+                    settled = await self._position_tracker.close_position(
+                        pos.id, float(closed.exit_price)
+                    )
+                    if settled is None:
+                        logger.error(
+                            "Paper tracker close unavailable for %s; reconciliation required",
+                            closed.trade_id,
+                        )
+                        break
+                    closed_positions.append(settled)
+                if len(closed_positions) != len(candidates):
+                    continue
                 reconciled_trade_ids.add(closed.trade_id)
                 if self._risk_manager is not None:
                     self._risk_manager.notify_position_closed(closed.symbol)
