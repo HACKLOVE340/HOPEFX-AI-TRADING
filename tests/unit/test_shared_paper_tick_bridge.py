@@ -408,3 +408,61 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.broker._last_observed_closures), 1)
         self.assertIsNotNone(tracker.get_position(order.id))
         self.engine._risk_manager.notify_position_closed.assert_not_called()
+
+    async def test_replaced_tracker_position_cannot_acknowledge_broker_close(self):
+        await self.broker.connect()
+        now = datetime.now(timezone.utc)
+        await self.engine._on_tick("XAU/USD", 1999.9, 2000.1, 2000.0, now)
+        order = await self.broker.place_market_order(
+            "XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
+        )
+        await self.engine._position_tracker.add_position(Position(
+            id=order.id, symbol="XAU/USD", side="long", quantity=0.01,
+            entry_price=order.average_price, current_price=order.average_price,
+        ))
+        tracker = self.engine._position_tracker
+        replacement = Position(
+            id=order.id, symbol="XAU/USD", side="long", quantity=0.01,
+            entry_price=order.average_price, current_price=order.average_price,
+        )
+        self.engine._risk_manager = SimpleNamespace(notify_position_closed=unittest.mock.Mock())
+        original_close = tracker.close_position
+
+        async def replace_before_close(*args, **kwargs):
+            tracker.positions[order.id] = replacement
+            return await original_close(*args, **kwargs)
+
+        with patch.object(tracker, "close_position", side_effect=replace_before_close):
+            await self.engine._on_tick(
+                "XAU/USD", 2024.9, 2025.1, 2025.0,
+                now + timedelta(milliseconds=1),
+            )
+        self.assertIs(tracker.get_position(order.id), replacement)
+        self.assertEqual(len(self.broker._last_observed_closures), 1)
+        self.engine._risk_manager.notify_position_closed.assert_not_called()
+
+    async def test_changed_tracker_exposure_cannot_acknowledge_broker_close(self):
+        await self.broker.connect()
+        now = datetime.now(timezone.utc)
+        await self.engine._on_tick("XAU/USD", 1999.9, 2000.1, 2000.0, now)
+        order = await self.broker.place_market_order(
+            "XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
+        )
+        await self.engine._position_tracker.add_position(Position(
+            id=order.id, symbol="XAU/USD", side="long", quantity=0.01,
+            entry_price=order.average_price, current_price=order.average_price,
+        ))
+        tracker = self.engine._position_tracker
+        original_close = tracker.close_position
+
+        async def alter_before_close(*args, **kwargs):
+            tracker.positions[order.id].quantity = 0.02
+            return await original_close(*args, **kwargs)
+
+        with patch.object(tracker, "close_position", side_effect=alter_before_close):
+            await self.engine._on_tick(
+                "XAU/USD", 2024.9, 2025.1, 2025.0,
+                now + timedelta(milliseconds=1),
+            )
+        self.assertIsNotNone(tracker.get_position(order.id))
+        self.assertEqual(len(self.broker._last_observed_closures), 1)
