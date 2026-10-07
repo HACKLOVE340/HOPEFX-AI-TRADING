@@ -750,6 +750,30 @@ account that is entirely healthy, and tripping that breaker stops trading.
 this at import. Check the other connectors for the same gap before assuming it is
 only OANDA.
 
+### 7c. Async kill-switch activation cannot confirm broker cancellation · HIGH — OPEN
+
+The async `kill_switch.py` API handler calls synchronous `ks.activate(reason)` on
+its event-loop thread. Activation reaches `_broker_cancel_all`, which calls
+`asyncio.run_coroutine_threadsafe(cancel_fn(), loop)` and then
+`future.result(timeout=10)` on that **same thread**. The event loop cannot run
+the cancel coroutine while `result()` blocks it. After the timeout the method
+logs a cancel failure and returns; the coroutine may run only once the route
+yields back to the loop. Broker cancellation was not confirmed when activation
+reported success.
+
+A local probe of the production method capped the 10-second wait at 10 ms:
+`cancelled_at_return=0`, then `cancelled_after_loop_resumes=1`. The cap only
+shortened the wait; it did not alter the dispatch path. The existing test in
+`test_kill_switch_load.py` calls the method from an event loop with a
+fabricated `execution.engine.get_active_broker` accessor and makes no
+assertion about when cancellation completes.
+
+**Do:** establish an awaited activation path for async callers and prove with a
+realistic async broker that cancellation completes (or reports a clear failure)
+before the API claims it did. Preserve the immediate local trading halt even
+when broker cancellation fails. Test the same-loop route and off-loop callers;
+do not treat scheduling a task as confirmation.
+
 ---
 
 ## P2 — Measurement integrity (rest of Phase F)
@@ -805,7 +829,10 @@ real assertion or a name that admits what it does. Do not delete them wholesale.
 2026-10-07: `test_execution_coverage10.py` now makes the fill-callback case
 deterministic and checks recorded fill state after a callback raises.
 `test_execution_coverage13.py` now asserts that an open fill without realized
-P&L cannot train the online learner. The wider F223 inventory remains open.
+P&L cannot train the online learner. Three `test_kill_switch_load.py` cases
+now verify the no-broker, broker-failure, and missing-method logs without
+manufacturing a production-inaccessible accessor. The wider F223 inventory
+remains open.
 
 ### 12. F104 — the job named "Coverage gate (>=70%)" cannot fail · HIGH
 

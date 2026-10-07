@@ -295,15 +295,14 @@ class TestBrokerCancelAll:
         flag = tmp_path / "ks.flag"
         return KillSwitch(flag_file=flag, deactivation_token="tok")
 
-    def test_no_broker_found_logs_warning(self, tmp_path):
+    def test_no_broker_found_logs_warning(self, tmp_path, caplog):
         """When no broker is registered, _broker_cancel_all logs a warning and returns."""
         ks = self._make_ks(tmp_path)
-        with (
-            patch("kill_switch.KillSwitch._broker_cancel_all") as mock_cancel,
-        ):
-            mock_cancel.return_value = None
-            ks.activate("test-no-broker")
-        mock_cancel.assert_called_once_with("test-no-broker")
+        with patch.object(ks, "_resolve_active_broker", return_value=None) as resolve:
+            with caplog.at_level("WARNING", logger="kill_switch"):
+                ks._broker_cancel_all("test-no-broker")
+        resolve.assert_called_once_with()
+        assert "no active broker found" in caplog.text
 
     def test_broker_cancel_all_called_on_activate(self, tmp_path):
         """activate() must call _broker_cancel_all after setting the flag."""
@@ -416,30 +415,29 @@ class TestBrokerCancelAll:
         ks._broker_cancel_all("test-async-no-loop")
         assert called, "async cancel_all_orders was not called"
 
-    def test_broker_cancel_all_broker_raises(self, tmp_path):
+    def test_broker_cancel_all_broker_raises(self, tmp_path, caplog):
         """Exception in cancel_all_orders is caught and logged — never propagates."""
         ks = self._make_ks(tmp_path)
         mock_broker = MagicMock()
         mock_broker.cancel_all_orders.side_effect = RuntimeError("broker exploded")
         mock_broker.name = "BrokenBroker"
 
-        import execution.engine as eng
+        with patch.object(ks, "_resolve_active_broker", return_value=mock_broker):
+            with caplog.at_level("ERROR", logger="kill_switch"):
+                ks._broker_cancel_all("test-broker-raises")
+        mock_broker.cancel_all_orders.assert_called_once_with()
+        assert "broker exploded" in caplog.text
 
-        eng.get_active_broker = lambda: mock_broker
-        # Must not raise
-        ks._broker_cancel_all("test-broker-raises")
-
-    def test_broker_cancel_all_no_cancel_method(self, tmp_path):
+    def test_broker_cancel_all_no_cancel_method(self, tmp_path, caplog):
         """Broker without cancel_all_orders logs warning and returns cleanly."""
         ks = self._make_ks(tmp_path)
         mock_broker = MagicMock(spec=[])  # no cancel_all_orders attribute
         mock_broker.name = "NoCancelBroker"
 
-        import execution.engine as eng
-
-        eng.get_active_broker = lambda: mock_broker
-        # Must not raise
-        ks._broker_cancel_all("test-no-method")
+        with patch.object(ks, "_resolve_active_broker", return_value=mock_broker):
+            with caplog.at_level("WARNING", logger="kill_switch"):
+                ks._broker_cancel_all("test-no-method")
+        assert "has no cancel_all_orders method" in caplog.text
 
     def test_broker_cancel_all_via_router_fallback(self, tmp_path):
         """Falls back to smart router's broker when engine has no active broker."""
