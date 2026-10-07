@@ -33,6 +33,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Union
@@ -139,6 +140,7 @@ class RedisStateStore:
         self._paper_trades_key = _paper_trades_key(namespace)
         self._equity_key = _equity_key(namespace)
         self._account_lock_key = _account_lock_key(namespace)
+        self._account_lease = threading.local()
 
     @contextmanager
     def account_lock(self, *, timeout_s: float = 20.0, blocking_timeout_s: float = 5.0):
@@ -155,9 +157,11 @@ class RedisStateStore:
         acquired = lock.acquire()
         if not acquired:
             raise TimeoutError("paper account is busy in another API worker")
+        self._account_lease.token = getattr(getattr(lock, "local", None), "token", None)
         try:
             yield
         finally:
+            self._account_lease.token = None
             try:
                 lock.release()
             except Exception as exc:
@@ -172,52 +176,68 @@ class RedisStateStore:
         trades: list[dict[str, Any]],
         equity_history: list[tuple[float, float]],
     ) -> None:
-        """Atomically replace the durable paper-account snapshot."""
-        old_order_ids = self._r.smembers(self._order_index) or set()
-        old_symbols = self._r.smembers(self._position_index) or set()
+        """Replace the snapshot only while this worker still owns its lease."""
+        from redis.exceptions import WatchError
+
+        token = getattr(self._account_lease, "token", None)
+        if token is None:
+            raise RuntimeError("paper snapshot requires an owned Redis account lease")
 
         def decode(value: Any) -> str:
             return value.decode() if isinstance(value, bytes) else str(value)
 
-        pipe = self._r.pipeline(transaction=True)
-        pipe.set(
-            self._balance_key,
-            json.dumps({"balance": float(balance), "_saved_at": _now_iso()}),
-        )
+        with self._r.pipeline(transaction=True) as pipe:
+            # Redis 7 expiration or another lock acquisition invalidates WATCH.
+            # Read the token and indices on this same connection before MULTI;
+            # no stale worker can EXEC after its lease changes.
+            pipe.watch(self._account_lock_key)
+            current = pipe.get(self._account_lock_key)
+            if decode(current) != decode(token):
+                raise TimeoutError("paper account lease was lost before snapshot")
+            old_order_ids = pipe.smembers(self._order_index) or set()
+            old_symbols = pipe.smembers(self._position_index) or set()
+            pipe.multi()
+            pipe.set(
+                self._balance_key,
+                json.dumps({"balance": float(balance), "_saved_at": _now_iso()}),
+            )
 
-        pipe.delete(self._order_index)
-        for oid in old_order_ids:
-            pipe.delete(f"{self._order_prefix}{decode(oid)}")
-        for order in orders:
-            oid = str(order.get("id") or order.get("order_id") or "")
-            if not oid:
-                continue
-            payload = json.dumps({**order, "_saved_at": _now_iso()}, default=str)
-            pipe.set(f"{self._order_prefix}{oid}", payload, ex=self._state_ttl)
-            pipe.sadd(self._order_index, oid)
+            pipe.delete(self._order_index)
+            for oid in old_order_ids:
+                pipe.delete(f"{self._order_prefix}{decode(oid)}")
+            for order in orders:
+                oid = str(order.get("id") or order.get("order_id") or "")
+                if not oid:
+                    continue
+                payload = json.dumps({**order, "_saved_at": _now_iso()}, default=str)
+                pipe.set(f"{self._order_prefix}{oid}", payload, ex=self._state_ttl)
+                pipe.sadd(self._order_index, oid)
 
-        pipe.delete(self._position_index)
-        for sym in old_symbols:
-            pipe.delete(f"{self._position_prefix}{decode(sym)}")
-        for position in positions:
-            symbol = str(position.get("symbol") or "")
-            if not symbol:
-                continue
-            payload = json.dumps({**position, "_saved_at": _now_iso()}, default=str)
-            pipe.set(f"{self._position_prefix}{symbol}", payload, ex=self._state_ttl)
-            pipe.sadd(self._position_index, symbol)
+            pipe.delete(self._position_index)
+            for sym in old_symbols:
+                pipe.delete(f"{self._position_prefix}{decode(sym)}")
+            for position in positions:
+                symbol = str(position.get("symbol") or "")
+                if not symbol:
+                    continue
+                payload = json.dumps({**position, "_saved_at": _now_iso()}, default=str)
+                pipe.set(f"{self._position_prefix}{symbol}", payload, ex=self._state_ttl)
+                pipe.sadd(self._position_index, symbol)
 
-        pipe.delete(self._paper_trades_key)
-        for trade in trades:
-            trade_id = str(trade.get("trade_id") or "")
-            if trade_id:
-                pipe.hset(self._paper_trades_key, trade_id, json.dumps(trade, default=str))
+            pipe.delete(self._paper_trades_key)
+            for trade in trades:
+                trade_id = str(trade.get("trade_id") or "")
+                if trade_id:
+                    pipe.hset(self._paper_trades_key, trade_id, json.dumps(trade, default=str))
 
-        pipe.delete(self._equity_key)
-        for ts, equity in equity_history[-10000:]:
-            pipe.rpush(self._equity_key, json.dumps([float(ts), float(equity)]))
+            pipe.delete(self._equity_key)
+            for ts, equity in equity_history[-10000:]:
+                pipe.rpush(self._equity_key, json.dumps([float(ts), float(equity)]))
 
-        pipe.execute()
+            try:
+                pipe.execute()
+            except WatchError as exc:
+                raise TimeoutError("paper account lease changed during snapshot") from exc
 
     def save_equity_point(self, timestamp: float, equity: float) -> None:
         self._r.rpush(self._equity_key, json.dumps([float(timestamp), float(equity)]))

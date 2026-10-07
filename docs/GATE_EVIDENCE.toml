@@ -614,4 +614,11 @@ id = "paper_account_restore_atomicity"
 kind = "runtime_guard"
 runs = "brokers/paper_trading.py:PaperTradingBroker.connect; PaperTradingBroker.invoke_consistent; PaperTradingBroker._restore_state_from_redis; core/account_registry.py:AccountRegistry._create_broker; core/startup_factories.py:_connect_paper_broker; execution/redis_state.py:RedisStateStore.load_state_on_boot"
 evidence = "tests/unit/test_paper_connect_restore.py; tests/unit/test_paper_model_outcome_feed.py; tests/unit/test_paper_balance_survives_restart.py"
-injected = "Fail each Redis account read independently and corrupt indexed order/position/equity or account measurements. A partial restore cannot replace the durable snapshot or create nonfinite/unknown-side exposure. Inject lock/read refusal at connect and require all production callers to refuse the disconnected broker; no partial model outcome publication. SQL projection cannot extend the Redis account lease."
+injected = "Fail each Redis account read independently and corrupt indexed order/position/equity or account measurements. A partial restore cannot replace the durable snapshot or create nonfinite/unknown-side exposure. Inject lock/read refusal at connect and require all production callers to refuse the disconnected broker; no partial model outcome publication. Simulate lease loss during Redis WATCH/MULTI/EXEC and refuse stale snapshot; direct mutation routes remain a separate gap. SQL projection cannot extend the Redis account lease."
+
+[[gate]]
+id = "paper_snapshot_lease_cas"
+kind = "runtime_guard"
+runs = "execution/redis_state.py:RedisStateStore.account_lock; RedisStateStore.save_account_snapshot"
+evidence = "tests/unit/test_paper_snapshot_lease.py"
+injected = "Expire the account lock after WATCH and before EXEC. Require no balance snapshot write; require an owned lease before snapshot and retain the successful current-lease path. Deterministic Redis boundary only; real Redis and direct mutation paths remain unverified."
