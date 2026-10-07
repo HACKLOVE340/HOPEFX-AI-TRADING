@@ -866,6 +866,24 @@ class TestUserEndpoints:
 
 @pytest.mark.unit
 class TestMLEndpoints:
+    @pytest.mark.parametrize("baseline", [float("nan"), float("inf"), -0.1, 1.01, 65.5, True])
+    def test_invalid_majority_baseline_is_unmeasured(self, baseline):
+        from api.superadmin.ml_ai import _base_rate_fields
+
+        fields = _base_rate_fields({"oos_majority_baseline_accuracy": baseline})
+
+        assert fields["baseline_accuracy"] is None
+        assert fields["beats_base_rate"] is None
+
+    @pytest.mark.parametrize(("baseline", "percent"), [(0.5, 50.0), (0.655, 65.5), (1.0, 100.0)])
+    def test_valid_majority_baseline_preserves_measured_value(self, baseline, percent):
+        from api.superadmin.ml_ai import _base_rate_fields
+
+        fields = _base_rate_fields({"oos_majority_baseline_accuracy": baseline})
+
+        assert fields["baseline_accuracy"] == percent
+        assert fields["beats_base_rate"] is False
+
     def test_get_ml_status_200(self, sa_client):
         resp = sa_client.get("/api/superadmin/ml/status")
         assert resp.status_code == 200

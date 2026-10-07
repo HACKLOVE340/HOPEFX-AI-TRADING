@@ -117,11 +117,16 @@ def _base_rate_fields(entry: dict | None) -> dict:
         "beats_base_rate": None,
         "metrics_caveat": entry.get("metrics_caveat"),
     }
-    if isinstance(base, int | float) and not isinstance(base, bool):
+    # The majority-class probability is a fraction in [0.5, 1.0], as the
+    # promotion gate requires. A NaN, infinity or percentage-shaped value
+    # must not become a reported baseline or a false skill verdict.
+    if isinstance(base, int | float) and not isinstance(base, bool) and math.isfinite(base) and 0.5 <= base <= 1.0:
         from ml.oos_skill import skill_over_base_rate_check
 
-        fields["baseline_accuracy"] = round(float(base) * 100 if base <= 1.0 else float(base), 2)
+        fields["baseline_accuracy"] = round(float(base) * 100, 2)
         fields["beats_base_rate"] = skill_over_base_rate_check(entry)[0]
+    elif base is not None:
+        logger.warning("OOS majority baseline is unmeasured: invalid probability")
     return fields
 
 
