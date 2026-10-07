@@ -1706,6 +1706,9 @@ pass-through (subject to `HOPEFX_REQUIRE_AML_STRICT`). The unset-environment
 regression is covered in `tests/unit/test_withdrawal_is_screened_by_aml.py`.
 This does not complete the wallet-as-ledger work: daily count and volume still
 need a production writer and end-to-end proof before disbursement is enabled.
+The payment webhook's HMAC check likewise refuses a missing secret when
+`APP_ENV` is unset or unrecognised, even if `CRYPTO_WEBHOOK_VERIFY=false`;
+the bypass is limited to explicit development.
 
 ### A21. Deployment: seven dead artifacts, two generators, and what SIGTERM should mean *(new, 2026-10-01)*
 

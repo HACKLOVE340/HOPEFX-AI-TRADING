@@ -191,6 +191,23 @@ class TestTheWebhookGate:
         monkeypatch.setenv("APP_ENV", "production")
         assert mod._verify_webhook_hmac(b"{}", "anything") is False
 
+    def test_unset_environment_cannot_enable_the_dev_bypass(self, monkeypatch):
+        """An omitted APP_ENV is production, even if bypass was requested."""
+        from api import payments as mod
+
+        monkeypatch.setattr(mod, "_WEBHOOK_SECRET", "", raising=False)
+        monkeypatch.delenv("APP_ENV", raising=False)
+        monkeypatch.setenv("CRYPTO_WEBHOOK_VERIFY", "false")
+        assert mod._verify_webhook_hmac(b"{}", "anything") is False
+
+    def test_unrecognised_environment_cannot_enable_the_dev_bypass(self, monkeypatch):
+        from api import payments as mod
+
+        monkeypatch.setattr(mod, "_WEBHOOK_SECRET", "", raising=False)
+        monkeypatch.setenv("APP_ENV", "prodcution")
+        monkeypatch.setenv("CRYPTO_WEBHOOK_VERIFY", "false")
+        assert mod._verify_webhook_hmac(b"{}", "anything") is False
+
     def test_development_without_a_secret_still_rejects_unless_opted_out(self, monkeypatch):
         from api import payments as mod
 

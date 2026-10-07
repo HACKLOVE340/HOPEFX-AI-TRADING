@@ -455,10 +455,11 @@ def _verify_webhook_hmac(body: bytes, signature: str) -> bool:
     The payment processor signs the raw request body with the shared secret
     (CRYPTO_WEBHOOK_SECRET) and sends the hex digest in X-Webhook-Signature.
 
-    In development, set CRYPTO_WEBHOOK_VERIFY=false to bypass verification.
-    In production, CRYPTO_WEBHOOK_SECRET must be set (enforced by startup_validator).
+    In explicit development, set CRYPTO_WEBHOOK_VERIFY=false to bypass
+    verification. With APP_ENV unset or unrecognised, a missing secret refuses
+    the webhook. In production, startup_validator also requires the secret.
     """
-    _is_prod = os.getenv("APP_ENV", "development").lower() == "production"
+    _is_prod = os.getenv("APP_ENV", "production").lower() != "development"
 
     if not _WEBHOOK_SECRET:
         if _is_prod:
