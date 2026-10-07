@@ -11,7 +11,7 @@
 
 # HOPEFX — AI Gold Trading Platform
 
-**Institutional-grade XAUUSD automation. ML-driven. Prop-firm compliant. Production-ready.**
+**XAUUSD trading research and paper execution with ML and risk controls.**
 
 [![CI](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/actions/workflows/ci.yml/badge.svg)](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/actions/workflows/ci.yml)
 [![Tests](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/actions/workflows/tests.yml/badge.svg)](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/actions/workflows/tests.yml)
@@ -22,14 +22,13 @@
 
 <br/>
 
-| 📊 OOS Accuracy | 🎯 Win Rate | 📉 Max Drawdown | ⚡ Sharpe | 🔢 Multi-Symbol N |
-|:-:|:-:|:-:|:-:|:-:|
-| **56.5%** | **61.9%** | **−6.2%** | **1.52** | **2016+ trades** |
-| p = 0.0000 · N=2,016 bars · 193 features | XAU/USD OOS | 2017–2026 OOS period | Trade-level | SE≤0.10 gate PASSED |
-
-<br/>
-
-> **Current status: Paper Trading active** — live OANDA run is the next milestone
+> **Current status: paper execution available; live strategy signals off.**
+> The committed model has no demonstrated edge on the clean validation in
+> [the A0 investigation](docs/audit/2026-09-24-a0-no-edge-investigation.md)
+> (OOS AUC 0.499). Earlier accuracy, win-rate, Sharpe and trade-count claims
+> are historical and do not establish live readiness. OANDA practice-account
+> proof, safety gates and a signed-off paper run remain open; do not enable
+> live trading from this README.
 
 **Working on this repository?** Run `python scripts/backlog_report.py` — it reads
 the registries, the specifications and the working tree, so it answers "what is
@@ -62,7 +61,7 @@ the decisions only the owner can make.
 
 Most retail trading bots are backtested on in-sample data, use fixed rules, and blow up on live markets. HOPEFX is built differently:
 
-- **Walk-forward validated** — 56.5% OOS accuracy on 2,016 held-out bars (p = 0.0000). The model abstains on low-confidence bars; only high-conviction signals reach execution.
+- **Validation gated** — clean OOS and walk-forward tests have not shown a deployable ML edge. The stale-model gate and the decision to keep live strategy signals off remain in force; see [A0](docs/ai/MASTER_OUTSTANDING.md).
 - **Chaos-aware** — Lyapunov exponents, Higuchi fractal dimension, approximate entropy, and permutation entropy measure whether the market is in a predictable or chaotic state. The system reduces exposure when chaos is high.
 - **Continually learning** — EWC (Elastic Weight Consolidation) prevents catastrophic forgetting during live adaptation. The model adapts to new regimes without losing knowledge of past ones.
 - **Pre-execution probability filter** — every signal passes through Itô stochastic calculus price cones (±2σ GBM) before reaching the broker. Late entries are rejected before they cost money.
@@ -113,7 +112,7 @@ Most retail trading bots are backtested on in-sample data, use fixed rules, and 
 
 ## ML Pipeline
 
-### Production Model — `advanced_oos.pkl`
+### Historical model components — `advanced_oos.pkl`
 
 | Property | Value |
 |---|---|
@@ -121,12 +120,8 @@ Most retail trading bots are backtested on in-sample data, use fixed rules, and 
 | Calibration | Isotonic (CalibratedClassifierCV) |
 | Features | **193** engineered (stationary-tested, ADF + KPSS) |
 | Training data | ~50 years XAUUSD (GC=F daily) |
-| OOS period | 2017–2026 (2,016 bars) |
-| OOS accuracy | **56.5%** (p = 0.0000, binomial one-sided) |
-| OOS F1 | 0.689 |
-| OOS AUC | 0.543 |
-| Sharpe gate | PASSED — N=2,016 ≥ 600, SE=0.033 ≤ 0.10 |
-| Multi-symbol backtest | N>2,016 trades (GC=F, 50-yr real data) |
+| Validation status | Historical headline figures invalidated as evidence of an edge; clean retrain AUC 0.499 OOS and 0.48 walk-forward in the [A0 investigation](docs/audit/2026-09-24-a0-no-edge-investigation.md) |
+| Live promotion | Blocked pending a candidate that beats the baseline on leakage-safe data, provenance and owner approval |
 
 ### Feature Categories (176 features)
 
@@ -144,7 +139,7 @@ Most retail trading bots are backtested on in-sample data, use fixed rules, and 
 
 `SklearnOnlineLearner` (SGDClassifier-backed) updates incrementally every hour via `HourlyTrainer`. A daily EWC regime-adaptation loop runs at 00:05 UTC, adjusting model plasticity to the current market regime using Elastic Weight Consolidation — preventing catastrophic forgetting when regimes change. Enable with `ML_HOURLY_ENABLED=true`.
 
-### Top Predictive Features
+### Historical feature importances (not proof of predictive skill)
 
 ```
 ri_bear_score        0.032   Regime bear pressure composite
@@ -183,7 +178,7 @@ python backtest/multi_symbol_backtest.py --years 10 --oos-frac 0.3
 | Feature | Status |
 |---------|--------|
 | Paper trading simulator | ✅ Stable |
-| OANDA v20 (paper + live) | ✅ Stable |
+| OANDA v20 adapter | ⚠️ Practice-account round trip and reconciliation proof pending |
 | IBKR TWS / Gateway | ✅ Stable |
 | MetaTrader 5 (Python API + ZeroMQ bridge) | ✅ Stable |
 | Binance / Bybit / Alpaca / CCXT (50+ exchanges) | ✅ Stable |
@@ -481,7 +476,7 @@ See [`docs/roadmap.md`](docs/roadmap.md) for the full milestone plan.
 
 | Milestone | Status | Description |
 |---|---|---|
-| Statistical robustness | ✅ Done | 56.5% OOS, N=2,016 bars, SE≤0.10 |
+| Statistical robustness | ⚠️ Open | Model edge not demonstrated on clean OOS validation |
 | Monetization platform | ✅ Done | Stripe, dunning, marketplace, white-label |
 | MT5 ZeroMQ export | ✅ Done | Custom MQL5 EA + ZeroMQ bridge |
 | Multi-symbol expansion | ✅ Done | 7 symbols, portfolio risk wired |
@@ -490,7 +485,7 @@ See [`docs/roadmap.md`](docs/roadmap.md) for the full milestone plan.
 | Web frontend | ✅ Done | 38 pages, real-time charts, order book depth |
 | Mobile app | ✅ Done | 19 screens, biometric auth, push notifications |
 | White-label API | ✅ Done | Per-tenant auth, rate limiting, branding |
-| Live OANDA trading | ⏳ Next | After 30-day paper run completes |
+| Live OANDA trading | ⛔ Blocked | Requires model edge, safety and reconciliation proof, practice run, paper sign-off and owner approval |
 
 ---
 

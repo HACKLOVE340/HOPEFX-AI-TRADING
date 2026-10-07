@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased] — 2026-10-07
+
+### Corrected
+- README and roadmap no longer present historical accuracy, Sharpe and
+  backtest figures as proof of a current deployable edge. The A0 investigation
+  found no clean OOS ranking skill; live strategy signals remain off.
+- Broker order lookups now distinguish an unsupported connector capability
+  from a venue failure, so repeated unsupported polls do not trip failover.
+- Strategy profit factor reports `null` until a gross-loss denominator exists,
+  rather than non-standard JSON `Infinity`.
+
+These changes are on the development branch. This entry does not mark a
+release, a completed paper run, or a live-trading approval.
+
+---
+
 ## [1.17.0] — 2026-04-01
 
 ### Fixed (2026-03-29 — Diagnostic Report Resolution)
