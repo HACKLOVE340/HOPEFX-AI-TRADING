@@ -250,6 +250,92 @@ def test_unreadable_history_cannot_be_deleted_by_snapshot_rewrite(replay_databas
     assert broker._redis_state.snapshot == original
 
 
+@pytest.mark.parametrize(
+    "unavailable",
+    ["load_balance", "load_state_on_boot", "load_paper_trades", "load_equity_history"],
+)
+def test_partial_account_restore_cannot_overwrite_durable_book(paper, unavailable):
+    broker, _ = paper
+    store = SnapshotStore(broker._snapshot_payload())
+    broker._redis_state = store
+    broker.invoke_consistent("place_order", "XAUUSD", OrderSide.BUY, OrderType.MARKET, 2)
+    before = deepcopy(store.snapshot)
+
+    def fail():
+        raise ConnectionError("Redis unavailable")
+
+    setattr(store, unavailable, fail)
+    with pytest.raises(RuntimeError, match="restore incomplete"):
+        broker.invoke_consistent("get_closed_trades")
+    assert store.snapshot == before
+
+
+def test_sql_replay_does_not_extend_the_redis_account_lease(paper):
+    from contextlib import contextmanager
+
+    broker, _ = paper
+    store = SnapshotStore(broker._snapshot_payload())
+    broker._redis_state = store
+    held = []
+
+    @contextmanager
+    def lock():
+        held.append(True)
+        try:
+            yield
+        finally:
+            held.append(False)
+
+    store.account_lock = lock
+    original = broker._reconcile_sql_history
+    observed = []
+
+    def replay(*args):
+        observed.append(held[-1])
+        return original(*args)
+
+    broker._reconcile_sql_history = replay
+    broker.invoke_consistent("place_order", "XAUUSD", OrderSide.BUY, OrderType.MARKET, 2)
+    assert held == [True, False]
+    assert observed == [False]
+
+
+def test_unreadable_position_cannot_be_deleted_by_snapshot_rewrite(paper):
+    broker, _ = paper
+    store = SnapshotStore(broker._snapshot_payload())
+    broker._redis_state = store
+    broker.invoke_consistent("place_order", "XAUUSD", OrderSide.BUY, OrderType.MARKET, 2)
+    store.snapshot["positions"][0]["quantity"] = -2
+    before = deepcopy(store.snapshot)
+    with pytest.raises(RuntimeError, match="restore incomplete"):
+        broker.invoke_consistent("get_closed_trades")
+    assert store.snapshot == before
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("entry_price", float("nan")),
+        ("quantity", float("inf")),
+        ("current_price", float("nan")),
+        ("unrealized_pnl", float("inf")),
+        ("realized_pnl", True),
+        ("entry_commission", "4"),
+        ("side", "unexpected"),
+    ],
+)
+def test_nonfinite_or_unmeasured_position_cannot_be_restored_as_exposure(paper, field, value):
+    broker, _ = paper
+    store = SnapshotStore(broker._snapshot_payload())
+    broker._redis_state = store
+    broker.invoke_consistent("place_order", "XAUUSD", OrderSide.BUY, OrderType.MARKET, 2)
+    store.snapshot["positions"][0][field] = value
+    before = deepcopy(store.snapshot)
+    with pytest.raises(RuntimeError, match="restore incomplete"):
+        broker.invoke_consistent("get_closed_trades")
+    assert store.snapshot == before
+
+
 @pytest.mark.asyncio
 async def test_replay_normalizes_offset_timestamps_before_sql(replay_database, caplog):
     from sqlalchemy import select

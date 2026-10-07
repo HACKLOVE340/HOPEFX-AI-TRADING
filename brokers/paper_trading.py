@@ -600,6 +600,8 @@ class PaperTradingBroker(BrokerConnector):
 
         with self._redis_state.account_lock():
             self._restore_state_from_redis(log_restored=False)
+            if getattr(self, "_account_restore_failed", False):
+                raise RuntimeError("Paper account restore incomplete; refusing snapshot write")
             if getattr(self, "_history_restore_failed", False):
                 raise RuntimeError("Paper history requires reconciliation before snapshot writes")
             prior_trade_count = len(self._closed_trades)
@@ -612,9 +614,8 @@ class PaperTradingBroker(BrokerConnector):
                 self._redis_state.save_account_snapshot(**self._snapshot_payload())
                 # SQL is a projection of committed account history. Publishing
                 # inside _persist_trade would leave phantom closes on rollback.
-                self._reconcile_sql_history(self._closed_trades[prior_trade_count:])
+                committed_trades = tuple(self._closed_trades[prior_trade_count:])
                 self._sync_model_outcomes()
-                return result
             except Exception:
                 self._suspend_redis_writes = False
                 self._restore_state_from_redis(log_restored=False)
@@ -622,6 +623,14 @@ class PaperTradingBroker(BrokerConnector):
             finally:
                 self._suspend_redis_writes = False
                 self._consistency_depth.value = 0
+        # The account lock protects only the snapshot transaction. A slow SQL
+        # projection must not outlive its Redis lease or turn a committed order
+        # into an apparent failure that callers may retry.
+        try:
+            self._reconcile_sql_history(committed_trades)
+        except Exception as exc:
+            logger.error("Paper SQL projection unavailable after account commit: %s", type(exc).__name__)
+        return result
 
     async def connect(self) -> bool:
         """Connect to paper trading broker and restore persisted state."""
@@ -664,6 +673,7 @@ class PaperTradingBroker(BrokerConnector):
         give the broker a new namespace.
         """
         self._history_restore_failed = False
+        self._account_restore_failed = False
         try:
             persisted_balance = self._redis_state.load_balance()
             # None means "never saved" — a new namespace, which correctly keeps
@@ -680,6 +690,7 @@ class PaperTradingBroker(BrokerConnector):
                         previous,
                     )
         except Exception as exc:
+            self._account_restore_failed = True
             logger.warning("PaperTradingBroker: balance restore from Redis failed: %s", exc)
 
         try:
@@ -721,6 +732,7 @@ class PaperTradingBroker(BrokerConnector):
                             logger.error("Paper history record refused: invalid identity/timestamps")
                 except Exception as exc:
                     self._history_restore_failed = True
+                    self._account_restore_failed = True
                     logger.error("Paper history restore unavailable: %s", type(exc).__name__)
             load_equity = getattr(self._redis_state, "load_equity_history", None)
             if load_equity is not None:
@@ -730,15 +742,41 @@ class PaperTradingBroker(BrokerConnector):
                         self._equity_history.clear()
                         self._equity_history.extend(restored_equity[-10000:])
                 except Exception as exc:
+                    self._account_restore_failed = True
                     logger.error("Paper equity history restore unavailable: %s", type(exc).__name__)
 
             restored_positions = 0
             for pos_dict in state.get("positions", []):
                 sym = pos_dict.get("symbol")
+                measurements = {
+                    "entry_price": pos_dict.get("entry_price"),
+                    "quantity": pos_dict.get("quantity"),
+                    "current_price": pos_dict.get("current_price", 0),
+                    "unrealized_pnl": pos_dict.get("unrealized_pnl", 0),
+                    "realized_pnl": pos_dict.get("realized_pnl", 0),
+                    "entry_commission": pos_dict.get("entry_commission", 0),
+                    "model_realized_pnl": pos_dict.get("model_realized_pnl", 0),
+                }
+                if any(
+                    isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not math.isfinite(value)
+                    for value in measurements.values()
+                ):
+                    self._account_restore_failed = True
+                    logger.warning("PaperTradingBroker: invalid persisted position measurement")
+                    continue
                 entry = float(pos_dict.get("entry_price", 0))
                 current = float(pos_dict.get("current_price", 0))
                 qty = float(pos_dict.get("quantity", 0))
-                if not sym or entry <= 0 or qty <= 0:
+                _raw_side = pos_dict.get("side", "BUY")
+                if isinstance(_raw_side, str):
+                    _raw_side = _raw_side.upper()
+                if (
+                    not sym or entry <= 0 or qty <= 0 or current < 0
+                    or measurements["entry_commission"] < 0
+                    or _raw_side not in ("LONG", "SHORT", "BUY", "SELL")
+                ):
+                    self._account_restore_failed = True
                     logger.warning(
                         "PaperTradingBroker: skipping invalid persisted position "
                         "symbol=%s entry_price=%s qty=%s — position would produce incorrect P&L",
@@ -748,9 +786,7 @@ class PaperTradingBroker(BrokerConnector):
                     )
                     continue
                 # Normalise legacy "LONG"/"SHORT" stored values to enum values "BUY"/"SELL"
-                _raw_side = pos_dict.get("side", "BUY")
-                if isinstance(_raw_side, str):
-                    _raw_side = "BUY" if _raw_side.upper() in ("LONG", "BUY") else "SELL"
+                _raw_side = "BUY" if _raw_side in ("LONG", "BUY") else "SELL"
                 self.positions[sym] = Position(
                     id=pos_dict.get("id", str(uuid.uuid4())),
                     symbol=sym,
@@ -779,6 +815,7 @@ class PaperTradingBroker(BrokerConnector):
                 )
             self._sync_model_outcomes()
         except Exception as exc:
+            self._account_restore_failed = True
             logger.warning("PaperTradingBroker: state restore from Redis failed: %s", exc)
 
     async def disconnect(self) -> bool:

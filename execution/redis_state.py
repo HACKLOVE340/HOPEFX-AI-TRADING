@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Union
@@ -228,9 +229,15 @@ class RedisStateStore:
         for raw in rows:
             try:
                 ts, equity = json.loads(raw)
+                if (
+                    isinstance(ts, bool) or isinstance(equity, bool)
+                    or not isinstance(ts, (int, float)) or not isinstance(equity, (int, float))
+                    or not math.isfinite(ts) or not math.isfinite(equity)
+                ):
+                    raise ValueError("Invalid paper equity point")
                 out.append((float(ts), float(equity)))
-            except Exception as exc:
-                logger.warning("RedisStateStore: skipping malformed equity point: %s", exc)
+            except (ValueError, TypeError) as exc:
+                raise ValueError("Cannot restore paper equity history") from exc
         return out
 
     # ------------------------------------------------------------------
@@ -261,14 +268,16 @@ class RedisStateStore:
         confused with it — a fresh namespace starts at its initial balance, a
         wiped-out account starts at zero.
         """
-        try:
-            raw = self._r.get(self._balance_key)
-            if not raw:
-                return None
-            return float(json.loads(raw)["balance"])
-        except (OSError, ValueError, TypeError, KeyError) as exc:
-            logger.error("RedisStateStore.load_balance error: %s", exc)
+        raw = self._r.get(self._balance_key)
+        if raw is None:
             return None
+        try:
+            value = json.loads(raw)["balance"]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError("Invalid paper balance")
+            return float(value)
+        except (ValueError, TypeError, KeyError) as exc:
+            raise ValueError("Cannot restore paper balance") from exc
 
     def save_paper_trade(self, trade: dict[str, Any]) -> None:
         """Persist the owner-scoped paper outcome without expiring its history."""
@@ -309,16 +318,17 @@ class RedisStateStore:
     def load_orders(self) -> list[dict[str, Any]]:
         """Return all persisted open orders."""
         orders: list[dict[str, Any]] = []
-        try:
-            order_ids = self._r.smembers(self._order_index)
-            for oid in order_ids:
-                raw = self._r.get(
-                    f"{self._order_prefix}{oid.decode() if isinstance(oid, bytes) else oid}",
-                )
-                if raw:
-                    orders.append(json.loads(raw))
-        except (OSError, ValueError) as exc:
-            logger.error("RedisStateStore.load_orders error: %s", exc)
+        order_ids = self._r.smembers(self._order_index)
+        for oid in order_ids:
+            raw = self._r.get(
+                f"{self._order_prefix}{oid.decode() if isinstance(oid, bytes) else oid}",
+            )
+            if raw is None:
+                raise ValueError("Indexed paper order is missing")
+            order = json.loads(raw)
+            if not isinstance(order, dict):
+                raise ValueError("Invalid paper order payload")
+            orders.append(order)
         return orders
 
     # ------------------------------------------------------------------
@@ -354,16 +364,17 @@ class RedisStateStore:
     def load_positions(self) -> list[dict[str, Any]]:
         """Return all persisted open positions."""
         positions: list[dict[str, Any]] = []
-        try:
-            symbols = self._r.smembers(self._position_index)
-            for sym in symbols:
-                raw = self._r.get(
-                    f"{self._position_prefix}{sym.decode() if isinstance(sym, bytes) else sym}",
-                )
-                if raw:
-                    positions.append(json.loads(raw))
-        except (OSError, ValueError) as exc:
-            logger.error("RedisStateStore.load_positions error: %s", exc)
+        symbols = self._r.smembers(self._position_index)
+        for sym in symbols:
+            raw = self._r.get(
+                f"{self._position_prefix}{sym.decode() if isinstance(sym, bytes) else sym}",
+            )
+            if raw is None:
+                raise ValueError("Indexed paper position is missing")
+            position = json.loads(raw)
+            if not isinstance(position, dict):
+                raise ValueError("Invalid paper position payload")
+            positions.append(position)
         return positions
 
     # ------------------------------------------------------------------
@@ -425,14 +436,16 @@ class AsyncRedisStateStore:
 
     async def load_balance(self) -> float | None:
         """See :meth:`RedisStateStore.load_balance`."""
-        try:
-            raw = await self._r.get(self._balance_key)
-            if not raw:
-                return None
-            return float(json.loads(raw)["balance"])
-        except (OSError, ValueError, TypeError, KeyError) as exc:
-            logger.error("AsyncRedisStateStore.load_balance error: %s", exc)
+        raw = await self._r.get(self._balance_key)
+        if raw is None:
             return None
+        try:
+            value = json.loads(raw)["balance"]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError("Invalid paper balance")
+            return float(value)
+        except (ValueError, TypeError, KeyError) as exc:
+            raise ValueError("Cannot restore paper balance") from exc
 
     async def save_order(self, order: dict[str, Any]) -> None:
         order_id = str(order.get("id") or order.get("order_id", ""))
@@ -456,16 +469,17 @@ class AsyncRedisStateStore:
 
     async def load_orders(self) -> list[dict[str, Any]]:
         orders: list[dict[str, Any]] = []
-        try:
-            order_ids = await self._r.smembers(self._order_index)
-            for oid in order_ids:
-                raw = await self._r.get(
-                    f"{self._order_prefix}{oid.decode() if isinstance(oid, bytes) else oid}",
-                )
-                if raw:
-                    orders.append(json.loads(raw))
-        except (OSError, ValueError) as exc:
-            logger.error("AsyncRedisStateStore.load_orders error: %s", exc)
+        order_ids = await self._r.smembers(self._order_index)
+        for oid in order_ids:
+            raw = await self._r.get(
+                f"{self._order_prefix}{oid.decode() if isinstance(oid, bytes) else oid}",
+            )
+            if raw is None:
+                raise ValueError("Indexed paper order is missing")
+            order = json.loads(raw)
+            if not isinstance(order, dict):
+                raise ValueError("Invalid paper order payload")
+            orders.append(order)
         return orders
 
     async def save_position(self, position: dict[str, Any]) -> None:
@@ -492,16 +506,17 @@ class AsyncRedisStateStore:
 
     async def load_positions(self) -> list[dict[str, Any]]:
         positions: list[dict[str, Any]] = []
-        try:
-            symbols = await self._r.smembers(self._position_index)
-            for sym in symbols:
-                raw = await self._r.get(
-                    f"{self._position_prefix}{sym.decode() if isinstance(sym, bytes) else sym}",
-                )
-                if raw:
-                    positions.append(json.loads(raw))
-        except (OSError, ValueError) as exc:
-            logger.error("AsyncRedisStateStore.load_positions error: %s", exc)
+        symbols = await self._r.smembers(self._position_index)
+        for sym in symbols:
+            raw = await self._r.get(
+                f"{self._position_prefix}{sym.decode() if isinstance(sym, bytes) else sym}",
+            )
+            if raw is None:
+                raise ValueError("Indexed paper position is missing")
+            position = json.loads(raw)
+            if not isinstance(position, dict):
+                raise ValueError("Invalid paper position payload")
+            positions.append(position)
         return positions
 
     async def load_state_on_boot(self) -> dict[str, list[dict[str, Any]]]:

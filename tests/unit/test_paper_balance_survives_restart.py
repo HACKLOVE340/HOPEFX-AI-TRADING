@@ -128,17 +128,76 @@ def test_the_balance_key_has_no_expiry(store_factory):
     assert calls == [(_balance_key("user:alice"), None)]
 
 
-def test_a_corrupt_balance_payload_reads_as_none(store_factory):
-    """Fail to the documented "no history" state rather than raising into a
-    broker that is trying to boot."""
+def test_a_corrupt_balance_payload_refuses_restore(store_factory):
+    """Corruption cannot impersonate a brand-new account with starting capital."""
     store, redis = store_factory("user:alice")
     from execution.redis_state import _balance_key
 
     redis.kv[_balance_key("user:alice")] = "{not json"
-    assert store.load_balance() is None
+    with pytest.raises(ValueError):
+        store.load_balance()
 
     redis.kv[_balance_key("user:alice")] = json.dumps({"wrong_field": 1})
-    assert store.load_balance() is None
+    with pytest.raises(ValueError):
+        store.load_balance()
+
+
+@pytest.mark.parametrize(
+    "payload", ['{"balance":NaN}', '{"balance":Infinity}', '{"balance":true}', ""]
+)
+def test_invalid_balance_does_not_look_absent(store_factory, payload):
+    from execution.redis_state import _balance_key
+
+    store, redis = store_factory()
+    redis.kv[_balance_key("user:alice")] = payload
+    with pytest.raises(ValueError):
+        store.load_balance()
+
+
+@pytest.mark.parametrize(
+    "loader,index,key_prefix",
+    [
+        ("load_orders", "_order_index", "_order_prefix"),
+        ("load_positions", "_position_index", "_position_prefix"),
+    ],
+)
+@pytest.mark.parametrize("value", [None, "{broken-json"])
+def test_indexed_record_cannot_disappear_from_restore(
+    store_factory, loader, index, key_prefix, value
+):
+    store, redis = store_factory()
+    redis.sets[getattr(store, index)] = {"present", "missing"}
+    redis.kv[getattr(store, key_prefix) + "present"] = "{}"
+    if value is not None:
+        redis.kv[getattr(store, key_prefix) + "missing"] = value
+    with pytest.raises((OSError, ValueError)):
+        getattr(store, loader)()
+
+
+def test_corrupt_equity_cannot_disappear_from_snapshot(store_factory):
+    store, redis = store_factory()
+    redis.lrange = lambda *args: [json.dumps([1, 10000]), "bad-point"]
+    with pytest.raises(ValueError):
+        store.load_equity_history()
+
+
+@pytest.mark.parametrize(
+    "operation", ["load_balance", "load_orders", "load_positions", "load_equity_history"]
+)
+def test_redis_read_outage_is_not_an_empty_account(store_factory, operation):
+    store, redis = store_factory()
+    method = (
+        "lrange"
+        if operation == "load_equity_history"
+        else ("smembers" if operation in {"load_orders", "load_positions"} else "get")
+    )
+
+    def unavailable(*args):
+        raise OSError("Redis unavailable")
+
+    setattr(redis, method, unavailable)
+    with pytest.raises(OSError, match="Redis unavailable"):
+        getattr(store, operation)()
 
 
 # ── The broker end to end ────────────────────────────────────────────────────
@@ -168,9 +227,9 @@ def test_realised_pnl_survives_a_restart():
     assert second.balance == 10_000.0, "a fresh instance starts at initial_balance"
     second._restore_state_from_redis()
 
-    assert second.balance == pytest.approx(12_500.0), (
-        "the account came back at its starting capital — every closed trade was erased"
-    )
+    assert second.balance == pytest.approx(
+        12_500.0
+    ), "the account came back at its starting capital — every closed trade was erased"
     assert second.equity == pytest.approx(12_500.0)
 
 
@@ -280,3 +339,23 @@ def test_the_async_store_round_trips_a_balance():
         return await store.load_balance()
 
     assert asyncio.run(_run()) == pytest.approx(4_321.0)
+
+
+@pytest.mark.asyncio
+async def test_async_restore_refuses_corrupt_balance_and_missing_indexed_position():
+    from execution.redis_state import AsyncRedisStateStore
+
+    class Redis:
+        async def get(self, key):
+            if key.endswith(":balance"):
+                return '{"balance":NaN}'
+            return None
+
+        async def smembers(self, key):
+            return {"XAUUSD"} if key.endswith("positions:index") else set()
+
+    store = AsyncRedisStateStore(Redis(), namespace="account")
+    with pytest.raises(ValueError):
+        await store.load_balance()
+    with pytest.raises(ValueError):
+        await store.load_positions()
