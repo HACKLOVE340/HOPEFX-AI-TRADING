@@ -26,6 +26,10 @@ Namespacing isolates broker instances from each other — especially important
 in test environments where multiple broker instances share the same Redis DB.
 Each instance should be given a stable namespace (e.g. user_id) so its state
 persists across restarts without bleeding into other instances.
+
+The synchronous paper account snapshot also stores ``hopefx:<namespace>:market_state``
+without a TTL, in the account's lease-checked transaction. Quote timestamps retain
+their original source age; restoring a snapshot does not refresh them.
 """
 
 from __future__ import annotations
@@ -140,6 +144,7 @@ class RedisStateStore:
         self._paper_trades_key = _paper_trades_key(namespace)
         self._equity_key = _equity_key(namespace)
         self._account_lock_key = _account_lock_key(namespace)
+        self._market_state_key = self._balance_key.removesuffix("balance") + "market_state"
         self._account_lease = threading.local()
 
     @contextmanager
@@ -175,6 +180,7 @@ class RedisStateStore:
         positions: list[dict[str, Any]],
         trades: list[dict[str, Any]],
         equity_history: list[tuple[float, float]],
+        market_state: list[dict[str, Any]] | None = None,
     ) -> None:
         """Replace the snapshot only while this worker still owns its lease."""
         from redis.exceptions import WatchError
@@ -201,6 +207,8 @@ class RedisStateStore:
                 self._balance_key,
                 json.dumps({"balance": float(balance), "_saved_at": _now_iso()}),
             )
+            if market_state is not None:
+                pipe.set(self._market_state_key, json.dumps(market_state, allow_nan=False))
 
             pipe.delete(self._order_index)
             for oid in old_order_ids:
@@ -429,7 +437,14 @@ class RedisStateStore:
                 "RedisStateStore: restored %d open position(s) from Redis",
                 len(positions),
             )
-        return {"orders": orders, "positions": positions}
+        state = {"orders": orders, "positions": positions}
+        raw_market = self._r.get(self._market_state_key)
+        if raw_market is not None:
+            market_state = json.loads(raw_market)
+            if not isinstance(market_state, list):
+                raise ValueError("Invalid paper market state payload")
+            state["market_state"] = market_state
+        return state
 
 
 class AsyncRedisStateStore:
@@ -587,3 +602,4 @@ def create_state_store(
     if async_client:
         return AsyncRedisStateStore(redis_client, namespace=namespace)
     return RedisStateStore(redis_client, namespace=namespace)
+

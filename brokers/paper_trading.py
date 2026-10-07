@@ -592,12 +592,25 @@ class PaperTradingBroker(BrokerConnector):
                 if hasattr(value, "isoformat"):
                     payload[key] = value.isoformat()
             trades.append(payload)
+        market_state = []
+        for symbol, stamp in self._price_timestamps.items():
+            if symbol not in self._fed_symbols:
+                continue
+            quote = {"symbol": symbol, "mid": self.market_prices[symbol], "timestamp": stamp}
+            tick = self._latest_ticks.get(symbol)
+            if tick is not None:
+                tick_stamp = tick.timestamp
+                tick_stamp = tick_stamp.timestamp() if isinstance(tick_stamp, datetime) else tick_stamp
+                if tick_stamp == stamp:
+                    quote.update(bid=tick.bid, ask=tick.ask)
+            market_state.append(quote)
         return {
             "balance": self.balance,
             "orders": orders,
             "positions": positions,
             "trades": trades,
             "equity_history": list(self._equity_history),
+            "market_state": market_state,
         }
 
     def invoke_consistent(self, method_name: str, *args, **kwargs):
@@ -623,6 +636,7 @@ class PaperTradingBroker(BrokerConnector):
             if getattr(self, "_history_restore_failed", False):
                 raise RuntimeError("Paper history requires reconciliation before snapshot writes")
             prior_trade_count = len(self._closed_trades)
+            prior_pending_closures = self._last_observed_closures
             self._consistency_depth.value = 1
             self._suspend_redis_writes = True
             try:
@@ -636,6 +650,7 @@ class PaperTradingBroker(BrokerConnector):
                 self._sync_model_outcomes()
             except Exception:
                 self._suspend_redis_writes = False
+                self._last_observed_closures = prior_pending_closures
                 self._restore_state_from_redis(log_restored=False)
                 raise
             finally:
@@ -731,6 +746,7 @@ class PaperTradingBroker(BrokerConnector):
 
         try:
             state = self._redis_state.load_state_on_boot()
+            self._restore_market_state(state.get("market_state", []))
             self.orders.clear()
             self.positions.clear()
             for raw in state.get("orders", []):
@@ -853,7 +869,49 @@ class PaperTradingBroker(BrokerConnector):
                 self._sync_model_outcomes()
         except Exception as exc:
             self._account_restore_failed = True
+            self._restore_market_state([])
             logger.warning("PaperTradingBroker: state restore from Redis failed: %s", exc)
+
+    def _restore_market_state(self, rows: list[dict[str, Any]]) -> None:
+        """Replace quote evidence without promoting its original source age."""
+        self._price_timestamps = {}
+        self._fed_symbols = set()
+        self._latest_ticks = {}
+        if not isinstance(rows, list):
+            raise TypeError("Invalid persisted paper market state")
+        prices, stamps, ticks = {}, {}, {}
+        for row in rows:
+            if not isinstance(row, dict):
+                raise TypeError("Invalid persisted paper quote")
+            symbol = row.get("symbol")
+            mid, stamp = row.get("mid"), row.get("timestamp")
+            values = [mid, stamp]
+            has_quote = "bid" in row or "ask" in row
+            if has_quote:
+                values.extend((row.get("bid"), row.get("ask")))
+            if (
+                not isinstance(symbol, str) or not symbol.strip() or symbol in stamps
+                or any(
+                    isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not math.isfinite(value) or value <= 0
+                    for value in values
+                )
+                or stamp > time.time() + 5
+            ):
+                raise ValueError("Invalid persisted paper quote evidence")
+            if has_quote and not row["bid"] <= mid <= row["ask"]:
+                raise ValueError("Invalid persisted paper spread")
+            prices[symbol], stamps[symbol] = float(mid), float(stamp)
+            if has_quote:
+                ticks[symbol] = SimpleNamespace(
+                    symbol=symbol, bid=float(row["bid"]), ask=float(row["ask"]),
+                    mid=float(mid), timestamp=datetime.fromtimestamp(stamp, UTC),
+                    source="paper_account_restore",
+                )
+        self.market_prices.update(prices)
+        self._price_timestamps = stamps
+        self._fed_symbols = set(stamps)
+        self._latest_ticks = ticks
 
     async def disconnect(self) -> bool:
         """Disconnect from paper trading broker."""
@@ -1772,7 +1830,7 @@ class PaperTradingBroker(BrokerConnector):
         logger.debug("Updated %s price to $%s", symbol, price)
 
     def has_live_price(self, symbol: str) -> bool:
-        """True when *symbol*'s entry in ``market_prices`` came from a feed.
+        """True when *symbol* has source-backed, age-valid price evidence.
 
         ``market_prices`` is seeded with a hardcoded table so offline demos and
         backtests can fill orders. Those seeds are not market data — the gold
@@ -1787,10 +1845,19 @@ class PaperTradingBroker(BrokerConnector):
         at "3,300.00  +0.00%" — beside a candle series drawn from real data
         around 4,400 — with the badge reading DISCONNECTED throughout.
 
-        This lets a caller that wants live prices ask for live prices; the fill
-        path is unchanged and still uses the seeds when nothing better exists.
+        Restored quotes retain their source timestamps. Missing, expired, or
+        unreadable quote evidence is unavailable to callers of this method.
         """
-        return symbol in self._fed_symbols or symbol.upper() in self._fed_symbols
+        for alias in dict.fromkeys((symbol, symbol.upper())):
+            stamp = self._price_timestamps.get(alias)
+            if alias not in self._fed_symbols or stamp is None:
+                continue
+            age = time.time() - stamp
+            if math.isfinite(age) and age >= -5 and (
+                self._price_stale_secs <= 0 or age <= self._price_stale_secs
+            ):
+                return True
+        return False
 
     def _update_position(
         self,
