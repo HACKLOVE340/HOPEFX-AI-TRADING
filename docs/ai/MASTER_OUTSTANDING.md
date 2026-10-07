@@ -1642,73 +1642,34 @@ change, then passed with strict JSON serialization; the existing strategy
 manager tests were updated to the new contract. Full pytest and pre-commit
 remain unverified in the partial workspace.
 
-### A20. Is the fiat wallet the withdrawal ledger, or is it retired?
+### A20. Fiat wallet ledger — decision accepted, rollout pending
 
-`payments/wallet.py::WalletManager` is ~700 lines of correct, tested,
-exact-`Decimal` ledger — balance validation, a rollback when the ledger write is
-refused, freeze and transfer paths — and **no production module uses it**.
-Measured by an exhaustive sweep of every tracked `.py`: the only references are
-its own module, the `payments/__init__.py` export, `core/app_state.py` declaring
-the slot as `None`, and `core/startup_factories.py::init_wallet`, which builds one
-into `app_state.wallet_manager` that nothing ever reads. Dynamic access was
-checked too — no string form of the name appears anywhere.
+**Decision:** ADR 0021 (2026-09-18) chose `WalletManager` as the money ledger.
+Before that decision, no production path called its credit or debit methods;
+`wallet_transactions` was empty, so AML's daily withdrawal count and volume
+rules and the health aggregation could only read zero. That was the historical
+**WALLET-DEAD** finding, not the current wiring state.
 
-This is `portfolio/pms.py`'s shape (F158), not F208's: the module is not merely
-unwired, it is **unreferenced**. The user-facing surface reads elsewhere —
-`/billing/balance` reads the broker account and the subscription manager,
-`/billing/transactions` reads Stripe and subscription events.
+**Built:** a confirmed Stripe `payment_intent.succeeded` credits the wallet,
+with `uq_wallet_txn_user_reference` preventing duplicate credit on replay.
+`POST /payments/withdraw` calls `_screen_withdrawal_for_aml` and can debit the
+wallet behind `WITHDRAWAL_DEBITS_LEDGER`. The outcome record for ADR 0021 reports
+`WALLET-DEAD` and `AML-UNREACHED` as FIXED on their probes; its six-withdrawal
+test made the AML daily-count rule refuse the sixth with 403. See
+`docs/decisions/outcomes/0021.md` and
+`docs/audit/plans/2026-09-18-wallet-becomes-the-ledger.md`.
 
-**What follows from it.** `WalletManager` is the only production writer of
-`wallet_transactions`, so that table is permanently empty, and two things read
-it:
-
-| Reader | What it gets today |
-|---|---|
-| `compliance/aml.py::_check_db_rules` — daily withdrawal count and volume | An empty result set, so neither rule can ever fire |
-| `health_check_service.py:435` — deposit/withdrawal/fee aggregation | Zero, reported as a measurement |
-
-Recorded as **WALLET-DEAD**, and it is OWNER rather than OPEN deliberately: the
-two ways out are not interchangeable, and engineering should not pick.
-
-1. **The wallet becomes the ledger the withdrawal path writes through.** That
-   makes `wallet_transactions` real, which is what AML's daily rules and the
-   health check were written against. It also means `POST /payments/withdraw`
-   stops being a stub.
-2. **The wallet is retired.** Then AML's daily rules and the health check must
-   be repointed at whatever *is* authoritative, in the same change.
-
-**Deleting it silently is the one certainly-wrong answer** — the AML rules would
-then read an empty table with nothing left in the tree to explain why.
-
-The probe is gated on an accepted ADR mentioning the wallet, the same mechanism
-F146 uses: while nothing records the decision the finding reads OWNER, and once
-an ADR accepts one the probe enforces it, so a choice made cannot quietly drift
-back.
-
-Separately and **not** an owner decision: **AML-UNREACHED** (P0, OPEN).
-`check_withdrawal` enforces a single-transaction cap, a daily count, a daily
-volume limit and sanctions/PEP screening, is wired correctly at startup, and is
-never consulted. The gate itself was proved to work, called directly against a
-populated ledger — a 40,000 withdrawal refused by the 10,000 single cap, and a
-100 withdrawal refused after six same-day rows by the 5-per-day rule. Its only
-production call site is inside `WalletManager.debit_wallet`, and the live
-`POST /payments/withdraw` never mentions it. **No money leaves unscreened
-today** — that endpoint is documented NOT YET PERSISTED, queues nothing and
-disburses nothing. That is precisely why it is worth closing now: the day
-`FIAT_PROVIDER` is configured and the endpoint is made real, it will disburse
-without ever touching the gate, and the gate will still look wired to anyone
-who reads startup.
-
-**2026-10-07 incremental control:** `_screen_withdrawal_for_aml` is now on
-the withdrawal route. An unavailable gate returns 503 when `APP_ENV` is unset,
-production, or unrecognised; only explicit development retains the local
-pass-through (subject to `HOPEFX_REQUIRE_AML_STRICT`). The unset-environment
-regression is covered in `tests/unit/test_withdrawal_is_screened_by_aml.py`.
-This does not complete the wallet-as-ledger work: daily count and volume still
-need a production writer and end-to-end proof before disbursement is enabled.
-The payment webhook's HMAC check likewise refuses a missing secret when
-`APP_ENV` is unset or unrecognised, even if `CRYPTO_WEBHOOK_VERIFY=false`;
-the bypass is limited to explicit development.
+**Still open:** the debit flag defaults off. `/billing/balance` reads the broker
+account or subscription manager, not the wallet. Existing balances need a
+reconciliation and an authoritative display source before enabling debits;
+this is `BALANCE-SOURCE-SPLIT`, and ADR 0021's outcome remains pending. No fiat
+disbursement is configured or queued. The route's AML screen refuses an
+unavailable gate when `APP_ENV` is unset, production, or unrecognised; only
+explicit development has the local pass-through, subject to
+`HOPEFX_REQUIRE_AML_STRICT`. The payment webhook's HMAC check likewise refuses
+a missing secret outside explicit development, even with
+`CRYPTO_WEBHOOK_VERIFY=false`. These controls do not establish a completed
+production withdrawal or a signed-off money path.
 
 ### A21. Deployment: seven dead artifacts, two generators, and what SIGTERM should mean *(new, 2026-10-01)*
 

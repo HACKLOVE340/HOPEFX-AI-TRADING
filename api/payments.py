@@ -924,14 +924,12 @@ async def fiat_withdraw(
     that the gate was registered at startup and consulted by nothing
     (AML-UNREACHED).
 
-    WARNING — NOT YET PERSISTED. No withdrawal record is created and nothing is
-    queued: the response reports `status: "pending"` against a reference that
-    exists only in this response body. Actual disbursement additionally requires
-    FIAT_PROVIDER to be configured. Note this cuts both ways for the screening
-    above: because nothing is recorded, the daily *count* and *volume* rules have
-    no rows to count and only the per-transaction rules can currently fire. They
-    become real when the withdrawal path writes to a ledger — see WALLET-DEAD,
-    which is an owner decision.
+    WARNING — NOT YET DISBURSED. With WITHDRAWAL_DEBITS_LEDGER off (the default),
+    no withdrawal record is created and the returned reference is only in the
+    response. With the flag on, a successful debit and its reference are written
+    to the wallet ledger; AML's daily count and volume can then read those rows.
+    Neither mode queues a payout. FIAT_PROVIDER is not configured, and the
+    displayed balance still differs from the ledger (BALANCE-SOURCE-SPLIT).
     """
     min_withdrawal = float(os.getenv("FIAT_MIN_WITHDRAWAL_USD", "10.0"))
     if req.amount < min_withdrawal:
@@ -947,7 +945,7 @@ async def fiat_withdraw(
     # movement the ledger refused is a receipt for something that did not happen.
     _debit_wallet_for_withdrawal(user, req.amount, reference)
     logger.info(
-        "Fiat withdrawal initiated (NOT PERSISTED): amount=%.2f dest=%s ref=%s",
+        "Fiat withdrawal request accepted (payout NOT QUEUED): amount=%.2f dest=%s ref=%s",
         req.amount,
         req.destination,
         reference,
