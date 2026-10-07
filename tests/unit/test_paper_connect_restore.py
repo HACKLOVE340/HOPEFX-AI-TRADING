@@ -39,6 +39,15 @@ def test_connect_still_works_without_redis():
     assert broker.connected is True
 
 
+def test_multiworker_connect_refuses_without_shared_redis(monkeypatch):
+    monkeypatch.setenv("API_WORKERS", "2")
+    broker = PaperTradingBroker(namespace="startup-multiworker-no-redis")
+    broker._redis_state = None
+
+    assert asyncio.run(broker.connect()) is False
+    assert broker.connected is False
+
+
 def test_connect_refuses_unavailable_account_lock():
     broker = PaperTradingBroker(namespace="startup-lock-error")
     store = _BrokenStore()

@@ -650,6 +650,9 @@ class PaperTradingBroker(BrokerConnector):
     async def connect(self) -> bool:
         """Connect to paper trading broker and restore persisted state."""
         self.connected = False
+        if self._redis_state is None and self._api_workers() > 1:
+            logger.error("Paper broker connection refused: Redis required for multiple API workers")
+            return False
         if self._redis_state is not None:
             try:
                 # Other workers must not commit a different snapshot midway
