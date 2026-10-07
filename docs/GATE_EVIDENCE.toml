@@ -622,3 +622,10 @@ kind = "runtime_guard"
 runs = "execution/redis_state.py:RedisStateStore.account_lock; RedisStateStore.save_account_snapshot"
 evidence = "tests/unit/test_paper_snapshot_lease.py"
 injected = "Expire the account lock after WATCH and before EXEC. Require no balance snapshot write; require an owned lease before snapshot and retain the successful current-lease path. Deterministic Redis boundary only; real Redis and direct mutation paths remain unverified."
+
+[[gate]]
+id = "paper_direct_account_consistency"
+kind = "runtime_guard"
+runs = "brokers/paper_trading.py:_consistent_account; PaperTradingBroker.invoke_consistent; PaperTradingBroker.close_all_positions; PaperTradingBroker.get_equity_history; core/account_registry.py:AccountRegistry._on_price_tick"
+evidence = "tests/unit/test_paper_direct_account_operations.py"
+injected = "Call ordinary broker entry methods from two stale workers and require one committed book; trigger bracket closes from price, position read and feed callback; close-all from a stale worker; refuse API_WORKERS>1 without Redis; refresh equity without rewriting a snapshot; skip full tick snapshot on unexposed accounts. Deterministic shared boundary, not a real Redis concurrency run."

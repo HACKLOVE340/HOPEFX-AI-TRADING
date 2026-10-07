@@ -32,6 +32,7 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -49,7 +50,67 @@ class _FakeRedis:
         self._lock = threading.RLock()
 
     def lock(self, *args, **kwargs):
-        return self._lock
+        redis = self
+        key = args[0]
+
+        class Lease:
+            local = SimpleNamespace(token=b"fixture-lease")
+
+            def acquire(self):
+                redis._lock.acquire()
+                redis.kv[key] = self.local.token
+                return True
+
+            def release(self):
+                redis.kv.pop(key, None)
+                redis._lock.release()
+
+        return Lease()
+
+    def pipeline(self, transaction=True):
+        redis = self
+
+        class Pipeline:
+            def __init__(self):
+                self.commands = []
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def watch(self, key):
+                self.lock_key = key
+                self.token = redis.get(key)
+
+            def get(self, key):
+                return redis.get(key)
+
+            def smembers(self, key):
+                return redis.smembers(key)
+
+            def multi(self):
+                pass
+
+            def __getattr__(self, name):
+                if name not in {"set", "delete", "sadd", "hset", "rpush"}:
+                    raise AttributeError(name)
+
+                def queue(*args, **kwargs):
+                    self.commands.append((name, args, kwargs))
+
+                return queue
+
+            def execute(self):
+                if redis.get(self.lock_key) != self.token:
+                    from redis.exceptions import WatchError
+
+                    raise WatchError("fixture lease changed")
+                for name, args, kwargs in self.commands:
+                    getattr(redis, name)(*args, **kwargs)
+
+        return Pipeline()
 
     def set(self, key, value, ex=None):
         self.kv[key] = value
@@ -60,6 +121,7 @@ class _FakeRedis:
     def delete(self, key):
         self.kv.pop(key, None)
         self.lists.pop(key, None)
+        self.sets.pop(key, None)
 
     def rpush(self, key, value):
         self.lists.setdefault(key, []).append(value)

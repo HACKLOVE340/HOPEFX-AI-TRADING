@@ -397,6 +397,15 @@ class RedisStateStore:
             positions.append(position)
         return positions
 
+    def has_open_position_for_symbol(self, symbol: str) -> bool:
+        """Check the durable position index before doing full work on a feed tick."""
+        normalized = str(symbol).replace("/", "").replace("_", "").upper()
+        return any(
+            (s.decode() if isinstance(s, bytes) else str(s))
+            .replace("/", "").replace("_", "").upper() == normalized
+            for s in self._r.smembers(self._position_index)
+        )
+
     # ------------------------------------------------------------------
     # Boot restore
     # ------------------------------------------------------------------

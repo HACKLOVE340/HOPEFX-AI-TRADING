@@ -227,18 +227,25 @@ class AccountRegistry:
         """Refresh only accounts with existing exposure; never create orders to open."""
         symbol = str(tick.symbol).replace("/", "").replace("_", "").upper()
         for broker in list(self._brokers.values()):
-            for pos in list(broker.positions.values()):
-                if pos.symbol.replace("/", "").replace("_", "").upper() != symbol:
-                    continue
-                try:
-                    broker._apply_tick(pos.symbol, tick)
-                    broker._check_brackets(pos.symbol)
-                except Exception as exc:
-                    logger.error(
-                        "Paper position price update failed for user=%s: %s",
-                        broker._user_id,
-                        type(exc).__name__,
-                    )
+            try:
+                store = broker._redis_state
+                if store is None:
+                    if not any(
+                        pos.symbol.replace("/", "").replace("_", "").upper() == symbol
+                        for pos in broker.positions.values()
+                    ):
+                        continue
+                else:
+                    has_exposure = getattr(store, "has_open_position_for_symbol", None)
+                    if has_exposure is not None and not has_exposure(symbol):
+                        continue
+                broker.invoke_consistent("_apply_tick_and_brackets", tick)
+            except Exception as exc:
+                logger.error(
+                    "Paper position price update failed for user=%s: %s",
+                    broker._user_id,
+                    type(exc).__name__,
+                )
 
     @staticmethod
     def _shared_broker() -> Any:

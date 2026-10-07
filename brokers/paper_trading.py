@@ -18,6 +18,7 @@ import random
 import threading
 import time
 import uuid
+from functools import wraps
 from types import SimpleNamespace
 from collections import deque
 from datetime import datetime, timezone
@@ -36,6 +37,19 @@ from .base import (
 UTC = timezone.utc
 
 logger = logging.getLogger(__name__)
+
+
+def _consistent_account(method):
+    """Route direct synchronous paper operations through the shared account."""
+    @wraps(method)
+    def guarded(self, *args, **kwargs):
+        if (self._redis_state is not None or self._api_workers() > 1) and not getattr(
+            self._consistency_depth, "value", 0
+        ):
+            return self.invoke_consistent(method.__name__, *args, **kwargs)
+        return method(self, *args, **kwargs)
+
+    return guarded
 
 
 class StalePriceError(RuntimeError):
@@ -642,15 +656,18 @@ class PaperTradingBroker(BrokerConnector):
                 # through this broker's initial balance/book/history restore.
                 with self._redis_state.account_lock():
                     self._restore_state_from_redis()
-                    if self._account_restore_failed or self._history_restore_failed:
-                        logger.error("Paper broker connection refused: account restore incomplete")
-                        return False
+                    restore_complete = not (
+                        self._account_restore_failed or self._history_restore_failed
+                    )
             except Exception as exc:
                 logger.error("Paper broker connection refused: account restore unavailable: %s", type(exc).__name__)
                 return False
             # SQL is a projection; keep its potentially slow replay outside
             # the short Redis lease, as with invoke_consistent().
             self._reconcile_sql_history()
+            if not restore_complete:
+                logger.error("Paper broker connection refused: account restore incomplete")
+                return False
         self.connected = True
         logger.info("Connected to %s (Paper Trading)", self.name)
         logger.info("Initial balance: $%.2f", self.initial_balance)
@@ -857,6 +874,7 @@ class PaperTradingBroker(BrokerConnector):
             self._current_spread = spread
             logger.debug("PaperTrading: default spread updated → %.5f", spread)
 
+    @_consistent_account
     def place_order(
         self,
         symbol: str,
@@ -1127,6 +1145,7 @@ class PaperTradingBroker(BrokerConnector):
         )
         return commission
 
+    @_consistent_account
     def cancel_order(self, order_id: str) -> bool:
         """Cancel an order"""
         if order_id in self.orders:
@@ -1141,10 +1160,12 @@ class PaperTradingBroker(BrokerConnector):
 
         return False
 
+    @_consistent_account
     def get_order(self, order_id: str) -> Order | None:
         """Get order by ID"""
         return self.orders.get(order_id)
 
+    @_consistent_account
     def get_orders(self) -> list[Order]:
         """Newest first, including executed and cancelled orders."""
         return sorted(
@@ -1153,10 +1174,12 @@ class PaperTradingBroker(BrokerConnector):
             reverse=True,
         )
 
+    @_consistent_account
     def get_closed_trades(self) -> list[Any]:
         """This account's realized outcomes; never the shared engine book."""
         return sorted(self._closed_trades, key=lambda t: t.exit_time, reverse=True)
 
+    @_consistent_account
     def modify_position(
         self, position_id: str, *, stop_loss=None, take_profit=None, trailing_stop=None
     ) -> dict:
@@ -1178,6 +1201,7 @@ class PaperTradingBroker(BrokerConnector):
         self._save_position(position.symbol)
         return {"status": "ok", "position_id": position_id}
 
+    @_consistent_account
     def partial_close_position(self, position_id: str, quantity: float) -> dict:
         position = next(
             (p for p in self.positions.values() if (p.id or p.symbol) == position_id), None
@@ -1190,6 +1214,7 @@ class PaperTradingBroker(BrokerConnector):
         self.place_order(position.symbol, side, OrderType.MARKET, quantity)
         return {"status": "ok", "position_id": position_id, "closed_quantity": quantity}
 
+    @_consistent_account
     def _check_brackets(self, symbol: str) -> None:
         position = self.positions.get(symbol)
         if position is None:
@@ -1229,6 +1254,16 @@ class PaperTradingBroker(BrokerConnector):
         self._fed_symbols.add(symbol)
         self._latest_ticks[symbol] = tick
 
+    def _apply_tick_and_brackets(self, tick) -> None:
+        """Apply one feed tick to exposure restored inside the account operation."""
+        normalized = str(tick.symbol).replace("/", "").replace("_", "").upper()
+        for position in list(self.positions.values()):
+            symbol = position.symbol
+            if symbol.replace("/", "").replace("_", "").upper() != normalized:
+                continue
+            self._apply_tick(symbol, tick)
+            self._check_brackets(symbol)
+
     def _refresh_mark(self, symbol: str) -> None:
         """Refresh marks from the broker-independent feed, preserving tick age."""
         try:
@@ -1238,6 +1273,7 @@ class PaperTradingBroker(BrokerConnector):
         except (TypeError, ValueError, AttributeError) as exc:
             logger.warning("Paper mark unavailable for %s: %s", symbol, type(exc).__name__)
 
+    @_consistent_account
     def _get_positions_sync(self) -> list[Position]:
         """Sync helper used internally."""
         positions = []
@@ -1263,8 +1299,13 @@ class PaperTradingBroker(BrokerConnector):
 
     async def get_positions(self) -> list[Position]:
         """Get all open positions."""
+        if (self._redis_state is not None or self._api_workers() > 1) and not getattr(
+            self._consistency_depth, "value", 0
+        ):
+            return self.invoke_consistent("_get_positions_sync")
         return self._get_positions_sync()
 
+    @_consistent_account
     def close_position(self, symbol: str) -> bool:  # pylint: disable=arguments-differ
         """Close a position by symbol or position id."""
         symbol_or_id = symbol
@@ -1467,6 +1508,7 @@ class PaperTradingBroker(BrokerConnector):
             )
             return False
 
+    @_consistent_account
     def _get_account_info_sync(self) -> AccountInfo:
         """Sync helper — returns AccountInfo dataclass."""
         total_unrealized = sum(p.unrealized_pnl for p in self._get_positions_sync())
@@ -1484,6 +1526,14 @@ class PaperTradingBroker(BrokerConnector):
 
     async def get_account_info(self) -> "AccountInfo":
         """Get account information."""
+        if (self._redis_state is not None or self._api_workers() > 1) and not getattr(
+            self._consistency_depth, "value", 0
+        ):
+            return self.invoke_consistent("_get_account_info_with_snapshot_sync")
+        return self._get_account_info_with_snapshot_sync()
+
+    def _get_account_info_with_snapshot_sync(self) -> "AccountInfo":
+        """Read account and record its throttled equity point in one transaction."""
         info = self._get_account_info_sync()
         # Record a throttled equity snapshot (at most once per 60 seconds)
         # so the equity curve grows over time even without active trading.
@@ -1525,7 +1575,17 @@ class PaperTradingBroker(BrokerConnector):
         /api/performance/equity-curve response.  Always returns at least
         the initial balance point recorded at broker startup.
         """
-        return list(self._equity_history)
+        if self._redis_state is None:
+            if self._api_workers() > 1:
+                raise RuntimeError("Redis is required for coherent per-user paper accounts when API_WORKERS>1")
+            return list(self._equity_history)
+        if getattr(self._consistency_depth, "value", 0):
+            return list(self._equity_history)
+        with self._redis_state.account_lock():
+            self._restore_state_from_redis(log_restored=False)
+            if self._account_restore_failed or self._history_restore_failed:
+                raise RuntimeError("Paper account restore incomplete; refusing equity history")
+            return list(self._equity_history)
 
     async def place_market_order(
         self,
@@ -1554,6 +1614,14 @@ class PaperTradingBroker(BrokerConnector):
 
     async def close_all_positions(self) -> list[str]:
         """Close all open positions. Returns list of successfully closed position IDs."""
+        if (self._redis_state is not None or self._api_workers() > 1) and not getattr(
+            self._consistency_depth, "value", 0
+        ):
+            return self.invoke_consistent("_close_all_positions_sync")
+        return self._close_all_positions_sync()
+
+    def _close_all_positions_sync(self) -> list[str]:
+        """Enumerate exposure only after the shared book has been restored."""
         closed: list[str] = []
         for symbol in list(self.positions.keys()):
             try:
@@ -1628,6 +1696,7 @@ class PaperTradingBroker(BrokerConnector):
         """
         return self.market_prices.get(symbol, 0.0)
 
+    @_consistent_account
     def update_market_price(self, symbol: str, price: float):
         """
         Update simulated market price.
