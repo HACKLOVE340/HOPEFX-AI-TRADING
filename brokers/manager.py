@@ -50,6 +50,11 @@ from brokers.base import (
 
 logger = logging.getLogger(__name__)
 
+
+class BrokerCapabilityError(RuntimeError):
+    """The active connector cannot perform the requested operation."""
+
+
 # Optional Sentry
 try:
     import sentry_sdk  # type: ignore[import]
@@ -406,8 +411,14 @@ class BrokerManager:
     def get_order(self, order_id: str) -> Order | None:
         """Retrieve order by ID."""
         broker = self._require_connected_broker()
+        # A missing connector capability is not evidence of venue failure.
+        lookup = getattr(broker, "get_order", None)
+        if not callable(lookup):
+            raise BrokerCapabilityError(f"Broker '{self._active_name}' does not support get_order")
         try:
-            return broker.get_order(order_id)
+            return lookup(order_id)
+        except NotImplementedError as exc:
+            raise BrokerCapabilityError(f"Broker '{self._active_name}' does not support get_order") from exc
         except Exception as exc:
             self._record_failure(exc)
             raise

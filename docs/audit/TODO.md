@@ -30,7 +30,7 @@ each contains — the same rule `FIX_PHASES.md` uses.
 | 5 | F222 · 8 critical modules with no test | HIGH | **8 of 8 done**; five found live defects |
 | 6 | Crypto currency read from a free-text field | MEDIUM | fixed |
 | 7 | OANDA adapter never run against the venue | HIGH | **owner** |
-| 7b | `get_order` missing on OANDA, charged to the breaker | HIGH | part 1 no, part 2 owner |
+| 7b | `get_order` missing on OANDA, charged to the breaker | HIGH | part 1 fixed (capability refusal); part 2 owner practice round-trip |
 | 8 | Coverage headroom — resolved, rule stands | — | — |
 | 9 | Coverage measures 38.6% of the application | MEDIUM | — |
 | 10 | `execution/` omissions, with measured debt | MEDIUM | — |
@@ -732,12 +732,14 @@ account that is entirely healthy, and tripping that breaker stops trading.
 
 **Do, in two parts, and keep them separate:**
 
-1. **Now, and verifiable here:** `manager.get_order` must tell "this broker does
-   not implement the call" apart from "the broker call failed". Only the second
-   is a health signal. A `NotImplementedError`/`AttributeError` from the
-   connector should raise a capability error that does **not** touch
-   `_record_failure` or the breaker. Test it by configuring a connector without
-   `get_order` and asserting the breaker's counter is unchanged.
+1. **Fixed on the active branch:** `manager.get_order` raises `BrokerCapabilityError`
+   for an absent/non-callable method or a connector's explicit `NotImplementedError`.
+   These capability refusals leave the broker failure counter and failover state
+   unchanged; an actual venue exception still increments failure accounting.
+   A regression test repeats the unsupported lookup beyond the failover threshold.
+   An `AttributeError` raised *inside* an implemented method remains a connector
+   defect and is counted until it is diagnosed, rather than silently recast as
+   an unsupported operation.
 2. **Owner-blocked, with item 7:** implement `get_order` on the OANDA connector
    against `GET /v3/accounts/{id}/orders/{orderID}`. **Do not write this from
    the API docs and call it done** — that is precisely the F267 shape: code that

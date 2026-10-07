@@ -26,6 +26,20 @@ they are not equally trustworthy, so they are separated:
 
 ---
 
+## Broker order-status capability gap — 2026-10-07
+
+Audit item 7b has two parts. The manager now classifies an absent/non-callable
+`get_order` method and an explicit `NotImplementedError` as
+`BrokerCapabilityError`, without recording a venue failure or triggering
+failover. Actual lookup failures remain broker failures. The focused regression
+was observed failing on the original manager and passing after the change using
+standard-library unittest in a partial source snapshot. Full pre-commit and
+pytest remain unverified there.
+
+The OANDA `GET /orders/{orderID}` adapter and practice-account round-trip
+remain owner-blocked with item 7. This manager-side change does not claim live
+order-status support or authorize live trading. See `docs/audit/TODO.md` §7b.
+
 ## Shared paper market-tick bridge — 2026-10-07
 
 The canonical paper broker is connected and its account restore checked before the
