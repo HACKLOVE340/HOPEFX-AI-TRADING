@@ -894,6 +894,27 @@ class TestMLEndpoints:
         body = resp.json()
         assert "models" in body
 
+    @pytest.mark.parametrize(
+        ("entry", "measured", "accuracy"),
+        [
+            ({}, False, 0.0),
+            ({"oos_accuracy": None}, False, 0.0),
+            ({"oos_accuracy": 0.0}, True, 0.0),
+            ({"oos_accuracy": 0.5734}, True, 57.34),
+        ],
+    )
+    def test_ml_model_row_distinguishes_missing_accuracy_from_zero(self, sa_client, entry, measured, accuracy):
+        with patch("ml.model_registry.get_registry") as get_registry:
+            get_registry.return_value.list_versions.return_value = {"candidate": {"state": "staging", **entry}}
+            get_registry.return_value._load.return_value = {"active_version": "candidate"}
+            get_registry.return_value.audit_manifest.return_value = {"ok": True}
+            resp = sa_client.get("/api/superadmin/ml/models")
+
+        assert resp.status_code == 200
+        row = next(m for m in resp.json()["models"] if m["name"] == "candidate")
+        assert row["accuracy_measured"] is measured
+        assert row["accuracy"] == accuracy
+
     def test_get_ml_metrics_200(self, sa_client):
         resp = sa_client.get("/api/superadmin/ml/metrics")
         assert resp.status_code == 200

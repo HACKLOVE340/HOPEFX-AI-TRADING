@@ -237,6 +237,7 @@ async def list_ml_models(user: TokenPayload = Depends(_require_superadmin)) -> d
 
         for name, info in versions.items():
             state = info.get("state", "staging")
+            raw_oos_acc = info.get("oos_accuracy")
             # Map registry state → MLModel status values. The serving entry
             # says "active" (ml.model_registry.STATE_ACTIVE); this map knew
             # only the legacy "production", so the served model listed as
@@ -256,7 +257,10 @@ async def list_ml_models(user: TokenPayload = Depends(_require_superadmin)) -> d
                     "status": status,
                     # oos_accuracy is stored as a fraction (0–1); the frontend
                     # AccuracyBar expects a 0–100 percent (matches accuracy_7d).
-                    "accuracy": round((lambda a: a * 100 if a <= 1.0 else a)(float(info.get("oos_accuracy", 0.0))), 2),
+                    "accuracy": round((lambda a: a * 100 if a <= 1.0 else a)(float(raw_oos_acc)), 2)
+                    if raw_oos_acc is not None
+                    else 0.0,
+                    "accuracy_measured": raw_oos_acc is not None,
                     "last_trained": info.get("registered_at", _utcnow().isoformat()),
                     "predictions_today": preds_today,
                     # Only the serving (active) model has a live drift score.
@@ -293,6 +297,7 @@ async def list_ml_models(user: TokenPayload = Depends(_require_superadmin)) -> d
                         "version": "1.0",
                         "status": "active",
                         "accuracy": 0.0,
+                        "accuracy_measured": False,
                         "last_trained": _utcnow().replace(second=0, microsecond=0).isoformat(),
                         "predictions_today": 0,
                         # A .pkl found by scanning a directory has no drift

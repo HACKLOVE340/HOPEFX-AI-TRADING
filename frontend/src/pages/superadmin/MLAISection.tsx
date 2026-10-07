@@ -13,7 +13,10 @@ import { AlertTriangle, BarChart3, Bot, Brain, Check, Hash, Package, Pause, Play
 const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
-const AccuracyBar: React.FC<{ value: number }> = ({ value }) => {
+const AccuracyBar: React.FC<{ value: number; measured?: boolean }> = ({ value, measured }) => {
+  if (!measured) {
+    return <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>— not measured</span>;
+  }
   const color = value >= 70 ? '#4ade80' : value >= 55 ? '#fbbf24' : '#f87171';
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -287,7 +290,7 @@ const MLAISection: React.FC = () => {
                     )}
                   </td>
                   <td style={{ padding: '12px 12px' }}><StatusBadge status={m.status} size="sm" /></td>
-                  <td style={{ padding: '12px 12px', minWidth: 120 }}><AccuracyBar value={m.accuracy} /></td>
+                  <td style={{ padding: '12px 12px', minWidth: 120 }}><AccuracyBar value={m.accuracy} measured={m.accuracy_measured} /></td>
                   <td style={{ padding: '12px 12px', minWidth: 120 }}><DriftBar value={m.drift_score} state={m.drift_state} /></td>
                   <td style={{ padding: '12px 12px', color: 'var(--text-dim)' }}>{m.predictions_today.toLocaleString()}</td>
                   <td style={{ padding: '12px 12px', color: 'var(--text-muted)', fontSize: 'var(--fs-body)', whiteSpace: 'nowrap' }}>{fmtDate(m.last_trained)}</td>
