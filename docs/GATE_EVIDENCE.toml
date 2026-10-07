@@ -601,3 +601,10 @@ kind = "runtime_guard"
 runs = "brokers/paper_trading.py:PaperTradingBroker.invoke_consistent; PaperTradingBroker._persist_trade"
 evidence = "tests/unit/test_paper_model_outcome_feed.py:test_database_close_is_published_only_after_shared_commit"
 injected = "Observe real SQLite Trade rows during shared snapshot commit, then reject that commit. No precommit SQL close may appear; failed account commit retains exposure and no SQL close, successful commit publishes one matching settled record. Both cases failed before repair."
+
+[[gate]]
+id = "paper_sql_replay_integrity"
+kind = "runtime_guard"
+runs = "brokers/paper_trading.py:PaperTradingBroker._reconcile_sql_history; PaperTradingBroker._persist_trade_to_db; PaperTradingBroker.invoke_consistent"
+evidence = "tests/unit/test_paper_model_outcome_feed.py"
+injected = "Fail SQL after account commit, reconnect/retry real callers and require one SQL outcome. Inject invalid identity/owner/measurements/text/time and conflicting rows; refuse without overwrite or starving later valid records. Replay 205 unordered records in 100-attempt pages. Invalid history must block snapshot rewrite instead of deleting unparsed records. Offset timestamps must round-trip as UTC."

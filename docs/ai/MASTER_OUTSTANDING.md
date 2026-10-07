@@ -7981,3 +7981,25 @@ Focused Ruff, py_compile and Black also passed. This is local SQL/runtime eviden
 **Remaining:** SQL remains the existing best-effort projection. A crash or SQL failure AFTER account commit can still leave that projection incomplete; durable projection replay/outbox and reconciliation remain open. This repair prevents precommit phantom closes, not an atomic transaction across Redis and SQL. All broader live outcome, distributed runtime, AI latency, device, model-edge and full CI evidence gaps remain open.
 
 Independent review found no blocking defect and independently executed the 18-test feed suite (18 passed in 2.78s). Its minor stale docstring finding was corrected.
+
+## 2026-10-07 — Replay committed paper history into SQL
+
+Continuation from e9fa78e7676df97a5151319f8c86e694aa5afaf5 on claude/add-new-skills-lys862. The prior fix prevented phantom SQL closes before account commit; this follow-up repairs missing SQL closes after an outage or process restart.
+
+**Production path:** connect restores durable paper history and replays a page; successful invoke_consistent operations prioritize newly committed closes and replay a page of older history. SQL rows use the original unique trade_id. An existing identical row is accepted without a second insert; conflicting contents are refused, never overwritten. Transient SQL failure stops the batch and leaves its cursor for retry. Invalid/conflicting records are refused without starving later valid records. Replay never reconstructs entry-model identity or changes account P&L.
+
+Historical SQL work is bounded to 100 attempts per invocation, in stable trade-ID order with a process-local cursor. Newly committed closes are attempted first in addition to that page. Restart safely begins again at the first page. Progress through larger history requires subsequent account operations/connections; this is not an autonomous background replay worker. Redis restore and sorting still scale with history size, so this is a SQL-attempt bound, not a total latency or memory guarantee.
+
+Restored evidence must have paper/closed state, matching owner, a nonempty bounded trade ID, valid bounded text fields, finite nonboolean numeric measurements, positive measured prices/quantities, nonnegative fees and aware timestamps. SQL timestamps are normalized to UTC for timezone-naive columns. Legacy records lacking required evidence are refused rather than guessed. Corrupt timestamp/identity records are excluded from projection but latch a refusal of snapshot rewrites; operator reconciliation is required so a partial restore cannot silently delete history. Existing conflicting SQL rows remain available for investigation.
+
+**Executed evidence:** outage recovery through a later real account operation and through a restarted broker both failed before implementation (2 failed). Review-led invalid evidence, conflict starvation and unbounded historical work reproductions produced 9 failed/1 passed; malformed timestamp starvation produced 2 failures; protection against destructive snapshot rewrite failed once; SQL schema-poison and timezone cases produced 4 failures. All were repaired and re-executed.
+
+Final local Python 3.12 execution: **211 passed in 5.23s**:
+```sh
+PYTHONPATH=/workspace/scratch/c4b2dda32a57/site-packages:/workspace/scratch/79c7358925ac/audit/deps:/workspace/scratch/79c7358925ac/audit/auth-deps python -m pytest tests/unit/test_paper_model_outcome_feed.py tests/unit/test_paper_trading_lifecycle.py tests/unit/test_paper_trading_broker.py tests/unit/test_paper_trading_slippage_models.py -q -o addopts='' --tb=short
+```
+Ruff, py_compile and test-file Black passed. Tests exercise real SQLite persistence and broker connect/account-operation callers with a deterministic Redis snapshot boundary. No real Redis, PostgreSQL concurrent-writer, browser or deployed claim is made.
+
+**Remaining:** real distributed/runtime proof, large-history loading/sorting cost, operator resolution of corrupt or conflicting history, and autonomous replay when an account is idle. Redis durability/retention remains a prerequisite; memory-only accounts cannot recover lost history after process exit. Live model-attributed outcome production, broader AI runtime/latency, ML edge, device validation and complete CI evidence remain open. No real-money activation or weakened safety/model gates.
+
+Independent final review found no blocking defect and separately executed all 37 feed tests: 37 passed in 3.28s.

@@ -600,6 +600,8 @@ class PaperTradingBroker(BrokerConnector):
 
         with self._redis_state.account_lock():
             self._restore_state_from_redis(log_restored=False)
+            if getattr(self, "_history_restore_failed", False):
+                raise RuntimeError("Paper history requires reconciliation before snapshot writes")
             prior_trade_count = len(self._closed_trades)
             self._consistency_depth.value = 1
             self._suspend_redis_writes = True
@@ -610,8 +612,7 @@ class PaperTradingBroker(BrokerConnector):
                 self._redis_state.save_account_snapshot(**self._snapshot_payload())
                 # SQL is a projection of committed account history. Publishing
                 # inside _persist_trade would leave phantom closes on rollback.
-                for record in self._closed_trades[prior_trade_count:]:
-                    self._persist_trade_to_db(record)
+                self._reconcile_sql_history(self._closed_trades[prior_trade_count:])
                 self._sync_model_outcomes()
                 return result
             except Exception:
@@ -630,6 +631,7 @@ class PaperTradingBroker(BrokerConnector):
         # Restore orders and positions persisted from the previous session.
         if self._redis_state is not None:
             self._restore_state_from_redis()
+            self._reconcile_sql_history()
         return True
 
     def _save_balance_to_redis(self) -> None:
@@ -661,6 +663,7 @@ class PaperTradingBroker(BrokerConnector):
         genuinely reset an account, delete its ``hopefx:<ns>:balance`` key or
         give the broker a new namespace.
         """
+        self._history_restore_failed = False
         try:
             persisted_balance = self._redis_state.load_balance()
             # None means "never saved" — a new namespace, which correctly keeps
@@ -706,10 +709,18 @@ class PaperTradingBroker(BrokerConnector):
                 self._closed_trades = []
                 try:
                     for raw in load_history():
-                        raw["entry_time"] = datetime.fromisoformat(raw["entry_time"])
-                        raw["exit_time"] = datetime.fromisoformat(raw["exit_time"])
-                        self._closed_trades.append(SimpleNamespace(**raw))
+                        try:
+                            restored = dict(raw)
+                            if not isinstance(restored.get("trade_id"), str) or not restored["trade_id"].strip():
+                                raise ValueError("Missing settlement identity")
+                            restored["entry_time"] = datetime.fromisoformat(restored["entry_time"])
+                            restored["exit_time"] = datetime.fromisoformat(restored["exit_time"])
+                            self._closed_trades.append(SimpleNamespace(**restored))
+                        except (KeyError, TypeError, ValueError):
+                            self._history_restore_failed = True
+                            logger.error("Paper history record refused: invalid identity/timestamps")
                 except Exception as exc:
+                    self._history_restore_failed = True
                     logger.error("Paper history restore unavailable: %s", type(exc).__name__)
             load_equity = getattr(self._redis_state, "load_equity_history", None)
             if load_equity is not None:
@@ -1276,13 +1287,63 @@ class PaperTradingBroker(BrokerConnector):
         if not self._suspend_redis_writes:
             self._persist_trade_to_db(record)
 
-    def _persist_trade_to_db(self, record: SimpleNamespace) -> None:
-        """Publish a settled account record to the existing SQL projection."""
+    def _reconcile_sql_history(self, new_records=()) -> None:
+        """Replay a bounded page of committed history, prioritizing new closes."""
         if not self._session_factory:
             return
+        for record in new_records:
+            if self._persist_trade_to_db(record) is False:
+                return
+        # Redis hashes are unordered. A deterministic page and process-local
+        # cursor bound DB work while eventually covering unchanged history.
+        # Restart begins at zero; SQL identity makes that replay idempotent.
+        records = sorted(self._closed_trades, key=lambda r: str(getattr(r, "trade_id", "")))
+        if not records:
+            return
+        start = getattr(self, "_sql_replay_cursor", 0) % len(records)
+        for index in range(start, min(start + 100, len(records))):
+            if self._persist_trade_to_db(records[index]) is False:
+                self._sql_replay_cursor = index
+                break
+            self._sql_replay_cursor = (index + 1) % len(records)
+
+    def _persist_trade_to_db(self, record: SimpleNamespace) -> bool | None:
+        """Return True if projected, None if refused, False for a retryable failure."""
+        if not self._session_factory:
+            return False
         try:
             from core.side import normalise_side
             from database.models import Trade, TradeStatus
+
+            if (
+                getattr(record, "execution_mode", None) != "paper"
+                or getattr(record, "status", None) != "closed"
+                or getattr(record, "is_open", None) is not False
+                or getattr(record, "user_id", None) != self._user_id
+                or not isinstance(getattr(record, "trade_id", None), str)
+                or not record.trade_id.strip() or len(record.trade_id) > 50
+            ):
+                raise ValueError("Invalid paper settlement identity or ownership")
+            for name, limit, optional in (("symbol", 20, False), ("strategy", 50, True), ("user_id", 100, True)):
+                value = getattr(record, name, None)
+                if value is None and optional:
+                    continue
+                if not isinstance(value, str) or not value.strip() or len(value) > limit:
+                    raise ValueError("Invalid paper settlement text field")
+            positive = {"entry_price", "entry_quantity", "exit_price", "exit_quantity"}
+            for name in (*positive, "realized_pnl", "total_pnl", "commission"):
+                value = getattr(record, name, None)
+                if (
+                    isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not math.isfinite(value)
+                    or (name in positive and value <= 0)
+                    or (name == "commission" and value < 0)
+                ):
+                    raise ValueError("Invalid paper settlement measurement")
+            for name in ("entry_time", "exit_time"):
+                value = getattr(record, name, None)
+                if not isinstance(value, datetime) or value.tzinfo is None:
+                    raise ValueError("Invalid paper settlement timestamp")
 
             # 'BUY' / 'SELL' — the only values trades.side (the `orderside`
             # ENUM) accepts. This used to hand the column a raw
@@ -1307,10 +1368,29 @@ class PaperTradingBroker(BrokerConnector):
                 status=TradeStatus.CLOSED,
                 is_open=False,
                 strategy=record.strategy,
-                entry_time=record.entry_time,
-                exit_time=record.exit_time,
+                entry_time=record.entry_time.astimezone(UTC).replace(tzinfo=None),
+                exit_time=record.exit_time.astimezone(UTC).replace(tzinfo=None),
             )
             with self._session_factory() as session:
+                existing = session.query(Trade).filter(Trade.trade_id == record.trade_id).one_or_none()
+                if existing is not None:
+                    fields = (
+                        "user_id", "symbol", "side", "entry_price", "entry_quantity",
+                        "exit_price", "exit_quantity", "realized_pnl", "total_pnl",
+                        "commission", "status", "is_open", "strategy",
+                    )
+                    if any(getattr(existing, name) != getattr(trade, name) for name in fields):
+                        raise ValueError("Committed paper trade conflicts with SQL projection")
+                    for name in ("entry_time", "exit_time"):
+                        expected = getattr(trade, name)
+                        actual = getattr(existing, name)
+                        if expected.tzinfo is not None:
+                            expected = expected.astimezone(UTC).replace(tzinfo=None)
+                        if actual is not None and actual.tzinfo is not None:
+                            actual = actual.astimezone(UTC).replace(tzinfo=None)
+                        if expected != actual:
+                            raise ValueError("Committed paper trade timestamp conflicts with SQL projection")
+                    return True
                 session.add(trade)
                 session.commit()
             logger.debug(
@@ -1319,17 +1399,22 @@ class PaperTradingBroker(BrokerConnector):
                 record.side,
                 record.realized_pnl,
             )
+            return True
+        except (ValueError, TypeError, AttributeError, OverflowError) as exc:
+            logger.error("PAPER SQL PROJECTION REFUSED: %s", type(exc).__name__)
+            return None
         except Exception as exc:
             # ERROR, not WARNING: the trade happened and the record of it did
             # not. At WARNING this was how every paper trade went unpersisted
             # without anyone being told.
             logger.error(
-                "TRADE NOT PERSISTED: %s %s pnl=%.2f — %s",
+                "TRADE NOT PERSISTED: %s %s pnl=%s — %s",
                 getattr(record, "symbol", "?"),
                 getattr(record, "side", "?"),
-                record.realized_pnl,
+                getattr(record, "realized_pnl", None),
                 exc,
             )
+            return False
 
     def _get_account_info_sync(self) -> AccountInfo:
         """Sync helper — returns AccountInfo dataclass."""

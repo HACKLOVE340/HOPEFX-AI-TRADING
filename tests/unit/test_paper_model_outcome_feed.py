@@ -147,6 +147,127 @@ class SnapshotStore:
         self.snapshot = deepcopy(snapshot)
 
 
+@pytest.fixture
+def replay_database(paper, tmp_path):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from database.models import Trade
+
+    broker, _ = paper
+    broker.place_order("XAUUSD", OrderSide.BUY, OrderType.MARKET, 2)
+    broker.update_market_price("XAUUSD", 2010)
+    broker.close_position("XAUUSD")
+    engine = create_engine(f"sqlite:///{tmp_path / 'projection.db'}")
+    Trade.__table__.create(engine)
+    factory = sessionmaker(bind=engine)
+    broker._session_factory = factory
+    broker._redis_state = SnapshotStore(broker._snapshot_payload())
+    yield broker, factory
+    engine.dispose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("trade_id", None),
+        ("trade_id", ""),
+        ("entry_quantity", True),
+        ("entry_quantity", -1),
+        ("realized_pnl", float("inf")),
+        ("realized_pnl", "12"),
+        ("commission", -1),
+        ("user_id", "other-user"),
+        ("symbol", None),
+        ("symbol", "X" * 21),
+        ("strategy", "X" * 51),
+        ("entry_time", "invalid"),
+        ("exit_time", None),
+    ],
+)
+async def test_replay_refuses_invalid_evidence_and_continues(replay_database, field, value):
+    from sqlalchemy import select
+    from database.models import Trade
+
+    broker, factory = replay_database
+    good = deepcopy(broker._redis_state.snapshot["trades"][0])
+    bad = deepcopy(good)
+    bad["trade_id"] = "a-bad"
+    bad[field] = value
+    good["trade_id"] = "z-good"
+    broker._redis_state.snapshot["trades"] = [bad, good]
+    await broker.connect()
+    with factory() as session:
+        assert [row.trade_id for row in session.scalars(select(Trade)).all()] == ["z-good"]
+
+
+@pytest.mark.asyncio
+async def test_replay_conflict_does_not_overwrite_or_starve_later_records(replay_database):
+    from sqlalchemy import select
+    from database.models import Trade
+
+    broker, factory = replay_database
+    first = broker._redis_state.snapshot["trades"][0]
+    first["trade_id"] = "a-first"
+    await broker.connect()
+    with factory() as session:
+        row = session.scalars(select(Trade)).one()
+        row.realized_pnl = 999
+        session.commit()
+    second = deepcopy(first)
+    second["trade_id"] = "b-second"
+    broker._redis_state.snapshot["trades"].append(second)
+    await broker.connect()
+    with factory() as session:
+        rows = {row.trade_id: row.realized_pnl for row in session.scalars(select(Trade)).all()}
+        assert rows == {"a-first": 999, "b-second": 12}
+
+
+@pytest.mark.asyncio
+async def test_replay_bounds_work_and_progresses_through_history(replay_database):
+    from sqlalchemy import select
+    from database.models import Trade
+
+    broker, factory = replay_database
+    template = broker._redis_state.snapshot["trades"][0]
+    broker._redis_state.snapshot["trades"] = [
+        dict(template, trade_id=f"settled-{i:04}") for i in range(205)
+    ]
+    for expected in (100, 200, 205):
+        # Redis hash iteration is unordered; progress must not depend on it.
+        broker._redis_state.snapshot["trades"].reverse()
+        await broker.connect()
+        with factory() as session:
+            assert len(session.scalars(select(Trade)).all()) == expected
+
+
+def test_unreadable_history_cannot_be_deleted_by_snapshot_rewrite(replay_database):
+    broker, _ = replay_database
+    broker._redis_state.snapshot["trades"][0]["exit_time"] = "invalid"
+    original = deepcopy(broker._redis_state.snapshot)
+    with pytest.raises(RuntimeError, match="history requires reconciliation"):
+        broker.invoke_consistent("get_closed_trades")
+    assert broker._redis_state.snapshot == original
+
+
+@pytest.mark.asyncio
+async def test_replay_normalizes_offset_timestamps_before_sql(replay_database, caplog):
+    from sqlalchemy import select
+    from database.models import Trade
+
+    broker, factory = replay_database
+    record = broker._redis_state.snapshot["trades"][0]
+    record["entry_time"] = "2026-10-06T12:00:00+01:00"
+    record["exit_time"] = "2026-10-06T13:00:00+01:00"
+    await broker.connect()
+    await broker.connect()
+    with factory() as session:
+        row = session.scalars(select(Trade)).one()
+        assert row.entry_time == datetime(2026, 10, 6, 11)
+        assert row.exit_time == datetime(2026, 10, 6, 12)
+    assert "PROJECTION REFUSED" not in caplog.text
+
+
 def test_partial_restart_finishes_one_net_outcome(paper):
     broker, monitor = paper
     store = SnapshotStore(broker._snapshot_payload())
@@ -247,6 +368,61 @@ def test_history_replay_isolated_and_deduplicated(paper):
     monitor.replace_paper_outcomes("other-account", [])
     assert set(monitor.status()["paper_outcomes"]) == {broker._redis_namespace}
     assert monitor.get_stats() == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("restart", [False, True])
+async def test_committed_history_repairs_sql_outage_without_duplicate_rows(
+    paper, tmp_path, restart, caplog
+):
+    import asyncio
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import sessionmaker
+    from database.models import Trade
+
+    broker, _ = paper
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'replay.db'}", connect_args={"check_same_thread": False}
+    )
+    Trade.__table__.create(engine)
+    factory = sessionmaker(bind=engine)
+    store = SnapshotStore(broker._snapshot_payload())
+    broker._redis_state = store
+
+    def unavailable():
+        raise ConnectionError("SQL unavailable")
+
+    broker._session_factory = unavailable
+    broker.invoke_consistent("place_order", "XAUUSD", OrderSide.BUY, OrderType.MARKET, 2)
+    broker.update_market_price("XAUUSD", 2010)
+    broker.invoke_consistent("close_position", "XAUUSD")
+    assert len(store.snapshot["trades"]) == 1
+    assert store.snapshot["positions"] == []
+    with factory() as session:
+        assert session.scalars(select(Trade)).all() == []
+    if restart:
+        broker = PaperTradingBroker(
+            namespace="account", slippage_model="zero", session_factory=factory
+        )
+        broker._redis_state = store
+    else:
+        broker._session_factory = factory
+    caplog.clear()
+    try:
+        if restart:
+            await broker.connect()
+            await broker.connect()
+        else:
+            await asyncio.to_thread(broker.invoke_consistent, "get_closed_trades")
+            await asyncio.to_thread(broker.invoke_consistent, "get_closed_trades")
+        with factory() as session:
+            rows = session.scalars(select(Trade)).all()
+            assert len(rows) == 1
+            assert rows[0].trade_id == store.snapshot["trades"][0]["trade_id"]
+            assert rows[0].realized_pnl == 12
+        assert "TRADE NOT PERSISTED" not in caplog.text
+    finally:
+        engine.dispose()
 
 
 @pytest.mark.asyncio
