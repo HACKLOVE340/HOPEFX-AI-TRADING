@@ -194,7 +194,7 @@ const MLAISection: React.FC = () => {
             { label: 'Active Model',     value: mlStatus.active_model,                           color: '#a78bfa', icon: <Package size={16} aria-hidden /> },
             { label: 'Latency',          value: `${mlStatus.inference_latency_ms.toFixed(0)}ms`, color: mlStatus.inference_latency_ms < 50 ? '#4ade80' : '#fbbf24', icon: <Zap size={16} aria-hidden /> },
             { label: 'Predictions Today', value: mlStatus.predictions_today.toLocaleString(),    color: '#60a5fa', icon: <BarChart3 size={16} aria-hidden /> },
-            { label: '7-Day Accuracy',   value: `${mlStatus.accuracy_7d.toFixed(1)}%`,           color: mlStatus.accuracy_7d >= 65 ? '#4ade80' : '#f87171', icon: <Target size={16} aria-hidden /> },
+            { label: 'Training OOS Accuracy', value: `${mlStatus.accuracy_7d.toFixed(1)}%`,      color: mlStatus.accuracy_7d >= 65 ? '#4ade80' : '#f87171', icon: <Target size={16} aria-hidden /> },
             // Never renders a number the backend did not measure: an
             // unreachable drift monitor reads "not measured", in grey, not a
             // green 0.000.

@@ -120,7 +120,7 @@ async def get_ml_status(user: TokenPayload = Depends(_require_superadmin)) -> di
       accuracy_7d          — the ACTIVE MODEL'S OUT-OF-SAMPLE accuracy from
                              training (0–100 scale). Despite the name this is
                              not a 7-day rolling live accuracy; nothing
-                             computes one yet. The UI labels it "OOS ACCURACY",
+                             computes one yet. The UI labels it "Training OOS Accuracy",
                              which is honest — the field name is the part that
                              lies, and renaming it is tracked separately.
       drift_score          — feature drift score, or null when drift could not
