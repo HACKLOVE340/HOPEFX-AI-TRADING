@@ -768,11 +768,22 @@ shortened the wait; it did not alter the dispatch path. The existing test in
 fabricated `execution.engine.get_active_broker` accessor and makes no
 assertion about when cancellation completes.
 
-**Do:** establish an awaited activation path for async callers and prove with a
-realistic async broker that cancellation completes (or reports a clear failure)
-before the API claims it did. Preserve the immediate local trading halt even
-when broker cancellation fails. Test the same-loop route and off-loop callers;
-do not treat scheduling a task as confirmation.
+**Active-branch fix (2026-10-07):** `activate_async` sets the local halt and
+persistent layers first, then awaits broker cancellation. The REST activation
+route and async Redis/K8s/file/env listeners use it. The route reports
+`broker_cancel_confirmed` alongside `status=activated`, so broker failure is
+visible while the local halt remains active. Focused production-method probes
+covered async success/failure, a synchronous broker, an off-loop caller, and a
+legacy same-loop caller. The latter now schedules a retained task and logs
+that cancellation is pending instead of deadlocking for 10 seconds.
+
+**Still open:** `on_bus_event` is a synchronous callback and may execute on an
+event-loop thread; it can only schedule broker cancellation and log it as
+unconfirmed. Convert its event-bus contract to an awaited path if the bus
+supports that, and run the ASGI route, full pytest suite, and pre-commit gates
+in a complete checkout before closing 7c. Native synchronous broker calls
+also remain direct and can block an async caller; their bounded/async adapter
+needs a separate venue-aware design. Do not call a scheduled task confirmed.
 
 ---
 
