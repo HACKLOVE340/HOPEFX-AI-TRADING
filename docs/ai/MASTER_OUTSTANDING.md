@@ -418,6 +418,14 @@ These are not blocked on engineering. They are blocked on someone deciding.
 > and passes for the refusal and a valid whole-number contract. This verifies
 > the registry boundary locally; a real model serving round trip remains open.
 >
+> **2026-10-08 threshold-config follow-up:** Non-finite or out-of-range
+> `REGISTRY_MIN_OOS_ACC` and `REGISTRY_MAX_OOS_PVAL` values now make the
+> statistical promotion gate refuse a candidate. Before this repair, NaN
+> disabled the corresponding comparison, while an over-1 p-value cap could
+> admit a weak significance result. The regression failed first and now
+> passes; a valid configured gate still opens. Full suite and pre-commit
+> remain unverified in this partial workspace.
+>
 > **Still open:**
 > - ~~The live scorer builds only base features, so a new model would still
 >   face zero-filled extended features unless it uses

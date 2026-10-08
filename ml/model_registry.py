@@ -430,6 +430,10 @@ class ModelRegistry:
           2. OOS p-value  <  _MAX_OOS_PVAL
           3. sharpe_gate_passed == True  (when _REQUIRE_SHARPE_GATE)
         """
+        if not math.isfinite(_MIN_OOS_ACC) or not 0.0 <= _MIN_OOS_ACC <= 1.0:
+            return False, "OOS accuracy threshold is outside the finite [0, 1] range"
+        if not math.isfinite(_MAX_OOS_PVAL) or not 0.0 <= _MAX_OOS_PVAL <= 1.0:
+            return False, "OOS p-value threshold is outside the finite [0, 1] range"
         raw_acc = entry.get("oos_accuracy")
         raw_pval = entry.get("oos_p_value")
         raw_sharpe = entry.get("sharpe_gate_passed", False)

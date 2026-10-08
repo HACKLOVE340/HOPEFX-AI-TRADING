@@ -80,6 +80,18 @@ class PromotionMetricBoundsTest(unittest.TestCase):
             passed, reason = self.registry._gate_check(self.good)
         self.assertTrue(passed, reason)
 
+    def test_invalid_configured_thresholds_fail_closed(self) -> None:
+        for key, value in (
+            ("_MIN_OOS_ACC", math.nan),
+            ("_MIN_OOS_ACC", -0.1),
+            ("_MAX_OOS_PVAL", math.nan),
+            ("_MAX_OOS_PVAL", 1.1),
+        ):
+            with self.subTest(key=key, value=value), patch.object(registry_module, key, value):
+                passed, reason = self.registry._gate_check(self.good)
+                self.assertFalse(passed, reason)
+                self.assertIn("threshold", reason)
+
     def test_future_training_data_is_not_fresh(self) -> None:
         tomorrow = (datetime.now(UTC).date() + timedelta(days=1)).isoformat()
         passed, reason = self.registry._data_recency_check({"data_end": tomorrow})
