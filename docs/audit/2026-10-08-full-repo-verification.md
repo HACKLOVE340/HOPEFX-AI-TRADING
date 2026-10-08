@@ -1,0 +1,365 @@
+# HOPEFX-AI-TRADING — Full Repository Audit, Analysis & Verification
+
+**Date:** 2026-10-08
+**Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`
+**Commit audited:** `285afc0` (branch `arena/61ae6862-hopefx-ai-trading`, clean tree)
+**Method:** `.claude/skills/codebase-audit` (Phase 1–2), `hopefx-dead-controls`, `doc-freshness-review`, plus the repository's own scanners and CI gates.
+**Rule applied throughout:** *never conclude a control works because you read it — execute the path.*
+
+---
+
+## 0. How this audit was produced
+
+Every finding below is **executed and re-runnable**, not read off a file. The commands used:
+
+| Tool | Invocation | Status |
+|---|---|---|
+| Backlog report | `python scripts/backlog_report.py` | ran (17 s) |
+| Skill-claim verifier | `python scripts/verify_skill_claims.py` | ran — reports 1 stale claim |
+| Security analyzer | `from security.code_analyzer import scan_codebase` | ran — 1 finding |
+| Doc freshness | `python scripts/docs_freshness.py --check` | ran — 1 blocking |
+| Doc registry | `python scripts/docs_registry.py --check` | ran — exit 1, 33 blocking |
+| Platform doctor | `python scripts/platform_doctor.py` | ran — 5 failures (env) |
+| Invariant coverage | `python scripts/invariant_coverage.py` | ran — 347 predicates / 35 modules |
+| Capability caller screen | `python scripts/capability_callers.py` | ran — 23 symbol-only |
+| Capability verify | `ai.hub.capabilities.verify()` | ran — 233/233 after deps |
+| **All 18 CI gates** | as each workflow invokes them | ran — **1 red** |
+| Full test collection | `pytest tests/ --collect-only` | **27,719 tests, 0 collection errors** |
+| Gate-evidence corpus | 88 evidence test files from `docs/GATE_EVIDENCE.toml` | ran — **21 failing tests** |
+| GitHub Actions state | `gh api` runs / jobs / check-runs / annotations | read from live API |
+
+**Environment:** Python 3.11.2, `requirements-ci.txt` installed into a throwaway venv (`hdwallet` excluded — see §10). `torch` not installed, so LSTM/RL/EWC components ran as stubs; this is the documented degraded mode and did not affect the findings below.
+
+---
+
+## 1. Executive summary
+
+**The single most important finding is not in the code. It is that nothing is checking the code.**
+
+The repository contains an exceptional control apparatus — 18 CI gates, 27,719 tests, a constitution of invariant predicates, a document registry, a freshness ratchet, a gate-evidence ledger — and **no job in the verified window has started**, because every GitHub Actions job fails before it runs.
+
+**Exactly what was verified**, stated so the claim is not read as wider than it is: **15 of 15 inspected jobs across 5 runs, all with `steps: 0`**, spanning 2026-10-05 → 2026-10-08. Red `CI` / `Tests` / `Security Scan` runs on `main` reach back to at least 2026-09-21, but their job detail was not inspected, so they support "CI is red", not "the runner never started". No start date for the outage is asserted here.
+
+| Severity | Count | Headline |
+|---|---|---|
+| **Critical** | 3 | CI never executes; live-trading gate attests success it did not measure |
+| **High** | 6 | Package-ownership gate red; analyzer zero-findings gate red; API doc drift; false Python floor; 21 failing tests |
+| **Medium** | 9 | Ratchet contradictions, no-op security scanner, broken documented invocations, registers at/past baseline |
+| **Low** | 5 | Format inconsistencies, stale comments, runner-image deadline |
+
+**One defect shape dominates, exactly as `hopefx-dead-controls` predicts:** a control that exists, is documented accurately, and never runs — or reports success for work that did not happen. It appears in the CI plumbing, in the live-trading gate, in the security scanner, in the doc registers, and in the gate-evidence ledger.
+
+---
+
+## 2. Critical findings
+
+### [C1] GitHub Actions does not execute — every gate in this repository is currently decorative
+
+- **Evidence:** Run [`37756018668`](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/actions/runs/37756018668) (PR #368, sha `b52c50a`). Jobs `dependency-scan`, `pre-commit`, `test (3.11)`, `test (3.12)`, `typecheck`, `frontend`, `build-cpp-shim` = **failure with `steps: 0` in 3–6 seconds**, `runner_id: 0`, `runner_name: ""`, `e2e` skipped.
+- **Cause — verbatim check-run annotation** on check-run `113240638035`:
+
+  > *"The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"*
+
+- **Blast radius:** `CodeQL Advanced` ("success" 2026-10-06 — its two jobs also failed with 0 steps), `Load Test` (red daily 2026-10-05 → 10-08), `Generate Tutorials`, `Codacy Security Scan`, `PR Quality Gate (ruff + bandit)`, `token-check`, and **all Gate D/E/G/I/M checks**. Nothing in `.github/workflows/` has executed.
+- **Consequences:**
+  - `main`'s last commit is **2026-10-03** (`88c000f8`, `[skip ci]`). Merges continued *after* CI stopped; nothing gated them.
+  - **68 open PRs**, oldest **2026-08-24** — a 6-week backlog of dependency and security updates that cannot be validated.
+  - The README's CI/Tests/Security badges cannot be green.
+- **Severity rationale:** the repo's own escalation rule makes anything guarding the risk gate, order execution or model promotion **Critical**. This is the control that guards all of them.
+- **Action (owner-only):** resolve the GitHub billing/spending limit. Then re-run the backlog — 68 PRs need triage, and every commit merged to `main` since 2026-10-03 (`ff309e25`, PR #354) was never gated.
+- **Side note for the same fix:** GitHub has announced `ubuntu-latest` → Ubuntu 26 for **2026-10-19**. Every job in `ci.yml` is `runs-on: ubuntu-latest`; this is a scheduled breakage to absorb deliberately rather than discover.
+
+### [C2] The live-trading gate reports "zero execution errors" for a log that does not exist
+
+`scripts/enable_live_trading.py` — the gate that authorizes **real money** — check 5:
+
+```python
+def _count_execution_errors() -> int:
+    log_path = _ROOT / "logs" / "paper_trading.log"
+    if not log_path.exists():
+        return 0                      # ← no log  ⇒  "zero errors"  ⇒  PASS
+```
+
+`run_checks` then asserts `error_count == 0`. An absent log — or an unreadable one (second `except Exception: return 0`) — is reported as a **passing prerequisite**.
+
+**Executed proof** (no log present, no `.env`, no credentials):
+
+```
+_count_execution_errors() -> 0
+no_errors check PASSED? -> True
+all results: {'oanda_key': False, 'oanda_account': False, 'practice_flag': False,
+              'risk_limits': False, 'paper_duration': False,
+              'no_errors': True, 'oanda_reachable': False}
+```
+
+`no_errors` is the **only** check that passes, and it passes *because there is no evidence at all*. `docs/live_trading_gate.md` tells the operator this prerequisite means *"Zero execution errors appear in paper trading logs"*. It does not mean that. This is dead-controls shape 2 (success reported for work that did not happen) and shape 3 (a measurement that cannot fail).
+
+**Compounding:** `logs/paper_trading.log` is referenced **only inside this script** — three occurrences, all reads. No component writes it. The application's real logs are `logs/hopefx.log`, `logs/hopefx_all.log`, `logs/hopefx_events.jsonl` (`config/config_manager.py:229`, `hopefx_observability.py`). So the control cannot measure anything even after a genuine 30-day paper run, and execution errors would be invisible to it.
+
+### [C3] The same gate's 30-day paper-trading requirement can never be satisfied
+
+`_estimate_paper_trading_days()` has exactly three returns:
+
+```
+line 162:  return (last - first).days     # requires logs/paper_trading.log
+line 173:  return 0                       # "Can't confirm 30 days"
+line 174:  return 0
+```
+
+Both non-log paths return `0`; the CSV fallback also `return 0` regardless of outcome, and even names a file that does not exist (`data/XAU_USD_H1.csv` — the repo ships `data/XAUUSD_*.csv`). Executed: `_estimate_paper_trading_days() -> 0`.
+
+So the gate's headline prerequisite, "Paper trading has run for at least 30 days", is **a guard that can never open** (shape 1). Live trading cannot be enabled through this script without `--force`, no matter how long paper trading actually ran — while the neighbouring check (§C2) cannot fail.
+
+**Note on honesty of the blast radius:** `main()` still requires `all(results.values())`, so credentials / practice-flag / risk-limits / reachability do fail closed. The net effect is not "one phrase away from live trading". The defect is narrower and still serious: **the gate's paper-trading evidence is fiction in both directions** — it reports a pass it never measured and a duration it never computed.
+
+---
+
+## 3. High findings
+
+### [H1] `Gate — package ownership and import edges` is RED at HEAD
+
+Invoked exactly as `tests.yml:960` does (`python scripts/ci/gate_package_ownership.py`, no env):
+
+```
+execution/redis_state.py:186: execution -> redis is not allowed
+ml/drift_detector.py:427: ml -> cache is not allowed
+REAL EXIT: 1
+```
+
+`[package.execution]` (register line 170) allows `cache` but not `redis`; `[package.ml]` (line 226) allows `redis` but not `cache` — and both offending imports are *deferred imports inside functions* (`from redis.exceptions import WatchError`; `from cache.redis_client import get_redis`), written precisely to avoid a hard dependency. Either the register or the code is wrong; the gate cannot tell you which, and it has been failing unattended.
+
+### [H2] The analyzer's zero-findings gate is RED — `nan_leak` at `ai/agent/runtime.py:131`
+
+```
+$ python -c "from security.code_analyzer import scan_codebase; print(scan_codebase())"
+1 finding: high | nan_leak | ai/agent/runtime.py:131
+  snippet: merged = orchestrator.merge(plan, results)
+```
+
+Executed as tests:
+
+```
+FAILED tests/unit/test_fixes.py::TestCodeAnalyzerClean::test_no_high_severity_issues
+FAILED tests/unit/test_fixes.py::TestCodeAnalyzerClean::test_total_issues_zero
+2 failed in 28.01s
+```
+
+`scripts/verify_skill_claims.py` independently reports it: *"STALE — the repo still scans to zero analyzer findings (1 found)"* — 54 claims checked, 1 stale.
+
+**This one looks like a false positive, and that distinction matters.** `ai/agent/orchestrator.py:201 merge()` combines a plan's task results into a dict (`request` / `results` / `missing` / `unexpected` / `complete`) — there is no numeric aggregation. The rule's regex `(?<=[)\w])\.merge\(` also matches a non-pandas `.merge()`. But the gate is not wrong to be red: `docs/ai/MASTER_OUTSTANDING.md:3591` records that this same `nan_leak` rule previously caught a **real** fabricated-integrity-report defect in `ml/cached_series.py`, and that *"the four failing tests were its zero-findings gates, and all four were right to fail."* The file itself tells you what to do — annotate the line `# noqa` with a reason, or fix the rule; **do not relax the gate**.
+
+### [H3] Generated API documentation has drifted from the routers
+
+```
+$ python -m scripts.api_documentation_generator --check
+docs/API_ENDPOINTS.md is out of date — run: python api_documentation_generator.py
+
+FAILED tests/unit/test_api_endpoint_doc_is_generated.py::TestTheDocMatchesTheRouters::test_the_committed_file_is_what_the_generator_produces
+FAILED tests/unit/test_api_endpoint_doc_is_generated.py::TestTheDocMatchesTheRouters::test_check_mode_agrees
+2 failed, 7 passed
+```
+
+The document's own header promises: *"`--check` fails when this file and the routers disagree."* It does fail — and it is doing so right now, unread. The 1,162-row endpoint table is the repo's public API surface.
+
+### [H4] The documented way to run that check is broken
+
+```
+$ python scripts/api_documentation_generator.py --check
+ModuleNotFoundError: No module named 'core'
+```
+
+The script never puts the repo root on `sys.path`, so `python scripts/foo.py` puts `scripts/` on the path instead. Only `python -m scripts.api_documentation_generator` works. Both the script's docstring (line 29) and `docs/API_ENDPOINTS.md` document the broken form — so a maintainer following the instructions concludes the tool is unavailable rather than that the doc is stale. (Same class of defect as C1's neighbours: the check exists on paper.)
+
+### [H5] `requires-python` advertises a Python the code cannot run on, and its guard cannot see it
+
+```
+pyproject.toml:36   requires-python = ">=3.10,<3.13"
+setup.py:37         python_requires = ">=3.10,<3.13"
+README.md:20        badge: python 3.10 | 3.11 | 3.12
+Dockerfile:55       FROM python:3.12-slim
+ci.yml:238          python-version: ["3.11", "3.12"]
+```
+
+Python 3.10 is a **false floor**. Measured 3.11+-only usage with no compatibility shim:
+
+| File | Line | Construct | 3.11+ because |
+|---|---|---|---|
+| `core/venue_evidence.py` | 10 | `import tomllib` | `tomllib` is 3.11+ |
+| `core/ai_contracts.py` | 13 | `from enum import StrEnum` | `StrEnum` is 3.11+ |
+| `core/ai_operations.py` | 12 | `from enum import StrEnum` | idem |
+| `core/ai_tool_permissions.py` | 6 | `from enum import StrEnum` | idem |
+
+A further ~30 files import `StrEnum` behind a `try/except ImportError` fallback; these four do not. On 3.10, `pip install` succeeds and the first import of `core.venue_evidence` or `core.ai_contracts` raises `ImportError`.
+
+**Why nothing caught it:** `tests/unit/test_python_pin_matches_the_runtime.py` is a well-built, derived guard — it reads the Dockerfile, asserts the range admits the runtime and every CI matrix version, asserts the minor above is excluded, and asserts the classifiers agree. It **passes, 8/8**. It never checks the floor. The test's own docstring says the two files *"disagreed, and the one pip reads was the wrong one"* — the ceiling half of that was fixed on 2026-09-19; the floor half was not.
+
+`CLAUDE.md:434` already documents the truth (*"3.10 was tested by nothing"*), so this is now a metadata-vs-documentation contradiction, not an unknown.
+
+### [H6] 21 tests fail at HEAD, including 19 the gate-evidence ledger names as its proof
+
+All under Python 3.11 with `requirements-ci.txt` installed, selected by the CI expression `-m "not slow and not e2e"`:
+
+| Test | What it verifies | Note |
+|---|---|---|
+| `test_fixes.py::TestCodeAnalyzerClean::{test_no_high_severity_issues, test_total_issues_zero}` | analyzer clean gate | see H2 |
+| `test_api_endpoint_doc_is_generated.py::{test_the_committed_file_is_what_the_generator_produces, test_check_mode_agrees}` | API doc integrity | see H3 |
+| `test_docs_freshness.py::…::test_the_committed_baseline_holds_the_corpus_clean` | freshness ratchet | see M1 |
+| `test_docs_registry.py::…::test_the_committed_registry_covers_every_document_on_disk` | document registry | see M1 |
+| `test_doc_metrics.py::…::test_every_claim_resolves_to_a_measurement` | doc figures are measured | — |
+| `test_doc_metrics.py::…::test_this_checkout_can_actually_measure_the_distance` | branch-distance ratchet | **shallow-clone artifact** — see §10 |
+| `test_gate_evidence.py::…::test_claimed_evidence_points_at_a_file_that_exists` | evidence ledger honesty | see M2 |
+| `test_correction_register_gate.py::{test_the_gate_passes_on_the_committed_register, test_a_dropped_finding_is_refused}` | correction register | red on a clean tree |
+| `test_change_record_gate_injections.py::…::test_it_reports_a_coverage_figure` | change-record KPI | — |
+| `test_frontend_colour_ratchet.py::{test_the_committed_baseline_matches_the_tree, test_every_recorded_file_really_contains_what_the_record_claims}` | colour debt baseline | baseline stale |
+| `test_frontend_size_ratchet.py::test_the_committed_baseline_still_describes_the_tree` | size debt baseline | baseline stale |
+| `test_paper_trading_lifecycle.py::{test_strict_feed_rejects_repeated_old_tick, test_marks_use_attached_feed, test_partial_close_preserves_remaining_entry, test_registry_attaches_market_data, test_position_modification_uses_owner_account}` | paper lifecycle regressions | see below |
+| `test_paper_direct_account_operations.py::test_account_read_closes_triggered_bracket_in_shared_snapshot` | shared-snapshot bracket | see below |
+
+**Root cause of the paper-lifecycle cluster (reproduced, not inferred).** `test_strict_feed_rejects_repeated_old_tick` expects `StalePriceError` when the attached feed's quote is 600 s old (threshold 120 s). It does not raise:
+
+```
+price timestamps: {'XAUUSD': 1791456322.07}      # == now, not 600 s ago
+NO RAISE -> order: status=FILLED average_price=2000
+```
+
+The order fills at the broker's locally-set price (`update_market_price("XAUUSD", 2000)`), whose timestamp is *fresh*, so the staleness guard sees a current price and never fires. The stale feed's price (2020) and its old timestamp are not what the guard evaluates. The file's own docstring says these regressions *"fail on 26fc32f"* — they are failing now, which is a behaviour-vs-assertion disagreement in the paper execution path that someone must adjudicate.
+
+**Uncertainty, stated plainly:** the working clone is shallow (`git rev-list --count HEAD` = 1; `git log --all` = 2 commits), so **no bisect was performed in it**. History is available though — a blobless clone of `origin` (8.3 MB, 6,280 commits on `main`, held outside the working tree) was used to date one item: the fail-open check in §C2 traces to `266690ec`, 2026-03-24, and its shape is unchanged since. Full attribution of the remaining failures is **planned work, not a result**. Until it is done, treat these as "failing now, cause unattributed".
+
+---
+
+## 4. Medium findings
+
+### [M1] Two ratchets contradict their own scanners — and the headline number is wrong
+`docs/FRESHNESS_BASELINE.toml` says `known = []` with *"Paid down to zero on 2026-09-18 … A new finding blocks."* `scripts/backlog_report.py` accordingly prints **"0 stale references outstanding in living documents"** — a number a reader will quote. The scanner disagrees:
+
+```
+FAIL  [stale_path] docs/audit/2026-10-06-markdown-backlog-reconciliation.md:12
+      `evidence/markdown-inventory-2026-10-06.json` does not exist, but `evidence/` does
+1 blocking, 0 baselined
+```
+
+The cited inventory is the document's stated reproducibility artifact (*"The reproducible path/SHA inventory is evidence/markdown-inventory-2026-10-06.json"*) — `evidence/` contains only `flows/`. The doc's subject is evidence discipline. Separately, `docs_registry.py --check` exits 1 with **33 blocking `[unregistered]`** violations (22 documents on disk from the 2026-10-06 batch + `docs/audit/evidence/*`), against a baseline of `unowned_count = 196`.
+
+### [M2] The gate-evidence ledger fails its own honesty check
+97 ledger entries → 89 distinct evidence paths; 88 exist. `test_gate_evidence.py::TestTheLedgerIsHonest::test_claimed_evidence_points_at_a_file_that_exists` fails because the ledger mixes two reference forms and the checker supports one:
+
+```
+AssertionError: paper_personal_quote_freshness cites missing evidence
+  tests/unit/test_paper_trading_lifecycle.py::test_personal_paper_requires_real_quote_by_default
+```
+
+The file exists; the `::node_id` suffix breaks `(REPO / evidence).exists()`. The ledger also carries one entry in the single-colon form (`test_paper_model_outcome_feed.py:test_database_close_is_published_only_after_shared_commit`) where the convention elsewhere is `::`. A machine-resolvable evidence ledger with three spellings of "resolve" cannot be trusted to fail closed.
+
+### [M3] `scripts/security_audit.py` scans a directory that does not exist
+`Path("src").rglob("*.py")` — there is no `src/` in this repository. It also probes `src/hopefx/api/main.py` and `src/hopefx/config/settings.py`; neither exists. Measured behaviour: **zero files scanned**, one finding (`CRITICAL: .env file not found`), prints `❌ AUDIT FAILED - Fix critical issues before deployment`, and **exits 0**. It is referenced by **no workflow**. A secret scanner that scans nothing, reports failure it cannot act on, and returns success to its caller.
+
+*(The repo is not unprotected here: `tests/unit/test_secrets_management.py`, `scripts/scan_git_history_for_secrets.py` and `scripts/check_secrets.sh` are real. My own sweep for `sk-…`, `AKIA…` and private-key blocks across tracked files found only pattern definitions and test fixtures, and `.env` is untracked and gitignored.)*
+
+### [M4] `conftest.py` writes a phantom path and documents a package that no longer exists
+`conftest.py:7-18` inserts `src/` into `sys.path` *"so that namespace packages (`hopefx`, `src/hopefx`) merge correctly"*. Neither package exists. Harmless at runtime, actively misleading during triage — it sent this audit looking for a `src/hopefx` tree that was deleted.
+
+### [M5] `ci.yml` concurrency comment contradicts the code beneath it
+Lines 17-25: *"Use SHA so Dependabot bumps get their own group…"* — the code is `group: ci-${{ github.ref }}`. The following paragraph explains that keying on `github.sha` was the bug; the first line was not updated with it.
+
+### [M6] 196 of 267 documents have no owner, at the baseline's own limit
+`docs_registry.py --check`: `note [unowned] 196 documents have no owner (baseline 196, not increased)`. The ratchet is working as designed — but 73% unowned means no one is accountable for most of the corpus, and the baseline can only be paid down deliberately.
+
+### [M7] 23 capabilities are symbol-only — no production caller beyond their own definition
+`scripts/capability_callers.py`: 153 rows screened, **23 flagged** (`0 unreached · 23 symbol-only`), e.g. §6 six UX modes (`market_analyst`, `research_scientist`, `executive_briefing`, `mission_control`, `minimal_focus`, `child_simple`), §27 three a11y symbols, §8 three workspace symbols, §10 `COLLAPSE_ABOVE`, §13 `DECISIVE_RATIO`, §14 `RedisJobStore`, §16 `ForgetResult`, §17 `PRONUNCIATIONS`, `clampPreferences`. The tool itself is explicit: *"This is a SCREEN, not a verdict."* It is listed as unverified, not as a defect.
+
+### [M8] The correction-register gate fails on a clean tree
+`scripts/correction_register.py --check` exits 1 (`104 tracked · OPEN 1 · PARTIAL 7 · OWNER 7 · UNVERIFIED 0 · FIXED 89`); both `test_correction_register_gate.py` tests fail, including one named `test_the_gate_passes_on_the_committed_register`.
+
+### [M9] Constitutional and platform gaps, from the repo's own registers
+`backlog_report.py`: **21 invariants recorded, 11 not yet AVAILABLE** (INV-01…07, 09, 13, 14, 15 `PARTIAL`, INV-03 `NEW`); 12/12 verifiers the constitution names do resolve (good). Group 2 (prose, `TOLD` not measured) still lists Authority Tiers 0 and 3, stated degradation order with the trading path excluded, progressive delivery + automated rollback, correlation key across metrics/traces/logs/changes, egress/sovereignty, latency budgets, SBOM, admin console. Group 3 lists 6 knowledge gaps. 304/304 source titles preserved.
+
+---
+
+## 5. Low findings
+
+- **[L1]** `ci.yml` header comment vs `concurrency.group` — see M5.
+- **[L2]** `scripts/platform_doctor.py` reports **🔴 ACTION REQUIRED (5 failures)** on a bare checkout — no `.env`, no `fastapi`, no `xgboost`, frontend not built, backend import fails. All five are environment; the report does not say so, and a first-time reader gets a red board that means "you have not installed anything yet".
+- **[L3]** `docs/audit/TODO.md` declares `docs/audit/REMEDIATION_PLAN.md` stale (*"Do not plan from it"*), and `docs/ai/MASTER_OUTSTANDING.md` warns its own §B numbers went stale on 2026-09-08. Correct self-labelling — but two superseded planning documents remain in the tree where a search will find them.
+- **[L4]** `README.md:454` — *"Test matrix: Python 3.11 and 3.12 · 20,385 fast Python tests + 2,594 frontend tests · 70% coverage gate"*, footnote *"Measured 2026-09-08"*. Collection today: **27,719 tests**, i.e. the denominator has moved. Not wrong when written; overdue a re-measure.
+- **[L5]** `data/XAU_USD_H1.csv` is named by `enable_live_trading.py`'s fallback; the repo ships `data/XAUUSD_*.csv` and `data/XAU_USD_M.csv`. Another stale path in the same function as C3.
+
+---
+
+## 6. The book of record — registers, ledgers and their state
+
+The repository's registers are the strongest part of it, and their internal consistency is what most needs maintenance.
+
+| Register | What it claims | Verified state |
+|---|---|---|
+| `ai/hub/capabilities.py` | 233 rows, all live | **233 checked / 223 resolve** without deps, **233/233 with deps** → fully clean; the 10 discrepancies are environmental, not drift |
+| `invariants/` (constitution) | 339 predicates / 34 modules per the skill docs | **347 predicates / 35 modules** measured → skill docs stale |
+| `docs/REGISTRY.toml` | ownership + duplicate-subject baseline | **33 blocking unregistered** docs (M1) |
+| `docs/FRESHNESS_BASELINE.toml` | `known = []`, zero debt | **1 blocking finding** (M1) — report prints "0 outstanding" |
+| `docs/GATE_EVIDENCE.toml` | 97 gate entries, evidence resolves | **88/89 paths exist**; honesty test fails on reference format (M2) |
+| `scripts/verify_skill_claims.py` | 54 skill claims true | **53 ok, 1 stale** (H2) |
+| `package_register.toml` | enforced import edges | **2 violations** (H1) |
+| `docs/ai/MASTER_OUTSTANDING.md` | 22 owner-only decisions (A0–A26) | current as at 2026-09-08; A0 (the model has no demonstrated edge) still open |
+| `docs/audit/TODO.md` | 23 remaining items | current as at 2026-09-05; item 1b "two committed models fail integrity" still CRITICAL/owner |
+
+**Assessment:** the registers are honest about *their own* staleness far more often than the code is. The failures are concentrated in **cross-register reconciliation** — a baseline says zero, a scanner says one, and nothing forces the two to meet. That is a fixable pattern: every ratchet needs a test that asserts *the ratchet agrees with its scanner* (three already exist and are three of the 21 failures).
+
+---
+
+## 7. Verified as NOT defects (recorded so they are not re-reported)
+
+Accuracy cuts both ways. These were investigated and cleared:
+
+- **The 10 capability "discrepancies"** reported without dependencies (`cannot import api.safe_agent_platform: No module named 'fastapi'`, etc.) are **environmental**. With `requirements-ci.txt` installed, `verify()` returns **233 resolved / 0 discrepancies**. Not drift.
+- **`Gate D — model accuracy consistency`**: fails bare (`model_sha256 is missing or disagrees`) but **passes exactly as CI invokes it** (`ENVIRONMENT=testing ML_CI_MODE=true … --ci-quarantine` → `PAPER QUARANTINE`, exit 0). My first run was wrong, not the gate.
+- **`gate_candidate_model.py`**: `ModuleNotFoundError: No module named 'ml'` bare, but CI sets `PYTHONPATH: .` and the gate then fails *correctly closed* (`BLOCKED — candidate artifact missing`). Not a defect.
+- **17 of the 18 CI gates pass** as CI invokes them (A, B, broken-imports, C, capability-boundary, chroma, D, E, F, G, H, I, J, K, L, M). One is red (H1).
+- **Duplicate directories** `backtest/`↔`backtesting/`, `strategy/`↔`strategies/`, `data/`↔`data_layer/` are **deliberate and documented** (`ARCHITECTURE.md:28-30`, ADR 0013, including the reason `data/` and `data_layer/` are separated). Not a finding.
+- **No leaked secrets** in tracked files; `.env` untracked and gitignored (`.gitignore:63`).
+- **Test suite collects cleanly:** 27,719 tests, **0 collection errors**.
+- **`test_docs_registry.py`/`docs_registry.py` exit codes are correct** (exit 1 on blocking) — the gate works; the *corpus* is dirty.
+
+---
+
+## 8. Proposed fix batches
+
+Per `codebase-audit/references/classification.md` — max 10 files, one severity theme per batch. **Nothing is created or changed until you confirm.**
+
+| # | Batch | Findings | Severity | Files | Notes |
+|---|---|---|---|---|---|
+| 1 | **Unblock CI (owner action)** | C1 | Critical | — | Billing/spending limit; then triage 68 PRs and re-gate everything merged since 2026-10-03 |
+| 2 | **Repair the live-trading gate** | C2, C3, L5 | Critical | `scripts/enable_live_trading.py`, `docs/oanda_paper_trading_setup.md`, `docs/live_trading_gate.md` | Make a missing log **fail closed**; point both checks at the log the app actually writes (`logs/hopefx*.log`); fix or delete the CSV fallback. **Not auto-fixed** — this is the live-money path. |
+| 3 | **Green the two red gates** | H1, H2 | High | `package_register.toml` *or* `execution/redis_state.py` + `ml/drift_detector.py`; `ai/agent/runtime.py:131` (+ `security/code_analyzer.py` if the rule is to learn) | Decide per edge: register it or refactor it. Annotate the nan_leak false positive `# noqa` + reason — do not relax the zero-findings gate. |
+| 4 | **Regenerate the generated artifacts** | H3, H4 | High | `docs/API_ENDPOINTS.md`, `scripts/api_documentation_generator.py` | Add the repo-root `sys.path` insert so the documented command runs; regenerate; the 2 tests then verify it. |
+| 5 | **Fix the Python floor** | H5 | High | `pyproject.toml:36`, `setup.py:37`, `README.md:20`, `tests/unit/test_python_pin_matches_the_runtime.py` | Set the floor to what the code imports (3.11) **and add the missing floor assertion** so it cannot drift again — otherwise the ceiling guard stays half a guard. |
+| 6 | **Reconcile the registers** | M1, M2, M8 | Medium | `docs/FRESHNESS_BASELINE.toml`, `docs/REGISTRY.toml`, `docs/GATE_EVIDENCE.toml`, `scripts/correction_register.py` | One acceptance form for evidence references (`::`); repair the one missing artifact path; re-adopt baselines deliberately rather than silently. |
+| 7 | **Repair or retire the dead tooling** | M3, M4, M5, L2 | Medium | `scripts/security_audit.py`, `conftest.py`, `.github/workflows/ci.yml`, `scripts/platform_doctor.py` | Point the scanner at the real packages (or delete it and document the live scanners), drop `src/`, fix the comment, label environment failures as environment. |
+| 8 | **Adjudicate the 21 failing tests** | H6 | High | 13 test files + the code they exercise | Includes the paper-lifecycle cluster whose mechanism I pinned (`§3/H6`). Each needs the repo's own question asked: *does this test describe behaviour anyone would want?* Several say yes and the code is wrong. |
+| 9 | **Docs and figures refresh** | L4, M6, M9 | Low | `README.md`, `docs/ai/MASTER_OUTSTANDING.md` | Re-measure the test matrix; note 196 ownerless documents; refresh the stale skill-doc predicate counts (347/35). |
+
+---
+
+## 9. Recommended action
+
+1. **C1 first, and by the owner** — nothing else in this list can be verified in CI until Actions runs. Until then, every fix is unverified by construction.
+2. Then **batch 2 (C2/C3)** — the only findings that can move real money. I would treat these as owner-review-required, not auto-fixable.
+3. Then **batch 3** (two red gates) and **batch 4** (generated artifacts) — small, mechanical, immediately verifiable.
+4. **Batch 8 is the long pole**: 21 failures need adjudication, not silencing.
+
+Per the skill, I stop here and wait. I have **not** created issues, branches, commits, worktrees or PRs.
+
+---
+
+## 10. Limitations — what this audit did not establish
+
+- **Shallow clone.** `git rev-list --count HEAD` = 1. No bisect, no `git log`, no blame → **I cannot date or attribute any failure**. "Failing at HEAD" is all that is claimed.
+- **`GitHub Actions` logs are unretrievable** (`gh run view --log-failed` → `EOF`) because the jobs never produced steps. All CI evidence comes from the jobs/check-runs/annotations APIs.
+- **`torch` was not installed** (CPU-only sandbox), so LSTM/RL/EWC paths ran as stubs. ML findings are therefore limited to gates that run without torch.
+- **`hdwallet` could not be installed** — `ed25519-blake2b` builds from source and fails without `Python.h` (no `python3-dev`). `requirements-ci.txt` minus that one package was used; `requirements.txt` as a whole was not exercised.
+- **Branch protection state is unreadable** (`403 Resource not accessible by integration`), so I cannot confirm which checks are *required* to merge — only that none pass.
+- **`test_doc_metrics.py::test_this_checkout_can_actually_measure_the_distance`** fails *because* of the shallow clone (`origin/main` resolves but `commits_ahead`/`commits_behind`/`files_ahead` cannot be measured). Excluded from the "real failures" count in spirit — it is listed for completeness.
+- **I did not audit all 608k LOC.** Following `codebase-audit`, I prioritised by blast radius: the live-money gate, the CI gates, the registers, the generated surfaces, and the evidence corpus. `api/` (916 endpoints), `frontend/`, `mobile-app/` and `monetization/` were reached only where a gate or register pointed at them. A per-subdirectory pass on those three remains open work.
+
+---
+
+*Generated from the repository by execution, not by reading. Re-run the commands in §0 rather than trusting this copy.*
