@@ -29,6 +29,13 @@ evidence = "tests/unit/test_execution_model_pnl_evidence.py"
 injected = "Supply absent, null, NaN, infinite, malformed or boolean realised P&L and a strategy label without an explicit model version. None may create circuit evidence. All seven refusal cases failed before repair. Explicit finite negative, zero and positive outcomes still record exactly one sample. This does not certify closed-trade attribution or distributed replay deduplication."
 
 [[gate]]
+id = "oos_skill_probability_bounds"
+kind = "runtime_guard"
+runs = "ml/oos_skill.py:skill_over_base_rate_check"
+evidence = "tests/unit/test_oos_skill_probability_bounds.py"
+injected = "Supply impossible but finite OOS accuracy 1.01 or AUC lower bound 1.01 beside an otherwise passing baseline; both returned success before repair and now refuse. A valid 0.70 accuracy, 0.55 majority baseline, and 0.60 AUC lower bound still pass."
+
+[[gate]]
 id = "gate_candidate_model"
 kind = "ci_gate"
 runs = "scripts/ci/gate_candidate_model.py"

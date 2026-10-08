@@ -388,6 +388,15 @@ These are not blocked on engineering. They are blocked on someone deciding.
 > of bars. The promotion gate refuses it. **The pipeline needs a modelling
 > rethink (features/target), not more data.**
 >
+> **2026-10-08 promotion-boundary repair:** The same skill gate now refuses
+> finite but impossible accuracy or AUC lower bounds above 1.0, in addition
+> to its existing missing/non-finite and majority-baseline checks. Both
+> 1.01 inputs were accepted in the pre-fix regression run; the focused
+> standard-library tests now pass, including a valid candidate. See
+> `tests/unit/test_oos_skill_probability_bounds.py` and `docs/GATE_EVIDENCE.toml`.
+> Full registry promotion and pre-commit gates remain unverified in this
+> partial workspace.
+>
 > **Still open:**
 > - ~~The live scorer builds only base features, so a new model would still
 >   face zero-filled extended features unless it uses
