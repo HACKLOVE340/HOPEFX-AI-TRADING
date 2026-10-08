@@ -44,7 +44,7 @@ The repository contains an exceptional control apparatus — 18 CI gates, 27,719
 |---|---|---|
 | **Critical** | 3 | CI never executes; live-trading gate attests success it did not measure |
 | **High** | 6 | Package-ownership gate red; analyzer zero-findings gate red; API doc drift; false Python floor; 21 failing tests |
-| **Medium** | 9 | Ratchet contradictions, no-op security scanner, broken documented invocations, registers at/past baseline |
+| **Medium** | 10 | Ratchet contradictions, no-op security scanner, broken documented invocations, registers at/past baseline, a distance ratchet that cannot measure a shallow clone |
 | **Low** | 5 | Format inconsistencies, stale comments, runner-image deadline |
 
 **One defect shape dominates, exactly as `hopefx-dead-controls` predicts:** a control that exists, is documented accurately, and never runs — or reports success for work that did not happen. It appears in the CI plumbing, in the live-trading gate, in the security scanner, in the doc registers, and in the gate-evidence ledger.
@@ -97,6 +97,15 @@ all results: {'oanda_key': False, 'oanda_account': False, 'practice_flag': False
 
 **Compounding:** `logs/paper_trading.log` is referenced **only inside this script** — three occurrences, all reads. No component writes it. The application's real logs are `logs/hopefx.log`, `logs/hopefx_all.log`, `logs/hopefx_events.jsonl` (`config/config_manager.py:229`, `hopefx_observability.py`). So the control cannot measure anything even after a genuine 30-day paper run, and execution errors would be invisible to it.
 
+**Status (P2.1, drafted — awaiting owner review):** repaired in `scripts/enable_live_trading.py`, in place, with the check kept. It now reads the logs the application writes — `hopefx_all.log` → `hopefx.log` → `hopefx_events.jsonl` → `hopefx_errors.log`, rotated generations included, exactly one family so nothing is double-counted — and **fails when there is no evidence at all**. `_count_execution_errors()` returns `-1`, not `0`, for a missing log. Executed on this tree, with the evidence directory empty:
+
+```
+_count_execution_errors() = -1      (was 0)
+no_errors passed?         = False   (was True)
+```
+
+Against this repository's own logs it now reports a number where before it measured nothing — `2 ERROR/CRITICAL entries in hopefx_all.log` (1,201 lines scanned at the time of the last run) — and the check fails, correctly, because those are real errors. Two further defects in the same function are gone: the word ERROR inside a *message* is no longer counted (the old code used `content.count("ERROR")`), and an unreadable file fails closed instead of reporting zero errors. A second, quieter defect surfaced while testing: the script never configured logging, so an operator running it saw only `✗ 6 check(s) failed` and **none of the seven check results** — every `_check(...)` line was dropped. `logging.basicConfig` is now called in `main()`, the same repair already made to `security_audit.py` in P1.3. 22 regression tests: `tests/unit/test_enable_live_trading_gate.py`.
+
 ### [C3] The same gate's 30-day paper-trading requirement can never be satisfied
 
 `_estimate_paper_trading_days()` has exactly three returns:
@@ -112,6 +121,8 @@ Both non-log paths return `0`; the CSV fallback also `return 0` regardless of ou
 So the gate's headline prerequisite, "Paper trading has run for at least 30 days", is **a guard that can never open** (shape 1). Live trading cannot be enabled through this script without `--force`, no matter how long paper trading actually ran — while the neighbouring check (§C2) cannot fail.
 
 **Note on honesty of the blast radius:** `main()` still requires `all(results.values())`, so credentials / practice-flag / risk-limits / reachability do fail closed. The net effect is not "one phrase away from live trading". The defect is narrower and still serious: **the gate's paper-trading evidence is fiction in both directions** — it reports a pass it never measured and a duration it never computed.
+
+**Status (P2.1, drafted — awaiting owner review):** repaired. The duration check is measured from the same evidence as C2, spans the earliest-to-latest line, and fails when there is none (`_estimate_paper_trading_days()` returns `-1`, not `0`). The dead CSV branch — which returned `0` from *both* of its arms and named `data/XAU_USD_H1.csv`, a file the repo does not ship — is replaced by an advisory that inspects the CSVs the repo *does* ship (`data/XAUUSD_*.csv`, `data/XAU_USD_*.csv`) and states plainly that fresh market data does not demonstrate paper trading and does not count towards the 30 days. The check now also prints **how many distinct days carry activity** alongside the span, so the failure mode this measurement cannot see — a 40-day span containing two lines — is visible to the operator instead of implied by it. Executed with the evidence directory empty: `_estimate_paper_trading_days() = -1` (was `0`); with a 40-day clean log, both checks pass.
 
 ---
 
@@ -290,6 +301,28 @@ Lines 17-25: *"Use SHA so Dependabot bumps get their own group…"* — the code
 ### [M9] Constitutional and platform gaps, from the repo's own registers
 `backlog_report.py`: **21 invariants recorded, 11 not yet AVAILABLE** (INV-01…07, 09, 13, 14, 15 `PARTIAL`, INV-03 `NEW`); 12/12 verifiers the constitution names do resolve (good). Group 2 (prose, `TOLD` not measured) still lists Authority Tiers 0 and 3, stated degradation order with the trading path excluded, progressive delivery + automated rollback, correlation key across metrics/traces/logs/changes, egress/sovereignty, latency budgets, SBOM, admin console. Group 3 lists 6 knowledge gaps. 304/304 source titles preserved.
 
+### [M10] The distance ratchet cannot measure a shallow clone, and reports a misleading failure when it cannot
+
+`scripts/doc_metrics.py::_branch_distance_at()` returns `{}` when `origin/main` or the rev does not resolve, and its docstring names the shallow or single-branch clone as the reason — the design is deliberate, and the absence is meant to travel up as `Report.unmeasured` rather than as a silent zero. But the guard only checks **resolution** (`git rev-parse --verify`), never whether a **merge base** exists. In a checkout that is shallow *and* has fetched `main` — this sandbox, and what `actions/checkout` with `fetch-depth: 1` plus any subsequent `fetch` of `main` produces — `origin/main` resolves, the guard passes, and then the third command fails:
+
+```
+git rev-list --count origin/main..HEAD   ->  8          (true value: 346)
+git rev-list --count HEAD..origin/main   ->  1          (true value: 0)
+git diff --name-only origin/main...HEAD  ->  fatal: origin/main...HEAD: no merge base   (exit 128)
+```
+
+`diff` returning `None` makes the function return `{}`, so two tests go red with a message that contradicts the checker's own design intent:
+
+```
+FAILED TestTheMeasurementsAreReal::test_every_claim_resolves_to_a_measurement
+  AssertionError: origin/main resolves but these are not measured: ['commits_ahead', 'commits_behind', 'files_ahead']
+FAILED TestTheBranchDistanceIsRatcheted::test_this_checkout_can_actually_measure_the_distance
+```
+
+Both fail identically **at HEAD and on `origin/main`** (different test names there, same cause — `2 failed, 55 passed, 8 skipped` on both trees), so this is pre-existing and is not a regression from any batch in this programme. **The part that matters for this report:** the two `rev-list` counts above are *wrong* in a shallow clone, not merely unavailable, so anyone re-running §11's structural claim in this checkout will measure `8 ahead / 1 behind` and conclude the audit fabricated `346 / 0 / 201`. The audit's figures were measured in a full-history clone and re-verified there for this revision (§12).
+
+**Recommendation:** treat "no merge base" exactly like "ref absent" — check `git rev-parse --is-shallow-repository` or make the probe `git merge-base --is-ancestor origin/main HEAD` — and let those two tests skip with a stated reason in a shallow clone instead of asserting. Do not delete them: they are the only thing policing numeric branch-distance claims in prose, which is a class of claim this repository does state.
+
 ---
 
 ## 5. Low findings
@@ -297,8 +330,8 @@ Lines 17-25: *"Use SHA so Dependabot bumps get their own group…"* — the code
 - **[L1]** `ci.yml` header comment vs `concurrency.group` — see M5.
 - **[L2]** `scripts/platform_doctor.py` reports **🔴 ACTION REQUIRED (5 failures)** on a bare checkout — no `.env`, no `fastapi`, no `xgboost`, frontend not built, backend import fails. All five are environment; the report does not say so, and a first-time reader gets a red board that means "you have not installed anything yet". **Repaired in P1.3** — the report now computes whether every failure is environment and says so, and its own hard-coded *"production target is 3.10"* (a third copy of the H5 false floor, set against a `python:3.12` image) is now read from the Dockerfile.
 - **[L3]** `docs/audit/TODO.md` declares `docs/audit/REMEDIATION_PLAN.md` stale (*"Do not plan from it"*), and `docs/ai/MASTER_OUTSTANDING.md` warns its own §B numbers went stale on 2026-09-08. Correct self-labelling — but two superseded planning documents remain in the tree where a search will find them.
-- **[L4]** `README.md:454` — *"Test matrix: Python 3.11 and 3.12 · 20,385 fast Python tests + 2,594 frontend tests · 70% coverage gate"*, footnote *"Measured 2026-09-08"*. Collection today: **27,719 tests**, i.e. the denominator has moved. Not wrong when written; overdue a re-measure.
-- **[L5]** `data/XAU_USD_H1.csv` is named by `enable_live_trading.py`'s fallback; the repo ships `data/XAUUSD_*.csv` and `data/XAU_USD_M.csv`. Another stale path in the same function as C3.
+- **[L4]** `README.md:454` — *"Test matrix: Python 3.11 and 3.12 · 20,385 fast Python tests + 2,594 frontend tests · 70% coverage gate"*, footnote *"Measured 2026-09-08"*. Collection today: **27,719 tests**, i.e. the denominator has moved. Not wrong when written; overdue a re-measure. **Re-measured in P1.4** — `27,651/27,719` fast — and again when P2.1 added 22 tests: **27,673 fast / 27,741 collected**. The frontend figure is gone from the claim, because no command in this repository collects the frontend tests.
+- **[L5]** The operator runbook for the live gate was wrong in the ways that matter to an operator, not just stylistically. `docs/live_trading_gate.md` told them to type a confirmation phrase **the script rejects** (`I understand the risks and want to enable live trading`; the real `_CONFIRM_PHRASE` is `I understand this uses real money` — so an operator following the documentation is told *"Confirmation phrase did not match"* on the real-money path); it described a `paper_trading_started_at` timestamp **that no Python file in the repository emits**; it named `logs/trading.log`, which exists nowhere; it listed three risk-limit variables of which two omit the required `RISK_` prefix and the third, `DAILY_LOSS_LIMIT_PCT`, **exists nowhere in the repository** (the real name is `RISK_MAX_DAILY_LOSS_PCT`); and it stated those limits as percentages where the code reads **fractions**, so `RISK_MAX_DRAWDOWN_PCT=5` — the documented "5%" — asks for a 500% drawdown. It also promised the script would "print a summary of paper trading performance" and "restart the application in live mode": it does neither. `data/XAU_USD_H1.csv`, named by the script's own fallback, is likewise a file the repo does not ship (it ships `data/XAUUSD_*.csv` and `data/XAU_USD_M.csv`). **Repaired in P2.1** — the runbook now quotes the real phrase, names the real logs and the real variable names with their units, and describes what the script actually does; three regression tests in `test_enable_live_trading_gate.py` read the documentation and compare it against the code, so the two cannot drift apart again silently.
 
 ---
 
@@ -344,7 +377,7 @@ Per `codebase-audit/references/classification.md` — max 10 files, one severity
 | # | Batch | Findings | Severity | Files | Notes |
 |---|---|---|---|---|---|
 | 1 | **Unblock CI (owner action)** | C1 | Critical | — | Billing/spending limit; then triage 68 PRs and re-gate everything merged since 2026-10-03. GitHub reports 145 default-branch vulnerabilities (6 critical) that no job in this repository is currently capable of surfacing. |
-| 2 | **Repair the live-trading gate** | C2, C3, L5 | Critical | `scripts/enable_live_trading.py`, `docs/oanda_paper_trading_setup.md`, `docs/live_trading_gate.md` | Make a missing log **fail closed**; point both checks at the log the app actually writes (`logs/hopefx*.log`); fix or delete the CSV fallback. **Not auto-fixed** — this is the live-money path. |
+| 2 | **Repair the live-trading gate** | C2, C3, L5 | Critical | `scripts/enable_live_trading.py`, `docs/oanda_paper_trading_setup.md`, `docs/live_trading_gate.md`, `tests/unit/test_enable_live_trading_gate.py` | **Drafted in P2.1, awaiting owner review before commit** — this is the live-money path, so it was not auto-committed. Nothing was deleted: the check, the `--force` escape hatch and the confirmation requirement are all intact, and the proof path now reads the app's real logs instead of a file nothing writes. Missing evidence fails closed in both checks; the dead CSV branch became an honest advisory; the runbook's rejected confirmation phrase, phantom timestamp, phantom variables and percent/fraction error are corrected; the script's dropped output is restored. 22 regression tests, including three that compare the runbook against the code. |
 | 3 | **Green the two red gates** | H1, H2 | High | `package_register.toml` *or* `execution/redis_state.py` + `ml/drift_detector.py`; `ai/agent/runtime.py:131` (+ `security/code_analyzer.py` if the rule is to learn) | Decide per edge: register it or refactor it. Annotate the nan_leak false positive `# noqa` + reason — do not relax the zero-findings gate. |
 | 4 | **Regenerate the generated artifacts** | H3, H4 | High | `docs/API_ENDPOINTS.md`, `scripts/api_documentation_generator.py` | Add the repo-root `sys.path` insert so the documented command runs; regenerate; the 2 tests then verify it. |
 | 5 | **Fix the Python floor** | H5 | High | `pyproject.toml:36`, `setup.py:37`, `README.md:20`, `tests/unit/test_python_pin_matches_the_runtime.py` | Set the floor to what the code imports (3.11) **and add the missing floor assertion** so it cannot drift again — otherwise the ceiling guard stays half a guard. |
@@ -358,7 +391,7 @@ Per `codebase-audit/references/classification.md` — max 10 files, one severity
 ## 9. Recommended action
 
 1. **C1 first, and by the owner** — nothing else in this list can be verified in CI until Actions runs. Until then, every fix is unverified by construction. GitHub reports 145 default-branch vulnerabilities (6 critical) sitting behind that same bill, with 68 dependency PRs unable to land.
-2. Then **batch 2 (C2/C3)** — the only findings that can move real money. I would treat these as owner-review-required, not auto-fixable.
+2. Then **batch 2 (C2/C3)** — the only findings that can move real money. I would treat these as owner-review-required, not auto-fixable. *(Drafted in P2.1 and held for review before commit, per that rule. The diff is the deliverable: `scripts/enable_live_trading.py`, the two runbooks it was inconsistent with, and 22 tests.)*
 3. Then **batch 3** (two red gates) and **batch 4** (generated artifacts) — small, mechanical, immediately verifiable.
 4. **Batch 8 is the long pole**: 21 failures need adjudication, not silencing.
 
@@ -446,7 +479,9 @@ choice for Edge 1, and the one-line change for Edge 2.
 
 **Method:** all 75 remote branches fetched into a blobless clone held **outside** the working tree; a detached worktree of `origin/main` (`88c000f8`, 99 MB, in `/tmp`) was then created and the **same tests** run there with the same interpreter and the same dependency set. Blast radius measured, not inferred.
 
-**Structural fact that reframes this audit:** this branch tracks `claude/add-new-skills-lys862`, which is **346 commits ahead of `main`, while `main` holds 0 commits this branch lacks** — main is a strict ancestor. The branch adds **201 files**. So everything above describes the **active development line**, not what `main` currently serves.
+**Structural fact that reframes this audit:** this branch tracks `claude/add-new-skills-lys862`, which is **346 commits ahead of `main`, while `main` holds 0 commits this branch lacks** — main is a strict ancestor. The branch adds **201 files** (443 changed in total: 201 added, 242 modified, 0 deleted). So everything above describes the **active development line**, not what `main` currently serves.
+
+*Measurement context, stated because it is easy to get wrong: these three figures were measured in a **full-history** clone, and re-verified there for this revision. The working checkout is a **shallow** clone (`.git/shallow` lists `285afc0d` and `88c000f8`), where the same commands report `8 ahead / 1 behind` and `git diff --name-only origin/main...HEAD` exits 128 with `no merge base` — numbers that are wrong rather than merely unavailable, and which make it look as though this claim were invented. See M10, and §12.*
 
 ### Reproduced on both trees
 
@@ -490,7 +525,7 @@ choice for Edge 1, and the one-line change for Edge 2.
 - **`torch` was not installed** (CPU-only sandbox), so LSTM/RL/EWC paths ran as stubs. ML findings are therefore limited to gates that run without torch.
 - **`hdwallet` could not be installed** — `ed25519-blake2b` builds from source and fails without `Python.h` (no `python3-dev`). `requirements-ci.txt` minus that one package was used; `requirements.txt` as a whole was not exercised.
 - **Branch protection state is unreadable** (`403 Resource not accessible by integration`), so I cannot confirm which checks are *required* to merge — only that none pass.
-- **`test_doc_metrics.py::test_this_checkout_can_actually_measure_the_distance`** fails *because* of the shallow clone (`origin/main` resolves but `commits_ahead`/`commits_behind`/`files_ahead` cannot be measured). Excluded from the "real failures" count in spirit — it is listed for completeness.
+- **`test_doc_metrics.py::test_this_checkout_can_actually_measure_the_distance`** fails *because* of the shallow clone (`origin/main` resolves but `commits_ahead`/`commits_behind`/`files_ahead` cannot be measured). Excluded from the "real failures" count in spirit — it is listed for completeness. Root cause, the second test it takes down with it, and the recommendation are in **M10**; the shallow clone also makes the two `rev-list` counts in §11 locally unmeasurable, which is why that section states where its figures were measured.
 - **I did not audit all 608k LOC.** Following `codebase-audit`, I prioritised by blast radius: the live-money gate, the CI gates, the registers, the generated surfaces, and the evidence corpus. `api/` (916 endpoints), `frontend/`, `mobile-app/` and `monetization/` were reached only where a gate or register pointed at them. A per-subdirectory pass on those three remains open work.
 
 ---

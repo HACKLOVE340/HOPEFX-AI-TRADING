@@ -133,7 +133,9 @@ The app will:
 - Connect to OANDA practice API on startup
 - Poll live XAU_USD prices every second
 - Execute AI signals as real OANDA practice orders
-- Log every order, fill, and rejection to `logs/paper_trading.log`
+- Log every order, fill, and rejection to `logs/hopefx_all.log` (with a JSON
+  mirror in `logs/hopefx_events.jsonl`) — `scripts/enable_live_trading.py`
+  reads these when it counts errors and measures the 30-day period
 
 Monitor progress at:
 - Dashboard: `http://localhost:8000/app`
