@@ -1,0 +1,93 @@
+# Package ownership and import boundaries
+
+This is the policy that `package_register.toml` measures and
+`scripts/ci/gate_package_ownership.py` enforces. The register has cited this path
+since it was written; the document did not exist until 2026-10-08, which meant the
+register's two failing edges could not be argued against a written rule — the
+register was the only surviving statement of it.
+
+## The rule
+
+Only **top-level Python packages** are in scope: a directory is a package here if
+it contains `__init__.py`.
+
+1. Every such package is registered in `package_register.toml` with five fields:
+   `domain`, `status`, `tier`, `imports`, `forbidden_importers`.
+2. An import from one registered package to another must appear in the
+   **importer's** `imports` list.
+3. A target's `forbidden_importers` overrides the importer's `imports`: an edge
+   that is listed and also forbidden is still a violation.
+4. Adding a package or an edge is a reviewed change to the register, not a side
+   effect of a feature commit. The gate rejects an unlisted edge; the test suite
+   rejects it with the source location, and also rejects a register that lists an
+   unknown or misspelled target, so the allow-list cannot rot into a rubber stamp.
+
+The register records **today's edges**, not an idealised graph. Its purpose is to
+make a new dependency a decision somebody makes on purpose.
+
+## How it runs
+
+| Where | What |
+|---|---|
+| Pre-commit hook | `scripts/ci/gate_package_ownership.py` — recorded in `docs/GATE_EVIDENCE.toml` as the `package-ownership` gate, with `tests/unit/test_package_ownership_gate.py` as its evidence |
+| CI | the `gate-package-ownership` job in `.github/workflows/tests.yml` |
+
+Both run the same checker with no environment, so local and CI verdicts agree.
+
+## The `redis` special case
+
+`redis/` is not a Python package at all: it is the Redis server configuration
+directory (configs, sentinel, entrypoint). It carries an `__init__.py` because
+without one the directory still shadows the installed `redis` library whenever
+the project root is on `sys.path` — the shim loads the site-packages package under
+the canonical name and re-exports it.
+
+It is registered as a package with an empty `imports` list so that **imports of
+the Redis driver are visible to the gate**. That is what makes an
+`execution -> redis` edge a measurable thing rather than an invisible one.
+
+## Decisions
+
+**2026-10-08 — `execution` may reach `WatchError` through `cache`, not through the
+driver.** `execution/redis_state.py` catches `WatchError` around `pipe.execute()`
+to turn a lost account lease into a `TimeoutError`. The client is *injected*
+(`redis_client` is a constructor argument), so `execution` has no Redis
+dependency of its own — it needed the exception type raised by a client it was
+handed. `cache` is already permitted to `execution` and `cache/redis_client.py`
+enforces TLS in production (`_enforce_tls` refuses a plaintext `redis://` URL,
+because credentials travel in clear over one), so the exception is re-exported
+there by a module-level `__getattr__` (PEP 562). That keeps the reviewed layering
+and adds no import-time dependency on the driver. The alternative — adding
+`redis` to `[package.execution].imports` — was rejected as a smaller diff with a
+worse meaning: it would license the driver edge everywhere in the package rather
+than name the one type that was actually needed.
+
+**2026-10-08 — `ml` may import `cache`.** `ml/drift_detector.py` calls
+`cache.redis_client.get_redis` for the deployment-shared drift report, falling
+back to process-local state (and saying so) when it is unavailable. The register
+permitted `ml -> redis` and forbade `ml -> cache`, while this package reaches the
+driver directly in `ml/live_inference.py` and `ml/sharpe_circuit_breaker.py`. The
+rule therefore **forbade the one entry point that enforces TLS and permitted the
+two that do not**. `cache` is now allowed. The alternative — rewriting the drift
+detector to use the raw driver and enforce TLS itself — would have duplicated a
+security control in a second place, which is the defect this gate exists to make
+visible.
+
+Both decisions are recorded beside the affected entries in the register, so a
+reader of the allow-list sees the reason where the permission is granted.
+
+## What this gate does not cover
+
+- **Third-party edges.** Only registered repository packages are checked; that
+  `ml` imports `numpy`, or `api` imports `fastapi`, is out of scope here.
+- **Dynamic imports.** `importlib.import_module("cache.redis_client")` inside a
+  function is invisible to an AST scan of `import` statements. This is a real
+  gap, and the reason the rule is "declare the edge" rather than "the checker
+  will catch you".
+- **Relative imports.** `from . import x` cannot cross a top-level package, so it
+  needs no entry.
+- **Commented and documented imports.** The scan reads the AST, not the text: a
+  docstring or comment naming a package is not an import. `tests/unit/test_package_ownership_gate.py`
+  pins that, because a comment describing the boundary must not itself breach it.
+- **Whether the edge is a good idea.** The gate enforces that an edge was
+  *decided*. The decision is this document's job.

@@ -183,7 +183,10 @@ class RedisStateStore:
         market_state: list[dict[str, Any]] | None = None,
     ) -> None:
         """Replace the snapshot only while this worker still owns its lease."""
-        from redis.exceptions import WatchError
+        # Imported through the cache facade rather than the driver: execution
+        # may depend on `cache` (the endpoint that enforces TLS) but not on
+        # `redis` itself — see docs/architecture/package-ownership.md.
+        from cache.redis_client import WatchError
 
         token = getattr(self._account_lease, "token", None)
         if token is None:

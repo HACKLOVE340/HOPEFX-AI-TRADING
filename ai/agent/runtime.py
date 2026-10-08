@@ -128,7 +128,12 @@ async def execute_read_only(
                 plan, task_id, status, bus=agent_bus, operator=operator, deliveries=deliveries
             )
 
-    merged = orchestrator.merge(plan, results)
+    # The analyzer's nan_leak rule fires on the NAME `.merge(`. This is
+    # ai/agent/orchestrator.py::merge, which combines a dict of task results and
+    # returns {request, results, missing, unexpected, complete} — no numeric
+    # operation, so there is no NaN to leak. Annotated, not un-ruled: the same
+    # rule caught a real fabricated-integrity-report defect in ml/cached_series.py.
+    merged = orchestrator.merge(plan, results)  # healer: ignore — nan_leak false positive, merge() returns a dict (ai/agent/orchestrator.py)
     return {
         "plan": plan.summary(),
         "results": merged,

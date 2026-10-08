@@ -223,7 +223,14 @@ forbidden_importers = []
 domain = "trading"
 status = "canonical"
 tier = "core"
-imports = ["api", "brokers", "core", "data", "data_feed", "data_layer", "database", "execution", "market_data", "monitoring", "notifications", "redis", "research", "resilience", "risk"]
+# `cache` is allowed here because this package already reaches Redis another way:
+# ml/live_inference.py:118 and ml/sharpe_circuit_breaker.py:184 import the raw driver,
+# which the register permits. cache.get_redis is the ONLY entry point that enforces
+# TLS in production (cache/redis_client.py::_enforce_tls refuses a plaintext redis://
+# URL, because credentials travel in clear over one), so forbidding the facade while
+# permitting the driver inverted the rule. Reviewed decision, 2026-10-08 — see
+# docs/architecture/package-ownership.md for the reasoning and the alternative.
+imports = ["api", "brokers", "cache", "core", "data", "data_feed", "data_layer", "database", "execution", "market_data", "monitoring", "notifications", "redis", "research", "resilience", "risk"]
 forbidden_importers = []
 
 [package.mobile]

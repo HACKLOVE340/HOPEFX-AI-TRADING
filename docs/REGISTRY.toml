@@ -1782,6 +1782,14 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
+path = "docs/architecture/package-ownership.md"
+tier = "T2"
+subject = "package-ownership"
+owner = "engineering"
+state = "active"
+note = "The policy package_register.toml measures and gate_package_ownership.py enforces."
+
+[[document]]
 path = "docs/architecture/capability-adapters.md"
 tier = "T2"
 subject = "capability-adapter-architecture"
