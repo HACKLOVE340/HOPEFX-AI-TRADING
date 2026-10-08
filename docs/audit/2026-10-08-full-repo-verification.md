@@ -734,6 +734,21 @@ immediately). Restoring the two as they were would have re-imported the noise th
 first narrowing removed; restoring them narrowed keeps the detection and the
 quiet.
 
+Measured on the whole tree before writing either one: **zero findings.** The
+classes are back and the noise is not. The restored forms, and the boundary
+between them and the false positive that motivated the deletion, are:
+
+| Restored | Shape | Fire on | Stay quiet on |
+|---|---|---|---|
+| Weak credential literal | credential field name **and** a weak value | `password = "password123"` | `role = "admin"` (a role is not a credential) |
+| Credential fallback | credential-shaped **variable name** and a **non-empty** literal | `os.getenv("SECRET_KEY") or "abc123"` | `os.getenv("APP_NAME") or ""` (empty is not a key) |
+
+One consequence worth recording: the first draft of the restored pattern's own
+documentation comment matched the pattern, so the scanner reported its own
+comment. That is what the file's `# nosec` convention is for — the same reasoned
+annotation two existing call sites carry — and it is annotated now rather than
+reworded, because the example is the documentation.
+
 ### 15.2 Two checks that were silent because their path did not exist
 
 The CORS probe read `Path("src/hopefx/api/main.py")` and the debug probe read
@@ -753,14 +768,46 @@ actually there rather than what the old path would have said:
 - Debug: `config/settings.py:392` is `debug: bool = False`, and the startup
   validator's own checks live at `config/startup_validator.py:502` and `:586`.
 
-**No test covers `security_audit.py`**, so the restorations are proven by a
-scratch lookalike: each restored detection must fire on a file containing the
-pattern (red) and the scanner must still return its baseline of
-`Critical 0 / Warnings 2 / exit 0` over 1,139 tracked files, with the same two
-intentional findings (`cli.py:272`, a dev fallback that sits behind a production
-refusal, and `core/env_validator.py:225`, the deny-list that *rejects* dev
-placeholders in production). If the second condition moved, the restoration
-imported noise, and the narrowed form is what makes it not.
+**No test covered `security_audit.py` before this** — which is how a scanner
+could lose two detections and run two dead probes for the life of the script
+without anyone noticing. It is covered now, by
+`tests/unit/test_security_audit_detects.py` (32 tests), because the repair is
+worthless if the same erosion can happen silently again.
+
+The file tests in both directions and pins the historical defect exactly:
+
+- **What it can see**: twelve classes, including the two restored ones, fired one
+  per parametrised case.
+- **What it must stay quiet about**: six false positives, including the
+  `or ""` idiom — the boundary is stated as its own test, because that boundary
+  *is* the difference between the deleted pattern and its replacement.
+- **What it must never do again**: report a surface that cannot be found as
+  clean. The probe tests drive the real functions and require a missing surface
+  to be a finding.
+- **The real tree**: the production scan may find the two documented sites and
+  nothing else. That list is a superset, so fixing either site does not fail the
+  test while a third site does — a ratchet, not a snapshot.
+
+Red-green, three ways, each mutated and reverted (`sha256` unchanged after
+each): dropping `password123` from the table fails the weak-literal case;
+deleting the fallback tuple fails the two fallback cases plus the boundary test;
+pointing `CORS_SURFACES` back at the dead `src/hopefx/api/main.py` fails
+`test_the_real_cors_surfaces_exist`.
+
+End to end, after all of it: **1,139 tracked files scanned, `Critical 0 /
+Warnings 2 / exit 0`**, with the same two intentional findings (`cli.py:272`, a
+dev fallback that sits behind a production refusal, and
+`core/env_validator.py:225`, the deny-list that *rejects* dev placeholders in
+production). The second condition is what says the restoration kept the
+detection and the quiet.
+
+One judgement call to record rather than bury: the debug probe now reports
+`CRITICAL` where the never-executed original carried no such marker and would
+have been counted as a warning. Debug mode on a trading API is the same class as
+the CORS wildcard. It is one word to reverse, but it should not be silent either
+way. The `.env.example` line beside it was a bare `Path(".env.example")` —
+evaluated and discarded, the fossil of a check never finished — and now verifies
+the operator's copy-me file exists and has content.
 
 ### 15.3 Still to triage
 
@@ -768,4 +815,10 @@ imported noise, and the narrowed form is what makes it not.
 with its test (-23), `b6b4419` (-3), `972452b` (-5), `docs/REGISTRY.toml` (-72),
 `brokers/paper_trading.py` (-136). Until each is matched successor-for-successor
 this section is the honest state: measured, not finished.
+
+One thing found while reading `check_env_file` for this review, which is not a
+removal and is not repaired here: it still reports `CRITICAL: .env file not
+found` when a checkout has no `.env`. That is fail-closed, so it is the safe
+direction, but it means the audit is red on a fresh clone and green here — worth
+knowing before quoting either number.
 

@@ -87,9 +87,31 @@ def _is_suppressed(line: str) -> bool:
 #
 # They are now credential-shaped: the first requires the word to be *assigned
 # to* a credential field, the second requires a credential-ish field name, and
-# the third is dropped entirely because `os.getenv(X) or ""` is not a secret and
-# never indicated one. The remaining patterns are unchanged — this narrows
-# false positives, not the classes of secret it looks for.
+# the third is dropped in its old form because `os.getenv(X) or ""` is not a
+# secret and never indicated one. The remaining patterns are unchanged — this
+# narrows false positives, not the classes of secret it looks for.
+#
+# Restored 2026-10-08 (narrowed, not as they were). Reviewing the narrowing
+# against the commit that made it showed that *four* patterns had left the
+# table, not three: `["']password123["']` and
+# `os.getenv(...) or "..."` went with no replacement while the two above were
+# narrowed. "The table still looks right" is not evidence that no row left it,
+# so both are back in credential-shaped form:
+#
+#   Weak credential literal   the credential word must be the field name AND
+#                             the value must be weak — now including
+#                             `password123`, which was the literal that
+#                             vanished.
+#   Credential fallback       the variable must be *named* like a credential
+#                             (SECRET/TOKEN/KEY/PASSWORD/SALT) and the fallback
+#                             must be a non-empty literal. `os.getenv(X) or ""`
+#                             is still ignored, which is the reason the old form
+#                             was noisy; `os.getenv("SECRET_KEY") or "abc123"`  # nosec - the pattern's own documentation, not a secret
+#                             is a hardcoded key and is not.
+#
+# Both were measured against the whole tree before being written: zero findings
+# on production files, so the classes return without the noise that motivated
+# their removal.
 DANGEROUS_PATTERNS = [
     (r'password\s*=\s*["\'][^"\']+["\']', "Hardcoded password"),
     (r'api_key\s*=\s*["\'][^"\']+["\']', "Hardcoded API key"),
@@ -99,8 +121,19 @@ DANGEROUS_PATTERNS = [
     (r'["\']dev-key[^"\']*["\']', "Development key"),
     (r'["\']test-key[^"\']*["\']', "Test key"),
     (
-        r'(?:password|passwd|pwd|secret|token|api_key)\s*[:=]\s*["\'](?:admin|123456)["\']',
+        r'(?:password|passwd|pwd|secret|token|api_key)\s*[:=]\s*["\'](?:admin|123456|password123)["\']',
         "Weak credential literal",
+    ),
+    (
+        # Restored narrowed (see the note above the table): the old form was
+        # `os.getenv(...) or "` — any environment read falling back to any
+        # string, including the empty one, which is why it was noisy. Requiring
+        # a credential-shaped variable name and a non-empty literal keeps the
+        # class it was there for: a hardcoded key standing in for a missing env.
+        r'os\.(?:getenv|environ\.get)\(\s*["\']'
+        r"[A-Z_]*(?:SECRET|PASSWORD|PASSWD|TOKEN|API_KEY|APIKEY|PRIVATE_KEY|ACCESS_KEY|SALT|ENCRYPTION_KEY)[A-Z_]*"
+        r'["\']\s*\)\s+or\s+["\'][^"\']+["\']',
+        "Credential fallback to a string literal",
     ),
     (
         # The credential word must BE the field name, immediately followed by its
@@ -109,7 +142,7 @@ DANGEROUS_PATTERNS = [
         # matched on "secret" inside the *type* name and the `=` of the assignment
         # — two of the four findings the repaired scanner reported. Dropping `\w*`
         # requires `secret:`/`secret=` and leaves the type name alone.
-        r'(?:password|passwd|pwd|secret|token|api_key|access_key|private_key)'
+        r"(?:password|passwd|pwd|secret|token|api_key|access_key|private_key)"
         r'\s*[:=]\s*(?:SecretStr\s*=\s*)?Field\(default\s*=\s*["\'][^"\']{8,}["\']',
         "Pydantic default credential",
     ),
@@ -155,7 +188,16 @@ def check_env_file() -> list[str]:
     issues = []
 
     env_file = Path(".env")
-    Path(".env.example")
+    # A template for the file above. This was a bare `Path(".env.example")` —
+    # an expression evaluated and discarded, the fossil of a check that was
+    # never finished — for the life of the script. It is now what it looks
+    # like it was meant to be: the operator's copy-me file is verified to exist
+    # and to have content, so "copy the example" is advice that works.
+    example_file = Path(".env.example")
+    if not example_file.exists():
+        issues.append("WARNING: .env.example is missing — there is no template to copy")
+    elif not example_file.read_text(encoding="utf-8").strip():
+        issues.append("WARNING: .env.example is empty — there is nothing to copy")
 
     if not env_file.exists():
         issues.append("CRITICAL: .env file not found")
@@ -176,6 +218,89 @@ def check_env_file() -> list[str]:
             if "dev-key" in content or "test-key" in content:  # nosec - this line detects the marker it names
                 issues.append("CRITICAL: .env contains development keys")
 
+    return issues
+
+
+#: Files whose CORS middleware decides who may call this API.
+#:
+#: Named rather than guessed. The previous version of this probe read
+#: `src/hopefx/api/main.py`, a path this repository has never contained, so it
+#: matched nothing, reported nothing, and every run read as green — the same
+#: defect class as the `[1/3]` walk repaired in `e9c5fdc`. A probe whose only
+#: failure mode is silence is worse than no probe, so a surface that cannot be
+#: found is now itself a finding.
+CORS_SURFACES = ("api/server.py", "core/middleware.py", "api/gateway.py")
+
+#: Where the debug default actually lives.
+DEBUG_SURFACES = ("config/settings.py",)
+
+_WILDCARD_ORIGINS = re.compile(r"""allow_origins\s*=\s*\[\s*["']\*["']\s*\]""")
+_WILDCARD_METHODS = re.compile(r"""allow_methods\s*=\s*\[\s*["']\*["']\s*\]""")
+_ENV_ORIGIN_DEFAULT = re.compile(r"""["']ALLOWED_ORIGINS["']\s*,\s*["']([^"']*)["']""")
+_DEBUG_TRUE = re.compile(r"""debug\s*:\s*bool\s*=\s*True\b""")
+
+
+def _read_surfaces(paths: tuple[str, ...], label: str) -> tuple[list[tuple[str, str]], list[str]]:
+    """Read named surfaces, reporting any that could not be inspected.
+
+    The second return value is the point of this function. A surface that is
+    missing must produce a finding, not a quiet `continue`: that is exactly how
+    this probe spent its whole life not running.
+    """
+    contents: list[tuple[str, str]] = []
+    issues: list[str] = []
+    for rel in paths:
+        path = Path(rel)
+        if not path.exists():
+            issues.append(f"WARNING: {label} surface {rel} does not exist — this check inspected nothing there")
+            continue
+        try:
+            contents.append((rel, path.read_text(encoding="utf-8")))
+        except (OSError, UnicodeDecodeError) as exc:
+            issues.append(f"WARNING: {label} surface {rel} could not be read ({exc})")
+    return contents, issues
+
+
+def check_cors_surfaces() -> list[str]:
+    """Wildcard CORS — the literal form, and the form that arrives by environment.
+
+    In this tree the origins come from `ALLOWED_ORIGINS` (split at
+    `api/server.py:158` and `core/middleware.py:151`), so a wildcard can be in
+    force with no `allow_origins=["*"]` anywhere for a grep to find. A default
+    value carrying `*` is the same hole one environment variable away, which is
+    why it is checked and not just the literal.
+    """
+    contents, issues = _read_surfaces(CORS_SURFACES, "CORS")
+    for rel, content in contents:
+        for line_num, line in enumerate(content.split("\n"), 1):
+            if _is_suppressed(line):
+                continue
+            if _WILDCARD_METHODS.search(line):
+                issues.append(f"CRITICAL: CORS allows all methods at {rel}:{line_num}")
+            if _WILDCARD_ORIGINS.search(line):
+                issues.append(f"CRITICAL: CORS allows all origins at {rel}:{line_num}")
+        for match in _ENV_ORIGIN_DEFAULT.finditer(content):
+            if "*" in match.group(1):
+                issues.append(f"CRITICAL: ALLOWED_ORIGINS defaults to a wildcard in {rel}")
+    return issues
+
+
+def check_debug_default() -> list[str]:
+    """A debug default of True, which every environment that does not override it inherits.
+
+    Escalated from warning to critical when the probe was revived: it reports
+    CRITICAL now, where the never-executed original carried no such marker and
+    so would have been counted as a warning. Debug mode on a trading API exposes
+    internals and is the same class as the CORS wildcard above. Reversible in
+    one word if that judgement is wrong, but it should not be silent either way.
+    """
+    contents, issues = _read_surfaces(DEBUG_SURFACES, "settings")
+    for rel, content in contents:
+        for line_num, line in enumerate(content.split("\n"), 1):
+            if _is_suppressed(line):
+                continue
+            if _DEBUG_TRUE.search(line):
+                issues.append(f"CRITICAL: debug mode defaults to True at {rel}:{line_num}")
     return issues
 
 
@@ -225,9 +350,7 @@ def main() -> int:
             logger.error("  ❌ %s:%s: %s", rel, line_num, desc)
             logger.info("     %s...", line[:80])
 
-    logger.info(
-        "  scanned %s file(s); %s carried a finding", scanned, files_with_findings
-    )
+    logger.info("  scanned %s file(s); %s carried a finding", scanned, files_with_findings)
 
     # Check environment files
     logger.info("\n[2/3] Checking environment files...")
@@ -241,23 +364,16 @@ def main() -> int:
     logger.info("\n[3/3] Checking for security anti-patterns...")
 
     # Check CORS
-    api_main = Path("src/hopefx/api/main.py")
-    if api_main.exists():
-        content = api_main.read_text(encoding="utf-8")
-        if 'allow_methods=["*"]' in content:
-            all_issues.append("CORS allows all methods (security risk)")
-            logger.error("  ❌ CORS allow_methods=[*] detected")
-        if 'allow_origins=["*"]' in content:
-            all_issues.append("CORS allows all origins (security risk)")
-            logger.error("  ❌ CORS allow_origins=[*] detected")
+    for issue in check_cors_surfaces():
+        all_issues.append(issue)
+        prefix = "❌" if "CRITICAL" in issue else "⚠️"
+        logger.info("  %s %s", prefix, issue)
 
     # Check for debug mode
-    settings_file = Path("src/hopefx/config/settings.py")
-    if settings_file.exists():
-        content = settings_file.read_text(encoding="utf-8")
-        if "debug: bool = True" in content:
-            all_issues.append("Debug mode default is True")
-            logger.error("  ❌ Debug mode defaults to True")
+    for issue in check_debug_default():
+        all_issues.append(issue)
+        prefix = "❌" if "CRITICAL" in issue else "⚠️"
+        logger.info("  %s %s", prefix, issue)
 
     # Summary
     logger.info("\n" + "=" * 80)
