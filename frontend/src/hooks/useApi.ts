@@ -193,9 +193,23 @@ api.interceptors.request.use(async (config) => {
 // The httpOnly refresh-token cookie is sent automatically by the browser —
 // no token needs to be read from localStorage or the request body.
 // On success the new access token is stored in Zustand memory only.
-// On failure the session is cleared and the user is sent to /login.
+// On a DEFINITIVE refresh rejection (401/403 — the refresh token itself is
+// invalid or expired) the session is cleared and the user is sent to /login.
+// A TRANSIENT refresh failure (timeout / network / 429 / 5xx) is NOT treated
+// as a logout: it says nothing about whether the session is valid, so the
+// request is simply rejected and the next one tries the refresh again.
 
-let _refreshPromise: Promise<string | null> | null = null;
+/** The result of one silent-refresh attempt. */
+export interface _RefreshOutcome {
+  /** A fresh access token, or null when none could be minted. */
+  token: string | null;
+  /** True ONLY when the refresh endpoint definitively rejected the session
+   *  (401/403). A transient failure (timeout / network / 429 / 5xx) leaves
+   *  this false — it must never end the session on its own. */
+  definite: boolean;
+}
+
+let _refreshPromise: Promise<_RefreshOutcome> | null = null;
 
 // Bare axios calls in this function have no baseURL/timeout/interceptors of
 // their own (see _fetchCsrfToken above for why: avoids the interceptor calling
@@ -224,7 +238,17 @@ async function _refreshRequest(): Promise<string | null> {
   return access_token || null;
 }
 
-async function _silentRefresh(): Promise<string | null> {
+/** Honor a 429's Retry-After header (capped) when backing off. */
+function _retryAfterMs(err: unknown): number | null {
+  const headers = (err as { response?: { headers?: Record<string, string> } })?.response?.headers;
+  const raw = headers?.['retry-after'] ?? headers?.['Retry-After'];
+  if (!raw) return null;
+  const secs = Number(raw);
+  if (!Number.isFinite(secs) || secs < 0) return null;
+  return Math.min(secs * 1000, 10_000);
+}
+
+async function _silentRefresh(): Promise<_RefreshOutcome> {
   // Deduplicate: if a refresh is already in-flight, wait for it.
   if (_refreshPromise) return _refreshPromise;
 
@@ -236,21 +260,27 @@ async function _silentRefresh(): Promise<string | null> {
       } catch (err) {
         if (_isDefiniteAuthRejection(err)) {
           // The refresh token itself was rejected — genuinely no session.
-          return null;
+          return { token: null, definite: true };
         }
-        // Transient failure (timeout / network blip / 5xx) says nothing about
-        // whether the session is valid. Retry once after a short pause rather
-        // than immediately treating a slow network the same as "not logged
-        // in" — this was previously indistinguishable and would force-log-out
-        // a user whose session was fine but whose network hiccuped.
-        await new Promise((r) => setTimeout(r, 1500));
+        // Transient failure (timeout / network blip / 429 / 5xx) says nothing
+        // about whether the session is valid. Retry once after a short pause
+        // (honoring Retry-After when the server rate-limited us) rather than
+        // immediately treating a slow network the same as "not logged in" —
+        // this was previously indistinguishable and would force-log-out a
+        // user whose session was fine but whose network hiccuped.
+        await new Promise((r) => setTimeout(r, _retryAfterMs(err) ?? 1500));
         try {
           access_token = await _refreshRequest();
-        } catch {
-          return null; // still failing after a retry — give up gracefully
+        } catch (err2) {
+          if (_isDefiniteAuthRejection(err2)) {
+            return { token: null, definite: true };
+          }
+          // Still failing after a retry — give up gracefully, but mark the
+          // outcome TRANSIENT so the caller does not end the session.
+          return { token: null, definite: false };
         }
       }
-      if (!access_token) return null;
+      if (!access_token) return { token: null, definite: false };
 
       // Use persisted user from store; if missing, fetch from /me.
       let { user } = useStore.getState();
@@ -262,15 +292,17 @@ async function _silentRefresh(): Promise<string | null> {
           });
           user = meRes.data as import('../store').User;
         } catch {
-          // /me failed — can't restore session without user profile
-          return null;
+          // /me failed — can't restore session without user profile. Not a
+          // definite rejection: the token was minted, the profile fetch did
+          // not answer.
+          return { token: null, definite: false };
         }
       }
       // Store in Zustand memory only — never in localStorage.
       useStore.getState().setAuth(access_token, user);
-      return access_token;
+      return { token: access_token, definite: false };
     } catch {
-      return null;
+      return { token: null, definite: false };
     } finally {
       _refreshPromise = null;
     }
@@ -290,7 +322,7 @@ function _redirectToLogin(): void {
 api.interceptors.response.use(
   (res) => res,
   async (err) => {
-    const original = err.config as typeof err.config & { _retried?: boolean; _csrfRetried?: boolean };
+    const original = err.config as typeof err.config & { _retried?: number; _csrfRetried?: boolean };
     // Only attempt refresh on 401, once per request, and not for auth endpoints
     // themselves (login/refresh/logout) to avoid infinite loops.
     const isAuthEndpoint = original?.url?.includes('/auth/login') ||
@@ -311,18 +343,39 @@ api.interceptors.response.use(
     }
 
     if (err?.response?.status === 401 && !isAuthEndpoint) {
-      if (!original._retried) {
-        original._retried = true;
-        const newToken = await _silentRefresh();
-        if (newToken) {
+      // Up to two silent-refresh retries per request. A second 401 after a
+      // successful refresh is usually a token-rotation race (another tab
+      // rotated and blacklisted the token this request carried) — the
+      // request interceptor re-reads the store on every retry, so a fresh
+      // refresh heals it. Only a DEFINITIVE refresh rejection ends the
+      // session; a transient refresh failure never logs the user out.
+      const attempt = original._retried ?? 0;
+      if (attempt < 2) {
+        original._retried = attempt + 1;
+        const outcome = await _silentRefresh();
+        if (outcome.token) {
           // Retry the original request with the new token.
-          original.headers = { ...original.headers, Authorization: `Bearer ${newToken}` };
+          original.headers = { ...original.headers, Authorization: `Bearer ${outcome.token}` };
           return api(original);
         }
+        if (outcome.definite) {
+          // The refresh token itself was rejected — genuinely no session.
+          useStore.getState().clearAuth();
+          _redirectToLogin();
+        }
+        // Transient refresh failure — leave the session alone. The request
+        // is rejected so the caller can surface the error; the next request
+        // (or poller tick) attempts the refresh again and self-heals.
+        return Promise.reject(err);
       }
-      // Either already retried or refresh failed — clear session and redirect.
-      useStore.getState().clearAuth();
-      _redirectToLogin();
+      // Retries exhausted and the request still 401s. End the session only
+      // when the refresh endpoint definitively rejected it.
+      const outcome = await _silentRefresh();
+      if (outcome.definite) {
+        useStore.getState().clearAuth();
+        _redirectToLogin();
+      }
+      return Promise.reject(err);
     }
 
     return Promise.reject(err);
@@ -376,7 +429,16 @@ export const authApi = {
    * cookie and writes it (plus the user) into the store, returning the new
    * token or null if no valid session exists.
    */
-  restoreSession: (): Promise<string | null> => _silentRefresh(),
+  restoreSession: (): Promise<string | null> =>
+    _silentRefresh().then((o) => o.token),
+  /**
+   * Same restore, but keeps the definite/transient distinction so callers
+   * (AuthGuard) can tell "the session is genuinely gone" (definite: the
+   * refresh token was rejected) from "the refresh could not be attempted"
+   * (transient: network/timeout/rate-limit — the session may still be valid
+   * and must NOT be destroyed).
+   */
+  restoreSessionEx: (): Promise<_RefreshOutcome> => _silentRefresh(),
   register: (payload: { email: string; username: string; password: string }) =>
     api.post('/auth/register', payload),
   /** Grants the new-user trial. The account comes from the bearer token — call
@@ -1622,11 +1684,14 @@ async function _streamChatRequest(
   let response = await requestOnce(bearer, csrf);
 
   if (response.status === 401) {
-    const refreshed = await _silentRefresh();
-    if (refreshed) {
-      bearer = refreshed;
+    const outcome = await _silentRefresh();
+    if (outcome.token) {
+      bearer = outcome.token;
       response = await requestOnce(bearer, csrf);
     }
+    // A transient refresh failure is NOT a logout — the stream request then
+    // fails with its 401 and the caller surfaces the error; the next request
+    // attempts the refresh again.
   }
 
   if (response.status === 403) {

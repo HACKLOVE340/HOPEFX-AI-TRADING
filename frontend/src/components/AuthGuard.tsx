@@ -96,15 +96,21 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children, requiredRole }) 
       // isAuthenticated) would never be restored and the user would be bounced
       // to /login. Restore the session from the refresh cookie first so the
       // token + isAuthenticated are re-established before we decide.
-      const ensureSession: Promise<string | null> = token
-        ? Promise.resolve(token)
-        : authApi.restoreSession();
+      const ensureSession: Promise<{ ok: boolean; definite: boolean }> = token
+        ? Promise.resolve({ ok: true, definite: false })
+        : authApi.restoreSessionEx().then((o) =>
+            o.token ? { ok: true, definite: false } : { ok: false, definite: o.definite },
+          );
 
       ensureSession
-        .then((restored) => {
-          if (!restored) {
-            // No valid session could be restored → force re-login.
-            clearAuth();
+        .then(({ ok, definite }) => {
+          if (!ok) {
+            // No session could be restored. Only a DEFINITIVE rejection (the
+            // refresh token itself was refused) ends the session; a transient
+            // failure (network / timeout / rate-limit) leaves the persisted
+            // user intact so the next load self-heals instead of forcing a
+            // re-login on a user whose session was fine.
+            if (definite) clearAuth();
             return;
           }
           return authApi.me()
@@ -133,8 +139,9 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children, requiredRole }) 
             });
         })
         .catch(() => {
-          // ensureSession (silent refresh on a cold load) failed → no session.
-          clearAuth();
+          // ensureSession (silent refresh on a cold load) failed transiently —
+          // keep the persisted session; the interceptor retries on the next
+          // request and the next load self-heals.
         })
         .finally(() => setSyncing(false));
     }

@@ -124,7 +124,12 @@ class TestEverySetCookieUsesTheOneHelper:
             assert "secure" in names, f"set_cookie at line {call.lineno} sets no secure flag"
 
     def test_every_secure_assignment_comes_from_the_helper(self):
-        """Four assignments feed the five cookies — login sets two from one."""
+        """Four assignments feed the five cookies — login sets two from one.
+
+        The helper is now ``_cookie_secure()`` (which wraps
+        ``_cookies_require_secure()`` and additionally forces Secure when
+        SameSite=None is requested — browsers reject None without it).
+        """
         assignments = [
             node
             for node in ast.walk(self._tree())
@@ -137,10 +142,10 @@ class TestEverySetCookieUsesTheOneHelper:
             assert (
                 isinstance(call, ast.Call)
                 and isinstance(call.func, ast.Name)
-                and call.func.id == "_cookies_require_secure"
+                and call.func.id == "_cookie_secure"
             ), (
                 f"the secure flag at line {node.lineno} is computed inline instead "
-                "of via _cookies_require_secure(); that divergence is exactly what "
+                "of via _cookie_secure(); that divergence is exactly what "
                 "dropped Secure on refresh (S-07)."
             )
 

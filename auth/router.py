@@ -147,6 +147,38 @@ def _cookies_require_secure() -> bool:
     return env.strip().lower() in ("production", "staging")
 
 
+def _cookie_samesite() -> str:
+    """The ``SameSite`` attribute for auth/CSRF cookies.
+
+    Default ``lax`` (env-tunable via ``AUTH_COOKIE_SAMESITE``: strict|lax|none).
+
+    The cookies were ``strict``, which silently drops them in two legitimate
+    situations: the app shown embedded in another product's preview pane, and
+    any cross-site redirect back into the app (email links, SSO, chat links).
+    A dropped ``hopefx_refresh_token`` cookie makes the silent refresh fail,
+    which the frontend reads as "session gone" and logs the user out right
+    after login.
+
+    ``lax`` is safe here: CSRF protection does not depend on SameSite — every
+    state-changing request must still echo the ``hopefx_csrf`` cookie value as
+    the ``X-CSRF-Token`` header (double submit), and the refresh endpoint is
+    POST-only, which ``lax`` never sends cross-site. ``strict`` is available
+    for deployments that want it, and ``none`` (requires HTTPS) for embedded
+    cross-site use.
+    """
+    val = (os.getenv("AUTH_COOKIE_SAMESITE") or "lax").strip().lower()
+    return val if val in ("strict", "lax", "none") else "lax"
+
+
+def _cookie_secure() -> bool:
+    """Secure flag for auth cookies — forced on when SameSite=None.
+
+    Browsers reject ``SameSite=None`` without ``Secure``, so asking for
+    ``none`` must imply it.
+    """
+    return _cookies_require_secure() or _cookie_samesite() == "none"
+
+
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 _bearer = HTTPBearer(auto_error=False)
@@ -270,24 +302,34 @@ def _get_rl_redis():
     return _rl_redis
 
 
-def _check_ip_rate_limit(ip: str) -> None:
-    """Raise HTTP 429 if the IP has exceeded the auth rate limit.
+def _check_ip_rate_limit(ip: str, kind: str = "login") -> None:
+    """Raise HTTP 429 if the IP has exceeded the rate limit for *kind*.
+
+    ``kind`` separates the buckets: ``login`` guards credential guessing
+    (tight), ``refresh`` guards token rotation (loose). Sharing one bucket
+    meant a refresh storm — normal when an access token expires and every
+    poller 401s at once — counted against the LOGIN limit, so the user was
+    locked out of logging in at all. Rotations are not credential guesses
+    and get their own, much higher limit (REFRESH_RATE_LIMIT_REQUESTS).
 
     Limits are read dynamically from the environment at call time so that
-    test modules can override AUTH_RATE_LIMIT_REQUESTS via os.environ even
-    after this module has been imported.
+    test modules can override via os.environ even after this module has
+    already been imported.
 
     Uses a module-level Redis client (probed once at startup) to avoid
     per-request TCP connection overhead when Redis is unavailable.
     """
-    limit = _get_rate_limit()
+    if kind == "refresh":
+        limit = int(os.getenv("REFRESH_RATE_LIMIT_REQUESTS", "120"))
+    else:
+        limit = _get_rate_limit()
     window = _get_rate_window()
 
     # Try Redis (reuses existing connection — no per-call TCP overhead)
     r = _get_rl_redis()
     if r is not None:
         try:
-            key = f"auth_rl:{ip}"
+            key = f"auth_rl:{kind}:{ip}"
             pipe = r.pipeline()
             now = time.time()
             pipe.zremrangebyscore(key, 0, now - window)
@@ -299,7 +341,7 @@ def _check_ip_rate_limit(ip: str) -> None:
             if count > limit:
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=f"Too many auth attempts. Try again in {window}s.",
+                    detail=f"Too many {kind} attempts. Try again in {window}s.",
                     headers={"Retry-After": str(window)},
                 )
             return
@@ -315,13 +357,14 @@ def _check_ip_rate_limit(ip: str) -> None:
     # In-memory fallback (single-process only, sufficient for dev/single-node)
     now = time.time()
     cutoff = now - window
-    timestamps = [t for t in _ip_windows[ip] if t > cutoff]
+    bucket = _ip_windows[(kind, ip)]
+    timestamps = [t for t in bucket if t > cutoff]
     timestamps.append(now)
-    _ip_windows[ip] = timestamps
+    _ip_windows[(kind, ip)] = timestamps
     if len(timestamps) > limit:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Too many auth attempts. Try again in {window}s.",
+            detail=f"Too many {kind} attempts. Try again in {window}s.",
             headers={"Retry-After": str(window)},
         )
 
@@ -710,7 +753,7 @@ async def login(
     # page refresh. Secure flag is set in production/staging only.
     access_token = tokens.get("access_token", "")
     refresh_token_val = tokens.get("refresh_token", "")
-    _secure = _cookies_require_secure()
+    _secure = _cookie_secure()
 
     if access_token:
         # Cookie max_age must match the JWT TTL exactly — use the canonical
@@ -723,7 +766,7 @@ async def login(
             value=access_token,
             max_age=_max_age,
             httponly=True,
-            samesite="strict",
+            samesite=_cookie_samesite(),
             secure=_secure,
             path="/",
         )
@@ -737,7 +780,7 @@ async def login(
             value=refresh_token_val,
             max_age=_refresh_max_age,
             httponly=True,
-            samesite="strict",
+            samesite=_cookie_samesite(),
             secure=_secure,
             path="/api/auth/refresh",  # Scope to refresh endpoint only
         )
@@ -757,7 +800,10 @@ async def refresh(body: RefreshRequest, request: Request, response: Response):
     cookie) is blacklisted immediately after rotation so it cannot be reused
     even within its remaining TTL.
     """
-    _check_ip_rate_limit(_get_client_ip(request))
+    # Token rotations are NOT credential guesses — they get their own (much
+    # higher) rate bucket so a refresh storm can never lock the user out of
+    # the login endpoint.
+    _check_ip_rate_limit(_get_client_ip(request), kind="refresh")
     # Resolve token: body → cookie → 401
     refresh_token = body.refresh_token or request.cookies.get("hopefx_refresh_token")
     if not refresh_token:
@@ -787,7 +833,7 @@ async def refresh(body: RefreshRequest, request: Request, response: Response):
     # Rotate the access token cookie to match the new token TTL exactly.
     new_access = tokens.get("access_token", "")
     if new_access:
-        _secure = _cookies_require_secure()
+        _secure = _cookie_secure()
         from auth.jwt import _get_access_token_expire_minutes as _jwt_expire_min
 
         _max_age = _jwt_expire_min() * 60
@@ -796,21 +842,21 @@ async def refresh(body: RefreshRequest, request: Request, response: Response):
             value=new_access,
             max_age=_max_age,
             httponly=True,
-            samesite="strict",
+            samesite=_cookie_samesite(),
             secure=_secure,
             path="/",
         )
     # Rotate the refresh token cookie as well so the new token is persisted.
     new_refresh = tokens.get("refresh_token", "")
     if new_refresh:
-        _secure = _cookies_require_secure()
+        _secure = _cookie_secure()
         _refresh_max_age = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "30")) * 86400
         response.set_cookie(
             key="hopefx_refresh_token",
             value=new_refresh,
             max_age=_refresh_max_age,
             httponly=True,
-            samesite="strict",
+            samesite=_cookie_samesite(),
             secure=_secure,
             path="/api/auth/refresh",
         )
@@ -827,8 +873,8 @@ async def logout(
     access_token = body.access_token or (credentials.credentials if credentials else None)
     await asyncio.to_thread(functools.partial(_svc().logout, body.refresh_token, access_token=access_token))
     # Clear both auth cookies set on login
-    response.delete_cookie(key="hopefx_access_token", path="/", samesite="strict")
-    response.delete_cookie(key="hopefx_refresh_token", path="/api/auth/refresh", samesite="strict")
+    response.delete_cookie(key="hopefx_access_token", path="/", samesite=_cookie_samesite())
+    response.delete_cookie(key="hopefx_refresh_token", path="/api/auth/refresh", samesite=_cookie_samesite())
     return {"message": "Logged out successfully"}
 
 
@@ -1106,21 +1152,21 @@ def validate_csrf_token(request: Request) -> bool:
 async def get_csrf_token(response: Response) -> dict:
     """Issue a CSRF token.
 
-    Sets a ``hopefx_csrf`` cookie (SameSite=Strict, Secure in production)
-    and returns the token in the JSON body.  The SPA must include this value
-    as the ``X-CSRF-Token`` header on all state-changing requests (POST,
-    PUT, PATCH, DELETE).
+    Sets a ``hopefx_csrf`` cookie (SameSite and Secure via the one helper set,
+    like every auth cookie) and returns the token in the JSON body.  The SPA
+    must include this value as the ``X-CSRF-Token`` header on all
+    state-changing requests (POST, PUT, PATCH, DELETE).
 
     Call once on page load before submitting any form.
     """
     token = secrets.token_hex(_CSRF_TOKEN_BYTES)
-    secure = _cookies_require_secure()
+    secure = _cookie_secure()
     response.set_cookie(
         key=_CSRF_COOKIE_NAME,
         value=token,
         max_age=_CSRF_COOKIE_MAX_AGE,
         httponly=False,  # JS must read it to set the header
-        samesite="strict",
+        samesite=_cookie_samesite(),
         secure=secure,
         path="/",
     )
