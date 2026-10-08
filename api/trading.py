@@ -3509,32 +3509,123 @@ _TRADE_CSV_FIELDS = [
 ]
 
 
+def _trade_identity(t) -> str:
+    """Stable identity for dedupe — ``trade_id`` when present, else the row id."""
+    return str(getattr(t, "trade_id", None) or getattr(t, "id", "") or "")
+
+
+def _trade_sort_key(t) -> float:
+    """``entry_time`` as a comparable UTC timestamp; a missing time sorts oldest.
+
+    Broker trades carry timezone-aware datetimes and DB rows naive ones (SQLite
+    has no tz), so both are normalised to a POSIX timestamp before comparing —
+    a bare ``sorted`` would raise ``TypeError`` on the mixed pair.
+    """
+    import datetime as _dt
+
+    et = getattr(t, "entry_time", None)
+    if et is None:
+        return float("-inf")
+    try:
+        if getattr(et, "tzinfo", None) is None:
+            et = et.replace(tzinfo=_dt.UTC)
+        return et.timestamp()
+    except Exception:  # nosec B110  # noqa: S110
+        return float("-inf")
+
+
+def _normalise_symbol_filter(symbol: str | None) -> str | None:
+    """Canonicalise a symbol filter (``xau/usd`` → ``XAUUSD``), or None."""
+    if not symbol:
+        return None
+    try:
+        from utils.symbol import canonical as _canonical
+
+        return _canonical(symbol.strip())
+    except Exception:
+        return symbol.strip().upper().replace("/", "").replace("_", "").replace("-", "")
+
+
+def _merge_trade_sources(
+    session_trades: list,
+    db_trades: list,
+    symbol: str | None,
+    limit: int,
+    offset: int,
+) -> list:
+    """Merge the broker's session-local closed trades with the durable ledger.
+
+    The paper broker keeps closed trades in a session-local list; the
+    ``trades`` table is the ledger that survives a restart. One must not
+    shadow the other: rows are deduplicated by identity (the session object
+    wins, it is the one the broker just executed), sorted newest-first, and
+    only then paginated — slicing either source alone would drop rows the
+    other source holds inside the window.
+    """
+    merged: dict[str, object] = {}
+    for t in db_trades:
+        tid = _trade_identity(t)
+        if tid:
+            merged[tid] = t
+    for t in session_trades:  # session object wins on collision
+        tid = _trade_identity(t)
+        if tid:
+            merged[tid] = t
+    rows = list(merged.values())
+    sym = _normalise_symbol_filter(symbol)
+    if sym:
+        rows = [
+            t
+            for t in rows
+            if _normalise_symbol_filter(getattr(t, "symbol", "") or "") == sym
+        ]
+    rows.sort(key=_trade_sort_key, reverse=True)
+    return rows[offset : offset + limit]
+
+
 async def _query_trades(user_id: str, symbol: str | None, limit: int, offset: int) -> list:
-    """Fetch trades from DB for the given user via TradeRepository."""
+    """Fetch the user's trades from BOTH the live broker session and the DB.
+
+    An isolated (per-user paper) account used to return ONLY the broker's
+    session-local list, so every restart wiped the visible history even
+    though the ledger row was safely committed. Both sources are now read and
+    merged; the symbol filter applies on both paths.
+    """
     resolution = await _resolve_account(user_id)
+
+    session_trades: list = []
     if resolution.isolated and hasattr(resolution.broker, "get_closed_trades"):
-        trades = await _call_on(resolution.broker, "get_closed_trades")
-        if symbol:
-            trades = [t for t in trades if t.symbol == symbol]
-        return trades[offset : offset + limit]
+        try:
+            raw = await _call_on(resolution.broker, "get_closed_trades")
+            session_trades = list(raw or [])
+        except Exception as exc:
+            logger.warning("Session trade history unavailable: %s", exc)
+
+    db_trades: list = []
     try:
         from database.async_connection import _default_pool as _async_pool
         from database.repositories.trade_repository import TradeRepository as _TradeRepo
 
         if _async_pool is None:
             raise RuntimeError("Async DB pool not initialised")
+        # Fetch enough rows to paginate AFTER the merge — the two sources
+        # interleave by entry_time, so a pre-merge slice can skip rows.
+        fetch = min(max(offset + limit, limit), 5000)
         async with _async_pool.session() as _db:
             # Repository is stateless — pass session as first positional arg.
             repo = _TradeRepo()
-            trades = await repo.get_by_user(
-                _db,
-                user_id=user_id,
-                limit=limit,
+            db_trades = list(
+                await repo.get_by_user(
+                    _db,
+                    user_id=user_id,
+                    symbol=_normalise_symbol_filter(symbol),
+                    limit=fetch,
+                )
             )
-            return list(trades)
     except Exception as exc:
         logger.warning("Trade history DB query failed: %s", exc)
-        return []
+
+    return _merge_trade_sources(session_trades, db_trades, symbol, limit, offset)
 
 
 def _trade_to_dict(t) -> dict:
