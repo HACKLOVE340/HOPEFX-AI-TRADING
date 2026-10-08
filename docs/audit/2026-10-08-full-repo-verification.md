@@ -579,7 +579,7 @@ choice for Edge 1, and the one-line change for Edge 2.
 
 ## 13. Proposed verdicts for the 13 remaining failures (P2.3)
 
-§13.1's six have since been ratified and repaired (§13.1 Status, no test edited). Nothing *else* in this section has been applied, and **no test has been edited**. The audit's 21 failing tests are now **3**: 17 were repaired by named batches (H2, P1.1's API docs, P1.6's distance ratchet, M2's ledger, M1's two ratchets, P2.3's six, M8's probe repair), 1 skips, and each of the remaining 3 carries its own executed signature — measured one test at a time, so no verdict rests on a merged traceback.
+§13.1's six have since been ratified and repaired (§13.1 Status, no test edited). Nothing *else* in this section has been applied, and **no test has been edited**. The audit's 21 failing tests are now **0**: 20 were repaired by named batches (H2, P1.1's API docs, P1.6's distance ratchet, M2's ledger, M1's two ratchets, P2.3's six, M8's probe repair, §13.4's three ratchets), and 1 skips by design (the branch-distance ratchet, in a checkout whose history is truncated). Each verdict was measured one test at a time, so no verdict rests on a merged traceback.
 
 P2.3's rule is one question per test: *does this test describe behaviour anyone would want?* If yes, the code is wrong; if no, the test encodes a reversed decision and its assertion is what needs changing.
 
@@ -655,9 +655,49 @@ M8 repairs two tests rather than one. `test_the_gate_passes_on_the_committed_reg
 `test_a_dropped_finding_is_refused` both fail at the branch base `285afc0d` (measured there)
 *because* the register was refusing; both pass now.
 
-### 13.4 The three frontend debt ratchets — proposed: investigate, and do not re-measure
+### 13.4 The three frontend debt ratchets — resolved: the tree was what needed attention
 
-`test_frontend_colour_ratchet.py::{test_the_committed_baseline_matches_the_tree, test_every_recorded_file_really_contains_what_the_record_claims}` and `test_frontend_size_ratchet.py::test_the_committed_baseline_still_describes_the_tree` fail with `the record does not describe the tree` and `assert 1 == 0`. These are **debt** ratchets: the recorded set is supposed to describe existing debt and may only shrink, so a mismatch can mean the tree gained debt — in which case the ratchet is working correctly and the tree is what needs attention. Refreshing the baseline would erase the evidence of that, so no re-measure is proposed until it is established which happened. Open, and the last of the 13.
+Investigated before anything was re-measured, because these are **debt** ratchets: the record
+may only shrink, so a mismatch can mean the tree gained debt — in which case the ratchet is
+working and the tree is what needs fixing. It was the tree. Executed:
+
+```
+frontend_colour_ratchet: 2 file(s) moved the wrong way:
+  StatusPage.tsx: 35 colour literals, up from 29
+  MLAISection.tsx: 30 colour literals, up from 29
+frontend_size_ratchet: 1 file(s) moved the wrong way:
+  PositionsTable.tsx: 51 unreachable sizes, up from 50
+```
+
+All three files were **added whole by the branch base** `285afc0d` (`PositionsTable.tsx` is 484
+insertions in that commit, measured with `git show --stat`), so this is base-introduced debt, not
+this branch's — and the ratchets were right. Refreshing the baselines would have erased exactly
+the evidence that the base commit raised the debt, which is why the instruction was not to
+re-measure until this was settled.
+
+**Repaired the tree, then banked the reduction.** The added sites are converted to the tokens the
+design system already defines rather than to new ones:
+
+| File | Change | Appearance |
+|---|---|---|
+| `StatusPage.tsx` | `#22c55e`→`var(--ok)`, `#ef4444`→`var(--failed)`, `#f59e0b`→`var(--warn)` (24 sites) | theme-aware; the light theme now gets its own values instead of the dark hex |
+| `MLAISection.tsx` | `#4ade80`→`var(--ok)`, `#f87171`→`var(--failed)`, `#fbbf24`→`var(--warn)` (15 sites) | as above |
+| `PositionsTable.tsx` | `px-3`→`px-s4`, `py-2`→`py-s3` (13 + 2 sites) | **exact**: `--sp-4` is 12px where `px-3` is 0.75rem, `--sp-3` is 8px where `py-2` is 0.5rem, at the default root |
+
+The size conversion is guarded, and that mattered: `py-2` is a substring of `py-2.5` (10px), so a
+blind replace would have emitted `py-s3.5` — a class that does not exist, silently changing the
+padding of every table cell. A lookahead keeps the two apart; the same lookahead keeps a colour
+literal out of an 8-digit literal with alpha (`#16a34a44`).
+
+Then `--adopt` on both ratchets, verified to be a *reduction* rather than a refresh: the colour
+total 3546 → 3514, the size total 1806 → 1790, **no entry rose, no file was added to the record**,
+and 2 + 3 entries fell. Adopting a lower number is the ratchet's own documented step for banking
+progress; adopting a higher one is what needed to be refused.
+
+All three tests pass, as do all 42 tests in the two ratchet files, the emoji ratchet
+(`0 emoji across 0 files`), and 146 frontend tests across the seven files that render the three
+touched components. The frontend type-check reports 6 errors **before and after** the change
+(measured by restoring the files and re-running `tsc`), all in files this work did not touch.
 
 ### 13.5 Ten further pre-existing failures, outside this audit's 21 — a survey correction
 

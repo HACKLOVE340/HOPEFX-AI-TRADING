@@ -34,7 +34,7 @@ function ConfirmDialog({
   onCancel: () => void;
 }) {
   return (
-    <div className="mx-4 mt-3 px-3 py-2.5 rounded bg-[var(--border)] border border-[var(--bear)]/30 flex items-center justify-between gap-3">
+    <div className="mx-4 mt-3 px-s4 py-2.5 rounded bg-[var(--border)] border border-[var(--bear)]/30 flex items-center justify-between gap-3">
       <span className="text-[12px] text-slate-300">{message}</span>
       <div className="flex gap-2 shrink-0">
         <button
@@ -337,7 +337,7 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
       )}
 
       {error && (
-        <div className="mx-4 mt-3 px-3 py-2 rounded bg-[var(--bear)]/10 border border-[var(--bear)]/20 text-[var(--bear)] text-[11px]">
+        <div className="mx-4 mt-3 px-s4 py-s3 rounded bg-[var(--bear)]/10 border border-[var(--bear)]/20 text-[var(--bear)] text-[11px]">
           {error}
         </div>
       )}
@@ -352,7 +352,7 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
                 {['Symbol', 'Side', 'Size', 'Entry', 'Current', 'SL', 'TP', 'P&L', 'Opened', ''].map((h) => (
                   <th
                     key={h}
-                    className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap"
+                    className="px-s4 py-s3 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap"
                   >
                     {h}
                   </th>
@@ -409,28 +409,28 @@ function PositionRow({
 
   return (
     <tr className="border-b border-[var(--surface)] hover:bg-[var(--border)]/40 transition-colors">
-      <td className="px-3 py-2.5 font-semibold text-slate-200 whitespace-nowrap">
+      <td className="px-s4 py-2.5 font-semibold text-slate-200 whitespace-nowrap">
         {pos.symbol}
       </td>
-      <td className="px-3 py-2.5">
+      <td className="px-s4 py-2.5">
         <SideBadge side={positionSide(pos)} />
       </td>
-      <td className="px-3 py-2.5 tabular-nums text-slate-300">
+      <td className="px-s4 py-2.5 tabular-nums text-slate-300">
         {pos.size}
       </td>
-      <td className="px-3 py-2.5 tabular-nums text-slate-300">
+      <td className="px-s4 py-2.5 tabular-nums text-slate-300">
         {fmtPrice(pos.entry_price)}
       </td>
-      <td className="px-3 py-2.5 tabular-nums text-slate-200 font-medium">
+      <td className="px-s4 py-2.5 tabular-nums text-slate-200 font-medium">
         {fmtPrice(pos.current_price)}
       </td>
-      <td className="px-3 py-2.5 tabular-nums text-slate-500">
+      <td className="px-s4 py-2.5 tabular-nums text-slate-500">
         {pos.stop_loss ? fmtPrice(pos.stop_loss) : '—'}
       </td>
-      <td className="px-3 py-2.5 tabular-nums text-slate-500">
+      <td className="px-s4 py-2.5 tabular-nums text-slate-500">
         {pos.take_profit ? fmtPrice(pos.take_profit) : '—'}
       </td>
-      <td className="px-3 py-2.5">
+      <td className="px-s4 py-2.5">
         <div className="flex flex-col gap-0.5">
           <PnlBadge value={pos.unrealized_pnl} />
           {pnlPct === null ? (
@@ -449,10 +449,10 @@ function PositionRow({
           )}
         </div>
       </td>
-      <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">
+      <td className="px-s4 py-2.5 text-slate-500 whitespace-nowrap">
         {fmtDateTime(pos.opened_at)}
       </td>
-      <td className="px-3 py-2.5">
+      <td className="px-s4 py-2.5">
         <div className="flex items-center gap-1.5">
           <CloseBtn
             label="Close 50%"
