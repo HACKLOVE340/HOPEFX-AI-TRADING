@@ -186,6 +186,19 @@ def _max_model_age_days() -> int:
     return int(os.getenv("MODEL_MAX_AGE_DAYS", "30"))
 
 
+def _positive_whole_number(raw: object) -> int | None:
+    """Preserve a declared bar count or duration without truncating it."""
+    if isinstance(raw, bool):
+        return None
+    try:
+        parsed = int(raw)
+        if not isinstance(raw, str) and raw != parsed:
+            return None
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return parsed if parsed > 0 else None
+
+
 # ── SHA-256 helper ────────────────────────────────────────────────────────────
 
 
@@ -370,14 +383,14 @@ class ModelRegistry:
                 entry["symbols"] = unique_symbols
 
         if timeframe_s is not None:
-            parsed_timeframe = int(timeframe_s)
-            if parsed_timeframe <= 0:
-                raise ValueError("timeframe_s must be positive when provided")
+            parsed_timeframe = _positive_whole_number(timeframe_s)
+            if parsed_timeframe is None:
+                raise ValueError("timeframe_s must be a positive whole number of seconds")
             entry["timeframe_s"] = parsed_timeframe
         if target_horizon_bars is not None:
-            parsed_horizon = int(target_horizon_bars)
-            if parsed_horizon <= 0:
-                raise ValueError("target_horizon_bars must be positive when provided")
+            parsed_horizon = _positive_whole_number(target_horizon_bars)
+            if parsed_horizon is None:
+                raise ValueError("target_horizon_bars must be a positive whole number")
             entry["target_horizon_bars"] = parsed_horizon
 
         # Absent stays absent: the promotion gate reads a missing value as
@@ -466,15 +479,9 @@ class ModelRegistry:
         if not declared:
             return False, "instrument contract missing (no symbol/symbols recorded)"
 
-        raw_timeframe = entry.get("timeframe_s")
-        if isinstance(raw_timeframe, bool):
+        timeframe_s = _positive_whole_number(entry.get("timeframe_s"))
+        if timeframe_s is None:
             return False, "timeframe contract missing or invalid"
-        try:
-            timeframe_s = int(raw_timeframe)
-        except (TypeError, ValueError):
-            return False, "timeframe contract missing or invalid"
-        if timeframe_s <= 0:
-            return False, "timeframe contract must be a positive number of seconds"
 
         horizon = resolve_target_horizon_bars(entry)
         if horizon is None:

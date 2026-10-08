@@ -29,6 +29,13 @@ evidence = "tests/unit/test_execution_model_pnl_evidence.py"
 injected = "Supply absent, null, NaN, infinite, malformed or boolean realised P&L and a strategy label without an explicit model version. None may create circuit evidence. All seven refusal cases failed before repair. Explicit finite negative, zero and positive outcomes still record exactly one sample. This does not certify closed-trade attribution or distributed replay deduplication."
 
 [[gate]]
+id = "model_registry_whole_bar_provenance"
+kind = "runtime_guard"
+runs = "ml/model_registry.py:ModelRegistry.register; ModelRegistry._serving_provenance_check"
+evidence = "tests/unit/test_model_provenance_whole_bars.py"
+injected = "Register fractional or boolean timeframe seconds or target-horizon bars; the old int conversion stored truncated positive integers. Supply fractional, NaN or infinite timeframe in a manifest; the old gate accepted 1.5 as 1 and raised on infinity. The repaired paths refuse them, and an exact whole-number contract passes."
+
+[[gate]]
 id = "model_registry_future_data_refusal"
 kind = "runtime_guard"
 runs = "ml/model_registry.py:ModelRegistry._data_recency_check"

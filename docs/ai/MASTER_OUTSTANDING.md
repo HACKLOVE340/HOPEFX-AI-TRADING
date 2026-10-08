@@ -411,6 +411,13 @@ These are not blocked on engineering. They are blocked on someone deciding.
 > as `-1 days old`, then passed with a direct promotion refusal. Full suite
 > and pre-commit remain unverified in this partial workspace.
 >
+> **2026-10-08 serving-provenance repair:** Registration no longer truncates
+> fractional or boolean timeframe seconds and target-horizon bars into valid
+> integers. The serving gate also refuses fractional/non-finite timeframe
+> metadata. `test_model_provenance_whole_bars.py` failed on the old conversion
+> and passes for the refusal and a valid whole-number contract. This verifies
+> the registry boundary locally; a real model serving round trip remains open.
+>
 > **Still open:**
 > - ~~The live scorer builds only base features, so a new model would still
 >   face zero-filled extended features unless it uses
