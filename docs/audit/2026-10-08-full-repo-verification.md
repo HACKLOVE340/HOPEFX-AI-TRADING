@@ -607,12 +607,6 @@ Two of these are not judgement calls at all: a `KeyError` raised *inside* the br
 
 **Verification is a failure-set diff, not a count.** Selection `-k "paper or broker or bracket or position_accounting or oms"` (2,988 tests): **16 failed at HEAD, 10 with the repair — exactly the six above fixed, zero new, and the ten remaining byte-identical to HEAD.** That comparison earned its keep: it caught a regression this repair introduced, `test_bad_external_feed_cannot_supply_directional_fill_quote`, whose "bad" feed answers an `XAU/USD` request with a tick labelled `XAGUSD`; the first version of fix 1 accepted it because the caller's symbol overrode the tick's own, and the tick is now refused for contradicting the request. `test_paper_trading_lifecycle.py` + `test_paper_direct_account_operations.py` -> 40 passed (was 6 failed), `test_paper_quote_recovery.py` and the broker-init suites pass, and no test was edited.
 
-### 13.5 Ten further pre-existing failures, outside this audit's 21 — a survey correction
-
-The same selection found **10 failures that are not among the 21 this report tracks**: 4 in `test_api_exception_leak_fixes.py::TestTradingBrokerErrorsNotLeaked` (a broker error surfacing as 404/200/501 where the test expects 502), 4 in `test_paper_trading_slippage_models.py::TestRedisState` (`RuntimeError: Paper account restore incomplete; refusing snapshot write`), 1 in `test_fill_wiring.py`, 1 in `test_trade_side_is_one_vocabulary.py` (the `sqlite` parametrisation). Measured at the **branch base `285afc0d`** with the same interpreter and the same CI mark expression: all 10 fail there too. They are not mine, not branch-introduced, and not in the 21 — **the failure survey behind §3 was incomplete.**
-
-Four of them are worth naming as probable *reversed decisions* rather than defects: `Paper account restore incomplete; refusing snapshot write` is a fail-closed control refusing to write a snapshot it cannot justify, and the test appears to want the write attempted. That is P2.3's second verdict class in the wild, and it needs its own verdict and its own ratification before anything is touched.
-
 ### 13.2 The two M1 ratchets — proposed: register, and regenerate or record
 
 | Failure | Measured | The two honest options |
@@ -636,6 +630,142 @@ so the code counts **2** OPEN while the register's own headline says **1**. `tes
 
 `test_frontend_colour_ratchet.py::{test_the_committed_baseline_matches_the_tree, test_every_recorded_file_really_contains_what_the_record_claims}` and `test_frontend_size_ratchet.py::test_the_committed_baseline_still_describes_the_tree` fail with `the record does not describe the tree` and `assert 1 == 0`. These are **debt** ratchets: the recorded set is supposed to describe existing debt and may only shrink, so a mismatch can mean the tree gained debt — in which case the ratchet is working correctly and the tree is what needs attention. Refreshing the baseline would erase the evidence of that, so no re-measure is proposed until it is established which happened. Open, and the last of the 13.
 
+### 13.5 Ten further pre-existing failures, outside this audit's 21 — a survey correction
+
+The same selection found **10 failures that are not among the 21 this report tracks**: 4 in `test_api_exception_leak_fixes.py::TestTradingBrokerErrorsNotLeaked` (a broker error surfacing as 404/200/501 where the test expects 502), 4 in `test_paper_trading_slippage_models.py::TestRedisState` (`RuntimeError: Paper account restore incomplete; refusing snapshot write`), 1 in `test_fill_wiring.py`, 1 in `test_trade_side_is_one_vocabulary.py` (the `sqlite` parametrisation). Measured at the **branch base `285afc0d`** with the same interpreter and the same CI mark expression: all 10 fail there too. They are not mine, not branch-introduced, and not in the 21 — **the failure survey behind §3 was incomplete.**
+
+Four of them are worth naming as probable *reversed decisions* rather than defects: `Paper account restore incomplete; refusing snapshot write` is a fail-closed control refusing to write a snapshot it cannot justify, and the test appears to want the write attempted. That is P2.3's second verdict class in the wild, and it needs its own verdict and its own ratification before anything is touched.
+
 ---
 
 *Generated from the repository by execution, not by reading. Re-run the commands in §0 rather than trusting this copy.*
+
+## 14. The commands we hand an operator — eight of them have never worked
+
+Found while proving out the no-removal review in §15, and it is not a removal: it
+is present at the branch base and in every tagged release back to it.
+
+Eight messages in this tree tell an operator how to generate a secret — the key
+the installation will not start without — and the command they give raises
+`NameError`:
+
+```
+SECURITY_JWT_SECRET is not set. Generate one with:
+    python -c "import secrets; logger.info(secrets.token_urlsafe(48))"
+```
+
+`logger` is bound inside the module that prints this, but a bare `python -c` has
+no `logger`, so the one instruction standing between an operator and a strong key
+points at a traceback. The cause is visible in the tree: the same run of advice
+exists in twenty places, **ten of which say `print(` and work**, so a bulk rewrite
+caught some sites and mangled the inside of the string literals at the rest.
+
+| File | Line | Command as shipped |
+|---|---|---|
+| `auth/jwt.py` | 27 | `import secrets; logger.info(secrets.token_urlsafe(48))` |
+| `cli.py` | 267 | `import secrets; logger.info(secrets.token_hex(32))` |
+| `config/settings.py` | 324 | `import secrets; logger.info(secrets.token_hex(32))` |
+| `mobile/api.py` | 172 | `import secrets; logger.info(secrets.token_hex(32))` |
+| `mobile/api_v2.py` | 181 | `import secrets; logger.info(secrets.token_hex(32))` |
+| `security/production_config.py` | 50 | `import secrets; logger.info(secrets.token_hex(32))` |
+| `security/production_config.py` | 69 | `import secrets; logger.error(secrets.token_hex(16))` |
+| `security/production_config.py` | 106 | `import secrets; logger.info(secrets.token_urlsafe(48))` |
+
+**Repaired in place to `print(` — nothing removed, the advice is stronger than it
+was, and the eight sites now match the ten that already worked.**
+
+Reading cannot catch this class of defect. The broken text is a string: it
+parses, it lints, it imports, and it sits inside a `logger.info(...)` call that
+looks exactly like the logging around it. So the check runs the commands rather
+than reading them — `tests/unit/test_the_commands_we_tell_operators_to_run_work.py`
+locates every `python -c "..."` and `python3 -c "..."` the shipped code prints,
+compiles it, and resolves the names it calls. It polices **20 commands**, and its
+scope is stated rather than implied: Python files only, excluding `tests/` and
+`.claude/`, because a naive extractor over Markdown cannot tell a line-wrapped
+command from a broken one — 8 of its 16 Markdown "hits" were line-wraps that the
+compiler read as syntax errors.
+
+Red-green, per the repository's rule that a check which cannot fail is not a
+check: with the defect reintroduced at `cli.py:267`, the two name/semantics
+assertions fail and the compile assertion correctly stays green (the broken
+command *does* parse — only name resolution catches it). Restored, 5 pass. The
+file also carries a **positive control**: it asserts it found at least 5 commands,
+because every other assertion in the file passes trivially against a scan that
+finds nothing, and a scan that finds nothing is what a broken extractor looks
+like.
+
+## 15. No-removal review of this branch's own work (P0.2 follow-up)
+
+The mandate is that nothing on this branch may be deleted or narrowed away. The
+branch was therefore measured against its base, `285afc0d`, by deletion rather
+than by intent:
+
+- **No file deleted, no file renamed.** `git diff --diff-filter=D` and `git diff -R`
+  are both empty across all 14 commits.
+- **Eight commits replace lines**; per-file `--numstat` puts the total at ~320
+  lines across 17 files. Six of the 14 commits remove nothing at all.
+- Each removal is being triaged line by line, successor for successor. A removal
+  is only benign when every removed line has a live successor doing the same job;
+  "the file still looks fine" is not evidence, because a table can survive while
+  two of its rows quietly vanish.
+
+Triaged so far, with the finding each time:
+
+| Commit | Removed | Verdict |
+|---|---|---|
+| `940cddb` `scripts/enable_live_trading.py` | 54 lines | Every removed line has a same-purpose successor. The dead CSV fallback is **upgraded, not lost**: `_data_csv_advisory()` (:281-301) globs the shipped `data/XAUUSD_*.csv` / `data/XAU_USD_*.csv` and reports the newest file's age as advice. Nothing to restore. |
+| `e9c5fdc` `conftest.py`, `ci.yml`, `security_audit.py` | 5 / 2 / 14 lines | `conftest.py`: a no-op `src/` path insert, replaced by a restore-if-needed note. `ci.yml`: a comment that stated the opposite of what CI does, corrected. `security_audit.py`: **5 of 7 detection patterns kept or narrowed, 2 vanished with no successor — restored narrowed** (see §15.1). |
+| `e9c5fdc` (same file) | — | **Two further checks had never run at all** — see §15.2. |
+
+### 15.1 The two detections that vanished
+
+`security_audit.py`'s pattern table survived the rewrite while two rows left it
+silently:
+
+- the bare weak literal `"password123"` class;
+- the credential-named fallback `os.getenv("<credential-like>") or "<literal>"`.
+
+Both are restored in **credential-word-narrowed form** rather than as the raw
+patterns they were. That narrowing is not a weakening: the raw forms produced 227
+of 276 findings on this tree, so as written they were unusable and had been
+narrowed already for the neighbouring patterns (`'admin'` and `'123456'` now
+require a credential word; the Pydantic default requires `fieldname[:=]`
+immediately). Restoring the two as they were would have re-imported the noise the
+first narrowing removed; restoring them narrowed keeps the detection and the
+quiet.
+
+### 15.2 Two checks that were silent because their path did not exist
+
+The CORS probe read `Path("src/hopefx/api/main.py")` and the debug probe read
+`Path("src/hopefx/config/settings.py")`. Neither path exists in this tree. Both
+probes were written as "read the file if it is there", so each returned quietly
+and read as green — the same defect class as the `[1/3]` walk repaired in
+`e9c5fdc`. A check whose only failure mode is silence is worse than no check.
+
+Both are **repointed at the real tree**, and the revival has to recognise what is
+actually there rather than what the old path would have said:
+
+- CORS: no literal `allow_origins=["*"]` exists anywhere in the tree. Origins are
+  env-derived (`ALLOWED_ORIGINS`, split at `api/server.py:158` and
+  `core/middleware.py:151`) and passed through at `api/server.py:328-330` and
+  `core/middleware.py:184-190`, with a production localhost-only block at
+  `core/middleware.py:172` and a hardcoded pair at `api/gateway.py:102-104`.
+- Debug: `config/settings.py:392` is `debug: bool = False`, and the startup
+  validator's own checks live at `config/startup_validator.py:502` and `:586`.
+
+**No test covers `security_audit.py`**, so the restorations are proven by a
+scratch lookalike: each restored detection must fire on a file containing the
+pattern (red) and the scanner must still return its baseline of
+`Critical 0 / Warnings 2 / exit 0` over 1,139 tracked files, with the same two
+intentional findings (`cli.py:272`, a dev fallback that sits behind a production
+refusal, and `core/env_validator.py:225`, the deny-list that *rejects* dev
+placeholders in production). If the second condition moved, the restoration
+imported noise, and the narrowed form is what makes it not.
+
+### 15.3 Still to triage
+
+`platform_doctor.py` (-2), `pyproject.toml`/`setup.py` (-3), `doc_metrics.py`
+with its test (-23), `b6b4419` (-3), `972452b` (-5), `docs/REGISTRY.toml` (-72),
+`brokers/paper_trading.py` (-136). Until each is matched successor-for-successor
+this section is the honest state: measured, not finished.
+
