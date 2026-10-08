@@ -366,6 +366,82 @@ Per the skill, I stop here and wait. I have **not** created issues, branches, co
 
 ---
 
+## 10. Register decision required — H1 investigation and recommendation (P1.2)
+
+**Status: investigated, not changed.** Nothing was edited. Both sides of each
+edge were traced; the recommendation is below and the choice is the owner's.
+
+### What was found first: there is no policy document
+
+`package_register.toml:1` reads *"Measured top-level Python package boundaries;
+see `docs/architecture/package-ownership.md`."* **That file does not exist.**
+`find` returns only the gate script and its test. `docs/architecture/` contains
+`capability-adapters.md` and nothing else.
+
+So the register's two failing edges are not a dispute against a written rule —
+the rule is missing, and the register is the only surviving statement of it. That
+is why they are ambiguous: there is nothing to be consistent with. Whoever wrote
+the register had a policy in mind; it did not reach the repository.
+
+*The doc-freshness checker cannot see this.* `docs_freshness.py` reads markdown
+code spans; the citation lives in a TOML comment, so a `.toml`/`.py` file
+referencing a missing document is invisible to it. **Recommendation: if nothing
+else is taken from this section, write the document — or delete the citation.**
+
+### Edge 1 — `execution/redis_state.py:186` → `redis` (not allowed)
+
+```python
+from redis.exceptions import WatchError     # inside a function, on the retry path
+```
+
+| Evidence | Finding |
+|---|---|
+| Imports of `redis` anywhere in `execution/` | **exactly one** — this line |
+| How `redis_state.py` obtains its client | `__init__(self, redis_client: Any, namespace="")` — **injected**, never constructed here |
+| `execution`'s allowed list | includes `cache` |
+| Does `cache` expose `WatchError`? | **No** — that is the whole reason the import reaches past the facade |
+
+`execution` does not need a Redis dependency. It needs the exception type raised
+by the client it was handed. This is a one-symbol leak, not an architectural
+dependency.
+
+**Recommendation (preferred):** re-export the type from the facade —
+`cache/redis_client.py` adds `from redis.exceptions import WatchError` — and have
+`execution/redis_state.py` import it from `cache`. The edge count stays as
+designed and no register line changes. **Alternative, if you prefer the smaller
+diff:** add `"redis"` to `[package.execution].imports` and accept that execution
+may name raw client exceptions.
+
+### Edge 2 — `ml/drift_detector.py:427` → `cache` (not allowed)
+
+```python
+from cache.redis_client import get_redis      # inside a function
+```
+
+| Evidence | Finding |
+|---|---|
+| Imports of `cache` anywhere in `ml/` | **exactly one** — this line |
+| Imports of raw `redis` in `ml/` | **two** — `ml/live_inference.py:118`, `ml/sharpe_circuit_breaker.py:184` — and the register **permits** them |
+| What `cache.get_redis` does that raw `redis` does not | `_enforce_tls()` — refuses a plaintext `redis://` URL in production, because *"credentials and session tokens travel in clear"* |
+
+The register forbids the path that enforces TLS and permits the two that do not.
+For a drift report queued on a deployment-shared key, that is the wrong way
+round, and the base rate of the mistake is high because the raw library is the
+familiar import.
+
+**Recommendation: the register is wrong here — add `"cache"` to
+`[package.ml].imports`.** One line. It makes the sanctioned path the one with the
+security control in it.
+
+### What I did not do, and why
+
+I did not edit either file. §C1 of this document makes the point that an
+unverified change is worse than a recorded one, and this repository's own rule
+for the escalation class is that a Critical-class finding is never auto-fixed
+into a PR. The register is a governance artefact whose whole purpose is to be
+changed deliberately. **Two decisions are yours:** the preferred-or-alternative
+choice for Edge 1, and the one-line change for Edge 2.
+
 ## 11. Attribution — the audited branch versus `main`
 
 **Method:** all 75 remote branches fetched into a blobless clone held **outside** the working tree; a detached worktree of `origin/main` (`88c000f8`, 99 MB, in `/tmp`) was then created and the **same tests** run there with the same interpreter and the same dependency set. Blast radius measured, not inferred.
@@ -407,7 +483,7 @@ Per the skill, I stop here and wait. I have **not** created issues, branches, co
 | Correction register + script | 2026-10-05 | `26fc32fc` |
 | Gate-evidence ledger | 2026-10-08 | `62060355` |
 
-## 10. Limitations — what this audit did not establish
+## 12. Limitations — what this audit did not establish
 
 - **Shallow clone.** `git rev-list --count HEAD` = 1. No bisect, no `git log`, no blame → **I cannot date or attribute any failure**. "Failing at HEAD" is all that is claimed.
 - **`GitHub Actions` logs are unretrievable** (`gh run view --log-failed` → `EOF`) because the jobs never produced steps. All CI evidence comes from the jobs/check-runs/annotations APIs.
