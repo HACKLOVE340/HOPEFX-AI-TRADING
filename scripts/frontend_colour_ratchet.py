@@ -197,6 +197,10 @@ def check(root: Path) -> int:
     for rel, was in sorted(baseline.items()):
         if rel not in current:
             path = root / rel
+            # The file is gone from the scan either way, so its literals are gone
+            # from the tree: count them, or the reported reduction drifts below
+            # the difference between the two totals printed on the line above.
+            improved += was
             if path.exists():
                 failures.append(
                     f"{rel}: now has zero colour literals (was {was}) and must leave the "
