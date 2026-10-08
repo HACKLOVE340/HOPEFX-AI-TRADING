@@ -196,7 +196,7 @@ One subscription covers one installation (one machine fingerprint). To run multi
 
 ### What are the system requirements?
 
-- Python 3.10, 3.11, or 3.12
+- Python 3.11 or 3.12
 - 4 GB RAM minimum (8 GB recommended for ML features)
 - 2 CPU cores minimum (4 recommended)
 - 10 GB storage (50 GB recommended for full historical data)
@@ -593,7 +593,9 @@ pytest tests/ --cov=. --cov-report=html -q
 
 ### What Python version is required?
 
-Python 3.10, 3.11, or 3.12. Python 3.9 and below are not supported.
+Python 3.11 or 3.12. 3.10 and below are not supported: the code imports `tomllib`
+and `enum.StrEnum` with no fallback, so 3.10 installs successfully and then raises
+`ImportError` on the first import.
 
 ### Is there a Docker image?
 

@@ -207,6 +207,10 @@ A further ~30 files import `StrEnum` behind a `try/except ImportError` fallback;
 
 `CLAUDE.md:434` already documents the truth (*"3.10 was tested by nothing"*), so this is now a metadata-vs-documentation contradiction, not an unknown.
 
+**Status (P1.5): repaired, and the defect was larger than the four files measured above.** A derived AST scan of the shipped code (excluding `tests/`) finds **13 unguarded 3.11-only imports**, not four — `core/` ×4, `monetization/refund_policy.py`, `strategies/strategy_execution_boundary.py`, and seven under `scripts/` — with 31 more behind `try`/`except` fallbacks that do not constrain the floor. Corrected in four metadata places: `pyproject.toml` (`>=3.11,<3.13`, with the reason written beside it), its `Programming Language :: Python :: 3.10` classifier, `setup.py`, and the README badge. Two launchers encoded the same false floor **as a runtime control** — `start.bat` and `start.ps1` both tested for 3.10 and printed *"Python 3.10+ required"*, then handed that interpreter to code that raises `ImportError` — and are corrected to 3.11. Eight live documents that promised 3.10 was supported are corrected (`FAQ.md` in two places, `INSTALLATION.md`, `QUICKSTART.md`, `SETUP_GUIDE.md`, `LOCAL_DEVELOPMENT.md`, `AUDIT_PLAYBOOK.md`, `VIDEO_TUTORIALS.md`, `ci_cd_pipeline.md`); dated records (`DIAGNOSTIC_REPORT.md`'s 3.10 re-pickle entry, the `HARDENING_BACKLOG.md` quotation of CLAUDE.md's old text) are left as the records they are.
+
+The ratchet matters more than the numbers: three new tests make this unrepeatable — the floor is **derived from the imports by AST** rather than hard-coded, the README badge is parsed out of its own shields.io URL, and the two launcher gates are read out of the scripts. Reverted deliberately to `>=3.10,<3.13`, two of them go red (the floor test and the two-files-agree test). 12 tests, all passing.
+
 ### [H6] 21 tests fail at HEAD, including 19 the gate-evidence ledger names as its proof
 
 All under Python 3.11 with `requirements-ci.txt` installed, selected by the CI expression `-m "not slow and not e2e"`:

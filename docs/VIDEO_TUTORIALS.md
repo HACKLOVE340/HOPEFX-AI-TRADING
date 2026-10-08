@@ -148,7 +148,7 @@ Accent colour: `#26a69a` (teal). Include the HOPEFX logo top-left.
 ```
 
 ### Screen Recording Plan
-- Open the GitHub repository page — show README badges (CI green, Python 3.10–3.12)
+- Open the GitHub repository page — show README badges (CI green, Python 3.11–3.12)
 - Show the architecture diagram from `docs/index.md`
 - Show the Swagger UI at `http://localhost:8000/docs`
 - Show a live signal response from `/api/signals/latest`

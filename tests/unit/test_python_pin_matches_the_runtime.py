@@ -39,9 +39,11 @@ pins rot.
 
 from __future__ import annotations
 
+import ast
 import re
 import tomllib
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 from packaging.specifiers import SpecifierSet
@@ -154,3 +156,144 @@ def test_neither_file_claims_a_python_the_other_denies(path: str):
     docker = _dockerfile_python()
     assert docker in spec
     assert Version(f"{docker.major}.{docker.minor + 1}") not in spec
+
+
+# ── The floor ────────────────────────────────────────────────────────────────
+# Everything above guards the CEILING. The ceiling half of this defect was fixed
+# on 2026-09-19; the floor half was not, and `requires-python = ">=3.10,<3.13"`
+# went on advertising an interpreter the code cannot import on. Nothing caught
+# it because this file never checked the floor — the guard was half a guard.
+#
+# So the floor is DERIVED from the code the same way the ceiling is derived from
+# the Dockerfile: whatever 3.11-only names the shipped code imports with no
+# fallback, the declared floor has to admit. Re-measured 2026-10-08: 13 such
+# imports (core/, monetization/, scripts/, strategies/) and 31 more behind
+# `try`/`except` fallbacks, which do not constrain the floor.
+
+_PY311_ONLY = {
+    "tomllib": "tomllib was added in 3.11",
+    "StrEnum": "enum.StrEnum was added in 3.11",
+    "ExceptionGroup": "builtin ExceptionGroup was added in 3.11",
+    "TaskGroup": "asyncio.TaskGroup was added in 3.11",
+    "Self": "typing.Self was added in 3.11",
+}
+_SCAN_SKIP = {".git", ".venv", "tests", "build", "dist", "node_modules", ".claude", "__pycache__"}
+
+
+def _imported_names(node: ast.Import | ast.ImportFrom) -> set[str]:
+    if isinstance(node, ast.Import):
+        return {alias.name.split(".")[0] for alias in node.names}
+    names = set()
+    if node.module:
+        names.add(node.module.split(".")[0])
+    names |= {alias.name for alias in node.names}
+    return names
+
+
+def _walk_imports(node: ast.AST, guarded: bool = False) -> list[tuple[ast.AST, bool]]:
+    """Every import statement, flagged with whether a fallback could cover it."""
+    if isinstance(node, ast.Try):
+        found = []
+        for child in node.body:
+            found += _walk_imports(child, True)
+        for child in (*node.handlers, *node.orelse, *node.finalbody):
+            found += _walk_imports(child, guarded)
+        return found
+    if isinstance(node, ast.If) and "version_info" in ast.dump(node.test):
+        found = []
+        for child in node.body:
+            found += _walk_imports(child, True)
+        for child in node.orelse:
+            found += _walk_imports(child, guarded)
+        return found
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        return [(node, guarded)]
+    found = []
+    for child in ast.iter_child_nodes(node):
+        found += _walk_imports(child, guarded)
+    return found
+
+
+def _unguarded_py311_imports() -> list[str]:
+    """`path:line imports NAME` for every 3.11-only import with no fallback."""
+    hits: list[str] = []
+    for path in sorted(_ROOT.rglob("*.py")):
+        rel = path.relative_to(_ROOT)
+        if any(part in _SCAN_SKIP for part in rel.parts):
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+        except SyntaxError:
+            continue
+        for node, guarded in _walk_imports(tree):
+            matched = _imported_names(node) & set(_PY311_ONLY)
+            if matched and not guarded:
+                name = sorted(matched)[0]
+                hits.append(f"{rel}:{node.lineno} imports {name} — {_PY311_ONLY[name]}")
+    return hits
+
+
+def test_the_harness_can_see_the_py311_only_imports_it_anchors_on():
+    """A scan that finds nothing agrees with every floor, so prove it is live.
+
+    `ast` is asked for the one file the audit recorded by hand; if this stops
+    finding it, the guard below has stopped measuring rather than passed.
+    """
+    hits = _unguarded_py311_imports()
+    assert hits, "no unguarded 3.11-only import found anywhere — is the scan live?"
+    assert any("core/venue_evidence.py" in h for h in hits), hits
+
+
+def test_the_floor_admits_the_imports_the_code_actually_makes():
+    """The fix. A floor below what the code imports is a false promise.
+
+    Nothing else in this repository can catch it: pip resolves successfully, the
+    install succeeds, and the first import of `core.venue_evidence` or
+    `core.ai_contracts` raises ImportError on the advertised interpreter.
+    """
+    hits = _unguarded_py311_imports()
+    required = Version("3.11")
+    spec = SpecifierSet(_pyproject_requires())
+    if not hits:
+        pytest.skip("no unguarded 3.11-only import remains, so no floor is required")
+    assert list(spec.filter([Version("3.10")])) == [], (
+        f"requires-python is {_pyproject_requires()!r}, which still admits 3.10, "
+        f"but the code imports 3.11-only names with no fallback in {len(hits)} place(s):\n  " + "\n  ".join(hits[:6])
+    )
+    assert required in spec, f"{_pyproject_requires()!r} excludes {required}"
+    assert required in SpecifierSet(_setup_py_requires()), (
+        f"setup.py still advertises {_setup_py_requires()!r}, and that is the copy pip reads first"
+    )
+
+
+def test_the_readme_badge_advertises_only_supported_pythons():
+    """README.md:20 was the third copy of the false floor. A badge is a claim."""
+    text = (_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "badge/python-" in text, "the README stopped carrying a Python badge"
+    payload = re.split(r"-[0-9A-Fa-f]{6}", text.split("badge/python-", 1)[1], maxsplit=1)[0]
+    advertised = [Version(v.strip()) for v in unquote(payload).split("|") if v.strip()]
+    assert advertised, f"could not read versions from the badge payload {payload!r}"
+    spec = SpecifierSet(_pyproject_requires())
+    for version in advertised:
+        assert version in spec, f"README badge advertises Python {version}, which {_pyproject_requires()} excludes"
+
+
+def test_the_launchers_do_not_wave_through_a_python_the_code_cannot_run():
+    """`start.bat` / `start.ps1` are a control, and they encoded the false floor.
+
+    Both checked for Python 3.10 and said "Python 3.10+ required", then handed
+    the interpreter to an application that raises ImportError on 3.10. A
+    launcher that admits an interpreter the code cannot import on is the same
+    defect as the metadata, one layer out.
+    """
+    gates = {
+        "start.bat": re.search(r"%PY_MINOR%\s+LSS\s+(\d+)", (_ROOT / "start.bat").read_text(encoding="utf-8")),
+        "start.ps1": re.search(r"\[int\]\$parts\[1\]\s+-lt\s+(\d+)", (_ROOT / "start.ps1").read_text(encoding="utf-8")),
+    }
+    for name, match in gates.items():
+        assert match, f"{name} no longer gates on the Python minor version — is the launcher still checked?"
+        minor = int(match.group(1))
+        assert minor >= 11, (
+            f"{name} accepts Python 3.{minor}, but this project cannot import on 3.{minor}: "
+            "it needs >=3.11 (see the floor test above)"
+        )
