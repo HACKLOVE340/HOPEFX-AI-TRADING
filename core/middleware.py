@@ -640,6 +640,19 @@ class CSRFMiddleware(BaseHTTPMiddleware):
         if client_ip in self._LOOPBACK_ADDRS and request.headers.get(self._INTERNAL_HEADER) == "1":
             return await call_next(request)
 
+        # Token-header bypass: CSRF is an attack on AMBIENT cookie credentials.
+        # A request that authenticates with an explicit token header cannot be
+        # forged cross-site (browsers refuse custom headers without a CORS
+        # preflight, which the origin allowlist rejects), so the double-submit
+        # check adds nothing. It is also impossible to satisfy in contexts that
+        # block third-party cookies entirely (cross-site iframes on WebKit/iOS),
+        # where the hopefx_csrf cookie can never be stored.
+        _auth_hdr = request.headers.get("authorization", "")
+        if (_auth_hdr.lower().startswith("bearer ") and len(_auth_hdr) > 7) or request.headers.get(
+            "x-access-token"
+        ):
+            return await call_next(request)
+
         cookie_token = request.cookies.get(_CSRF_COOKIE, "")
         header_token = request.headers.get(_CSRF_HEADER, "")
 
@@ -866,7 +879,13 @@ class SubscriptionPaywallMiddleware(BaseHTTPMiddleware):
         # Resolve the caller. An unauthenticated request is not the paywall's
         # problem — let the route's own auth dependency return 401.
         token = request.headers.get("authorization", "")
-        token = token[7:] if token.lower().startswith("bearer ") else request.cookies.get("hopefx_access_token", "")
+        if token.lower().startswith("bearer "):
+            token = token[7:]
+        else:
+            token = (
+                request.headers.get("x-access-token")
+                or request.cookies.get("hopefx_access_token", "")
+            )
         if not token:
             return await call_next(request)
         try:

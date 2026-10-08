@@ -473,13 +473,22 @@ def _get_current_user_id(
 
     Token resolution order:
       1. Authorization: Bearer <token> header  (API clients, SPA fetch)
-      2. hopefx_access_token cookie            (browser navigation, /me page load)
+      2. X-Access-Token header                 (SPA fallback — some preview
+         proxies strip the standard Authorization header while forwarding
+         custom headers untouched)
+      3. hopefx_access_token cookie            (browser navigation, /me page load)
 
-    Raises 401 if neither is present or the token is invalid/expired.
+    Raises 401 if none is present or the token is invalid/expired.
     """
-    token: str | None = (
-        credentials.credentials if credentials is not None else request.cookies.get("hopefx_access_token")
-    )
+    token: str | None = None
+    if credentials is not None:
+        token = credentials.credentials
+    if not token:
+        _hdr = request.headers.get("x-access-token")
+        if isinstance(_hdr, str) and _hdr.strip():
+            token = _hdr
+    if not token:
+        token = request.cookies.get("hopefx_access_token")
 
     if not token:
         raise HTTPException(
