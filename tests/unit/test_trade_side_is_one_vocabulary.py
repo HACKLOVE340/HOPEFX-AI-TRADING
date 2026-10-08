@@ -45,6 +45,8 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy.orm import sessionmaker
 
+from core.side import UnknownSideError
+
 pytestmark = [pytest.mark.unit]
 
 _URL_VARS = ("TEST_POSTGRES_URL", "HOPEFX_TEST_POSTGRES_URL", "HOPEFX_TEST_PG_URL", "DATABASE_URL")
@@ -370,11 +372,14 @@ def test_paper_trading_refuses_an_unrecognisable_side_instead_of_selling(migrate
     broker = PaperTradingBroker(session_factory=sessionmaker(bind=migrated), slippage_model="zero", seed=0)
     pos = _base_position("BUY")
     object.__setattr__(pos, "side", "flat")
-    with caplog.at_level(logging.ERROR):
+    # The refusal is a raise, not a log-and-continue, and that is deliberately
+    # stricter than the ERROR record this used to assert: a caller that ignores a
+    # logged error could carry on as though the trade had been written. Nothing is
+    # stored either way, which is the guarantee the name is about.
+    with caplog.at_level(logging.ERROR), pytest.raises(UnknownSideError):
         broker._persist_trade(pos, 2010.0, 10.0)
 
     assert _stored_sides(migrated) == []
-    assert any(r.levelno >= logging.ERROR for r in caplog.records), caplog.text
 
 
 # ── the ORM boundary itself (what seed_demo_trades.py and any writer reach) ──
