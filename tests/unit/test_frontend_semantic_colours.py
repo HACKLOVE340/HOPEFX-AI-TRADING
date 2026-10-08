@@ -57,15 +57,47 @@ class TestItReadsTheDesignSystem:
         assert tokens["#ff1744"] == "--bear"
         assert len(tokens) > 50, f"only {len(tokens)} token values found"
 
-    def test_the_positive_control_on_the_real_tree(self, tokens):
-        """A scan that finds nothing looks exactly like a clean tree."""
+    def test_the_positive_control_on_a_tree_it_has_never_seen(self, tmp_path, tokens):
+        """A scan that finds nothing looks exactly like a clean tree.
+
+        This plants a foreground site for every convertible value and asserts
+        the scan finds all of them and names the right token for each. It runs
+        against a fixture tree rather than the repository on purpose: a control
+        measured on the real tree reads whatever work is left, so it decays
+        towards zero as the sweep does its job and then has to be weakened.
+        This one stays a control however much of the palette gets converted.
+        """
+        planted = sorted(tokens.items())[:45]
+        assert len(planted) == 45, "the palette shrank below what this control plants"
+        paths = [
+            _write(
+                tmp_path,
+                f"Planted{i}.tsx",
+                f"export const A = () => <i style={{{{ color: '{literal}' }}}} />;\n",
+            )
+            for i, (literal, _token) in enumerate(planted)
+        ]
+        report = scan(paths, tokens)
+        assert len(report.changes) == len(planted), (
+            f"planted {len(planted)} foreground sites, the scan found {len(report.changes)}"
+        )
+        assert apply_changes(paths, tokens) == len(planted)
+        for path, (literal, token) in zip(paths, planted, strict=True):
+            body = path.read_text(encoding="utf-8")
+            assert f"var({token})" in body, f"{literal} became the wrong token in {path.name}"
+            assert literal not in body
+
+    def test_the_real_tree_is_measured_and_its_exclusions_are_not_vacuous(self, tokens):
+        """The refusals must still be exercised by the real repository.
+
+        A refusal rule whose counter is always zero is indistinguishable from a
+        rule that no longer matches anything, which would mean the tree had
+        drifted away from what the sweep was written for.
+        """
         report = scan(sorted(SRC.rglob("*.tsx")), tokens)
-        # 80 at the time of writing. The bar is a floor, not the number: if the
-        # palette is converted everywhere this falls to zero, and the two
-        # exclusions below are what must never become vacuous.
-        assert len(report.changes) > 40, f"only {len(report.changes)} tier 1 conversions found"
         assert report.skipped_attribute > 0, "no SVG attributes declined — the role test would be dead"
         assert report.refused_files, "no refused files — the exclusions would be vacuous"
+        assert report.skipped_surface > 0, "no surfaces declined — chrome would be at risk"
 
 
 class TestWhatItConverts:
