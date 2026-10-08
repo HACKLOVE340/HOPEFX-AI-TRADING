@@ -4,8 +4,7 @@
 # All modifications must be shared under the same license.
 # No commercial use without explicit permission.
 """
-Root conftest.py — ensures both the project root and src/ are on sys.path
-so that namespace packages (hopefx, src/hopefx) merge correctly.
+Root conftest.py — puts the project root on sys.path for the test session.
 """
 
 import os
@@ -13,9 +12,15 @@ import sys
 from pathlib import Path
 
 _repo_root = Path(__file__).parent
-_src_dir = Path(_repo_root) / "src"
 
-# Add src/ so that src/hopefx/* merges into the hopefx namespace package.
+# There is no `src/` in this repository. This file used to also insert
+# `<root>/src` and describe it as merging `src/hopefx/*` into the `hopefx`
+# namespace package — a tree that has since been deleted. The insert was a
+# no-op, so removal changes nothing at runtime, but it cost a reader real time:
+# it sent the 2026-10-08 audit looking for a `src/hopefx` package, and
+# `scripts/security_audit.py` walked `Path("src").rglob("*.py")` for months
+# inspecting zero files. If a `src/` layout returns, add it back here *and* in
+# that scanner.
 #
 # `str(...)` matters: sys.path entries are documented as strings, and inserting
 # Path objects breaks any consumer that does string operations on them. It broke
@@ -24,7 +29,7 @@ _src_dir = Path(_repo_root) / "src"
 # attribute 'endswith'` aborted collection for test_property_based.py and
 # test_risk_properties.py, and pytest exits non-zero on a collection error
 # before running anything (170 deselected, 0 run).
-for _p in (_repo_root, _src_dir):
+for _p in (_repo_root,):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 

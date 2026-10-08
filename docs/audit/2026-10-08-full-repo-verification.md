@@ -253,7 +253,22 @@ AssertionError: paper_personal_quote_freshness cites missing evidence
 The file exists; the `::node_id` suffix breaks `(REPO / evidence).exists()`. The ledger also carries one entry in the single-colon form (`test_paper_model_outcome_feed.py:test_database_close_is_published_only_after_shared_commit`) where the convention elsewhere is `::`. A machine-resolvable evidence ledger with three spellings of "resolve" cannot be trusted to fail closed.
 
 ### [M3] `scripts/security_audit.py` scans a directory that does not exist
-`Path("src").rglob("*.py")` — there is no `src/` in this repository. It also probes `src/hopefx/api/main.py` and `src/hopefx/config/settings.py`; neither exists. Measured behaviour: **zero files scanned**, one finding (`CRITICAL: .env file not found`), prints `❌ AUDIT FAILED - Fix critical issues before deployment`, and **exits 0**. It is referenced by **no workflow**. A secret scanner that scans nothing, reports failure it cannot act on, and returns success to its caller.
+`Path("src").rglob("*.py")` — there is no `src/` in this repository. It also probes `src/hopefx/api/main.py` and `src/hopefx/config/settings.py`; neither exists. Measured behaviour: **zero files scanned**, one finding (`CRITICAL: .env file not found`), and it prints `❌ AUDIT FAILED - Fix critical issues before deployment`. It is referenced by **no workflow**. A secret scanner that scans nothing and reports a verdict it cannot support.
+
+> **Correction to this finding (2026-10-08, same session).** This section first
+> read *"and **exits 0** … returns success to its caller."* **That was wrong.**
+> The script does `sys.exit(main())` and returns **1**. I got it from reading
+> `$?` after piping the command into `head`, which reports *head's* status, not
+> the script's. It is the same class of error this audit is about — a
+> measurement that looked like a result. Verified properly, without a pipe:
+> `python scripts/security_audit.py >/dev/null 2>&1; echo $?` → `1`.
+>
+> The other half of the finding stands, and the repair is in P1.3: the walk now
+> uses `scripts.repo_scan.iter_tracked_files`, honouring `tests/`, `.claude/`
+> and the repo's suppression markers, and its pattern set was narrowed because
+> repointing it alone produced **276 findings in production files, 227 from a
+> single pattern that matched any quoted `'admin'`**. After the repair: **1139
+> files scanned, 2 findings, both verified as intentional and already guarded.**
 
 *(The repo is not unprotected here: `tests/unit/test_secrets_management.py`, `scripts/scan_git_history_for_secrets.py` and `scripts/check_secrets.sh` are real. My own sweep for `sk-…`, `AKIA…` and private-key blocks across tracked files found only pattern definitions and test fixtures, and `.env` is untracked and gitignored.)*
 
@@ -280,7 +295,7 @@ Lines 17-25: *"Use SHA so Dependabot bumps get their own group…"* — the code
 ## 5. Low findings
 
 - **[L1]** `ci.yml` header comment vs `concurrency.group` — see M5.
-- **[L2]** `scripts/platform_doctor.py` reports **🔴 ACTION REQUIRED (5 failures)** on a bare checkout — no `.env`, no `fastapi`, no `xgboost`, frontend not built, backend import fails. All five are environment; the report does not say so, and a first-time reader gets a red board that means "you have not installed anything yet".
+- **[L2]** `scripts/platform_doctor.py` reports **🔴 ACTION REQUIRED (5 failures)** on a bare checkout — no `.env`, no `fastapi`, no `xgboost`, frontend not built, backend import fails. All five are environment; the report does not say so, and a first-time reader gets a red board that means "you have not installed anything yet". **Repaired in P1.3** — the report now computes whether every failure is environment and says so, and its own hard-coded *"production target is 3.10"* (a third copy of the H5 false floor, set against a `python:3.12` image) is now read from the Dockerfile.
 - **[L3]** `docs/audit/TODO.md` declares `docs/audit/REMEDIATION_PLAN.md` stale (*"Do not plan from it"*), and `docs/ai/MASTER_OUTSTANDING.md` warns its own §B numbers went stale on 2026-09-08. Correct self-labelling — but two superseded planning documents remain in the tree where a search will find them.
 - **[L4]** `README.md:454` — *"Test matrix: Python 3.11 and 3.12 · 20,385 fast Python tests + 2,594 frontend tests · 70% coverage gate"*, footnote *"Measured 2026-09-08"*. Collection today: **27,719 tests**, i.e. the denominator has moved. Not wrong when written; overdue a re-measure.
 - **[L5]** `data/XAU_USD_H1.csv` is named by `enable_live_trading.py`'s fallback; the repo ships `data/XAUUSD_*.csv` and `data/XAU_USD_M.csv`. Another stale path in the same function as C3.

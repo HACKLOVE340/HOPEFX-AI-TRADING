@@ -45,6 +45,13 @@ FAIL, WARN, OK, INFO = "FAIL", "WARN", "OK", "INFO"
 _RANK = {FAIL: 0, WARN: 1, OK: 2, INFO: 3}
 _ICON = {FAIL: "🔴", WARN: "🟡", OK: "🟢", INFO: "ℹ️"}
 
+#: Areas whose failures describe this host's installation state rather than the
+#: repository's code. On a bare checkout these are the only failures there are,
+#: and the report says so instead of showing a red board with no way to tell.
+_ENVIRONMENT_AREAS = frozenset(
+    {"Environment", "Config & secrets", "Dependencies", "Frontend", "Backend", "Services"}
+)
+
 
 class Report:
     """Collects findings and renders the markdown report."""
@@ -76,6 +83,36 @@ class Report:
             "> This report is read-only diagnostics. Nothing was changed. Work the **Priority actions** top-down."
         )
         lines.append("")
+
+        # A bare checkout fails five checks before anyone writes a line of code —
+        # no .env, fastapi absent, xgboost absent, frontend unbuilt, backend
+        # unimportable — and all five are *installation state on this host*, not
+        # defects in the repository. A first-time reader was shown a red board
+        # and no way to tell the two apart. This says which it is, and it is
+        # computed from the findings rather than asserted.
+        env_failures = [
+            f for f in self.findings if f["status"] == FAIL and f["area"] in _ENVIRONMENT_AREAS
+        ]
+        code_failures = [
+            f for f in self.findings if f["status"] == FAIL and f["area"] not in _ENVIRONMENT_AREAS
+        ]
+        if env_failures and not code_failures:
+            lines.append(
+                f"> **Every failure above is environment ({len(env_failures)} of them), "
+                "not a code defect.** No dependency is installed, `.env` is absent, or "
+                "the frontend is unbuilt on this host. Install first "
+                "(`pip install -r requirements.txt`, `python scripts/bootstrap_dev.py`), "
+                "then re-run — a board that is still red afterwards is a real finding. "
+                "For defects already tracked in the repository, see "
+                "`docs/audit/2026-10-08-full-repo-verification.md`."
+            )
+            lines.append("")
+        elif env_failures and code_failures:
+            lines.append(
+                f"> {len(env_failures)} failure(s) are environment (missing install or config) "
+                f"and {len(code_failures)} are not — the latter are the ones to read first."
+            )
+            lines.append("")
 
         # ── Priority actions (FAIL then WARN, with fixes) ─────────────────────
         actionable = [f for f in self.findings if f["status"] in (FAIL, WARN)]
@@ -138,13 +175,27 @@ def check_environment(rep: Report) -> None:
         "active" if in_venv else "NOT active — deps may be installed globally",
         fix="" if in_venv else "Activate venv: Windows `venv\\Scripts\\activate`",
     )
+    # Compared against the image rather than a literal, so this cannot drift the
+    # way it had: it read "production target is 3.10 (model pickles are built on
+    # 3.10)" while the Dockerfile had run python:3.12 for months, and CLAUDE.md
+    # already recorded 3.12 as the target. A hard-coded number in a diagnostic is
+    # the one kind of number nobody re-measures.
     pyver = sys.version_info
-    if pyver[:2] != (3, 10):
+    try:
+        import re as _re
+
+        _docker = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        _m = _re.search(r"^FROM\s+python:(\d+)\.(\d+)", _docker, _re.M)
+        prod = f"{_m.group(1)}.{_m.group(2)}" if _m else "unreadable"
+    except OSError:
+        prod = "unreadable"
+    if prod != "unreadable" and f"{pyver.major}.{pyver.minor}" != prod:
         rep.add(
             area,
             INFO,
             "Python version note",
-            f"Running {pyver.major}.{pyver.minor}; production target is 3.10 (model pickles are built on 3.10).",
+            f"Running {pyver.major}.{pyver.minor}; the Dockerfile runs {prod} "
+            "(model artifacts are pickled there, and the loader refuses another interpreter).",
         )
 
 
