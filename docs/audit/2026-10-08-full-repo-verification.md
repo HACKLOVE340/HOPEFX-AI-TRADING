@@ -579,7 +579,7 @@ choice for Edge 1, and the one-line change for Edge 2.
 
 ## 13. Proposed verdicts for the 13 remaining failures (P2.3)
 
-§13.1's six have since been ratified and repaired (§13.1 Status, no test edited). Nothing *else* in this section has been applied, and **no test has been edited**. The audit's 21 failing tests are now **5**: 15 were repaired by named batches (H2, P1.1's API docs, P1.6's distance ratchet, M2's ledger, M1's two ratchets, P2.3's six), 1 skips, and each of the remaining 5 carries its own executed signature — measured one test at a time, so no verdict rests on a merged traceback.
+§13.1's six have since been ratified and repaired (§13.1 Status, no test edited). Nothing *else* in this section has been applied, and **no test has been edited**. The audit's 21 failing tests are now **3**: 17 were repaired by named batches (H2, P1.1's API docs, P1.6's distance ratchet, M2's ledger, M1's two ratchets, P2.3's six, M8's probe repair), 1 skips, and each of the remaining 3 carries its own executed signature — measured one test at a time, so no verdict rests on a merged traceback.
 
 P2.3's rule is one question per test: *does this test describe behaviour anyone would want?* If yes, the code is wrong; if no, the test encodes a reversed decision and its assertion is what needs changing.
 
@@ -614,17 +614,46 @@ Two of these are not judgement calls at all: a `KeyError` raised *inside* the br
 | `test_docs_registry.py::...covers_every_document_on_disk` | 33 blocking `[unregistered]`: the branch's 2026-10-06 batch plus `docs/NET_EDGE_STANDARD.md` and two `docs/audit/evidence/*` files. Green on `main`, red here — branch-introduced | **Register them**, one owner each, following the convention the register already uses for dated reports (T4 / `hacklove340` / `draft` — 70 of its owned entries name the same owner, including this report). Or leave them visible. `--generate` remains off the table: it would enrol them silently |
 | ~~`test_docs_freshness.py::...the_committed_baseline_holds_the_corpus_clean`~~ | **Repaired, and this row's premise was wrong** — see the M1 status block in §4: the inventory exists at `docs/audit/evidence/`, the citation was missing its prefix, and the baseline was right. Correction applied, ratchet reads 0 blocking | *Superseded — no decision needed.* |
 
-### 13.3 The correction register (M8) — proposed: repair the derived side, after one more measurement
+### 13.3 The correction register (M8) — resolved: the probe was wrong, not the register
 
-Measured, and narrower than §4 recorded: the gate refuses with
+Measured first, because this is exactly the case where regenerating would have laundered a
+miscount into the record. The gate refused with the code counting **2** OPEN against the
+document's **1**, so one finding had moved FIXED → OPEN. The body's `### OPEN — 1` section
+names only `DENSITY-CANNOT-REACH`, so the **body agrees with the document** — and the rule
+this report set for itself says that means the *probe* is wrong unless the tree really changed.
+
+It had:
 
 ```
-STALE — the register's headline does not match what the code measures.
-  measured: **104 tracked · OPEN 2 · PARTIAL ...   vs   OPEN 1 · PARTIAL 7 · OWNER 7 · UNVERIFIED 0 · FIXED 89**
-  Regenerate: python scripts/correction_register.py --write
+F108 · Test files that define tests and assert nothing
+  status     OPEN
+  measured   1 of 1117 test file(s) define tests and assert nothing: tests/unit/test_signal_execution_score_contract.py
 ```
 
-so the code counts **2** OPEN while the register's own headline says **1**. `test_a_dropped_finding_is_refused` fails *because* of this: its expected message (`absent from the register`) is never reached — the staleness check short-circuits first. The headline is a derived line (`--write` regenerates it), which points at the derived side being wrong, but before regenerating anything I will read the register's body and confirm which side is miscounting: if the body has two OPEN findings, the headline is stale text; if it has one, the *probe* is wrong and regenerating would launder a miscount into the record. Not proposed for repair until that is measured.
+That file asserts three times — `risk.assert_not_awaited()`, `execute.assert_not_awaited()`,
+`execute.assert_awaited_once()` — and `_p_f108`'s pattern knew only `\bassert\b`,
+`self.assert*`, `self.fail`, `pytest.raises` and `pytest.fail`. A mock assertion *is* an
+assertion: it fails the test when the call did not happen. The probe read a file that asserts
+three times as silent. The file is untouched by this branch (last changed at `285afc0d`), so
+nothing here regressed it — the pattern was always going to misread that idiom, and the
+register's last `--write` predates the file.
+
+**Repaired the probe, not the register.** The pattern now recognises `assert_called*`,
+`assert_awaited*`, `assert_any_call`, `assert_has_calls`, `assert_not_called` and
+`assert_not_awaited`, and the test that pins it asserts in **both** directions — a mock
+assertion counts, *and* a test with no assertion of any kind is still refused — because
+widening a pattern to clear a false positive is exactly how a probe goes blind. Reverting the
+one line reddens that test and puts F108 back to OPEN, so the repair is load-bearing rather
+than cosmetic.
+
+**`--check` now passes with the document untouched:** `104 findings · OPEN 1 · PARTIAL 7 ·
+OWNER 7 · UNVERIFIED 0 · FIXED 89 · document agrees`. Nothing was regenerated, which is the
+point: running the documented `--write` on the miscount would have written `OPEN 2 · FIXED 88`
+into the register as measured truth and closed M8 by corrupting it.
+
+M8 repairs two tests rather than one. `test_the_gate_passes_on_the_committed_register` and
+`test_a_dropped_finding_is_refused` both fail at the branch base `285afc0d` (measured there)
+*because* the register was refusing; both pass now.
 
 ### 13.4 The three frontend debt ratchets — proposed: investigate, and do not re-measure
 
