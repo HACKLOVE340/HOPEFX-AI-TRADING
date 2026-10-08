@@ -309,7 +309,7 @@ The repository's registers are the strongest part of it, and their internal cons
 | Register | What it claims | Verified state |
 |---|---|---|
 | `ai/hub/capabilities.py` | 233 rows, all live | **233 checked / 223 resolve** without deps, **233/233 with deps** → fully clean; the 10 discrepancies are environmental, not drift |
-| `invariants/` (constitution) | 339 predicates / 34 modules per the skill docs | **347 predicates / 35 modules** measured → skill docs stale |
+| `invariants/` (constitution) | 339 predicates / 34 modules per the skill docs | **347 predicates / 35 modules** measured → skill docs stale; **refreshed in P1.4**, along with the "53 checks" figure in the same file, now 54 |
 | `docs/REGISTRY.toml` | ownership + duplicate-subject baseline | **33 blocking unregistered** docs (M1) |
 | `docs/FRESHNESS_BASELINE.toml` | `known = []`, zero debt | **1 blocking finding** (M1) — report prints "0 outstanding" |
 | `docs/GATE_EVIDENCE.toml` | 97 gate entries, evidence resolves | **88/89 paths exist**; honesty test fails on reference format (M2) |

@@ -451,9 +451,16 @@ pytest tests/test_ibkr_broker.py -v
 pytest tests/ -m "not slow" --cov=. --cov-report=term-missing
 ```
 
-**Test matrix:** Python 3.11 and 3.12 · 20,385 fast Python tests + 2,594 frontend tests · 70% coverage gate
+**Test matrix:** Python 3.11 and 3.12 · 27,651 fast Python tests · 70% coverage gate
 
-*(Measured 2026-09-08. This line previously read "Python 3.10, 3.11, 3.12 · 2,560+ tests": 3.10 is tested by nothing — `Dockerfile` runs 3.12 and the CI matrix is 3.11/3.12 — and the test count was an order of magnitude low.)*
+*(Python figure measured 2026-10-08 by `python -m pytest tests/ -m "not slow" --collect-only -q`,
+which reported `27651/27719 tests collected (68 deselected)` — 27,719 collected in full.*
+
+*The line previously read "20,385 fast Python tests + 2,594 frontend tests", measured
+2026-09-08, and before that "2,560+ tests". **The frontend figure is no longer stated
+here:** it cannot be re-measured in an environment without `frontend/node_modules`,
+so quoting it again would repeat a number nobody in that session measured. Restore it
+only from a run of the frontend suite.)*
 
 ---
 
