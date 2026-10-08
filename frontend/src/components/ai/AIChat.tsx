@@ -305,11 +305,14 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
                   }];
                 }
                 const copy = [...prev];
-                copy[index] = {
-                  ...copy[index],
-                  content: copy[index].content + event.text,
-                  streaming: true,
-                };
+                const current = copy[index];
+                if (current) {
+                  copy[index] = {
+                    ...current,
+                    content: current.content + event.text,
+                    streaming: true,
+                  };
+                }
                 return copy;
               });
             } else if (event.type === 'done') {
@@ -361,11 +364,14 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
             }];
           }
           const copy = [...prev];
-          copy[index] = {
-            ...copy[index],
-            streaming: false,
-            notice: 'Generation stopped by you.',
-          };
+          const stopped = copy[index];
+          if (stopped) {
+            copy[index] = {
+              ...stopped,
+              streaming: false,
+              notice: 'Generation stopped by you.',
+            };
+          }
           return copy;
         });
         return;
@@ -379,12 +385,15 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
           }];
         }
         const copy = [...prev];
-        copy[index] = {
-          ...copy[index],
-          failed: true,
-          streaming: false,
-          notice: failure,
-        };
+        const failedTurn = copy[index];
+        if (failedTurn) {
+          copy[index] = {
+            ...failedTurn,
+            failed: true,
+            streaming: false,
+            notice: failure,
+          };
+        }
         return copy;
       });
     } finally {
