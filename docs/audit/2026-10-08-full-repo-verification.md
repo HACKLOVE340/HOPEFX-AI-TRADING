@@ -907,7 +907,9 @@ the operator's copy-me file exists and has content.
 ### 15.3 Still to triage
 
 `platform_doctor.py` (-2), `pyproject.toml`/`setup.py` (-3), `doc_metrics.py`
-with its test (-23), `b6b4419` (-3), `972452b` (-5), `docs/REGISTRY.toml` (-72),
+with its test (**cleared** — the -23 is a strengthening, `83d0ebc`: the distance ratchet
+became two-state and gained two tests, so fewer lines are fewer promises, not fewer
+checks), `b6b4419` (-3), `972452b` (-5), `docs/REGISTRY.toml` (-72),
 `brokers/paper_trading.py` (-136). Until each is matched successor-for-successor
 this section is the honest state: measured, not finished.
 
@@ -917,3 +919,43 @@ found` when a checkout has no `.env`. That is fail-closed, so it is the safe
 direction, but it means the audit is red on a fresh clone and green here — worth
 knowing before quoting either number.
 
+---
+
+## 16. The rotation procedure we document does not exist — and the obvious alternative destroys data
+
+Found while checking a related class. The check in §14 runs every `python -c "…"` command
+the shipped code prints; this is its sibling, and it is one step worse.
+
+`docs/ONBOARDING.md` §13 documents rotating every secret. Steps 1–2 work for all of them.
+Step 3 is the one secret that cannot simply be swapped:
+
+> 3. For `DB_ENCRYPTION_KEY`: existing encrypted rows use the old key. Run
+>    `python scripts/rotate_db_encryption_key.py --old-key OLD --new-key NEW` to
+>    re-encrypt in place (script reads → decrypts with old key → encrypts with new
+>    key → writes back).
+
+**`scripts/rotate_db_encryption_key.py` does not exist.** Neither does any other
+re-encryption tool in the tree: the only key-rotation text beyond this document is the
+validation in `config/startup_validator.py`. `database/encryption.py` (185 lines) holds
+`_load_key()` and `_get_aesgcm()` and can decrypt with exactly one key — the current one —
+which is what makes the missing step dangerous rather than merely inconvenient. An operator
+who follows the documented procedure hits `No such file`, and the obvious way to finish the
+rotation — generate a new key, update the environment, restart — silently makes every
+existing ciphertext undecryptable. `DB_ENCRYPTION_KEY` protects the TOTP column (there is an
+alembic migration for exactly that, `q1r2s3t4u5v6_widen_totp_secret_for_encryption.py`), so
+the blast radius is every enrolled user's second factor.
+
+Three other script paths are cited in **archived** documents
+(`docs/archive/WHATS_NEXT_ROADMAP.md` → `scripts/generate_docs.py`,
+`docs/archive/ENHANCED_MONETIZATION_IMPLEMENTATION.md` → `scripts/init_monetization_db.py`).
+Those are records of work that was planned, and are noted rather than repaired. The live
+document is the finding.
+
+**Status: reported, not repaired — awaiting a ratified verdict.** This touches credential
+material that decrypts second factors, so by this audit's own escalation rule it is
+Critical and is not auto-fixed. The options put to the owner: build the script (dry-run by
+default, one transaction, verify a sample decrypts before committing, idempotent, with a
+test proving an existing secret still decrypts after a rotation); correct the document and
+record the capability as absent; or both. Whichever is chosen, §14's check grows to police
+`python scripts/…` references in live documentation, so a cited script that does not exist
+fails a test instead of an operator.
