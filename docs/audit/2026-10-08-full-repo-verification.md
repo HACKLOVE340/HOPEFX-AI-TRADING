@@ -1083,3 +1083,42 @@ wrappers around real sections (`AIAssistant` wraps `AIChat`, `SystemReliability`
 is **`Hub.tsx` — five routes (`/ai`, `/analytics`, `/account`, `/operations`, `/community`) render a
 grid of link cards and nothing else**, which is the shape the owner rejected: a page that lists
 pages. That is queued as the next F2 item.
+
+---
+
+## 19. The pattern detector detects — the page asked for a timeframe this deployment cannot serve *(2026-10-08)*
+
+Measured against the running stack, XAUUSD:
+
+| Request | Result |
+|---|---|
+| `/api/trading/patterns?timeframe=1d` | **27 patterns**, confidence 0.93–0.98 (`double_bottom` at 0.9849), 38 support/resistance levels, 2 trendlines |
+| `/api/trading/ohlcv/XAUUSD?timeframe=1d` | 200, real bars from `data/` |
+| `/api/trading/ohlcv/XAUUSD` at `1h`/`4h`/`15m`/`5m` | **503** — intraday needs a live feed, and the API refuses rather than fabricating bars |
+| `/api/trading/patterns?timeframe=1h` | 200, empty, with a note that detection never ran |
+
+So the detector works; the *page* opened on `1h` and showed "insufficient price history" for a
+symbol whose daily history ships in the repository. The backend had already made the refusal
+machine-readable — `available_timeframes`, added "so a chart can offer the switch rather than making
+the operator parse a sentence" — and nothing consumed it.
+
+Repair: the page opens on `1d` (the timeframe the bundle serves), and when a timeframe genuinely has
+no bars it offers the alternatives — from the API's `available_timeframes` when it refused, and from
+the bundled gold history otherwise. `useMemo` derives the list in one place; both empty states (the
+503 error and the 200-with-a-note) render the switch. Three frontend tests cover the default scan,
+the switch after a no-bars response, and the switch built from the API's own refusal.
+
+Also measured while answering the owner's other questions, and recorded because they are the reason
+several pages look empty: **every market and trade table in `hopefx.db` has zero rows** —
+`market_data`, `tick_data`, `trades`, `orders`, `positions`, `trade_journal`, `signals`,
+`ai_signals`. The engine answers `/api/superadmin/engine/status` with `standby`, `mode: paper`,
+`auto_trade: false`; `POST /api/trading/paper/start` exists and nothing has called it. The landing
+page's "Total trades: 0" and the pattern page's empty grid are the same fact seen from two places:
+**the platform is idle, not broken.**
+
+Finally, the boot sequence: every authenticated start fires the CSRF fetch, `/api/auth/me`, the plan
+query, a WebSocket to `/ws/live`, and `useBootstrapData()` — whose hooks poll health every 10s,
+microstructure every 3s, sentiment every 30s, macro every 60s, plus equity curve and trading summary
+every 30s — for every session on every route, whether or not the page on screen uses them. That is
+the "it communicates every time the front end starts" the owner described. Trimming it to what the
+active route needs is a behaviour change and is queued for a verdict rather than done quietly.
