@@ -49,6 +49,16 @@ from pathlib import Path
 from typing import Final
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
+# `core.router_registry` is imported below via `_build_app()`, so this file needs
+# the repository root on `sys.path` — but running it as `python
+# scripts/api_documentation_generator.py` puts `scripts/`, not the root, at
+# sys.path[0]. Without this the documented invocation died with
+# `ModuleNotFoundError: No module named 'core'` before importing anything, so the
+# one command this module's docstring and the generated document both tell the
+# reader to run was the one that could not run. `-m` and `PYTHONPATH=.` worked,
+# which is why the drift it exists to catch went unnoticed.
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
 _OUTPUT = _REPO_ROOT / "docs" / "API_ENDPOINTS.md"
 
 _HEADER = """# HOPEFX AI Trading API
