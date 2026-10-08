@@ -80,6 +80,28 @@ def _build_equity_points(equity_values: list[tuple], starting: float) -> list[Eq
     return points
 
 
+def _with_opening_balance(pairs: list[tuple], starting: float) -> list[tuple]:
+    """Prepend the opening balance to a per-trade equity series.
+
+    Without it, N closed trades produce N points and therefore N-1 *returns* —
+    and `total_trades` is derived from the returns' length, so the first closed
+    trade displayed as zero and every count lagged by one. Measured 2026-10-08
+    after a paper order filled and closed: `/api/trading/trades` carried the
+    closed trade while `/api/performance/public` still said `total_trades: 0`.
+
+    With it, each trade contributes exactly one return, which is what the
+    percentage and win-rate arithmetic downstream already assumes.
+    """
+    if not pairs:
+        return pairs
+    first_ts = pairs[0][0]
+    try:
+        open_ts = first_ts - timedelta(seconds=1)
+    except Exception:
+        open_ts = first_ts
+    return [(open_ts, starting), *pairs]
+
+
 async def _personal_equity_and_trades(user_id: str) -> tuple[list[EquityPoint], list]:
     """Build an authenticated paper curve from the same book as /trading/trades.
 
@@ -224,7 +246,7 @@ def _load_equity_curve() -> list[EquityPoint]:
                     equity += float(getattr(f, "pnl", 0.0) or 0.0)
                     pairs.append((f.filled_at, equity))
                 if pairs:
-                    return _build_equity_points(pairs, eng_start)
+                    return _build_equity_points(_with_opening_balance(pairs, eng_start), eng_start)
     except Exception as exc:
         logger.debug("engine fill history load failed: %s", exc)
 
@@ -266,7 +288,7 @@ def _load_equity_curve() -> list[EquityPoint]:
                 equity += float(getattr(t, "realized_pnl", 0) or 0.0)
                 pairs.append((getattr(t, "exit_time", None), equity))
             if pairs:
-                return _build_equity_points(pairs, starting)
+                return _build_equity_points(_with_opening_balance(pairs, starting), starting)
     except Exception as exc:
         logger.debug("DB trade history load failed: %s", exc)
 
