@@ -10,7 +10,7 @@
 export const COLORS = {
   // Backgrounds — deep institutional blacks
   bg: {
-    void:    '#020408',   // absolute darkest — chart canvas
+    void:    'var(--sunken)',   // absolute darkest — chart canvas
     base:    '#060d18',   // primary app background
     surface: '#0a1628',   // card surfaces
     elevated:'#0f1f35',   // elevated panels
@@ -21,7 +21,7 @@ export const COLORS = {
 
   // Neon signal accents — razor-sharp, high-contrast
   neon: {
-    cyan:    '#00d4ff',   // primary accent / buy signals
+    cyan:    'var(--q-mine)',   // primary accent / buy signals
     blue:    '#0ea5e9',   // secondary accent
     purple:  '#a855f7',   // AI/ML indicators
     gold:    '#f59e0b',   // XAUUSD gold accent
@@ -66,7 +66,7 @@ export const COLORS = {
     primary:   '#f0f6ff',   // primary content
     secondary: '#8ba3c7',   // secondary labels
     muted:     '#4a6080',   // muted / disabled
-    accent:    '#00d4ff',   // accent text
+    accent:    'var(--q-mine)',   // accent text
     gold:      '#f59e0b',   // gold price text
   },
 
@@ -84,7 +84,7 @@ export const COLORS = {
     bidLine:       '#22c55e',
     askLine:       '#ef4444',
     spread:        'rgba(251,191,36,0.08)',
-    trendlineUp:   '#00d4ff',
+    trendlineUp:   'var(--q-mine)',
     trendlineDown: '#a855f7',
     support:       '#22c55e',
     resistance:    '#ef4444',

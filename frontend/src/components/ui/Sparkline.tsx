@@ -52,7 +52,7 @@ export function Sparkline({
   const sparkLast  = data[data.length - 1];
   const sparkFirst = data[0];
   const trend = sparkLast !== undefined && sparkFirst !== undefined ? sparkLast - sparkFirst : 0;
-  const autoColor  = trend >= 0 ? '#00e676' : '#ff1744';
+  const autoColor  = trend >= 0 ? 'var(--bull)' : 'var(--bear)';
   const strokeColor = color ?? autoColor;
 
   if (!path) return null;

@@ -34,7 +34,7 @@ const TRADE_CROSS_LINKS = [
   { label: 'Dashboard',        href: '/dashboard',      icon: BarChart3, color: '#60a5fa' },
   { label: 'Watchlist',        href: '/watchlist',      icon: Eye,  color: '#34d399' },
   { label: 'Risk Calculator',  href: '/risk-calculator',icon: Shield,  color: '#f59e0b' },
-  { label: 'Trade Journal',    href: '/journal',        icon: NotebookPen, color: '#a78bfa' },
+  { label: 'Trade Journal',    href: '/journal',        icon: NotebookPen, color: 'var(--ai-model)' },
   { label: 'Copy Trading',     href: '/copy-trading',   icon: Repeat, color: '#f97316' },
 ];
 import { usePositions, useAccount } from '../hooks/useOrchestratorData';

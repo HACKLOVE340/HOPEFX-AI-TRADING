@@ -22,7 +22,7 @@ type Workspace = 'Overview' | 'Model Health' | 'Signals' | 'Agents & Teams' | 'S
 
 type Tone = 'green' | 'amber' | 'red' | 'blue' | 'muted';
 
-const tone = (value: Tone): React.CSSProperties => ({ color: ({ green: '#42d392', amber: '#f5b84b', red: '#f36d78', blue: '#73a7ff', muted: '#70809a' } as Record<Tone, string>)[value] });
+const tone = (value: Tone): React.CSSProperties => ({ color: ({ green: 'var(--ok)', amber: '#f5b84b', red: 'var(--failed)', blue: '#73a7ff', muted: '#70809a' } as Record<Tone, string>)[value] });
 const panel: React.CSSProperties = { background: 'linear-gradient(145deg, rgba(16,25,42,.96), rgba(10,16,28,.96))', border: '1px solid #20304a', borderRadius: 12, boxShadow: '0 10px 30px rgba(0,0,0,.16)' };
 const label: React.CSSProperties = { color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', fontWeight: 800, letterSpacing: '.09em', textTransform: 'uppercase' };
 

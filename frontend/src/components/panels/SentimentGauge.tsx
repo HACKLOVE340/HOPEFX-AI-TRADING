@@ -61,13 +61,13 @@ function ArcGauge({ score }: { score: number }) {
       {/* Background arc */}
       {arcPath(startAngle, startAngle + sweepAngle * 2, '#1e2d3d')}
       {/* Bear arc (left half) */}
-      {arcPath(startAngle, 270, '#ff1744', 0.7)}
+      {arcPath(startAngle, 270, 'var(--bear)', 0.7)}
       {/* Bull arc (right half) */}
-      {arcPath(270, startAngle + sweepAngle * 2, '#00e676', 0.7)}
+      {arcPath(270, startAngle + sweepAngle * 2, 'var(--bull)', 0.7)}
       {/* Active fill */}
       {safeScore < 0
-        ? arcPath(needleAngle, 270, '#ff1744')
-        : arcPath(270, needleAngle, '#00e676')}
+        ? arcPath(needleAngle, 270, 'var(--bear)')
+        : arcPath(270, needleAngle, 'var(--bull)')}
       {/* Needle */}
       <line
         x1={cx} y1={cy}

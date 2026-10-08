@@ -21,8 +21,8 @@ interface NewsItem {
 const sentimentColor = (s: number | string | undefined): string => {
   if (s === undefined || s === null) return '#64748b';
   const val = typeof s === 'string' ? parseFloat(s) : s;
-  if (val > 0.2)  return '#00e676';
-  if (val < -0.2) return '#ff1744';
+  if (val > 0.2)  return 'var(--bull)';
+  if (val < -0.2) return 'var(--bear)';
   return '#fbbf24';
 };
 

@@ -491,7 +491,7 @@ const CryptoCheckout: React.FC = () => {
 
         <CrossLinkBar title="Related" style={{ marginTop: 24 }} links={[
           { label: 'Wallet', icon: CreditCard,       href: '/wallet',   color: '#60a5fa' },
-          { label: 'Pricing', icon: Gem,      href: '/pricing',  color: '#a78bfa' },
+          { label: 'Pricing', icon: Gem,      href: '/pricing',  color: 'var(--ai-model)' },
           { label: 'Settings', icon: Settings,    href: '/settings', color: '#34d399' },
           { label: 'Dashboard', icon: BarChart3,   href: '/dashboard',color: '#fbbf24' },
         ]}/>

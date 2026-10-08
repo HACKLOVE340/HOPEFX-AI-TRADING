@@ -78,7 +78,7 @@ export function RiskDashboard() {
 
   const marginLevel = account?.margin_level ?? 0;
   const marginColor =
-    marginLevelIsSafe(marginLevel) ? '#00e676' :
+    marginLevelIsSafe(marginLevel) ? 'var(--bull)' :
     marginLevel > 100 ? '#ffb800' : '#ff3b5c';
 
   return (
@@ -114,17 +114,17 @@ export function RiskDashboard() {
             {
               label: 'Equity',
               value: `$${fmtPrice(account?.equity)}`,
-              color: '#00d4ff',
+              color: 'var(--q-mine)',
             },
             {
               label: 'Daily P&L',
               value: account ? fmtPctRaw(account.daily_pnl_pct) : '—',
-              color: account?.daily_pnl == null ? '#475569' : account.daily_pnl >= 0 ? '#00e676' : '#ff1744',
+              color: account?.daily_pnl == null ? '#475569' : account.daily_pnl >= 0 ? 'var(--bull)' : 'var(--bear)',
             },
             {
               label: 'Total P&L',
               value: account ? fmtPrice(account.total_pnl) : '—',
-              color: account?.total_pnl == null ? '#475569' : account.total_pnl >= 0 ? '#00e676' : '#ff1744',
+              color: account?.total_pnl == null ? '#475569' : account.total_pnl >= 0 ? 'var(--bull)' : 'var(--bear)',
             },
           ].map(({ label, value, color }) => (
             <div key={label} className="bg-[var(--surface)] px-2 py-3 min-w-0">
@@ -179,7 +179,7 @@ export function RiskDashboard() {
             to="/journal"
             toHint="the trades behind it"
             value={fmtPctRaw(account?.win_rate, 1)}
-            valueColor="#00e676"
+            valueColor="var(--bull)"
             compact
           />
           <MetricTile
@@ -187,7 +187,7 @@ export function RiskDashboard() {
             to="/performance"
             toHint="risk-adjusted performance"
             value={account ? fmtRatio(account.sharpe_ratio) : '—'}
-            valueColor="#00d4ff"
+            valueColor="var(--q-mine)"
             compact
           />
         </div>

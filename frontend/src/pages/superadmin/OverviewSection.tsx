@@ -280,7 +280,7 @@ const OverviewSection: React.FC = () => {
         <KpiTile label="Trades Today" onClick={() => navigateTo('trading-engine')} title="Open Trading engine"       value={fmt(data.total_trades_today)}   icon={<BarChart3 size={18} aria-hidden />} accent="#8b5cf6" />
         <KpiTile label="Open Positions" onClick={() => navigateTo('trading-engine')} title="Open Trading engine"     value={data.open_positions}            icon={<TrendingUp size={18} aria-hidden />} accent="#06b6d4" />
         <KpiTile label="Active Sessions" onClick={() => navigateTo('security')} title="Open Security"    value={data.active_sessions}           icon={<Link2 size={18} aria-hidden />} accent="#ec4899" />
-        <KpiTile label="ML Accuracy" onClick={() => navigateTo('ml-ai')} title="Open ML & AI"        value={fmtPct((data.ml_model_accuracy ?? 0) * 100)} icon={<Brain size={18} aria-hidden />} accent="#a78bfa" />
+        <KpiTile label="ML Accuracy" onClick={() => navigateTo('ml-ai')} title="Open ML & AI"        value={fmtPct((data.ml_model_accuracy ?? 0) * 100)} icon={<Brain size={18} aria-hidden />} accent="var(--ai-model)" />
         <KpiTile label="Signals Today" onClick={() => navigateTo('ml-ai')} title="Open ML & AI"      value={fmt(data.signals_generated_today)} icon={<Radio size={18} aria-hidden />} accent="#34d399" />
       </div>
 
@@ -383,7 +383,7 @@ const OverviewSection: React.FC = () => {
                           { label: 'Memory',       value: `${infra.cache.memory_used_mb ?? 0} MB`,          color: '#60a5fa' },
                           { label: 'Evictions',    value: (infra.cache.evictions    ?? 0).toLocaleString(), color: (infra.cache.evictions ?? 0) > 100 ? '#f87171' : '#4ade80' },
                           { label: 'Clients',      value: infra.cache.connected_clients ?? 0,               color: '#94a3b8' },
-                          { label: 'Ops/sec',      value: (infra.cache.ops_per_sec  ?? 0).toLocaleString(), color: '#a78bfa' },
+                          { label: 'Ops/sec',      value: (infra.cache.ops_per_sec  ?? 0).toLocaleString(), color: 'var(--ai-model)' },
                         ].map(m => (
                           <div key={m.label} style={{ background: 'var(--surface)', borderRadius: 6, padding: '8px 10px' }}>
                             <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>{m.label}</div>

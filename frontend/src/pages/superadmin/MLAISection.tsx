@@ -195,7 +195,7 @@ const MLAISection: React.FC = () => {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20, padding: '14px 18px', background: mlStatus.status === 'healthy' ? '#052e16' : '#450a0a', borderRadius: 12, border: `1px solid ${mlStatus.status === 'healthy' ? '#16a34a44' : '#dc262644'}` }}>
           {[
             { label: 'ML System',        value: mlStatus.status.toUpperCase(),                   color: mlStatus.status === 'healthy' ? 'var(--ok)' : 'var(--failed)', icon: <Brain size={16} aria-hidden /> },
-            { label: 'Active Model',     value: mlStatus.active_model,                           color: '#a78bfa', icon: <Package size={16} aria-hidden /> },
+            { label: 'Active Model',     value: mlStatus.active_model,                           color: 'var(--ai-model)', icon: <Package size={16} aria-hidden /> },
             { label: 'Latency',          value: `${mlStatus.inference_latency_ms.toFixed(0)}ms`, color: mlStatus.inference_latency_ms < 50 ? 'var(--ok)' : 'var(--warn)', icon: <Zap size={16} aria-hidden /> },
             { label: 'Predictions Today', value: mlStatus.predictions_today.toLocaleString(),    color: '#60a5fa', icon: <BarChart3 size={16} aria-hidden /> },
             { label: 'Training OOS Accuracy', value: mlStatus.accuracy_measured ? `${mlStatus.accuracy_7d.toFixed(1)}%` : 'not measured', color: !mlStatus.accuracy_measured ? '#64748b' : mlStatus.accuracy_7d >= 65 ? 'var(--ok)' : 'var(--failed)', icon: <Target size={16} aria-hidden /> },
@@ -223,7 +223,7 @@ const MLAISection: React.FC = () => {
 
       {/* RL Agent */}
       {rlStatus && (
-        <SectionCard title="RL Agent" icon={<Bot size={18} aria-hidden />} accent="#a78bfa"
+        <SectionCard title="RL Agent" icon={<Bot size={18} aria-hidden />} accent="var(--ai-model)"
           subtitle={`Model v${rlStatus.model_version ?? '1.0'} · Last updated ${fmtDate(rlStatus.last_updated ?? null)}`}
           actions={<ActionBtn label="Refresh" onClick={load} icon={<RefreshCw size={18} aria-hidden />} size="sm" />}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12, marginBottom: 16 }}>
@@ -387,7 +387,7 @@ const MLSubsystemsPanel: React.FC = () => {
   ] as const;
 
   return (
-    <SectionCard title="Advanced ML Subsystems" icon={<Settings size={18} aria-hidden />} accent="#a78bfa">
+    <SectionCard title="Advanced ML Subsystems" icon={<Settings size={18} aria-hidden />} accent="var(--ai-model)">
       <div style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap' }}>
         {STABS.map(t => (
           <button key={t.id} onClick={() => setTab(t.id)} style={{

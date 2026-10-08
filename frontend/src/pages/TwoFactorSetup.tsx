@@ -517,7 +517,7 @@ const TwoFactorSetup: React.FC = () => {
 
       <CrossLinkBar title="Related" style={{ marginTop: 24 }} links={[
         { label: 'Settings', icon: Settings,  href: '/settings',  color: '#60a5fa' },
-        { label: 'Profile', icon: User,   href: '/profile',   color: '#a78bfa' },
+        { label: 'Profile', icon: User,   href: '/profile',   color: 'var(--ai-model)' },
         { label: 'API Keys', icon: Key,  href: '/settings?tab=api-keys', color: '#fbbf24' },
         { label: 'Dashboard', icon: BarChart3, href: '/dashboard', color: '#34d399' },
       ]}/>

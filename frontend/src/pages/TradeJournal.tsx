@@ -280,7 +280,7 @@ const TradeJournal: React.FC = () => {
             {extraLoading ? (
               <EmptyState title="Loading emotion statistics…" compact />
             ) : emotions && Object.keys(emotions).length > 0 ? (
-              <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-[#0b1220] p-3
+              <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-[var(--text-strong)] p-3
                               text-[12px] leading-relaxed text-slate-300">
                 {JSON.stringify(emotions, null, 2)}
               </pre>
@@ -306,7 +306,7 @@ const TradeJournal: React.FC = () => {
             {extraLoading ? (
               <EmptyState title="Loading this week's review…" compact />
             ) : weekly && Object.keys(weekly).length > 0 ? (
-              <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-[#0b1220] p-3
+              <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-[var(--text-strong)] p-3
                               text-[12px] leading-relaxed text-slate-300">
                 {JSON.stringify(weekly, null, 2)}
               </pre>
