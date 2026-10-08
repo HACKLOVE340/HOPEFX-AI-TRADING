@@ -346,19 +346,19 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/LIVE_DATA_SETUP.md"
+tier = "T2"
+subject = "live_data_setup"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "docs/LOCAL_DEVELOPMENT.md"
 tier = "T2"
 subject = "local_development"
 owner = "hacklove340"
 state = "active"
 note = "Authoritative for macOS and Windows (and Linux desktop) local runs; DEPLOYMENT.md routes to it. Execution evidence 2026-10-01 is in its own table."
-
-[[document]]
-path = "docs/LIVE_DATA_SETUP.md"
-tier = "T2"
-subject = "live_data_setup"
-owner = ""
-state = "draft"
 
 [[document]]
 path = "docs/MASTER_INVARIANT_TRIAGE.md"
@@ -393,6 +393,13 @@ path = "docs/MONETIZATION.md"
 tier = "T2"
 subject = "monetization"
 owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/NET_EDGE_STANDARD.md"
+tier = "T2"
+subject = "net_edge_standard"
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -645,6 +652,22 @@ tier = "T2"
 subject = "architecture"
 owner = ""
 state = "draft"
+
+[[document]]
+path = "docs/architecture/capability-adapters.md"
+tier = "T2"
+subject = "capability-adapter-architecture"
+owner = "engineering"
+state = "active"
+note = "CA-01 inventory and binding integration boundary for CA-02 through CA-18."
+
+[[document]]
+path = "docs/architecture/package-ownership.md"
+tier = "T2"
+subject = "package-ownership"
+owner = "engineering"
+state = "active"
+note = "The policy package_register.toml measures and gate_package_ownership.py enforces."
 
 [[document]]
 path = "docs/archive/ALL_TEST_FIXES_COMPLETE.md"
@@ -1266,6 +1289,186 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/2026-10-06-admin-model-serving-handoff.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-distributed-evidence-leadership.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-drift-reference.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-feature-drift-coverage.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-observation-integrity.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-reference-recovery.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-retrain-failure-cooldown.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-shadow-chain.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-target-horizon.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-task-lifecycle.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-training-contract.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-daily-serving-session-boundary.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-execution-model-pnl-evidence.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-inference-shadow-observation.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-live-inference-eligibility-fail-closed.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-live-model-input-completeness.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-markdown-backlog-reconciliation.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-model-promotion-serving-provenance.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-model-registry-artifact-identity.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-model-registry-version-identity.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-paper-outcome-measurement-integrity.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-performance-recovery-truthfulness.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-position-accounting-measurements.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-prediction-drift-evidence-truthfulness.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-prediction-drift-production-wiring.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-registry-bound-live-serving-identity.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-registry-verified-snapshot-and-rollback.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-runtime-serving-provenance-eligibility.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-serving-timeframe-fail-closed.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-shadow-comparison-semantics.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/2026-10-08-full-repo-verification.md"
 tier = "T4"
 owner = "hacklove340"
@@ -1341,10 +1544,36 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/audit/SLICE1_MANIFEST.md"
+tier = "T3"
+subject = "slice1_manifest"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/audit/SLICE2_MANIFEST.md"
+tier = "T3"
+subject = "slice2_manifest"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
 path = "docs/audit/TODO.md"
 tier = "T2"
 subject = "todo"
 owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/evidence/ai-trading-tests-2026-10-06.txt"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/evidence/prediction-repairs-2026-10-05.md"
+tier = "T4"
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -1388,6 +1617,13 @@ path = "docs/audit/plans/2026-09-15-frontend-ultra.md"
 tier = "T4"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/audit/plans/2026-09-18-wallet-becomes-the-ledger.md"
+tier = "T3"
+subject = "wallet_ledger_plan"
+owner = "hacklove340"
+state = "active"
 
 [[document]]
 path = "docs/audit/plans/2026-09-24-a0-model-retrain.md"
@@ -1544,6 +1780,20 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
+path = "docs/decisions/0021-the-fiat-wallet-is-the-ledger-the-money-path-writes-through.md"
+tier = "T3"
+subject = "decision-0021"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0022-ai-drafts-code-changes-humans-apply-them.md"
+tier = "T3"
+subject = "decision-0022"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -1684,6 +1934,20 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
+path = "docs/decisions/outcomes/0021.md"
+tier = "T3"
+subject = "outcome-0021"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0022.md"
+tier = "T3"
+subject = "outcome-0022"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
 path = "docs/index.md"
 tier = "T2"
 subject = "index"
@@ -1731,68 +1995,3 @@ path = "docs/superpowers/plans/2026-09-15-repository-remediation.md"
 tier = "T4"
 owner = "engineering"
 state = "draft"
-
-[[document]]
-path = "docs/audit/SLICE1_MANIFEST.md"
-tier = "T3"
-subject = "slice1_manifest"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/audit/SLICE2_MANIFEST.md"
-tier = "T3"
-subject = "slice2_manifest"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/audit/plans/2026-09-18-wallet-becomes-the-ledger.md"
-tier = "T3"
-subject = "wallet_ledger_plan"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0021-the-fiat-wallet-is-the-ledger-the-money-path-writes-through.md"
-tier = "T3"
-subject = "decision-0021"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0021.md"
-tier = "T3"
-subject = "outcome-0021"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0022-ai-drafts-code-changes-humans-apply-them.md"
-tier = "T3"
-subject = "decision-0022"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0022.md"
-tier = "T3"
-subject = "outcome-0022"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/architecture/package-ownership.md"
-tier = "T2"
-subject = "package-ownership"
-owner = "engineering"
-state = "active"
-note = "The policy package_register.toml measures and gate_package_ownership.py enforces."
-
-[[document]]
-path = "docs/architecture/capability-adapters.md"
-tier = "T2"
-subject = "capability-adapter-architecture"
-owner = "engineering"
-state = "active"
-note = "CA-01 inventory and binding integration boundary for CA-02 through CA-18."

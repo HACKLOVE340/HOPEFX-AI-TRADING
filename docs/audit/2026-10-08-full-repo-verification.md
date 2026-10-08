@@ -270,7 +270,14 @@ FAIL  [stale_path] docs/audit/2026-10-06-markdown-backlog-reconciliation.md:12
 1 blocking, 0 baselined
 ```
 
-The cited inventory is the document's stated reproducibility artifact (*"The reproducible path/SHA inventory is evidence/markdown-inventory-2026-10-06.json"*) — `evidence/` contains only `flows/`. The doc's subject is evidence discipline. Separately, `docs_registry.py --check` exits 1 with **33 blocking `[unregistered]`** violations (22 documents on disk from the 2026-10-06 batch + `docs/audit/evidence/*`), against a baseline of `unowned_count = 196`.
+**Status (M1, both halves repaired — and one of them was not what this report said it was.)**
+
+- **The registry half: 33 documents registered** (`T4` / no subject / `hacklove340` / `draft` for the 32 under `docs/audit/`, matching all five registered analogues of that class; `docs/NET_EDGE_STANDARD.md` keeps the tool's inferred `T2` and its inferred subject, because `subject` is the field the checker reads for authority tiers). `docs_registry.py --check` -> **0 blocking** (was 33). The ratchet is paid down, not re-adopted: `[baseline]` is byte-identical (`unowned_count = 196`, `adopted = "2026-09-08"`), no existing entry changed a single field, none was lost, and the unowned note still reads *196 — not increased*, because every new entry carries an owner. The 33 were merged with the tool's own `generate()`; the only collateral diff is 72 lines of existing entries moving to their sorted position.
+- **The freshness half: the artifact was produced. This report was wrong about it, and so was §13.** `docs/audit/evidence/markdown-inventory-2026-10-06.json` exists — 3,553 lines, a recursive tree inventory of 443 Markdown documents pinned at `47a3608d502a4afa52e42760f698313502231375`, which is exactly the "reproducible path/SHA inventory" the sentence claims. The 2026-10-06 document cites it as `evidence/markdown-inventory-2026-10-06.json`: `evidence/` at the repository root does hold only `flows/`, and this report stopped there — it never looked one directory down, where the artifact actually sits. The repair is therefore the **citation**, not the artifact (regenerating it would have fabricated a duplicate at a path nothing else uses, and left the real defect in place). With the prefix corrected, `docs_freshness.py --check` -> **0 blocking**.
+
+So `FRESHNESS_BASELINE.toml`'s `known = []` and its claim *"paid down to zero"* were **right**, and the document was wrong — the opposite of what this report inferred. That inference is left standing above rather than deleted, because a report that silently rewrites its own errors is worth less than one that shows them.
+
+The doc's subject is evidence discipline. Separately, `docs_registry.py --check` exits 1 with **33 blocking `[unregistered]`** violations (22 documents on disk from the 2026-10-06 batch + `docs/audit/evidence/*`), against a baseline of `unowned_count = 196`.
 
 ### [M2] The gate-evidence ledger fails its own honesty check
 97 ledger entries → 89 distinct evidence paths; 88 exist. `test_gate_evidence.py::TestTheLedgerIsHonest::test_claimed_evidence_points_at_a_file_that_exists` fails because the ledger mixes two reference forms and the checker supports one:
@@ -289,7 +296,7 @@ The file exists; the `::node_id` suffix breaks `(REPO / evidence).exists()`. The
 
 Both failures are green: `test_gate_evidence.py` + `test_gate_evidence_ledger_survives_regeneration.py` -> **22 passed** (was 19 passed, 2 failed), and `gate_evidence.py --check` -> *41 gates · 41 proven able to fail · 0 unproven*, exit 0. The 11 rows carrying the legacy `kind = "pre_commit"` spelling are re-derived as `precommit_hook` by regeneration; that is recorded here rather than churned in the committed file, because `kind` and `runs` are generated fields and nothing reads them.
 
-**Status (H6): the count has moved.** Of the 21 failing tests, **7 now pass, 1 skips, 13 remain** — re-measured against the same selection. Fixed: the two analyzer tests (H2), the two API-doc tests (P1.1), the two distance tests (P1.6), and the ledger honesty test (M2, above). The 1 skip is the change-record coverage figure. The 13 remaining are the ratchet baselines this report already names (freshness, registry, correction register, frontend colour and size) and the paper-execution cluster, which is P2.3's subject and needs an adjudication rather than a repair.
+**Status (H6): the count has moved.** Of the 21 failing tests, **9 now pass, 1 skips, 11 remain** — re-measured against the same selection. Fixed: the two analyzer tests (H2), the two API-doc tests (P1.1), the two distance tests (P1.6), and the ledger honesty test (M2, above). The 1 skip is the change-record coverage figure. The 13 remaining are the ratchet baselines this report already names (freshness, registry, correction register, frontend colour and size) and the paper-execution cluster, which is P2.3's subject and needs an adjudication rather than a repair.
 
 ### [M3] `scripts/security_audit.py` scans a directory that does not exist
 `Path("src").rglob("*.py")` — there is no `src/` in this repository. It also probes `src/hopefx/api/main.py` and `src/hopefx/config/settings.py`; neither exists. Measured behaviour: **zero files scanned**, one finding (`CRITICAL: .env file not found`), and it prints `❌ AUDIT FAILED - Fix critical issues before deployment`. It is referenced by **no workflow**. A secret scanner that scans nothing and reports a verdict it cannot support.
@@ -572,7 +579,7 @@ choice for Edge 1, and the one-line change for Edge 2.
 
 ## 13. Proposed verdicts for the 13 remaining failures (P2.3)
 
-Nothing in this section has been applied, and **no test has been edited**. The audit's 21 failing tests are now 13: 7 were repaired by named batches (H2, P1.1's API docs, P1.6's distance ratchet, M2's ledger), 1 skips, and each of the 13 below carries its own executed signature — measured one test at a time, so no verdict rests on a merged traceback.
+Nothing in this section has been applied *to the trading path*, and **no test has been edited**. The audit's 21 failing tests are now **11**: 9 were repaired by named batches (H2, P1.1's API docs, P1.6's distance ratchet, M2's ledger, and M1's two ratchets), 1 skips, and each of the 11 below carries its own executed signature — measured one test at a time, so no verdict rests on a merged traceback.
 
 P2.3's rule is one question per test: *does this test describe behaviour anyone would want?* If yes, the code is wrong; if no, the test encodes a reversed decision and its assertion is what needs changing.
 
@@ -596,7 +603,7 @@ Two of these are not judgement calls at all: a `KeyError` raised *inside* the br
 | Failure | Measured | The two honest options |
 |---|---|---|
 | `test_docs_registry.py::...covers_every_document_on_disk` | 33 blocking `[unregistered]`: the branch's 2026-10-06 batch plus `docs/NET_EDGE_STANDARD.md` and two `docs/audit/evidence/*` files. Green on `main`, red here — branch-introduced | **Register them**, one owner each, following the convention the register already uses for dated reports (T4 / `hacklove340` / `draft` — 70 of its owned entries name the same owner, including this report). Or leave them visible. `--generate` remains off the table: it would enrol them silently |
-| `test_docs_freshness.py::...the_committed_baseline_holds_the_corpus_clean` | One blocking `[stale_path]`: a 2026-10-06 report cites `evidence/markdown-inventory-2026-10-06.json`, which does not exist (`evidence/` holds only `flows/`) | **Regenerate the inventory** the sentence promises (it is reproducible from the corpus), or **record the finding deliberately** in `FRESHNESS_BASELINE.toml`'s `known` list. Re-adopting the baseline to silence it is not an option — that is the defect M1 identified |
+| ~~`test_docs_freshness.py::...the_committed_baseline_holds_the_corpus_clean`~~ | **Repaired, and this row's premise was wrong** — see the M1 status block in §4: the inventory exists at `docs/audit/evidence/`, the citation was missing its prefix, and the baseline was right. Correction applied, ratchet reads 0 blocking | *Superseded — no decision needed.* |
 
 ### 13.3 The correction register (M8) — proposed: repair the derived side, after one more measurement
 
