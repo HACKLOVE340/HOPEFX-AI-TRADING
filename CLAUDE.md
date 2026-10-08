@@ -34,7 +34,7 @@ is always today's. Everything below is the shape; that command is the state.
 | What was the frontend plan, and which parts are done? | `docs/audit/plans/2026-09-15-frontend-ultra.md` — Tasks 1–2 landed, 3–11 open. The handover above supersedes it where they differ, because it was measured later. |
 | What is outstanding, and what must the owner decide? | `docs/ai/MASTER_OUTSTANDING.md` — §A is decisions only the owner can make |
 | Where is the capability-adapter boundary and rollout recorded? | `docs/architecture/capability-adapters.md` — CA-01 inventory, trust boundaries, deployment limits, secret flow, and the rule that every adapter stays behind `ToolBus`; implementation backlog is `docs/HARDENING_BACKLOG.md` Round 27 |
-| What is left, in what order, and how long? | `docs/ai/PROGRAMME_PLAN.md` — audit, sequence and effort, measured 2026-09-09 |
+| What is left, and which work is owner-blocked? | `python scripts/backlog_report.py` for measured backlog sections; `docs/ai/MASTER_OUTSTANDING.md` §A for decisions and §B for engineering. No current duration estimate is maintained. |
 | Where is the current AI/trading repair evidence? | `docs/audit/evidence/ai-trading-2026-10-06.json` and `ai-performance-2026-10-06.json`: durable memory, terminal jobs, canonical trading safety, measured acknowledgements, migration merge and preparation overhead; actual inference/live/device/hosted-CI proof remains open. |
 | Which spec capabilities are live, staged or planned? | `python scripts/backlog_report.py` · `ai/hub/capabilities.py` |
 | Which safety gates have been proven able to fail? | `python scripts/gate_evidence.py` · `docs/GATE_EVIDENCE.toml` |

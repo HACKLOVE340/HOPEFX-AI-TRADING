@@ -4125,9 +4125,11 @@ one is advisory would be the same fabrication the ledger exists to prevent.
 A full audit, measured rather than reviewed: 708,885 lines of Python across
 1,882 files and 124,027 of TypeScript across 444 are more than anyone reads in
 a session, and this repository carries enough instrumentation that reading the
-gauges is the better audit. The sequence and effort estimates it produced live
-in **`docs/ai/PROGRAMME_PLAN.md`**, which is living rather than dated — Group 3
-item 14 is *tier the six dated audits*, and a seventh would grow the debt.
+gauges is the better audit. Its sequence and effort estimates were recorded in a separate September plan,
+retired on 2026-10-08 because its claims no longer matched the A0 model,
+owner decisions or CI state. Re-run `python scripts/backlog_report.py` for
+current measured sections and read §A/§B here for the current blockers. The
+figures below remain a dated record of that audit, not today’s verification.
 
 ### What the instruments said
 
