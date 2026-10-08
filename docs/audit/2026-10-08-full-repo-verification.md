@@ -296,7 +296,7 @@ The file exists; the `::node_id` suffix breaks `(REPO / evidence).exists()`. The
 
 Both failures are green: `test_gate_evidence.py` + `test_gate_evidence_ledger_survives_regeneration.py` -> **22 passed** (was 19 passed, 2 failed), and `gate_evidence.py --check` -> *41 gates · 41 proven able to fail · 0 unproven*, exit 0. The 11 rows carrying the legacy `kind = "pre_commit"` spelling are re-derived as `precommit_hook` by regeneration; that is recorded here rather than churned in the committed file, because `kind` and `runs` are generated fields and nothing reads them.
 
-**Status (H6): the count has moved.** Of the 21 failing tests, **9 now pass, 1 skips, 11 remain** — re-measured against the same selection. Fixed: the two analyzer tests (H2), the two API-doc tests (P1.1), the two distance tests (P1.6), and the ledger honesty test (M2, above). The 1 skip is the change-record coverage figure. The 13 remaining are the ratchet baselines this report already names (freshness, registry, correction register, frontend colour and size) and the paper-execution cluster, which is P2.3's subject and needs an adjudication rather than a repair.
+**Status (H6): the count has moved, and it finished moving.** This finding was measured when it was written at **9 pass / 1 skip / 11 remain**. Later measurements, each against the same selection, took it to **20 pass / 1 skip / 0 remain** (§13, §13.4, §13.5), and the 10 failures this survey had missed are closed as well (P2.4, §13.5). The 1 skip is the branch-distance ratchet, in a checkout whose history is truncated. Read the paragraphs above as the point-in-time record they are, not as the current state; §13 is where the closing measurement lives.
 
 ### [M3] `scripts/security_audit.py` scans a directory that does not exist
 `Path("src").rglob("*.py")` — there is no `src/` in this repository. It also probes `src/hopefx/api/main.py` and `src/hopefx/config/settings.py`; neither exists. Measured behaviour: **zero files scanned**, one finding (`CRITICAL: .env file not found`), and it prints `❌ AUDIT FAILED - Fix critical issues before deployment`. It is referenced by **no workflow**. A secret scanner that scans nothing and reports a verdict it cannot support.
@@ -699,11 +699,37 @@ All three tests pass, as do all 42 tests in the two ratchet files, the emoji rat
 touched components. The frontend type-check reports 6 errors **before and after** the change
 (measured by restoring the files and re-running `tsc`), all in files this work did not touch.
 
-### 13.5 Ten further pre-existing failures, outside this audit's 21 — a survey correction
+### 13.5 Ten further pre-existing failures outside this audit's 21 — measured, adjudicated, closed
 
 The same selection found **10 failures that are not among the 21 this report tracks**: 4 in `test_api_exception_leak_fixes.py::TestTradingBrokerErrorsNotLeaked` (a broker error surfacing as 404/200/501 where the test expects 502), 4 in `test_paper_trading_slippage_models.py::TestRedisState` (`RuntimeError: Paper account restore incomplete; refusing snapshot write`), 1 in `test_fill_wiring.py`, 1 in `test_trade_side_is_one_vocabulary.py` (the `sqlite` parametrisation). Measured at the **branch base `285afc0d`** with the same interpreter and the same CI mark expression: all 10 fail there too. They are not mine, not branch-introduced, and not in the 21 — **the failure survey behind §3 was incomplete.**
 
-Four of them are worth naming as probable *reversed decisions* rather than defects: `Paper account restore incomplete; refusing snapshot write` is a fail-closed control refusing to write a snapshot it cannot justify, and the test appears to want the write attempted. That is P2.3's second verdict class in the wild, and it needs its own verdict and its own ratification before anything is touched.
+Four verdicts were put to the owner and ratified, and they resolve all ten. The direction suspected
+here — a reversed decision rather than a defect — was right for the `TestRedisState` cluster, and the
+mechanism sat one step further along than it looked:
+
+| Cluster | Verdict | What measurement showed |
+|---|---|---|
+| `TestTradingBrokerErrorsNotLeaked` (4) | repair the fixture | The handlers already return `502 {"detail": "Broker operation failed."}` and leak nothing. The fixture injected the error into `app_state.broker`, which these handlers never call (measured: 0 calls) — `_user_broker_call` acts on the broker `core.account_registry` resolves for the caller, so the assertions were reading the resolution path's own answers (404/200/501). |
+| `TestRedisState` (4) | complete the fixtures, and assert the contract | Three set a bare `MagicMock`, so `load_state_on_boot` returned a Mock and the fail-closed restore refused the write: the tests were failing on the guard rather than on their subject. The fourth asserted `remove_position`, a per-key write the snapshot transaction deliberately suppresses in favour of one coherent commit. |
+| `test_fill_wiring.py` (1) | keep the code | `_record_paper_clock_fill` returns early for a non-positive price or quantity — it contributes no trade evidence rather than a fabricated `0.0` return. The test asked for the fabrication. |
+| `test_trade_side_is_one_vocabulary.py` (1) | keep the code | An unrecognisable side raises `UnknownSideError` and stores nothing; the test asserted only a log line a caller could ignore. |
+
+Completing those fixtures without re-expressing the assertions would have turned four red tests into
+four green ones that check nothing: `test_place_order_attempts_redis_save` documents in its own comment
+that "save_order may or may not be called" and verifies the block is entered by asserting no exception
+propagates, while `test_close_position_redis_exception_does_not_raise` asserts nothing at all — and both
+inject into methods (`save_order`, `remove_position`) that this broker never calls on the failing path.
+The replacements assert the real contracts: a fill persists a snapshot; a failed commit raises rather
+than being reported as success, and leaves no phantom position behind; a closed symbol is absent from
+what was persisted. Each was proven able to fail by mutating the code beneath it and then reverting the
+file byte-identical — the 502 mapping weakened to 500, the generic detail replaced by `str(exc)` (the
+actual leak), the snapshot never written, the commit failure swallowed, a degenerate fill recorded as a
+non-finite return, and an unknown side coerced back to `SELL`. Six mutations, six failures, six clean
+reverts.
+
+**Result: 193 passed / 13 skipped / 0 failed across the four files, where the same four files were
+10 failed / 183 passed / 13 skipped.** No production file changed — the repair is entirely in the tests
+that could not see their subject.
 
 ---
 
