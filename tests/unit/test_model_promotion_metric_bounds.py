@@ -6,12 +6,12 @@ import math
 import json
 import tempfile
 import unittest
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 import ml.model_registry as registry_module
-from ml.model_registry import ModelRegistry
+from ml.model_registry import ModelRegistry, StaleTrainingDataError
 
 
 class PromotionMetricBoundsTest(unittest.TestCase):
@@ -79,6 +79,19 @@ class PromotionMetricBoundsTest(unittest.TestCase):
         with patch.object(registry_module, "_REQUIRE_SHARPE_GATE", True):
             passed, reason = self.registry._gate_check(self.good)
         self.assertTrue(passed, reason)
+
+    def test_future_training_data_is_not_fresh(self) -> None:
+        tomorrow = (datetime.now(UTC).date() + timedelta(days=1)).isoformat()
+        passed, reason = self.registry._data_recency_check({"data_end": tomorrow})
+        self.assertFalse(passed, reason)
+        self.assertIn("future", reason)
+
+        artifact = Path(self.directory.name) / "future.pkl"
+        artifact.write_bytes(b"candidate")
+        self.registry.register("future", artifact, data_end=tomorrow)
+        with self.assertRaisesRegex(StaleTrainingDataError, "future"):
+            self.registry.promote("future")
+        self.assertIsNone(self.registry.active_version())
 
 
 if __name__ == "__main__":

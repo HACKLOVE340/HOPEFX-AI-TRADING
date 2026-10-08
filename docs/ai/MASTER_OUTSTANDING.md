@@ -405,6 +405,12 @@ These are not blocked on engineering. They are blocked on someone deciding.
 > direct `promote()` refusal for NaN p-value and a valid gate-opening case;
 > full suite and pre-commit remain unverified in the partial workspace.
 >
+> **2026-10-08 recency follow-up:** `data_end` after the current UTC date
+> is now refused as unproven recency, before any candidate becomes active.
+> `test_future_training_data_is_not_fresh` failed on a future date reported
+> as `-1 days old`, then passed with a direct promotion refusal. Full suite
+> and pre-commit remain unverified in this partial workspace.
+>
 > **Still open:**
 > - ~~The live scorer builds only base features, so a new model would still
 >   face zero-filled extended features unless it uses

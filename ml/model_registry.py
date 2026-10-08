@@ -521,6 +521,8 @@ class ModelRegistry:
         except ValueError:
             return False, f"training data ends {raw!r}, which is not an ISO date"
         age = (datetime.now(UTC).date() - end).days
+        if age < 0:
+            return False, f"training data ends {end.isoformat()} in the future; recency cannot be proven"
         if age > limit:
             return False, f"training data ends {end.isoformat()}, {age} days old > MODEL_MAX_AGE_DAYS ({limit})"
         return True, f"training data ends {end.isoformat()}, {age} days old"

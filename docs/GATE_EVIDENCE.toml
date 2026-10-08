@@ -29,6 +29,13 @@ evidence = "tests/unit/test_execution_model_pnl_evidence.py"
 injected = "Supply absent, null, NaN, infinite, malformed or boolean realised P&L and a strategy label without an explicit model version. None may create circuit evidence. All seven refusal cases failed before repair. Explicit finite negative, zero and positive outcomes still record exactly one sample. This does not certify closed-trade attribution or distributed replay deduplication."
 
 [[gate]]
+id = "model_registry_future_data_refusal"
+kind = "runtime_guard"
+runs = "ml/model_registry.py:ModelRegistry._data_recency_check"
+evidence = "tests/unit/test_model_promotion_metric_bounds.py"
+injected = "Set a candidate's training-data end date one UTC day in the future. It passed the recency check as minus one days old before repair; now both the direct check and promote() refuse, leaving active_version unset."
+
+[[gate]]
 id = "model_registry_statistical_gate"
 kind = "runtime_guard"
 runs = "ml/model_registry.py:ModelRegistry._gate_check; ModelRegistry.register; ModelRegistry.bootstrap_from_meta"
