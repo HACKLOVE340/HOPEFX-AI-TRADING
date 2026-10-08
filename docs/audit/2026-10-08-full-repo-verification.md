@@ -1045,3 +1045,41 @@ it.
 only by moving the colour into a `style` declaration), 223 near-misses (each needs a judgment call
 on the intended shade), and 80 refused files (each needs a code change — a token-aware chart theme,
 a canvas colour resolver, or the alpha idiom replaced with `color-mix`).
+
+---
+
+## 18. The Academy had fifteen lessons and showed none of them *(2026-10-08)*
+
+`docs/VIDEO_TUTORIALS.md` carries the full script for all fifteen episodes. `api/tutorials.py`
+served the catalogue, the chapter markers and the plan gate, and every episode is
+`script_ready` with none filmed — so every card said "Coming soon", and opening one showed a
+chapter list and "Coming soon" again. The page had something to teach and offered a placeholder
+instead: fifteen cards, nothing to read.
+
+**Repair, not removal.** `tutorials/scripts.py` parses the document's *content* sections
+(`Script Outline`, `What to Build`, `Concepts Covered`, `Indicators Covered`, `Useful Commands for
+Demos`) into blocks — headings, paragraphs, bullet lists and code — and leaves the production
+notes (thumbnail briefs, recording plans, equipment) out of the reader's way. The frontend renders
+blocks with its own design tokens, so no markdown parser ships to the browser, and the demo
+commands keep their formatting because a paragraph would destroy them.
+
+- `GET /api/tutorials/{episode}` now returns `lesson` (blocks) **behind the same plan gate as the
+  video** — a gated episode still returns 403 and no lesson text, asserted.
+- The catalogue carries `has_lesson` (a boolean) and never the text: 1,200 lines across fifteen
+  episodes have no business in a list response.
+- The Academy card says **Read** rather than "Coming soon" when the script exists, the dialog renders
+  the lesson, and the one remaining "coming soon" line names what is genuinely missing — the video.
+  The dialog also says "Loading the lesson…" while the detail request is in flight, because the
+  catalogue has no lesson text and the old code flashed "Coming soon" for that moment.
+- Evidence: 10 parser tests, 4 API tests, 4 frontend tests; verified live — 15/15 episodes report
+  `has_lesson`, episode 1 returns 11 blocks including its `curl` demo, the catalogue leaks no text,
+  and episode 8 (professional) is still 403 to a free plan.
+
+**The walk instrument, first findings.** `page_walk.py` measures every route against the page behind
+it: 94 route entries, 73 lazy components, 72 distinct page files. Its first pass flagged 29 routes,
+of which 22 are coverage gaps rather than defects; three flagged as "no data call" are honest
+wrappers around real sections (`AIAssistant` wraps `AIChat`, `SystemReliability` lazy-loads
+`SystemReliabilitySection`, `NuclearDashboardPage` renders `NuclearDashboard`). The genuine finding
+is **`Hub.tsx` — five routes (`/ai`, `/analytics`, `/account`, `/operations`, `/community`) render a
+grid of link cards and nothing else**, which is the shape the owner rejected: a page that lists
+pages. That is queued as the next F2 item.
