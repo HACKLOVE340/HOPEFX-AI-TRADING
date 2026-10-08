@@ -30,7 +30,7 @@ def _live_drift_score() -> float | None:
 
     Returns ``None`` when drift could not be measured — no Redis client, no
     ``ml:drift:status`` key (the monitor has never run), a malformed payload, a
-    payload with no ``drift_score``, or a non-numeric one.
+    payload with no ``drift_score``, or an invalid/non-finite one.
 
     ``None``, not ``0.0``. This returned 0.0 for every one of those cases, and
     0.0 is the *best* value on this scale, so "the monitor is down" rendered as
@@ -64,7 +64,14 @@ def _live_drift_score() -> float | None:
         if score is None:
             logger.warning("drift score unmeasured: ml:drift:status carries no drift_score field")
             return None
-        return float(score)
+        if isinstance(score, bool):
+            logger.warning("drift score unmeasured: boolean is not a measurement")
+            return None
+        value = float(score)
+        if not math.isfinite(value) or value < 0:
+            logger.warning("drift score unmeasured: value is non-finite or negative")
+            return None
+        return value
     except Exception as exc:
         # WARNING, not DEBUG. DEBUG is off in production, which is how four
         # alert call sites in this repository failed silently for months

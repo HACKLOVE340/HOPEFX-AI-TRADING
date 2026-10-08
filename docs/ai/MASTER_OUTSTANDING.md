@@ -2946,6 +2946,10 @@ pre-fix handler (watched, via git stash). Confirmed end to end on a booted
 server: `{"drift_score":null,"drift_state":"unmeasured"}`, and the superadmin
 console renders "Drift Score — not measured".
 
+2026-10-08 follow-up: the Redis reader also refuses NaN, infinity, negative
+scores and booleans as unmeasured. A measured zero remains zero; invalid JSON
+numbers cannot reach the status or model-list response as measured drift.
+
 
 ## §E14 — The model abstained and would not say why (2026-09-09)
 

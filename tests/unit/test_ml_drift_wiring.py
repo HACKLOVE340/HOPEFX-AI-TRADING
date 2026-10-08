@@ -104,6 +104,11 @@ class TestAbsenceIsReportedAsAbsence:
         _patch_redis(monkeypatch, lambda: _FakeRedis(json.dumps({"drift_score": "high"})))
         assert ml_ai._live_drift_score() is None
 
+    @pytest.mark.parametrize("score", [float("nan"), float("inf"), -0.01, True])
+    def test_invalid_drift_score_is_unmeasured(self, monkeypatch, score) -> None:
+        _patch_redis(monkeypatch, lambda: _FakeRedis(json.dumps({"drift_score": score})))
+        assert ml_ai._live_drift_score() is None
+
 
 class TestItStillNeverRaises:
     """That part of the old contract was right and is kept."""
