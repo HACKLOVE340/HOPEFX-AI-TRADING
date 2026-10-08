@@ -999,3 +999,49 @@ an absolute path on the machine that generated it. Executed anywhere else it rai
 AI-generated artifact left in the shipped `scripts/` directory, and the verdict on it
 (rewrite it to write inside the repository, or mark it as a non-runnable artifact) is the
 owner's.
+
+---
+
+## 17. The colour debt's first slice — 63 literals that were already tokens *(2026-10-08)*
+
+The ratchet records **3,514 colour literals across 190 files**. A first cut by hue was measured and
+rejected: `#3b82f6` is the accent blue 255 times, `#334155` is a surface, `#450a0a` is a tinted
+background, and a chart series colour must stay a literal because a canvas cannot resolve
+`var(--ok)`. Converting by hue would repaint chrome as status — a redesign, not a refactor — and no
+test in this repository would notice, because a wrong colour still renders.
+
+**The slice that is safe is narrower and measurable.** `src/index.css` defines 100 exact
+literal→token pairs; the light theme overrides some token *values*, so a literal that *is* a token's
+value today is pixel-identical to it in both themes. `scripts/frontend_semantic_colours.py` (26
+tests) converts a literal only when it equals a token's value in a **foreground CSS declaration**,
+and refuses everything whose role it cannot prove:
+
+| Refused | Count | Why a rewrite would be wrong |
+|---|---|---|
+| Surface, chrome, gradients, borders, shadows | 492 | Not a status or text role; `var(--ok)` on a panel is a different colour scheme |
+| SVG presentation attributes | 63 | `stroke="var(--failed)"` is not a CSS declaration, so a `var()` there does not resolve and the icon loses its colour |
+| Tier-2 near-misses | 223 | `#22c55e` is *near* `#42d392`, not equal — applying one moves a pixel |
+| Whole files | 80 | Chart canvases, 2D canvas painters, `${colour}55` hex-alpha concatenation (a `var()` there is dropped as invalid), and files that parse their colours as numbers |
+| Values several tokens share | 12 | `#ffffff` is five tokens. It was converted to `var(--accent-ink)` in a first run — white in the light scheme, near-black in the dark one. |
+
+That last row is not hypothetical: the first apply rewrote `strong: '#ffffff'` in
+`hub/a11yContrast.ts`, and **six contrast tests went red in the full suite**. The run was backed
+out; the ambiguity rule and a colour-maths refusal were added; the same files then sat at their
+pre-existing baseline of 3 failures, measured both before and after the change.
+
+**Result: 63 literals across 23 files replaced with the token that already had their value** — the
+ratchet's own total falls 3,514 → 3,451 and 190 → 189 files, re-banked strictly downward (nothing
+rose, nothing was added, one entry cleared). `tsc --noEmit`: 0 errors. Full frontend suite: 3,169
+passed, 3 failed, all three pre-existing and unrelated (state isolation in `advanced.test.ts`, two
+canvas timing tests). The positive control now runs against a fixture tree rather than the live
+repo, because a control that counts remaining work is eroded by the sweep it polices.
+
+One reporting defect was found while checking the accounting and fixed with its own test
+(`a2536d9`): the ratchet's "N literal(s) removed" was summed over the files still in the scan, so a
+file that reached zero made it read two below the difference between the two totals printed beside
+it.
+
+**What is left, and needs a person:** 492 surface/chrome literals, 63 SVG attributes (convertible
+only by moving the colour into a `style` declaration), 223 near-misses (each needs a judgment call
+on the intended shade), and 80 refused files (each needs a code change — a token-aware chart theme,
+a canvas colour resolver, or the alpha idiom replaced with `color-mix`).
