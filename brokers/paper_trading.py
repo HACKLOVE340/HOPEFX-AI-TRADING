@@ -41,6 +41,7 @@ logger = logging.getLogger(__name__)
 
 def _consistent_account(method):
     """Route direct synchronous paper operations through the shared account."""
+
     @wraps(method)
     def guarded(self, *args, **kwargs):
         if (self._redis_state is not None or self._api_workers() > 1) and not getattr(
@@ -50,6 +51,31 @@ def _consistent_account(method):
         return method(self, *args, **kwargs)
 
     return guarded
+
+
+def _normalise_symbol(symbol: object) -> str:
+    """`XAU/USD`, `XAU_USD` and `xauusd` are one symbol."""
+    return str(symbol or "").replace("/", "").replace("_", "").upper()
+
+
+def _quote_age_seconds(tick: object) -> float | None:
+    """Seconds since *tick*'s own timestamp, or None when it does not carry one.
+
+    None is "unmeasurable", never 0: a quote with no timestamp must not be
+    treated as though it were taken this instant.
+    """
+    stamp = getattr(tick, "timestamp", None)
+    if isinstance(stamp, datetime):
+        stamp = stamp.timestamp()
+    if stamp is None or isinstance(stamp, bool):
+        return None
+    try:
+        stamp = float(stamp)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(stamp):
+        return None
+    return time.time() - stamp
 
 
 class StalePriceError(RuntimeError):
@@ -185,19 +211,12 @@ class SlippageModel:
 
         # ── Gaussian model ────────────────────────────────────────────────────
         # 1. Half-spread (always paid): instance overrides take priority.
-        half_spread = self._spread_overrides.get(
-            symbol, _DEFAULT_SPREADS.get(symbol, mid_price * _FALLBACK_SPREAD_PCT)
-        )
+        half_spread = self._spread_overrides.get(symbol, _DEFAULT_SPREADS.get(symbol, mid_price * _FALLBACK_SPREAD_PCT))
         spread_cost = half_spread * direction
 
         # 2. Market impact: sqrt-law approximation
         #    impact = factor * mid * sqrt(qty / adv)
-        impact = (
-            self._impact_factor
-            * mid_price
-            * math.sqrt(max(quantity, 0.0) / max(notional_adv, 1.0))
-            * direction
-        )
+        impact = self._impact_factor * mid_price * math.sqrt(max(quantity, 0.0) / max(notional_adv, 1.0)) * direction
 
         # 3. Gaussian noise
         noise = self._rng.gauss(0.0, mid_price * self._noise_sigma_pct)
@@ -329,9 +348,7 @@ class PaperTradingBroker(BrokerConnector):
         self.equity = self.initial_balance
         self._session_factory = session_factory
         self._user_id = user_id
-        self._slippage = SlippageModel(
-            model=config.get("slippage_model", slippage_model), seed=seed
-        )
+        self._slippage = SlippageModel(model=config.get("slippage_model", slippage_model), seed=seed)
         # Commission per standard lot (100 000 units).  Charged on open AND close.
         # Default 0.0 so existing callers that don't pass commission_per_lot are unaffected.
         self._commission_per_lot: float = float(config.get("commission_per_lot", 0.0))
@@ -384,9 +401,7 @@ class PaperTradingBroker(BrokerConnector):
         # accumulated from the old auto-isolating UUID branch, which prevented
         # sharing but cleaned up nothing.
         if self._in_test_mode():
-            self._redis_namespace = (
-                f"{self.TEST_NAMESPACE_PREFIX}{self._test_run_token()}:{self._redis_namespace}"
-            )
+            self._redis_namespace = f"{self.TEST_NAMESPACE_PREFIX}{self._test_run_token()}:{self._redis_namespace}"
 
         # ── Redis state persistence ───────────────────────────────────────────
         # Orders and positions are persisted to Redis so they survive process
@@ -553,37 +568,41 @@ class PaperTradingBroker(BrokerConnector):
     def _snapshot_payload(self) -> dict[str, Any]:
         orders = []
         for order in self.orders.values():
-            orders.append({
-                "id": order.id,
-                "symbol": order.symbol,
-                "side": order.side.value if hasattr(order.side, "value") else str(order.side),
-                "type": order.type.value if hasattr(order.type, "value") else str(order.type),
-                "quantity": order.quantity,
-                "price": order.price,
-                "status": order.status.value if hasattr(order.status, "value") else str(order.status),
-                "filled_price": order.average_price,
-                "filled_quantity": order.filled_quantity,
-                "stop_price": order.stop_price,
-                "timestamp": order.timestamp.isoformat() if getattr(order, "timestamp", None) else None,
-            })
+            orders.append(
+                {
+                    "id": order.id,
+                    "symbol": order.symbol,
+                    "side": order.side.value if hasattr(order.side, "value") else str(order.side),
+                    "type": order.type.value if hasattr(order.type, "value") else str(order.type),
+                    "quantity": order.quantity,
+                    "price": order.price,
+                    "status": order.status.value if hasattr(order.status, "value") else str(order.status),
+                    "filled_price": order.average_price,
+                    "filled_quantity": order.filled_quantity,
+                    "stop_price": order.stop_price,
+                    "timestamp": order.timestamp.isoformat() if getattr(order, "timestamp", None) else None,
+                }
+            )
         positions = []
         for pos in self.positions.values():
-            positions.append({
-                "id": getattr(pos, "id", None) or pos.symbol,
-                "symbol": pos.symbol,
-                "side": pos.side.value if hasattr(pos.side, "value") else str(pos.side),
-                "quantity": pos.quantity,
-                "entry_price": pos.entry_price,
-                "current_price": pos.current_price,
-                "unrealized_pnl": pos.unrealized_pnl,
-                "realized_pnl": getattr(pos, "realized_pnl", 0.0),
-                "stop_loss": getattr(pos, "stop_loss", None),
-                "take_profit": getattr(pos, "take_profit", None),
-                "timestamp": pos.timestamp.isoformat() if getattr(pos, "timestamp", None) else None,
-                "entry_commission": getattr(pos, "entry_commission", 0.0),
-                "model_version": getattr(pos, "model_version", None),
-                "model_realized_pnl": getattr(pos, "model_realized_pnl", 0.0),
-            })
+            positions.append(
+                {
+                    "id": getattr(pos, "id", None) or pos.symbol,
+                    "symbol": pos.symbol,
+                    "side": pos.side.value if hasattr(pos.side, "value") else str(pos.side),
+                    "quantity": pos.quantity,
+                    "entry_price": pos.entry_price,
+                    "current_price": pos.current_price,
+                    "unrealized_pnl": pos.unrealized_pnl,
+                    "realized_pnl": getattr(pos, "realized_pnl", 0.0),
+                    "stop_loss": getattr(pos, "stop_loss", None),
+                    "take_profit": getattr(pos, "take_profit", None),
+                    "timestamp": pos.timestamp.isoformat() if getattr(pos, "timestamp", None) else None,
+                    "entry_commission": getattr(pos, "entry_commission", 0.0),
+                    "model_version": getattr(pos, "model_version", None),
+                    "model_realized_pnl": getattr(pos, "model_realized_pnl", 0.0),
+                }
+            )
         trades = []
         for record in self._closed_trades:
             payload = dict(vars(record))
@@ -623,9 +642,7 @@ class PaperTradingBroker(BrokerConnector):
 
         if self._redis_state is None:
             if self._api_workers() > 1:
-                raise RuntimeError(
-                    "Redis is required for coherent per-user paper accounts when API_WORKERS>1"
-                )
+                raise RuntimeError("Redis is required for coherent per-user paper accounts when API_WORKERS>1")
             result = method(*args, **kwargs)
             return asyncio.run(result) if inspect.isawaitable(result) else result
 
@@ -677,9 +694,7 @@ class PaperTradingBroker(BrokerConnector):
                 # through this broker's initial balance/book/history restore.
                 with self._redis_state.account_lock():
                     self._restore_state_from_redis()
-                    restore_complete = not (
-                        self._account_restore_failed or self._history_restore_failed
-                    )
+                    restore_complete = not (self._account_restore_failed or self._history_restore_failed)
             except Exception as exc:
                 logger.error("Paper broker connection refused: account restore unavailable: %s", type(exc).__name__)
                 return False
@@ -761,11 +776,7 @@ class PaperTradingBroker(BrokerConnector):
                     status=OrderStatus(raw["status"]),
                     average_price=raw.get("filled_price"),
                     filled_quantity=float(raw.get("filled_quantity", 0)),
-                    timestamp=(
-                        datetime.fromisoformat(raw["timestamp"])
-                        if raw.get("timestamp")
-                        else datetime.now(UTC)
-                    ),
+                    timestamp=(datetime.fromisoformat(raw["timestamp"]) if raw.get("timestamp") else datetime.now(UTC)),
                 )
             load_history = getattr(self._redis_state, "load_paper_trades", None)
             if load_history is not None:
@@ -810,8 +821,7 @@ class PaperTradingBroker(BrokerConnector):
                     "model_realized_pnl": pos_dict.get("model_realized_pnl", 0),
                 }
                 if any(
-                    isinstance(value, bool) or not isinstance(value, (int, float))
-                    or not math.isfinite(value)
+                    isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
                     for value in measurements.values()
                 ):
                     self._account_restore_failed = True
@@ -824,7 +834,10 @@ class PaperTradingBroker(BrokerConnector):
                 if isinstance(_raw_side, str):
                     _raw_side = _raw_side.upper()
                 if (
-                    not sym or entry <= 0 or qty <= 0 or current < 0
+                    not sym
+                    or entry <= 0
+                    or qty <= 0
+                    or current < 0
                     or measurements["entry_commission"] < 0
                     or _raw_side not in ("LONG", "SHORT", "BUY", "SELL")
                 ):
@@ -850,11 +863,7 @@ class PaperTradingBroker(BrokerConnector):
                     realized_pnl=float(pos_dict.get("realized_pnl", 0)),
                     stop_loss=pos_dict.get("stop_loss"),
                     take_profit=pos_dict.get("take_profit"),
-                    timestamp=(
-                        datetime.fromisoformat(pos_dict["timestamp"])
-                        if pos_dict.get("timestamp")
-                        else None
-                    ),
+                    timestamp=(datetime.fromisoformat(pos_dict["timestamp"]) if pos_dict.get("timestamp") else None),
                 )
                 self.positions[sym].entry_commission = float(pos_dict.get("entry_commission", 0))
                 self.positions[sym].model_version = pos_dict.get("model_version")
@@ -890,10 +899,14 @@ class PaperTradingBroker(BrokerConnector):
             if has_quote:
                 values.extend((row.get("bid"), row.get("ask")))
             if (
-                not isinstance(symbol, str) or not symbol.strip() or symbol in stamps
+                not isinstance(symbol, str)
+                or not symbol.strip()
+                or symbol in stamps
                 or any(
-                    isinstance(value, bool) or not isinstance(value, (int, float))
-                    or not math.isfinite(value) or value <= 0
+                    isinstance(value, bool)
+                    or not isinstance(value, (int, float))
+                    or not math.isfinite(value)
+                    or value <= 0
                     for value in values
                 )
                 or stamp > time.time() + 5
@@ -904,8 +917,11 @@ class PaperTradingBroker(BrokerConnector):
             prices[symbol], stamps[symbol] = float(mid), float(stamp)
             if has_quote:
                 ticks[symbol] = SimpleNamespace(
-                    symbol=symbol, bid=float(row["bid"]), ask=float(row["ask"]),
-                    mid=float(mid), timestamp=datetime.fromtimestamp(stamp, UTC),
+                    symbol=symbol,
+                    bid=float(row["bid"]),
+                    ask=float(row["ask"]),
+                    mid=float(mid),
+                    timestamp=datetime.fromtimestamp(stamp, UTC),
                     source="paper_account_restore",
                 )
         self.market_prices.update(prices)
@@ -982,11 +998,14 @@ class PaperTradingBroker(BrokerConnector):
         # Real bid/ask from the live feed — None means use SlippageModel spread table.
         _live_bid: float | None = None
         _live_ask: float | None = None
+        # Age of the quote read from the attached feed, when there is one.
+        _quote_age: float | None = None
 
         if self._price_feed is not None or symbol in self._latest_ticks:
             try:
                 tick = self._read_tick(symbol)
                 if tick is not None:
+                    _quote_age = _quote_age_seconds(tick)
                     self._refresh_mark(symbol)
                     current_price = self.market_prices.get(symbol, current_price)
                     # Only an accepted, age-checked quote may supply a fill side.
@@ -1010,10 +1029,20 @@ class PaperTradingBroker(BrokerConnector):
                 "the symbol to the market_prices dict before placing orders."
             )
 
-        # Staleness guard — check whether the price came from a live feed tick.
+        # Staleness guard — judged from the quote actually in play. When a feed
+        # is attached it is the source of record for this symbol, and a
+        # locally-set price (`update_market_price`) is not evidence that the feed
+        # is current: taking the age from the local timestamp let a 600 s-old
+        # feed quote fill as though it had just arrived. A fresh feed quote also
+        # stops being mislabelled as the hardcoded fallback.
         last_update = self._price_timestamps.get(symbol)
-        if last_update is not None:
+        if _quote_age is not None:
+            age: float | None = _quote_age
+        elif last_update is not None:
             age = time.time() - last_update
+        else:
+            age = None
+        if age is not None:
             if self._price_stale_secs > 0 and age > self._price_stale_secs:
                 msg = (
                     f"Price feed stale for {symbol}: last live update {age:.0f}s ago "
@@ -1021,14 +1050,11 @@ class PaperTradingBroker(BrokerConnector):
                     f"Last known price={current_price:.5f}."
                 )
                 if self._raise_on_stale:
-                    raise StalePriceError(
-                        msg + " Set PAPER_RAISE_ON_STALE=false to warn-and-fill instead."
-                    )
-                logger.warning(
-                    "%s Filling at stale price — reconnect feed for accurate fills.", msg
-                )
+                    raise StalePriceError(msg + " Set PAPER_RAISE_ON_STALE=false to warn-and-fill instead.")
+                logger.warning("%s Filling at stale price — reconnect feed for accurate fills.", msg)
         else:
-            # Price came from the hardcoded market_prices table, not a live feed.
+            # No quote and no timestamp: the price in play came from the
+            # hardcoded market_prices table, not a live feed.
             msg = (
                 f"ORDER on {symbol} using hardcoded fallback price {current_price:.5f} "
                 "— no live feed tick received for this symbol."
@@ -1038,9 +1064,7 @@ class PaperTradingBroker(BrokerConnector):
                     msg + " Connect a live price feed or set PAPER_RAISE_ON_STALE=false "
                     "to allow fills at hardcoded prices (offline/demo mode only)."
                 )
-            logger.warning(
-                "%s Set PAPER_PRICE_STALE_SECONDS=0 to suppress in offline demo mode.", msg
-            )
+            logger.warning("%s Set PAPER_PRICE_STALE_SECONDS=0 to suppress in offline demo mode.", msg)
 
         # Create order
         order = Order(
@@ -1238,15 +1262,19 @@ class PaperTradingBroker(BrokerConnector):
         return sorted(self._closed_trades, key=lambda t: t.exit_time, reverse=True)
 
     @_consistent_account
-    def modify_position(
-        self, position_id: str, *, stop_loss=None, take_profit=None, trailing_stop=None
-    ) -> dict:
-        """Modify this account's brackets; unsupported trailing stops refuse."""
+    def modify_position(self, position_id: str, *, stop_loss=None, take_profit=None, trailing_stop=None) -> dict:
+        """Modify this account's brackets; unsupported trailing stops refuse.
+
+        *position_id* is matched against the id **or** the symbol. The previous
+        `(p.id or p.symbol) == position_id` preferred the id and never consulted
+        the symbol once an id existed, so every caller that named the position
+        the way the rest of this broker does — by symbol, as `close_position`
+        and `positions[...]` do — got a `KeyError` that the HTTP layer turned
+        into `404 Position not found in your account`.
+        """
         if trailing_stop is not None:
             raise ValueError("Trailing stops are not supported by the paper broker")
-        position = next(
-            (p for p in self.positions.values() if (p.id or p.symbol) == position_id), None
-        )
+        position = next((p for p in self.positions.values() if position_id in (p.id, p.symbol)), None)
         if position is None:
             raise KeyError(position_id)
         for value in (stop_loss, take_profit):
@@ -1261,9 +1289,8 @@ class PaperTradingBroker(BrokerConnector):
 
     @_consistent_account
     def partial_close_position(self, position_id: str, quantity: float) -> dict:
-        position = next(
-            (p for p in self.positions.values() if (p.id or p.symbol) == position_id), None
-        )
+        """Close part of a position; *position_id* is an id or a symbol."""
+        position = next((p for p in self.positions.values() if position_id in (p.id, p.symbol)), None)
         if position is None:
             raise KeyError(position_id)
         if not math.isfinite(quantity) or not 0 < quantity < position.quantity:
@@ -1283,9 +1310,7 @@ class PaperTradingBroker(BrokerConnector):
         if tick is not None:
             stamp = getattr(tick, "timestamp", None)
             stamp = stamp.timestamp() if isinstance(stamp, datetime) else stamp
-            if stamp is None or (
-                self._price_stale_secs > 0 and time.time() - float(stamp) > self._price_stale_secs
-            ):
+            if stamp is None or (self._price_stale_secs > 0 and time.time() - float(stamp) > self._price_stale_secs):
                 return
             # Long liquidation sells at bid; short liquidation buys at ask.
             price = float(tick.bid if is_buy else tick.ask)
@@ -1304,9 +1329,7 @@ class PaperTradingBroker(BrokerConnector):
             fresh = self._price_feed.get_last_price(
                 symbol.replace("/", "").replace("_", "")
             ) or self._price_feed.get_last_price(symbol)
-            if fresh is not None and (
-                tick is None or getattr(fresh, "timestamp", 0) >= getattr(tick, "timestamp", 0)
-            ):
+            if fresh is not None and (tick is None or getattr(fresh, "timestamp", 0) >= getattr(tick, "timestamp", 0)):
                 tick = fresh
         return tick
 
@@ -1326,12 +1349,29 @@ class PaperTradingBroker(BrokerConnector):
         self._latest_ticks[symbol] = tick
 
     @_consistent_account
-    def observe_tick(self, tick) -> bool:
-        """Accept a fresh quote for opening fills, marks and existing brackets."""
+    def observe_tick(self, tick, symbol: str | None = None) -> bool:
+        """Accept a fresh quote for opening fills, marks and existing brackets.
+
+        *symbol* is the symbol the caller asked the quote for. A quote that
+        names no symbol is usable when the caller said which symbol it asked
+        about — a feed reached through ``get_last_price(symbol)`` is under no
+        obligation to repeat it, and this method used to reject such a quote for
+        a missing field. The rejection was silent: a refused quote and an absent
+        one both leave the previous price in force, so marks, fill prices and the
+        staleness guard went on reading a stale number.
+
+        A quote that names a **different** symbol is still refused. That is a
+        contradiction, not a redundancy: a feed answering an XAU/USD request with
+        an XAGUSD quote must not price an XAU/USD fill.
+        """
         if not self.connected:
             return False
         try:
-            symbol = str(tick.symbol)
+            asked = _normalise_symbol(symbol)
+            named = _normalise_symbol(getattr(tick, "symbol", ""))
+            if asked and named and named != asked:
+                return False
+            symbol = str(symbol or getattr(tick, "symbol", "") or "")
             if any(isinstance(value, bool) for value in (tick.bid, tick.ask, tick.mid, tick.timestamp)):
                 return False
             if isinstance(tick.timestamp, datetime) and tick.timestamp.tzinfo is None:
@@ -1351,15 +1391,14 @@ class PaperTradingBroker(BrokerConnector):
             return False
         normalized = symbol.replace("/", "").replace("_", "").upper()
         if any(
-            existing.replace("/", "").replace("_", "").upper() == normalized
-            and stamp <= previous
+            existing.replace("/", "").replace("_", "").upper() == normalized and stamp <= previous
             for existing, previous in self._price_timestamps.items()
             if existing in self._fed_symbols
         ):
             return False
         before_closes = len(self._closed_trades)
         self._apply_tick(symbol, tick)
-        self._apply_tick_and_brackets(tick)
+        self._apply_tick_and_brackets(tick, symbol)
         self._last_observed_closures += tuple(self._closed_trades[before_closes:])
         return True
 
@@ -1367,13 +1406,18 @@ class PaperTradingBroker(BrokerConnector):
     def acknowledge_observed_closures(self, trade_ids: set[str]) -> None:
         """Remove only broker closes already matched to tracker exposure."""
         self._last_observed_closures = tuple(
-            closed for closed in self._last_observed_closures
-            if closed.trade_id not in trade_ids
+            closed for closed in self._last_observed_closures if closed.trade_id not in trade_ids
         )
 
-    def _apply_tick_and_brackets(self, tick) -> None:
-        """Apply one feed tick to exposure restored inside the account operation."""
-        normalized = str(tick.symbol).replace("/", "").replace("_", "").upper()
+    def _apply_tick_and_brackets(self, tick, symbol: str | None = None) -> None:
+        """Apply one feed tick to exposure restored inside the account operation.
+
+        *symbol* is optional so the existing caller that passes a tick alone
+        (``account_registry``) keeps working.
+        """
+        normalized = str(symbol or getattr(tick, "symbol", "") or "").replace("/", "").replace("_", "").upper()
+        if not normalized:
+            return
         for position in list(self.positions.values()):
             symbol = position.symbol
             if symbol.replace("/", "").replace("_", "").upper() != normalized:
@@ -1382,11 +1426,23 @@ class PaperTradingBroker(BrokerConnector):
             self._check_brackets(symbol, tick=tick)
 
     def _refresh_mark(self, symbol: str) -> None:
-        """Refresh marks only through the same quote checks as tick execution."""
+        """Refresh marks only through the same quote checks as tick execution.
+
+        With no quote to hand, a bracket whose trigger has already been hit must
+        still close: this is what ``_get_positions_sync`` is arranged around —
+        it re-checks that the position survived the refresh — and it never
+        happened, so a position sat open until a tick arrived that a
+        disconnected feed was never going to send. Evaluated only when a price
+        is actually on record: ``_check_brackets`` reads a missing one as 0,
+        which would close every protected position on a mark-free read.
+        """
         try:
             tick = self._read_tick(symbol)
             if tick is not None:
-                self.observe_tick(tick)
+                self.observe_tick(tick, symbol=symbol)
+                return
+            if symbol in self.market_prices:
+                self._check_brackets(symbol)
         except (TypeError, ValueError, AttributeError) as exc:
             logger.warning("Paper mark unavailable for %s: %s", symbol, type(exc).__name__)
 
@@ -1479,9 +1535,9 @@ class PaperTradingBroker(BrokerConnector):
             exit_time=datetime.now(UTC),
             execution_mode="paper",
             model_outcome=(
-                {"model_version": getattr(position, "model_version", None),
-                 "net_pnl": position.model_outcome_pnl}
-                if getattr(position, "model_outcome_pnl", None) is not None else None
+                {"model_version": getattr(position, "model_version", None), "net_pnl": position.model_outcome_pnl}
+                if getattr(position, "model_outcome_pnl", None) is not None
+                else None
             ),
         )
         self._closed_trades.append(record)
@@ -1530,7 +1586,8 @@ class PaperTradingBroker(BrokerConnector):
                 or getattr(record, "is_open", None) is not False
                 or getattr(record, "user_id", None) != self._user_id
                 or not isinstance(getattr(record, "trade_id", None), str)
-                or not record.trade_id.strip() or len(record.trade_id) > 50
+                or not record.trade_id.strip()
+                or len(record.trade_id) > 50
             ):
                 raise ValueError("Invalid paper settlement identity or ownership")
             for name, limit, optional in (("symbol", 20, False), ("strategy", 50, True), ("user_id", 100, True)):
@@ -1543,7 +1600,8 @@ class PaperTradingBroker(BrokerConnector):
             for name in (*positive, "realized_pnl", "total_pnl", "commission"):
                 value = getattr(record, name, None)
                 if (
-                    isinstance(value, bool) or not isinstance(value, (int, float))
+                    isinstance(value, bool)
+                    or not isinstance(value, (int, float))
                     or not math.isfinite(value)
                     or (name in positive and value <= 0)
                     or (name == "commission" and value < 0)
@@ -1584,9 +1642,19 @@ class PaperTradingBroker(BrokerConnector):
                 existing = session.query(Trade).filter(Trade.trade_id == record.trade_id).one_or_none()
                 if existing is not None:
                     fields = (
-                        "user_id", "symbol", "side", "entry_price", "entry_quantity",
-                        "exit_price", "exit_quantity", "realized_pnl", "total_pnl",
-                        "commission", "status", "is_open", "strategy",
+                        "user_id",
+                        "symbol",
+                        "side",
+                        "entry_price",
+                        "entry_quantity",
+                        "exit_price",
+                        "exit_quantity",
+                        "realized_pnl",
+                        "total_pnl",
+                        "commission",
+                        "status",
+                        "is_open",
+                        "strategy",
                     )
                     if any(getattr(existing, name) != getattr(trade, name) for name in fields):
                         raise ValueError("Committed paper trade conflicts with SQL projection")
@@ -1853,9 +1921,7 @@ class PaperTradingBroker(BrokerConnector):
             if alias not in self._fed_symbols or stamp is None:
                 continue
             age = time.time() - stamp
-            if math.isfinite(age) and age >= -5 and (
-                self._price_stale_secs <= 0 or age <= self._price_stale_secs
-            ):
+            if math.isfinite(age) and age >= -5 and (self._price_stale_secs <= 0 or age <= self._price_stale_secs):
                 return True
         return False
 
@@ -1879,11 +1945,7 @@ class PaperTradingBroker(BrokerConnector):
             closed_qty = min(position.quantity, quantity)
             entry_fee = getattr(position, "entry_commission", 0.0) * closed_qty / position.quantity
             exit_fee = commission * closed_qty / quantity
-            gross = (
-                (price - position.entry_price)
-                * closed_qty
-                * (1 if position.side == OrderSide.BUY else -1)
-            )
+            gross = (price - position.entry_price) * closed_qty * (1 if position.side == OrderSide.BUY else -1)
             closed = Position(
                 id=position.id,
                 symbol=symbol,
@@ -1902,9 +1964,7 @@ class PaperTradingBroker(BrokerConnector):
             closed.model_outcome_pnl = aggregate_net_pnl if closed_qty == position.quantity else None
             self.balance += gross
             self._save_balance_to_redis()
-            self._persist_trade(
-                closed, price, gross - entry_fee - exit_fee, commission=entry_fee + exit_fee
-            )
+            self._persist_trade(closed, price, gross - entry_fee - exit_fee, commission=entry_fee + exit_fee)
             if quantity < position.quantity:
                 position.model_realized_pnl = aggregate_net_pnl
                 position.entry_commission = getattr(position, "entry_commission", 0.0) - entry_fee
@@ -1918,9 +1978,7 @@ class PaperTradingBroker(BrokerConnector):
                 try:
                     self._redis_state.remove_position(symbol)
                 except Exception as exc:
-                    logger.error(
-                        "Closed paper position not removed from persistence: %s", type(exc).__name__
-                    )
+                    logger.error("Closed paper position not removed from persistence: %s", type(exc).__name__)
             if quantity <= 0:
                 return
 
@@ -1933,9 +1991,7 @@ class PaperTradingBroker(BrokerConnector):
             total_quantity = position.quantity + quantity
             if total_quantity <= 0:
                 return
-            avg_price = (
-                position.entry_price * position.quantity + price * quantity
-            ) / total_quantity
+            avg_price = (position.entry_price * position.quantity + price * quantity) / total_quantity
 
             position.quantity = total_quantity
             position.entry_price = avg_price
@@ -1963,8 +2019,10 @@ class PaperTradingBroker(BrokerConnector):
             )
             self.positions[symbol].entry_commission = commission
             self.positions[symbol].model_version = (
-                model_version if isinstance(model_version, str)
-                and model_version.strip() and model_version.lower() not in {"unknown", "none", "fallback"}
+                model_version
+                if isinstance(model_version, str)
+                and model_version.strip()
+                and model_version.lower() not in {"unknown", "none", "fallback"}
                 else None
             )
             self.positions[symbol].model_realized_pnl = 0.0
