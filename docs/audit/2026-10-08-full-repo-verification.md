@@ -225,7 +225,7 @@ NO RAISE -> order: status=FILLED average_price=2000
 
 The order fills at the broker's locally-set price (`update_market_price("XAUUSD", 2000)`), whose timestamp is *fresh*, so the staleness guard sees a current price and never fires. The stale feed's price (2020) and its old timestamp are not what the guard evaluates. The file's own docstring says these regressions *"fail on 26fc32f"* — they are failing now, which is a behaviour-vs-assertion disagreement in the paper execution path that someone must adjudicate.
 
-**Uncertainty, stated plainly:** the working clone is shallow (`git rev-list --count HEAD` = 1; `git log --all` = 2 commits), so **no bisect was performed in it**. History is available though — a blobless clone of `origin` (8.3 MB, 6,280 commits on `main`, held outside the working tree) was used to date one item: the fail-open check in §C2 traces to `266690ec`, 2026-03-24, and its shape is unchanged since. Full attribution of the remaining failures is **planned work, not a result**. Until it is done, treat these as "failing now, cause unattributed".
+**Uncertainty, stated plainly — and then partly discharged.** The working clone is shallow (`git rev-list --count HEAD` = 1), so no bisect was possible *in it*. A blobless clone held outside the working tree (8.3 MB, 6,280 commits, 75 branches) plus a detached `origin/main` worktree were used instead, and **§11 reports the result**: of these 21, **19 are branch-introduced**, 1 is a **shared, long-standing** analyzer defect that presents differently on each tree, and 2 are **environmental**. Every cluster's tree-level attribution is now measured; per-commit bisect *within* the branch remains open (see §11), so treat the introducing commit as known only where §11's date table names one.
 
 ---
 
@@ -350,6 +350,47 @@ Per `codebase-audit/references/classification.md` — max 10 files, one severity
 Per the skill, I stop here and wait. I have **not** created issues, branches, commits, worktrees or PRs.
 
 ---
+
+## 11. Attribution — the audited branch versus `main`
+
+**Method:** all 75 remote branches fetched into a blobless clone held **outside** the working tree; a detached worktree of `origin/main` (`88c000f8`, 99 MB, in `/tmp`) was then created and the **same tests** run there with the same interpreter and the same dependency set. Blast radius measured, not inferred.
+
+**Structural fact that reframes this audit:** this branch tracks `claude/add-new-skills-lys862`, which is **346 commits ahead of `main`, while `main` holds 0 commits this branch lacks** — main is a strict ancestor. The branch adds **201 files**. So everything above describes the **active development line**, not what `main` currently serves.
+
+### Reproduced on both trees
+
+| Failing test | On `main` (`88c000f8`) | On this branch | Attribution |
+|---|---|---|---|
+| `test_fixes.py::TestCodeAnalyzerClean::test_total_issues_zero` | **FAIL** — 1 *medium*: `swallowed_exception` at `ai/gateway/chain.py:373` | **FAIL** — 1 *high*: `nan_leak` at `ai/agent/runtime.py:131` | **Shared defect, different findings.** Long-standing on main; the branch adds a second, higher-severity one |
+| `test_fixes.py::TestCodeAnalyzerClean::test_no_high_severity_issues` | PASS | **FAIL** | **Branch-introduced** |
+| `test_api_endpoint_doc_is_generated.py` (2 tests) | PASS | **FAIL** | **Branch-introduced.** Doc last regenerated `5a20702f`, 2026-10-05 |
+| `test_docs_freshness.py::…holds_the_corpus_clean` | PASS | **FAIL** | **Branch-introduced.** The 2026-10-06 document batch exists only on this branch |
+| `test_docs_registry.py::…covers_every_document_on_disk` | PASS | **FAIL** | **Branch-introduced**, same batch |
+| `test_gate_evidence.py::…points_at_a_file_that_exists` | PASS | **FAIL** | **Branch-introduced.** The branch's ledger carries **4 `::`-form references**; `main`'s carries **0**. Ledger last changed `62060355`, 2026-10-08 |
+| `test_correction_register_gate.py` (2 tests) | PASS | **FAIL** | **Branch-introduced.** Register and script last changed `26fc32fc`, 2026-10-05 |
+| `test_change_record_gate_injections.py::…coverage_figure` | PASS | **FAIL** | **Branch-introduced** |
+| `test_frontend_colour_ratchet.py` (2) + `test_frontend_size_ratchet.py` (1) | PASS | **FAIL** | **Branch-introduced.** Baselines last changed `1df64127` / `6cfcff01`, 2026-09-18; the tree moved under them |
+| `test_paper_trading_lifecycle.py` (5) + `test_paper_direct_account_operations.py` (1) | **files absent** | **FAIL** | **Branch-introduced, and unmeasurable on main** — these test files do not exist there. The paper work landed `26fc32fc` / `5a20702f`, 2026-10-05 |
+| `test_doc_metrics.py` (2 distance tests) | FAIL | FAIL | **Environmental** — neither tree is a working checkout with `origin/main` reachable as the test expects. Not a code defect on either side |
+
+**Totals:** on `main`, **1 real finding** (medium) plus 2 environment-dependent tests; on this branch, **21**.
+
+### What this changes, and what it does not
+
+- **It narrows §C1, and sharpens it.** `main` is not uniformly broken — it is **unguarded**. The 19 branch-introduced failures are not on the default branch; they are what a merge of this branch would put there. That is a merge-blocking fact, not a present-tense production fact.
+- **It explains why they accumulated.** The branch is 346 commits of work that has never been CI'd. Every ratchet that would have caught the drift did catch it — and nobody was reading, because the runner never started.
+- **It leaves one real main-branch defect on the table:** `ai/gateway/chain.py:373`, a swallowed exception at medium severity. That is now the *only* analyzer finding that is true of the default branch.
+- **It resolves the §H6 uncertainty for the tree axis** (branch versus main) and leaves it for the commit axis: for most clusters I have the date of the last change to the drifting artefact, not the exact introducing commit. Per-test bisect inside the branch remains the next step in P2.3.
+
+### Dates obtained so far
+
+| Artefact | Date | Commit |
+|---|---|---|
+| Fail-open live-gate check (§C2) | 2026-03-24 | `266690ec` |
+| Frontend debt baselines | 2026-09-18 | `1df64127`, `6cfcff01` |
+| API endpoint doc | 2026-10-05 | `5a20702f` |
+| Correction register + script | 2026-10-05 | `26fc32fc` |
+| Gate-evidence ledger | 2026-10-08 | `62060355` |
 
 ## 10. Limitations — what this audit did not establish
 
