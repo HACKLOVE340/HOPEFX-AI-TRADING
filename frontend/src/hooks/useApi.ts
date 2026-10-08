@@ -439,6 +439,26 @@ export const tradingApi = {
     api.get('/trading/patterns', { params: { symbol, timeframe, limit, min_confidence: minConfidence }, timeout: 30_000 }),
 };
 
+// ── Bot operations ────────────────────────────────────────────────────────────
+//
+// The bot's own surface, kept beside the trading client rather than inside it:
+// /status/live-trading/gate is the read-only pre-order gate, /kill-switch/status
+// takes no auth by design, and the engine controls are superadmin-served.
+
+export const botApi = {
+  engine:            ()              => api.get('/signals/engine'),
+  engineStatus:      ()              => api.get('/superadmin/engine/status'),
+  pauseTrading:      (reason: string) => api.post('/superadmin/engine/pause', { reason }),
+  resumeTrading:     ()              => api.post('/superadmin/engine/resume'),
+  killSwitch:        (enabled: boolean) => api.post('/superadmin/engine/kill-switch', { enabled }),
+  killSwitchStatus:  ()              => api.get('/kill-switch/status'),
+  gate:              ()              => api.get('/status/live-trading/gate'),
+  fills:             (limit = 50)    => api.get('/superadmin/trading/engine/fills', { params: { limit } }),
+  /** Per-user onboarding account. Starts a paper balance; does not start the engine. */
+  startPaper:        ()              => api.post('/trading/paper/start'),
+  stopPaper:         ()              => api.post('/trading/paper/stop'),
+};
+
 // ── Backtesting ───────────────────────────────────────────────────────────────
 
 export const backtestApi = {

@@ -1122,3 +1122,51 @@ microstructure every 3s, sentiment every 30s, macro every 60s, plus equity curve
 every 30s — for every session on every route, whether or not the page on screen uses them. That is
 the "it communicates every time the front end starts" the owner described. Trimming it to what the
 active route needs is a behaviour change and is queued for a verdict rather than done quietly.
+
+---
+
+## 20. Bot Operations — the page that shows the bot operating *(2026-10-08)*
+
+The owner's words: *"there's no page where bot operates directly or show how it operates — it's only enter trade."*
+Measured, that was exact. The platform has every part of a bot — price engine, signal engine, live-trading
+gate, paper broker, order path, positions, trades, journal — and no screen that showed the chain. The
+landing page counted trades that could not be found anywhere inside the app; the only way to place
+anything was the manual ticket.
+
+`/bot` is now that screen, and every element on it is a live measurement:
+
+- **The pipeline, stage by stage** — price feed → signal engine → risk gate → broker → execution → book.
+  Each stage carries its own status and its own number: the gold tick and its age, the engine's interval
+  and model state, the gate's verdict, the broker mode, open/recent orders, positions and trades.
+- **The live-trading gate, all nine checks**, each with the server's own message. On this deployment the
+  first failure is `model_eligibility: XAUUSD: LEAKAGE_CONTAMINATED` — the active model is marked as
+  trained on leakage-contaminated evidence, so the platform refuses to auto-execute **live** orders.
+  That is the bot explaining, in the product, why it will not trade live. Paper and manual paths are
+  unaffected, and the page says so.
+- **Role-honest controls.** Pause / resume / kill switch are superadmin operations server-side and are
+  rendered only for a superadmin; everyone else sees the explanation and their own paper-account action.
+  Buttons the server would refuse are not offered.
+- **Honest empty states.** "No orders. With auto-trade off, the bot analyses and publishes." "Nothing
+  settled yet — this is the same table the landing page counts." Empty is never dressed as a result.
+- **Scoped polling.** 5s for status, 10s for the book, both suspended while the tab is hidden.
+
+Evidence: 3 frontend tests (idle pipeline with each stage's reason; controls hidden from a trader and
+present for a superadmin; the halt state naming its reason), `tsc` clean, eslint clean, and the route
+verified live through the dev server: `/bot` → 200, gate and kill-switch endpoints answer through the
+Vite proxy, nav entry served.
+
+**An incident worth recording, because it is a trap.** Starting the standalone paper runner
+(`PAPER_TRADING=true execution/paper_runner.py`) under `timeout 180` sent SIGTERM at the deadline; the
+risk manager treats an OS SIGTERM as a halt and **latched the kill switch** (`risk_manager:OS_signal:SIGTERM`)
+— flag file, state file and a 7-day Redis latch, with the platform refusing orders from then on. It was
+cleared through the sanctioned path: `POST /api/kill-switch/deactivate` with a superadmin bearer token,
+the CSRF token from `/api/auth/csrf-token`, and the HMAC token from `HOPEFX_KILL_SWITCH_TOKEN`. Status
+back to `active: false`, both files removed. **Never wrap that runner in `timeout`; let it exit on its
+own (`PAPER_MAX_FILLS`) or interrupt it in a way the risk manager does not read as a crash.**
+
+**What the standalone runner is, and is not.** It boots the entire FastAPI app itself (~3 minutes), its
+FIX session falls back to the paper broker because the FIX comp IDs are placeholders, and its fill
+recorder keeps fills **in its own process** — session-local by construction. So it cannot fill the app's
+`trades` table, and the page does not pretend otherwise. The in-app numbers move through the API's order
+path. Making the runner's fills visible in the app means bridging them into the shared trade log; that is
+a feature, not a configuration, and it is not in this change.

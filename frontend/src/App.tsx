@@ -90,6 +90,7 @@ const WalkForward          = React.lazy(() => import('./pages/WalkForward'));
 const ABTesting            = React.lazy(() => import('./pages/ABTesting'));
 const TCADashboard         = React.lazy(() => import('./pages/TCADashboard'));
 const PatternDetector      = React.lazy(() => import('./pages/PatternDetector'));
+const BotOperations         = React.lazy(() => import('./pages/BotOperations'));
 const AIIntelligence       = React.lazy(() => import('./pages/AIIntelligence'));
 const AICore               = React.lazy(() => import('./pages/AICore'));
 const SupportConsole       = React.lazy(() => import('./pages/SupportConsole'));
@@ -600,6 +601,7 @@ const AppShell: React.FC = () => {
             <Route path="/terminal"           element={wrap(gated('terminal',     <TradingTerminal />))} />
             {/* /trading kept as alias for backward compat */}
             <Route path="/trading"            element={<Navigate to="/ai-chart" replace />} />
+            <Route path="/bot"          element={wrap(gated('trade',        <BotOperations />))} />
             <Route path="/nuclear"      element={wrap(gated('nuclear',      <NuclearDashboard />))} />
             <Route path="/geopolitical" element={wrap(gated('geopolitical', <GeopoliticalRiskPage />))} />
 
