@@ -134,6 +134,59 @@ def setup_compression(app: FastAPI) -> None:
     logger.info("Response compression enabled (gzip, min 1 kB)")
 
 
+# ── Bearer header normalization ───────────────────────────────────────────────
+
+
+class BearerNormalizationMiddleware:
+    """Restore ``Authorization: Bearer`` from the ``X-Access-Token`` header.
+
+    The React SPA sends its access token both on the standard Authorization
+    header and on the custom X-Access-Token header. Some proxy chains (the
+    sandboxed preview edge in particular) strip the standard header, and
+    endpoints guarded by a bare ``fastapi.security.HTTPBearer`` have no
+    fallback — they 401'd even though the client had a perfectly valid token
+    in flight, and the SPA's retry-then-logout cascade bounced the user back
+    to /login a few seconds after a successful sign-in.
+
+    Copying the custom header into Authorization at the ASGI scope level means
+    every downstream security dependency sees a canonical bearer request,
+    without each endpoint having to know about the fallback header.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            headers = list(scope.get("headers") or [])
+            xat = None
+            has_auth = False
+            for key, value in headers:
+                if key == b"x-access-token":
+                    xat = value
+                elif key == b"authorization":
+                    has_auth = True
+            if xat and not has_auth:
+                token = xat.decode("latin-1").strip()
+                if token:
+                    headers.append(
+                        (b"authorization", ("Bearer " + token).encode("latin-1"))
+                    )
+                    scope = dict(scope, headers=headers)
+        await self.app(scope, receive, send)
+
+
+def setup_bearer_normalization(app: FastAPI) -> None:
+    """Register :class:`BearerNormalizationMiddleware`.
+
+    Registered after (i.e. outside) CSRF and the paywall so those layers also
+    observe the restored Authorization header; CORS stays outermost so
+    preflight is still handled first.
+    """
+    app.add_middleware(BearerNormalizationMiddleware)
+    logger.info("Bearer normalization enabled (X-Access-Token -> Authorization)")
+
+
 # ── CORS ──────────────────────────────────────────────────────────────────────
 
 
@@ -961,4 +1014,5 @@ def register_all(app: FastAPI) -> None:
     # Outside the security-header middleware so it compresses the final body,
     # but inside CORS so preflight responses are not needlessly wrapped.
     setup_compression(app)
+    setup_bearer_normalization(app)
     setup_cors(app)  # outermost — handles preflight first
