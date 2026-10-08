@@ -327,6 +327,19 @@ Both fail identically **at HEAD and on `origin/main`** (different test names the
 
 **Recommendation:** treat "no merge base" exactly like "ref absent" — check `git rev-parse --is-shallow-repository` or make the probe `git merge-base --is-ancestor origin/main HEAD` — and let those two tests skip with a stated reason in a shallow clone instead of asserting. Do not delete them: they are the only thing policing numeric branch-distance claims in prose, which is a class of claim this repository does state.
 
+**Status (P1.6): repaired, and the repair had to be precise about which state is which.** `scripts/doc_metrics.py` now exposes `distance_is_measurable()`, which requires both refs to resolve **and** a merge base to exist; `_branch_distance_at()` returns nothing unless that holds, so the truncated count can never be reported as a figure. The two tests that read the emptiness as a broken measurement now assert in *both* states — where distance is measurable it must be measured, and where the history is truncated it must be **absent** (asserted, then skipped with the reason stated) rather than wrong. Two guards were added: the probe is cross-checked against `git` itself, and a fabricated grafted history (`rev-parse` succeeds, `merge-base` fails, `rev-list` answers `8`) must yield `{}` rather than `8`.
+
+Both states were demonstrated, not asserted:
+
+| checkout | `distance_is_measurable()` | this test file |
+|---|---|---|
+| this sandbox (shallow) | `False` | **58 passed, 9 skipped** — the distance test skips with its stated reason |
+| full-history clone | `True` | **67 passed, 0 skipped** — distance measured as **355 ahead / 0 behind / 465 files ahead** |
+
+`doc_metrics.py --check` exits 0 with `13 living documents · 39 stated figures · 0 drifted` in both. The 355 also cross-checks §11: 346 base commits plus this branch's nine.
+
+**One limit, stated rather than glossed:** the guard stops a truncated number from being *reported*; it does not make an unmeasurable *stated* figure policed. That case surfaces through `Report.unmeasured` (there is a test class for exactly it) — and no document currently states a branch distance, which is why `--check` reports no drift here rather than reporting a skip.
+
 ---
 
 ## 5. Low findings
