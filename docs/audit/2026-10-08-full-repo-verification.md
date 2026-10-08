@@ -404,6 +404,7 @@ Accuracy cuts both ways. These were investigated and cleared:
 - **`Gate D — model accuracy consistency`**: fails bare (`model_sha256 is missing or disagrees`) but **passes exactly as CI invokes it** (`ENVIRONMENT=testing ML_CI_MODE=true … --ci-quarantine` → `PAPER QUARANTINE`, exit 0). My first run was wrong, not the gate.
 - **`gate_candidate_model.py`**: `ModuleNotFoundError: No module named 'ml'` bare, but CI sets `PYTHONPATH: .` and the gate then fails *correctly closed* (`BLOCKED — candidate artifact missing`). Not a defect.
 - **17 of the 18 CI gates pass** as CI invokes them (A, B, broken-imports, C, capability-boundary, chroma, D, E, F, G, H, I, J, K, L, M). One is red (H1).
+- **Status: all 18 pass** (`b6b4419`, re-verified after M2). Invoked one file at a time, with CI's own environment where the gate needs it: Gate D takes `ML_CI_MODE=true` and `--ci-quarantine` (bare, it quarantines on missing live evidence and reports `PASSED — paper evidence quarantine`); `gate_candidate_model.py` raises `ModuleNotFoundError: No module named 'ml'` when run bare and is invoked by `retrain.yml` / `quarterly_retrain.yml` with `PYTHONPATH: .`, where it fails *closed* as designed (§7). The two red gates this report opened with — H1 and H2 — are the two that were repaired.
 - **Duplicate directories** `backtest/`↔`backtesting/`, `strategy/`↔`strategies/`, `data/`↔`data_layer/` are **deliberate and documented** (`ARCHITECTURE.md:28-30`, ADR 0013, including the reason `data/` and `data_layer/` are separated). Not a finding.
 - **No leaked secrets** in tracked files; `.env` untracked and gitignored (`.gitignore:63`).
 - **Test suite collects cleanly:** 27,719 tests, **0 collection errors**.
@@ -568,6 +569,50 @@ choice for Edge 1, and the one-line change for Edge 2.
 - **Branch protection state is unreadable** (`403 Resource not accessible by integration`), so I cannot confirm which checks are *required* to merge — only that none pass.
 - **`test_doc_metrics.py::test_this_checkout_can_actually_measure_the_distance`** fails *because* of the shallow clone (`origin/main` resolves but `commits_ahead`/`commits_behind`/`files_ahead` cannot be measured). Excluded from the "real failures" count in spirit — it is listed for completeness. Root cause, the second test it takes down with it, and the recommendation are in **M10**; the shallow clone also makes the two `rev-list` counts in §11 locally unmeasurable, which is why that section states where its figures were measured.
 - **I did not audit all 608k LOC.** Following `codebase-audit`, I prioritised by blast radius: the live-money gate, the CI gates, the registers, the generated surfaces, and the evidence corpus. `api/` (916 endpoints), `frontend/`, `mobile-app/` and `monetization/` were reached only where a gate or register pointed at them. A per-subdirectory pass on those three remains open work.
+
+## 13. Proposed verdicts for the 13 remaining failures (P2.3)
+
+Nothing in this section has been applied, and **no test has been edited**. The audit's 21 failing tests are now 13: 7 were repaired by named batches (H2, P1.1's API docs, P1.6's distance ratchet, M2's ledger), 1 skips, and each of the 13 below carries its own executed signature — measured one test at a time, so no verdict rests on a merged traceback.
+
+P2.3's rule is one question per test: *does this test describe behaviour anyone would want?* If yes, the code is wrong; if no, the test encodes a reversed decision and its assertion is what needs changing.
+
+### 13.1 The six paper-execution failures — proposed: the tests are right, the code is wrong
+
+| Test | What it claims should happen | What happens today (executed) | Proposed |
+|---|---|---|---|
+| `test_paper_trading_lifecycle.py::test_marks_use_attached_feed` | With a feed attached quoting 2020, equity is 10040 and the position is marked 2020 | `assert 10000.0 == 10040 ± 0.01004` — the attached quote is ignored; equity stays at the locally-set price | **Code wrong** |
+| `...::test_partial_close_preserves_remaining_entry` | Closing 1 of 3 leaves 2 at the original entry and balance 10010 | `KeyError: 'XAUUSD'` raised inside `brokers/paper_trading.py:1268` — the partial close *crashes* | **Code wrong** |
+| `...::test_registry_attaches_market_data` | A registry-attached feed quoting 2500 prices the fill | `assert 3300.0 == 2500 ± 0.0025` — the fill uses the hardcoded fallback price instead | **Code wrong** |
+| `...::test_strict_feed_rejects_repeated_old_tick` | With `_raise_on_stale = True` and a 600 s-old feed quote, the order is refused | `DID NOT RAISE StalePriceError` — the broker's own earlier `update_market_price` shadows the stale feed | **Code wrong** |
+| `...::test_position_modification_uses_owner_account` | Modification resolves against the owner's account | `KeyError: 'XAUUSD'`, then `404: Position not found in your account` at `api/trading.py:1740` | **Code wrong** |
+| `test_paper_direct_account_operations.py::test_account_read_closes_triggered_bracket_in_shared_snapshot` | A read closes a bracket whose trigger has been hit | `assert [Position(...)] == []` — the position survives the read | **Code wrong** |
+
+Two of these are not judgement calls at all: a `KeyError` raised *inside* the broker during a partial close, and a guard whose own flag is `True` failing to fire, are defects whatever the intended semantics are. The family claim is consistent across all six — the broker's locally-set price and the shared book take precedence over the attached feed and the personal account — and the file's own docstring says these tests were written as the *proof* for repairs of exactly that family (*"opposite orders add exposure, fills/history are invisible, probes invent capital, and modification uses the shared book"*), which §11's attribution agrees with: 19 of the 21 are branch-introduced.
+
+**Why they are not fixed here.** Order execution is Critical by this audit's own escalation rule, and a Critical-class trading finding is never auto-fixed into a PR. Ratifying the verdicts is what unlocks the repair — and the repair is *not* a test edit: if these verdicts stand, the tests stay exactly as written and the broker, registry and handler code is repaired beneath them, red-green, with the diff shown before it is committed.
+
+### 13.2 The two M1 ratchets — proposed: register, and regenerate or record
+
+| Failure | Measured | The two honest options |
+|---|---|---|
+| `test_docs_registry.py::...covers_every_document_on_disk` | 33 blocking `[unregistered]`: the branch's 2026-10-06 batch plus `docs/NET_EDGE_STANDARD.md` and two `docs/audit/evidence/*` files. Green on `main`, red here — branch-introduced | **Register them**, one owner each, following the convention the register already uses for dated reports (T4 / `hacklove340` / `draft` — 70 of its owned entries name the same owner, including this report). Or leave them visible. `--generate` remains off the table: it would enrol them silently |
+| `test_docs_freshness.py::...the_committed_baseline_holds_the_corpus_clean` | One blocking `[stale_path]`: a 2026-10-06 report cites `evidence/markdown-inventory-2026-10-06.json`, which does not exist (`evidence/` holds only `flows/`) | **Regenerate the inventory** the sentence promises (it is reproducible from the corpus), or **record the finding deliberately** in `FRESHNESS_BASELINE.toml`'s `known` list. Re-adopting the baseline to silence it is not an option — that is the defect M1 identified |
+
+### 13.3 The correction register (M8) — proposed: repair the derived side, after one more measurement
+
+Measured, and narrower than §4 recorded: the gate refuses with
+
+```
+STALE — the register's headline does not match what the code measures.
+  measured: **104 tracked · OPEN 2 · PARTIAL ...   vs   OPEN 1 · PARTIAL 7 · OWNER 7 · UNVERIFIED 0 · FIXED 89**
+  Regenerate: python scripts/correction_register.py --write
+```
+
+so the code counts **2** OPEN while the register's own headline says **1**. `test_a_dropped_finding_is_refused` fails *because* of this: its expected message (`absent from the register`) is never reached — the staleness check short-circuits first. The headline is a derived line (`--write` regenerates it), which points at the derived side being wrong, but before regenerating anything I will read the register's body and confirm which side is miscounting: if the body has two OPEN findings, the headline is stale text; if it has one, the *probe* is wrong and regenerating would launder a miscount into the record. Not proposed for repair until that is measured.
+
+### 13.4 The three frontend debt ratchets — proposed: investigate, and do not re-measure
+
+`test_frontend_colour_ratchet.py::{test_the_committed_baseline_matches_the_tree, test_every_recorded_file_really_contains_what_the_record_claims}` and `test_frontend_size_ratchet.py::test_the_committed_baseline_still_describes_the_tree` fail with `the record does not describe the tree` and `assert 1 == 0`. These are **debt** ratchets: the recorded set is supposed to describe existing debt and may only shrink, so a mismatch can mean the tree gained debt — in which case the ratchet is working correctly and the tree is what needs attention. Refreshing the baseline would erase the evidence of that, so no re-measure is proposed until it is established which happened. Open, and the last of the 13.
 
 ---
 
