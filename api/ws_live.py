@@ -855,6 +855,26 @@ def _get_live_price(symbol: str) -> float | None:
     return None
 
 
+def _feed_source_label() -> str | None:
+    """"simulated" when the price engine is running on its simulated feed.
+
+    The poll path serves whatever the 4-level price chain returns; when the
+    engine is on its last-resort simulated feed the ticks it serves are
+    model-generated, and the frontend badges them rather than presenting them
+    as live.
+    """
+    try:
+        from core.app_state import app_state
+
+        pe = getattr(app_state, "price_engine", None)
+        if pe is not None and hasattr(pe, "get_status"):
+            if pe.get_status().get("simulated_active"):
+                return "simulated"
+    except Exception as exc:
+        logger.debug("_feed_source_label: %s", exc)
+    return None
+
+
 def _make_tick(symbol: str) -> dict | None:
     """
     Build a price_tick message for the given symbol from live sources only.
@@ -879,18 +899,21 @@ def _make_tick(symbol: str) -> dict | None:
     half = spread / 2
     prev = _baseline_for(symbol, mid)
     change = (mid - prev) / prev * 100 if prev > 0 else 0.0
-    return {
-        "type": "price_tick",
-        "data": {
-            "symbol": symbol,
-            "bid": round(mid - half, 5),
-            "ask": round(mid + half, 5),
-            "mid": round(mid, 5),
-            "spread": spread,
-            "timestamp": int(datetime.now(UTC).timestamp() * 1000),
-            "change_pct": round(change, 3),
-        },
+    data = {
+        "symbol": symbol,
+        "bid": round(mid - half, 5),
+        "ask": round(mid + half, 5),
+        "mid": round(mid, 5),
+        "spread": spread,
+        "timestamp": int(datetime.now(UTC).timestamp() * 1000),
+        "change_pct": round(change, 3),
     }
+    # Provenance: badge model-generated prices as simulated (see
+    # _feed_source_label).
+    src = _feed_source_label()
+    if src:
+        data["source"] = src
+    return {"type": "price_tick", "data": data}
 
 
 # ─── Background broadcaster ───────────────────────────────────────────────────
@@ -1001,6 +1024,11 @@ async def _eventbus_tick_once(attempt: int) -> int:
                 "timestamp": ts_ms,
                 "change_pct": round(change, 4),
             }
+            # Provenance: simulated-feed ticks carry source="simulated" so the
+            # frontend can badge them instead of presenting them as live.
+            msg_source = msg.get("source")
+            if msg_source:
+                tick_data["source"] = str(msg_source)
             tick = {"type": "price_tick", "data": tick_data}
             await _manager.broadcast("prices", tick)
             # Also write tick:{symbol} so ws_public.py Redis fallback chain is populated.

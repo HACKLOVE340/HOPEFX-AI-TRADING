@@ -503,6 +503,15 @@ class AdvancedOrderManager:
         if symbol and mid is not None:
             self._latest_prices[symbol] = float(mid)
 
+    def on_tick(self, message: dict) -> None:
+        """Public tick entry point — the same handler ``start()`` subscribes.
+
+        Exists so event wiring (core/roadmap_event_wiring.py) does not have to
+        reach into the private ``_on_tick``; the monitor loop evaluates OCO /
+        trailing / stop-limit triggers against the prices recorded here.
+        """
+        self._on_tick(message)
+
     # ── OCO Orders ────────────────────────────────────────────────────────────
 
     async def submit_oco(
