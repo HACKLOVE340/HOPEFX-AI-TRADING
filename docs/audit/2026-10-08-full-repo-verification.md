@@ -934,7 +934,7 @@ Step 3 is the one secret that cannot simply be swapped:
 >    re-encrypt in place (script reads → decrypts with old key → encrypts with new
 >    key → writes back).
 
-**`scripts/rotate_db_encryption_key.py` does not exist.** Neither does any other
+**`scripts/rotate_db_encryption_key.py` did not exist when this was measured.** Neither did any other
 re-encryption tool in the tree: the only key-rotation text beyond this document is the
 validation in `config/startup_validator.py`. `database/encryption.py` (185 lines) holds
 `_load_key()` and `_get_aesgcm()` and can decrypt with exactly one key — the current one —
@@ -951,11 +951,51 @@ Three other script paths are cited in **archived** documents
 Those are records of work that was planned, and are noted rather than repaired. The live
 document is the finding.
 
-**Status: reported, not repaired — awaiting a ratified verdict.** This touches credential
-material that decrypts second factors, so by this audit's own escalation rule it is
-Critical and is not auto-fixed. The options put to the owner: build the script (dry-run by
-default, one transaction, verify a sample decrypts before committing, idempotent, with a
-test proving an existing secret still decrypts after a rotation); correct the document and
-record the capability as absent; or both. Whichever is chosen, §14's check grows to police
-`python scripts/…` references in live documentation, so a cited script that does not exist
-fails a test instead of an operator.
+**Status: repaired — the script was built and the documented path now works.** A ratified
+verdict chose the option that makes the document's promise true, and that is what the tree
+now holds: `scripts/rotate_db_encryption_key.py`, with the properties that matter for data
+that cannot be regenerated.
+
+* **Dry run by default.** `--apply` is the only thing that writes. The documented command
+  without it plans and exits.
+* **One transaction.** Every candidate row is written inside a single `engine.begin()`; the
+  test proves the atomicity by making the second of two updates violate a UNIQUE constraint
+  and asserting the first did not survive the rollback.
+* **Verify before commit, and after.** Each replacement ciphertext is decrypted back to its
+  plaintext under the new key before the plan is executed, and every rotated row is re-read
+  afterwards; a failure returns non-zero with the row named.
+* **Idempotent.** A second run finds every value already under the new key and reports
+  `0` candidates.
+* **Fail-closed on rows it cannot explain.** A value that decrypts under neither key aborts
+  the rotation rather than stepping around it; `--skip-unreadable` proceeds and reports
+  exactly what it left. A row with no key at all (the plaintext fallback
+  `EncryptedString` documents) is reported as plaintext, not as a failure.
+* **Derived targets.** The columns come from `Base.metadata`, so a future `EncryptedString`
+  column cannot be forgotten, and the test asserts the derivation reaches `users.totp_secret`.
+* **Repo-root bootstrap**, so `python scripts/rotate_db_encryption_key.py` — the exact form
+  `docs/ONBOARDING.md` prints — works from any working directory.
+
+**Evidence.** `tests/unit/test_rotate_db_encryption_key.py`: 16 tests, and the headline one
+reads the secret back **through the real `EncryptedString` TypeDecorator with the new key in
+the environment** — the application's own read path, not a helper agreeing with itself. The
+test is load-bearing: mutating the script so the "rotation" writes the old ciphertext back
+fails it, and the file was restored byte-identical. End to end in the documented form: a dry
+run from an unrelated working directory changed nothing; `--apply` reported *1 value(s)
+re-encrypted and verified*; the application then read the secret with the new key and
+returned `None` with the old one, which is the correct end state.
+
+§14's check grew as promised: it now polices `scripts/…` citations in live documentation and
+in code-printed commands, with its scope stated rather than implied (archives and audit
+records are history; `.claude/` is agent tooling holding vendored third-party guidance; a
+path in a log message is not a command). It found 873 citations and, after this repair,
+**zero missing**. It can fail: pointing `docs/ONBOARDING.md` at a script that does not exist
+fails it, and the document was restored byte-identical.
+
+**One more artifact that check surfaced, recorded and not touched:** `scripts/xauusd_bot.py`
+does not run anything — its only action is
+`Path("/mnt/kimi/output/hopefx_upgrade/scripts/xauusd_bot.py").open("w")`, writing a string to
+an absolute path on the machine that generated it. Executed anywhere else it raises
+`FileNotFoundError`. Nothing cites it, so it is not a promise anyone is following; it is an
+AI-generated artifact left in the shipped `scripts/` directory, and the verdict on it
+(rewrite it to write inside the repository, or mark it as a non-runnable artifact) is the
+owner's.

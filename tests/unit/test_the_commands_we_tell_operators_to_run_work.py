@@ -142,3 +142,106 @@ class TestEveryPrintedCommandWorks:
             f"{rel}:{line}: {code}" for rel, line, code in _commands() if "secrets." in code and "print(" not in code
         ]
         assert offenders == [], offenders
+
+
+# ── The sibling class: live documentation citing a script that is not there ──
+#: `scripts/<name>.py`, the shape docs/ONBOARDING.md used to tell an operator to
+#: run for a DB_ENCRYPTION_KEY rotation. The file did not exist, so the
+#: documented recovery path failed with `No such file` — and the obvious way to
+#: finish the rotation without it silently destroyed every stored TOTP secret.
+#: A citation is a promise; this checks the promise has something behind it.
+#: The whole path token, not the basename: a citation may be
+#: `.claude/skills/ui-ux-pro-max/scripts/search.py`, and checking only
+#: `scripts/search.py` reports a file that exists as missing.
+_SCRIPT_REF = re.compile(r"((?:[\w.-]+/)*scripts/[A-Za-z0-9_]+\.py)")
+
+#: Where an operator actually reads instructions. Three exclusions, each with a
+#: reason rather than a shrug: archives and audit records are history, and they
+#: quote broken commands on purpose (this report cites `scripts/foo.py` as an
+#: illustration); `.claude/` is agent tooling, and it holds vendored third-party
+#: guidance (`anthropic-best-practices.md` cites `scripts/fill_form.py` as a
+#: teaching example for a different repository's skill). Flagging those would be
+#: noise, and noise is how a real missing script gets ignored.
+_EXCLUDED_DOC_PREFIXES = ("docs/archive/", "docs/audit/", ".claude/")
+
+
+def _live_documentation() -> list[str]:
+    sys.path.insert(0, str(REPO))
+    from scripts.repo_scan import iter_tracked_files
+
+    out = []
+    for path in iter_tracked_files(REPO, "*.md"):
+        candidate = Path(path)
+        rel = candidate.resolve().relative_to(REPO).as_posix() if candidate.is_absolute() else str(path)
+        if rel.startswith(_EXCLUDED_DOC_PREFIXES):
+            continue
+        out.append(rel)
+    return out
+
+
+def _cited_scripts() -> list[tuple[str, int, str]]:
+    """Every `scripts/<name>.py` cited by live docs or printed by shipped code."""
+    out: list[tuple[str, int, str]] = []
+    for rel in _live_documentation():
+        try:
+            text = (REPO / rel).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):  # pragma: no cover - not our subject
+            continue
+        for line_number, line in enumerate(text.split("\n"), 1):
+            for match in _SCRIPT_REF.finditer(line):
+                out.append((rel, line_number, match.group(1)))
+    for path in _shipped_python_files():
+        try:
+            tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+        except (SyntaxError, UnicodeDecodeError):  # pragma: no cover
+            continue
+        rel = Path(path).resolve().relative_to(REPO).as_posix() if Path(path).is_absolute() else str(path)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                # Only strings that hand someone a command. A path in a log
+                # message or a provenance comment is not an instruction, and
+                # `scripts/xauusd_bot.py` writes to an absolute path from the
+                # machine that generated it — a finding, but not this one.
+                if not re.search(r"\bpython3?\b", node.value):
+                    continue
+                for match in _SCRIPT_REF.finditer(node.value):
+                    out.append((rel, node.lineno, match.group(1)))
+    return out
+
+
+def _missing_scripts(citations: list[tuple[str, int, str]]) -> list[str]:
+    """Citations that resolve to nothing, in the form the reader would type.
+
+    A citation resolves from the repository root (how `docs/ONBOARDING.md` writes
+    them) or from the directory of the file citing it (how a skill writes
+    `scripts/with_server.py` for a script sitting beside its own `SKILL.md`).
+    Either reading is honest; assuming only the first reports real files as
+    missing.
+    """
+    out = []
+    for rel, line, cited in citations:
+        candidates = [Path(cited)] if cited.startswith("/") else [REPO / cited, (REPO / rel).parent / cited]
+        if not any(candidate.exists() for candidate in candidates):
+            out.append(f"{rel}:{line}: {cited} does not exist")
+    return out
+
+
+class TestCitedScriptsExist:
+    def test_the_scan_finds_citations_to_check(self) -> None:
+        """The positive control: a scan that finds nothing looks exactly like success."""
+        assert len(_cited_scripts()) >= 5, f"found only {len(_cited_scripts())} script citation(s)"
+
+    def test_the_check_knows_a_missing_script_when_it_sees_one(self) -> None:
+        # The control for the checker itself, so a broken existence test cannot pass.
+        assert _missing_scripts([("docs/NOWHERE.md", 1, "scripts/definitely_not_here.py")]) == [
+            "docs/NOWHERE.md:1: scripts/definitely_not_here.py does not exist"
+        ]
+        assert _missing_scripts([("docs/ONBOARDING.md", 1, "scripts/rotate_db_encryption_key.py")]) == []
+        # A path with directories in front of it is not reduced to a basename.
+        assert _missing_scripts([("x.md", 1, ".claude/skills/ui-ux-pro-max/scripts/search.py")]) == []
+        # And a citation relative to the citing file resolves beside it, the way
+        # a skill cites its own helper script.
+        assert _missing_scripts([(".claude/skills/webapp-testing/SKILL.md", 12, "scripts/with_server.py")]) == []
+
+    def test_every_script_the_documentation_tells_an_operator_to_run_exists(self) -> None:
+        assert _missing_scripts(_cited_scripts()) == []
