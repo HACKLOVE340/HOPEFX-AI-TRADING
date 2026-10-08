@@ -29,6 +29,13 @@ evidence = "tests/unit/test_execution_model_pnl_evidence.py"
 injected = "Supply absent, null, NaN, infinite, malformed or boolean realised P&L and a strategy label without an explicit model version. None may create circuit evidence. All seven refusal cases failed before repair. Explicit finite negative, zero and positive outcomes still record exactly one sample. This does not certify closed-trade attribution or distributed replay deduplication."
 
 [[gate]]
+id = "model_registry_statistical_gate"
+kind = "runtime_guard"
+runs = "ml/model_registry.py:ModelRegistry._gate_check; ModelRegistry.register; ModelRegistry.bootstrap_from_meta"
+evidence = "tests/unit/test_model_promotion_metric_bounds.py"
+injected = "Supply NaN and negative OOS p-values, non-finite accuracy, non-boolean Sharpe verdicts and false-text metadata. The refusal cases failed before repair; direct promote with NaN p-value now refuses before activation. Valid finite metrics and a boolean Sharpe pass."
+
+[[gate]]
 id = "oos_skill_probability_bounds"
 kind = "runtime_guard"
 runs = "ml/oos_skill.py:skill_over_base_rate_check"

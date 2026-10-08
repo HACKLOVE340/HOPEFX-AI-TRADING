@@ -397,6 +397,14 @@ These are not blocked on engineering. They are blocked on someone deciding.
 > Full registry promotion and pre-commit gates remain unverified in this
 > partial workspace.
 >
+> **2026-10-08 statistical-gate follow-up:** `ModelRegistry._gate_check`
+> now refuses absent, non-finite, out-of-range or non-numeric OOS accuracy
+> and p-values before promotion; a Sharpe verdict must be a real boolean.
+> Registration and metadata bootstrap no longer turn the string `"false"`
+> into a passing Sharpe verdict. Seven focused regression tests include a
+> direct `promote()` refusal for NaN p-value and a valid gate-opening case;
+> full suite and pre-commit remain unverified in the partial workspace.
+>
 > **Still open:**
 > - ~~The live scorer builds only base features, so a new model would still
 >   face zero-filled extended features unless it uses

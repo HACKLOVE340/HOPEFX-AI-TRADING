@@ -328,6 +328,8 @@ class ModelRegistry:
             raise ValueError("name must be a non-empty string")
         if state not in (STATE_STAGING, STATE_RETIRED):
             raise ValueError("state must be 'staging' or 'retired' on registration")
+        if not isinstance(sharpe_gate_passed, bool):
+            raise ValueError("sharpe_gate_passed must be a boolean")
 
         file_path = Path(file_path)
         if not file_path.exists():
@@ -346,7 +348,7 @@ class ModelRegistry:
             "oos_accuracy": round(float(oos_accuracy), 6),
             "oos_auc": round(float(oos_auc), 6),
             "oos_p_value": round(float(oos_p_value), 8),
-            "sharpe_gate_passed": bool(sharpe_gate_passed),
+            "sharpe_gate_passed": sharpe_gate_passed,
             "n_trades": int(n_trades) if n_trades is not None else None,
             "feature_count": int(feature_count),
             "notes": notes,
@@ -392,9 +394,7 @@ class ModelRegistry:
 
         manifest = self._load()
         if name in manifest["versions"]:
-            raise ValueError(
-                f"Model version '{name}' is already registered; register a new candidate identity"
-            )
+            raise ValueError(f"Model version '{name}' is already registered; register a new candidate identity")
         manifest["versions"][name] = entry
         self._save(manifest)
 
@@ -417,9 +417,28 @@ class ModelRegistry:
           2. OOS p-value  <  _MAX_OOS_PVAL
           3. sharpe_gate_passed == True  (when _REQUIRE_SHARPE_GATE)
         """
-        acc = float(entry.get("oos_accuracy", 0.0))
-        pval = float(entry.get("oos_p_value", 1.0))
-        sharpe_ok = bool(entry.get("sharpe_gate_passed", False))
+        raw_acc = entry.get("oos_accuracy")
+        raw_pval = entry.get("oos_p_value")
+        raw_sharpe = entry.get("sharpe_gate_passed", False)
+        if (
+            isinstance(raw_acc, bool)
+            or not isinstance(raw_acc, int | float)
+            or not math.isfinite(raw_acc)
+            or not 0.0 <= raw_acc <= 1.0
+        ):
+            return False, "OOS accuracy is missing or outside the finite [0, 1] range"
+        if (
+            isinstance(raw_pval, bool)
+            or not isinstance(raw_pval, int | float)
+            or not math.isfinite(raw_pval)
+            or not 0.0 <= raw_pval <= 1.0
+        ):
+            return False, "OOS p-value is missing or outside the finite [0, 1] range"
+        if not isinstance(raw_sharpe, bool):
+            return False, "Sharpe gate verdict must be a boolean"
+        acc = float(raw_acc)
+        pval = float(raw_pval)
+        sharpe_ok = raw_sharpe
 
         if acc < _MIN_OOS_ACC:
             return False, (
@@ -601,9 +620,7 @@ class ModelRegistry:
         # says which instrument, bar duration, and target horizon it was validated on.
         provenance_ok, provenance_reason = self._serving_provenance_check(entry)
         if not provenance_ok:
-            raise RuntimeError(
-                f"Promotion gate BLOCKED for '{name}': serving provenance: {provenance_reason}"
-            )
+            raise RuntimeError(f"Promotion gate BLOCKED for '{name}': serving provenance: {provenance_reason}")
 
         # Gate 1: OOS accuracy, p-value, Sharpe
         passed, reason = self._gate_check(entry)
@@ -1145,7 +1162,7 @@ class ModelRegistry:
             oos_accuracy=float(meta.get("oos_accuracy", 0.0)),
             oos_auc=float(meta.get("oos_auc", 0.0)),
             oos_p_value=float(meta.get("oos_p_value", 1.0)),
-            sharpe_gate_passed=bool(sg.get("gate_passed", False)),
+            sharpe_gate_passed=sg.get("gate_passed", False),
             n_trades=int(sg["n_trades"]) if sg.get("n_trades") is not None else None,
             sharpe=float(sg["sharpe"]) if sg.get("sharpe") is not None else None,
             feature_count=int(meta.get("feature_count", 0)),
@@ -1159,9 +1176,7 @@ class ModelRegistry:
             symbols=meta.get("symbols"),
             timeframe_s=meta.get("timeframe_s"),
             target_horizon_bars=(
-                meta.get("target_horizon_bars")
-                if meta.get("target_horizon_bars") is not None
-                else meta.get("horizon")
+                meta.get("target_horizon_bars") if meta.get("target_horizon_bars") is not None else meta.get("horizon")
             ),
         )
 
