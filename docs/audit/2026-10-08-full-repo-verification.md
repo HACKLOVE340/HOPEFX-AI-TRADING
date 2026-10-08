@@ -65,6 +65,7 @@ The repository contains an exceptional control apparatus — 18 CI gates, 27,719
   - `main`'s last commit is **2026-10-03** (`88c000f8`, `[skip ci]`). Merges continued *after* CI stopped; nothing gated them.
   - **68 open PRs**, oldest **2026-08-24** — a 6-week backlog of dependency and security updates that cannot be validated.
   - The README's CI/Tests/Security badges cannot be green.
+- **Dependency posture, reported at the moment of the push that landed this document:** GitHub states **145 vulnerabilities on the default branch — 6 critical, 72 high, 62 moderate, 5 low**. The `dependency-scan` CI job that would surface these never runs. **Caveat, stated because it limits the claim:** the Dependabot alerts API is not readable by the token used here (`403 Resource not accessible by integration`), so this figure is quoted from GitHub's own repository warning and was **not** independently enumerated, de-duplicated, or matched against the open PRs.
 - **Severity rationale:** the repo's own escalation rule makes anything guarding the risk gate, order execution or model promotion **Critical**. This is the control that guards all of them.
 - **Action (owner-only):** resolve the GitHub billing/spending limit. Then re-run the backlog — 68 PRs need triage, and every commit merged to `main` since 2026-10-03 (`ff309e25`, PR #354) was never gated.
 - **Side note for the same fix:** GitHub has announced `ubuntu-latest` → Ubuntu 26 for **2026-10-19**. Every job in `ci.yml` is `runs-on: ubuntu-latest`; this is a scheduled breakage to absorb deliberately rather than discover.
@@ -327,7 +328,7 @@ Per `codebase-audit/references/classification.md` — max 10 files, one severity
 
 | # | Batch | Findings | Severity | Files | Notes |
 |---|---|---|---|---|---|
-| 1 | **Unblock CI (owner action)** | C1 | Critical | — | Billing/spending limit; then triage 68 PRs and re-gate everything merged since 2026-10-03 |
+| 1 | **Unblock CI (owner action)** | C1 | Critical | — | Billing/spending limit; then triage 68 PRs and re-gate everything merged since 2026-10-03. GitHub reports 145 default-branch vulnerabilities (6 critical) that no job in this repository is currently capable of surfacing. |
 | 2 | **Repair the live-trading gate** | C2, C3, L5 | Critical | `scripts/enable_live_trading.py`, `docs/oanda_paper_trading_setup.md`, `docs/live_trading_gate.md` | Make a missing log **fail closed**; point both checks at the log the app actually writes (`logs/hopefx*.log`); fix or delete the CSV fallback. **Not auto-fixed** — this is the live-money path. |
 | 3 | **Green the two red gates** | H1, H2 | High | `package_register.toml` *or* `execution/redis_state.py` + `ml/drift_detector.py`; `ai/agent/runtime.py:131` (+ `security/code_analyzer.py` if the rule is to learn) | Decide per edge: register it or refactor it. Annotate the nan_leak false positive `# noqa` + reason — do not relax the zero-findings gate. |
 | 4 | **Regenerate the generated artifacts** | H3, H4 | High | `docs/API_ENDPOINTS.md`, `scripts/api_documentation_generator.py` | Add the repo-root `sys.path` insert so the documented command runs; regenerate; the 2 tests then verify it. |
@@ -341,7 +342,7 @@ Per `codebase-audit/references/classification.md` — max 10 files, one severity
 
 ## 9. Recommended action
 
-1. **C1 first, and by the owner** — nothing else in this list can be verified in CI until Actions runs. Until then, every fix is unverified by construction.
+1. **C1 first, and by the owner** — nothing else in this list can be verified in CI until Actions runs. Until then, every fix is unverified by construction. GitHub reports 145 default-branch vulnerabilities (6 critical) sitting behind that same bill, with 68 dependency PRs unable to land.
 2. Then **batch 2 (C2/C3)** — the only findings that can move real money. I would treat these as owner-review-required, not auto-fixable.
 3. Then **batch 3** (two red gates) and **batch 4** (generated artifacts) — small, mechanical, immediately verifiable.
 4. **Batch 8 is the long pole**: 21 failures need adjudication, not silencing.
