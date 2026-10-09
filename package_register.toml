@@ -405,7 +405,7 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["ai", "analysis", "analytics", "api", "auth", "backtest", "backtesting", "brain", "brokers", "cache", "charting", "compliance", "config", "core", "dashboard", "data", "data_feed", "data_layer", "database", "deployment", "execution", "explainability", "forensics", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "portfolio", "rate_limiting", "redis", "replay", "reports", "research", "resilience", "risk", "scripts", "security", "social", "strategies", "strategy", "support", "teams", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
+imports = ["ai", "analysis", "analytics", "api", "auth", "backtest", "backtesting", "brain", "brokers", "cache", "charting", "compliance", "config", "core", "dashboard", "data", "data_feed", "data_layer", "database", "deployment", "execution", "explainability", "forensics", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "portfolio", "rate_limiting", "redis", "replay", "reports", "research", "resilience", "risk", "scripts", "security", "shadow", "social", "strategies", "strategy", "support", "teams", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.tracing]
