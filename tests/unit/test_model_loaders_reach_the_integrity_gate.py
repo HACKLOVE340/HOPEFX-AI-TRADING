@@ -385,10 +385,14 @@ def test_ppo_rl_agent_load_refuses_a_corrupted_policy(tmp_path: Path):
 
     try:
         agent.load(str(path))
-    except ValueError as exc:  # pragma: no cover - only reached if the gate is wrong
-        pytest.fail(f"the intact policy must get past the gate, not be refused: {exc}")
+    except ValueError as exc:
+        # The gate's refusal names the integrity check. A ValueError from
+        # stable-baselines3 about the file format is past the gate, which is what
+        # this control needs: the harness writes a joblib pickle, not a PPO zip.
+        if "integrity" in str(exc).lower():  # pragma: no cover - only if the gate is wrong
+            pytest.fail(f"the intact policy must get past the gate, not be refused: {exc}")
     except Exception:
-        pass  # stable-baselines3 is absent; getting this far means the gate allowed it
+        pass  # past the gate; stable-baselines3 fails on the file format
 
     _corrupt(path)
     with pytest.raises(ValueError, match="integrity"):

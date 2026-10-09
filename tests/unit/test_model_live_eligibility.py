@@ -13,6 +13,11 @@ def _entry(**overrides):
         "file": "ml/saved_models/advanced_oos.pkl",
         "sha256": "abc",
         "symbol": "XAUUSD",
+        # Serving timeframe is part of the contract; without it eligibility refuses
+        # before the skill check these tests are about.
+        "timeframe_s": 86400,
+        # Target horizon provenance: the registry records it as `horizon`.
+        "horizon": 5,
         "oos_auc_ci_low": 0.55,
         "oos_balanced_accuracy": 0.55,
         "oos_majority_baseline_accuracy": 0.50,

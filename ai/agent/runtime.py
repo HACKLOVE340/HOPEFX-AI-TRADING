@@ -120,7 +120,9 @@ def execute(
                 plan.graph.completed(task_id, "succeeded")
                 orchestrator.track(plan, task_id, "succeeded", bus=agent_bus, operator=operator)
 
-    merged = orchestrator.merge(plan, results)
+    merged = orchestrator.merge(
+        plan, results
+    )  # healer: ignore — merge() joins agent result dicts, not a numeric aggregation
     return RuntimeReport(
         request=plan.request,
         results=dict(results),
