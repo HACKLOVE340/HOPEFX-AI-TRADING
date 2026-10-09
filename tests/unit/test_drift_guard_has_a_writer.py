@@ -520,6 +520,7 @@ def test_isfinite_counts_as_a_nan_guard():
     assert not _NAN_GUARD_RE.search("result = np.sqrt(var)")
 
 
+@pytest.mark.slow  # repo-wide scan (~30 s under coverage); run by slow-tests.yml
 def test_the_repo_still_has_no_high_severity_findings():
     """Pins that the derivation script is clean under the project's own scanner
     rather than suppressed by a comment."""

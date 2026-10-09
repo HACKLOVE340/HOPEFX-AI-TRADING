@@ -300,6 +300,24 @@ _PROM = _init_prometheus()
 _PROVENANCE_FUTURE_TOLERANCE_S = 300.0
 
 
+def _contract_refusal_reason(ohlcv: pd.DataFrame) -> str:
+    """Why `ensure_daily` refused: too few bars, or an unproven timeframe.
+
+    `ensure_daily` returns None for both. Probing it with `min_bars=0` separates
+    them: if the timeframe contract passes, the only failing check is the bar
+    count, so the reason is `insufficient_bars`. Otherwise the contract itself is
+    unproven (intraday cadence, no timestamps, invalid cadence).
+    """
+    try:
+        from ml.daily_aggregator import ensure_daily
+
+        if ensure_daily(ohlcv, min_bars=0) is not None:
+            return "insufficient_bars"
+    except Exception as exc:
+        logger.debug("contract probe failed: %s", exc)
+    return "timeframe_contract_unproven"
+
+
 @functools.lru_cache(maxsize=32)
 def _model_sha256(path_str: str, size: int, mtime_ns: int) -> str:
     """The artifact's digest, cached.
@@ -1576,11 +1594,13 @@ class InferenceEngine:
             return _abstain(base_result, "timeframe_alignment_failed", str(_resample_exc)[:120])
 
         if aligned_ohlcv is None:
+            reason = _contract_refusal_reason(ohlcv)
             logger.warning(
-                "InferenceEngine: serving timeframe for %s is unproven or insufficient; abstaining",
+                "InferenceEngine: serving timeframe for %s refused (%s); abstaining",
                 sym_label,
+                reason,
             )
-            return _abstain(base_result, "timeframe_contract_unproven")
+            return _abstain(base_result, reason)
         if aligned_ohlcv is not ohlcv or len(aligned_ohlcv) != len(ohlcv):
             logger.debug(
                 "InferenceEngine: aligned %d input bars → %d serving bars for %s",
