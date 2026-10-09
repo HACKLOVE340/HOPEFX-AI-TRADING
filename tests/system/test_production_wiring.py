@@ -84,19 +84,26 @@ def _make_ohlcv(n: int = 200, base: float = 1800.0) -> pd.DataFrame:
 
 
 class TestFeaturesExtended:
-    def test_returns_150_plus_features(self):
+    @pytest.fixture(scope="class")
+    def extended_matrix(self):
+        """One build of the 600-bar matrix, shared by both checks below.
+
+        Both tests asserted on the same `build_extended_features` output and
+        each paid for its own build. The assertions are unchanged.
+        """
         from ml.features_extended import build_extended_features
 
         df = _make_ohlcv(600)
         X, _ = build_extended_features(df, use_filtered_target=False, min_move_atr=0.0)
+        return X
+
+    def test_returns_150_plus_features(self, extended_matrix):
+        X = extended_matrix
         assert X.shape[1] >= 150, f"Expected >=150 features, got {X.shape[1]}"
         assert len(X) > 0
 
-    def test_no_nan_or_inf(self):
-        from ml.features_extended import build_extended_features
-
-        df = _make_ohlcv(600)
-        X, _ = build_extended_features(df, use_filtered_target=False, min_move_atr=0.0)
+    def test_no_nan_or_inf(self, extended_matrix):
+        X = extended_matrix
         assert not X.isnull().any().any(), "NaN values in feature matrix"
         assert not np.isinf(X.values).any(), "Inf values in feature matrix"
 

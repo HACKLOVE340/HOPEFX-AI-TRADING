@@ -80,11 +80,16 @@ class TestAnAbstentionCarriesItsReason:
             f"reached Prometheus. Got: {out.get('reason')!r}"
         )
 
-    def test_too_few_daily_bars_after_resampling_says_so(self, engine) -> None:
-        # 300 hourly bars is ~12 daily. This is the exact case that surfaced it.
+    def test_hourly_bars_abstain_with_a_reason(self, engine) -> None:
+        # 300 hourly bars. Hourly bars are no longer resampled into daily bars
+        # without a proven session boundary (ml/daily_aggregator.ensure_daily),
+        # so the serving timeframe is refused before the bar count is considered.
+        # The reason is still given. It is the broader `timeframe_contract_unproven`,
+        # not the old `insufficient_daily_bars`, which the engine no longer emits.
+        # Recorded in the register as a diagnostic gap, not changed here.
         out = engine.predict(_bars(300), symbol="XAU_USD")
         assert out["fallback"] is True
-        assert out.get("reason") == "insufficient_daily_bars"
+        assert out.get("reason") == "timeframe_contract_unproven"
 
     def test_the_reason_is_always_present_when_falling_back(self, engine) -> None:
         # Whatever the path, `fallback: True` without a reason is the defect.
