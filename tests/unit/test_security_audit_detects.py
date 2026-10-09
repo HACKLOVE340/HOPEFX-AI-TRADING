@@ -26,6 +26,7 @@ caught the probes: **a surface that cannot be found is reported, not skipped.**
 
 from __future__ import annotations
 
+import functools
 from pathlib import Path
 
 import pytest
@@ -173,6 +174,25 @@ class TestTheProbesCannotFailSilently:
         assert audit.check_debug_default() == []
 
 
+@functools.cache
+def _production_findings() -> frozenset[tuple[str, str]]:
+    """One walk of the production tree per session.
+
+    Four tests read the same answer, and each walk parses every tracked file.
+    The repository does not change during a run, so the answer is computed once.
+    """
+    from scripts.repo_scan import iter_tracked_files
+
+    found: set[tuple[str, str]] = set()
+    for path in iter_tracked_files(REPO, "*.py"):
+        rel = Path(path).resolve().relative_to(REPO).as_posix()
+        if rel.startswith(("tests/", ".claude/")) or any(skip in rel.split("/") for skip in audit.SKIP_FILES):
+            continue
+        for _line, description, _text in audit.scan_file(path):
+            found.add((rel, description))
+    return frozenset(found)
+
+
 class TestTheRealTree:
     """The scanner's answer over this repository, pinned so a new finding is visible."""
 
@@ -185,16 +205,7 @@ class TestTheRealTree:
     }
 
     def _scan_production_files(self) -> set[tuple[str, str]]:
-        from scripts.repo_scan import iter_tracked_files
-
-        found: set[tuple[str, str]] = set()
-        for path in iter_tracked_files(REPO, "*.py"):
-            rel = Path(path).resolve().relative_to(REPO).as_posix()
-            if rel.startswith(("tests/", ".claude/")) or any(skip in rel.split("/") for skip in audit.SKIP_FILES):
-                continue
-            for _line, description, _text in audit.scan_file(path):
-                found.add((rel, description))
-        return found
+        return set(_production_findings())
 
     def test_the_only_findings_are_the_two_documented_ones(self) -> None:
         unexpected = self._scan_production_files() - self.KNOWN_GUARDED

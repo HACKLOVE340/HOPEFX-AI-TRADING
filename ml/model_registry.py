@@ -836,9 +836,7 @@ class ModelRegistry:
 
         actual = sha256_file(artifact)
         if actual != expected:
-            return False, (
-                f"{CHECKSUM_MISMATCH_MARKER} for '{name}': expected {expected[:16]}… got {actual[:16]}…"
-            )
+            return False, (f"{CHECKSUM_MISMATCH_MARKER} for '{name}': expected {expected[:16]}… got {actual[:16]}…")
         return True, f"Integrity OK: {name}  sha256={actual[:16]}…"
 
     def verify_active(self) -> tuple[bool, str]:

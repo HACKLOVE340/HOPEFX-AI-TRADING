@@ -18,8 +18,8 @@ from pathlib import Path
 
 import pytest
 
-import core.main_loop as main_loop
-import ml.model_registry as model_registry
+from core import main_loop
+from ml import model_registry
 
 pytestmark = pytest.mark.unit
 
