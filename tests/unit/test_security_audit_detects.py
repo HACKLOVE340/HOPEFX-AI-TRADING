@@ -207,6 +207,7 @@ class TestTheRealTree:
     def _scan_production_files(self) -> set[tuple[str, str]]:
         return set(_production_findings())
 
+    @pytest.mark.slow  # whole-tree scan; ~10 s under coverage
     def test_the_only_findings_are_the_two_documented_ones(self) -> None:
         unexpected = self._scan_production_files() - self.KNOWN_GUARDED
         assert unexpected == set(), f"new production findings, unreviewed: {sorted(unexpected)}"
@@ -232,6 +233,7 @@ class TestTheRealTree:
         for rel in audit.CORS_SURFACES + audit.DEBUG_SURFACES:
             assert (REPO / rel).exists(), f"{rel} is named as a surface but does not exist"
 
+    @pytest.mark.slow  # repo-wide scan, shared with the marked tests above
     def test_the_real_tree_is_clean_apart_from_the_documented_sites(self) -> None:
         findings = self._scan_production_files()
         assert findings <= self.KNOWN_GUARDED
