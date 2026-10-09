@@ -6,13 +6,13 @@
 # Pipeline
 # --------
 #   1. Feature stability analysis  — drops unstable features before training
-#   2. Full 50-year walk-forward retrain (8-year OOS, 6 folds)
+#   2. Fresh clean-window retrain candidate (6 years, 2-year OOS)
 #   3. Sharpe gate validation      — blocks promotion if N < 600 or gate fails
 #   4. Model integrity check       — retrain_horizon5.py --verify-only (loads
 #                                    and scores the retrained artifact itself;
 #                                    ml/verify_model.py was removed here and
 #                                    from smoke-validate — see the NOTE below)
-#   5. Registry validation          — verifies metadata without serving it
+#   5. Candidate readiness gate     — checks this run's freshness, skill and Sharpe evidence
 #   6. Review artifact              — uploads outputs for explicit promotion
 #   7. Failure notification        — opens a GitHub issue on any step failure
 #
@@ -33,7 +33,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "smoke = fast CI validate | full = 50Y retrain | feature_analysis = stability only"
+        description: "smoke = fast CI validate | full = fresh clean-window candidate | feature_analysis = stability only"
         required: false
         default: "smoke"
         type: choice
@@ -206,7 +206,7 @@ jobs:
   # Full quarterly retrain — only on schedule or mode=full
   # ──────────────────────────────────────────────────────────────────────────
   full-retrain:
-    name: Full quarterly retrain (50Y, 8Y OOS)
+    name: Full quarterly clean-window candidate (6Y, 2Y OOS)
     runs-on: ubuntu-latest
     needs: [quarter-gate, smoke-validate, feature-stability]
     if: >
@@ -250,22 +250,30 @@ jobs:
           name: feature-stability-${{ github.run_id }}
           path: ml/saved_models/
 
-      - name: Run quarterly walk-forward retrain (50Y, OOS 8Y)
+      - name: Run quarterly clean-window horizon-5 retrain candidate
         run: |
-          python scripts/retrain_model.py \
-            --advanced \
-            --years 50 \
-            --oos-years 8
+          python scripts/retrain_horizon5.py \
+            --years 6 \
+            --oos-years 2 \
+            --stacking \
+            --cached-csv data/XAUUSD_40Y.csv \
+            --require-fresh-data \
+            --output-dir "$RETRAIN_FULL_DIR"
         env:
           PYTHONPATH: .
-          RETRAIN_YEARS: "50"
-          RETRAIN_OOS_YEARS: "8"
-          RETRAIN_STACKING: "true"
+          RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
 
-      - name: Validate training artefacts
-        run: python scripts/retrain_horizon5.py --verify-only
+      - name: Validate training artefacts (this run's own output)
+        run: python scripts/retrain_horizon5.py --verify-only --output-dir "$RETRAIN_FULL_DIR"
         env:
           PYTHONPATH: .
+          RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
+
+      - name: Candidate promotion-readiness gate
+        run: python scripts/ci/gate_candidate_model.py --candidate-dir "$RETRAIN_FULL_DIR"
+        env:
+          PYTHONPATH: .
+          RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
 
       # NOTE: "Verify model integrity" (ml/verify_model.py) was here and was
       # REMOVED — same reasoning as retrain.yml: it checks advanced_oos.pkl's
@@ -284,18 +292,21 @@ jobs:
       # (retrain_horizon5.py --verify-only --output-dir) loads and scores
       # THAT run's own artifact instead. docs/ai/MASTER_OUTSTANDING.md §A0.
 
-      - name: Gate M — ML edge regression
+      - name: Gate M — general ML pipeline edge regression
         run: python scripts/ci/gate_m_ml_edge.py
         env:
           PYTHONPATH: .
 
       - name: Print OOS metrics summary
+        env:
+          RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
+          PYTHONPATH: .
         run: |
           python - <<'PYEOF'
-          import json, sys
+          import json, os, sys
           from pathlib import Path
 
-          meta_path = Path("ml/saved_models/advanced_oos_meta.json")
+          meta_path = Path(os.environ["RETRAIN_FULL_DIR"]) / "advanced_oos_meta.json"
           if not meta_path.is_file() or meta_path.stat().st_size == 0:
               print("[BLOCKED] advanced_oos_meta.json is missing or empty")
               sys.exit(1)
@@ -337,35 +348,41 @@ jobs:
               print("[BLOCKED] Sharpe gate FAILED — model NOT promoted to active.")
               sys.exit(1)
           PYEOF
-        env:
-          PYTHONPATH: .
-
       - name: Upload training artefacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
         with:
           name: quarterly-retrain-${{ github.run_id }}
           path: |
-            ml/saved_models/advanced_oos.pkl
-            ml/saved_models/advanced_training_report.json
-            ml/saved_models/advanced_oos_meta.json
-            ml/saved_models/registry.json
-            ml/saved_models/feature_stats.json
-            ml/saved_models/feature_importances.json
+            ${{ runner.temp }}/retrain-full/advanced_oos.pkl
+            ${{ runner.temp }}/retrain-full/advanced_training_report.json
+            ${{ runner.temp }}/retrain-full/advanced_oos_meta.json
+            ${{ runner.temp }}/retrain-full/horizon5_meta.json
+            ${{ runner.temp }}/retrain-full/horizon5_training_report.json
+            ${{ runner.temp }}/retrain-full/feature_stats.json
+            ${{ runner.temp }}/retrain-full/feature_importances.json
             ml/saved_models/feature_stability.json
           retention-days: 365
 
       - name: Validate promotion artifacts
+        env:
+          RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
         run: |
           # Retraining produces reviewable artifacts; it must never publish a
           # model directly to a source branch. Promotion is a separate reviewed
           # action after artifact inspection and rollback planning.
+          #
+          # Validate THIS RUN'S candidate outputs. Checking the committed
+          # ml/saved_models reports here can pass while the retrain produced
+          # nothing, which would make this gate decorative.
           missing=0
           for f in \
-            ml/saved_models/registry.json \
-            ml/saved_models/advanced_training_report.json \
-            ml/saved_models/advanced_oos_meta.json \
-            ml/saved_models/feature_stats.json \
-            ml/saved_models/feature_importances.json \
+            "$RETRAIN_FULL_DIR/advanced_oos.pkl" \
+            "$RETRAIN_FULL_DIR/advanced_training_report.json" \
+            "$RETRAIN_FULL_DIR/advanced_oos_meta.json" \
+            "$RETRAIN_FULL_DIR/horizon5_meta.json" \
+            "$RETRAIN_FULL_DIR/horizon5_training_report.json" \
+            "$RETRAIN_FULL_DIR/feature_stats.json" \
+            "$RETRAIN_FULL_DIR/feature_importances.json" \
             ml/saved_models/feature_stability.json
           do
             if [ ! -s "$f" ]; then
@@ -376,7 +393,7 @@ jobs:
           if [ "$missing" -ne 0 ]; then
             exit 1
           fi
-          echo "Artifacts validated and retained for reviewed promotion; no branch push performed."
+          echo "Artifacts from this run validated and retained for reviewed promotion; no branch push performed."
 
   # ────────────────────────────────────────────��─────────────────────────────
   # Notify on failure
@@ -416,7 +433,7 @@ jobs:
               `### Next Steps`,
               `1. Review the workflow logs linked above`,
               `2. Check feature stability report for dropped features`,
-              `3. Verify data availability (yfinance GC=F 50Y)`,
+              `3. Verify the authoritative XAUUSD cache is current and passes the freshness gate`,
               `4. Re-trigger: Actions → Quarterly Walk-Forward Retrain → Run workflow → mode=full`,
               ``,
               `### Auto-close`,

@@ -250,7 +250,10 @@ class TestRollback:
         }
         mock_registry.promote = MagicMock()
 
-        with patch("ml.performance_monitor.ModelPerformanceMonitor._fire_rollback_alert") as mock_alert:
+        with (
+            patch("ml.performance_monitor.ModelPerformanceMonitor._fire_rollback_alert") as mock_alert,
+            patch("ml.inference_engine.get_inference_engine", return_value=MagicMock(reload_model=lambda: True)),
+        ):
             with patch.dict(sys.modules, {"ml.model_registry": MagicMock(get_registry=lambda: mock_registry)}):
                 await self.mon._rollback("v2", "v1", "test reason")
 
@@ -260,7 +263,7 @@ class TestRollback:
         mock_alert.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_rollback_restages_retired_version(self):
+    async def test_rollback_does_not_restage_retired_version_before_gates(self):
         mock_registry = MagicMock()
         manifest = {
             "versions": {
@@ -270,12 +273,16 @@ class TestRollback:
         mock_registry._load.return_value = manifest
         mock_registry.promote = MagicMock()
 
-        with patch("ml.performance_monitor.ModelPerformanceMonitor._fire_rollback_alert"):
+        with (
+            patch("ml.performance_monitor.ModelPerformanceMonitor._fire_rollback_alert"),
+            patch("ml.inference_engine.get_inference_engine", return_value=MagicMock(reload_model=lambda: True)),
+        ):
             with patch.dict(sys.modules, {"ml.model_registry": MagicMock(get_registry=lambda: mock_registry)}):
                 await self.mon._rollback("v2", "v1", "reason")
 
-        assert manifest["versions"]["v1"]["state"] == "staging"
-        mock_registry._save.assert_called_once()
+        assert manifest["versions"]["v1"]["state"] == "retired"
+        mock_registry._save.assert_not_called()
+        mock_registry.promote.assert_called_once_with("v1")
 
     @pytest.mark.asyncio
     async def test_rollback_registry_promote_raises(self):
@@ -288,7 +295,7 @@ class TestRollback:
                 # Should not raise — logs error instead
                 await self.mon._rollback("v2", "v1", "reason")
 
-        assert self.mon._rollback_count == 1
+        assert self.mon._rollback_count == 0
 
 
 # ── _fire_rollback_alert ──────────────────────────────────────────────────────
@@ -362,14 +369,14 @@ class TestFireRollbackAlert:
 
 class TestRunLoop:
     @pytest.mark.asyncio
-    async def test_run_sets_running_true(self):
+    async def test_cancelled_sleep_reports_monitor_stopped(self):
         mon = ModelPerformanceMonitor()
         with patch("ml.performance_monitor.asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
             mock_sleep.side_effect = asyncio.CancelledError()
             with pytest.raises(asyncio.CancelledError):
                 await mon.run()
-        # After CancelledError the loop returns cleanly
-        assert mon._running is True  # set before the loop body
+        # Previously asserted the defect: a cancelled task still looked running.
+        assert mon._running is False
 
     @pytest.mark.asyncio
     async def test_run_cancelled_error_returns_cleanly(self):

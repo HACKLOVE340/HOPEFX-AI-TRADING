@@ -509,13 +509,13 @@ DEPARTMENTS: Final[dict[str, Department]] = {
         memory=("recall_request",),
         awareness=("memory_not_durable",),
     ),
-    # The chat assistant's tools (Tier 3.1, owner-approved 2026-10-02). Three
+    # The chat assistant's tools (Tier 3.1, owner-approved 2026-10-02). Five
     # READ-ONLY lookups, each an HTTP call to the route the UI itself reads,
     # made as the signed-in user (`ai/assistant/caller.py`): the endpoint's own
     # auth, plan gate and rate limit apply. There is deliberately no mutating
     # action here — `run_loop` only offers READ_ONLY actions, and an order or a
     # settings change from chat needs a separate, confirmed step that does not
-    # exist yet. The chat planner narrows further to exactly these three
+    # exist yet. The chat planner narrows further to exactly these five
     # (`ai/assistant/agentic.py::CHAT_TOOLS`): this department's automatic
     # `recall_memory` would read other users' remembered turns.
     "assistant": Department(
@@ -544,6 +544,20 @@ DEPARTMENTS: Final[dict[str, Department]] = {
                 ToolRisk.READ_ONLY,
                 "The signed-in user's balance and where it came from (GET /api/billing/balance).",
                 assistant_ops.account_balance,
+            ),
+            _action(
+                "assistant",
+                "platform_status",
+                ToolRisk.READ_ONLY,
+                "Current platform health from GET /api/status; measured component state only.",
+                assistant_ops.platform_status,
+            ),
+            _action(
+                "assistant",
+                "recent_incidents",
+                ToolRisk.READ_ONLY,
+                "Recent platform incidents from GET /api/status/incidents.",
+                assistant_ops.recent_incidents,
             ),
         ),
         memory=("tool calls per turn (names only, never message text)",),

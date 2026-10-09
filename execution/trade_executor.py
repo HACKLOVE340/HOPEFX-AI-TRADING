@@ -76,6 +76,7 @@ class OrderStatus(Enum):
     REJECTED = "rejected"
     CANCELLED = "cancelled"
     ERROR = "error"
+    UNCERTAIN = "uncertain"
 
 
 @dataclass
@@ -84,8 +85,8 @@ class ExecutionResult:
 
     success: bool
     order_id: str | None
-    filled_quantity: float
-    average_price: float
+    filled_quantity: float | None
+    average_price: float | None
     commission: float
     status: OrderStatus
     message: str
@@ -459,7 +460,24 @@ class TradeExecutor:
         # already filled the order, and `order.id` did the same below.
         _raw_status = getattr(order, "status", "")
         order_status = str(getattr(_raw_status, "value", _raw_status)).lower()
+        # Native connectors can bypass the base adapter. These known aliases
+        # describe actual partial exposure and must enter the same tracking path.
+        if order_status in ("partially_filled", "partial_fill"):
+            order_status = "partial"
         order_ref = getattr(order, "order_id", None) or getattr(order, "id", None) or ""
+
+        if order_status in ("filled", "partial"):
+            quantity = getattr(order, "filled_quantity", None)
+            try:
+                measured_quantity = float(quantity) if not isinstance(quantity, bool) else math.nan
+            except (TypeError, ValueError, OverflowError):
+                measured_quantity = math.nan
+            if not order_ref or not math.isfinite(measured_quantity) or measured_quantity <= 0:
+                # A fill status alone cannot establish identifiable exposure.
+                # Leave the write-ahead intent for reconciliation; do not clear
+                # it by creating an empty or fictional position.
+                order_status = "uncertain"
+                logger.critical("Uncertain broker fill %s: no measured quantity or identifier", order_ref)
 
         if order_status in ("filled", "partial"):
             # The broker has ALREADY EXECUTED this order. A missing or zero

@@ -60,11 +60,30 @@ pytestmark = pytest.mark.unit
 UTC = timezone.utc
 
 
-def _shadow_result(predictions=1000, correct=700, pnl=120.0, champion_pnl=100.0, version="v2"):
+def _shadow_result(
+    predictions=1000,
+    correct=700,
+    pnl=120.0,
+    champion_pnl=100.0,
+    version="v2",
+    champion_correct=None,
+    challenger_only_wins=None,
+    champion_only_wins=None,
+):
+    if champion_correct is None:
+        champion_correct = int(predictions * 0.55)
+    if challenger_only_wins is None or champion_only_wins is None:
+        delta = correct - champion_correct
+        challenger_only_wins = max(delta, 0)
+        champion_only_wins = max(-delta, 0)
     return ShadowResult(
         model_version=version,
         predictions=predictions,
         correct_predictions=correct,
+        champion_correct_predictions=champion_correct,
+        challenger_only_wins=challenger_only_wins,
+        champion_only_wins=champion_only_wins,
+        ties=max(0, predictions - challenger_only_wins - champion_only_wins),
         total_pnl=pnl,
         champion_pnl=champion_pnl,
     )
@@ -92,37 +111,66 @@ class _ProbaModel:
 
 
 class TestSignificanceGate:
-    """The defect this file was written to find."""
+    """Paired challenger-vs-champion evidence on the same outcomes."""
 
     def test_a_clearly_winning_challenger_is_significant(self):
-        """70 % over 1000 predictions. Any binomial test says yes."""
-        assert ChampionChallenger()._test_significance(_shadow_result(1000, 700)) is True
+        result = _shadow_result(
+            predictions=1000,
+            correct=700,
+            champion_correct=550,
+            challenger_only_wins=200,
+            champion_only_wins=50,
+        )
+        assert ChampionChallenger()._test_significance(result) is True
 
-    def test_a_coin_flip_challenger_is_not_significant(self):
-        assert ChampionChallenger()._test_significance(_shadow_result(1000, 505)) is False
+    def test_a_near_tie_is_not_significant(self):
+        result = _shadow_result(
+            predictions=1000,
+            correct=610,
+            champion_correct=605,
+            challenger_only_wins=105,
+            champion_only_wins=100,
+        )
+        assert ChampionChallenger()._test_significance(result) is False
 
-    def test_a_worse_than_chance_challenger_is_not_significant(self):
-        assert ChampionChallenger()._test_significance(_shadow_result(1000, 400)) is False
+    def test_a_champion_winner_is_not_significant_for_the_challenger(self):
+        result = _shadow_result(
+            predictions=1000,
+            correct=500,
+            champion_correct=650,
+            challenger_only_wins=50,
+            champion_only_wins=200,
+        )
+        assert ChampionChallenger()._test_significance(result) is False
 
-    def test_a_small_sample_is_not_significant_even_at_high_accuracy(self):
-        """Ten flips landing 7 heads proves nothing."""
-        assert ChampionChallenger()._test_significance(_shadow_result(10, 7)) is False
+    def test_a_small_sample_is_not_significant_even_when_challenger_wins(self):
+        result = _shadow_result(
+            predictions=10,
+            correct=7,
+            champion_correct=5,
+            challenger_only_wins=2,
+            champion_only_wins=0,
+        )
+        assert ChampionChallenger()._test_significance(result) is False
 
-    def test_a_large_sample_makes_a_small_edge_significant(self):
-        assert ChampionChallenger()._test_significance(_shadow_result(10_000, 5300)) is True
+    def test_a_large_paired_edge_is_significant(self):
+        result = _shadow_result(
+            predictions=10_000,
+            correct=5700,
+            champion_correct=5400,
+            challenger_only_wins=700,
+            champion_only_wins=400,
+        )
+        assert ChampionChallenger()._test_significance(result) is True
 
     def test_the_verdict_is_a_python_bool(self):
-        verdict = ChampionChallenger()._test_significance(_shadow_result(1000, 700))
+        result = _shadow_result(
+            challenger_only_wins=200,
+            champion_only_wins=50,
+        )
+        assert type(ChampionChallenger()._test_significance(result)) is bool
 
-        assert type(verdict) is bool
-
-    def test_the_modern_scipy_api_is_the_one_used(self):
-        """binom_test is gone from every SciPy this project supports."""
-        from scipy import stats
-
-        assert hasattr(stats, "binomtest"), "the API this module now depends on"
-
-    def test_without_scipy_it_falls_back_to_a_threshold(self, monkeypatch):
+    def test_without_scipy_fails_closed(self, monkeypatch):
         import builtins
 
         real_import = builtins.__import__
@@ -133,15 +181,18 @@ class TestSignificanceGate:
             return real_import(name, *args, **kwargs)
 
         monkeypatch.setattr(builtins, "__import__", _no_scipy)
+        result = _shadow_result(
+            challenger_only_wins=200,
+            champion_only_wins=50,
+        )
+        assert ChampionChallenger()._test_significance(result) is False
 
-        good = _shadow_result(_SHADOW_MIN_PREDICTIONS, int(_SHADOW_MIN_PREDICTIONS * 0.7))
-        weak = _shadow_result(_SHADOW_MIN_PREDICTIONS, int(_SHADOW_MIN_PREDICTIONS * 0.5))
-
-        assert ChampionChallenger()._test_significance(good) is True
-        assert ChampionChallenger()._test_significance(weak) is False
-
-    def test_zero_predictions_does_not_raise(self):
-        assert ChampionChallenger()._test_significance(_shadow_result(0, 0)) is False
+    def test_zero_discordant_pairs_does_not_raise(self):
+        result = _shadow_result(
+            challenger_only_wins=0,
+            champion_only_wins=0,
+        )
+        assert ChampionChallenger()._test_significance(result) is False
 
 
 # ── drift reports ─────────────────────────────────────────────────────────────
@@ -240,7 +291,13 @@ class TestShadowResult:
             "model_version",
             "predictions",
             "correct_predictions",
+            "champion_correct_predictions",
             "accuracy",
+            "champion_accuracy",
+            "accuracy_improvement",
+            "challenger_only_wins",
+            "champion_only_wins",
+            "ties",
             "total_pnl",
             "champion_pnl",
             "pnl_improvement",
@@ -259,6 +316,52 @@ class TestDriftDetectorPsi:
         assert report.is_drifted is False
         assert report.score == 0.0
         assert report.affected_features == []
+
+    def test_a_fresh_detector_is_explicitly_unmeasured(self):
+        report = DriftDetector().check_drift()
+
+        assert report.details["measurement_status"] == "unmeasured"
+        assert report.details["measured_feature_count"] == 0
+
+    def test_live_only_feature_is_reported_unreferenced_not_silently_stable(self):
+        detector = DriftDetector()
+        for value in np.linspace(0.0, 1.0, 150):
+            detector.add_observation("dl_order_flow", float(value))
+
+        report = detector.check_drift()
+
+        assert report.is_drifted is False
+        assert report.details["measurement_status"] == "unmeasured"
+        assert report.details["unreferenced_observed_features"] == ["dl_order_flow"]
+        assert report.details["unreferenced_observed_feature_count"] == 1
+        assert report.details["psi_scores"] == {}
+
+    def test_mixed_historical_and_live_only_features_report_partial_coverage(self):
+        detector = DriftDetector()
+        reference = np.random.default_rng(0).normal(0, 1, 500)
+        detector.set_reference("historical_feature", reference)
+        for value in reference[:150]:
+            detector.add_observation("historical_feature", float(value))
+            detector.add_observation("dl_live_only", float(value))
+
+        report = detector.check_drift()
+
+        assert report.details["measurement_status"] == "partial"
+        assert report.details["measured_feature_count"] == 1
+        assert report.details["unreferenced_observed_features"] == ["dl_live_only"]
+
+    def test_all_scored_features_with_reference_and_samples_report_measured(self):
+        detector = DriftDetector()
+        reference = np.random.default_rng(0).normal(0, 1, 500)
+        detector.set_reference("rsi", reference)
+        for value in reference[:150]:
+            detector.add_observation("rsi", float(value))
+
+        report = detector.check_drift()
+
+        assert report.details["measurement_status"] == "measured"
+        assert report.details["measured_feature_count"] == 1
+        assert report.details["unreferenced_observed_feature_count"] == 0
 
     def test_the_window_is_bounded(self):
         detector = DriftDetector()
@@ -420,7 +523,9 @@ class TestShadowDeployment:
     async def test_a_failing_shadow_never_affects_the_others(self):
         """Shadow predictions must not be able to disturb live trading."""
         shadow = ShadowDeployment()
-        broken = MagicMock()
+        # spec restricts the mock to `predict`; an unrestricted MagicMock would also
+        # answer `predict_proba` (which the shadow path prefers) and never fail.
+        broken = MagicMock(spec=["predict"])
         broken.predict.side_effect = RuntimeError("challenger exploded")
         shadow.deploy_shadow("broken", broken)
         shadow.deploy_shadow("good", _Model(0.6))
@@ -450,14 +555,14 @@ class TestShadowDeployment:
         assert shadow.get_shadow_results()["v2"].correct_predictions == 0
 
     @pytest.mark.asyncio
-    async def test_without_an_outcome_only_the_count_advances(self):
+    async def test_without_an_outcome_no_evidence_count_advances(self):
         shadow = ShadowDeployment()
         shadow.deploy_shadow("v2", _Model(0.9))
 
         await shadow.run_shadow_prediction(np.zeros(5), 0.5)
 
         result = shadow.get_shadow_results()["v2"]
-        assert (result.predictions, result.correct_predictions) == (1, 0)
+        assert (result.predictions, result.correct_predictions) == (0, 0)
 
     def test_pnl_accumulates(self):
         shadow = ShadowDeployment()
@@ -491,6 +596,18 @@ class TestPromotionEligibility:
     def test_accuracy_below_the_floor_is_not_eligible(self):
         n = _SHADOW_MIN_PREDICTIONS + 100
         shadow = self._shadow_with(predictions=n, correct=int(n * 0.51))
+
+        assert shadow.evaluate_for_promotion("v2") is False
+
+    def test_no_accuracy_improvement_over_champion_is_not_eligible(self):
+        n = _SHADOW_MIN_PREDICTIONS + 100
+        shadow = self._shadow_with(
+            predictions=n,
+            correct=int(n * 0.7),
+            champion_correct=int(n * 0.7),
+            pnl=120.0,
+            champion_pnl=100.0,
+        )
 
         assert shadow.evaluate_for_promotion("v2") is False
 
@@ -547,7 +664,7 @@ class TestPromoteIfReady:
 
     @pytest.mark.asyncio
     async def test_promotion_is_recorded_in_the_history(self):
-        cc = ChampionChallenger()
+        cc = ChampionChallenger(model_registry=MagicMock())
         await cc.promote_if_ready(self._ready_shadow(), "v2")
 
         assert cc.promotion_history[-1]["version_id"] == "v2"
@@ -556,7 +673,7 @@ class TestPromoteIfReady:
     @pytest.mark.asyncio
     async def test_a_promoted_shadow_is_retired(self):
         shadow = self._ready_shadow()
-        await ChampionChallenger().promote_if_ready(shadow, "v2")
+        await ChampionChallenger(model_registry=MagicMock()).promote_if_ready(shadow, "v2")
 
         assert "v2" not in shadow.get_shadow_results()
 
@@ -571,20 +688,20 @@ class TestPromoteIfReady:
         assert cc.promotion_history == []
 
     @pytest.mark.asyncio
-    async def test_without_a_registry_it_still_promotes_locally(self):
+    async def test_without_a_registry_promotion_fails_closed(self):
         cc = ChampionChallenger(model_registry=None)
 
-        assert await cc.promote_if_ready(self._ready_shadow(), "v2") is True
+        assert await cc.promote_if_ready(self._ready_shadow(), "v2") is False
 
     @pytest.mark.asyncio
-    async def test_a_registry_without_a_promote_method_is_tolerated(self):
+    async def test_a_registry_without_a_promote_method_fails_closed(self):
         cc = ChampionChallenger(model_registry=SimpleNamespace())
 
-        assert await cc.promote_if_ready(self._ready_shadow(), "v2") is True
+        assert await cc.promote_if_ready(self._ready_shadow(), "v2") is False
 
     @pytest.mark.asyncio
     async def test_the_history_is_json_serialisable(self):
-        cc = ChampionChallenger()
+        cc = ChampionChallenger(model_registry=MagicMock())
         await cc.promote_if_ready(self._ready_shadow(), "v2")
 
         json.dumps(cc.promotion_history)

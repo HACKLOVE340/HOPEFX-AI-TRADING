@@ -204,12 +204,12 @@ const MLDashboard: React.FC = () => {
             {tiles.map((t) => (
               <div key={t.label} style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' }}>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>{t.label}</div>
-                <div style={{ fontSize: 18, fontWeight: 700 }}>{t.value}</div>
+                <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700 }}>{t.value}</div>
               </div>
             ))}
           </div>
 
-          <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Shadow Models</h2>
+          <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Shadow Models</h2>
           <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12, marginBottom: 20 }}>
             {Object.keys(shadows).length === 0 ? (
               <div style={{ color: 'var(--text-muted)', padding: 8 }}>No shadow deployments.</div>
@@ -228,7 +228,7 @@ const MLDashboard: React.FC = () => {
             )}
           </div>
 
-          <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Retrain / Promotion History</h2>
+          <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Retrain / Promotion History</h2>
           <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12 }}>
             {history.length === 0 ? (
               <div style={{ color: 'var(--text-muted)', padding: 8 }}>No retrain history yet.</div>

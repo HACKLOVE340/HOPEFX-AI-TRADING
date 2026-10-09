@@ -22,10 +22,14 @@ gated off unless an operator deliberately enables it. [run.py, app.py]
 
 ## Paper trading and live trading
 
-The default deployment trades on paper (simulated money). Live trading requires
+The default deployment initialises paper trading (simulated money) with the
+autonomous engine idle. Paper engine auto-start requires explicit
+`ENGINE_AUTOSTART=true`. Personal paper trading needs no external broker
+credentials. Shared-engine fills are shown in Superadmin → Trading Engine,
+separately from personal trade history. Live trading requires
 two explicit switches (`ENGINE_AUTOSTART=true` and `LIVE_TRADING_ENABLED=true`)
 plus the kill switch and deployment gates, so a fresh install cannot trade real
-money by accident. [core/startup_factories.py, CLAUDE.md "An API deployment
+money by accident. [core/startup_factories.py, CLAUDE.md "App startup
 carries a trading engine"]
 
 ## Risk management and the kill switch
@@ -79,8 +83,11 @@ same chain. API keys are set in the server environment, never in the browser.
 
 ## The AI Assistant and images
 
-The AI Assistant (/ai-assistant) and the support widget answer questions about
-the platform, trading concepts and the user's own context. A user can attach an
+The AI Assistant (/ai-assistant) is the platform's general-purpose conversational
+AI. It can answer ordinary knowledge, reasoning, writing, planning, software,
+business and research questions as well as questions about HOPEFX, trading and
+the user's supplied context. Trading is a specialist domain, not its conversational
+boundary. A user can attach an
 image (PNG, JPEG, WebP or GIF, up to 5 MB each, four per message); it is sent to
 the vision chain. If no model that can see images is configured, the assistant
 says so instead of answering without looking. Conversation history is kept per
@@ -132,3 +139,34 @@ any vendor API key and without sending prompts off the machine. Set
 another host. A vision-capable local model (llava, llama3.2-vision, ...) lets the
 assistant read images locally; set `OLLAMA_VISION_MODEL` to choose one.
 [ai/local_model.py, ai/gateway/adapters.py]
+
+
+## Broker-free personal paper lifecycle — 2026-10-05
+
+Personal paper accounts resolve without a shared broker or external credentials.
+Orders, open positions, balance/equity, partial/full closes and closed outcomes
+come from the authenticated user's account. Opposite fills reduce, flatten or
+reverse exposure; realized history includes both entry and exit commission.
+Price-engine callbacks enforce stored stop-loss/take-profit protection and
+preserve quote timestamps. The size gate reads the user's paper quote when the
+shared engine is absent. Standard risk assessment uses each paper account's
+starting capital and equity rather than the shared engine baseline. Configured
+limits, the deployment-wide halt and CVaR gate remain enforced. Failed paper-account creation refuses shared-book
+fallback; measured zero balances stay zero. Redis restores orders, brackets,
+entry fees and closed outcomes, and paper working state has no expiry.
+
+The normal order route is market-only; it rejects limit/stop requests with 422
+instead of silently filling them at market. The advanced-order route retains
+its separate lifecycle. Broker status distinguishes an offline simulation from
+an active market-data feed. Personal paper fills now require a fresh market-data quote by default;
+`PAPER_RAISE_ON_STALE=false` explicitly permits static offline demos. Cash balance
+changes on realized P&L or fees; open marks change equity. Personal performance,
+weekly counts, equity curves and exports derive from the same account as Positions
+and Recent Trades. Closed trades alone count as performance trades. The startup
+signal loop may execute orders only when `ENGINE_AUTOSTART=true` as well as
+`SIGNAL_ENGINE_AUTO_TRADE=true`. Memory-only accounts do not survive restart.
+
+Verification and remaining limits are recorded in
+`docs/audit/evidence/paper-lifecycle-2026-10-05.json`. This change does not certify
+the alternative paper engine, multi-worker coherence, atomic recovery during
+a Redis outage, full CI, deployed browser behavior, or live trading.

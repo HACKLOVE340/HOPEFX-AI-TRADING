@@ -109,6 +109,7 @@ async def trigger_retraining(request: ManualRetrainRequest, user: TokenPayload =
             drift_report=manual_report,
             model_registry=pipeline._model_registry,
             data_store=pipeline._data_store,
+            event_bus=pipeline._event_bus,
         )
 
         if version_id:

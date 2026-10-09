@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import uuid
 from collections.abc import Mapping
 from collections import deque
@@ -35,6 +36,17 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 UTC = timezone.utc
+
+
+def _require_positive_finite(value: float, name: str) -> None:
+    """Reject invalid accounting measurements before a lifecycle mutation."""
+    try:
+        valid = not isinstance(value, bool) and math.isfinite(value) and value > 0
+    except (TypeError, ValueError, OverflowError):
+        valid = False
+    if not valid:
+        raise ValueError(f"{name} must be a positive finite measurement")
+
 
 # ── Optional Prometheus metrics ───────────────────────────────────────────────
 try:
@@ -314,10 +326,11 @@ class PositionManager:
         """
         if side not in ("BUY", "SELL"):
             raise ValueError(f"side must be 'BUY' or 'SELL', got {side!r}")
-        if quantity <= 0:
-            raise ValueError(f"quantity must be > 0, got {quantity}")
-        if entry_price <= 0:
-            raise ValueError(f"entry_price must be > 0, got {entry_price}")
+        _require_positive_finite(quantity, "quantity")
+        _require_positive_finite(entry_price, "entry_price")
+        for name, value in (("stop_loss", stop_loss), ("take_profit", take_profit)):
+            if value is not None:
+                _require_positive_finite(value, name)
 
         with self._make_span_ctx("position_manager.open") as span:
             if hasattr(span, "set_attribute"):
@@ -397,8 +410,7 @@ class PositionManager:
             PositionNotFoundError: When no open position exists for *symbol*.
             ValueError: When *fill_price* is invalid.
         """
-        if fill_price <= 0:
-            raise ValueError(f"fill_price must be > 0, got {fill_price}")
+        _require_positive_finite(fill_price, "fill_price")
 
         with self._make_span_ctx("position_manager.close") as span:
             if hasattr(span, "set_attribute"):
@@ -410,6 +422,11 @@ class PositionManager:
                 if pos is None:
                     raise PositionNotFoundError(symbol)
 
+                # Restored/publicly mutable records also require valid inputs.
+                # Keep exposure visible when reconciliation cannot be measured.
+                _require_positive_finite(pos.entry_price, "entry_price")
+                _require_positive_finite(pos.quantity, "quantity")
+
                 now = datetime.now(UTC)
                 duration_seconds = (now - pos.opened_at).total_seconds()
 
@@ -417,6 +434,9 @@ class PositionManager:
                     realized_pnl = (fill_price - pos.entry_price) * pos.quantity
                 else:
                     realized_pnl = (pos.entry_price - fill_price) * pos.quantity
+
+                if not math.isfinite(realized_pnl):
+                    raise ValueError("realized_pnl must be a finite measurement")
 
                 result = PositionCloseResult(
                     position_id=pos.position_id,
@@ -464,14 +484,17 @@ class PositionManager:
 
         # ── Notify paper trading clock (Sharpe tracker) ───────────────────────
         # record_fill() expects a fractional return: pnl / entry_value.
-        # entry_value = entry_price * quantity.  Guard against zero entry_price.
+        # entry_value = entry_price * quantity. Unmeasured notional is absent.
         # Call is best-effort — a clock import error must not block position close.
         try:
             entry_value = pos.entry_price * pos.quantity
-            trade_return = result.realized_pnl / entry_value if entry_value != 0.0 else 0.0
-            from brokers.oanda_paper_clock import get_clock
+            if math.isfinite(entry_value) and entry_value > 0:
+                trade_return = result.realized_pnl / entry_value
+                from brokers.oanda_paper_clock import get_clock
 
-            get_clock().record_fill(trade_return=trade_return, symbol=symbol)
+                get_clock().record_fill(trade_return=trade_return, symbol=symbol)
+            else:
+                logger.warning("PositionManager: closed return unmeasured; invalid entry notional")
         except Exception as exc:
             logger.debug("PositionManager: paper clock record_fill failed: %s", exc)
 
@@ -502,7 +525,15 @@ class PositionManager:
 
         Raises:
             PositionNotFoundError: When no open position exists for *symbol*.
+            ValueError: When a supplied mark or protection price is invalid.
         """
+        for name, value in (
+            ("last_price", last_price),
+            ("stop_loss", stop_loss),
+            ("take_profit", take_profit),
+        ):
+            if value is not None:
+                _require_positive_finite(value, name)
         async with self._lock:
             pos = self._positions.get(symbol)
             if pos is None:

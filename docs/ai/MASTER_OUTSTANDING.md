@@ -26,6 +26,272 @@ they are not equally trustworthy, so they are separated:
 
 ---
 
+## Broker order-status capability gap — 2026-10-07
+
+Audit item 7b has two parts. The manager now classifies an absent/non-callable
+`get_order` method and an explicit `NotImplementedError` as
+`BrokerCapabilityError`, without recording a venue failure or triggering
+failover. Actual lookup failures remain broker failures. The focused regression
+was observed failing on the original manager and passing after the change using
+standard-library unittest in a partial source snapshot. Full pre-commit and
+pytest remain unverified there.
+
+The OANDA `GET /orders/{orderID}` adapter and practice-account round-trip
+remain owner-blocked with item 7. This manager-side change does not claim live
+order-status support or authorize live trading. See `docs/audit/TODO.md` §7b.
+
+## Shared paper market-tick bridge — 2026-10-07
+
+The canonical paper broker is connected and its account restore checked before the
+engine advertises readiness. Seed prices are not treated as feed ticks. A fresh,
+timestamped quote marks the same broker used for fills and stop/target exits,
+the execution tick cache and the position tracker even before an H1 bar closes.
+Only measured broker closures with matching opening-order lineage, symbol, side,
+exposure and entry price remove tracker positions; disagreement is logged for
+reconciliation. Brackets test the executable bid for long exits and ask for
+short exits.
+Data-layer enrichment requires matching symbol, valid quote shape and its own
+fresh source timestamp. Source ticks cannot be refreshed by enrichment, and
+older or replayed paper quotes cannot trigger brackets after newer quotes. A cached
+enrichment tick cannot suppress a newer feed quote.
+
+Four reviewer-driven regression assertions failed against the draft before the
+fixes (stale enrichment, timestamp preservation, opposite-side deletion and
+out-of-order bracket closure). The local scoped bridge suite has 18 passing
+cases and the related execution suite 32 passing cases. The changed test file
+passes Ruff; the two production files retain exactly 66 existing Ruff findings
+from the branch baseline, with no added finding. Compilation passes.
+Full repository pre-commit and integration checks cannot be run in the partial
+source snapshot and remain pending under the owner's explicit verification
+handoff. Redis multiworker restore and timestamp ordering, full feed/browser/venue behavior,
+and durable tracker reconciliation still need end-to-end proof. Model edge is unproven;
+live signals remain off. See `tests/unit/test_shared_paper_tick_bridge.py` and
+`evidence/flows/shared-paper-ticks/command-transcript.json`.
+
+
+## Paper account-query quote and closure continuation — 2026-10-07
+
+Account queries and fill-time feed refreshes now send candidate quotes through the
+same broker acceptance checks as event ticks. A rejected feed quote cannot
+rewrite the account mark, settle a bracket or supply the directional fill price.
+Boolean quote fields also refuse. The broker retains query-time bracket closure
+evidence by trade ID until the shared engine matches its opening identity,
+closes tracker exposure and acknowledges that exact trade; unmatched closures
+remain flagged for reconciliation.
+
+Five follow-up regressions failed locally before these repairs: malformed and
+stale account-query quotes, wrong-symbol directional fill, boolean quote and a
+query-time close lost on the next tick. The combined bridge suite has 23 passing
+cases; the related execution suite has 32. Changed tests pass Ruff, compilation
+passes, and the two production files retain the branch's 66 pre-existing Ruff
+findings with no additions. See `tests/unit/test_shared_paper_tick_bridge.py`
+and `evidence/flows/shared-paper-query/command-transcript.json`.
+
+Pending closure evidence and tick ordering remain process-local. Redis
+multiworker/restart durability, unmatched-closure retention and full feed/venue
+integration still require proof; full repository pre-commit is pending under
+the owner's explicit verification handoff. Live signals remain off.
+
+## AI/ML final-verification continuation — 2026-10-06
+
+Continuation of repair program #12, preserving the newer branch commits rather
+than reopening the 233 AI Hub rows. The source repairs through `bf7de870` cover:
+
+- immutable registered model version identities;
+- cancelled retraining, failed-monitor recovery, shutdown cleanup, and concurrent startup;
+- measured-only OHLCV drift references and retry after missing startup history;
+- exact verified shadow payloads and qualified, unchanged emergency rollback;
+- admin registry changes reaching the real integrity-checked serving reload.
+
+Audit details are in
+`docs/audit/2026-10-06-model-registry-version-identity.md`,
+`docs/audit/2026-10-06-continuous-learning-task-lifecycle.md`,
+`docs/audit/2026-10-06-continuous-learning-reference-recovery.md`,
+`docs/audit/2026-10-06-registry-verified-snapshot-and-rollback.md`, and
+`docs/audit/2026-10-06-admin-model-serving-handoff.md`.
+
+The combined focused local execution reported **75 passed, 1 deselected in
+7.27s**. The deselected shipped-bundle check needs `current.pkl`, absent from the
+local text-source snapshot; it is not certified as passed. These selected tests
+do not certify a complete deployment or every backend/frontend test.
+
+At `bf7de870`, CI run `37479172334` and Security run `37479172409` were retried.
+Their new jobs again reported `steps=null` and `logs_url=null`. CodeQL run
+`37479172282` reported workflow success, but both analysis jobs reported failure
+with the same absence of execution evidence. None is counted as an executed
+source/test/analysis pass or as a demonstrated source failure.
+
+**#12 remains open.** Full hosted CI, deployed brokerless-paper/AI end-to-end
+proof, actual Redis multiworker failover and recovery, pending evidence durability,
+broader performance-drift production reachability, real model/provider latency,
+and real device/venue validation still require their own evidence. Genuine
+directional edge, missing eligible artifacts, and owner-only activation decisions
+remain separate from wiring fixes. No promotion threshold, trade-evidence gate,
+risk control, or live-trading authorization was weakened; no real-money trading
+was enabled.
+
+## Generated strategy activation repair — 2026-10-06
+
+The notification role, registry identity, MovingAverage live contract and OHLCV
+bridge were repaired at branch head 205bd730. This follow-up closes generated
+strategy reachability without weakening live controls. Active dynamic versions
+record the scope that was actually authorised and start their compiled instance.
+Runtime uses the same candles-history contract exercised by the mandatory dry
+run. Generated strategies reach the canonical StrategyBrain -> risk -> execution
+path only when both activation scope and deployment broker are paper.
+Candidate-less generated code is refused at live scope; live still requires the
+validated-candidate evidence and explicit human approval boundary.
+
+The registry remains memory-only and reports durable=false,
+cross_worker_coherent=false and storage=memory_only. Redis/multiworker restart
+proof, deployed browser paper proof, model/provider latency, physical
+voice/vision devices, live-venue behavior and hosted CI remain runtime
+verification items. No live activation or model promotion is certified here.
+
+## AI and trading runtime repair — 2026-10-06
+
+Warm workers now read durable memory from SQL; correction, deletion, session
+clearing and proposal decisions cannot resurrect cached facts. Storage outages
+report unavailable. Jobs persist real admission and progress, release capacity
+when workers finish, and preserve cancellation/timeout against late results.
+Legacy order callers now share canonical authorization, risk and kill-switch
+checks. Missing safety controls refuse execution. Signal callers preserve
+brackets and count only measured fills. Pending acknowledgements and unverified
+execution never increment fill counters or publish fictitious trades; partial
+fills report actual quantity. Broker normalization no longer substitutes requested
+quantity or price for execution measurements. The executor keeps reconciliation
+intent for uncertain replies and retains provisional-price tracking when real
+quantity is confirmed. Chart, order-entry and voice callers retain those
+states instead of announcing full success.
+
+AI preparation now avoids repeated readiness probes within one routing decision
+and repeated role resolution within one brief. Policy remains fresh per decision.
+Timed-out/cancelled chat planners cancel their asynchronous waiter and do not
+start another final generation. The controlled preparation benchmark is evidence
+of less overhead, **not measured local or hosted model inference speed**. Ordinary
+chat remains buffered; an already-running synchronous provider call may finish.
+
+A forward merge revision joins the SQL-memory and tick-time migration heads;
+existing revisions are unchanged. Isolated SQLite migration replay and repeated
+upgrade pass. The missing cone-math import is repaired without changing weights
+or model-promotion thresholds. The registry remains 233 live, 0 staged, 0 planned;
+that registry measurement does not certify every production runtime path.
+
+Evidence and explicit remaining limits:
+`docs/audit/evidence/ai-trading-2026-10-06.json` and
+`docs/audit/evidence/ai-performance-2026-10-06.json`. Real venue/device/model-speed
+proof, actual Redis multiworker outage recovery, full hosted CI, broader runtime
+caller/feed-outage proof, missing model artifacts and directional-edge research
+remain open. No live activation or model promotion is certified by this patch.
+
+## Broker-free personal paper lifecycle — 2026-10-05
+
+Personal paper accounts resolve without a shared broker or external credentials.
+Orders, open positions, balance/equity, partial/full closes and closed outcomes
+come from the authenticated user's account. Opposite fills reduce, flatten or
+reverse exposure; realized history includes both entry and exit commission.
+Price-engine callbacks enforce stored stop-loss/take-profit protection and
+preserve quote timestamps. The size gate reads the user's paper quote when the
+shared engine is absent. Standard risk assessment uses each paper account's
+starting capital and equity rather than the shared engine baseline. Configured
+limits, the deployment-wide halt and CVaR gate remain enforced. Failed paper-account creation refuses shared-book
+fallback; measured zero balances stay zero. Redis restores orders, brackets,
+entry fees and closed outcomes, and paper working state has no expiry.
+
+The normal order route is market-only; it rejects limit/stop requests with 422
+instead of silently filling them at market. The advanced-order route retains
+its separate lifecycle. Broker status distinguishes an offline simulation from
+an active market-data feed. Personal paper fills now require a fresh market-data quote by default;
+`PAPER_RAISE_ON_STALE=false` explicitly permits static offline demos. Cash balance
+changes on realized P&L or fees; open marks change equity. Personal performance,
+weekly counts, equity curves and exports derive from the same account as Positions
+and Recent Trades. Closed trades alone count as performance trades. The startup
+signal loop may execute orders only when `ENGINE_AUTOSTART=true` as well as
+`SIGNAL_ENGINE_AUTO_TRADE=true`. Memory-only accounts do not survive restart.
+
+Verification and remaining limits are recorded in
+`docs/audit/evidence/paper-lifecycle-2026-10-05.json` and the visibility follow-up
+in `docs/audit/evidence/paper-visibility-2026-10-05.json`. This change does not certify
+the alternative paper engine, multi-worker coherence, atomic recovery during
+a Redis outage, full CI, deployed browser behavior, or live trading.
+
+## ML retrain candidate validation repair — 2026-10-06
+
+The weekly and quarterly retrain workflows now distinguish a smoke validation
+from a real candidate retrain. The real jobs are labelled by the clean window
+they actually execute (6 years with a 2-year OOS holdout), rather than claiming
+a 50-year run while passing `--years 6 --oos-years 2`.
+
+A new fail-closed candidate gate,
+`scripts/ci/gate_candidate_model.py`, evaluates the exact
+`advanced_oos.pkl` / `advanced_oos_meta.json` emitted by that workflow run.
+It refuses missing artifacts, stale `data_end`, missing/non-finite metrics,
+failure to beat the same-window majority-class baseline, an OOS AUC confidence
+lower bound at or below 0.5, or a failed trade-level Sharpe gate. Gate M remains
+a separate regression test of the general ML pipeline and is no longer treated
+as proof that a newly trained candidate itself has edge.
+
+Evidence: `tests/unit/test_candidate_model_gate.py`. GitHub-hosted retrain jobs
+observed on 2026-10-04 still show zero executed steps before the training jobs
+are reached; that runner/account execution condition remains external runtime
+evidence, not a model-training failure, and must not be reported as a completed
+retrain.
+
+## Order-control exception repair — 2026-10-05
+
+Issue #329 is repaired in the proposed change, pending review and full CI.
+`SmartRouter.route_and_execute` now rejects an order with
+`unauthorized:check_failed` if the authorization facade raises.
+`OrderLifecycleManager.submit_order` returns `False` before `PENDING_NEW`
+or async submission when authorization or human approval raises. Exception
+logs record the error class rather than its potentially sensitive message.
+
+Evidence: `tests/unit/test_order_control_exceptions.py` injects runtime, import
+and attribute failures in off, monitor and enforce modes, checks the injection
+ran, and asserts zero submission calls and unchanged OMS state. Existing
+monitor-mode findings and successful approvals retain their established
+behavior. This repairs exceptions escaping the facade; it does not change
+the facade's existing internal exception/feature-flag policy. Full CI and
+live-broker validation remain unverified. See `docs/GATE_EVIDENCE.toml`.
+
+---
+
+## Startup and paper-history repair — 2026-10-05
+
+The proposed repair changes paper engine startup from implicit opt-out to
+explicit opt-in: `ENGINE_AUTOSTART` defaults to `false`. Live retains its extra
+activation requirement. Market data and the internal paper broker can still
+initialise without starting autonomous trading. Explicit paper opt-in remains
+tested. Existing runtime/deployment overrides must be checked when deploying.
+
+The broker settings page was reading `/api/broker/status` as a flat record,
+although the API returns `broker: {broker_type, connected, ...}`. The nested
+object became the selected broker type, showing external credential controls
+even for paper. It now reads the contract and keeps saved account selection
+independent from deployment connectivity. No external credentials are needed
+for the internal paper simulator.
+
+`HopeFXEngine` logs fills to `monitoring.trade_logger` CSV files; personal pages
+read per-user broker state/database history, while the P&L module expects an
+`_fill_history` that this engine does not populate. The new Superadmin →
+Trading Engine table reads the persisted shared-engine log via the protected,
+audited `/api/superadmin/trading/engine/fills` route. It labels that account
+explicitly and does not expose its book on personal endpoints. It survives
+logger/server restarts while the log directory persists.
+
+Remaining: legacy shared fills have no user attribution and cannot safely be
+assigned to a personal account. The existing P&L calculation bridge and
+per-user autonomous-engine lifecycle remain incomplete. The Resume endpoint
+only clears a pause flag; it does not start an idle engine. This change does
+not claim those workflows complete or validate a running deployment.
+
+Evidence: `tests/unit/test_api_process_declares_its_trading_role.py`,
+`tests/unit/test_engine_fill_history.py`,
+`frontend/src/test/broker_settings_contract.test.tsx`, and
+`frontend/src/test/engine_fill_history.test.tsx`.
+
+---
+
 ## §A — Decisions to pick
 
 These are not blocked on engineering. They are blocked on someone deciding.
@@ -122,6 +388,44 @@ These are not blocked on engineering. They are blocked on someone deciding.
 > of bars. The promotion gate refuses it. **The pipeline needs a modelling
 > rethink (features/target), not more data.**
 >
+> **2026-10-08 promotion-boundary repair:** The same skill gate now refuses
+> finite but impossible accuracy or AUC lower bounds above 1.0, in addition
+> to its existing missing/non-finite and majority-baseline checks. Both
+> 1.01 inputs were accepted in the pre-fix regression run; the focused
+> standard-library tests now pass, including a valid candidate. See
+> `tests/unit/test_oos_skill_probability_bounds.py` and `docs/GATE_EVIDENCE.toml`.
+> Full registry promotion and pre-commit gates remain unverified in this
+> partial workspace.
+>
+> **2026-10-08 statistical-gate follow-up:** `ModelRegistry._gate_check`
+> now refuses absent, non-finite, out-of-range or non-numeric OOS accuracy
+> and p-values before promotion; a Sharpe verdict must be a real boolean.
+> Registration and metadata bootstrap no longer turn the string `"false"`
+> into a passing Sharpe verdict. Seven focused regression tests include a
+> direct `promote()` refusal for NaN p-value and a valid gate-opening case;
+> full suite and pre-commit remain unverified in the partial workspace.
+>
+> **2026-10-08 recency follow-up:** `data_end` after the current UTC date
+> is now refused as unproven recency, before any candidate becomes active.
+> `test_future_training_data_is_not_fresh` failed on a future date reported
+> as `-1 days old`, then passed with a direct promotion refusal. Full suite
+> and pre-commit remain unverified in this partial workspace.
+>
+> **2026-10-08 serving-provenance repair:** Registration no longer truncates
+> fractional or boolean timeframe seconds and target-horizon bars into valid
+> integers. The serving gate also refuses fractional/non-finite timeframe
+> metadata. `test_model_provenance_whole_bars.py` failed on the old conversion
+> and passes for the refusal and a valid whole-number contract. This verifies
+> the registry boundary locally; a real model serving round trip remains open.
+>
+> **2026-10-08 threshold-config follow-up:** Non-finite or out-of-range
+> `REGISTRY_MIN_OOS_ACC` and `REGISTRY_MAX_OOS_PVAL` values now make the
+> statistical promotion gate refuse a candidate. Before this repair, NaN
+> disabled the corresponding comparison, while an over-1 p-value cap could
+> admit a weak significance result. The regression failed first and now
+> passes; a valid configured gate still opens. Full suite and pre-commit
+> remain unverified in this partial workspace.
+>
 > **Still open:**
 > - ~~The live scorer builds only base features, so a new model would still
 >   face zero-filled extended features unless it uses
@@ -130,7 +434,12 @@ These are not blocked on engineering. They are blocked on someone deciding.
 >   `ml.features_extended.build_inference_features` is the training builder,
 >   used by both live scorers. Test:
 >   `test_live_scorer_builds_extended_features_instead_of_zero_filling_them`.
-> - `train_final_model`'s 80/20 split has no purge gap.
+> - ~~`train_final_model`'s 80/20 split has no purge gap.~~ **Fixed 2026-10-06.**
+>   `ml.train_advanced._purged_holdout_split` removes a gap equal to the
+>   forward-label horizon before the final holdout, and `train_final_model`
+>   records `purge_gap` / `purged_rows` in its metrics. The dated OOS split
+>   also purges the same horizon. Evidence:
+>   `tests/unit/test_a0_oos_split_by_date.py` plus the final-model tests.
 >
 > **Prediction-component audit, 2026-09-25 → 2026-10-01:
 > `docs/audit/2026-09-25-prediction-component-audit.md`.** The owner asked
@@ -1190,13 +1499,14 @@ $ grep -rn "record_attack" --include="*.py" . | grep -v ./.venv
 ```
 
 `record_attack_event`'s own docstring says *"Called by middleware / auth
-rate-limiter to record an attack."* Nothing calls it. The endpoint therefore
-returns `{"events": [], "total": 0}` whatever is happening to the platform —
-shown to an operator who is looking at it precisely because they suspect
-something is wrong. Recorded as F273.
+rate-limiter to record an attack."* Nothing calls it. The endpoint's buffers therefore
+read empty regardless of real attacks. It now returns `feed_status: "unwired"`;
+the dashboard shows an unknown total and "Feed not connected" rather than
+presenting that empty buffer as zero actual threats. Recorder wiring remains
+F273.
 
-**Why this is not a patch.** Three questions have to be answered before anything
-is wired, and none of them has a defensible default:
+**Why recorder wiring remains open.** Three questions have to be answered
+before anything is recorded, and none has a defensible default:
 
 | Question | Why it cannot be defaulted |
 |---|---|
@@ -1207,10 +1517,9 @@ is wired, and none of them has a defensible default:
 **Holding position:** the buffer's semantics are pinned by
 `tests/unit/test_security_monitor_feed.py` (newest-first, bounded, a total that
 keeps counting past the window it can hold), so the day it is wired the
-behaviour is already specified. The feed stays honestly empty until then —
-which is better than the alternative only because nobody currently believes it.
-That last part is the risk: the dashboard does not say "not wired", it says
-"0 attacks".
+behaviour is already specified. The feed remains unwired; the API and
+dashboard now state that explicitly. A real attack count still requires the
+owner's event policy and a production recorder, followed by runtime proof.
 
 ### A16. Which router owns the lockdown path, and should clearing it reach Redis?
 
@@ -1332,8 +1641,9 @@ a real one-sided rally, so treat the first sustained uptrend as new behaviour.
 
 ### A19. Four decisions in `strategies/manager.py`, the package's most-imported module
 
-Found covering it from 31.7% to 90.6%. All four are measured; none is patched,
-because each fix changes a number the platform reports or trades on.
+Found covering it from 31.7% to 90.6%. All four are measured. F285 is fixed
+below; the other three remain open because they change a number the platform
+reports or trades on.
 
 **1. A mean-reversion stop on the wrong side of its own entry (F286, HIGH).**
 The stop is anchored to the band, not the fill: `stop_loss = lower * 0.99` on a
@@ -1363,66 +1673,41 @@ instead of equity. A percentage needs capital in the denominator and P&L does no
 carry it, so the choice is: report drawdown in currency, take a starting-capital
 input, or keep the fraction and document that it is P&L-relative.
 
-**4. `profit_factor` is `float("inf")` with no losses (F285).** Not
-JSON-serialisable under a strict encoder. `None` is the honest value; it changes
-the field's type for consumers.
+**4. ~~`profit_factor` is `float("inf")` with no losses (F285).~~ Fixed
+2026-10-07.** It is now `None` until a gross-loss denominator exists, and a
+finite ratio after losses. The focused unittest failed on `inf` before the
+change, then passed with strict JSON serialization; the existing strategy
+manager tests were updated to the new contract. Full pytest and pre-commit
+remain unverified in the partial workspace.
 
-### A20. Is the fiat wallet the withdrawal ledger, or is it retired?
+### A20. Fiat wallet ledger — decision accepted, rollout pending
 
-`payments/wallet.py::WalletManager` is ~700 lines of correct, tested,
-exact-`Decimal` ledger — balance validation, a rollback when the ledger write is
-refused, freeze and transfer paths — and **no production module uses it**.
-Measured by an exhaustive sweep of every tracked `.py`: the only references are
-its own module, the `payments/__init__.py` export, `core/app_state.py` declaring
-the slot as `None`, and `core/startup_factories.py::init_wallet`, which builds one
-into `app_state.wallet_manager` that nothing ever reads. Dynamic access was
-checked too — no string form of the name appears anywhere.
+**Decision:** ADR 0021 (2026-09-18) chose `WalletManager` as the money ledger.
+Before that decision, no production path called its credit or debit methods;
+`wallet_transactions` was empty, so AML's daily withdrawal count and volume
+rules and the health aggregation could only read zero. That was the historical
+**WALLET-DEAD** finding, not the current wiring state.
 
-This is `portfolio/pms.py`'s shape (F158), not F208's: the module is not merely
-unwired, it is **unreferenced**. The user-facing surface reads elsewhere —
-`/billing/balance` reads the broker account and the subscription manager,
-`/billing/transactions` reads Stripe and subscription events.
+**Built:** a confirmed Stripe `payment_intent.succeeded` credits the wallet,
+with `uq_wallet_txn_user_reference` preventing duplicate credit on replay.
+`POST /payments/withdraw` calls `_screen_withdrawal_for_aml` and can debit the
+wallet behind `WITHDRAWAL_DEBITS_LEDGER`. The outcome record for ADR 0021 reports
+`WALLET-DEAD` and `AML-UNREACHED` as FIXED on their probes; its six-withdrawal
+test made the AML daily-count rule refuse the sixth with 403. See
+`docs/decisions/outcomes/0021.md` and
+`docs/audit/plans/2026-09-18-wallet-becomes-the-ledger.md`.
 
-**What follows from it.** `WalletManager` is the only production writer of
-`wallet_transactions`, so that table is permanently empty, and two things read
-it:
-
-| Reader | What it gets today |
-|---|---|
-| `compliance/aml.py::_check_db_rules` — daily withdrawal count and volume | An empty result set, so neither rule can ever fire |
-| `health_check_service.py:435` — deposit/withdrawal/fee aggregation | Zero, reported as a measurement |
-
-Recorded as **WALLET-DEAD**, and it is OWNER rather than OPEN deliberately: the
-two ways out are not interchangeable, and engineering should not pick.
-
-1. **The wallet becomes the ledger the withdrawal path writes through.** That
-   makes `wallet_transactions` real, which is what AML's daily rules and the
-   health check were written against. It also means `POST /payments/withdraw`
-   stops being a stub.
-2. **The wallet is retired.** Then AML's daily rules and the health check must
-   be repointed at whatever *is* authoritative, in the same change.
-
-**Deleting it silently is the one certainly-wrong answer** — the AML rules would
-then read an empty table with nothing left in the tree to explain why.
-
-The probe is gated on an accepted ADR mentioning the wallet, the same mechanism
-F146 uses: while nothing records the decision the finding reads OWNER, and once
-an ADR accepts one the probe enforces it, so a choice made cannot quietly drift
-back.
-
-Separately and **not** an owner decision: **AML-UNREACHED** (P0, OPEN).
-`check_withdrawal` enforces a single-transaction cap, a daily count, a daily
-volume limit and sanctions/PEP screening, is wired correctly at startup, and is
-never consulted. The gate itself was proved to work, called directly against a
-populated ledger — a 40,000 withdrawal refused by the 10,000 single cap, and a
-100 withdrawal refused after six same-day rows by the 5-per-day rule. Its only
-production call site is inside `WalletManager.debit_wallet`, and the live
-`POST /payments/withdraw` never mentions it. **No money leaves unscreened
-today** — that endpoint is documented NOT YET PERSISTED, queues nothing and
-disburses nothing. That is precisely why it is worth closing now: the day
-`FIAT_PROVIDER` is configured and the endpoint is made real, it will disburse
-without ever touching the gate, and the gate will still look wired to anyone
-who reads startup.
+**Still open:** the debit flag defaults off. `/billing/balance` reads the broker
+account or subscription manager, not the wallet. Existing balances need a
+reconciliation and an authoritative display source before enabling debits;
+this is `BALANCE-SOURCE-SPLIT`, and ADR 0021's outcome remains pending. No fiat
+disbursement is configured or queued. The route's AML screen refuses an
+unavailable gate when `APP_ENV` is unset, production, or unrecognised; only
+explicit development has the local pass-through, subject to
+`HOPEFX_REQUIRE_AML_STRICT`. The payment webhook's HMAC check likewise refuses
+a missing secret outside explicit development, even with
+`CRYPTO_WEBHOOK_VERIFY=false`. These controls do not establish a completed
+production withdrawal or a signed-off money path.
 
 ### A21. Deployment: seven dead artifacts, two generators, and what SIGTERM should mean *(new, 2026-10-01)*
 
@@ -1663,18 +1948,29 @@ needs a new ADR superseding 0022 — not a follow-up task.
 
 Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones.
 
+### Active programme — capability adapters
+
+Round 27 is tracked in `docs/HARDENING_BACKLOG.md` (CA-01 through CA-18).
+CA-01 through CA-04 are complete. CA-05 through CA-08, CA-14, CA-15, and
+CA-18 have focused implementations: the result envelope, redacted durable
+audit, passive status, no-shell Gate N, execution classes, untrusted-data
+boundary, and a network-free reference vertical slice. The hardening backlog
+records their focused test evidence and marks full runtime CI pending; do not
+treat these as a validated deployment. CA-09 through CA-13, CA-16, and CA-17
+remain open, with upstream/license review and isolated-worker constraints.
+The full repository matrix remains tracked on draft PR #355.
 ### B0. Where each number comes from
 
 | Source | What it measures | Reading on 2026-09-08 |
 |---|---|---|
-| `ai/hub/capabilities.py` | Specification capabilities and their evidence | 233 rows · 230 live · 3 staged · 233/233 evidence resolves |
+| `ai/hub/capabilities.py` | Specification capabilities and their evidence | 233 rows · 233 live · 0 staged · 233/233 evidence resolves |
 | `scripts/capability_callers.py` | Live rows with no production caller | 154 screened · **37 flagged** |
 | `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 263 registered · **196 unowned** · 3 contested subjects |
 | `docs/FRESHNESS_BASELINE.toml` | Stale references in living documents | **36 outstanding** |
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |
 | `scripts/group4_preservation.py` | Has any title from either Group 4 source been dropped? | 304 titles · **0 missing** ✓ |
-| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 39 gates · **39 proven · 0 unproven** ✓ |
+| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 41 gates · **41 proven · 0 unproven** ✓ |
 
 ### B1. Critical — do these first
 
@@ -1703,9 +1999,10 @@ Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones
 | ~~15~~ | ~~**`risk/manager.py`'s 1.0 default for unmeasured data quality**~~ | Group 2 Ch 34 · INV-14 — **DONE 2026-09-09, see §E12** |
 | ~~16~~ | ~~`trader_full.py` builds a RiskManager with no orchestrator, so it now refuses every size~~ **DONE 2026-09-09.** Wired in `RiskManager.setup()` — the real construction site, not the line §E12 named |
 | ~~19~~ | ~~**441 malformed OHLC bars in `data/XAUUSD_40Y.csv`**~~ | **Owner chose clamp + restrict, DONE 2026-09-09 — see §E18.** Re-sourcing 2000–2019 from a vendor remains open and needs network access |
-| 18 | `accuracy_7d` on `/ml/status` is training-time OOS accuracy, not a 7-day rolling figure | Renaming a published API field is a contract change — see §E13 |
+| 18 | `accuracy_7d` on `/ml/status` is training-time OOS accuracy, not a 7-day rolling figure. The superadmin label was corrected to "Training OOS Accuracy" on 2026-10-07. An additive `accuracy_measured` flag now distinguishes missing data from measured zero in the status banner and per-model table, including directory-scan fallback rows. Malformed, non-finite, and out-of-range accuracy values and majority baselines are unmeasured rather than presented as percentages or skill verdicts. | Renaming the published API field is still a contract change — see §E13 |
 | ~~20~~ | ~~**The per-module coverage gate had never taken a measurement**~~ | **DONE 2026-09-09 — see §E20.** `--cov=<dotted.module>` double-loaded numpy for every module in the repository; the 361-entry record is an artefact of that, not a census of untested modules |
 | ~~21~~ | ~~**No pre-commit hook is installed, so no ratcheted check runs automatically**~~ | **DONE 2026-09-09 — see §E20.** `scripts/bootstrap_dev.py::install_git_hooks()` runs `pre-commit install --install-hooks` and warns rather than failing when it cannot. Whether CI should also run the hooks remains an owner decision |
+| 22 | Async kill-switch REST activation and Redis/K8s/file/env listeners await broker cancellation and report confirmation. Redis bus callback wiring was corrected; direct synchronous `on_bus_event` and sync broker adapter remain open. See audit TODO 7c. | `kill_switch.py`, `app.py` — ASGI, full pytest and pre-commit proof pending |
 | ~~17~~ | ~~`RiskAssessment.data_quality` still reports a 1.0 fallback via `_get_data_quality()`~~ **DONE 2026-09-09 — and it was a second live gate, not just a report. See §E16** | Reporting only — the *gate* is fixed (§E12). Narrowing the reported record means widening the type to `float \| None` and updating its consumers |
 
 **Item 14 was found while building Phase R1, deliberately left alone, and is now
@@ -1774,7 +2071,7 @@ is the baseline, new violations block, and the baseline may only fall.
 | Stale references in living documents | 41 | `scripts/docs_freshness.py` |
 | Live capabilities with no production caller | 37 flagged of 154 | `scripts/capability_callers.py` |
 | Contested document subjects | 3 | named in `docs/REGISTRY.toml` |
-| Modules with recorded coverage debt | 218 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
+| Modules with recorded coverage debt | 215 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
 
 **The 223 is not 223 untested modules.** Every entry was recorded because
 measurement returned `None`, and until §E20 measurement returned `None` for
@@ -2687,6 +2984,10 @@ pre-fix handler (watched, via git stash). Confirmed end to end on a booted
 server: `{"drift_score":null,"drift_state":"unmeasured"}`, and the superadmin
 console renders "Drift Score — not measured".
 
+2026-10-08 follow-up: the Redis reader also refuses NaN, infinity, negative
+scores and booleans as unmeasured. A measured zero remains zero; invalid JSON
+numbers cannot reach the status or model-list response as measured drift.
+
 
 ## §E14 — The model abstained and would not say why (2026-09-09)
 
@@ -3564,7 +3865,7 @@ recognised as patterns.
 ### Measured after
 
     adr.py --check        9 records, all well formed
-    gate_evidence.py      39 gates · 39 proven able to fail · 0 unproven
+    gate_evidence.py      41 gates · 41 proven able to fail · 0 unproven
     docs_registry.py      0 blocking (all nine registered T3, owned)
     docs_freshness.py     0 blocking · doc_metrics 0 drifted
 
@@ -3766,7 +4067,7 @@ one hook type over. Both types are installed now.
 
     change_records                                42 tests
     change-record gate injections                 15 tests
-    gate_evidence.py                              39 gates · 39 proven · 0 unproven
+    gate_evidence.py                              41 gates · 41 proven · 0 unproven
     adr.py --check                                11 records, all well formed
     docs_registry / docs_freshness / doc_metrics  0 blocking · 0 drifted
 
@@ -3833,7 +4134,7 @@ item 14 is *tier the six dated audits*, and a seventh would grow the debt.
     backend tests        21,732 pass · 0 fail · 30 skipped
     frontend tests        2,809 pass · 0 fail  (154 files)
     CI gates                 14 of 14 pass
-    gate evidence            39 gates · 39 proven able to fail · 0 unproven
+    gate evidence            41 gates · 41 proven able to fail · 0 unproven
     security analyzer         0 findings
     invariant predicates    339 across 34 modules
     spec capabilities       233 rows · 233 live · 0 staged
@@ -3964,7 +4265,7 @@ that one fact:
 
 **Closed this session:** `scripts/frontend_colour_ratchet.py` +
 `docs/FRONTEND_COLOUR_DEBT.json`, wired into pre-commit and registered in
-`GATE_EVIDENCE.toml` (39 gates, 39 proven). The count may now only fall.
+`GATE_EVIDENCE.toml` (41 gates, 41 proven). The count may now only fall.
 
 **The codemod was the owner's call and the owner made it, 2026-09-14.**
 `scripts/frontend_token_codemod.py` retired 2,628 literals across 169 files —
@@ -4397,11 +4698,18 @@ Proven by execution on the real orchestrator method, not only in tests:
 
 * Failover covers **gold only**. A non-gold symbol gets `None` rather than a
   chain — correct (better than a wrong price) but not covered.
-* Nothing calls `supervisor.defer()` yet. The queue is wired and observed;
-  the decision engine and scheduler have not been taught to use it, so today it
-  records outages without holding work. That is the next step and is named
-  rather than implied.
-* The frontend does not read `/feed-status` yet — §E26 item 2.
+* **Signal-engine outage deferral is wired on 2026-10-06.** When the
+  scheduled signal cycle cannot obtain valid market data it records a
+  `signal_tick` evaluation request through the data-layer public surface.
+  The payload carries no direction, order id or approval state, so recovery
+  cannot replay a stale trade; the normal next cycle re-decides on fresh data.
+  Other schedulers still need explicit integrations if they create work while
+  the feed is unavailable.
+* **Frontend feed-status is now wired.** The Status page reads
+  `/api/data-layer/feed-status` and shows the server supervisor's
+  healthy/degraded/outage state, source count, valid-tick age, outage start and
+  deferred/dropped work. This is displayed separately from browser WebSocket
+  status because transport liveness and provider health are different facts.
 
 ---
 
@@ -4626,12 +4934,19 @@ also required the new GET to carry a capability row in `ai/policy/roles.py`.
 An unregistered id is a 404, not a silent no-op: a typo that returns 200 makes
 the surface it was meant for look permanently neglected.
 
-### Still open
+### Review-reporting follow-up — 2026-10-06
 
-Nothing calls `mark_reviewed()` yet — the frontend has to report when a panel is
-actually opened, and no page does that today. The tracker and its endpoints are
-wired and exercised; the reporting half is the next step, and is named here
-rather than implied.
+The AI Hub now reports a review when the operator focuses a workspace surface
+whose stable `key` exactly matches one of the declared reviewable-surface ids.
+It does not infer from free-text panel meaning, and a tracking request failure
+does not break the Hub. The write remains on
+`POST /api/ai-notifications/reviewed/{surface_id}`; the AI Core read router
+remains read-only.
+
+This closes the previous "nothing calls mark_reviewed()" wiring gap for Hub
+surfaces that carry a declared review key. Other product pages still need an
+explicit stable mapping before they may report a review; they must not guess
+from route names or labels.
 
 ---
 
@@ -6204,7 +6519,7 @@ run, not a recollection.
 | Group 2 platform gaps | 19 outstanding (3 struck through) |
 | Group 3 knowledge gaps | 6 outstanding (8 struck through) |
 | Group 4 invariants | 21 recorded · **11 not yet AVAILABLE** |
-| Safety gates | 39 gates · 39 proven able to fail · **0 unproven** |
+| Safety gates | 41 gates · 41 proven able to fail · **0 unproven** |
 | Coverage debt | 365 modules recorded |
 | Owner decisions | §A1 (RPO/RTO), §A4, §A5, plus three opened this session |
 
@@ -6445,6 +6760,15 @@ whether broad event-triggered work has a production execution path.
 The Phase B state gate permits precisely the health-notice caller while the
 row stays staged; a further production reference fails its fixed caller count
 and requires a fresh scope review.
+**2026-10-06 superseding runtime evidence:** the narrow-notice limitation above
+no longer describes the current branch. `ai.jobs.triggered.TriggeredTaskDispatcher`
+subscribes and enqueues reviewed task names,
+`core.startup_factories.init_ai_triggered_tasks` starts the dispatcher/drain
+loop, and `ai.agent.runtime` is reached by the scheduled orchestrated health
+sweep. `parallel.event_triggered` is therefore live in
+`ai/hub/capabilities.py`; the 2026-09-28 paragraph is retained only as the
+historical state before that wiring landed.
+
 
 ## §E49 — The omit list was an accumulation, not a policy (2026-09-10)
 
@@ -6753,21 +7077,23 @@ which does this platform already enforce?**
 
 ### The answer
 
-    26 AOS invariants · 3 covered · 14 partial · 9 absent
+    26 AOS invariants · 4 covered · 14 partial · 8 absent
 
 *As first mapped on 2026-09-10 this read `2 covered ... 11 absent`. The figure
 above is the current one, because this is a living document and the check in
 `scripts/doc_metrics.py` measures it against the register on every commit.
-AOS-EVID-028 moved from absent to covered on 2026-09-11 — see §E54.*
+AOS-EVID-028 moved from absent to covered on 2026-09-11 — see §E54. AOS-EVAL-089
+moved from absent to covered on 2026-10-06 when capability readiness became a
+measured vector instead of one state label.*
 
 `docs/ai/specs/AOS_INVARIANT_REGISTER.toml` carries the map, one row per
 invariant, each naming the predicates or mechanism that enforce it and — where
-they do not — stating the gap. The two covered are `AOS-GOV-070` (No
-Self-Elevation → `verify_no_privilege_escalation`) and `AOS-API-001`
-(executable/API/documentation reconciliation → the API doc generator plus the
-test that fails when the committed file drifts).
+they do not — stating the gap. Four are covered now: `AOS-GOV-070` (No
+Self-Elevation), `AOS-API-001` (executable/API/documentation reconciliation),
+`AOS-EVID-028` (evidence-backed epistemic monotonicity), and `AOS-EVAL-089`
+(capability-specific readiness vectors).
 
-**This is a map, not a plan.** Several of the eleven absent rows are meaningful
+**This is a map, not a plan.** Several of the eight absent rows are meaningful
 only once the AI OS has planes this repository does not have. Which of them to
 build is the owner's call, and nothing here presumes it.
 
@@ -6987,7 +7313,7 @@ governance decision, not a code change.
 when the register was built on 2026-09-10 — is now COVERED by
 `spatial.verify_epistemic_monotonicity`. AOS-STATE-019 gained two predicates.
 
-    26 AOS invariants · 3 covered · 14 partial · 9 absent
+    At that point the register read covered=3, partial=14, absent=9.
 
 The spatial work needed that invariant first and hardest, which is why it is the
 one that got built. The register updated itself the moment the predicates
@@ -7596,284 +7922,286 @@ enforced; Compose reads CRLF and spaced values correctly; the Windows SQLite URL
 form opens; `hdwallet`'s Windows marker and `requirements.lock` are intact
 (11 tests).
 
-**VPS path, executed:** `docker-compose.yml` postgres + redis with `gen_env.sh`
-secrets → healthy; Dockerfile stage 1 built (738 packages); the image's CMD
-under Python 3.12 with the app service's resolved Compose environment →
-preflight 9/9 (migrations on Postgres), `/ready` true with 11/11 components,
-SPA routes byte-identical to the built shell, superadmin login 200. **Not
-executed:** Dockerfile stage 2 (egress policy denied `deb.debian.org`), and
-`vps_bootstrap.sh` / `deployments/deploy.sh` end to end (root, DNS, a real
-certificate). **macOS/Windows:** `start.sh` executed on Linux; `start.ps1`'s
-loader executed in PowerShell 7.4.6; Windows PowerShell 5.1, `start.bat` and a
-real Mac were not available.
+**VPS path, executed:** `docker-compose.yml` post
 
-**Documents:** `DEPLOYMENT.md` is the hub and the VPS guide;
-`docs/LOCAL_DEVELOPMENT.md` (new) is macOS + Windows; `docs/DEPLOYMENT.md` is a
-pointer; `deployments/DEPLOY_VPS.md` (CI deploy) and `docs/UPDATE_RUNBOOK.md`
-stay as the specific how-tos the hub routes to. Owner decisions: §A21.
+## 2026-10-06 — Repair program #12: paper outcome evidence
 
-## 2026-10-02 — Every AI page answers through the chain, knows the platform, and can see
+Continuation from `43978f1c4a789bd6c0aee18736e82cb11b6db7c7`, preserving its
+model-P&L input boundary and the current FIX-router accounting repair.
+Opening fills no longer become Sharpe observations through missing-P&L defaults
+or entry-price slippage. The paper-run recorder retains execution history and
+phase fill counts; unmeasured phase P&L stays absent. The clock rejects invalid
+return inputs before mutation. Measured negative, zero and positive outcomes
+remain valid. Live authorization, model promotion and phase thresholds remain
+unchanged.
 
-The owner reported: Ollama does not serve the AI pages, the model "doesn't
-recognize my platform", the AI chat "cannot chat", no page accepts an image,
-and AI Strategy "doesn't generate one". Each was reproduced on a live server
-(`run.py --mode api`, a trader and an admin login, CSRF double-submit) before it
-was fixed; the tests below fail on the pre-fix tree and pass after.
+Test-first and broader execution evidence is recorded in
+`docs/audit/2026-10-06-paper-outcome-measurement-integrity.md` and the runtime
+guard ledger. The selected suite executed 156 tests successfully. This is a
+source repair, not a completed trading attestation: exact closed-trade
+provenance, entry-notional normalization, net costs, replay/distributed state,
+other close callers, the performance-monitor outcome path, real Redis and
+deployed runtime/full CI remain open. Earlier forward samples are not certified
+by the new validation. No real-money trading was enabled.
 
-**Routing.** `api/chat.py`, `api/brain.py` (chat, generate-strategy, health,
-status, insights) decided "is AI available" from `_detect_llm_backend()` —
-`ANTHROPIC_API_KEY`/`OPENAI_API_KEY` only — and `LLMAgent` refused to construct
-without one of them, although its calls already went through the gateway. A
-local-only, Google-only or OpenAI-compatible deployment got a canned offline
-paragraph. They now ask `ai/assistant/routing.py`, which answers from the same
-`resolve_chain` + `build_providers` the gateway dispatches on, and
-`LLMAgent(backend="gateway")` lets the chain decide. Switching the chain on AI
-Core switches every surface (`test_switching_the_chain_on_ai_core_switches_every_surface`).
-In the gateway itself: `build_providers()` omitted Ollama when the chain had just
-promoted it on the readiness probe (no `OLLAMA_BASE_URL` set) — the leg was
-skipped as `no_credentials`; an unpulled local model (HTTP 404) halted the chain
-instead of falling through; the local leg ignored `LOCAL_MODEL_NAMES`.
-`tests/unit/test_local_leg_is_reachable_and_can_see.py` (13),
-`tests/unit/test_every_ai_surface_routes_through_the_chain.py` (21).
 
-**Self-knowledge.** Nothing told a model what HOPEFX is. `ai/assistant/knowledge.py`
-builds a bounded platform reference for every chat turn: honesty rules, curated
-facts checked against the code (`ai/assistant/platform_facts.md`), the page
-catalogue DERIVED from the frontend navigation (`ai/assistant/platform_pages.json`,
-`python scripts/ai_platform_catalogue.py --check` fails on drift), the live
-model routing (names only — never a key or URL), and labelled documentation
-excerpts. The offline reply, which sent users to a "Risk page" and a "Positions
-page" that do not exist, now answers from the same reference.
-`tests/unit/test_the_assistant_knows_the_platform.py` (13).
+## 2026-10-06 — Full Markdown screening and monitor lifecycle
 
-**Images.** The gateway could already carry images to hosted vision models;
-nothing in the UI or chat routes could send one. `/api/chat` and
-`/api/brain/chat` take up to four images; they go to the `vision` chain when a
-model there can see, and when none can the reply says the image was not read
-and the answering model is told it cannot see it. Ollama gained image support
-per MODEL (`accepts_images`: `/api/show` capabilities, then
-`OLLAMA_VISION_MODELS`, then known families) and the vision role's local leg is
-a vision model (`OLLAMA_VISION_MODEL`, default `llava`). The degraded
-(non-streaming) path no longer drops images. `<AIChat>` gained attach, paste
-and drop with previews and in-browser downscaling (`frontend/src/lib/imageAttach.ts`).
+All 443 Markdown paths in the complete tree at `47a3608d` were retrieved and
+screened. The pinned path/SHA inventory and reconciled remaining AI/trading
+queue are recorded in
+`docs/audit/2026-10-06-markdown-backlog-reconciliation.md` and its linked evidence.
+Historical staged counts and old checkbox plans do not reopen the current
+233-live capability rows or already completed repairs.
 
-**Strategy generation.** Three causes: the 503 above; with
-`LLM_CODE_EXECUTION_ENABLED=false` (the default, unchanged) every attempt was
-fed back to the model as a "compile error" three times and no code was
-returned; and the browser abandoned the request at axios's 30 s default. Now:
-static check and return (`execution: "static_only"`, with a notice), 420 s
-client budget, server reasons shown, best-attempt code kept. See §A23/§A24.
+Four failing-first cases exposed phantom running state and duplicate evaluation
+loops in `ModelPerformanceMonitor`. Loop ownership now survives a stop request
+until cleanup; cancellation clears running state and permits a clean restart.
+The focused lifecycle/recovery suites executed 50 tests successfully. Gated
+promotion and reload behaviour remains intact. Production outcome ingestion,
+distributed learning/circuit evidence, paper close provenance, model research,
+device and latency measurements, and complete runner execution remain open.
 
-**Also fixed on the way.** `GET /api/brain/status` returned the raw API key as
-`model` to any signed-in browser. `support/answering.py`, `ai/improve/patcher.py`
-and `ai/telemetry/neural.py` built `GatewayClient()` with an empty provider map,
-so support answers and the improvement cycle could reach no model and telemetry
-reported zero providers. The chat turn timeout was a fixed 25 s, too short for a
-local model on CPU (`CHAT_TIMEOUT_S`, default 90). `/api/chat`'s agent map was
-unbounded and unlocked; it now has a cap and a per-conversation lock.
+Current CI/Security/Tests jobs on `47a3608d` have no steps and no assigned runner;
+CodeQL's individual jobs are likewise failed and unexecuted. Workflow labels
+do not constitute executed proof. #12 remains open.
 
-**Not verified here.** The sandbox cannot run Ollama (ollama.com, the model
-registry and GitHub release assets answer 403), so the live runs used an
-Ollama-protocol server and a real-HTTP test (`test_end_to_end_over_http_to_a_local_model`).
-Hosted vendors could not be reached either: a deliberately wrong OpenAI key
-failed at the transport (`connection_error`) and the chain fell through to the
-local leg; the 401 → `provider_unavailable` mapping is covered by the adapter
-tests. No browser binary could be installed, so the UI is proven by component
-tests (vitest) and the API by live requests, not by a driven browser.
 
-## 2026-10-02 (later) — §A22, §A23, §A24 closed
+## 2026-10-06 — Position accounting measurements
 
-Owner-approved recommendations, implemented test-first; every new test was run
-against the pre-fix tree (30 failed + 4 errors there) and passes after.
+Continuation from `ffb3574f`: PositionManager now refuses non-finite/boolean
+quantities and prices, invalid protection/mark updates, corrupt close inputs
+and overflowing computed P&L before account/history mutation. A zero or infinite
+entry notional no longer manufactures a zero-return Sharpe observation.
+Normal P&L calculations and valid closed outcomes remain unchanged.
 
-| § | Change | Where | Proof |
-|---|---|---|---|
-| A22 | Dev bootstrap seeds `llm_local_only: false` when nothing is saved; production generators do not | `scripts/bootstrap_dev.py::seed_ai_egress_policy` | `test_dev_bootstrap_seeds_the_egress_policy.py` (12) · live `/api/chat/status` → `hosted_allowed` |
-| A23 | generate-strategy: plan `professional` + quota (3 units) + pre-flight spend ceiling, billed to the caller, audited per request | `api/brain.py`, `brain/llm_agent.py` (`spent_usd`, `model_calls`), `compliance/compliance_manager.py::log_ai_strategy_request` | `test_ai_strategy_is_open_to_the_plan_it_is_sold_at.py` (9) · `test_auth_gates.py` |
-| A24 | Dry run in the sandbox through the registry's own namespace, before in-process compile, on every registration route | `backtesting/strategy_dry_run.py` (mechanics), `core/strategy_dry_run.py` (composition, for the package boundaries), `strategies/dynamic_registry.py`, `ai/sandbox/runner.py` (`cpu_seconds`, `address_space_bytes`), `api/brain.py`, `frontend/src/pages/AIStrategyGenerator.tsx` | `test_generated_strategy_must_pass_a_dry_run.py` (18) · `ai_strategy_deploy_says_what_happened.test.tsx` (3) · live deploys |
+Failing-first and executed regression evidence is recorded in
+`docs/audit/2026-10-06-position-accounting-measurements.md` and the gate ledger.
+This closes the numeric admission subset of paper-account evidence, not the
+whole lifecycle/backlog row: broker provenance, net costs and multipliers,
+replay/distributed state, the separate engine close path, performance-monitor
+ingestion, deployed UI and full CI proof remain open. No real-money execution
+was enabled.
 
-Defects found on the way and fixed: the registry compiled no class at all
-(`__build_class__`), nor any `BaseStrategy` subclass (`StrategyConfig` without
-`timeframe`); the sandbox's 512 MiB limit hangs the backtesting engine's native
-libraries; generation was billed to one shared operator; the AI Strategy page
-reported refused deploys as deployed, and gave deploy axios's 30 s default.
-Found and left for the owner: §A25.
 
-### What the earlier "Not verified here" now has, and what it still lacks
+## 2026-10-06 — Execution unwind and router acknowledgement integrity
 
-Re-attempted in a later session, 2026-10-02, rather than assumed still blocked.
+Continuation from cb5b06fc3256309ed7bbea431dd22f1bc62485d8; preserves the completed AI/trading repairs and does not enable real-money execution.
 
-* **A real browser — now verified.** Playwright's CDN is refused by the egress
-  policy (`cdn.playwright.dev`, 403), but a Chromium build that ships inside an
-  npm package (`@sparticuz/chromium`, Chromium 153, from the allowlisted npm
-  registry) runs headless and drives the built app through `playwright-core`.
-  Against `run.py --mode api` serving the production build: **AIChat** — attach
-  via the file picker and a dispatched drag-and-drop both showed the preview,
-  and both replies came from the vision leg (`ollama · llava`) stating it
-  received 1 image, which the model server's own request log confirms;
-  **AI Strategy** as admin — generated (static-only notice shown), deployed,
-  and the page showed the server's dry-run verdict; as a free trader —
-  "Professional plan required". The model behind it was still an
-  Ollama-protocol stand-in (below). Nothing of this is committed as a test: the
-  browser comes from an npm package intended for Lambda, and a repo e2e suite
-  should not depend on it.
-* **Python 3.12 — now verified.** A 3.12.3 venv with `requirements-ci.txt`
-  constrained by `requirements.lock` (`-c`: the lock's pins without its CUDA
-  wheels, which the Dockerfile also avoids): the AI suite — `test_ai_*`,
-  `test_brain_*`, `test_gateway_*`, the chain/knowledge/local-leg files and
-  every §A22–A24 test — **689 passed, 1 skipped, 0 failed**. No committed model
-  artifact changed on either interpreter (`git status` clean).
-* **Hosted vendor — partly.** `api.anthropic.com` is reachable from this
-  sandbox: the live run above made a real round trip with a deliberately
-  invalid key, and the gateway mapped Anthropic's real 401 to
-  `provider_unavailable` and fell through — until now proven only by adapter
-  tests. No valid key exists here, so a successful hosted answer is still
-  unverified. `api.openai.com` is refused by the egress policy.
-* **Real Ollama — still not.** `ollama.com` and `registry.ollama.ai` are refused
-  by the egress policy, so no model can be pulled; the stand-in remains the
-  evidence.
+**Fixed:** execution/hopefx_engine.py no longer removes a position or records completed-trade P&L from a rejected/unknown/pending/algo-submitted acknowledgement, missing execution identity/measurements, partial/overfilled quantity, boolean/nonfinite values, or overflowing accounting. Full closure requires an explicit filled result, venue order identity, positive finite executed price and the full stored position quantity. There is no entry-price fallback and no invented zero return. In-process per-symbol ownership spans the close submission; cancellation/uncertainty leaves a reconciliation flag and submitted order ID on the retained position rather than permitting blind resubmission. Standby receives the reconciliation state. A definitive rejection permits retry without P&L mutation.
 
-## 2026-10-02 — The chat assistant can look things up (Tier 3.1)
+**Related production repair:** execution/smart_router.py can fall back only after an explicit rejection. Partial/pending/unknown/malformed acknowledgements and submission exceptions cannot send the same order to another venue. Filled replies lacking execution identity or measured price/quantity return unknown and cannot increment fill counters. Existing authorization enforcement remains unchanged. Legacy fixtures now provide venue identity; submission exceptions are correctly expected to be unknown.
 
-Owner-approved roadmap, item 1. The assistant could only talk. It now calls
-three READ-ONLY tools mid-conversation — `market_chart`, `risk_status`,
-`account_balance` — and each is an HTTP `GET` to the route the UI itself reads
-(`/api/trading/ohlcv/{symbol}`, `/api/trading/risk`, `/api/billing/balance`),
-made **in-process as the signed-in user** with their own token
-(`ai/assistant/caller.py`): the same middleware, auth, plan gate and rate limit
-a browser hits. A free user's assistant gets the free user's 403 on balances.
+**Executed evidence:** initial unwind regressions: 10 failed / 1 passed; initial router regressions: 12 failed / 1 passed. After repairs, Python 3.12 focused command below executed **129 passed in 4.67s**. Changed-file Ruff passed. Test doubles are broker/external-observer boundaries; real engine/router callers and their exposure/accounting/counter mutations execute. This is local source/runtime evidence, not deployed broker or frontend proof.
 
-Built on what existed rather than beside it: a new `assistant` department in
-`ai/departments` (the one table behind the directory, the permission registry
-and the bus), a **model-driven planner** for `ai/agent/loop.py::run_loop`
-(`ai/assistant/agentic.py` — the loop's docstring anticipated it), every call
-through `ToolBus.invoke` (permission registry, then constitutional
-invariants), results fenced into the prompt with `ToolResult.as_prompt_data`.
-The gateway has no native function calling, so the protocol is textual: the
-model answers, or replies with one `<tool_call>{...}</tool_call>`. A turn that
-needs no tool costs the one model call it cost before; a tool turn at most
-four (three lookups, then an answer with no tools offered).
+```sh
+PYTHONPATH=/workspace/scratch/c4b2dda32a57/site-packages:/workspace/scratch/79c7358925ac/audit/deps:/workspace/scratch/79c7358925ac/audit/auth-deps python -m pytest tests/unit/test_engine_unwind_evidence.py tests/unit/test_execution_router_outcome_integrity.py tests/unit/test_execution_full.py tests/unit/test_execution_full_ext.py tests/unit/test_execution_coverage12.py -q -o addopts=''
+```
 
-**Refused by construction, and tested:** anything but the three chat tools —
-`markets_execution.place_order`, and `assistant.recall_memory`, which would read
-other users' remembered turns — never reaches the bus; a tool with no bound
-caller, or a caller for another user, refuses; tool scaffolding never enters the
-conversation history (`LLMAgent.chat(persist=False)` + `remember_exchange`);
-`run_loop` remembers tool names, never message text. **No mutating tool exists**
-— `run_loop` offers READ_ONLY actions only, so an order from chat would need a
-separate, confirmed step that is not built. `CHAT_TOOLS_ENABLED=false` turns
-the tools off. A watcher (`assistant/chat_lookups_refused`) notices when the
-gates keep refusing the assistant.
+**Remaining:** flagged partial/uncertain unwind exposure still requires authoritative venue reconciliation, not a guessed residual or automatic repeated close. This flag/ownership does not establish a distributed idempotency protocol across independent active engines. Contract-multiplier/cost/net-P&L reconciliation and the production model-attributed closed-outcome feed remain separate outstanding work. A requested quantity echoed by an adapter is not independently proven native execution; adapter evidence remains necessary. AI latency, distributed learning/restart proof, directional edge, device/browser validation, full-run CI and the combined backlog retain their previous evidence classification. No full-program completion or CI pass is claimed; earlier runner-id-zero/no-step workflow failures remain external execution blockage.
 
-**Found and fixed on the way:** `GET /api/trading/risk` reported a real balance
-of **0 as 100,000** (`x or 100_000.0`) and answered every failure with zeros
-byte-identical to a flat, healthy account. It now carries `available`, and a
-failed read says so (`test_the_risk_snapshot_never_invents_a_balance.py`, 4 —
-red on the pre-fix tree with `assert 100000.0 == 0.0`).
 
-**Evidence.** `tests/unit/test_the_assistant_can_look_things_up.py` (15; all red
-pre-fix), `test_assistant_tools_refuse_honestly.py` (22: bad arguments refused
-before any request, failed/placeholder/unread readings never become numbers,
-the caller only from the request's own token),
-`test_every_watcher_tells_unmeasured_from_fine.py` (22: every department
-watcher's unmeasured/fine/finding rule, which had never run under a test —
-`ai/awareness/watchers.py` was below the coverage gate before this change),
-`frontend/src/test/ai_chat_shows_what_it_looked_up.test.tsx` (4; 3 red pre-fix).
-The chat/agent/department/AI regression set: **1623 passed, 1 skipped on both
-Python 3.11 and 3.12**. **Live, in a real Chromium** against `run.py --mode
-api` (model: the Ollama-protocol stand-in, which chose the tool): "what's my
-current risk?" → card from `/api/trading/risk` (the paper account's figures);
-"show me the gold chart" → 40 real daily bars with "Stale: the last bar is from
-2026-03-25 … not a live price"; "what's my balance?" → the Free plan's refusal,
-verbatim. The server log shows the lookups as in-process requests
-(`GET http://assistant.internal/api/trading/risk 200`).
+### Follow-up verification of b4a9d315 — 2026-10-06
 
-## 2026-10-02 — The AI speaks first when risk crosses a threshold (Tier 3.2)
+Expanded execution/authorization regression execution completed locally: **576 passed in 17.62s**, Python 3.12, using the same PYTHONPATH and pytest -q -o addopts='' as above with these 14 files: test_engine_unwind_evidence.py, test_execution_router_outcome_integrity.py, test_execution_full.py, test_execution_full_ext.py, test_execution_coverage12.py, test_router_authorization_gate.py, test_router_policy_denial_is_terminal.py, test_order_fill_eligibility.py, test_order_enums_and_broker_registry.py, test_execution_wiring.py, test_execution_slippage_estimates.py, test_coverage_boost_router_trade.py, test_kill_switch_broker_cancel_resolution.py and test_smart_router_comprehensive.py (all under tests/unit/). Changed-file Ruff passed.
 
-Owner-approved roadmap, item 2: one real trigger, done well. When the account's
-drawdown crosses the **risk manager's own** thresholds — amber at 60% of
-`max_drawdown_pct` (`RiskManager._DD_AMBER_FRAC`) or any halt — the assistant
-says so unprompted: queued for the next visit to an AI surface
-(`GET /api/chat/notices`, per-user "seen") and pushed live on the private
-`alerts` WebSocket channel the UI already subscribes to (`type: "ai_notice"`).
+Broader checking exposed legacy broker fixtures without venue IDs/canonical executed quantity and expectations treating submission exceptions as retryable rejection. Fixtures now supply measured evidence; runtime/connection exceptions assert unknown and no second submission. The explicit-rejection fallback test now actually ranks the rejected venue first and proves both calls occurred. Authorization mode behavior/enforcement is unchanged.
 
-**A dead control, found and made live.** The amber warning existed only in
-`RiskManager._check_circuit_breakers`, which **no production code calls**: the
-engine updates equity through `update_equity`, which halts at 100% and never
-evaluated amber. So the early warning — including its existing Telegram /
-AlertEngine alert — had never fired outside a test. Proven red on the
-production path (`assert [] == ['amber']` at 6.5% drawdown against a 10%
-limit), then wired into `update_equity` via a shared `_evaluate_amber`, which
-re-arms once drawdown recovers below `_DD_MED_FRAC` (50%) so a second excursion
-warns again. A warning only: no state any gate reads changes, the halt is where
-it was, and a listener that raises still leaves the account halted (tested).
+Current-commit workflow evidence is stored in docs/audit/CI_EXECUTION_b4a9d315.json. CI 37489190409, Security 37489190381, Tests 37489178775 and Docker 37489190524 failed with runner_id=0 and no steps executed; CodeQL 37489190574 reports workflow-level success but both jobs failed with runner_id=0 and empty steps. Therefore none is evidence of executed code checks. The separate queued Tests/Docker runs were not counted as executed. The cause remains an external execution/account condition; local pass does not imply whole-repository or deployed E2E completion.
 
-**Path, all existing machinery.** `risk.manager.add_threshold_listener` (an
-observer called after the decision, exceptions swallowed and logged) → the agent
-bus → a `TriggerRegistry` trigger that only ENQUEUES (`ai/bus/risk_threshold.py`,
-the `health_failure` pattern: only a level and three numeric percentages
-cross; anything else is refused before publishing) → drained outside the bus
-callback into `ai/assistant/proactive.py` → `GET /api/chat/notices` + live push.
-Wired at startup by `core/startup_factories.py::init_ai_risk_notices`
-(`ai_risk_notices`, after `ai_agent_bus`, `required=False`). The text is
-**composed from the measured figures, not generated** — a risk warning is the
-one message that must not contain an invented number.
 
-**Capability row reviewed, kept staged.** `parallel.event_triggered`'s tripwire
-(`test_orchestration_does_not_starve_or_reorder.py`) pins the trigger registry's
-production callers and demanded a scope review when this third one appeared.
-Both callers (health notice, risk notice) enqueue a NOTICE and drain it into a
-feed; neither executes an agent task, so general event-triggered task execution
-is still not built and the row stays `staged`. The tripwire now pins 3 with the
-review written beside it.
+## 2026-10-06 — Model performance outcome measurement integrity
 
-**Evidence.** `tests/unit/test_risk_thresholds_reach_the_ai_unprompted.py` (18:
-amber from `update_equity`, once, re-armed; halt announced; a raising listener
-leaves the halt; enqueue-not-deliver; malformed events refused; per-user seen;
-bounded feed; end to end from a real `RiskManager` through a real `AgentBus`
-and the startup wiring to the route), `frontend/src/test/ai_chat_speaks_first_about_risk.test.tsx`
-(4). Risk regression 1653 passed; startup/registry/bus/WebSocket regression 1717
-passed; full frontend suite 194 files / 3119 passed. **Live, in a real
-Chromium** against the real app under uvicorn (full startup registry; the
-harness lowered equity on the app's own `RiskManager`): no notice before; amber
-and then the halt appeared on the open AI page **without a reload** (two
-`ai_notice` frames on `alerts`); both survived a reload; dismissing one left
-one. The server log shows the amber warning firing from `update_equity` for the
-first time, and the halt firing the real kill switch.
+Continuation from ef99fac909a6e1e6cfc481540bfda77b21857938 on claude/add-new-skills-lys862, preserving every earlier repair. No real-money activation or promotion/risk gate changes.
 
-**Left for the owner (§A25 additions).** With the defaults — daily loss 5%,
-max drawdown 10%, amber at 6% — a single-day fall reaches the daily-loss halt
-**before** amber, so amber can only fire on a multi-day drawdown. The
-notices live in process memory (like the notification inbox): a restart forgets
-unseen ones, and on several workers each worker has its own feed. And
-`api/ai_notifications.py` gates every route on role `viewer`, which `api.auth`
-does not rank, so the AI notification inbox refuses every user, superadmin
-included.
+**Fixed:** ModelPerformanceMonitor.record_trade rejects missing, boolean, nonnumeric, numeric-string and nonfinite P&L before creating a version window or incrementing its sample count. Explicit invalid model identities cannot silently become current-model observations; the documented legacy model_version=None default remains compatible. Zero and finite losses remain real measurements. Rolling mean now uses the standard library's exact accumulation (statistics.mean), avoiding overflow of sum(window) and the underflow/rounding defects of dividing observations before summation. Tests cover maximum finite losses at three and 21 observations, repeated negative subnormal outcomes, invalid sample counts and actual recovery evaluation. Recovery continues to call authoritative registry promotion and requires serving reload before reporting success.
 
-## 2026-10-02 — The research notebook executor is superadmin-only and sandboxed
+**Evidence:** initial measurement regressions executed 17 failed / 1 passed. Independent adversarial review found two failures in the first scaled-mean implementation; both were reproduced with failing tests, fixed with exact accumulation and re-reviewed with no unresolved finding. Three legacy recovery/cancellation tests were separately executed against the immutable ef99 performance-monitor source in an isolated subprocess and failed before this repair. They expected registry failure to count as successful rollback, omitted the required serving-reload fixture, or expected cancellation to report running. Fixtures/assertions now prove the existing safety contract, without weakening production behavior.
 
-`research/__init__.py` executed notebook cells with an in-process
-`exec(compile(...))` and full `__builtins__` — inside the API worker that holds
-the broker keys, the Stripe secret and the database URL — under a docstring that
-claimed RestrictedPython. Any `trader` reached it through
-`POST /api/research/notebooks/{id}/cells/{cell_id}/execute`, `/execute` and the
-`/run` alias.
+Final local Python 3.12 command executed **130 passed in 4.37s**:
 
-Now: all three execution routes depend on `require_superadmin_2fa` (superadmin
-role AND a TOTP-verified token; the ownership check is unchanged), and a cell runs
-through `ai.sandbox.runner.run` — child process, allowlisted environment with no
-credentials, rlimits, wall-clock kill, socket block, static pre-filter — with its
-default limits unchanged. If the runner cannot load (e.g. no `resource` module)
-or does not complete, the cell is `ERROR`; there is no in-process fallback.
-Nothing was widened: no new endpoint, no network, no package install.
+```sh
+PYTHONPATH=/workspace/scratch/c4b2dda32a57/site-packages:/workspace/scratch/79c7358925ac/audit/deps:/workspace/scratch/79c7358925ac/audit/auth-deps python -m pytest tests/unit/test_performance_outcome_measurements.py tests/unit/test_performance_monitor.py tests/unit/test_performance_monitor_ext.py tests/unit/test_performance_monitor_lifecycle.py tests/unit/test_performance_recovery_contract.py tests/unit/test_execution_model_pnl_evidence.py tests/unit/test_paper_outcome_evidence.py -q -o addopts=''
+```
 
-What remains true and is not hidden: the runner is not a kernel jail — it can
-still read files the service user can read — which is why the superadmin gate
-stays in front of it. A trader using the Research page now gets 403 on Run; if
-traders should run research code again, that needs a real isolation boundary
-(container/seccomp) first, and is the owner's call. Also fixed: `GET
-/notebooks/{id}` and `/run` 500'd for any notebook with a cell
-(`NotebookCell.created_at` does not exist).
-`python scripts/correction_register.py --id NOTEBOOK-EXEC-IN-PROCESS` ·
-`tests/unit/test_research_notebook_executor_is_sandboxed.py` (15 of 21 fail on
-the pre-fix tree).
+Changed-file Ruff and py_compile also executed successfully. Independent review exercised the measurement/recovery boundary with real monitor state; the external promotion boundary was isolated. This is scoped local runtime evidence, not whole-platform, Redis, broker, frontend or deployed proof.
+
+**Production reachability remains OPEN:** the pinned branch has no production caller of ModelPerformanceMonitor.record_trade. The source documentation claiming the trade executor called it after every fill has been corrected. Opening fills cannot be substituted for closed outcomes. A safe production feed still requires entry-model provenance, reconciled net realized P&L/costs, canonical close identity and partial-close handling, durable replay/deduplication and cross-worker/restart proof. PaperTradingBroker already produces fee-adjusted close records but does not preserve entry model identity; ExecutionEngine's broker report currently omits a reconciled closed outcome. These facts do not authorize guessing attribution from the model active at close. Remaining distributed learning, memory, self-improvement, AI latency, strategy/ML edge, device and full CI evidence keep their prior outstanding classifications.
+
+
+## 2026-10-06 — Production paper model outcome feed
+
+Continuation from 72a763bc3a894b396edb618e5e6c27127590072c on claude/add-new-skills-lys862. This supersedes the paper-producer gap in the preceding entry; the live producer remains open. No real-money enablement or registry/promotion/risk gate changes.
+
+**Fixed:** real signal and execution callers forward entry model identity to explicitly supporting paper broker methods. Optional signature inspection failure preserves execution. Unusable/refused basic and advanced inference, including a nonfinite final blend, returns no model identity. The paper broker persists entry attribution and fee-adjusted realized amounts across partial closes, emits one aggregate outcome only when exposure fully closes, and abstains on mixed/unattributed entries. Closing-model identity cannot replace entry attribution. Existing account and realized trade accounting remain authoritative.
+
+The monitor rebuilds a separate account-scoped paper view from measured settlements, without touching live rollback windows. It validates identity, paper mode, closed state, finite net P&L and timezone-aware settlement time. Duplicate close identity counts once; conflicting duplicates abstain. Redis history is sorted before retaining the latest 1,000 outcomes and each model uses its existing 100-trade window. evidence_count means retained evidence, not lifetime count. Account views are capped at 128; capacity exhaustion stays unmeasured. Failed shared commits restore the previous view; committed snapshots/restart rebuild evidence without cumulative increments.
+
+**Test-first evidence:** producer and signal/executor wiring cases failed before repairs. Independent review found unordered history, fallback attribution and signature inspection defects; each was reproduced and fixed, with no remaining blocking finding in re-review. A subsequent final-blend NaN case failed then passed after adding the final score guard; independent re-review of that last incremental change was unavailable due to the review agent's usage limit. Four legacy OHLCV tests separately failed against immutable 72a763bc source; remote file hashes matched before editing. Fixtures now supply complete bars and 120 explicit daily bars, preserve historical values, and require refusal of mismatched history. Production OHLCV/timeframe gates remain intact.
+
+Final local Python 3.12 execution: **223 passed in 6.07s**.
+
+```sh
+PYTHONPATH=/workspace/scratch/c4b2dda32a57/site-packages:/workspace/scratch/79c7358925ac/audit/deps:/workspace/scratch/79c7358925ac/audit/auth-deps python -m pytest tests/unit/test_paper_model_outcome_feed.py tests/unit/test_paper_trading_lifecycle.py tests/unit/test_paper_trading_broker.py tests/unit/test_performance_outcome_measurements.py tests/unit/test_execution_model_pnl_evidence.py tests/unit/test_signal_engine_functions.py tests/unit/test_core_signal_engine.py -q -o addopts='' --tb=short
+```
+
+Changed-file Ruff and py_compile passed. Tests exercise actual broker entry/close, partial/restart, isolation, transaction rollback, unordered replay and production signal/executor calls. External model scoring and Redis persistence use deterministic boundary doubles; no real Redis integration result is claimed.
+
+**Still OPEN:** live model-attributed reconciled close production; real Redis multi-worker/restart proof; deployed frontend/account-isolation proof; full CI execution; distributed learning, memory/self-improvement, AI latency, strategy/ML edge and device evidence. The paper monitor view is not yet a user-facing endpoint. This is scoped continuation evidence, not completion of the combined repair program.
+
+## 2026-10-07 — Paper SQL close publication follows account commit
+
+Continuation from 14ddfb98738580c8f73cbc8881e9696f2ec63915 on claude/add-new-skills-lys862. The close/recent-trades/performance flow had another concrete persistence defect: _persist_trade committed its SQL row inside an uncommitted shared-account operation. A failed Redis snapshot restored the position but left a SQL close behind. That database row could describe a settlement absent from the authoritative account history.
+
+**Repair:** shared operations defer SQL publication until save_account_snapshot succeeds. The existing SQL writer receives the settled record, preserving its trade ID, owner, measured prices/quantity/P&L, commissions and settlement timestamp. Direct memory-only broker operations retain immediate SQL publication. This does not enable real-money trading or alter risk/model gates.
+
+**Failing-first proof:** two tests used the real Trade SQLAlchemy model and a temporary SQLite database. Before repair, both successful and failed snapshot cases observed one SQL close BEFORE shared commit (2 failed). The same tests now assert no precommit SQL row; a failed snapshot has no SQL outcome and retains its position, while success publishes one matching measured close. Redis is represented by a deterministic snapshot boundary, not a running Redis service.
+
+**Executed:** 192 passed in 6.48s, with Python 3.12:
+```sh
+PYTHONPATH=/workspace/scratch/c4b2dda32a57/site-packages:/workspace/scratch/79c7358925ac/audit/deps:/workspace/scratch/79c7358925ac/audit/auth-deps python -m pytest tests/unit/test_paper_model_outcome_feed.py tests/unit/test_paper_trading_lifecycle.py tests/unit/test_paper_trading_broker.py tests/unit/test_paper_trading_slippage_models.py -q -o addopts='' --tb=short
+```
+Focused Ruff, py_compile and Black also passed. This is local SQL/runtime evidence; no deployed browser or real Redis claim is made.
+
+**Remaining:** SQL remains the existing best-effort projection. A crash or SQL failure AFTER account commit can still leave that projection incomplete; durable projection replay/outbox and reconciliation remain open. This repair prevents precommit phantom closes, not an atomic transaction across Redis and SQL. All broader live outcome, distributed runtime, AI latency, device, model-edge and full CI evidence gaps remain open.
+
+Independent review found no blocking defect and independently executed the 18-test feed suite (18 passed in 2.78s). Its minor stale docstring finding was corrected.
+
+## 2026-10-07 — Replay committed paper history into SQL
+
+Continuation from e9fa78e7676df97a5151319f8c86e694aa5afaf5 on claude/add-new-skills-lys862. The prior fix prevented phantom SQL closes before account commit; this follow-up repairs missing SQL closes after an outage or process restart.
+
+**Production path:** connect restores durable paper history and replays a page; successful invoke_consistent operations prioritize newly committed closes and replay a page of older history. SQL rows use the original unique trade_id. An existing identical row is accepted without a second insert; conflicting contents are refused, never overwritten. Transient SQL failure stops the batch and leaves its cursor for retry. Invalid/conflicting records are refused without starving later valid records. Replay never reconstructs entry-model identity or changes account P&L.
+
+Historical SQL work is bounded to 100 attempts per invocation, in stable trade-ID order with a process-local cursor. Newly committed closes are attempted first in addition to that page. Restart safely begins again at the first page. Progress through larger history requires subsequent account operations/connections; this is not an autonomous background replay worker. Redis restore and sorting still scale with history size, so this is a SQL-attempt bound, not a total latency or memory guarantee.
+
+Restored evidence must have paper/closed state, matching owner, a nonempty bounded trade ID, valid bounded text fields, finite nonboolean numeric measurements, positive measured prices/quantities, nonnegative fees and aware timestamps. SQL timestamps are normalized to UTC for timezone-naive columns. Legacy records lacking required evidence are refused rather than guessed. Corrupt timestamp/identity records are excluded from projection but latch a refusal of snapshot rewrites; operator reconciliation is required so a partial restore cannot silently delete history. Existing conflicting SQL rows remain available for investigation.
+
+**Executed evidence:** outage recovery through a later real account operation and through a restarted broker both failed before implementation (2 failed). Review-led invalid evidence, conflict starvation and unbounded historical work reproductions produced 9 failed/1 passed; malformed timestamp starvation produced 2 failures; protection against destructive snapshot rewrite failed once; SQL schema-poison and timezone cases produced 4 failures. All were repaired and re-executed.
+
+Final local Python 3.12 execution: **211 passed in 5.23s**:
+```sh
+PYTHONPATH=/workspace/scratch/c4b2dda32a57/site-packages:/workspace/scratch/79c7358925ac/audit/deps:/workspace/scratch/79c7358925ac/audit/auth-deps python -m pytest tests/unit/test_paper_model_outcome_feed.py tests/unit/test_paper_trading_lifecycle.py tests/unit/test_paper_trading_broker.py tests/unit/test_paper_trading_slippage_models.py -q -o addopts='' --tb=short
+```
+Ruff, py_compile and test-file Black passed. Tests exercise real SQLite persistence and broker connect/account-operation callers with a deterministic Redis snapshot boundary. No real Redis, PostgreSQL concurrent-writer, browser or deployed claim is made.
+
+**Remaining:** real distributed/runtime proof, large-history loading/sorting cost, operator resolution of corrupt or conflicting history, and autonomous replay when an account is idle. Redis durability/retention remains a prerequisite; memory-only accounts cannot recover lost history after process exit. Live model-attributed outcome production, broader AI runtime/latency, ML edge, device validation and complete CI evidence remain open. No real-money activation or weakened safety/model gates.
+
+Independent final review found no blocking defect and separately executed all 37 feed tests: 37 passed in 3.28s.
+
+## 2026-10-07 — Paper account restore refuses incomplete durable state
+
+Continuation from 8f3809c5d81824a523907ba224ef0c6ecebb3534 on claude/add-new-skills-lys862. No live-trading activation or risk/model gate relaxation.
+
+**Repaired:** a Redis balance, order, position, history or equity read that failed could previously be interpreted as absent/partial data and then replaced by the next paper-account snapshot. The broker now latches failed balance/state/history/equity restoration and refuses that snapshot transaction. An invalid stored position likewise cannot be skipped and then silently removed by the replacement. Finite typed values, positive entry/quantity, nonnegative fees and a known position side are required for restored exposure; NaN, infinity, boolean, numeric-string and unknown-side values cannot become account positions. Invalid history already had a separate refusal latch, which remains.
+
+The canonical sync RedisStateStore distinguishes an absent balance key from malformed/nonfinite values and read errors. Indexed order/position keys must resolve to valid JSON objects; missing or unreadable indexed records refuse restoration rather than becoming empty lists. Malformed equity points refuse the entire read instead of disappearing. The async balance/order/position readers use the same refusal contract. After a successful shared-account snapshot, bounded SQL projection now runs outside the Redis account lock; a slow SQL replay cannot consume its 20-second lease or make the committed order appear failed if projection raises unexpectedly.
+
+**Failing-first evidence:** four partial-restore cases failed before the broker latch. One skipped invalid-position case and seven nonfinite/unknown-side cases failed before validation. Ten adapter corruption/partial-history cases failed first; three simulated Redis read outages failed first; the async parity case failed first. The SQL replay lock-boundary test failed before moving projection. The final seven-file focused suite executed **293 passed in 7.22s** with Python 3.12:
+
+```sh
+PYTHONPATH=/workspace/scratch/c4b2dda32a57/site-packages:/workspace/scratch/79c7358925ac/audit/deps:/workspace/scratch/79c7358925ac/audit/auth-deps python -m pytest tests/unit/test_paper_balance_survives_restart.py tests/unit/test_execution_redis_state.py tests/unit/test_paper_model_outcome_feed.py tests/unit/test_paper_trading_lifecycle.py tests/unit/test_paper_trading_broker.py tests/unit/test_paper_trading_slippage_models.py tests/unit/test_adopt_legacy_positions.py -q -o addopts='' --tb=short
+```
+
+Changed-file Black, Ruff and py_compile passed. Independent adversarial review found no remaining blocking overwrite or lock-boundary defect. Tests use deterministic Redis doubles; real Redis service, PostgreSQL concurrency, deployment and browser flows remain unverified. Concurrent SQL projection can still retry the same idempotent trade; process-local replay cursor and full-history sorting remain performance/coordination limits. Corrupt durable state requires operator reconciliation; the broker refuses a destructive rewrite rather than auto-deleting it. No full-program completion claim.
+
+AI capability registry verification in this scratch environment showed 226/233 with bare Python due to missing FastAPI; rerunning with the installed test dependency paths executed 233/233 resolved and 0 discrepancies. This is an environment distinction, not a new capability repair. GitHub Actions at 8f3809c5 had failed CI/Tests/Security jobs with steps=null and logs_url=null; CodeQL workflow-level success likewise had failed individual jobs with no steps. Those runs provide no executed CI proof.
+
+## 2026-10-07 — Paper startup refuses an incomplete account restore
+
+Continuation from abee5c05 on `claude/add-new-skills-lys862`. A corrupted/unavailable Redis read correctly blocked the next snapshot write, but `PaperTradingBroker.connect()` still reported success and set `connected=True`. The per-user account registry and startup factory ignored its result; the async context manager also yielded a disconnected broker. An incomplete restore could therefore appear as an isolated, usable account on read surfaces. Restoration also published partial model outcomes before checking its failure flags.
+
+**Repair:** initial account restore takes the same Redis account lock as account operations. A failed lock/read/history/equity validation returns `False` with `connected=False`; only a complete restore publishes model outcomes. Registry refuses to cache the broker and returns unavailable, startup refuses to announce connection, and the async context manager raises. Brokerless, single-worker memory-only paper connect remains available. SQL replay stays outside the Redis lease.
+
+**Failing-first evidence:** the failed Redis read returned a successful connection; four caller/publication tests also failed before repair. Focused local Python 3.12 tests then executed **37 passed** (`test_paper_connect_restore.py`, `test_paper_balance_survives_restart.py`, and `test_history_and_orders_restore_with_brackets_and_fees`). Ruff and `py_compile` passed. A broader `test_account_isolation.py` run stopped at `test_the_registry_is_what_separates_them`: its offline order hit `StalePriceError` at the hardcoded XAUUSD fallback; this is a source failure distinct from the restored account startup assertions and remains to be reconciled. No real Redis, concurrent-worker, deployed browser or CI runner execution is claimed.
+
+**Still OPEN:** real Redis lease/fencing and multi-worker proof; deployed API/chart proof; live reconciled model outcome production; complete CI and device evidence; ML directional edge. The 20-second Redis lease has no proven fencing on expiry, so distributed concurrency cannot yet be called fully verified.
+
+## 2026-10-07 — Paper snapshot lease expiry refuses a stale writer
+
+Continuation from f116a3e on `claude/add-new-skills-lys862`. `RedisStateStore.account_lock()` has a 20-second lease, but its snapshot pipeline did not verify ownership. A slow worker could continue after expiry and overwrite a newer worker's account. The lock release error is logged after the fact and cannot protect the committed snapshot.
+
+**Repair:** a paper snapshot now requires the lock token captured by the account operation. The Redis pipeline WATCHes the lock key, checks that its token still matches, reads indices on the watched connection, then queues the full replacement in MULTI/EXEC. Loss or expiration before EXEC refuses the stale transaction. The deployment uses Redis 7; older Redis versions before 6.0.9 do not abort WATCH on key expiry and are not supported for this guarantee. Existing SQL projection still runs after the Redis account operation.
+
+**Failing-first evidence:** the expired-lease and no-lease cases both committed before repair (2 failed, 1 passed). After repair, a local deterministic Redis boundary suite plus adjacent state/restore tests executed **56 passed in 2.68s**. Ruff and Python compilation passed; test-file Black passed. No real Redis or networked multi-worker run was available. The fake pipeline verifies the refusal and balance write; it does not establish complete order/position/history transaction behavior against Redis.
+
+**Still OPEN, blocker for multi-worker coherence:** independent review found production calls that close bracketed positions outside the account lock and fenced snapshot: `AccountRegistry._on_price_tick`, `PaperTradingBroker._get_positions_sync` (a read can close), and `update_market_price`. These direct writes can race a full snapshot. A lost Redis EXEC reply also leaves an unknown commit outcome; retried orders need an idempotency/reconciliation contract. Route all production paper mutations through one fenced operation, prove real Redis concurrency and failover, and only then claim distributed paper-account consistency. Deployed browser/chart, live net-close model evidence, complete CI, device behavior and ML edge remain unverified.
+
+## 2026-10-07 — Direct paper account operations use shared snapshots
+
+Continuation from 88a530f on `claude/add-new-skills-lys862`. The prior `invoke_consistent` transaction was exercised by tests but not by ordinary production broker methods. Direct `place_order`, `update_market_price`, bracket closes, position reads and account reads could mutate/write partial Redis keys or show a stale local book while another worker held the authoritative snapshot. Feed callbacks processed only locally cached positions and missed exposure opened by another worker. `close_all_positions` likewise enumerated stale local positions; equity history reads could show a worker's initial point.
+
+**Repair:** direct paper order/close/cancel/bracket/modify/read operations enter `invoke_consistent` when Redis is configured; nested calls stay in the same transaction. When `API_WORKERS>1` and Redis is unavailable they now refuse instead of mutating a worker-local book. Feed callbacks restore exposure before applying a mark and bracket check. A durable position-index probe skips full snapshot work on accounts without exposure. `close_all_positions` enumerates after restore; equity chart reads restore under the account lock without rewriting. Startup still refuses an incomplete restore. A corrupt history can leave the broker disconnected while its valid records still replay into SQL for reconciliation.
+
+**Failing-first evidence:** direct entries from two workers, direct price and read bracket closes failed (3); independent review found the Redis-unavailable bypass and stale close-all/chart paths, then three more tests failed; the unexposed-tick cost guard failed first. An additional startup regression showed `connect()` still claimed success for API_WORKERS>1 without Redis; it now refuses before advertising readiness. The focused broker/store/restore/lease suite executed **66 passed in 2.84s** and selected SQL replay/rollback cases **6 passed in 1.84s**. Ruff, Python compilation and new test-file Black passed. The full model-outcome file could not complete in this sandbox: it stalled after seven cases, and a standalone `asyncio.to_thread(lambda: 42)` also stalled here. No pass is claimed for that larger run.
+
+**Still OPEN:** real Redis multi-worker tick/close/expiry and PostgreSQL concurrency proof; an unknown outcome after Redis EXEC reply loss and order retry idempotency; feed fan-out still probes each cached account's position index on every tick and needs measured load. Audit any remaining direct account mutation callers. Deployed API/chart, live reconciled model outcomes, full CI runner execution, devices and ML edge remain unverified. These source tests use deterministic store boundaries and do not establish production distributed consistency.
+
+
+## Shared-engine paper fill truth (2026-10-07, verification pending)
+
+Based on 2ae7ea6f3060e4cd4556bd07c9027088a24bbfbd on claude/add-new-skills-lys862.
+
+Executed reproduction: the original _execute_decision paper branch persisted a requested fill without calling its executor. The original 13-test baseline failed with 28 failing subcases; all 16 current boundary tests pass against the repair. Production TradeLogger and PositionTracker are exercised with a deterministic executor double, not real broker integration. Copied-engine injections disabling nuclear kill-switch and zero-skill guards produced two and one failing tests respectively.
+
+Repair: paper requires the canonical PaperTradingBroker bound identically to its executor, including nuclear entry. Unknown modes and unavailable bindings refuse. Only identifiable FILLED/PARTIAL reports with finite positive measurements are recorded. Partial exposure uses measured quantity and price; cached quotes are not cleared per decision; opening paper fills do not receive label=1 outcome feedback. Live rejection and exception paths do not retry directly.
+
+Verification handoff: the owner explicitly instructed commit to this branch and deferred remaining verification on 2026-10-07. Full pre-commit could not start in the partial source workspace because it is not a Git checkout; no hook pass is claimed. New test-file Ruff and Python compilation passed. Engine Ruff remains failing (baseline 48 diagnostics, repair 47). Full pytest/coverage, canonical broker/Redis/account lifecycle integration, OMS lifecycle correctness, actual quote propagation and production proof remain OPEN. No live-trading enablement or readiness claim. Next: measure OMS lifecycle and market quote propagation before deployed paper lifecycle verification.
+
+
+## Shared-engine OMS execution observations (2026-10-07, broader verification pending)
+
+Continuation from 7e3a884 on claude/add-new-skills-lys862. A confirmed shared-engine fill was followed by create_order/submit_order in OMS, leaving a fresh ID and zero filled quantity; with an OMS broker wired this could submit a second order. Nuclear fills omitted OMS entirely. Three real-OMS engine regression tests failed before repair.
+
+Repair: both canonical callers record already executed cumulative fills through OMS.record_execution_fill; no order is submitted, no callback or bracket handler is invoked. Broker identity, requested quantity, measured cumulative fill quantity/average and observed FILLED/PARTIAL status are retained. Identical observations do not alter history. Conflicting identities, decreasing quantities and terminal status regressions refuse before mutation. Terminal underfills do not invent active remainders; underfill/overfill or inconsistent partial measurements carry reconciliation markers. Ordinary OMS fill/cancel/expiry paths refuse to invent new outcomes for these observed orders.
+
+Protection ownership: observed execution records do not run OCO/bracket callbacks; native/canonical execution owns protection. This source repair does not prove SL/TP integration or actual broker cancellation/expiry. The OMS remains process-local and its broker/order IDs must be scoped to the instance. Partial remainder status, recovery and later venue observations require canonical reconciliation.
+
+Executed evidence: 32 scoped tests passed. Original engine/OMS run selected four confirmed tests: three failed. Four reviewer-driven status/synthetic-fill assertions failed before correction. A copied-tree bypass of the observed-order local fill refusal caused one test failure. New/changed test-file Ruff and Python compilation passed. Production lint retains existing diagnostics (OMS 5 before/after; shared engine 47 before, 46 after). Transcript: evidence/flows/shared-paper-oms/command-transcript.json. Two independent source reviews found no remaining scoped blocker; the second independently ran 13 OMS tests successfully.
+
+OPEN: full repository pre-commit, full pytest/coverage, broker/account/Redis recovery, quote propagation, protective-order and deployed lifecycle proof. The owner's explicit commit/verification handoff from 2026-10-07 remains in force; no full hook or integration pass is claimed. Next: trace actual tick delivery to canonical execution and account marks before UI lifecycle verification.
+
+
+### 2026-10-07 continuation — paper quote recovery (scoped source repair)
+
+Accepted quote mid, optional bid/ask and original source timestamp now travel with the lease-checked synchronous account snapshot. Restoring a worker preserves quote age and replay ordering. Legacy snapshots have no accepted quote evidence; scalar marks remain scalar. Invalid metadata or unreadable snapshot state clears warm quote availability and refuses account operations. Failed snapshot writes restore durable quote state and the previous process-local pending closure queue.
+
+Executed proof: 12 quote-recovery tests plus 23 tick-bridge and 32 execution/OMS tests pass locally (67 total). Eleven tests against the exact parent source produced ten failures; a later parser-failure case failed before its repair. New tests pass Ruff and changed Python files compile. Production Ruff retains 26 parent diagnostics with no added diagnostic. Two independent source reviews found no scoped blocker; the spec reviewer independently executed all 12 recovery tests. Command outputs: `evidence/flows/paper-quote-recovery/command-transcript.json`.
+
+OPEN: real Redis server lease/atomicity, deployed multiworker/restart proof, full pytest/coverage (pytest absent locally), full repository pre-commit, and durable closure consumer ownership/delivery. Test doubles cover external storage I/O while broker and RedisStateStore serialization execute unchanged. Pending closures are not persisted: a shared acknowledgement protocol needs a defined tracker/consumer owner first. The owner's explicit partial-workspace commit and later-verification handoff remains in force; no full hook pass is claimed. Live strategy signals stay off. Next: define durable closure delivery and replay acknowledgement ownership before implementing it.
+
+
+### 2026-10-07 continuation — measured paper closure acknowledgement
+
+The paper tick bridge now acknowledges a bracket closure and notifies the risk manager only after the exact PositionTracker close operation returns a position. If the tracker reports no close after candidate selection, the broker trade ID remains pending for reconciliation, and no completed-close notice is emitted. The normal tracker is keyed by opening order ID; this scoped repair does not make its separate candidate read and awaited close an atomic identity check.
+
+Executed evidence: a missing-close injection failed before repair (pending closure was incorrectly discarded). All 68 available local unit tests pass after repair, including 24 bridge cases independently run by the spec reviewer. New test Ruff passes; Python compilation passes; production engine Ruff retains its 46 parent findings with no new diagnostic. Two independent reviews found no scoped blocker. Transcript: `evidence/flows/paper-closure-ack/command-transcript.json`.
+
+OPEN: define one tracker/consumer owner and atomic identity-checked close before durable cross-worker closure delivery; full repository pre-commit, real Redis/deployed lifecycle and complete pytest remain unverified in this partial workspace. Live strategy signals remain off.
+
+
+### 2026-10-07 continuation — paper tracker identity at closure
+
+After a broker bracket closes, the engine captures the matched tracker object's identity and its symbol, side, quantity, and entry price. `PositionTracker.close_position` rechecks those values under its own lock before mutating the tracker. A same-ID replacement or changed exposure refuses, leaving the broker closure pending and withholding the risk-close notice. Other tracker callers retain the existing close API through the optional expected evidence.
+
+Executed evidence: two injected races on the exact parent sources failed first (26 bridge tests, two failures): same-ID replacement and changed quantity. The draft passes 70 available local unit tests. New test Ruff and compilation pass. Production Ruff retains 46 baseline diagnostics with none added. Transcript: `evidence/flows/paper-tracker-identity/command-transcript.json`.
+
+OPEN: the PositionTracker itself remains process-local. Cross-worker closure delivery/acknowledgement and real Redis/deployed runtime still need an ownership contract and verification. Full repository pre-commit and complete pytest are unverified in this partial workspace; the owner's later-verification handoff remains in force. Live strategy signals remain off.
+
+
+### 2026-10-07 continuation — cross-worker paper closure projection
+
+A worker with a locally tracked opening order now checks committed broker trade history after each accepted paper tick. When another worker closed that exact order and committed it, the local worker applies the same side, quantity, entry-price, and object-identity checks before removing its tracker position. Local pending closure IDs are deduplicated against committed history. Unmatched historical trades do not close local exposure or trigger a risk-close notice.
+
+Executed evidence: a two-worker shared-snapshot injection produced one failure before repair (27 bridge tests): the broker outcome existed, while the other worker's matching tracker exposure stayed open. After repair, 71 available local unit tests pass; new test Ruff and Python compilation pass, and production engine Ruff remains at 46 parent diagnostics with none added. Transcript: `evidence/flows/paper-cross-worker-closure/command-transcript.json`.
+
+OPEN: the shared adapter is an external-I/O double. A real Redis restart and deployed multiworker lifecycle remain unverified. Local tracker convergence does not establish a global exactly-once acknowledgement or risk notification owner, nor does it hydrate broker positions into a fresh engine on startup. Full repo pre-commit and pytest remain unverified in this partial workspace. Live strategy signals remain off.
+
+### 2026-10-07 continuation — pinned formatter hygiene
+
+The pinned Ruff 0.16.0 formatter's remaining three test-file findings were
+resolved in `test_docs_freshness.py`, `test_execution_engine.py`, and
+`test_symlink_integrity.py`. The before/after Python ASTs are identical; each
+file has one final newline. Changed-file Ruff lint, format check, and Python
+compilation pass. Full repository pre-commit and pytest remain unverified in
+this partial workspace.

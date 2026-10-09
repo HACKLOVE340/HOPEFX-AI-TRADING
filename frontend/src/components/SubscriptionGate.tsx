@@ -61,15 +61,15 @@ const SubscriptionGate: React.FC<Props> = ({ featureKey, children }) => {
           width: 56, height: 56, borderRadius: '50%',
           background: `${neededColor}18`, border: `2px solid ${neededColor}40`,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
-          margin: '0 auto 20px', fontSize: 24,
+          margin: '0 auto 20px', fontSize: 'var(--fs-head)',
         }}>
           <Lock size={26} strokeWidth={1.75} aria-hidden />
         </div>
 
-        <h2 style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 10px' }}>
+        <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 10px' }}>
           {neededLabel} plan required
         </h2>
-        <p style={{ fontSize: 14, color: 'var(--text-muted)', margin: '0 0 28px', lineHeight: 1.6 }}>
+        <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: '0 0 28px', lineHeight: 1.6 }}>
           This feature is available on the{' '}
           <span style={{ color: neededColor, fontWeight: 600 }}>{neededLabel}</span> plan and above.
           Upgrade to unlock it.
@@ -80,7 +80,7 @@ const SubscriptionGate: React.FC<Props> = ({ featureKey, children }) => {
             onClick={() => navigate('/pricing')}
             style={{
               background: neededColor, border: 'none', borderRadius: 8,
-              color: '#fff', cursor: 'pointer', fontSize: 14, fontWeight: 600,
+              color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
               padding: '10px 24px',
             }}
           >
@@ -90,7 +90,7 @@ const SubscriptionGate: React.FC<Props> = ({ featureKey, children }) => {
             onClick={() => navigate(-1)}
             style={{
               background: 'transparent', border: '1px solid var(--border-strong)', borderRadius: 8,
-              color: 'var(--text-dim)', cursor: 'pointer', fontSize: 14, fontWeight: 500,
+              color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 500,
               padding: '10px 20px',
             }}
           >

@@ -19,7 +19,7 @@ debt this document is meant to help pay down.
 | CI gates | **14 of 14 pass** | `scripts/ci/gate_*.py` |
 | Gate injection evidence | **25 gates · 25 proven able to fail · 0 unproven** | `scripts/gate_evidence.py` |
 | Static security analyzer | **0 findings** | `security/code_analyzer.py` |
-| Invariant predicates | **339 across 34 modules** | `invariants/registry.py` |
+| Invariant predicates | **347 across 35 modules** | `invariants/registry.py` |
 | Spec capabilities | **233 rows · 233 live · 0 staged** | `ai/hub/capabilities.py` |
 | Decision records | **12, all well formed** | `scripts/adr.py --check` |
 | Documentation figures | **16 stated · 0 drifted** | `scripts/doc_metrics.py` |

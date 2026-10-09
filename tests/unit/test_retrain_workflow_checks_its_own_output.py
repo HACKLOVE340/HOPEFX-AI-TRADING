@@ -139,3 +139,47 @@ def test_smoke_temp_path_uses_runner_context_only_at_step_scope(
     if workflow_file == "retrain.yml":
         upload = _step(job, "Upload smoke artefacts")
         assert "${{ runner.temp }}/retrain-smoke/" in upload["with"]["path"]
+
+
+_FULL_JOBS = [
+    (
+        "retrain.yml",
+        "full-retrain",
+        "Run clean-window horizon-5 retrain candidate",
+        "Validate training artefacts (this run's own output)",
+    ),
+    (
+        "quarterly_retrain.yml",
+        "full-retrain",
+        "Run quarterly clean-window horizon-5 retrain candidate",
+        "Validate training artefacts (this run's own output)",
+    ),
+]
+
+
+@pytest.mark.parametrize("workflow_file,job_name,train_step_name,check_step_name", _FULL_JOBS)
+def test_full_retrain_trains_and_verifies_one_isolated_candidate(
+    workflow_file, job_name, train_step_name, check_step_name
+):
+    doc = yaml.safe_load((_WORKFLOWS / workflow_file).read_text(encoding="utf-8"))
+    job = doc["jobs"][job_name]
+    train = _step(job, train_step_name)
+    check = _step(job, check_step_name)
+    train_run = train.get("run") or ""
+    check_run = check.get("run") or ""
+    assert "retrain_horizon5.py" in train_run and "retrain_model.py" not in train_run
+    assert "--cached-csv" in train_run and "data/XAUUSD_40Y.csv" in train_run
+    assert _output_dir_arg(train_run) == _output_dir_arg(check_run)
+    assert train["env"]["RETRAIN_FULL_DIR"] == "${{ runner.temp }}/retrain-full"
+    assert check["env"]["RETRAIN_FULL_DIR"] == "${{ runner.temp }}/retrain-full"
+
+
+@pytest.mark.parametrize("workflow_file,job_name,train_step_name,check_step_name", _FULL_JOBS)
+def test_full_retrain_candidate_upload_excludes_registry(workflow_file, job_name, train_step_name, check_step_name):
+    doc = yaml.safe_load((_WORKFLOWS / workflow_file).read_text(encoding="utf-8"))
+    job = doc["jobs"][job_name]
+    uploads = [step for step in job["steps"] if str(step.get("uses", "")).startswith("actions/upload-artifact@")]
+    assert uploads
+    paths = str(uploads[-1].get("with", {}).get("path", ""))
+    assert "${{ runner.temp }}/retrain-full/" in paths
+    assert "registry.json" not in paths

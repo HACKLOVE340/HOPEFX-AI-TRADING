@@ -135,7 +135,7 @@ const TradingSection: React.FC = () => {
           ].map(({ label, value, color }) => (
             <div key={label} style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '12px 16px' }}>
               <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 4 }}>{label}</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: color ?? 'var(--text-strong)', fontFamily: 'JetBrains Mono, monospace' }}>{value}</div>
+              <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: color ?? 'var(--text-strong)', fontFamily: 'JetBrains Mono, monospace' }}>{value}</div>
             </div>
           ))}
         </div>
@@ -247,7 +247,7 @@ const TradingSection: React.FC = () => {
         {/* Not a form field. This is engine state, applied immediately and
             reported from the server — never saved along with lot size. */}
         <div style={{ marginTop: 14 }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginBottom: 2 }}>Kill switch</div>
+          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)', marginBottom: 2 }}>Kill switch</div>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 10 }}>
             Immediately halt all automated trading. Resuming requires an administrator.
           </div>

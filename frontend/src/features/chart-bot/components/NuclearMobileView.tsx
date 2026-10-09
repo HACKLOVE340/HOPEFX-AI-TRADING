@@ -214,14 +214,14 @@ const ms: Record<string, React.CSSProperties> = {
   severityCircle: {
     width: 36, height: 36, borderRadius: '50%',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: 16, fontWeight: 900, color: '#000', flexShrink: 0,
+    fontSize: 'var(--fs-value)', fontWeight: 900, color: '#000', flexShrink: 0,
   },
   gaugeCenter: { flex: 1, display: 'flex', flexDirection: 'column', gap: 4 },
   gaugeTrack: { height: 4, background: '#1a2e4a', borderRadius: 2, overflow: 'hidden' },
   gaugeFill: { height: '100%', borderRadius: 2, transition: 'width 0.6s ease' },
   gaugeLabel: { fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: 1 },
   actionBadge: {
-    fontSize: 9, fontWeight: 800, padding: '3px 6px',
+    fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '3px 6px',
     border: '1px solid', borderRadius: 3, flexShrink: 0,
   },
   priceBar: {
@@ -229,7 +229,7 @@ const ms: Record<string, React.CSSProperties> = {
     padding: '8px 12px', borderBottom: '1px solid #0a1628', flexShrink: 0,
   },
   symbol: { fontSize: 'var(--fs-body)', fontWeight: 800, color: '#f59e0b' },
-  price:  { fontSize: 22, fontWeight: 900, color: 'var(--text-strong)', flex: 1 },
+  price:  { fontSize: 'var(--fs-head)', fontWeight: 900, color: 'var(--text-strong)', flex: 1 },
   change: { fontSize: 'var(--fs-body)', fontWeight: 700 },
   chartWrap: { height: 280, flexShrink: 0, position: 'relative' },
   accordion: {
@@ -249,14 +249,14 @@ const ms: Record<string, React.CSSProperties> = {
     background: 'rgba(251,191,36,0.06)', border: '1px solid rgba(251,191,36,0.2)',
     borderRadius: 6, padding: '8px 10px',
   },
-  analogLabel: { fontSize: 9, color: 'var(--warn)', letterSpacing: 2, fontWeight: 700, display: 'block', marginBottom: 4 },
+  analogLabel: { fontSize: 'var(--fs-micro)', color: 'var(--warn)', letterSpacing: 2, fontWeight: 700, display: 'block', marginBottom: 4 },
   analogText: { fontSize: 'var(--fs-label)', color: 'var(--text-dim)', lineHeight: 1.6, margin: 0 },
   riskGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 },
   riskCell: { display: 'flex', flexDirection: 'column', gap: 2 },
-  riskLabel: { fontSize: 9, color: 'var(--text-faint)', letterSpacing: 1 },
+  riskLabel: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 1 },
   riskValue: { fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', fontFamily: 'monospace' },
   signalList: { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 6 },
-  sectionTitle: { fontSize: 9, color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 4 },
+  sectionTitle: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 4 },
   signalRow: {
     display: 'flex', alignItems: 'center', gap: 10,
     padding: '6px 0', borderBottom: '1px solid #0a1628',

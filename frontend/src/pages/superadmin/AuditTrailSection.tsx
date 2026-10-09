@@ -210,7 +210,7 @@ const AuditTrailSection: React.FC = () => {
         borderRadius: 10, padding: '12px 16px', marginBottom: 16,
         display: 'flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-body)', color: 'var(--ai-model)',
       }}>
-        <span style={{ fontSize: 16 }}><Lock size="1em" aria-hidden /></span>
+        <span style={{ fontSize: 'var(--fs-value)'}}><Lock size="1em" aria-hidden /></span>
         <span>
           <strong>Tamper-evident audit trail</strong> — SHA-256 hash-chained records meeting SEC Rule 17a-4 and CFTC requirements.
           Each record links to the previous via cryptographic hash. Export for regulatory submission.

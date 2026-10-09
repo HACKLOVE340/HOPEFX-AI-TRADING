@@ -147,7 +147,7 @@ const ToastCard: React.FC<{ item: ToastItem; onRemove: (id: string) => void }> =
         aria-label="Dismiss"
         style={{
           background: 'transparent', border: 'none', color: 'var(--text-faint)',
-          cursor: 'pointer', fontSize: 14, padding: '0 2px', flexShrink: 0,
+          cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '0 2px', flexShrink: 0,
           lineHeight: 1, marginTop: 1,
         }}
         onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = '#94a3b8'; }}

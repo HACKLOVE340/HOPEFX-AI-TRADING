@@ -32,7 +32,8 @@ half-converted in between.
   outcome and nothing else's. Panels are independent by construction.
 * **A deadline.** A job that overruns is marked `timed_out` rather than held
   open. The worker thread cannot be killed — Python has no safe way — so the
-  ceiling is honest about that: the slot is released and the result discarded.
+  ceiling is honest about that: the result is discarded, and admission is
+  released only when the physical worker returns.
 * **Backpressure.** The queue has a ceiling. An unbounded one is a memory leak
   with a user interface attached.
 * **Progress.** A job reports what it is doing while it does it, because a
@@ -67,6 +68,7 @@ DEFAULT_MAX_CONCURRENT = 4
 DEFAULT_MAX_QUEUED = 16
 
 DEFAULT_JOB_TIMEOUT_S = 120.0
+MAX_CORRELATION_ID_LENGTH = 256
 
 #: Finished jobs kept before the oldest are dropped.
 #:
@@ -243,6 +245,7 @@ class JobRunner:
         timeout_s: float = DEFAULT_JOB_TIMEOUT_S,
         on_change: Callable[[Job], None] | None = None,
         priority: str = "secondary",
+        correlation_id_value: str | None = None,
     ) -> str:
         """Queue a job and return its id.
 
@@ -257,11 +260,22 @@ class JobRunner:
         """
         if not prompt or not prompt.strip():
             raise ValueError("a job needs a prompt")
+        if correlation_id_value is not None:
+            if not isinstance(correlation_id_value, str):
+                raise TypeError("correlation_id_value must be a string when supplied")
+            if len(correlation_id_value) > MAX_CORRELATION_ID_LENGTH:
+                raise ValueError("correlation_id_value exceeds the 256-character event contract")
 
         with self._lock:
             from core.request_correlation import correlation_id
 
-            job = Job(id=str(uuid.uuid4()), prompt=prompt, operator=operator, correlation_id=correlation_id())
+            inherited_correlation = (correlation_id_value or "").strip() or correlation_id()
+            job = Job(
+                id=str(uuid.uuid4()),
+                prompt=prompt,
+                operator=operator,
+                correlation_id=inherited_correlation,
+            )
             start_now = self._running < self.max_concurrent
             if start_now:
                 self._running += 1
@@ -275,6 +289,9 @@ class JobRunner:
                     payload=(work, timeout_s, on_change),
                 )
             self._jobs[job.id] = job
+            # Record admission before any worker can finish or start publishing
+            # running state. A restart must not erase submitted work.
+            self._persist(job)
 
         # §5: the conversation should know this is running. Outside the lock and
         # swallowed on failure — a context store that cannot be written to must
@@ -380,6 +397,9 @@ class JobRunner:
             self._run(job, work, timeout_s, on_change)
         finally:
             request_id.reset(token)
+            # One physical worker completion releases exactly one admission
+            # slot, including results discarded after a read-path timeout.
+            self._dispatch_next()
 
     def _run(
         self,
@@ -410,6 +430,8 @@ class JobRunner:
             notes are rare and each one is a real change of what the job is
             doing.
             """
+            if job.state in TERMINAL_STATES or job.id in self._cancelled:
+                return
             if kind == "output":
                 job.partial += str(note)
                 now = time.monotonic()
@@ -427,13 +449,17 @@ class JobRunner:
             result = work(report)
         except Exception as exc:
             job.elapsed_s = time.monotonic() - started
+            if job.state == "timed_out":
+                return
+            if job.id in self._cancelled:
+                self._finish(job, "cancelled", on_change=on_change)
+                return
             # The message, never the traceback: a job's error is rendered in a
             # panel, and a stack trace there is both useless to an operator and
             # a way to leak internals into a browser. The full trace goes to the
             # log, where it belongs.
-            job.error = f"{type(exc).__name__}: {exc}"
             logger.exception("ai.jobs: job %s failed", job.id)
-            self._finish(job, "failed", on_change=on_change)
+            self._finish(job, "failed", on_change=on_change, error=f"{type(exc).__name__}: {exc}")
             return
 
         job.elapsed_s = time.monotonic() - started
@@ -450,22 +476,43 @@ class JobRunner:
             # time we notice; what the deadline buys is that the result is
             # discarded and the caller is told, rather than a panel silently
             # showing an answer computed long after anyone cared.
-            job.error = f"exceeded its {timeout_s:.0f}s deadline"
-            self._finish(job, "timed_out", on_change=on_change)
+            self._finish(
+                job,
+                "timed_out",
+                on_change=on_change,
+                error=f"exceeded its {timeout_s:.0f}s deadline",
+            )
             return
 
-        job.result = result
-        self._finish(job, "succeeded", on_change=on_change)
+        self._finish(job, "succeeded", on_change=on_change, result=result)
 
-    def _finish(self, job: Job, state: str, *, on_change: Callable[[Job], None] | None) -> None:
-        job.state = state
-        job.finished_at = datetime.now(UTC).isoformat()
-        _forget_task(job)
-        self._persist(job)
-        self._notify(job, on_change)
-        # Last, and outside the notify: a listener that raises must not leave
-        # the slot held, or one broken screen would stall the whole pool.
-        self._dispatch_next()
+    def _finish(
+        self,
+        job: Job,
+        state: str,
+        *,
+        on_change: Callable[[Job], None] | None,
+        result: Any = None,
+        error: str | None = None,
+    ) -> None:
+        # Read-path reaping, cancellation, result acceptance and publication
+        # share one lock. A pre-lock state check cannot settle this race.
+        with self._lock:
+            if job.state in TERMINAL_STATES:
+                return
+            if job.id in self._cancelled:
+                state, error = "cancelled", None
+            elif job.deadline and time.monotonic() > job.deadline:
+                state, error = "timed_out", f"exceeded its {job.timeout_s:.0f}s deadline"
+            job.result = result if state == "succeeded" else None
+            if error is not None:
+                job.error = error
+            job.state = state
+            job.finished_at = datetime.now(UTC).isoformat()
+            _forget_task(job)
+            self._notify(job, on_change)
+        # Admission is released by the worker's finally block, even when a
+        # previously reaped timeout has no new terminal transition to publish.
 
     def _persist(self, job: Job) -> None:
         """Record this job so it outlives the process. Never fails the job.
@@ -557,13 +604,13 @@ class JobRunner:
             out.append(record)
         return out
 
-    @staticmethod
-    def _notify(job: Job, on_change: Callable[[Job], None] | None) -> None:
+    def _notify(self, job: Job, on_change: Callable[[Job], None] | None) -> None:
         # Bump BEFORE the listener check: `rev` orders what the screen sees, and
         # the poll sees every change whether or not a publisher is installed.
         # Each job is mutated by exactly one worker thread, so a plain increment
         # is sound here; `_reap` is the one other writer and it bumps too.
         job.rev += 1
+        self._persist(job)
         if on_change is None:
             return
         try:
@@ -599,6 +646,8 @@ class JobRunner:
                 # outrank the last pushed frame or a panel shows `running`
                 # forever.
                 job.rev += 1
+                _forget_task(job)
+                self._persist(job)
                 logger.warning(
                     "ai.jobs: job %s passed its %.0fs deadline; the worker thread cannot be "
                     "killed, so its result will be discarded when it returns",
@@ -642,10 +691,17 @@ class JobRunner:
                 return False
             self._cancelled.add(job_id)
             future = self._futures.get(job_id)
+            queued = self._admission.remove(job_id)
+            if queued:
+                job.state = "cancelled"
+                job.finished_at = datetime.now(UTC).isoformat()
+                _forget_task(job)
+                self._notify(job, None)
 
         if future is not None and future.cancel():
-            job.state = "cancelled"
-            job.finished_at = datetime.now(UTC).isoformat()
+            self._finish(job, "cancelled", on_change=None)
+            # A cancelled future never enters the worker's finally block.
+            self._dispatch_next()
         return True
 
     async def wait_for(self, job_ids: list[str], *, timeout: float = 60.0) -> None:
@@ -706,26 +762,30 @@ class JobRunner:
             jobs = [j.as_dict() for j in mine]
             known = {j.id for j in mine}
             for record in stored:
-                # A queued or running record belongs to a worker that is no
-                # longer here. Snapshot must not pretend it completed or can
-                # still be polled as live work.
-                if record.id in known or record.state not in TERMINAL_STATES:
+                if record.id in known:
                     continue
-                known.add(record.id)
+                # A queued/running record belongs to a worker that died with
+                # the previous process. Keep it visible, but convert it to the
+                # same terminal interrupted truth used by recover(); hiding it
+                # makes restarted work indistinguishable from work that was
+                # never submitted.
+                recovered = interrupted(record)
+                known.add(recovered.id)
                 jobs.append(
                     {
-                        "id": record.id,
-                        "prompt": record.prompt,
-                        "state": record.state,
-                        "result": record.result,
-                        "error": record.error,
-                        "progress": list(record.progress),
-                        "submitted_at": record.submitted_at,
+                        "id": recovered.id,
+                        "correlation_id": recovered.correlation_id,
+                        "prompt": recovered.prompt,
+                        "state": recovered.state,
+                        "result": recovered.result,
+                        "error": recovered.error,
+                        "progress": list(recovered.progress),
+                        "submitted_at": recovered.submitted_at,
                         "started_at": "",
-                        "finished_at": record.finished_at,
+                        "finished_at": recovered.finished_at,
                         "elapsed_s": 0.0,
                         "rev": 0,
-                        "partial": record.partial,
+                        "partial": recovered.partial,
                     }
                 )
             running = sum(1 for j in mine if j.state == "running")

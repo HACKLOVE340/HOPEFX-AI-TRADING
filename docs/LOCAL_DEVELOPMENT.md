@@ -35,7 +35,7 @@ names one) and says so when it skips.
 ## Prerequisites
 
 - **Python 3.12** — <https://www.python.org/downloads/>. On Windows tick *Add
-  python.exe to PATH*. The launchers accept 3.10+, but the models under
+  python.exe to PATH*. The launchers require 3.11+, and the models under
   `ml/saved_models/` are pickled on 3.12 and load on anything else at your own risk.
 - **Node.js 20+** — for the web UI. Without it the API still starts; there is
   just no UI.

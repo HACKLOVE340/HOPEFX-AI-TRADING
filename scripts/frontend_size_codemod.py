@@ -73,6 +73,17 @@ construction; rule 2 excludes chart files outright.
     python scripts/frontend_size_codemod.py --check     # report, write nothing
     python scripts/frontend_size_codemod.py --apply     # rewrite in place
     python scripts/frontend_size_codemod.py --selftest  # mapping still exact?
+    python scripts/frontend_size_codemod.py --approved --check   # owner-approved table
+    python scripts/frontend_size_codemod.py --approved --apply   # rewrite (visible change)
+
+## The approved table (owner decision, 2026-10-09)
+
+`--approved` applies `APPROVED_SIZE_MAP`: the sizes `EXACT` cannot reach
+(9, 14, 16, 18, 20, 22, 24) mapped to the nearest token. This is the one place
+the codemod changes what a page looks like, so it is opt-in and kept out of
+`EXACT`. Every site moves by 1-4px. A tie (14px: body 13 or value 15) goes to
+body. Canvas and chart files are still never written, so their literals stay
+numeric and are reported by `--approved --check`.
 
 Idempotent: running it twice changes nothing the second time.
 """
@@ -118,6 +129,37 @@ EXACT: dict[str, str] = {
 # each needs a decision per call site, because rounding one to its neighbour
 # changes what the page looks like at the default density.
 AMBIGUOUS = ("14", "16", "18", "20", "22", "24", "9")
+
+# ── The APPROVED table (owner decision, 2026-10-09) ─────────────────────────
+#
+# The sizes EXACT cannot reach. Each one sits between two tokens, so this is a
+# visible change: every site moves by 1-4px at every density. The owner approved
+# it as a nearest-token mapping for the full app-wide migration. The 14 tie
+# (13px body or 15px value) goes to body, which keeps the default body size.
+#
+# Only `--approved` applies this table. It is never merged into EXACT, so the
+# byte-identical guarantee that `--selftest` checks stays true.
+APPROVED_SIZE_MAP: dict[str, str] = {
+    "9": "--fs-micro",  # 10.5px: nearest token
+    "14": "--fs-body",  # 13px: owner-approved tie-break toward body
+    "16": "--fs-value",  # 15px
+    "18": "--fs-title",  # 17px
+    "20": "--fs-head",  # 21px
+    "22": "--fs-head",  # 21px
+    "24": "--fs-head",  # 21px
+}
+
+
+def selftest_approved() -> int:
+    """Every approved target must be a token that `:root` actually declares."""
+    declared = _declared(":root")
+    missing = sorted({t for t in APPROVED_SIZE_MAP.values() if t not in declared})
+    if missing:
+        print(f"frontend_size_codemod: approved targets not declared in :root: {missing}", file=sys.stderr)
+        return 1
+    print(f"frontend_size_codemod: all {len(APPROVED_SIZE_MAP)} approved size mappings target declared tokens")
+    return 0
+
 
 # ── The ULTRA table ──────────────────────────────────────────────────────────
 #
@@ -274,6 +316,14 @@ def main() -> int:
     ap.add_argument("--check", action="store_true", help="report what would change")
     ap.add_argument("--selftest", action="store_true", help="verify the mapping is still exact")
     ap.add_argument(
+        "--approved",
+        action="store_true",
+        help=(
+            "use APPROVED_SIZE_MAP (owner-approved nearest-token mapping for the sizes EXACT "
+            "cannot reach). This is a visible change: sites move 1-4px."
+        ),
+    )
+    ap.add_argument(
         "--anchor",
         choices=("root", "ultra"),
         default="root",
@@ -286,11 +336,11 @@ def main() -> int:
     args = ap.parse_args()
 
     if args.selftest:
-        return selftest() or selftest_ultra()
-    if selftest() != 0 or selftest_ultra() != 0:
+        return selftest() or selftest_ultra() or selftest_approved()
+    if selftest() != 0 or selftest_ultra() != 0 or selftest_approved() != 0:
         return 1
 
-    table = EXACT_ULTRA if args.anchor == "ultra" else EXACT
+    table = APPROVED_SIZE_MAP if args.approved else (EXACT_ULTRA if args.anchor == "ultra" else EXACT)
 
     total: dict[str, int] = {}
     touched = 0
@@ -311,7 +361,8 @@ def main() -> int:
 
     moved = sum(total.values())
     verb = "replaced" if args.apply else "would replace"
-    print(f"frontend_size_codemod[{args.anchor}]: {verb} {moved} literal size(s) across {touched} file(s)")
+    label = "approved" if args.approved else args.anchor
+    print(f"frontend_size_codemod[{label}]: {verb} {moved} literal size(s) across {touched} file(s)")
     for token, n in sorted(total.items(), key=lambda kv: -kv[1]):
         print(f"  {n:>5}  var({token})")
 

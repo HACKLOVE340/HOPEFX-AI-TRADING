@@ -303,7 +303,7 @@ netsh advfirewall firewall add rule name="HOPEFX" dir=in action=allow protocol=T
 ```bash
 # Check Python version
 python --version
-# Expected: Python 3.10.x, 3.11.x, or 3.12.x
+# Expected: Python 3.11.x or 3.12.x (3.10 installs, then fails on import)
 
 # Check core imports
 python -c "import fastapi, sqlalchemy, pydantic; print('Core OK')"

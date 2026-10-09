@@ -138,7 +138,10 @@ def _allocate(steps) -> tuple[tuple[Assignment, ...], tuple[tuple[str, str], ...
         action = available.get(qualified)
         if action is None:
             refused.append(
-                (step.task_id, f"{qualified} is not an implemented action; it cannot be allocated to anything")
+                (
+                    step.task_id,
+                    f"{qualified} is not an implemented action; only implemented read-only actions can be allocated, so it cannot be allocated to anything",
+                )
             )
             continue
         if action.risk.name != "READ_ONLY":
@@ -155,7 +158,15 @@ def _allocate(steps) -> tuple[tuple[Assignment, ...], tuple[tuple[str, str], ...
     return tuple(assigned), tuple(refused)
 
 
-def track(plan: OrchestrationPlan, task_id: str, status: str, *, bus: Any, operator: str) -> Any:
+def track(
+    plan: OrchestrationPlan,
+    task_id: str,
+    status: str,
+    *,
+    bus: Any,
+    operator: str,
+    deliveries: list[dict[str, Any]] | None = None,
+) -> Any:
     """Publish one task's state change on the agent bus.
 
     Reuses §12's lifecycle vocabulary rather than inventing a second one, so a
@@ -175,7 +186,18 @@ def track(plan: OrchestrationPlan, task_id: str, status: str, *, bus: Any, opera
         status=status,  # type: ignore[arg-type]
         body={"action": step.action, "request": plan.request},
     )
-    bus.publish(message, operator=operator)
+    delivery = bus.publish(message, operator=operator)
+    if deliveries is not None:
+        deliveries.append(
+            {
+                "task_id": task_id,
+                "status": status,
+                "delivered": int(getattr(delivery, "delivered", 0) or 0),
+                "failed": list(getattr(delivery, "failed", ()) or ()),
+                "fanout": str(getattr(delivery, "fanout", "") or ""),
+                "rejected": str(getattr(delivery, "rejected", "") or ""),
+            }
+        )
     return message
 
 

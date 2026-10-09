@@ -34,11 +34,12 @@ durable, so a secret written here outlives the conversation that leaked it.
 
 from __future__ import annotations
 
-import itertools
 import json
 import logging
 import threading
+import uuid
 from collections import deque
+from copy import deepcopy
 from datetime import UTC, datetime
 from typing import Any
 
@@ -71,7 +72,48 @@ _TURN_SCOPED = ("working",)
 _SESSION_SCOPED = ("working", "session")
 
 _LOCK = threading.Lock()
-_IDS = itertools.count(1)
+
+#: Optional durable backend for operator-scoped tiers. Working memory is
+#: deliberately never persisted: a process restart ends the interrupted turn.
+_BACKEND: Any | None = None
+
+
+def set_backend(backend: Any | None) -> None:
+    """Install the operator-memory backend used by durable tiers."""
+    global _BACKEND
+    _BACKEND = backend
+
+
+def current_backend() -> Any | None:
+    """Return the installed operator-memory backend, if any."""
+    return _BACKEND
+
+
+def backend_is_durable() -> bool:
+    """Whether session/project/episodic/long-term memory can survive restart."""
+    return _BACKEND is not None
+
+
+def _new_id(prefix: str) -> str:
+    """Collision-safe across workers and restarts."""
+    return f"{prefix}{uuid.uuid4().hex}"
+
+
+def _persist(entry: dict[str, Any]) -> None:
+    """Best-effort durability for every tier except working memory."""
+    if entry["tier"] == "working" or _BACKEND is None:
+        return
+    try:
+        _BACKEND.write_entry(deepcopy(entry))
+    except Exception:
+        # Remembering context must not take chat/trading down, but the loss of
+        # durability must be visible rather than silently presented as stored.
+        logger.exception(
+            "ai.memory: durable operator-memory write failed for tier=%s",
+            entry["tier"],
+        )
+
+
 #: A plain dict, not a defaultdict: `_bucket` creates each deque with the
 #: tier's own maxlen, and a default factory would silently create an
 #: unbounded one for anything that reached this dict another way.
@@ -83,6 +125,23 @@ def _bucket(operator: str, tier: str) -> deque[dict[str, Any]]:
     if key not in _ENTRIES:
         _ENTRIES[key] = deque(maxlen=LIMITS[tier])
     return _ENTRIES[key]
+
+
+def _scan_for_secrets(value: Any) -> None:
+    """Scan raw leaves before JSON escaping can hide a credential pattern."""
+    if isinstance(value, str):
+        scan_output(value)
+        return
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _scan_for_secrets(str(key))
+            _scan_for_secrets(item)
+        return
+    if isinstance(value, (list, tuple, set)):
+        for item in value:
+            _scan_for_secrets(item)
+        return
+    scan_output(str(value))
 
 
 def remember(
@@ -109,17 +168,29 @@ def remember(
     if session_id is not None and not session_id.strip():
         raise ValueError("a scoped memory entry needs a session id")
 
+    if tier == "long_term":
+        raise PermissionError("long-term memory requires the governance approval path")
+
     try:
-        encoded = json.dumps(value, sort_keys=True, default=str)
+        json.dumps(value, sort_keys=True, default=str)
     except TypeError as exc:
         raise ValueError(f"memory value is not JSON-serialisable: {exc}") from None
 
-    # Before storage, at every tier. Durable memory is exactly where a leaked
-    # credential does the most damage.
-    scan_output(encoded)
+    # Scan RAW fields as well as values. JSON escaping can otherwise transform a
+    # credential containing quotes/backslashes before the guardrail sees it.
+    _scan_for_secrets(
+        {
+            "operator": operator,
+            "kind": kind,
+            "value": value,
+            "source": source,
+            "session_id": session_id,
+            "extra": extra,
+        }
+    )
 
     entry = {
-        "id": f"m{next(_IDS)}",
+        "id": _new_id("m"),
         "tier": tier,
         "operator": operator,
         "kind": kind,
@@ -131,19 +202,100 @@ def remember(
     if session_id is not None:
         entry["session_id"] = session_id
     with _LOCK:
-        _bucket(operator, tier).append(entry)
-    return entry
+        _bucket(operator, tier).append(deepcopy(entry))
+    _persist(entry)
+    return deepcopy(entry)
+
+
+def _remember_approved_long_term(
+    *,
+    operator: str,
+    kind: str,
+    value: Any,
+    source: str,
+    approved_by: str,
+    approved_at: str,
+) -> dict[str, Any]:
+    """Governance-only writer for approved long-term facts.
+
+    Public remember() deliberately refuses the long-term tier even when a
+    caller supplies approval-looking metadata. Keeping the sole write door in
+    a separately named private function makes an attempted bypass visible in
+    code review and source scans instead of turning two strings into authority.
+    """
+    if not approved_by.strip() or not approved_at.strip():
+        raise PermissionError("long-term memory requires an identified approval")
+    if not operator.strip():
+        raise ValueError("a memory entry belongs to one operator")
+    if not kind.strip():
+        raise ValueError("a memory entry needs a kind")
+    if not source.strip():
+        raise ValueError("a memory entry needs a source; provenance is not optional")
+
+    try:
+        json.dumps(value, sort_keys=True, default=str)
+    except TypeError as exc:
+        raise ValueError(f"memory value is not JSON-serialisable: {exc}") from None
+
+    _scan_for_secrets(
+        {
+            "operator": operator,
+            "kind": kind,
+            "value": value,
+            "source": source,
+            "approved_by": approved_by,
+            "approved_at": approved_at,
+        }
+    )
+    entry = {
+        "id": _new_id("m"),
+        "tier": "long_term",
+        "operator": operator,
+        "kind": kind,
+        "value": value,
+        "source": source,
+        "at": datetime.now(UTC).isoformat(),
+        "approved_by": approved_by,
+        "approved_at": approved_at,
+    }
+    with _LOCK:
+        _bucket(operator, "long_term").append(deepcopy(entry))
+    _persist(entry)
+    return deepcopy(entry)
 
 
 def recall(tier: str, *, operator: str, kind: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
-    """What this operator has at this tier, newest first."""
+    """What this operator has at this tier, newest first.
+
+    SQL is authoritative for durable tiers. A worker-local copy cannot prove
+    that another worker has not corrected or deleted a retained fact.
+    """
     if tier not in LIMITS:
         raise ValueError(f"unknown tier {tier!r}")
     with _LOCK:
-        rows = list(_bucket(operator, tier))
+        local_rows = deepcopy(list(_bucket(operator, tier)))
+
+    rows = local_rows
+    if tier != "working" and _BACKEND is not None:
+        try:
+            rows = _BACKEND.read_entries(
+                operator=operator,
+                tier=tier,
+                kind=kind,
+                limit=LIMITS[tier],
+            )
+        except Exception:
+            logger.exception(
+                "ai.memory: durable operator-memory read failed for tier=%s",
+                tier,
+            )
+            # Neither a stale cache nor an empty success can establish what
+            # the operator currently retains during a database outage.
+            raise RuntimeError("durable memory read unavailable") from None
     if kind:
         rows = [r for r in rows if r["kind"] == kind]
-    return list(reversed(rows))[: max(0, limit)]
+    rows.sort(key=lambda r: str(r.get("at", "")), reverse=True)
+    return deepcopy(rows[: max(0, limit)])
 
 
 def recall_all(*, operator: str) -> dict[str, list[dict[str, Any]]]:
@@ -181,6 +333,20 @@ def _clear(operator: str, scoped: tuple[str, ...], *, session_id: str | None = N
                     removed += len(bucket) - len(kept)
                     bucket.clear()
                     bucket.extend(kept)
+
+    durable_tiers = tuple(tier for tier in scoped if tier != "working")
+    if durable_tiers and _BACKEND is not None:
+        try:
+            _BACKEND.delete_scope(
+                operator=operator,
+                tiers=durable_tiers,
+                session_id=session_id,
+            )
+        except Exception:
+            logger.exception("ai.memory: durable session cleanup failed")
+            # A history endpoint must not say "cleared" when rows that survive a
+            # restart are still present.
+            raise RuntimeError("durable memory cleanup failed") from None
     return removed
 
 
@@ -203,8 +369,33 @@ def forget_operator(operator: str) -> int:
 def find(entry_id: str, *, operator: str) -> dict[str, Any] | None:
     """One entry, if it belongs to this operator.
 
-    Scoped on purpose: an id is a guessable handle, and a lookup that ignored
-    the owner would be a read of somebody else's memory by trying numbers.
+    Scoped on purpose: an id is a handle, and a lookup that ignored the owner
+    would be a read of somebody else's memory by trying ids.
+    """
+    with _LOCK:
+        for tier in TIERS:
+            if tier != "working" and _BACKEND is not None:
+                continue
+            for entry in _ENTRIES.get((operator, tier), ()):
+                if entry["id"] == entry_id:
+                    return deepcopy(entry)
+
+    if _BACKEND is not None:
+        try:
+            entry = _BACKEND.find_entry(entry_id=entry_id, operator=operator)
+        except Exception:
+            logger.exception("ai.memory: durable operator-memory lookup failed")
+            raise RuntimeError("durable memory lookup unavailable") from None
+        if entry is not None:
+            return deepcopy(entry)
+    return None
+
+
+def _find_mutable(entry_id: str, *, operator: str) -> dict[str, Any] | None:
+    """Governance-only mutable lookup.
+
+    Public readers receive defensive copies; correction needs one internal
+    mutation point so callers cannot edit retained memory by holding a reference.
     """
     with _LOCK:
         for tier in TIERS:
@@ -214,18 +405,57 @@ def find(entry_id: str, *, operator: str) -> dict[str, Any] | None:
     return None
 
 
+def _cache_entry(entry: dict[str, Any]) -> None:
+    """Cache an entry already committed by the durable backend."""
+    operator = str(entry.get("operator", ""))
+    tier = str(entry.get("tier", ""))
+    if tier not in LIMITS or not operator:
+        raise ValueError("cached memory entry must retain its owner and tier")
+    with _LOCK:
+        bucket = _bucket(operator, tier)
+        if not any(current["id"] == entry["id"] for current in bucket):
+            bucket.append(deepcopy(entry))
+
+
+def _replace_entry(entry: dict[str, Any]) -> None:
+    """Persist and cache a governed correction to one existing entry."""
+    operator = str(entry.get("operator", ""))
+    tier = str(entry.get("tier", ""))
+    if tier not in LIMITS or not operator:
+        raise ValueError("replacement memory entry must retain its owner and tier")
+
+    if tier != "working" and _BACKEND is not None:
+        # Correcting retained memory is a user-governed mutation. Unlike an
+        # ordinary remember(), it must not report success if durable state did
+        # not change.
+        _BACKEND.update_entry(deepcopy(entry))
+
+    with _LOCK:
+        bucket = _bucket(operator, tier)
+        for index, current in enumerate(bucket):
+            if current["id"] == entry["id"]:
+                bucket[index] = deepcopy(entry)
+                break
+        else:
+            bucket.append(deepcopy(entry))
+
+
 def stats(*, operator: str) -> dict[str, int]:
-    return {tier: len(_ENTRIES.get((operator, tier), ())) for tier in TIERS}
+    return {tier: len(recall(tier, operator=operator, limit=LIMITS[tier])) for tier in TIERS}
 
 
 def reset_for_testing() -> None:
+    global _BACKEND
     with _LOCK:
         _ENTRIES.clear()
+    _BACKEND = None
 
 
 __all__ = [
     "LIMITS",
     "TIERS",
+    "backend_is_durable",
+    "current_backend",
     "end_session",
     "end_turn",
     "find",
@@ -234,5 +464,6 @@ __all__ = [
     "recall_all",
     "remember",
     "reset_for_testing",
+    "set_backend",
     "stats",
 ]

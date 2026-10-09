@@ -609,14 +609,53 @@ def walk_forward_eval(
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _purged_holdout_split(
+    X: pd.DataFrame,
+    y: pd.Series,
+    *,
+    train_pct: float,
+    horizon: int,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series, dict]:
+    """Chronological final holdout with a purge equal to the forward-label horizon."""
+    if len(X) != len(y):
+        raise ValueError("X and y must contain the same number of rows")
+    if not 0.0 < train_pct < 1.0:
+        raise ValueError("train_pct must be strictly between 0 and 1")
+    if int(horizon) < 1:
+        raise ValueError("horizon must be at least 1")
+
+    split = int(len(X) * train_pct)
+    purge_gap = int(horizon)
+    train_end = split - purge_gap
+    if train_end <= 0 or split >= len(X):
+        raise ValueError("purged holdout leaves an empty train or test partition")
+
+    return (
+        X.iloc[:train_end],
+        X.iloc[split:],
+        y.iloc[:train_end],
+        y.iloc[split:],
+        {
+            "split_index": split,
+            "train_end_index": train_end,
+            "purge_gap": purge_gap,
+            "purged_indices": list(X.index[train_end:split]),
+        },
+    )
+
+
 def train_final_model(
     X: pd.DataFrame,
     y: pd.Series,
     train_pct: float = 0.8,
     use_stacking: bool = False,
+    horizon: int = 1,
 ) -> tuple[object, dict]:
     """
-    Train final model on 80% of data; evaluate on held-out 20%.
+    Train the final model on a purged chronological prefix; evaluate on the held-out suffix.
+
+    The forward-label horizon is removed between train and test so the final
+    holdout follows the same no-overlap rule as walk-forward evaluation.
 
     use_stacking=True builds the full XGB+RF+ET+GBM+LGBM stacking ensemble
     (accurate but slow — 10-30 min on 50-year data). Default is a calibrated
@@ -635,9 +674,12 @@ def train_final_model(
     from sklearn.pipeline import Pipeline
     from sklearn.preprocessing import StandardScaler
 
-    split = int(len(X) * train_pct)
-    X_train, X_test = X.iloc[:split], X.iloc[split:]
-    y_train, y_test = y.iloc[:split], y.iloc[split:]
+    X_train, X_test, y_train, y_test, split_meta = _purged_holdout_split(
+        X,
+        y,
+        train_pct=train_pct,
+        horizon=horizon,
+    )
 
     if use_stacking:
         logger.info("Training stacking ensemble on %d samples...", len(X_train))
@@ -708,6 +750,9 @@ def train_final_model(
         "auc": round(auc, 4),
         "feature_count": X.shape[1],
         "features": list(X.columns),
+        "purge_gap": split_meta["purge_gap"],
+        "purged_rows": len(split_meta["purged_indices"]),
+        "split_index": split_meta["split_index"],
     }
 
 
@@ -1166,6 +1211,7 @@ def oos_eval_advanced(
     X_oos: pd.DataFrame,
     y_oos: pd.Series,
     block_len: int | None = None,
+    instrument: str | None = None,
 ) -> dict:
     """
     Train the production model on X_train/y_train; evaluate on held-out X_oos/y_oos.
@@ -1320,6 +1366,7 @@ def oos_eval_advanced(
         "model_file": "advanced_oos.pkl",
         "model_sha256": hashlib.sha256(out_path.read_bytes()).hexdigest(),
         "trained_at": datetime.now(UTC).isoformat(),
+        "symbol": instrument,
         # ci_mode=True means the model was trained with HOPEFX_CI=1 (n_estimators=20,
         # fast CI build).  The live deployment gate in api/trading.py reads this field
         # and blocks live orders until a full production retrain is done with HOPEFX_CI=0.
@@ -1397,6 +1444,7 @@ def oos_eval_advanced(
         "p_value_binomial": round(p_value, 4),
         "significant": bool(p_value < 0.05),
         "oos_period": f"{oos_start} → {oos_end}",
+        "symbol": instrument,
         "test": "one-sided binomial (H0: accuracy <= 0.5)",
         "feature_set_version": FEATURE_SET_VERSION,
         # The keys the promotion gate reads, under the names it reads them.
@@ -1520,7 +1568,11 @@ def main(argv: list[str] | None = None):
     parser.add_argument(
         "--symbol",
         default="GC=F",
-        help="Yahoo Finance symbol (default: GC=F)",
+        help=(
+            "Training-instrument provenance recorded in model metadata. It is also "
+            "the Yahoo ticker only when download fallback is used. Keep GC=F for "
+            "the bundled futures-derived history; use XAUUSD only with verified spot data."
+        ),
     )
     parser.add_argument(
         "--no-macro",
@@ -1755,7 +1807,13 @@ def main(argv: list[str] | None = None):
     oos_metrics: ClassVar[dict] = {}
     if X_oos is not None:
         logger.info("\n=== Held-out OOS evaluation (%d bars) ===", oos_n)
-        oos_metrics = oos_eval_advanced(X_cv, y_cv, X_oos, y_oos)
+        oos_metrics = oos_eval_advanced(
+            X_cv,
+            y_cv,
+            X_oos,
+            y_oos,
+            instrument=args.symbol,
+        )
 
     # ── Save report ───────────────────────────────────────────────────────────
     report = {
@@ -2013,7 +2071,7 @@ class AdvancedTrainer:
         import os as _os
 
         _os.makedirs(self.config.model_dir, exist_ok=True)
-        final = train_final_model(X_cv, y_cv)
+        final = train_final_model(X_cv, y_cv, horizon=_horizon)
 
         # 5. OOS evaluation (skip if no OOS data)
         if len(X_oos) > 0:

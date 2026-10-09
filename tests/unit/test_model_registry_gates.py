@@ -22,6 +22,7 @@ from tests.unit.model_trade_fixture import bind_trades
 # own OOS window (ml/oos_skill.py). A fixture that must reach promotion records
 # a baseline below its accuracy and an AUC lower bound above 0.5.
 _BEATS_BASE_RATE = {"oos_majority_baseline_accuracy": 0.55, "oos_auc_ci_low": 0.56}
+_SERVING_PROVENANCE = {"symbol": "XAU_USD", "timeframe_s": 86400, "target_horizon_bars": 5}
 
 
 # Promotion now requires a recent training-data end date (A0 Task 1).
@@ -124,6 +125,7 @@ class TestRegister:
             n_trades=800,
             feature_count=50,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         assert entry["name"] == "v1"
         assert entry["state"] == "staging"
@@ -164,6 +166,7 @@ class TestPromote:
             sharpe=1.5,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
 
     def test_promote_raises_for_unknown_version(self, registry):
@@ -179,6 +182,7 @@ class TestPromote:
             sharpe_gate_passed=True,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         with pytest.raises(RuntimeError, match="BLOCKED"):
             registry.promote("v1")
@@ -210,6 +214,7 @@ class TestPromote:
             sharpe=1.5,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         with (
             patch.object(registry, "_update_symlink"),
@@ -229,6 +234,7 @@ class TestPromote:
             sharpe=1.5,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         with (
             patch.object(registry, "_update_symlink"),
@@ -388,6 +394,7 @@ class TestActiveVersion:
             sharpe=1.5,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         with (
             patch.object(registry, "_update_symlink"),
@@ -411,6 +418,7 @@ class TestActiveVersion:
             sharpe=1.5,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         with (
             patch.object(registry, "_update_symlink"),
@@ -514,6 +522,7 @@ class TestBootstrapFromMeta:
             "sharpe_gate": {"gate_passed": True, "n_trades": 700, "sharpe": 1.5},
             **_BEATS_BASE_RATE,
             "data_end": _FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
             "feature_count": 40,
         }
         meta_path = tmp_path / "meta.json"

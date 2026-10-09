@@ -165,7 +165,14 @@ api.interceptors.request.use(async (config) => {
   // be null until _silentRefresh() runs; the response interceptor handles
   // the 401 that results and retries transparently.
   const token = useStore.getState().token;
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+    // Some preview proxies strip the standard `Authorization` header while
+    // forwarding custom headers untouched. Send the same token under a
+    // second header so the session survives that hop; the server checks
+    // `X-Access-Token` as a fallback credential source.
+    config.headers['X-Access-Token'] = token;
+  }
 
   // Inject CSRF header on state-changing requests to non-exempt paths.
   const method  = (config.method ?? '').toLowerCase();
@@ -193,9 +200,23 @@ api.interceptors.request.use(async (config) => {
 // The httpOnly refresh-token cookie is sent automatically by the browser —
 // no token needs to be read from localStorage or the request body.
 // On success the new access token is stored in Zustand memory only.
-// On failure the session is cleared and the user is sent to /login.
+// On a DEFINITIVE refresh rejection (401/403 — the refresh token itself is
+// invalid or expired) the session is cleared and the user is sent to /login.
+// A TRANSIENT refresh failure (timeout / network / 429 / 5xx) is NOT treated
+// as a logout: it says nothing about whether the session is valid, so the
+// request is simply rejected and the next one tries the refresh again.
 
-let _refreshPromise: Promise<string | null> | null = null;
+/** The result of one silent-refresh attempt. */
+export interface _RefreshOutcome {
+  /** A fresh access token, or null when none could be minted. */
+  token: string | null;
+  /** True ONLY when the refresh endpoint definitively rejected the session
+   *  (401/403). A transient failure (timeout / network / 429 / 5xx) leaves
+   *  this false — it must never end the session on its own. */
+  definite: boolean;
+}
+
+let _refreshPromise: Promise<_RefreshOutcome> | null = null;
 
 // Bare axios calls in this function have no baseURL/timeout/interceptors of
 // their own (see _fetchCsrfToken above for why: avoids the interceptor calling
@@ -213,18 +234,38 @@ export function _isDefiniteAuthRejection(err: unknown): boolean {
 }
 
 async function _refreshRequest(): Promise<string | null> {
-  // Send with credentials so the browser includes the httpOnly
-  // hopefx_refresh_token cookie scoped to /api/auth/refresh.
+  // Cookie-blocked environments (cross-site iframes on WebKit/iOS block ALL
+  // third-party cookies) never store the httpOnly hopefx_refresh_token, so
+  // the body fallback is mandatory there. Send the in-memory refresh token
+  // when we have one; the server accepts body OR cookie and still honors
+  // the cookie for regular browser sessions.
+  const storedRefresh = useStore.getState().refreshToken;
   const res = await axios.post(
     `${BASE_URL}/auth/refresh`,
-    {},
+    storedRefresh ? { refresh_token: storedRefresh } : {},
     { withCredentials: true, timeout: _REFRESH_TIMEOUT_MS },
   );
-  const { access_token } = res.data as { access_token: string };
+  const { access_token, refresh_token } = res.data as {
+    access_token: string;
+    refresh_token?: string;
+  };
+  // Refresh rotates the refresh token — keep the new one or the next
+  // rotation attempt will present a revoked token.
+  if (refresh_token) useStore.getState().setRefreshToken(refresh_token);
   return access_token || null;
 }
 
-async function _silentRefresh(): Promise<string | null> {
+/** Honor a 429's Retry-After header (capped) when backing off. */
+function _retryAfterMs(err: unknown): number | null {
+  const headers = (err as { response?: { headers?: Record<string, string> } })?.response?.headers;
+  const raw = headers?.['retry-after'] ?? headers?.['Retry-After'];
+  if (!raw) return null;
+  const secs = Number(raw);
+  if (!Number.isFinite(secs) || secs < 0) return null;
+  return Math.min(secs * 1000, 10_000);
+}
+
+async function _silentRefresh(): Promise<_RefreshOutcome> {
   // Deduplicate: if a refresh is already in-flight, wait for it.
   if (_refreshPromise) return _refreshPromise;
 
@@ -236,41 +277,49 @@ async function _silentRefresh(): Promise<string | null> {
       } catch (err) {
         if (_isDefiniteAuthRejection(err)) {
           // The refresh token itself was rejected — genuinely no session.
-          return null;
+          return { token: null, definite: true };
         }
-        // Transient failure (timeout / network blip / 5xx) says nothing about
-        // whether the session is valid. Retry once after a short pause rather
-        // than immediately treating a slow network the same as "not logged
-        // in" — this was previously indistinguishable and would force-log-out
-        // a user whose session was fine but whose network hiccuped.
-        await new Promise((r) => setTimeout(r, 1500));
+        // Transient failure (timeout / network blip / 429 / 5xx) says nothing
+        // about whether the session is valid. Retry once after a short pause
+        // (honoring Retry-After when the server rate-limited us) rather than
+        // immediately treating a slow network the same as "not logged in" —
+        // this was previously indistinguishable and would force-log-out a
+        // user whose session was fine but whose network hiccuped.
+        await new Promise((r) => setTimeout(r, _retryAfterMs(err) ?? 1500));
         try {
           access_token = await _refreshRequest();
-        } catch {
-          return null; // still failing after a retry — give up gracefully
+        } catch (err2) {
+          if (_isDefiniteAuthRejection(err2)) {
+            return { token: null, definite: true };
+          }
+          // Still failing after a retry — give up gracefully, but mark the
+          // outcome TRANSIENT so the caller does not end the session.
+          return { token: null, definite: false };
         }
       }
-      if (!access_token) return null;
+      if (!access_token) return { token: null, definite: false };
 
       // Use persisted user from store; if missing, fetch from /me.
       let { user } = useStore.getState();
       if (!user) {
         try {
           const meRes = await axios.get(`${BASE_URL}/auth/me`, {
-            headers: { Authorization: `Bearer ${access_token}` },
+            headers: { Authorization: `Bearer ${access_token}`, 'X-Access-Token': access_token },
             timeout: _REFRESH_TIMEOUT_MS,
           });
           user = meRes.data as import('../store').User;
         } catch {
-          // /me failed — can't restore session without user profile
-          return null;
+          // /me failed — can't restore session without user profile. Not a
+          // definite rejection: the token was minted, the profile fetch did
+          // not answer.
+          return { token: null, definite: false };
         }
       }
       // Store in Zustand memory only — never in localStorage.
       useStore.getState().setAuth(access_token, user);
-      return access_token;
+      return { token: access_token, definite: false };
     } catch {
-      return null;
+      return { token: null, definite: false };
     } finally {
       _refreshPromise = null;
     }
@@ -290,7 +339,7 @@ function _redirectToLogin(): void {
 api.interceptors.response.use(
   (res) => res,
   async (err) => {
-    const original = err.config as typeof err.config & { _retried?: boolean; _csrfRetried?: boolean };
+    const original = err.config as typeof err.config & { _retried?: number; _csrfRetried?: boolean };
     // Only attempt refresh on 401, once per request, and not for auth endpoints
     // themselves (login/refresh/logout) to avoid infinite loops.
     const isAuthEndpoint = original?.url?.includes('/auth/login') ||
@@ -311,18 +360,53 @@ api.interceptors.response.use(
     }
 
     if (err?.response?.status === 401 && !isAuthEndpoint) {
-      if (!original._retried) {
-        original._retried = true;
-        const newToken = await _silentRefresh();
-        if (newToken) {
+      // An anonymous request (no token in the store — e.g. a public-page
+      // widget probing an authed endpoint) getting 401 is NORMAL. There is
+      // no session to refresh or clear, and redirecting to /login here
+      // yanks logged-out visitors off public pages — and worse, races a
+      // just-completed login. Only run the refresh/logout machinery when a
+      // session actually exists to defend.
+      const hadSession = !!useStore.getState().token;
+      if (!hadSession) {
+        return Promise.reject(err);
+      }
+      // Up to two silent-refresh retries per request. A second 401 after a
+      // successful refresh is usually a token-rotation race (another tab
+      // rotated and blacklisted the token this request carried) — the
+      // request interceptor re-reads the store on every retry, so a fresh
+      // refresh heals it. Only a DEFINITIVE refresh rejection ends the
+      // session; a transient refresh failure never logs the user out.
+      const attempt = original._retried ?? 0;
+      if (attempt < 2) {
+        original._retried = attempt + 1;
+        const outcome = await _silentRefresh();
+        if (outcome.token) {
           // Retry the original request with the new token.
-          original.headers = { ...original.headers, Authorization: `Bearer ${newToken}` };
+          original.headers = {
+            ...original.headers,
+            Authorization: `Bearer ${outcome.token}`,
+            'X-Access-Token': outcome.token,
+          };
           return api(original);
         }
+        if (outcome.definite) {
+          // The refresh token itself was rejected — genuinely no session.
+          useStore.getState().clearAuth();
+          _redirectToLogin();
+        }
+        // Transient refresh failure — leave the session alone. The request
+        // is rejected so the caller can surface the error; the next request
+        // (or poller tick) attempts the refresh again and self-heals.
+        return Promise.reject(err);
       }
-      // Either already retried or refresh failed — clear session and redirect.
-      useStore.getState().clearAuth();
-      _redirectToLogin();
+      // Retries exhausted and the request still 401s. End the session only
+      // when the refresh endpoint definitively rejected it.
+      const outcome = await _silentRefresh();
+      if (outcome.definite) {
+        useStore.getState().clearAuth();
+        _redirectToLogin();
+      }
+      return Promise.reject(err);
     }
 
     return Promise.reject(err);
@@ -376,7 +460,16 @@ export const authApi = {
    * cookie and writes it (plus the user) into the store, returning the new
    * token or null if no valid session exists.
    */
-  restoreSession: (): Promise<string | null> => _silentRefresh(),
+  restoreSession: (): Promise<string | null> =>
+    _silentRefresh().then((o) => o.token),
+  /**
+   * Same restore, but keeps the definite/transient distinction so callers
+   * (AuthGuard) can tell "the session is genuinely gone" (definite: the
+   * refresh token was rejected) from "the refresh could not be attempted"
+   * (transient: network/timeout/rate-limit — the session may still be valid
+   * and must NOT be destroyed).
+   */
+  restoreSessionEx: (): Promise<_RefreshOutcome> => _silentRefresh(),
   register: (payload: { email: string; username: string; password: string }) =>
     api.post('/auth/register', payload),
   /** Grants the new-user trial. The account comes from the bearer token — call
@@ -416,6 +509,10 @@ export const tradingApi = {
     api.get(`/trading/ohlcv/${encodeURIComponent(symbol)}`, { params: { timeframe, limit }, timeout: 30_000 }),
   placeOrder:     (order: object) => api.post('/trading/orders', order),
   closePosition:  (id: string)    => api.delete(`/trading/positions/${id}`),
+  partialClosePosition: (id: string, quantity: number) =>
+    api.post(`/trading/positions/${id}/partial-close`, { quantity }),
+  modifyPosition: (id: string, payload: { stop_loss?: number; take_profit?: number; trailing_stop?: number }) =>
+    api.patch(`/trading/positions/${id}`, payload),
   closeAllPositions: ()           => api.delete('/trading/positions'),
   orders:         (params?: { status?: string; limit?: number; offset?: number }) =>
     api.get('/trading/orders', { params }),
@@ -433,6 +530,26 @@ export const tradingApi = {
   riskMetrics:    ()              => api.get('/trading/risk'),
   patterns: (symbol: string, timeframe = '1h', limit = 200, minConfidence = 0.5) =>
     api.get('/trading/patterns', { params: { symbol, timeframe, limit, min_confidence: minConfidence }, timeout: 30_000 }),
+};
+
+// ── Bot operations ────────────────────────────────────────────────────────────
+//
+// The bot's own surface, kept beside the trading client rather than inside it:
+// /status/live-trading/gate is the read-only pre-order gate, /kill-switch/status
+// takes no auth by design, and the engine controls are superadmin-served.
+
+export const botApi = {
+  engine:            ()              => api.get('/signals/engine'),
+  engineStatus:      ()              => api.get('/superadmin/engine/status'),
+  pauseTrading:      (reason: string) => api.post('/superadmin/engine/pause', { reason }),
+  resumeTrading:     ()              => api.post('/superadmin/engine/resume'),
+  killSwitch:        (enabled: boolean) => api.post('/superadmin/engine/kill-switch', { enabled }),
+  killSwitchStatus:  ()              => api.get('/kill-switch/status'),
+  gate:              ()              => api.get('/status/live-trading/gate'),
+  fills:             (limit = 50)    => api.get('/superadmin/trading/engine/fills', { params: { limit } }),
+  /** Per-user onboarding account. Starts a paper balance; does not start the engine. */
+  startPaper:        ()              => api.post('/trading/paper/start'),
+  stopPaper:         ()              => api.post('/trading/paper/stop'),
 };
 
 // ── Backtesting ───────────────────────────────────────────────────────────────
@@ -587,13 +704,13 @@ export const leaderboardApi = {
 // ── Performance ───────────────────────────────────────────────────────────────
 
 export const performanceApi = {
-  summary:     ()  => api.get('/performance/public'),
+  summary:     ()  => api.get('/performance/account'),
   // /api/trading/performance/summary is the authoritative endpoint
   tradingSummary: () => api.get('/trading/performance/summary'),
   equity:      ()  => api.get('/performance/equity-curve'),
-  equityCurve: ()  => api.get('/performance/equity-curve'),
+  equityCurve: ()  => api.get('/performance/account/equity-curve'),
   trades:      ()  => api.get('/trading/trades'),
-  weekly:      ()  => api.get('/performance/weekly-report/latest'),
+  weekly:      ()  => api.get('/performance/account/weekly'),
   weeklyList:  ()  => api.get('/performance/weekly-report/list'),
 };
 
@@ -601,6 +718,7 @@ export const performanceApi = {
 
 export const dataLayerApi = {
   health:         ()                   => api.get('/data-layer/health'),
+  feedStatus:     ()                   => api.get('/data-layer/feed-status'),
   tick:           (symbol = 'XAU_USD') => api.get('/data-layer/tick', { params: { symbol } }),
   sentiment:      ()                   => api.get('/data-layer/sentiment'),
   macro:          ()                   => api.get('/data-layer/macro'),
@@ -1327,9 +1445,13 @@ export const securityFixesApi = {
   approved:   (params?: Record<string, unknown>) => api.get('/security/fixes/approved', { params }),
   declined:   (params?: Record<string, unknown>) => api.get('/security/fixes/declined', { params }),
   stats:      ()                                 => api.get('/security/fixes/stats'),
-  approve:    (fixId: string, notes?: string)    => api.post('/security/fixes/approve', { fix_id: fixId, notes }),
-  decline:    (fixId: string, reason?: string)   => api.post('/security/fixes/decline', { fix_id: fixId, reason }),
-  scan:       ()                                 => api.post('/security/fixes/scan'),
+  // Backend request models are keyed by `endpoint`, not `fix_id`.
+  // Keep identity out of this payload: approve/decline derive the actor from
+  // the authenticated token and deliberately ignore client-supplied names.
+  approve:    (endpoint: string)                 => api.post('/security/fixes/approve', { endpoint }),
+  decline:    (endpoint: string, reason?: string)=> api.post('/security/fixes/decline', { endpoint, reason }),
+  scan:       (payload: { endpoint: string; code: string; severity?: 'high' | 'medium' | 'low'; rule?: string }) =>
+    api.post('/security/fixes/scan', payload),
 };
 
 // ── Affiliate API ─────────────────────────────────────────────────────────────
@@ -1543,6 +1665,114 @@ export interface ChatImagePayload {
   data_b64: string;
 }
 
+
+export interface AIChatStreamEvent {
+  type: 'delta' | 'done' | 'error';
+  text?: string;
+  response?: string;
+  session_id?: string | null;
+  provider?: string | null;
+  model?: string | null;
+  mode?: string;
+  grounded?: boolean;
+  notice?: string | null;
+  images_seen?: boolean | null;
+  tools?: unknown[];
+  message?: string;
+  partial?: boolean;
+}
+
+async function _streamChatRequest(
+  message: string,
+  sessionId: string | undefined,
+  images: ChatImagePayload[] | undefined,
+  generationId: string | undefined,
+  onEvent: (event: AIChatStreamEvent) => void | Promise<void>,
+  signal?: AbortSignal,
+): Promise<void> {
+  const body = {
+    message,
+    session_id: sessionId,
+    ...(images && images.length ? { images } : {}),
+    ...(generationId ? { generation_id: generationId } : {}),
+  };
+
+  const requestOnce = async (bearer: string | null, csrf: string | null): Promise<Response> => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (bearer) {
+      headers.Authorization = 'Bearer ' + bearer;
+      headers['X-Access-Token'] = bearer;
+    }
+    if (csrf) headers[CSRF_HEADER] = csrf;
+    return fetch(BASE_URL + '/chat/stream', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(body),
+      signal,
+    });
+  };
+
+  let bearer = useStore.getState().token;
+  let csrf = await _getCsrfToken();
+  let response = await requestOnce(bearer, csrf);
+
+  if (response.status === 401) {
+    const outcome = await _silentRefresh();
+    if (outcome.token) {
+      bearer = outcome.token;
+      response = await requestOnce(bearer, csrf);
+    }
+    // A transient refresh failure is NOT a logout — the stream request then
+    // fails with its 401 and the caller surfaces the error; the next request
+    // attempts the refresh again.
+  }
+
+  if (response.status === 403) {
+    const probe = await response.clone().json().catch(() => ({})) as { detail?: unknown };
+    if (String(probe?.detail ?? '').toLowerCase().includes('csrf')) {
+      resetCsrfCache();
+      csrf = await _fetchCsrfToken();
+      response = await requestOnce(bearer, csrf);
+    }
+  }
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({ detail: 'AI stream request failed.' }));
+    const err = Object.assign(new Error('AI stream request failed with status ' + response.status), {
+      response: { status: response.status, data },
+    });
+    throw err;
+  }
+  if (!response.body) throw new Error('AI stream response had no body.');
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = '';
+
+  const consumeLine = async (line: string) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    const event = JSON.parse(trimmed) as AIChatStreamEvent;
+    await onEvent(event);
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      pending += decoder.decode(value, { stream: true });
+      const lines = pending.split('\n');
+      pending = lines.pop() ?? '';
+      for (const line of lines) await consumeLine(line);
+    }
+    pending += decoder.decode();
+    if (pending.trim()) await consumeLine(pending);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export const aiAssistantApi = {
   /** Send a message (and optionally images) to the AI assistant. `session_id`
    *  isolates conversation history (e.g. "assistant" vs "support"). The model
@@ -1550,12 +1780,22 @@ export const aiAssistantApi = {
    *  model on a CPU — and the backend caps a turn at CHAT_TIMEOUT_S (90 s by
    *  default), so the client allows that plus headroom. Images go to the
    *  vision chain; each is `{ media_type, data_b64 }`, at most four. */
-  send:         (message: string, sessionId?: string, images?: ChatImagePayload[]) =>
+  send:         (message: string, sessionId?: string, images?: ChatImagePayload[], generationId?: string) =>
                   api.post(
                     '/chat',
-                    { message, session_id: sessionId, ...(images && images.length ? { images } : {}) },
+                    { message, session_id: sessionId, ...(images && images.length ? { images } : {}),
+                      ...(generationId ? { generation_id: generationId } : {}) },
                     { timeout: 130_000 },
                   ),
+  /** Stream the same chat path as newline-delimited events. */
+  stream:       (
+                  message: string,
+                  sessionId: string | undefined,
+                  images: ChatImagePayload[] | undefined,
+                  generationId: string | undefined,
+                  onEvent: (event: AIChatStreamEvent) => void | Promise<void>,
+                  signal?: AbortSignal,
+                ) => _streamChatRequest(message, sessionId, images, generationId, onEvent, signal),
   /** Clear conversation history for a session. */
   clearHistory: (sessionId?: string) =>
                   api.delete('/chat/history', { params: sessionId ? { session_id: sessionId } : {} }),

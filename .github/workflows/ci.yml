@@ -17,8 +17,9 @@ on:
   pull_request:
     branches: [main]
 
-# Use SHA so Dependabot bumps get their own group and don't cancel
-# runs triggered by real code changes.
+# Grouped by ref, not by SHA — the first line here said "Use SHA so Dependabot
+# bumps get their own group and don't cancel", which is the opposite of what the
+# block below does and the opposite of what its own next paragraph explains.
 # Superseded runs are cancelled on feature branches and PRs; main is left alone
 # because its runs are the release record. This block previously keyed the group
 # on github.sha, giving every commit its own group — so it collided with nothing
@@ -342,11 +343,11 @@ jobs:
 
       - name: Alembic migration smoke test
         # Verify all migrations apply cleanly to a fresh schema.
-        # Uses the sync postgresql:// driver (psycopg2-binary) so Alembic's
-        # synchronous engine works without asyncpg.
-        # DB_URL uses the asyncpg prefix for the app; we strip it here.
+        # Select psycopg2 explicitly: requirements-ci.txt installs
+        # psycopg2-binary, while SQLAlchemy's default PostgreSQL dialect may
+        # select psycopg v3 instead.
         env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hopefx  # pragma: allowlist secret
+          DATABASE_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/hopefx  # pragma: allowlist secret
         run: alembic upgrade head
 
       - name: Run ruff (lint + format check)

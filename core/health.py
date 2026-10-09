@@ -126,9 +126,9 @@ def _probe_components(app_state: Any, kill_switch: Any) -> dict:
     # identically whether or not a trading engine was running in THIS process —
     # which is what "process health alone does not establish engine readiness"
     # means in practice. Production runs `python app.py`, the component registry
-    # registers `engine`, and `init_trading_engine` auto-starts it whenever
-    # TRADING_MODE is not live (ENGINE_AUTOSTART defaults to true there), so an
-    # API deployment carries a paper-trading engine unless it says otherwise.
+    # registers `engine`, and `init_trading_engine` leaves it idle unless
+    # ENGINE_AUTOSTART=true is explicitly selected. The default API deployment
+    # reports an initialised but stopped engine.
     #
     # Deliberately NOT folded into the `critical` list that decides the overall
     # verdict: an API-only deployment (ENGINE_AUTOSTART=false) has no engine by

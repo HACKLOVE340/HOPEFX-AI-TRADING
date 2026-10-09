@@ -138,7 +138,7 @@ const QuickAction: React.FC<{
       (e.currentTarget as HTMLButtonElement).style.background = '#0f172a';
     }}
   >
-    <div style={{ fontSize: 22, marginBottom: 6 }}>{icon}</div>
+    <div style={{ fontSize: 'var(--fs-head)', marginBottom: 6 }}>{icon}</div>
     <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 2 }}>{label}</div>
     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{desc}</div>
   </button>

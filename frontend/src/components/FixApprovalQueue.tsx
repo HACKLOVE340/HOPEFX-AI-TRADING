@@ -29,8 +29,15 @@ async function fetchFixes(): Promise<FixRecord[]> {
   return Array.isArray(res.data) ? res.data : ((res.data as { fixes?: FixRecord[] }).fixes ?? []);
 }
 
-async function approveFix(endpoint: string): Promise<void> {
-  await securityFixesApi.approve(endpoint);
+interface ApprovalResult {
+  status: 'awaiting_approval' | 'approved' | 'approval_complete_pr_failed';
+  reason?: string;
+  pr_error?: string;
+}
+
+async function approveFix(endpoint: string): Promise<ApprovalResult> {
+  const res = await securityFixesApi.approve(endpoint) as { data: ApprovalResult };
+  return res.data;
 }
 
 async function declineFix(endpoint: string): Promise<void> {
@@ -70,12 +77,19 @@ export const FixApprovalQueue: React.FC = () => {
   const handleApprove = async (endpoint: string) => {
     setActing(endpoint);
     try {
-      await approveFix(endpoint);
-      setFixes(prev =>
-        prev.map(f => f.endpoint === endpoint ? { ...f, status: 'approved' } : f)
-      );
-    } catch {
-      setError(`Failed to approve fix for ${endpoint}`);
+      const result = await approveFix(endpoint);
+      // The first approval is deliberately NOT terminal: repairs require two
+      // distinct people and at least one superadmin. Likewise, a complete
+      // quorum whose PR failed stays pending. Reload the queue rather than
+      // inventing a local status that disagrees with the server.
+      if (result.status === 'approval_complete_pr_failed') {
+        setError(result.pr_error || result.reason || `Pull request was not created for ${endpoint}`);
+      } else {
+        setError(null);
+      }
+      await load();
+    } catch (err) {
+      setError(extractApiError(err, `Failed to approve fix for ${endpoint}`));
     } finally {
       setActing(null);
     }
@@ -85,11 +99,10 @@ export const FixApprovalQueue: React.FC = () => {
     setActing(endpoint);
     try {
       await declineFix(endpoint);
-      setFixes(prev =>
-        prev.map(f => f.endpoint === endpoint ? { ...f, status: 'declined' } : f)
-      );
-    } catch {
-      setError(`Failed to decline fix for ${endpoint}`);
+      setError(null);
+      await load();
+    } catch (err) {
+      setError(extractApiError(err, `Failed to decline fix for ${endpoint}`));
     } finally {
       setActing(null);
     }

@@ -94,7 +94,13 @@ def _isolate(monkeypatch):
     from api import brain as brain_api
     from api import chat as chat_api
 
-    for var in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY", "OLLAMA_BASE_URL"):
+    for var in (
+        "ANTHROPIC_API_KEY",
+        "OPENAI_API_KEY",
+        "GOOGLE_API_KEY",
+        "GEMINI_API_KEY",
+        "OLLAMA_BASE_URL",
+    ):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setattr("ai.cache.store.shared_cache", lambda: None)
     budget.reset_for_testing()
@@ -244,7 +250,10 @@ def test_the_model_is_told_what_the_platform_is(client, monkeypatch):
     local = RecordingProvider("ollama")
     _install(monkeypatch, {"ollama": local}, local_ready=True)
 
-    client.post("/api/chat", json={"message": "What is XAUUSD risk management here? How does the kill switch work?"})
+    client.post(
+        "/api/chat",
+        json={"message": "What is XAUUSD risk management here? How does the kill switch work?"},
+    )
 
     prompt = local.calls[-1]["prompt"]
     assert "HOPEFX platform reference" in prompt
@@ -252,6 +261,21 @@ def test_the_model_is_told_what_the_platform_is(client, monkeypatch):
     assert "kill switch" in prompt.lower(), "the curated risk facts did not reach the model"
     assert "say you do not know" in prompt, "the honesty rules did not reach the model"
     assert "ollama/" in prompt, "the live model routing did not reach the model"
+
+
+def test_chat_core_is_general_purpose_not_trading_confined(client, monkeypatch):
+    local = RecordingProvider("ollama")
+    _install(monkeypatch, {"ollama": local}, local_ready=True)
+
+    client.post(
+        "/api/chat",
+        json={"message": "Help me outline a resignation letter.", "session_id": "assistant"},
+    )
+
+    prompt = local.calls[-1]["prompt"]
+    assert "general-purpose intelligence interface" in prompt
+    assert "Trading is an important specialist domain, not the boundary" in " ".join(prompt.split())
+    assert "outside trading/finance/platform scope, politely redirect" not in prompt
 
 
 def test_the_brief_reaches_brain_chat_and_the_support_widget_session(client, monkeypatch):
@@ -295,7 +319,10 @@ def test_an_attached_image_reaches_a_model_that_can_see(client, monkeypatch):
 
     body = client.post(
         "/api/chat",
-        json={"message": "what does this chart show?", "images": [{"media_type": "image/png", "data_b64": PNG}]},
+        json={
+            "message": "what does this chart show?",
+            "images": [{"media_type": "image/png", "data_b64": PNG}],
+        },
     ).json()
 
     assert eyes.calls and eyes.calls[-1]["images"], "the image never reached the vision model"
@@ -321,7 +348,10 @@ def test_a_data_url_image_is_accepted(client, monkeypatch):
 
     client.post(
         "/api/chat",
-        json={"message": "look", "images": [{"media_type": "image/png", "data_b64": f"data:image/png;base64,{PNG}"}]},
+        json={
+            "message": "look",
+            "images": [{"media_type": "image/png", "data_b64": f"data:image/png;base64,{PNG}"}],
+        },
     )
 
     assert eyes.calls[-1]["images"][0].data_b64 == PNG
@@ -333,7 +363,10 @@ def test_with_no_vision_model_the_image_is_acknowledged_never_silently_dropped(c
 
     body = client.post(
         "/api/chat",
-        json={"message": "what is in this picture?", "images": [{"media_type": "image/png", "data_b64": PNG}]},
+        json={
+            "message": "what is in this picture?",
+            "images": [{"media_type": "image/png", "data_b64": PNG}],
+        },
     ).json()
 
     assert body["images_seen"] is False
@@ -349,11 +382,15 @@ def test_a_bad_image_is_refused_before_anything_is_spent(client, monkeypatch):
     _install(monkeypatch, {"google": eyes})
 
     resp = client.post(
-        "/api/chat", json={"message": "look", "images": [{"media_type": "application/pdf", "data_b64": PNG}]}
+        "/api/chat",
+        json={"message": "look", "images": [{"media_type": "application/pdf", "data_b64": PNG}]},
     )
     assert resp.status_code == 400
     too_many = [{"media_type": "image/png", "data_b64": PNG}] * 5
-    assert client.post("/api/chat", json={"message": "look", "images": too_many}).status_code in (400, 422)
+    assert client.post("/api/chat", json={"message": "look", "images": too_many}).status_code in (
+        400,
+        422,
+    )
     assert not eyes.calls
 
 
@@ -372,7 +409,8 @@ def test_brain_chat_accepts_images_too(client, monkeypatch):
     )
 
     body = client.post(
-        "/api/brain/chat", json={"message": "read this", "images": [{"media_type": "image/png", "data_b64": PNG}]}
+        "/api/brain/chat",
+        json={"message": "read this", "images": [{"media_type": "image/png", "data_b64": PNG}]},
     ).json()
 
     assert eyes.calls[-1]["images"]

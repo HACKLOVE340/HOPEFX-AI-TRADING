@@ -1,11 +1,11 @@
 /**
- * Performance page — live equity curve, trade breakdown, public stats.
+ * Performance page — personal equity curve, trade breakdown and account stats.
  *
  * Wires to:
- *   GET /api/performance/public        — PublicPerformance (no auth)
- *   GET /api/performance/equity-curve  — EquityPoint[] (no auth)
+ *   GET /api/performance/account        — account summary (auth)
+ *   GET /api/performance/account/equity-curve — EquityPoint[] (auth)
  *   GET /api/trading/trades            — trade history (auth)
- *   GET /api/performance/weekly-report/latest — WeeklyReport (auth)
+ *   GET /api/performance/account/weekly — weekly account stats (auth)
  */
 
 import { PageShell } from '../components/system/PageShell';
@@ -13,6 +13,7 @@ import React, { useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { performanceApi, tradingApi } from '../hooks/useApi';
+import { useStore } from '../store';
 import { PanelSkeleton } from '../components/ui/Skeleton';
 import { EmptyState, CrossLinkBar } from '../components';
 import { ArrowDownToLine, Banknote, BarChart3, BookOpen, Bot, Brain, Briefcase, CalendarDays, ChevronRight, LineChart, ListOrdered, NotebookPen, RefreshCw, Shield, Timer, TrendingUp, Trophy, Zap } from 'lucide-react';
@@ -33,12 +34,12 @@ interface PublicPerformance {
   note:            string;
 }
 
-// Canonical shape returned by both /api/performance/equity-curve and
-// /api/pnl/equity-curve. Both endpoints use the same Pydantic EquityPoint
-// model: { time: float (unix seconds), value: float (equity in currency) }.
+// Authenticated account curve: timestamps are ISO strings, equity is currency.
 interface EquityPoint {
-  time:  number;
-  value: number;
+  timestamp: string;
+  equity: number;
+  drawdown: number;
+  balance?: number;
 }
 
 interface Trade {
@@ -275,19 +276,20 @@ const BENCHMARKS: Record<string, number> = {
 };
 
 const Performance: React.FC = () => {
+  const userId = useStore((state) => state.user?.id);
   const [tab, setTab]       = useState<Tab>('overview');
   const [period, setPeriod] = useState<Period>('all');
   const [tradeSymbol, setTradeSymbol] = useState('');
 
   const publicQ = useQuery<PublicPerformance>({
-    queryKey: ['performance', 'public'],
+    queryKey: ['performance', 'public', userId],
     queryFn:  async () => { const r = await performanceApi.summary(); return r.data; },
-    refetchInterval: 5 * 60_000,
-    staleTime:       2 * 60_000,
+    refetchInterval: 10_000,
+    staleTime:       5_000,
   });
 
   const equityQ = useQuery<EquityPoint[]>({
-    queryKey: ['performance', 'equity-curve'],
+    queryKey: ['performance', 'equity-curve', userId],
     queryFn:  async () => {
       const r = await performanceApi.equityCurve();
       const raw = Array.isArray(r.data) ? r.data : [];
@@ -297,12 +299,12 @@ const Performance: React.FC = () => {
           Number.isFinite(p.equity) && Number.isFinite(p.drawdown),
       );
     },
-    refetchInterval: 5 * 60_000,
-    staleTime:       2 * 60_000,
+    refetchInterval: 10_000,
+    staleTime:       5_000,
   });
 
   const tradesQ = useQuery<{ trades: Trade[]; count: number }>({
-    queryKey: ['performance', 'trades'],
+    queryKey: ['performance', 'trades', userId],
     queryFn:  async () => {
       const r = await tradingApi.trades(200);
       const raw = r.data as Trade[] | { trades: Trade[]; count: number };
@@ -314,7 +316,7 @@ const Performance: React.FC = () => {
   });
 
   const weeklyQ = useQuery({
-    queryKey: ['performance', 'weekly'],
+    queryKey: ['performance', 'weekly', userId],
     queryFn:  async () => { const r = await performanceApi.weekly(); return r.data; },
     staleTime: 10 * 60_000,
     enabled: tab === 'weekly',
@@ -338,8 +340,7 @@ const Performance: React.FC = () => {
   }, []);
 
   const pub    = publicQ.data;
-  // Both equity-curve endpoints return { time: number, value: number }.
-  // Filter out any points with zero time or value (e.g. missing data), then
+  // The personal curve returns timestamp/equity; keep only valid points, then
   // apply the selected period window so the period toggle actually affects the
   // chart (weekly=7d, monthly=30d, yearly=365d, all=no limit).
   const _nowSec = Date.now() / 1000;
@@ -351,8 +352,8 @@ const Performance: React.FC = () => {
   };
   const _cutoff = _nowSec - _periodWindowSec[period];
   const equity = (equityQ.data ?? [])
-    .filter((p) => p.time > 0 && p.value > 0 && p.time >= _cutoff)
-    .map((p) => ({ t: p.time, v: p.value }));
+    .map((p) => ({ t: Date.parse(p.timestamp) / 1000, v: p.equity }))
+    .filter((p) => Number.isFinite(p.t) && Number.isFinite(p.v) && p.t >= _cutoff);
   // Period change over the equity curve. Computed once rather than indexing
   // equity[0] and equity[length-1] five times inside JSX, where the
   // `equity.length > 1` guard could not be carried through (audit #38).
@@ -638,7 +639,7 @@ const Performance: React.FC = () => {
                   {rows.map(({ label, value, positive }) => (
                     <div key={label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
                       <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{label}</div>
-                      <div style={{ fontSize: 16, fontWeight: 700, color: positive === undefined ? 'var(--text-strong)' : positive ? 'var(--gain)' : 'var(--loss)' }}>{value}</div>
+                      <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: positive === undefined ? 'var(--text-strong)' : positive ? 'var(--gain)' : 'var(--loss)' }}>{value}</div>
                     </div>
                   ))}
                 </div>
@@ -676,8 +677,8 @@ const Performance: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   page:        { padding: 'clamp(12px,4vw,24px)', maxWidth: 1100, margin: '0 auto' },
   header:      { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24, flexWrap: 'wrap', gap: 12 },
-  title:       { fontSize: 24, fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
-  subtitle:    { fontSize: 14, color: 'var(--text-muted)', margin: 0 },
+  title:       { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
+  subtitle:    { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   tabBtn:      { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 12px' },
   tabBtnActive:{ background: '#1e3a5f', border: '1px solid #3b82f6', color: 'var(--link)' },
   refreshBtn:  { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 12px' },
@@ -685,7 +686,7 @@ const s: Record<string, React.CSSProperties> = {
   statsGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20 },
   statCard:    { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' },
   statLabel:   { fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.08em' },
-  statValue:   { fontSize: 22, fontWeight: 700 },
+  statValue:   { fontSize: 'var(--fs-head)', fontWeight: 700 },
   statSub:     { fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 4 },
   noteBox:     { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 20 },
   card:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 16, marginBottom: 16 },
@@ -693,7 +694,7 @@ const s: Record<string, React.CSSProperties> = {
   table:       { width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'},
   th:          { textAlign: 'left', color: 'var(--text-faint)', fontSize: 'var(--fs-micro)', fontWeight: 600, textTransform: 'uppercase', padding: '6px 10px', borderBottom: '1px solid var(--border-strong)' },
   td:          { padding: '8px 10px', color: 'var(--text-dim)', fontSize: 'var(--fs-body)'},
-  filterInput: { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-strong)', padding: '8px 10px', fontSize: 16, outline: 'none', width: '100%', maxWidth: 160, WebkitAppearance: 'none' },
+  filterInput: { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-strong)', padding: '8px 10px', fontSize: 'var(--fs-value)', outline: 'none', width: '100%', maxWidth: 160, WebkitAppearance: 'none' },
   apiNote:     { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 16 },
 };
 

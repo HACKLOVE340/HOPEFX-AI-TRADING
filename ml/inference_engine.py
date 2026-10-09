@@ -32,6 +32,7 @@ Usage
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import functools
 import hashlib
@@ -299,6 +300,24 @@ _PROM = _init_prometheus()
 _PROVENANCE_FUTURE_TOLERANCE_S = 300.0
 
 
+def _contract_refusal_reason(ohlcv: pd.DataFrame) -> str:
+    """Why `ensure_daily` refused: too few bars, or an unproven timeframe.
+
+    `ensure_daily` returns None for both. Probing it with `min_bars=0` separates
+    them: if the timeframe contract passes, the only failing check is the bar
+    count, so the reason is `insufficient_bars`. Otherwise the contract itself is
+    unproven (intraday cadence, no timestamps, invalid cadence).
+    """
+    try:
+        from ml.daily_aggregator import ensure_daily
+
+        if ensure_daily(ohlcv, min_bars=0) is not None:
+            return "insufficient_bars"
+    except Exception as exc:
+        logger.debug("contract probe failed: %s", exc)
+    return "timeframe_contract_unproven"
+
+
 @functools.lru_cache(maxsize=32)
 def _model_sha256(path_str: str, size: int, mtime_ns: int) -> str:
     """The artifact's digest, cached.
@@ -471,13 +490,26 @@ class InferenceEngine:
     # ── Lazy loaders ──────────────────────────────────────────────────────────
 
     def _get_predictor(self):
-        if self._predictor is None:
-            try:
-                from ml.live_inference import get_advanced_predictor
+        try:
+            from ml.live_inference import get_advanced_predictor
 
-                self._predictor = get_advanced_predictor()
-            except Exception as exc:
-                logger.debug("InferenceEngine: predictor unavailable: %s", exc)
+            candidate = get_advanced_predictor()
+            if candidate is not self._predictor:
+                previous = self._predictor
+                if previous is not None:
+                    previous_path = getattr(previous, "model_path", None)
+                    if previous_path is not None:
+                        self._previous_model_path = Path(previous_path)
+                self._predictor = candidate
+                self._active_model_path = Path(candidate.model_path)
+                self._meta_cache = None
+                logger.info(
+                    "InferenceEngine serving predictor is now %s (%s)",
+                    candidate.version,
+                    candidate.model_path,
+                )
+        except Exception as exc:
+            logger.debug("InferenceEngine: predictor unavailable: %s", exc)
         return self._predictor
 
     def _get_macro_df(self, ohlcv: pd.DataFrame) -> pd.DataFrame | None:
@@ -1094,6 +1126,111 @@ class InferenceEngine:
             self._drift_scope_warned = True
         return fallback
 
+    @staticmethod
+    def _infer_timeframe_seconds(ohlcv: pd.DataFrame) -> int | None:
+        """Return the measured bar interval, or None when it cannot be proven."""
+        if not isinstance(ohlcv.index, pd.DatetimeIndex) or len(ohlcv) < 2:
+            return None
+        try:
+            diffs = ohlcv.index.to_series().diff().dropna()
+            seconds = float(diffs.median().total_seconds())
+            if not np.isfinite(seconds) or seconds <= 0:
+                return None
+            return max(1, int(round(seconds)))
+        except Exception:
+            return None
+
+    def _publish_prediction_observation(
+        self,
+        *,
+        predictor: Any,
+        ohlcv: pd.DataFrame,
+        symbol: str,
+        probability: float,
+        direction: str,
+        model_version: str,
+        decision_id: str,
+    ) -> bool:
+        """Publish one bounded shadow-learning observation after a real score.
+
+        Fallbacks, abstentions, unnamed feature vectors, and bars whose
+        timestamp or timeframe cannot be measured emit no learning evidence.
+        """
+        if not model_version or model_version == "fallback":
+            return False
+        scored = getattr(predictor, "last_scored_features", None)
+        if not isinstance(scored, pd.DataFrame) or scored.empty:
+            return False
+        if not isinstance(ohlcv.index, pd.DatetimeIndex) or ohlcv.empty or "close" not in ohlcv.columns:
+            return False
+
+        timeframe_s = self._infer_timeframe_seconds(ohlcv)
+        if timeframe_s is None:
+            return False
+        target_horizon_bars = getattr(predictor, "target_horizon_bars", None)
+        if target_horizon_bars is None:
+            local = os.getenv("APP_ENV", "development").strip().lower()
+            if local in {"development", "dev", "test", "testing", "local"}:
+                target_horizon_bars = 1
+        if (
+            isinstance(target_horizon_bars, bool)
+            or not isinstance(target_horizon_bars, int)
+            or target_horizon_bars <= 0
+        ):
+            logger.warning(
+                "InferenceEngine: scored prediction %s has no proven target horizon; "
+                "continuous-learning evidence will not be emitted",
+                model_version,
+            )
+            return False
+        try:
+            bar_ts = pd.Timestamp(ohlcv.index[-1])
+            bar_ts = bar_ts.tz_localize("UTC") if bar_ts.tzinfo is None else bar_ts.tz_convert("UTC")
+            bar_close = float(ohlcv["close"].iloc[-1])
+        except Exception:
+            return False
+        if not np.isfinite(bar_close):
+            return False
+
+        feature_event = {
+            str(name): float(value)
+            for name, value in scored.iloc[-1].items()
+            if isinstance(value, (int, float, np.integer, np.floating)) and np.isfinite(float(value))
+        }
+        if not feature_event:
+            return False
+
+        try:
+            from core.event_bus import bus as _event_bus
+
+            loop = asyncio.get_running_loop()
+            loop.create_task(
+                _event_bus.publish(
+                    "ml:prediction",
+                    {
+                        "type": "prediction",
+                        "scored": True,
+                        "decision_id": decision_id,
+                        "symbol": symbol,
+                        "probability": float(probability),
+                        "direction": direction,
+                        "features": feature_event,
+                        "model_version": model_version,
+                        "bar_timestamp": bar_ts.isoformat(),
+                        "bar_close": bar_close,
+                        "timeframe_s": timeframe_s,
+                        "target_horizon_bars": target_horizon_bars,
+                    },
+                ),
+                name="ml_prediction_event",
+            )
+            return True
+        except RuntimeError:
+            logger.debug("InferenceEngine: no running event loop; ml:prediction event not emitted")
+        except Exception as event_exc:
+            logger.debug("InferenceEngine: ml:prediction publish setup failed: %s", event_exc)
+        return False
+
     def _model_quality_gate(self):
         """The gate, configured from the constants this file already enforced.
 
@@ -1438,38 +1575,51 @@ class InferenceEngine:
         if len(ohlcv) < _MIN_BARS:
             return _abstain(base_result, "insufficient_bars", f"{len(ohlcv)} < {_MIN_BARS}")
 
-        # Step 0: Timeframe alignment — resample intraday bars to daily when
+        from ml.model_eligibility import active_model_eligibility
+
+        # Step 0: Timeframe alignment — prove the serving frame before model eligibility.
         # the model was trained on daily data (INFERENCE_TIMEFRAME=daily, default).
         # This prevents the regime mismatch where rolling windows span minutes
         # instead of months and volatility features are scaled to intraday noise.
         try:
-            from ml.daily_aggregator import ensure_daily, needs_resampling
+            from ml.daily_aggregator import ensure_daily
 
-            if needs_resampling(ohlcv):
-                daily_ohlcv = ensure_daily(ohlcv, min_bars=_MIN_BARS)
-                if daily_ohlcv is None:
-                    logger.debug(
-                        "InferenceEngine: insufficient daily bars after resampling "
-                        "(%d intraday → too few daily) — abstaining for %s",
-                        len(ohlcv),
-                        sym_label,
-                    )
-                    base_result["direction"] = "neutral"
-                    return _abstain(
-                        base_result,
-                        "insufficient_daily_bars",
-                        f"{len(ohlcv)} intraday bars resampled to too few daily",
-                    )
-                logger.debug(
-                    "InferenceEngine: resampled %d intraday → %d daily bars for %s",
-                    len(ohlcv),
-                    len(daily_ohlcv),
-                    sym_label,
-                )
-                ohlcv = daily_ohlcv
-                base_result["bars_used"] = len(ohlcv)
+            aligned_ohlcv = ensure_daily(ohlcv, min_bars=_MIN_BARS)
         except Exception as _resample_exc:
-            logger.debug("Daily resampling skipped: %s", _resample_exc)
+            logger.error(
+                "InferenceEngine: serving timeframe alignment failed for %s: %s",
+                sym_label,
+                _resample_exc,
+            )
+            return _abstain(base_result, "timeframe_alignment_failed", str(_resample_exc)[:120])
+
+        if aligned_ohlcv is None:
+            reason = _contract_refusal_reason(ohlcv)
+            logger.warning(
+                "InferenceEngine: serving timeframe for %s refused (%s); abstaining",
+                sym_label,
+                reason,
+            )
+            return _abstain(base_result, reason)
+        if aligned_ohlcv is not ohlcv or len(aligned_ohlcv) != len(ohlcv):
+            logger.debug(
+                "InferenceEngine: aligned %d input bars → %d serving bars for %s",
+                len(ohlcv),
+                len(aligned_ohlcv),
+                sym_label,
+            )
+        ohlcv = aligned_ohlcv
+        base_result["bars_used"] = len(ohlcv)
+
+        measured_timeframe_s = self._infer_timeframe_seconds(ohlcv)
+        eligibility = active_model_eligibility(
+            symbol,
+            expected_timeframe_s=measured_timeframe_s,
+        )
+        if not eligibility.allowed:
+            base_result["model_version"] = eligibility.model or "ineligible"
+            base_result["eligibility_code"] = eligibility.code
+            return _abstain(base_result, "model_ineligible", eligibility.reason)
 
         # Step 1: MacroStore (now auto-populated from FRED via MacroStoreBridge)
         macro_df = self._get_macro_df(ohlcv)
@@ -1821,6 +1971,17 @@ class InferenceEngine:
             json.dumps(evidence_payload, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
 
+        # Shadow/drift learning sees only a real model score and the exact
+        # named matrix the predictor actually scored.
+        self._publish_prediction_observation(
+            predictor=predictor,
+            ohlcv=ohlcv,
+            symbol=sym_label,
+            probability=float(cal_prob),
+            direction=direction,
+            model_version=model_version,
+            decision_id=decision_id,
+        )
         return {
             "direction": direction,
             "probability": round(raw_prob, 4),
@@ -2232,54 +2393,49 @@ class InferenceEngine:
     # ── Model reload / rollback ───────────────────────────────────────────────
 
     def reload_model(self, model_path: Path | None = None) -> bool:
+        """Hot-reload the registry-active model or an explicit local test path.
+
+        With no path, both artifact and version are resolved from ModelRegistry.
+        Production refuses an explicit path that is not the active registry
+        artifact. Integrity checks are forced before this method can succeed.
         """
-        Hot-reload the predictor from disk without restarting the process.
-
-        Saves the current model path as the rollback target before loading
-        the new one.  If loading fails the engine stays on the current model.
-
-        Parameters
-        ----------
-        model_path : Path to the new model file.  Defaults to the standard
-                     advanced_oos.pkl location.
-
-        Returns True on success, False on failure.
-        """
-        target = model_path or (_saved("advanced_oos.pkl"))
-        if not target.exists():
-            logger.error("reload_model: path does not exist: %s", target)
-            return False
-
-        # Preserve current model as rollback target
-        if self._predictor is not None:
-            try:
-                self._previous_model_path = (
-                    Path(self._predictor._model_path)
-                    if hasattr(self._predictor, "_model_path")
-                    else self._active_model_path
-                )
-            except Exception as _exc:
-                logger.debug("Suppressed exception: %s", _exc)
-
         try:
-            from ml.live_inference import AdvancedModelPredictor
+            from ml.live_inference import AdvancedModelPredictor, _install_advanced_predictor
 
-            new_predictor = AdvancedModelPredictor(model_path=target)
+            new_predictor = (
+                AdvancedModelPredictor() if model_path is None else AdvancedModelPredictor(model_path=Path(model_path))
+            )
+            target = Path(new_predictor.model_path)
             if not new_predictor.is_available:
-                logger.error("reload_model: new predictor not available after load")
+                logger.error("reload_model: serving artifact does not exist: %s", target)
                 return False
-            # Force-load the model now so failures surface here, not at predict time
+
             if not new_predictor._load():
-                logger.error("reload_model: model file exists but failed to load: %s", target)
+                logger.error(
+                    "reload_model: refused registry serving model %s (%s)",
+                    new_predictor.version,
+                    target,
+                )
                 return False
+
+            if self._predictor is not None:
+                previous_path = getattr(self._predictor, "model_path", None)
+                if previous_path is not None:
+                    self._previous_model_path = Path(previous_path)
+
+            _install_advanced_predictor(new_predictor)
             self._predictor = new_predictor
             self._active_model_path = target
-            self._meta_cache = None  # invalidate meta cache
-            logger.info("reload_model: loaded %s", target)
-            _PROM.model_version_info.labels(model_id=str(target.stem)).set(1)
+            self._meta_cache = None
+            logger.info(
+                "reload_model: loaded registry version %s from %s",
+                new_predictor.version,
+                target,
+            )
+            _PROM.model_version_info.labels(model_id=new_predictor.version).set(1)
             return True
         except Exception as exc:
-            logger.error("reload_model: failed to load %s: %s", target, exc)
+            logger.error("reload_model: failed: %s", exc)
             return False
 
     def rollback_model(self) -> bool:

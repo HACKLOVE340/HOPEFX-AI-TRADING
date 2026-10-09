@@ -58,6 +58,10 @@ def _all_pass_gate(tmp_path: Path) -> LiveTradingGate:
     gate._check_oos_accuracy = lambda: (True, "OOS accuracy 0.65 (p=0.01, n=300)")
     gate._check_sharpe_gate = lambda: (True, "Sharpe gate passed: N=700 trades, SE=0.07")
     gate._check_model_evidence = lambda: (True, "verified")
+    # The live model check reads the committed artifact, which is correctly
+    # LEAKAGE_CONTAMINATED. Model eligibility has its own tests; here it is stubbed
+    # so the aggregate-logic tests run against an otherwise all-pass gate.
+    gate._check_model_eligibility = lambda: (True, "eligible")
     gate._check_feature_flag = lambda: (True, "FEATURE_LIVE_TRADING=true")
     return gate
 
@@ -102,7 +106,7 @@ class TestCheckKillSwitch:
         ks = MagicMock()
         ks.is_active.return_value = False
         ks.reason = ""
-        with patch("core.live_trading_gate.KillSwitch", return_value=ks):
+        with patch("core.live_trading_gate.kill_switch", ks):
             passed, msg = gate._check_kill_switch()
         assert passed is True
         assert "inactive" in msg.lower()
@@ -112,7 +116,7 @@ class TestCheckKillSwitch:
         ks = MagicMock()
         ks.is_active.return_value = True
         ks.reason = "drawdown exceeded"
-        with patch("core.live_trading_gate.KillSwitch", return_value=ks):
+        with patch("core.live_trading_gate.kill_switch", ks):
             passed, msg = gate._check_kill_switch()
         assert passed is False
         assert "ACTIVE" in msg
@@ -399,7 +403,10 @@ class TestCheckMaster:
         gate._check_paper_clock = lambda: (False, "clock incomplete")
         result = gate.check()
         # The evidence check is independent of summary Sharpe metrics.
-        assert len(result.checks) == 7
+        # 9 checks as of 2026-10-09 (was 7 before the active-model and
+        # realized-trade evidence checks were added). The count is the point:
+        # a check that silently stops running changes it.
+        assert len(result.checks) == 9
 
     def test_check_exception_handled_gracefully(self, tmp_path):
         gate = _all_pass_gate(tmp_path)

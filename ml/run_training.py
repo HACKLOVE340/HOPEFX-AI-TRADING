@@ -212,13 +212,21 @@ def _register_with_model_registry(
             try:
                 entry = reg.register(
                     name=version_name,
-                    path=model_path,
-                    metadata={
-                        "symbol": symbol,
-                        "model_type": name,
-                        "metrics": metrics,
-                        "trained_at": datetime.now(UTC).isoformat(),
-                    },
+                    file_path=Path(model_path),
+                    symbol=symbol,
+                    oos_accuracy=float(metrics.get("oos_accuracy", metrics.get("accuracy", 0.0))),
+                    oos_auc=float(metrics.get("oos_auc", metrics.get("auc", 0.0))),
+                    oos_p_value=float(metrics.get("oos_p_value", metrics.get("p_value", 1.0))),
+                    sharpe_gate_passed=bool(metrics.get("sharpe_gate_passed", False)),
+                    n_trades=int(metrics["n_trades"]) if metrics.get("n_trades") is not None else None,
+                    feature_count=int(metrics.get("feature_count", 0)),
+                    notes=f"Registered by ml/run_training.py ({name})",
+                    data_end=metrics.get("data_end") if isinstance(metrics.get("data_end"), str) else None,
+                    sharpe=float(metrics["sharpe"]) if metrics.get("sharpe") is not None else None,
+                    oos_majority_baseline_accuracy=metrics.get("oos_majority_baseline_accuracy"),
+                    oos_auc_ci_low=metrics.get("oos_auc_ci_low"),
+                    oos_balanced_accuracy=metrics.get("oos_balanced_accuracy"),
+                    oos_base_rate=metrics.get("oos_base_rate"),
                 )
                 logger.info(
                     "ModelRegistry: registered '%s'  sha256=%s…  state=staging",

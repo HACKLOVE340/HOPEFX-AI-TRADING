@@ -280,7 +280,7 @@ const TradeJournal: React.FC = () => {
             {extraLoading ? (
               <EmptyState title="Loading emotion statistics…" compact />
             ) : emotions && Object.keys(emotions).length > 0 ? (
-              <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-[#0b1220] p-3
+              <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-[var(--text-strong)] p-3
                               text-[12px] leading-relaxed text-slate-300">
                 {JSON.stringify(emotions, null, 2)}
               </pre>
@@ -306,7 +306,7 @@ const TradeJournal: React.FC = () => {
             {extraLoading ? (
               <EmptyState title="Loading this week's review…" compact />
             ) : weekly && Object.keys(weekly).length > 0 ? (
-              <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-[#0b1220] p-3
+              <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-[var(--text-strong)] p-3
                               text-[12px] leading-relaxed text-slate-300">
                 {JSON.stringify(weekly, null, 2)}
               </pre>
@@ -356,7 +356,7 @@ const TradeJournal: React.FC = () => {
                   {!entry.followed_rules && <span style={s.deviationBadge}><AlertTriangle size="1em" aria-hidden /> Rule deviation</span>}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 18, fontWeight: 700, color: pnlColor(entry.pnl) }}>
+                  <span style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: pnlColor(entry.pnl) }}>
                     {entry.pnl !== null ? `${entry.pnl >= 0 ? '+' : ''}$${fmt(entry.pnl)}` : 'Open'}
                   </span>
                   {entry.closed_at && (
@@ -506,17 +506,17 @@ const TradeJournal: React.FC = () => {
                 <div style={{ background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, padding: '12px 16px', marginBottom: 16, display: 'flex', gap: 24 }}>
                   <div>
                     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--loss)', marginBottom: 2 }}>TOTAL DEVIATIONS</div>
-                    <div style={{ fontSize: 22, fontWeight: 700, color: '#fca5a5' }}>{mistakes.length}</div>
+                    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: '#fca5a5' }}>{mistakes.length}</div>
                   </div>
                   <div>
                     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--loss)', marginBottom: 2 }}>COST OF MISTAKES</div>
-                    <div style={{ fontSize: 22, fontWeight: 700, color: '#fca5a5' }}>
+                    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: '#fca5a5' }}>
                       ${Math.abs(mistakes.reduce((sum, m) => sum + (m.pnl ?? 0), 0)).toFixed(2)}
                     </div>
                   </div>
                   <div>
                     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--loss)', marginBottom: 2 }}>WIN RATE ON MISTAKES</div>
-                    <div style={{ fontSize: 22, fontWeight: 700, color: '#fca5a5' }}>
+                    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: '#fca5a5' }}>
                       {mistakes.length > 0
                         ? `${((mistakes.filter(m => (m.pnl ?? 0) > 0).length / mistakes.length) * 100).toFixed(0)}%`
                         : '—'}
@@ -534,7 +534,7 @@ const TradeJournal: React.FC = () => {
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                         <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>{new Date(entry.opened_at).toLocaleDateString()}</span>
-                        <span style={{ fontSize: 16, fontWeight: 700, color: pnlColor(entry.pnl) }}>
+                        <span style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: pnlColor(entry.pnl) }}>
                           {entry.pnl !== null ? `${entry.pnl >= 0 ? '+' : ''}$${fmt(entry.pnl)}` : 'Open'}
                         </span>
                       </div>
@@ -569,7 +569,7 @@ const TradeJournal: React.FC = () => {
 const StatCard: React.FC<{ label: string; value: string; positive?: boolean }> = ({ label, value, positive }) => (
   <div style={s.statCard}>
     <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 4 }}>{label}</div>
-    <div style={{ fontSize: 20, fontWeight: 700, color: positive === undefined ? 'var(--text-strong)' : positive ? 'var(--gain)' : 'var(--loss)' }}>{value}</div>
+    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: positive === undefined ? 'var(--text-strong)' : positive ? 'var(--gain)' : 'var(--loss)' }}>{value}</div>
   </div>
 );
 
@@ -590,13 +590,13 @@ const TagRow: React.FC<{ stat: TagStats }> = ({ stat }) => (
 const s: Record<string, React.CSSProperties> = {
   page:            { padding: 24, maxWidth: 900, margin: '0 auto' },
   header:          { marginBottom: 20 },
-  title:           { fontSize: 24, fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
-  subtitle:        { fontSize: 14, color: 'var(--text-muted)', margin: 0 },
+  title:           { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
+  subtitle:        { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   tabs:            { display: 'flex', gap: 8, marginBottom: 20 },
   tab:             { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', padding: '8px 16px', fontSize: 'var(--fs-body)'},
   tabActive:       { background: '#1e3a5f', border: '1px solid #3b82f6', color: 'var(--link)' },
   filterRow:       { marginBottom: 16 },
-  select:          { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 14 },
+  select:          { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)'},
   tradeCard:       { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px', marginBottom: 10 },
   tradeHeader:     { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   sideBadge:       { borderRadius: 4, fontSize: 'var(--fs-label)', fontWeight: 700, padding: '2px 8px' },
@@ -619,7 +619,7 @@ const s: Record<string, React.CSSProperties> = {
   saveErrBox:      { background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 6, padding: '6px 10px', fontSize: 'var(--fs-body)', color: 'var(--loss)', marginTop: 8 },
   statsGrid:       { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 12, marginBottom: 24 },
   statCard:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '12px 16px' },
-  sectionTitle:    { fontSize: 16, fontWeight: 700, color: 'var(--text-strong)', margin: '20px 0 10px' },
+  sectionTitle:    { fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: '20px 0 10px' },
   tagStatRow:      { display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0', borderBottom: '1px solid var(--border)' },
   empty:           { textAlign: 'center', color: 'var(--text-faint)', padding: 40 },
 };

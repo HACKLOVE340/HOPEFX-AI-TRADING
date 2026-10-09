@@ -242,7 +242,7 @@ export function dirColor(dir: 'long' | 'short' | 'neutral' | string): string {
 
 /** Returns hex color for confidence level */
 export function confColor(confidence: number): string {
-  if (confidence >= 0.75) return '#00e676';
+  if (confidence >= 0.75) return 'var(--bull)';
   if (confidence >= 0.55) return '#ffb800';
   return '#ff6b35';
 }
@@ -251,14 +251,14 @@ export function confColor(confidence: number): string {
 export function impactColor(impact: string): string {
   if (impact === 'high')   return '#ff3b5c';
   if (impact === 'medium') return '#ffb800';
-  if (impact === 'low')    return '#00d4ff';
+  if (impact === 'low')    return 'var(--q-mine)';
   return '#475569';
 }
 
 /** Returns hex color for sentiment score (-1 to +1) */
 export function sentimentColor(score: number): string {
-  if (score > 0.2)  return '#00e676';
-  if (score < -0.2) return '#ff1744';
+  if (score > 0.2)  return 'var(--bull)';
+  if (score < -0.2) return 'var(--bear)';
   return '#ffb800';
 }
 
@@ -498,6 +498,55 @@ export function describeSubmitFailure(
   // Never became a request at all (bad config, thrown before dispatch), so
   // nothing reached the broker.
   return { message: extractApiError(err, `The ${what} could not be sent.`), outcomeKnown: true };
+}
+
+/** Describe only fills measured by the broker, never the requested quantity. */
+export function describeOrderAcknowledgement(
+  value: unknown,
+  request: { symbol: string; side: string; quantity: number },
+): {
+  status: 'filled' | 'partial' | 'pending' | 'uncertain' | 'rejected';
+  severity: 'success' | 'info' | 'warning';
+  message: string;
+  fillPrice: number | null;
+  filledQuantity: number | null;
+} {
+  const ack = (value ?? {}) as {
+    order_id?: string; status?: string; filled_quantity?: unknown; filled_price?: unknown;
+    fill_price?: unknown; stop_loss_placed?: boolean | null;
+  };
+  const status = String(ack.status ?? '').toLowerCase();
+  const label = `${request.side.toUpperCase()} ${request.symbol}`;
+  if (ack.order_id && ['pending', 'open', 'accepted', 'new', 'submitted'].includes(status)
+      && (ack.filled_quantity == null || ack.filled_quantity === 0)) {
+    return {
+      status: 'pending', severity: 'info', fillPrice: null, filledQuantity: 0,
+      message: `${label} order ${status}; awaiting a confirmed fill. Check orders before submitting again.`,
+    };
+  }
+  if (['rejected', 'error', 'cancelled'].includes(status)) {
+    return { status: 'rejected', severity: 'warning', fillPrice: null, filledQuantity: null,
+      message: `${label} order ${status}.` };
+  }
+  const quantity = ack.filled_quantity;
+  const price = ack.filled_price ?? ack.fill_price;
+  if (!ack.order_id || !['success', 'filled', 'partial', 'partially_filled', 'partial_fill'].includes(status)
+      || typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity <= 0
+      || quantity > request.quantity
+      || typeof price !== 'number' || !Number.isFinite(price) || price <= 0) {
+    return { status: 'uncertain', severity: 'warning', fillPrice: null, filledQuantity: null,
+      message: `${label} order outcome is unverified. Check your orders and positions before submitting again.` };
+  }
+  const partial = !['success', 'filled'].includes(status) || quantity < request.quantity;
+  let message = partial
+    ? `${request.side.toUpperCase()} ${quantity} of ${request.quantity} ${request.symbol} filled at ${fmtPrice(price)}; remaining quantity is not confirmed.`
+    : `${request.side.toUpperCase()} ${quantity} ${request.symbol} filled at ${fmtPrice(price)}.`;
+  const unprotected = ack.stop_loss_placed === false;
+  if (unprotected) {
+    message += ' STOP LOSS was NOT placed. This position is UNPROTECTED; close it or set a stop manually.';
+  }
+  return { status: partial ? 'partial' : 'filled', severity: partial || unprotected ? 'warning' : 'success',
+    fillPrice: price, filledQuantity: quantity, message };
 }
 
 /**

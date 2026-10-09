@@ -25,7 +25,8 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Hand, Mic, Minimize2, Send, Square, Volume2, VolumeX, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Hand, Mic, Minimize2, Monitor, Send, Square, Volume2, VolumeX, X } from 'lucide-react';
 
 import { PresenceCore } from './PresenceCore';
 import { useRovingFocus } from './useRovingFocus';
@@ -42,6 +43,12 @@ import { singleProjection, type Projection, type Representation } from './projec
 import { SurfaceView } from './SurfaceView';
 import { useViewportWidth } from './useViewportWidth';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
+import { describePanel } from './panelSchema';
+import { geometryFor } from './layoutStrategy';
+import { CognitiveStream } from './cognitiveStream';
+import { selectSource } from './visionSource';
+import { useDisplays } from './useDisplays';
+import { assignSurfacesToScreens, describeDisplays } from './displays';
 
 const C = {
   void: '#070c16',
@@ -186,11 +193,22 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
     [typed, onCommand],
   );
 
-  const lastFew = useMemo(() => transcript.slice(-3), [transcript]);
+  const lastFew = useMemo(() => {
+    const cognitive = new CognitiveStream({ limit: 200 });
+    return transcript
+      .map((line) => {
+        if (line.who !== 'ai') return line;
+        cognitive.step({ say: line.text });
+        const operator = cognitive.forOperator();
+        return { ...line, text: operator.lines[operator.lines.length - 1] ?? 'Working.' };
+      })
+      .slice(-3);
+  }, [transcript]);
 
   // Measured, not assumed. A three-of-twelve panel is ninety pixels wide on a
   // phone: it renders, it passes a screenshot test, and nobody can read it.
   const width = useViewportWidth();
+  const reducedMotion = usePrefersReducedMotion();
 
   // §7 projections. The first one drives the main presence; a split adds the
   // rest as smaller companions beside it.
@@ -215,15 +233,175 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
    */
   const shownFocus = gestureFocus ?? focusedId;
 
-  const placements = useMemo(
-    () => place(surfaces, { layout, focusedId: shownFocus, viewport: { width }, collapseBackground: true }),
-    [surfaces, layout, shownFocus, width],
-  );
+  const placements = useMemo(() => {
+    const placed = place(surfaces, {
+      layout,
+      focusedId: shownFocus,
+      viewport: { width },
+      collapseBackground: true,
+    });
+    const geometry = geometryFor(
+      placed.map(({ surface, span }) => ({ id: surface.id, span, priority: surface.priority })),
+      { viewport: { width } },
+    );
+    const byId = new Map(geometry.map((item) => [item.id, item]));
+    return placed.map((item) => {
+      const geometryItem = byId.get(item.surface.id);
+      return {
+        ...item,
+        span: geometryItem?.span ?? item.span,
+        strategy: geometryItem?.strategy ?? 'grid',
+        descriptor: describePanel(
+          { kind: item.surface.kind, intent: item.surface.meaning, data: item.surface.data },
+          { reducedMotion },
+        ),
+      };
+    });
+  }, [surfaces, layout, shownFocus, width, reducedMotion]);
   const visible = placements.filter((p) => p.visible);
   const shown = visible.filter((p) => !p.collapsed);
   const stacked = visible.filter((p) => p.collapsed);
   const hidden = placements.length - visible.length;
   const hasSurfaces = visible.length > 0;
+
+  // Multi-display permission is requested only by an operator action. Once
+  // measured, secondary surfaces render through React portals into real popup
+  // windows positioned on the measured secondary screens. React state remains
+  // owned by this stage, so callbacks and live updates stay one coherent tree.
+  const { snapshot: displaySnapshot, request: requestDisplays } = useDisplays();
+  const [displayWindows, setDisplayWindows] = useState<Record<string, Window>>({});
+  const displayWindowsRef = useRef<Record<string, Window>>({});
+  const [displayReason, setDisplayReason] = useState('');
+
+  useEffect(() => {
+    displayWindowsRef.current = displayWindows;
+  }, [displayWindows]);
+
+  const displayPlan = useMemo(
+    () =>
+      assignSurfacesToScreens(
+        shown.map(({ surface }) => ({ id: surface.id, priority: surface.priority })),
+        displaySnapshot,
+      ),
+    [shown, displaySnapshot],
+  );
+
+  const offloadedIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const [screenLabel, popup] of Object.entries(displayWindows)) {
+      if (popup.closed) continue;
+      for (const id of displayPlan.byScreen[screenLabel] ?? []) ids.add(id);
+    }
+    return ids;
+  }, [displayWindows, displayPlan]);
+
+  const mainShown = shown.filter(({ surface }) => !offloadedIds.has(surface.id));
+  const spreadActive = Object.values(displayWindows).some((popup) => !popup.closed);
+
+  const gatherDisplays = useCallback(() => {
+    for (const popup of Object.values(displayWindowsRef.current)) {
+      if (!popup.closed) popup.close();
+    }
+    displayWindowsRef.current = {};
+    setDisplayWindows({});
+    setDisplayReason('All surfaces are back on the primary display.');
+  }, []);
+
+  const detectDisplays = useCallback(async () => {
+    const next = await requestDisplays();
+    setDisplayReason(describeDisplays(next));
+  }, [requestDisplays]);
+
+  const spreadDisplays = useCallback(() => {
+    if (displaySnapshot.state !== 'measured' || displaySnapshot.screens.length <= 1) {
+      setDisplayReason(describeDisplays(displaySnapshot));
+      return;
+    }
+    if (shown.length === 0) {
+      setDisplayReason('Open at least one workspace surface before spreading the plane.');
+      return;
+    }
+
+    const primary =
+      displaySnapshot.screens.find((screen) => screen.isPrimary) ?? displaySnapshot.screens[0]!;
+    const opened: Record<string, Window> = {};
+    let blocked = 0;
+
+    displaySnapshot.screens.forEach((screen, index) => {
+      if (screen.label === primary.label) return;
+      const assigned = displayPlan.byScreen[screen.label] ?? [];
+      if (assigned.length === 0) return;
+
+      const safeLabel = screen.label.replace(/[^a-z0-9_-]+/gi, '-').slice(0, 32);
+      const name = 'hopefx-display-' + index + '-' + safeLabel;
+      const features =
+        'popup=yes,left=' + screen.left +
+        ',top=' + screen.top +
+        ',width=' + Math.max(320, screen.width) +
+        ',height=' + Math.max(240, screen.height);
+      const popup = window.open('', name, features);
+      if (!popup) {
+        blocked += 1;
+        return;
+      }
+
+      popup.document.title = 'HOPEFX · ' + screen.label;
+      popup.document.documentElement.style.background = C.void;
+      popup.document.body.style.margin = '0';
+      popup.document.body.style.background = C.void;
+      popup.document.body.style.color = C.text;
+      popup.document.body.setAttribute('data-hopefx-display', screen.label);
+
+      if (!popup.document.head.querySelector('[data-hopefx-shared-style]')) {
+        document.querySelectorAll('link[rel="stylesheet"], style').forEach((node) => {
+          const clone = node.cloneNode(true) as Element;
+          clone.setAttribute('data-hopefx-shared-style', 'true');
+          popup.document.head.appendChild(clone);
+        });
+      }
+
+      opened[screen.label] = popup;
+    });
+
+    if (Object.keys(opened).length === 0) {
+      setDisplayReason(
+        blocked > 0
+          ? 'The browser blocked the secondary display window. Allow popups for this app, then try again.'
+          : 'There are no secondary surfaces to place on another display.',
+      );
+      return;
+    }
+
+    displayWindowsRef.current = opened;
+    setDisplayWindows(opened);
+    setDisplayReason(
+      blocked > 0
+        ? 'Spread to ' + Object.keys(opened).length + ' secondary display window(s); ' + blocked + ' popup(s) were blocked.'
+        : displayPlan.reason,
+    );
+  }, [displaySnapshot, displayPlan, shown.length]);
+
+  // Closing a satellite manually must put its surfaces back here.
+  useEffect(() => {
+    if (!spreadActive) return;
+    const timer = window.setInterval(() => {
+      setDisplayWindows((current) => {
+        const alive = Object.fromEntries(Object.entries(current).filter(([, popup]) => !popup.closed));
+        return Object.keys(alive).length === Object.keys(current).length ? current : alive;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [spreadActive]);
+
+  useEffect(
+    () => () => {
+      for (const popup of Object.values(displayWindowsRef.current)) {
+        if (!popup.closed) popup.close();
+      }
+      displayWindowsRef.current = {};
+    },
+    [],
+  );
 
   /**
    * §18's pointer half, given the caller it never had.
@@ -319,7 +497,82 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
    * this is false, and releases every camera track the moment it goes back.
    */
   const [handsOn, setHandsOn] = useState(false);
-  const hands = useHandGestures({ enabled: handsOn, onTrack: applyGesture });
+  const openHandsCamera = useCallback(async (): Promise<MediaStream> => {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    const selected = selectSource('camera', { consent: { camera: true, screen: false } });
+    if (!selected.allowed) {
+      for (const track of stream.getTracks()) track.stop();
+      throw new Error(selected.reason || 'camera selection was refused');
+    }
+    return stream;
+  }, []);
+  const hands = useHandGestures({ enabled: handsOn, onTrack: applyGesture, openCamera: openHandsCamera });
+
+  const [screenOn, setScreenOn] = useState(false);
+  const [screenReason, setScreenReason] = useState('');
+  const screenStreamRef = useRef<MediaStream | null>(null);
+  const screenVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  const stopScreenShare = useCallback(() => {
+    selectSource('none', { consent: { camera: false, screen: false } });
+    const stream = screenStreamRef.current;
+    screenStreamRef.current = null;
+    if (stream) for (const track of stream.getTracks()) track.stop();
+    if (screenVideoRef.current) screenVideoRef.current.srcObject = null;
+    setScreenOn(false);
+  }, []);
+
+  const toggleScreenShare = useCallback(async () => {
+    if (screenOn) {
+      stopScreenShare();
+      setScreenReason('');
+      return;
+    }
+    const media = navigator.mediaDevices as MediaDevices & {
+      getDisplayMedia?: (constraints?: { video?: boolean; audio?: boolean }) => Promise<MediaStream>;
+    };
+    if (!media?.getDisplayMedia) {
+      setScreenReason('This browser does not expose screen capture.');
+      return;
+    }
+    try {
+      const stream = await media.getDisplayMedia({ video: true, audio: false });
+      const selected = selectSource('screen', { consent: { camera: false, screen: true } });
+      if (!selected.allowed) {
+        for (const track of stream.getTracks()) track.stop();
+        setScreenReason(selected.reason);
+        return;
+      }
+      screenStreamRef.current = stream;
+      if (screenVideoRef.current) {
+        screenVideoRef.current.srcObject = stream;
+        void screenVideoRef.current.play().catch(() => undefined);
+      }
+      for (const track of stream.getTracks()) {
+        track.addEventListener?.('ended', stopScreenShare, { once: true });
+      }
+      setScreenReason('');
+      setScreenOn(true);
+    } catch {
+      setScreenReason('Screen capture was not granted.');
+      setScreenOn(false);
+    }
+  }, [screenOn, stopScreenShare]);
+
+  useEffect(() => {
+    if (!screenOn || !screenVideoRef.current || !screenStreamRef.current) return;
+    screenVideoRef.current.srcObject = screenStreamRef.current;
+    void screenVideoRef.current.play().catch(() => undefined);
+  }, [screenOn]);
+
+  useEffect(
+    () => () => {
+      const stream = screenStreamRef.current;
+      screenStreamRef.current = null;
+      if (stream) for (const track of stream.getTracks()) track.stop();
+    },
+    [],
+  );
 
   /**
    * §26. What the machine can currently afford, measured rather than assumed.
@@ -333,7 +586,6 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
    * several, and applying it twice in two places is how the two come to
    * disagree.
    */
-  const reducedMotion = usePrefersReducedMotion();
   const budget = useFrameBudget({ reducedMotion });
 
   // The collapsed stack is a horizontal toolbar: one tab stop, arrows within.
@@ -437,7 +689,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-          <span style={{ fontSize: 14, fontWeight: 800, letterSpacing: '.15em' }}>HOPEFX</span>
+          <span style={{ fontSize: 'var(--fs-body)', fontWeight: 800, letterSpacing: '.15em' }}>HOPEFX</span>
           {trail.length > 1 && (
             // §9 layer navigation. Rendered only when there is somewhere to go
             // back to — a breadcrumb trail of one is a label.
@@ -566,7 +818,11 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
               style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 4, maxWidth: '46ch' }}
             >
               {lastFew.map((line, i) => (
-                <li key={`${line.at}-${i}`} style={{ fontSize: 'var(--fs-body)', color: C.dim, textAlign: 'center' }}>
+                <li
+                  key={`${line.at}-${i}`}
+                  data-cognitive-stream={line.who === 'ai' ? 'operator' : undefined}
+                  style={{ fontSize: 'var(--fs-body)', color: C.dim, textAlign: 'center' }}
+                >
                   <span style={{ color: line.who === 'ai' ? C.core : C.quiet, fontWeight: 700 }}>
                     {line.who === 'ai' ? '' : 'You: '}
                   </span>
@@ -641,11 +897,13 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
                 ))}
               </div>
             )}
-            {shown.map(({ surface, span }) => (
+            {mainShown.map(({ surface, span, descriptor, strategy }) => (
               <SurfaceView
                 key={surface.id}
                 surface={surface}
                 span={span}
+                descriptor={descriptor}
+                layoutStrategy={strategy}
                 focused={shownFocus === surface.id}
                 spokenAbout={spokenAbout.includes(surface.id)}
                 onClose={() => onCloseSurface(surface.id)}
@@ -656,6 +914,76 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
           </div>
         )}
       </div>
+
+      {Object.entries(displayWindows).map(([screenLabel, popup]) => {
+        if (popup.closed) return null;
+        const ids = new Set(displayPlan.byScreen[screenLabel] ?? []);
+        const onThisDisplay = shown.filter(({ surface }) => ids.has(surface.id));
+        if (onThisDisplay.length === 0) return null;
+        return createPortal(
+          <main
+            aria-label={'HOPEFX secondary display ' + screenLabel}
+            style={{
+              minHeight: '100vh',
+              boxSizing: 'border-box',
+              padding: 14,
+              display: 'grid',
+              gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
+              gap: 12,
+              alignContent: 'start',
+              background: C.void,
+              color: C.text,
+            }}
+          >
+            <div
+              style={{
+                gridColumn: 'span 12',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                borderBottom: '1px solid ' + C.edge,
+                paddingBottom: 10,
+              }}
+            >
+              <strong>HOPEFX · {screenLabel}</strong>
+              <span style={label}>
+                {onThisDisplay.length} {onThisDisplay.length === 1 ? 'surface' : 'surfaces'}
+              </span>
+            </div>
+            {onThisDisplay.map(({ surface, descriptor, strategy }) => (
+              <SurfaceView
+                key={surface.id}
+                surface={surface}
+                span={12}
+                descriptor={descriptor}
+                layoutStrategy={strategy}
+                focused={shownFocus === surface.id}
+                spokenAbout={spokenAbout.includes(surface.id)}
+                onClose={() => onCloseSurface(surface.id)}
+                onPin={() => onPinSurface(surface.id)}
+                onDrill={onDrillSurface}
+              />
+            ))}
+          </main>,
+          popup.document.body,
+          'display-' + screenLabel,
+        );
+      })}
+
+      {screenOn && (
+        <div
+          aria-label="Selected screen source preview"
+          style={{ padding: '0 18px 10px', borderTop: `1px solid ${C.edge}` }}
+        >
+          <video
+            ref={screenVideoRef}
+            muted
+            playsInline
+            aria-label="Shared screen preview"
+            style={{ width: 180, maxHeight: 100, objectFit: 'contain', borderRadius: 8, border: `1px solid ${C.edge2}` }}
+          />
+        </div>
+      )}
 
       {/* Ask. One line, always here, because the way to make something appear
           should never be hidden behind a menu. */}
@@ -723,6 +1051,41 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         >
           <Hand size="1em" aria-hidden /> {handsOn ? 'Hands on' : 'Hands'}
         </button>
+        <button
+          type="button"
+          onClick={() => void detectDisplays()}
+          title={displaySnapshot.reason || 'Read the browser display layout. Permission is requested only from this button.'}
+          style={{ ...control, borderColor: displaySnapshot.state === 'measured' ? C.core : C.edge2 }}
+        >
+          <Monitor size="1em" aria-hidden />
+          {displaySnapshot.state === 'measured'
+            ? String(displaySnapshot.count ?? displaySnapshot.screens.length) + ' displays'
+            : 'Detect displays'}
+        </button>
+        {displaySnapshot.state === 'measured' && (displaySnapshot.count ?? 0) > 1 && (
+          <button
+            type="button"
+            onClick={spreadActive ? gatherDisplays : spreadDisplays}
+            aria-pressed={spreadActive}
+            style={{ ...control, borderColor: spreadActive ? C.core : C.edge2 }}
+          >
+            <Monitor size="1em" aria-hidden /> {spreadActive ? 'Gather displays' : 'Spread displays'}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => void toggleScreenShare()}
+          aria-pressed={screenOn}
+          title={screenReason || (screenOn ? 'Stop sharing the selected screen.' : 'Share a screen; this permission is separate from camera access.')}
+          style={{ ...control, borderColor: screenOn ? C.core : C.edge2 }}
+        >
+          <Monitor size="1em" aria-hidden /> {screenOn ? 'Screen on' : 'Screen'}
+        </button>
+        {(screenReason || displayReason) && (
+          <span role="status" style={{ color: C.quiet, fontSize: 'var(--fs-label)' }}>
+            {[screenReason, displayReason].filter(Boolean).join(' · ')}
+          </span>
+        )}
       </form>
     </div>
   );

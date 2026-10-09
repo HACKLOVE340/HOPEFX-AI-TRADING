@@ -455,10 +455,11 @@ def _verify_webhook_hmac(body: bytes, signature: str) -> bool:
     The payment processor signs the raw request body with the shared secret
     (CRYPTO_WEBHOOK_SECRET) and sends the hex digest in X-Webhook-Signature.
 
-    In development, set CRYPTO_WEBHOOK_VERIFY=false to bypass verification.
-    In production, CRYPTO_WEBHOOK_SECRET must be set (enforced by startup_validator).
+    In explicit development, set CRYPTO_WEBHOOK_VERIFY=false to bypass
+    verification. With APP_ENV unset or unrecognised, a missing secret refuses
+    the webhook. In production, startup_validator also requires the secret.
     """
-    _is_prod = os.getenv("APP_ENV", "development").lower() == "production"
+    _is_prod = os.getenv("APP_ENV", "production").lower() != "development"
 
     if not _WEBHOOK_SECRET:
         if _is_prod:
@@ -763,16 +764,16 @@ def _screen_withdrawal_for_aml(user: TokenPayload, amount: float) -> None:
     precisely so that it is already in the path on the day `FIAT_PROVIDER` is
     configured and the endpoint is made real.
 
-    Strictness mirrors `require_kyc`, which guards this same endpoint: reject in
-    production when the gate cannot be reached, pass through in development
-    where nothing wires one, and `HOPEFX_REQUIRE_AML_STRICT` overrides either
-    way. `payments/wallet.py` fails closed unconditionally; that is stricter,
+    Strictness mirrors `require_kyc`, which guards this same endpoint: reject
+    when the gate cannot be reached unless development is explicitly selected,
+    where nothing wires one. `HOPEFX_REQUIRE_AML_STRICT` overrides either way.
+    `payments/wallet.py` fails closed unconditionally; that is stricter,
     and it is the right default for a ledger method with no dev callers. This
     endpoint has them, and a blanket fail-closed here would reject every local
     and test run — which is how a gate gets disabled by whoever is trying to
     work.
     """
-    strict_default = "true" if os.getenv("APP_ENV", "development").lower() == "production" else "false"
+    strict_default = "false" if os.getenv("APP_ENV", "production").lower() == "development" else "true"
     strict = os.getenv("HOPEFX_REQUIRE_AML_STRICT", strict_default).lower() in ("true", "1", "yes")
 
     try:
@@ -923,14 +924,12 @@ async def fiat_withdraw(
     that the gate was registered at startup and consulted by nothing
     (AML-UNREACHED).
 
-    WARNING — NOT YET PERSISTED. No withdrawal record is created and nothing is
-    queued: the response reports `status: "pending"` against a reference that
-    exists only in this response body. Actual disbursement additionally requires
-    FIAT_PROVIDER to be configured. Note this cuts both ways for the screening
-    above: because nothing is recorded, the daily *count* and *volume* rules have
-    no rows to count and only the per-transaction rules can currently fire. They
-    become real when the withdrawal path writes to a ledger — see WALLET-DEAD,
-    which is an owner decision.
+    WARNING — NOT YET DISBURSED. With WITHDRAWAL_DEBITS_LEDGER off (the default),
+    no withdrawal record is created and the returned reference is only in the
+    response. With the flag on, a successful debit and its reference are written
+    to the wallet ledger; AML's daily count and volume can then read those rows.
+    Neither mode queues a payout. FIAT_PROVIDER is not configured, and the
+    displayed balance still differs from the ledger (BALANCE-SOURCE-SPLIT).
     """
     min_withdrawal = float(os.getenv("FIAT_MIN_WITHDRAWAL_USD", "10.0"))
     if req.amount < min_withdrawal:
@@ -946,7 +945,7 @@ async def fiat_withdraw(
     # movement the ledger refused is a receipt for something that did not happen.
     _debit_wallet_for_withdrawal(user, req.amount, reference)
     logger.info(
-        "Fiat withdrawal initiated (NOT PERSISTED): amount=%.2f dest=%s ref=%s",
+        "Fiat withdrawal request accepted (payout NOT QUEUED): amount=%.2f dest=%s ref=%s",
         req.amount,
         req.destination,
         reference,

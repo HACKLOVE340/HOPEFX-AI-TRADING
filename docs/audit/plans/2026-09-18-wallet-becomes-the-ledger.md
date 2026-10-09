@@ -5,6 +5,13 @@
 **Skills:** `hopefx-money-precision`, `hopefx-dead-controls`, `test-driven-development`,
 `verification-before-completion`, `postgresql-table-design` (Task 1's constraint).
 
+**Status, 2026-10-07:** Both implementation tasks are built. ADR 0021's
+outcome records the WALLET-DEAD and AML-UNREACHED probe transitions to FIXED,
+including an executed six-withdrawal AML refusal. The debit remains default
+off pending `BALANCE-SOURCE-SPLIT`; fiat disbursement is not wired. The
+historical findings and instructions below describe the pre-build state.
+Unchecked verification steps require fresh proof on a full checkout.
+
 ---
 
 ## 1. What is actually wrong
@@ -85,12 +92,13 @@ silently rounding.
 
 ### Steps
 
-- [ ] Write `test_a_confirmed_deposit_credits_the_wallet` — drive the webhook, assert a `wallet_transactions` row and the balance.
-- [ ] Write `test_a_replayed_webhook_credits_only_once` — deliver the SAME event twice, assert exactly one row and one balance movement. **This is the test that matters.**
+- [x] Write `test_a_confirmed_payment_credits_the_wallet` — drive the webhook, assert a `wallet_transactions` row and the balance.
+- [x] Write `test_a_replayed_webhook_credits_only_once` — deliver the SAME event twice, assert exactly one row and one balance movement. **This is the test that matters.**
 - [ ] Run both; watch them fail on the pre-fix tree.
-- [ ] Add the constraint + migration; `python scripts/schema_migration_check.py --check` must stay clean.
-- [ ] Wire the dispatch; make both tests pass.
-- [ ] `python scripts/correction_register.py --id WALLET-DEAD` — expect it to move off OWNER.
+- [x] Add `uq_wallet_txn_user_reference` and migration `z5a6b7c8d9e0`.
+- [ ] Re-run `python scripts/schema_migration_check.py --check` on a full checkout.
+- [x] Wire the dispatch; the ADR outcome records passing deposit tests.
+- [x] `python scripts/correction_register.py --id WALLET-DEAD` — the ADR outcome records FIXED. Re-run during full verification.
 
 ---
 
@@ -162,13 +170,13 @@ duplication.
 
 ### Steps
 
-- [ ] `test_the_flag_defaults_to_off_and_nothing_is_debited` — the default path is unchanged.
-- [ ] `test_a_withdrawal_writes_a_debit_row` — flag on: assert the row and the new balance.
-- [ ] `test_a_withdrawal_over_balance_is_refused_with_402_and_writes_nothing` — assert the status AND that no row appeared.
-- [ ] `test_a_frozen_wallet_is_409_not_402` — the mapping is load-bearing, not decorative.
-- [ ] `test_a_reconciliation_failure_is_5xx_not_4xx` — corruption must never read as a client error.
-- [ ] `test_the_daily_count_rule_can_now_fire` — the point of the exercise: six same-day withdrawals, the sixth refused by AML's 5-per-day rule, impossible before this.
-- [ ] Amend the `WARNING — NOT YET PERSISTED` docstring to say what is true with the flag on and off, rather than deleting it — nothing is disbursed either way.
+- [x] `test_the_flag_defaults_to_off_and_nothing_is_debited` — the default path is unchanged.
+- [x] `test_with_the_flag_on_a_withdrawal_writes_a_debit_row` — flag on: assert the row and the new balance.
+- [x] `test_over_balance_is_402_and_writes_nothing` — assert the status AND that no row appeared.
+- [x] `test_a_frozen_wallet_is_409_not_402` — the mapping is load-bearing, not decorative.
+- [x] `test_a_reconciliation_failure_is_5xx_not_4xx` — corruption must never read as a client error.
+- [x] `test_the_aml_daily_count_rule_can_now_fire` — the ADR outcome records six same-day withdrawals, the sixth refused by AML's 5-per-day rule.
+- [x] Amend the withdrawal docstring to say what is true with the flag on and off — nothing is disbursed either way.
 
 ## 4. Out of scope, stated so it is not mistaken for done
 

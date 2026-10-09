@@ -430,26 +430,17 @@ def _register_account_routes(app: Any, trading_app: Any, get_current_user: Any) 
             raise HTTPException(status_code=503, detail="Trading app not available")
         return trading_app.get_status()
 
+    from api import trading
+
     @app.get("/api/v1/account")
-    async def get_account(user=Depends(get_current_user)):
-        if not trading_app or not trading_app.broker:
-            raise HTTPException(status_code=503, detail="Broker not available")
-        try:
-            return await trading_app.broker.get_account_info()
-        except Exception as exc:
-            logger.error("Error getting account info: %s", exc)
-            raise HTTPException(status_code=500, detail="Failed to retrieve account info — check server logs") from None
+    async def get_account(user=Depends(trading.get_current_user)):
+        # Preserve the legacy AccountInfo contract, including venue metadata,
+        # while resolving the same personal account as the canonical router.
+        return await trading._user_broker_call(user.sub, "get_account_info")
 
     @app.get("/api/v1/positions")
-    async def get_positions(user=Depends(get_current_user)):
-        if not trading_app or not trading_app.broker:
-            raise HTTPException(status_code=503, detail="Broker not available")
-        try:
-            positions = await trading_app.broker.get_positions()
-            return {"positions": [p.to_dict() for p in positions], "count": len(positions)}
-        except Exception as exc:
-            logger.error("Error getting positions: %s", exc)
-            raise HTTPException(status_code=500, detail="Failed to retrieve positions — check server logs") from None
+    async def get_positions(positions=Depends(trading.get_positions)):
+        return {"positions": positions, "count": len(positions)}
 
 
 def _register_order_routes(
@@ -457,59 +448,24 @@ def _register_order_routes(
 ) -> None:
     """Register order placement and position close routes."""
 
+    # Compatibility routes use the canonical caller boundary. Forwarding
+    # directly to a broker here bypassed risk, kill, live-mode, KYC and account
+    # ownership controls while the guarded /api/trading route existed beside it.
+    from api import trading
+
     @app.post("/api/v1/orders", status_code=201)
-    async def place_order(request: TradeRequest, background_tasks: BackgroundTasks, user=Depends(require_trader)):
-        if not trading_app or not trading_app.broker:
-            raise HTTPException(status_code=503, detail="Broker not available")
-        symbol = request.symbol.upper().strip()
-        if symbol not in allowed_symbols:
-            raise HTTPException(
-                status_code=400, detail=f"Symbol '{symbol}' not permitted. Allowed: {sorted(allowed_symbols)}"
-            )
-        if request.quantity <= 0 or request.quantity > max_qty:
-            raise HTTPException(status_code=400, detail=f"Quantity must be > 0 and <= {max_qty}")
-        if request.side.lower() not in ("buy", "sell"):
-            raise HTTPException(status_code=400, detail="side must be 'buy' or 'sell'")
-        try:
-            order = await trading_app.broker.place_market_order(
-                symbol=symbol,
-                side=request.side.lower(),
-                quantity=request.quantity,
-            )
-            logger.info(
-                "Order placed: user=%s symbol=%s side=%s qty=%s id=%s",
-                user.sub,
-                symbol,
-                request.side,
-                request.quantity,
-                order.id,
-            )
-            background_tasks.add_task(get_metrics_registry().record_order_latency, 0)
-            return {
-                "order_id": order.id,
-                "status": order.status.value,
-                "filled_quantity": order.filled_quantity,
-                "average_price": order.average_fill_price,
-            }
-        except Exception as exc:
-            logger.error("Order error for user=%s: %s", user.sub, exc)
-            raise HTTPException(status_code=400, detail="Order failed — check server logs") from None
+    async def place_order(result=Depends(trading.place_order)):
+        return {
+            "order_id": result["order_id"],
+            "status": "filled" if result["status"] == "success" else result["status"],
+            "filled_quantity": result["filled_quantity"],
+            "average_price": result["filled_price"],
+            "reason": result.get("reason"),
+        }
 
     @app.delete("/api/v1/positions/{position_id}")
-    async def close_position(position_id: str, user=Depends(require_trader)):
-        if not trading_app or not trading_app.broker:
-            raise HTTPException(status_code=503, detail="Broker not available")
-        try:
-            success = await trading_app.broker.close_position(position_id)
-            if not success:
-                raise HTTPException(status_code=404, detail="Position not found")
-            logger.info("Position closed: user=%s id=%s", user.sub, position_id)
-            return {"success": True, "position_id": position_id}
-        except HTTPException:
-            raise
-        except Exception as exc:
-            logger.error("Error closing position: %s", exc)
-            raise HTTPException(status_code=500, detail="Failed to close position — check server logs") from None
+    async def close_position(result=Depends(trading.close_position)):
+        return {"success": True, "position_id": result["position_id"]}
 
 
 def _register_trading_routes(app, trading_app, get_current_user, require_trader, allowed_symbols, max_qty):

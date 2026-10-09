@@ -232,46 +232,48 @@ below every threshold in the platform. Treat the pass as weak: it rests on a
 2.1% view rate and 4 more correct bars than always-up over 2,008, and it
 survives the Bonferroni bound by 0.0025.
 
-## Still open (not fixed here, each needs a decision or is out of scope)
+## Still open — reconciled against the later branch state (2026-10-06)
+
+This section was a snapshot from the prediction audit. Four items below changed
+after that snapshot; they are retained here with their current status so an old
+backlog reader does not reopen already-repaired defects.
 
 1. **`MovingAverageCrossover` can never signal** (production `StrategyBrain`
    member). Its confidence is `0.5 + 10·|fast−slow|/slow`, evaluated on the
    crossover bar where the MAs are nearly equal, so it is ≈0.5 and always below
-   `min_confidence` 0.6: 0 signals in 8 years. Fixing it changes the
-   strategy's definition — an owner decision, alongside §A18.
-2. **`SMCICTStrategy` / `ITS8OSStrategy` get the wrong input live.** They need
-   `prices` as a list of OHLCV bar dicts; the signal engine's data dict
-   carries floats, so they return "Insufficient data". Only reachable once
-   live strategy signals are on (A18).
-3. **Signal-engine path 3 (`_predict_basic`)** feeds 9 features to a
-   193-feature model. It raises and falls back to base confidence, logged at
-   DEBUG.
-4. **`ml.regime.RegimeDetector`**: `detect` is async and its artifact path is
-   relative and absent. It is a regime classifier, not a directional voter,
-   so it is not in the skill ledger.
-5. **`on_bar(dict)` fails for 5 of 8 registry strategies** (`'dict' object has
-   no attribute 'price'`) — the §A18 finding, pinned there; untouched.
-6. **The edge selector has no cone input on this path.** `cone_strength`
-   is the ITOS cone score and `HOPEFXBrain` has no source for it, so with
-   real ADX/RSI the selector now reaches regime selection but its trend
-   (sniper) and volatile (grid) edges still skip on `cone_low`; only the
-   scalper edges can fire. It is also injected nowhere in production.
-7. **`ml.mtf_features._rsi` reads a window with no down-closes as 50**
-   (0/0 → NaN → `fillna(50)`), the opposite of what it is. Only
-   `scripts/retrain_mtf_accuracy.py` uses it, so fixing it changes a
-   training feature's definition — left for the next retrain, and the edge
-   selector does not use it.
-8. **Phase 2's store blends mix scales.** `_apply_phase_stores` hands the
-   signal's *confidence* to functions written for P(up). Both store blends
-   are at weight 0 now, so nothing is blended; fix the scale before either
-   earns a weight.
-9. **No ML model has a measured AUC bound.** The committed artifact is stale
-   and on feature set 1; the LSTM, hybrid meta-blender, RL agent, regime
-   model, robust predictor and AI ensemble have no out-of-sample record.
-   Each carries weight 0 until `scripts/measure_component_skill.py` (or a
-   promotion) records one. The research (target research, direction
-   research 2) says there is no directional signal to find; the ledger
-   agrees.
+   `min_confidence` 0.6: 0 signals in 8 years. Changing that formula changes
+   the strategy definition and remains tied to the live-strategy decision in §A18.
+2. **`SMCICTStrategy` / `ITS8OSStrategy` still need their required OHLCV-bar
+   input on the live path.** The audit measured them on the input their code
+   actually requires; the live activation decision remains §A18.
+3. **Basic-model fallback contract — contained, not promoted to a fake success.**
+   `core.signal_engine._predict_basic` now checks `n_features_in_` and
+   `feature_names_in_` before inference and refuses a full-model/9-feature
+   mismatch explicitly. A compatible nine-feature fallback artifact is still
+   required if this path is meant to contribute rather than abstain.
+4. **`ml.regime.RegimeDetector` remains non-serving**: its model artifact is
+   absent and it is a regime classifier rather than a directional voter.
+5. **The registry-strategy `on_bar(dict)` incompatibility remains coupled to
+   §A18.** Do not make live strategy activation depend on adapters that still
+   hand a dict to frame/event-oriented implementations.
+6. **Cone input itself is repaired; production activation is still gated.**
+   `HOPEFXBrain` now has an injected `cone_provider` and a fail-closed
+   `_cone_strength()` reader that accepts only fresh, same-symbol, finite ITOS
+   evidence. The selector still carries weight zero until it has measured skill,
+   and it must not be described as a serving decision component merely because
+   the input exists.
+7. ~~**`ml.mtf_features._rsi` treated an all-up window as neutral.**~~
+   **Fixed.** Completed all-up windows map to 100, all-down to 0 and genuinely
+   flat windows to 50; `HOPEFXBrain` uses the same implementation so training
+   and live edge indicators no longer disagree on that definition.
+8. ~~**Phase 2 store blends mixed directional confidence with P(up).**~~
+   **Fixed.** `HOPEFXDecisionEngine` converts directional confidence to
+   absolute P(up) before `_apply_phase_stores` and converts it back afterward;
+   invalid scale conversions abstain rather than silently blending.
+9. **No serving ML model has acquired proven directional edge merely because
+   these plumbing defects were repaired.** Promotion still requires the
+   measured skill-over-base-rate/AUC-bound gates. A repaired path is not model
+   evidence, and those gates must not be weakened to close this backlog.
 
 ## Reproduce
 

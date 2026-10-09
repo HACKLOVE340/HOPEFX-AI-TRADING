@@ -571,10 +571,16 @@ class TestFixesRouter:
             body = ApproveFixRequest(endpoint="/api/auth/login")
             result = await approve_fix(body, mock_request)
 
-        # Still returns approved — PR error is surfaced but doesn't block
-        assert result["status"] == "approved"
+        # Delivery failure is not completion: the quorum-approved proposal
+        # stays pending so publication can be retried.
+        assert result["status"] == "approval_complete_pr_failed"
         assert result["pr_status"] == "error"
         assert result["pr_error"] == "token invalid"
+        assert "fixes:approved" not in [call.args[0] for call in mock_redis.rpush.call_args_list if call.args]
+        pending_write = json.loads(mock_redis.rpush.call_args_list[-1].args[1])
+        assert pending_write["status"] == "pending"
+        assert pending_write["pr_status"] == "error"
+        assert len(pending_write["approvals"]) == 2
 
     @pytest.mark.asyncio
     async def test_decline_fix_archives_record(self):
@@ -653,6 +659,30 @@ class TestFixesRouter:
         assert pushed["endpoint"] == "/api/auth/login"
         assert pushed["severity"] == "high"
         assert pushed["rule"] == "B608"
+
+    @pytest.mark.asyncio
+    async def test_push_scan_entry_fails_closed_when_redis_is_unavailable(self):
+        """Never report a vulnerability queued when no queue accepted it."""
+        from fastapi import HTTPException
+
+        from api.security.fixes import ScanEntryRequest, push_scan_entry
+
+        mock_request = MagicMock()
+        with (
+            patch("api.security.fixes._require_admin", return_value=self._mock_auth()),
+            patch("api.security.fixes._get_redis", AsyncMock(return_value=None)),
+        ):
+            body = ScanEntryRequest(
+                endpoint="/api/trading/order",
+                code="dangerous code",
+                severity="high",
+                rule="manual",
+            )
+            with pytest.raises(HTTPException) as exc_info:
+                await push_scan_entry(body, mock_request)
+
+        assert exc_info.value.status_code == 503
+        assert "not recorded" in str(exc_info.value.detail).lower()
 
     @pytest.mark.asyncio
     async def test_get_fix_stats(self):

@@ -81,6 +81,49 @@ def test_an_assigned_alias_is_resolved() -> None:
     assert _has_auth_depends(route, aliases)
 
 
+def test_a_dependency_returned_by_a_verified_factory_is_resolved() -> None:
+    """api.brain composes plan and quota gates without duplicating auth."""
+    aliases, (route,) = _analyse(
+        """
+        def _strategy_gate():
+            plan_dep = require_plan("professional")
+            quota_dep = ai_quota(feature="strategy_generation")
+
+            async def _gate(user: TokenPayload = Depends(plan_dep)) -> TokenPayload:
+                return await quota_dep(user)
+
+            return _gate
+
+        _require_strategy = _strategy_gate()
+
+        @router.post("/x")
+        async def route_generated(user: TokenPayload = Depends(_require_strategy)) -> dict:
+            return {}
+        """
+    )
+    assert "_require_strategy" in aliases
+    assert _has_auth_depends(route, aliases)
+
+
+def test_a_factory_with_an_unauthenticated_nested_dependency_is_not_trusted() -> None:
+    aliases, (route,) = _analyse(
+        """
+        def _fake_factory():
+            async def _gate(user = Depends(no_auth)):
+                return user
+            return _gate
+
+        _looks_secure = _fake_factory()
+
+        @router.post("/x")
+        async def route_fake_factory(user = Depends(_looks_secure)) -> dict:
+            return {}
+        """
+    )
+    assert "_looks_secure" not in aliases
+    assert not _has_auth_depends(route, aliases)
+
+
 def test_an_unauthenticated_route_is_still_a_violation() -> None:
     aliases, (route,) = _analyse(
         """

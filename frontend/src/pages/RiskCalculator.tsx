@@ -573,7 +573,7 @@ const RiskCalculator: React.FC = () => {
                 style={{
                   display: 'block', width: '100%', padding: '10px 0', borderRadius: 8,
                   background: 'rgba(59,130,246,0.1)', border: '1px solid rgba(59,130,246,0.3)',
-                  color: 'var(--link)', fontSize: 14, fontWeight: 700, textDecoration: 'none',
+                  color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, textDecoration: 'none',
                   textAlign: 'center', marginBottom: 10, boxSizing: 'border-box',
                 }}
               >
@@ -614,7 +614,7 @@ const RiskCalculator: React.FC = () => {
         <div style={{ marginTop: 24, background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
             <div style={s.cardTitle}>Saved Calculations</div>
-            <button onClick={() => setShowHistory(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 16 }}><X size="1em" aria-hidden /></button>
+            <button onClick={() => setShowHistory(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-value)'}}><X size="1em" aria-hidden /></button>
           </div>
           {history.length === 0 ? (
             <EmptyState
@@ -737,7 +737,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   header: { marginBottom: 32 },
   title: { fontSize: 'var(--fs-hero)', fontWeight: 700, margin: 0, color: 'var(--text-strong)' },
-  subtitle: { fontSize: 14, color: 'var(--text-dim)', marginTop: 8 },
+  subtitle: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 8 },
   grid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
@@ -750,7 +750,7 @@ const s: Record<string, React.CSSProperties> = {
     border: '1px solid var(--border-strong)',
   },
   cardTitle: {
-    fontSize: 14,
+    fontSize: 'var(--fs-body)',
     fontWeight: 600,
     color: 'var(--text-dim)',
     textTransform: 'uppercase',
@@ -809,8 +809,8 @@ const s: Record<string, React.CSSProperties> = {
   },
   resultRowHighlight: { background: 'var(--raised)', borderRadius: 6, padding: '8px 12px', marginBottom: 4 },
   resultLabel: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)' },
-  resultValue: { fontSize: 14, color: 'var(--text-dim)', fontWeight: 500 },
-  placeholder: { color: 'var(--text-faint)', fontSize: 14, textAlign: 'center', padding: '32px 0' },
+  resultValue: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 },
+  placeholder: { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: '32px 0' },
   vizWrap: { padding: '16px 0' },
   vizBar: {
     position: 'relative',

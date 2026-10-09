@@ -693,7 +693,7 @@ pygments==2.21.0
     #   ipython-pygments-lexers
     #   pytest
     #   rich
-pyjwt==2.13.0
+pyjwt==2.15.1
     # via -r requirements.txt
 pynacl==1.6.2 ; sys_platform != "win32"
     # via hdwallet

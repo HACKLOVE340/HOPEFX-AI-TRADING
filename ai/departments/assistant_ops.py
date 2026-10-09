@@ -67,6 +67,22 @@ def _fetch(operator: str, path: str, params: dict[str, Any] | None = None) -> di
     return out
 
 
+def platform_status(*, operator: str) -> dict[str, Any]:
+    """Current platform health from GET /api/status."""
+
+    return _fetch(operator, "/api/status")
+
+
+def recent_incidents(*, operator: str, limit: int = 10) -> dict[str, Any]:
+    """Recent platform incidents from GET /api/status/incidents."""
+
+    try:
+        limit = max(1, min(int(limit), 20))
+    except (TypeError, ValueError):
+        limit = 10
+    return _fetch(operator, "/api/status/incidents", {"limit": limit})
+
+
 def risk_status(*, operator: str) -> dict[str, Any]:
     """The user's risk snapshot — ``GET /api/trading/risk``, what the UI shows."""
     out = _fetch(operator, "/api/trading/risk")
@@ -154,4 +170,11 @@ def _as_datetime(value: Any) -> datetime | None:
         return None
 
 
-__all__ = ["CHART_TIMEFRAMES", "account_balance", "market_chart", "risk_status"]
+__all__ = [
+    "CHART_TIMEFRAMES",
+    "account_balance",
+    "market_chart",
+    "platform_status",
+    "recent_incidents",
+    "risk_status",
+]

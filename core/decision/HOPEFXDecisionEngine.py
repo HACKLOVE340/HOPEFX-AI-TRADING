@@ -87,6 +87,32 @@ def _side(direction: Any) -> str | None:
     return None
 
 
+def _direction_confidence_to_p_up(confidence: float, direction: Any) -> float:
+    """Convert confidence in a directional signal into an absolute P(up)."""
+    value = float(confidence)
+    if not 0.0 <= value <= 1.0:
+        raise ValueError("confidence must be in [0, 1]")
+    side = _side(direction)
+    if side == "up":
+        return value
+    if side == "down":
+        return 1.0 - value
+    raise ValueError(f"direction has no up/down meaning: {direction!r}")
+
+
+def _p_up_to_direction_confidence(probability: float, direction: Any) -> float:
+    """Convert absolute P(up) back to confidence in the signal direction."""
+    value = float(probability)
+    if not 0.0 <= value <= 1.0:
+        raise ValueError("probability must be in [0, 1]")
+    side = _side(direction)
+    if side == "up":
+        return value
+    if side == "down":
+        return 1.0 - value
+    raise ValueError(f"direction has no up/down meaning: {direction!r}")
+
+
 # ---------------------------------------------------------------------------
 # Enums
 # ---------------------------------------------------------------------------
@@ -445,7 +471,20 @@ class HOPEFXDecisionEngine:
                 result.ml_skill_weight = skill.weight
                 prob = ml_prob if skill.weight > 0.0 else min(prob, ml_prob)
 
-        prob = self._apply_phase_stores(prob, ctx)
+        # Phase stores are defined in absolute P(up) space.  The decision
+        # engine's `prob` is confidence in the current BUY/SELL direction, so
+        # passing SELL confidence 0.80 directly used to mean P(up)=0.80 to the
+        # stores — exactly backwards.  Convert at the boundary and convert back.
+        try:
+            p_up = _direction_confidence_to_p_up(prob, signal_info.get("direction"))
+            p_up = self._apply_phase_stores(p_up, ctx)
+            prob = _p_up_to_direction_confidence(p_up, signal_info.get("direction"))
+        except ValueError as exc:
+            logger.warning("Phase2 probability-scale conversion refused for %s: %s", ctx.symbol, exc)
+            result.abstained = True
+            result.abstention_reason = f"probability_scale_invalid: {exc}"
+            return None
+
         result.ml_probability = prob
         result.signal_strength = prob
 

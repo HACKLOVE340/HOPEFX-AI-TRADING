@@ -50,10 +50,13 @@ from strategies.bollinger_bands import BollingerBandsStrategy
 from strategies.breakout import BreakoutStrategy
 from strategies.ema_crossover import EMAcrossoverStrategy
 from strategies.macd_strategy import MACDStrategy
+from strategies.ma_crossover import MovingAverageCrossover
 from strategies.mean_reversion import MeanReversionStrategy
 from strategies.pullback_strategy import PullbackStrategy
 from strategies.rsi_strategy import RSIStrategy
+from strategies.smc_ict import SMCICTStrategy
 from strategies.stochastic import StochasticStrategy
+from strategies.its_8_os import ITS8OSStrategy
 
 __all__ = [
     "STRATEGY_REGISTRY",
@@ -81,23 +84,14 @@ STRATEGY_REGISTRY: dict[str, type[BaseStrategy]] = {
     "meanreversion": MeanReversionStrategy,
     "pullback": PullbackStrategy,
     "stochastic": StochasticStrategy,
+    "macrossover": MovingAverageCrossover,
+    "smcict": SMCICTStrategy,
+    "its8os": ITS8OSStrategy,
 }
 
 #: Names that exist as strategies but cannot be driven from OHLCV bars, with the
 #: reason. Kept separate from "unknown" so the error can say which it is.
-UNSUPPORTED: dict[str, str] = {
-    "macrossover": (
-        "MovingAverageCrossover implements only the dict-analysis path "
-        "(analyze() → generate_signal(dict) → Signal) and cannot be driven from "
-        "OHLCV bars by BacktestEngine."
-    ),
-    "its8os": (
-        "ITS8OSStrategy implements only the dict-analysis path and cannot be driven from OHLCV bars by BacktestEngine."
-    ),
-    "smcict": (
-        "SMCICTStrategy implements only the dict-analysis path and cannot be driven from OHLCV bars by BacktestEngine."
-    ),
-}
+UNSUPPORTED: dict[str, str] = {}
 
 #: Aliases a user or the UI might plausibly send.
 _ALIASES: dict[str, str] = {
@@ -156,7 +150,12 @@ def build(
     if cls is None:
         raise UnknownStrategyError(f"Unknown strategy {name!r}. Available: {', '.join(available_strategies())}.")
 
-    config = StrategyConfig(name=key, symbol=symbol, timeframe=timeframe)
+    config = StrategyConfig(
+        name=key,
+        symbol=symbol,
+        timeframe=timeframe,
+        parameters=dict(params) if params else None,
+    )
 
     # Which convention does this constructor use? First parameter after `self`
     # is either `config` or `name`.
@@ -168,4 +167,10 @@ def build(
 
     if first == "name":
         return cls(key, symbol, config, **params)  # type: ignore[call-arg]
-    return cls(config, **params)  # type: ignore[call-arg]
+
+    init_sig = inspect.signature(cls.__init__)
+    accepts_var_kw = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in init_sig.parameters.values())
+    accepted = {
+        param_name: value for param_name, value in params.items() if accepts_var_kw or param_name in init_sig.parameters
+    }
+    return cls(config, **accepted)  # type: ignore[call-arg]

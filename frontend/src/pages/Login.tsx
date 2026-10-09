@@ -130,9 +130,14 @@ const Login: React.FC = () => {
 
       const res = await authApi.login(payload);
 
-      // Tokens are in httpOnly cookies set by the server.
-      // Store the access token in Zustand memory only — never localStorage.
-      setAuth(res.data.access_token, res.data.user);
+      // Tokens are in httpOnly cookies set by the server — but cookies are
+      // unavailable in cookie-blocked embeds (cross-site iframe on WebKit),
+      // so keep the access AND refresh tokens in Zustand memory as well and
+      // let the refresh call fall back to sending it in the request body.
+      if (!res.data?.access_token) {
+        throw new Error('Login response did not include an access token.');
+      }
+      setAuth(res.data.access_token, res.data.user, res.data.refresh_token ?? null);
       // Fire CSRF prefetch without awaiting — it runs in the background so
       // navigation is instant. The interceptor will retry on the first POST
       // if the token isn't ready yet.
@@ -252,7 +257,7 @@ const Login: React.FC = () => {
                   onChange={(e) => { setTotpCode(e.target.value.replace(/\D/g, '')); setError(''); }}
                   onFocus={() => setFocusField('totp')}
                   onBlur={() => setFocusField(null)}
-                  style={{ ...inputStyle('totp'), letterSpacing: 4, fontFamily: 'monospace', fontSize: 18 }}
+                  style={{ ...inputStyle('totp'), letterSpacing: 4, fontFamily: 'monospace', fontSize: 'var(--fs-title)'}}
                   placeholder="000000"
                   autoComplete="one-time-code"
                   // autoFocus is deliberate here: this field is revealed only
@@ -340,7 +345,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     flexShrink: 0,
   },
-  logo:    { fontSize: 24, fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 },
+  logo:    { fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 },
   tagline: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textAlign: 'center', margin: '4px 0 24px' },
   form:    { display: 'flex', flexDirection: 'column', gap: 16 },
   field:   { display: 'flex', flexDirection: 'column' },
@@ -354,7 +359,7 @@ const s: Record<string, React.CSSProperties> = {
     borderRadius: 8,
     padding: '12px 14px',
     /* 16px prevents iOS Safari from zooming on focus */
-    fontSize: 16,
+    fontSize: 'var(--fs-value)',
     color: 'var(--text-strong)',
     outline: 'none',
     transition: 'border-color 0.15s, box-shadow 0.15s',

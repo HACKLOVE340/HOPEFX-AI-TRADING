@@ -45,6 +45,7 @@ import {
 import { useViewportWidth } from '../../hub/useViewportWidth';
 import { useStore, selectAiJobs, selectKillSwitch } from '../../store';
 import { useVoice } from '../../hooks/useVoice';
+import { markFocusedReviewableSurface } from '../../hub/reviewTracking';
 
 export interface PresencePanelProps {
   /** From the page's existing summary query — no second request for it. */
@@ -185,6 +186,22 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
 
   const [surfaces, setSurfaces] = useState<readonly Surface[]>([]);
   const [focusedId, setFocusedId] = useState<string | null>(null);
+
+  // §19 review cadence is about what the OPERATOR actually opened, not what
+  // the AI mentioned. Only an exact declared surface key is reportable; panel
+  // labels/meaning are free text and must never be guessed into a review id.
+  const lastReportedReviewRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (focusedId === null) {
+      lastReportedReviewRef.current = null;
+      return;
+    }
+    if (lastReportedReviewRef.current === focusedId) return;
+    const surface = surfaces.find((candidate) => candidate.id === focusedId);
+    if (!surface) return;
+    lastReportedReviewRef.current = focusedId;
+    void markFocusedReviewableSurface(surface);
+  }, [focusedId, surfaces]);
 
   /**
    * The layout the operator NAMED, or null for "you decide".

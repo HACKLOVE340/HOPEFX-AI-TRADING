@@ -889,12 +889,21 @@ class TestChat:
     async def test_the_exchange_is_persisted(self, anthropic_agent):
         anthropic_agent._build_live_context = lambda: ""
         anthropic_agent._fetch_rag_context = AsyncMock(return_value="")
-        anthropic_agent._call_llm = AsyncMock(return_value=("hello", None))
+
+        async def _gateway_style_answer():
+            # The real _call_llm -> _call_gateway(update_history=True) owns the
+            # assistant append; the mock must model that, or the test pins a
+            # contract production no longer has.
+            anthropic_agent._history.append({"role": "assistant", "content": "hello"})
+            return ("hello", None)
+
+        anthropic_agent._call_llm = AsyncMock(side_effect=_gateway_style_answer)
 
         await anthropic_agent.chat("hi")
 
-        assert {"role": "user", "content": "hi"} in list(anthropic_agent._history)
-        assert {"role": "assistant", "content": "hello"} in list(anthropic_agent._history)
+        history = list(anthropic_agent._history)
+        assert {"role": "user", "content": "hi"} in history
+        assert history.count({"role": "assistant", "content": "hello"}) == 1
 
     @pytest.mark.asyncio
     async def test_context_is_injected_ephemerally_and_not_persisted(self, anthropic_agent):

@@ -12,7 +12,7 @@
 
 ## Prerequisites
 
-- Python 3.10, 3.11, or 3.12
+- Python 3.11 or 3.12
 - Git
 - 4 GB RAM minimum (8 GB recommended for ML training)
 

@@ -125,6 +125,32 @@ describe('§10 reading the displays, honestly', () => {
     expect(snapshot.count).toBeNull();
   });
 
+  it('gives identical monitor labels distinct placement keys', async () => {
+    vi.stubGlobal('window', {
+      screen: { isExtended: true },
+      getScreenDetails: () =>
+        Promise.resolve({
+          screens: [
+            { ...screen('same-model', 1512, 982, true), left: 0, top: 0 },
+            { ...screen('same-model', 1512, 982), left: 1512, top: 0 },
+          ],
+        }),
+    });
+    const snapshot = await readDisplays();
+    expect(snapshot.count).toBe(2);
+    expect(new Set(snapshot.screens.map((s) => s.label)).size).toBe(2);
+
+    const plan = assignSurfacesToScreens(
+      [
+        { id: 'risk', priority: 'critical' as const },
+        { id: 'news', priority: 'secondary' as const },
+      ],
+      snapshot,
+    );
+    expect(Object.keys(plan.byScreen)).toHaveLength(2);
+    expect(new Set(Object.values(plan.byScreen).flat())).toEqual(new Set(['risk', 'news']));
+  });
+
   it('drops a screen with no area rather than placing panels on it', async () => {
     vi.stubGlobal('window', {
       screen: { isExtended: true },

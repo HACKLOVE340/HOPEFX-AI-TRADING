@@ -107,6 +107,22 @@ def _registered_temporary_models(monkeypatch, tmp_path):
     monkeypatch.setattr(model_registry, "get_registry", registry_for_test)
 
 
+@pytest.fixture(autouse=True)
+def _eligible_model_verdict(monkeypatch):
+    """These tests exercise predict()'s feature/scoring paths, not the eligibility gate.
+
+    The fake pickle has no integrity evidence, so the real gate would refuse every
+    call before reaching the path under test. The gate itself is covered by its own
+    tests; this only supplies an eligible verdict.
+    """
+    from types import SimpleNamespace
+
+    from ml import model_eligibility
+
+    verdict = SimpleNamespace(allowed=True, code="ELIGIBLE", reason="test fixture eligible", model="test")
+    monkeypatch.setattr(model_eligibility, "active_model_eligibility", lambda *a, **k: verdict)
+
+
 def _make_predictor(model_path=None, min_bars=50):
     path = model_path or Path("ml/saved_models/advanced_oos.pkl")
     return AdvancedPredictor(model_path=path, min_bars=min_bars)

@@ -1,0 +1,201 @@
+{
+  "base_commit": "935db5ca11642d48a06f245ee62f8083d599c290",
+  "review": "self-reviewed, lower assurance",
+  "commands": [
+    {
+      "name": "python-tests",
+      "argv": [
+        "python3",
+        "-m",
+        "pytest",
+        "--confcutdir=tests/unit",
+        "tests/unit/test_order_control_exceptions.py",
+        "tests/unit/test_router_authorization_gate.py",
+        "tests/unit/test_oms_authorization_gate.py",
+        "tests/unit/test_smart_router_comprehensive.py",
+        "tests/unit/test_oms_comprehensive.py",
+        "tests/unit/test_smart_router_venue_scoring.py",
+        "tests/unit/test_execution_oms.py",
+        "tests/unit/test_engine_fill_history.py",
+        "tests/unit/test_api_process_declares_its_trading_role.py",
+        "tests/unit/test_operator_oversight_split.py",
+        "-q",
+        "--tb=short"
+      ],
+      "definition_file": "pytest.ini",
+      "cwd": "/workspace/scratch/79c7358925ac/hopefx",
+      "exit_code": 0,
+      "stdout": "============================= test session starts ==============================\nplatform linux -- Python 3.12.14, pytest-9.1.1, pluggy-1.6.0\nrootdir: /workspace/scratch/79c7358925ac/hopefx\nconfigfile: pytest.ini\nplugins: anyio-4.15.1, asyncio-1.4.0, timeout-2.4.0, platformdirs-4.12.3\nasyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function\ntimeout: 120.0s\ntimeout method: signal\ntimeout func_only: False\ncollected 268 items\n\ntests/unit/test_order_control_exceptions.py ...........................  [ 10%]\ntests/unit/test_router_authorization_gate.py ...                         [ 11%]\ntests/unit/test_oms_authorization_gate.py ...                            [ 12%]\ntests/unit/test_smart_router_comprehensive.py .......................... [ 22%]\n.......................                                                  [ 30%]\ntests/unit/test_oms_comprehensive.py ................................... [ 43%]\n.........................................                                [ 58%]\ntests/unit/test_smart_router_venue_scoring.py .......................... [ 68%]\n............................                                             [ 79%]\ntests/unit/test_execution_oms.py ..........................              [ 88%]\ntests/unit/test_engine_fill_history.py ........                          [ 91%]\ntests/unit/test_api_process_declares_its_trading_role.py ...........     [ 95%]\ntests/unit/test_operator_oversight_split.py ...........                  [100%]\n\n============================= 268 passed in 3.51s ==============================\n",
+      "stderr": "",
+      "completed_at": "2026-10-05T00:32:48.560849+00:00"
+    },
+    {
+      "name": "python-lint",
+      "argv": [
+        "python3",
+        "-m",
+        "ruff",
+        "check",
+        "execution/oms.py",
+        "execution/smart_router.py",
+        "monitoring/trade_logger.py",
+        "api/superadmin/trading_oversight.py",
+        "core/startup_factories.py",
+        "tests/unit/test_order_control_exceptions.py",
+        "tests/unit/test_engine_fill_history.py",
+        "tests/unit/test_api_process_declares_its_trading_role.py",
+        "tests/unit/test_operator_oversight_split.py"
+      ],
+      "definition_file": "pyproject.toml",
+      "cwd": "/workspace/scratch/79c7358925ac/hopefx",
+      "exit_code": 0,
+      "stdout": "All checks passed!\n",
+      "stderr": "",
+      "completed_at": "2026-10-05T00:32:48.605450+00:00"
+    },
+    {
+      "name": "python-format",
+      "argv": [
+        "python3",
+        "-m",
+        "ruff",
+        "format",
+        "--check",
+        "execution/oms.py",
+        "execution/smart_router.py",
+        "monitoring/trade_logger.py",
+        "api/superadmin/trading_oversight.py",
+        "core/startup_factories.py",
+        "tests/unit/test_order_control_exceptions.py",
+        "tests/unit/test_engine_fill_history.py",
+        "tests/unit/test_api_process_declares_its_trading_role.py",
+        "tests/unit/test_operator_oversight_split.py"
+      ],
+      "definition_file": "pyproject.toml",
+      "cwd": "/workspace/scratch/79c7358925ac/hopefx",
+      "exit_code": 0,
+      "stdout": "9 files already formatted\n",
+      "stderr": "",
+      "completed_at": "2026-10-05T00:32:48.632942+00:00"
+    },
+    {
+      "name": "order-types",
+      "argv": [
+        "python3",
+        "-m",
+        "mypy",
+        "--follow-imports=skip",
+        "execution/oms.py",
+        "execution/smart_router.py"
+      ],
+      "definition_file": "pyproject.toml",
+      "cwd": "/workspace/scratch/79c7358925ac/hopefx",
+      "exit_code": 0,
+      "stdout": "Success: no issues found in 2 source files\n",
+      "stderr": "",
+      "completed_at": "2026-10-05T00:32:48.735649+00:00"
+    },
+    {
+      "name": "gate-evidence",
+      "argv": [
+        "python3",
+        "scripts/gate_evidence.py",
+        "--check"
+      ],
+      "definition_file": "scripts/gate_evidence.py",
+      "cwd": "/workspace/scratch/79c7358925ac/hopefx",
+      "exit_code": 0,
+      "stdout": "gate evidence: 39 gates \u00b7 39 proven able to fail \u00b7 0 unproven\n",
+      "stderr": "",
+      "completed_at": "2026-10-05T00:32:48.783833+00:00"
+    },
+    {
+      "name": "doc-metrics",
+      "argv": [
+        "python3",
+        "scripts/doc_metrics.py",
+        "--check"
+      ],
+      "definition_file": "scripts/doc_metrics.py",
+      "cwd": "/workspace/scratch/79c7358925ac/hopefx",
+      "exit_code": 0,
+      "stdout": "doc metrics: 13 living documents \u00b7 47 stated figures \u00b7 0 drifted \u00b7 4 unverifiable\n",
+      "stderr": "  UNVERIFIABLE commits_ahead: `git rev-list --count origin/main..HEAD` could not be run here (origin/main not fetched?) \u2014 the figure was NOT checked\n  UNVERIFIABLE files_ahead: `git diff --name-only origin/main...HEAD` could not be run here (origin/main not fetched?) \u2014 the figure was NOT checked\n",
+      "completed_at": "2026-10-05T00:32:49.011474+00:00"
+    },
+    {
+      "name": "docs-registry",
+      "argv": [
+        "python3",
+        "scripts/docs_registry.py",
+        "--check"
+      ],
+      "definition_file": "scripts/docs_registry.py",
+      "cwd": "/workspace/scratch/79c7358925ac/hopefx",
+      "exit_code": 0,
+      "stdout": "note  [unowned] 196 documents have no owner (baseline 196, not increased)\n\n0 blocking, 1 baselined\n",
+      "stderr": "",
+      "completed_at": "2026-10-05T00:32:49.083548+00:00"
+    },
+    {
+      "name": "frontend-tests",
+      "argv": [
+        "npm",
+        "exec",
+        "--",
+        "vitest",
+        "run",
+        "src/test/broker_settings_contract.test.tsx",
+        "src/test/engine_fill_history.test.tsx",
+        "src/test/settings_load_gate.test.ts",
+        "--reporter=dot"
+      ],
+      "definition_file": "frontend/package.json",
+      "cwd": "/workspace/scratch/79c7358925ac/hopefx/frontend",
+      "exit_code": 0,
+      "stdout": "\n RUN  v4.1.11 /workspace/scratch/79c7358925ac/hopefx/frontend\n\n\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\n\n Test Files  3 passed (3)\n      Tests  17 passed (17)\n   Start at  02:32:49\n   Duration  1.36s (transform 234ms, setup 244ms, import 480ms, tests 504ms, environment 1.87s)\n\n",
+      "stderr": "npm warn Unknown env config \"http-proxy\". This will stop working in the next major version of npm.\n",
+      "completed_at": "2026-10-05T00:32:50.947752+00:00"
+    },
+    {
+      "name": "frontend-build",
+      "argv": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "definition_file": "frontend/package.json",
+      "cwd": "/workspace/scratch/79c7358925ac/hopefx/frontend",
+      "exit_code": 0,
+      "stdout": "\n> hopefx-frontend@1.0.0 build\n> tsc --noEmit && vite build\n\nvite v8.1.0 building client environment for production...\n\u001b[2K\ntransforming...\u2713 981 modules transformed.\nrendering chunks...\ncomputing gzip size...\n../static/registerSW.js                                0.13 kB\n../static/manifest.webmanifest                         0.67 kB\n../static/index.html                                   8.74 kB \u2502 gzip:   2.43 kB\n../static/assets/index-Cgh7l7rv.css                   73.35 kB \u2502 gzip:  15.65 kB\n../static/assets/handRuntime-CJ8RE2pP.js               0.07 kB \u2502 gzip:   0.08 kB\n../static/assets/chart-no-axes-column-BhXa9uQs.js      0.20 kB \u2502 gzip:   0.17 kB\n../static/assets/user-check-X_FdC3v0.js                0.23 kB \u2502 gzip:   0.20 kB\n../static/assets/circle-alert-CxVCFqGg.js              0.24 kB \u2502 gzip:   0.18 kB\n../static/assets/external-link-DT5nMovH.js             0.24 kB \u2502 gzip:   0.19 kB\n../static/assets/coins-DiST71ro.js                     0.28 kB \u2502 gzip:   0.22 kB\n../static/assets/useDataFreshness-CwrEZXQC.js          0.36 kB \u2502 gzip:   0.26 kB\n../static/assets/hand-vIHUWNLT.js                      0.40 kB \u2502 gzip:   0.24 kB\n../static/assets/app-panels-DmLIfgRD.js                0.40 kB \u2502 gzip:   0.26 kB\n../static/assets/layers-CanWg6cD.js                    0.41 kB \u2502 gzip:   0.23 kB\n../static/assets/eye-off-Diw1CBf4.js                   0.42 kB \u2502 gzip:   0.27 kB\n../static/assets/rolldown-runtime-CNC7AqOf.js          0.87 kB \u2502 gzip:   0.50 kB\n../static/assets/Surface-CttXfnUC.js                   0.93 kB \u2502 gzip:   0.50 kB\n../static/assets/useFlashHighlight-DCQIIHM9.js         1.09 kB \u2502 gzip:   0.51 kB\n../static/assets/app-ui-sZA56HsZ.js                    1.11 kB \u2502 gzip:   0.55 kB\n../static/assets/Data-Bg1z8twp.js                      1.75 kB \u2502 gzip:   0.78 kB\n../static/assets/Hub-DEhrMBKo.js                       2.67 kB \u2502 gzip:   1.29 kB\n../static/assets/SystemReliability-Ck7mWa0u.js         3.01 kB \u2502 gzip:   1.31 kB\n../static/assets/AIAssistant-Dg-3SUoK.js               3.13 kB \u2502 gzip:   1.53 kB\n../static/assets/NotFound-WOSGtpqD.js                  3.32 kB \u2502 gzip:   1.34 kB\n../static/assets/vendor-query-CXHl4KyJ.js              3.47 kB \u2502 gzip:   1.49 kB\n../static/assets/NewsSentiment-DiooYrjK.js             4.23 kB \u2502 gzip:   1.68 kB\n../static/assets/Transparency-CMUiedZE.js              5.03 kB \u2502 gzip:   1.71 kB\n../static/assets/ForgotPassword-BRyHz_sH.js            5.59 kB \u2502 gzip:   2.12 kB\n../static/assets/StrategyBuilder-CuL0Kh5u.js           5.86 kB \u2502 gzip:   2.15 kB\n../static/assets/MLDashboard-BpqCq68H.js               6.30 kB \u2502 gzip:   2.36 kB\n../static/assets/AIChartDashboard-BH4uMk-z.js          7.01 kB \u2502 gzip:   2.31 kB\n../static/assets/NotificationsPage-qe9_nwiH.js         7.23 kB \u2502 gzip:   2.59 kB\n../static/assets/PositionDetail-6L6JNvsY.js            7.28 kB \u2502 gzip:   2.70 kB\n../static/assets/ChatPage-qVGd4ClE.js                  7.68 kB \u2502 gzip:   2.69 kB\n../static/assets/Watchlist-BzE7WmAM.js                 8.78 kB \u2502 gzip:   3.29 kB\n../static/assets/ResetPassword-b2MaP-C_.js             9.00 kB \u2502 gzip:   3.02 kB\n../static/assets/Academy-BMuoWGEl.js                   9.80 kB \u2502 gzip:   3.17 kB\n../static/assets/Login-CMnYlMgk.js                     9.83 kB \u2502 gzip:   3.54 kB\n../static/assets/PrivacyPolicy-Cnw-ln6c.js             9.92 kB \u2502 gzip:   3.78 kB\n../static/assets/Support-CUBC_L23.js                  10.43 kB \u2502 gzip:   3.29 kB\n../static/assets/MobilePage-CZSTsk7u.js               10.47 kB \u2502 gzip:   3.35 kB\n../static/assets/EconomicCalendar-myHoTcr-.js         10.82 kB \u2502 gzip:   3.52 kB\n../static/assets/DocsPage-CdIfal1u.js                 11.65 kB \u2502 gzip:   4.08 kB\n../static/assets/PatternDetector-CLbhodaa.js          11.84 kB \u2502 gzip:   3.57 kB\n../static/assets/CustomIndicators-4R3UE8Cl.js         12.29 kB \u2502 gzip:   3.94 kB\n../static/assets/Onboarding-C6uKg331.js               12.73 kB \u2502 gzip:   3.86 kB\n../static/assets/Register-DisRei4b.js                 12.78 kB \u2502 gzip:   4.28 kB\n../static/assets/PriceAlerts-D7W0K3SG.js              13.02 kB \u2502 gzip:   3.76 kB\n../static/assets/Observability-BR6KUsl8.js            13.43 kB \u2502 gzip:   3.61 kB\n../static/assets/TeamsPage-D7D3JiP1.js                13.80 kB \u2502 gzip:   3.39 kB\n../static/assets/SupportConsole-Du9b2YY9.js           14.08 kB \u2502 gzip:   4.48 kB\n../static/assets/AutoHealDashboard-axBOQMeb.js        14.11 kB \u2502 gzip:   3.84 kB\n../static/assets/PropFirmTracker-BsFNXXt2.js          14.14 kB \u2502 gzip:   4.03 kB\n../static/assets/StatusPage-BtoDXWUY.js               14.18 kB \u2502 gzip:   4.26 kB\n../static/assets/GeopoliticalRiskPage-BVfzRBd1.js     14.27 kB \u2502 gzip:   4.80 kB\n../static/assets/ResearchPage-B_TMIw4E.js             14.69 kB \u2502 gzip:   3.64 kB\n../static/assets/TermsAndRiskDisclosure-Dwck0A6a.js   14.97 kB \u2502 gzip:   5.84 kB\n../static/assets/KYCPage-1Rv1m4XZ.js                  15.15 kB \u2502 gzip:   4.75 kB\n../static/assets/Trade-DTrbwOn2.js                    15.46 kB \u2502 gzip:   4.60 kB\n../static/assets/PricingPage-DMWSHcsh.js              15.78 kB \u2502 gzip:   4.45 kB\n../static/assets/AIStrategyGenerator-H_Bj8Pt_.js      16.74 kB \u2502 gzip:   5.10 kB\n../static/assets/CryptoCheckout-BSxb3W_8.js           18.14 kB \u2502 gzip:   5.71 kB\n../static/assets/ReplayPage-CpL0Hafb.js               18.28 kB \u2502 gzip:   4.49 kB\n../static/assets/Portfolio-Bf6CUXKG.js                19.00 kB \u2502 gzip:   6.42 kB\n../static/assets/TradeJournal-y9UQqnte.js             20.18 kB \u2502 gzip:   5.94 kB\n../static/assets/PnLDashboard-Ibax-8ui.js             21.97 kB \u2502 gzip:   6.13 kB\n../static/assets/RiskCalculator-DT2xTK7s.js           22.07 kB \u2502 gzip:   6.48 kB\n../static/assets/Trading-gZbwfKrD.js                  28.64 kB \u2502 gzip:   7.01 kB\n../static/assets/Dashboard-BUsaIsw-.js                29.76 kB \u2502 gzip:   8.27 kB\n../static/assets/LandingPage-Jtfg7t2l.js              37.42 kB \u2502 gzip:  10.00 kB\n../static/assets/app-admin-DIKU9OSM.js                47.98 kB \u2502 gzip:  11.71 kB\n../static/assets/app-social-BocgazR8.js               78.20 kB \u2502 gzip:  18.79 kB\n../static/assets/AIIntelligence-ry91jNPD.js           78.52 kB \u2502 gzip:  20.48 kB\n../static/assets/app-analytics-DhlqPeGy.js            81.98 kB \u2502 gzip:  19.53 kB\n../static/assets/AICore-B3AghVEi.js                  113.36 kB \u2502 gzip:  37.22 kB\n../static/assets/vendor-motion-CurH1rrK.js           127.31 kB \u2502 gzip:  41.62 kB\n../static/assets/index-DIz-rcYm.js                   130.15 kB \u2502 gzip:  40.48 kB\n../static/assets/app-settings-Dpj7qlFR.js            141.65 kB \u2502 gzip:  32.43 kB\n../static/assets/vendor-leaflet-DtpoAO3a.js          148.82 kB \u2502 gzip:  43.39 kB\n../static/assets/vision_bundle-CzZzEg6K.js           153.61 kB \u2502 gzip:  45.40 kB\n../static/assets/app-platform-config-G-KQW0oQ.js     157.64 kB \u2502 gzip:  40.44 kB\n../static/assets/app-nuclear-CjR3GmvL.js             162.37 kB \u2502 gzip:  38.37 kB\n../static/assets/vendor-react-wG_cr3jL.js            178.32 kB \u2502 gzip:  56.34 kB\n../static/assets/app-superadmin-BwdfrvPO.js          411.51 kB \u2502 gzip:  84.59 kB\n../static/assets/app-account-CYNjdvbY.js             715.49 kB \u2502 gzip: 213.77 kB\n\n\u2713 built in 2.20s\n\nPWA v1.3.0\nmode      generateSW\nprecache  87 entries (3370.37 KiB)\nfiles generated\n  ../static/sw.js\n  ../static/workbox-abeb32eb.js\n",
+      "stderr": "npm warn Unknown env config \"http-proxy\". This will stop working in the next major version of npm.\n\u001b[33m[INEFFECTIVE_DYNAMIC_IMPORT] \u001b[0msrc/hub/handRuntime.ts is dynamically imported by src/hub/handDetector.ts but also statically imported by src/hub/useHandGestures.ts, dynamic import will not move module into another chunk.\n\n",
+      "completed_at": "2026-10-05T00:33:10.009842+00:00"
+    },
+    {
+      "name": "frontend-changed-lint",
+      "argv": [
+        "npm",
+        "exec",
+        "--",
+        "eslint",
+        "src/pages/settings/BrokerSection.tsx",
+        "src/pages/superadmin/TradingEngineSection.tsx",
+        "src/pages/superadmin/EngineFillHistory.tsx",
+        "src/test/broker_settings_contract.test.tsx",
+        "src/test/engine_fill_history.test.tsx"
+      ],
+      "definition_file": "frontend/eslint.config.js",
+      "cwd": "/workspace/scratch/79c7358925ac/hopefx/frontend",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "npm warn Unknown env config \"http-proxy\". This will stop working in the next major version of npm.\n",
+      "completed_at": "2026-10-05T00:33:11.234948+00:00"
+    }
+  ],
+  "limits": [
+    "Local tests use --confcutdir=tests/unit to exclude application-wide root fixtures.",
+    "Full backend CI, live brokers and deployed browser flows unverified.",
+    "Existing full-repository Ruff C420 and frontend no-regex-spaces failures remain.",
+    "Expanded MyPy has existing logger/oversight typing debt and skipped decorator imports."
+  ]
+}

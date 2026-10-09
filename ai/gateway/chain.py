@@ -248,7 +248,11 @@ def _configured_legs(config: dict, role: str) -> list[ChainLeg] | None:
         try:
             legs.append(ChainLeg(str(entry.get("provider", "")), str(entry.get("model", ""))))
         except ValueError as exc:
-            logger.warning("model chain: llm_chain[%r] has an invalid leg (%s); using the default chain", role, exc)
+            logger.warning(
+                "model chain: llm_chain[%r] has an invalid leg (%s); using the default chain",
+                role,
+                exc,
+            )
             return None
     return legs
 
@@ -371,7 +375,7 @@ def _sovereign_local_endpoint() -> bool:
         if ipaddress.ip_address(host).is_loopback:
             return True
     except ValueError:
-        pass
+        logger.debug("Local inference host is a hostname; checking the explicit host allowlist")
     approved = {item.strip().lower() for item in os.getenv("OLLAMA_LOCAL_ONLY_HOSTS", "").split(",") if item.strip()}
     return host == "localhost" or host in approved
 
@@ -459,13 +463,16 @@ def resolve_chain(role: str) -> tuple[ChainLeg, ...]:
     # inference egresses nothing. Previously it joined only when a superadmin
     # set `llm_local_enabled`, so a deployment that never touched that setting
     # lost the AI entirely the moment its providers went down.
-    if _local_is_ready() and not any(leg.provider == LOCAL_PROVIDER for leg in legs):
+    # One fresh readiness measurement per decision: repeating a network
+    # probe cannot improve this decision and delays every local-first turn.
+    local_ready = _local_is_ready()
+    if local_ready and not any(leg.provider == LOCAL_PROVIDER for leg in legs):
         legs = [*legs, _local_leg(config, role)]
 
     wants_local_first = _truthy(config.get("llm_local_first"))
     nothing_else_can_answer = not any(leg.provider in _credentialed_providers() for leg in legs)
 
-    if (wants_local_first or nothing_else_can_answer) and _local_is_ready():
+    if (wants_local_first or nothing_else_can_answer) and local_ready:
         local = _local_leg(config, role)
         if not legs or legs[0] != local:
             legs = [local] + [leg for leg in legs if leg != local]

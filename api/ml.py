@@ -948,29 +948,33 @@ async def trigger_retrain(
                     return
                 logger.info("Model retraining completed")
 
-                # Refresh the registry digest for the active model so that
-                # verify_active() reflects the newly written artifact.
-                # Without this, every integrity check after retrain reports
-                # a SHA-256 mismatch against the stale pre-retrain digest.
+                # Retraining must never bless changed active bytes by rewriting the
+                # registered digest. Verify the active artifact instead. A mismatch
+                # is a hard governance signal: the new bytes must be registered as
+                # a candidate and promoted through ModelRegistry gates.
                 try:
                     from ml.model_registry import get_registry
 
                     reg = get_registry()
                     active = reg.active_version()
                     if active:
-                        new_digest = reg.refresh_digest(active["name"])
-                        logger.info(
-                            "Registry digest refreshed for '%s' after retrain: %s…",
-                            active["name"],
-                            new_digest[:16],
-                        )
+                        ok, reason = reg.verify_active()
+                        if not ok:
+                            logger.critical(
+                                "Retrain changed or invalidated active registry artifact '%s': %s. "
+                                "New bytes are NOT approved; register and promote a new version.",
+                                active["name"],
+                                reason,
+                            )
+                        else:
+                            logger.info("Active registry artifact remains integrity-valid after retrain")
                     else:
                         logger.warning(
                             "Retrain complete but no active version in registry — "
-                            "run registry.register() to add the new artifact."
+                            "register the candidate and pass promotion gates before activation."
                         )
                 except Exception as reg_exc:
-                    logger.error("Failed to refresh registry digest after retrain: %s", reg_exc)
+                    logger.error("Failed to verify registry integrity after retrain: %s", reg_exc)
             else:
                 logger.warning("train_with_macro.py not found — skipping retrain")
         except Exception as exc:
@@ -1161,8 +1165,13 @@ async def ml_health(user: TokenPayload = Depends(get_current_user)):
             if _async_pool is None:
                 raise RuntimeError("Async DB pool not initialised")
             async with _async_pool.session() as _db:
-                repo = _TR(_db)
-                closed = await repo.get_by_user(user_id=None, status="closed", limit=500)
+                # TradeRepository is stateless — the session goes to the method.
+                # (This call site used to construct ``_TR(_db)`` and call
+                # ``get_by_user(user_id=None, status=...)``, which matches no
+                # signature and was swallowed by the except below — the "live
+                # trade stats" enrichment never ran.)
+                repo = _TR()
+                closed = await repo.get_recent(_db, status="closed", limit=500)
                 if closed:
                     pnls = [float(getattr(t, "realized_pnl", 0) or 0) for t in closed]
                     wins = sum(1 for p in pnls if p > 0)
@@ -1986,11 +1995,12 @@ async def get_model_drift(user: TokenPayload = Depends(require_role("admin"))) -
     Return per-model prediction distribution drift using Kolmogorov-Smirnov
     tests on a sliding window of recent predictions vs the reference distribution.
 
-    Status values: ``stable`` | ``warning`` | ``drift_detected``
+    Status values distinguish unmeasured/warming/evaluation-unavailable states
+    from a statistically measured ``stable`` or ``drift_detected`` state.
     """
-    from ml.drift_detector import get_drift_detector
+    from ml.drift_detector import get_deployment_drift_report
 
-    return get_drift_detector().get_all_drift()
+    return await get_deployment_drift_report()
 
 
 # ── A/B Testing ───────────────────────────────────────────────────────────────

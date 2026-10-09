@@ -113,6 +113,8 @@ def from_request(request: Any, subject: str) -> UserCaller | None:
         header = request.headers.get("authorization") or ""
         token = header[7:].strip() if header.lower().startswith("bearer ") else ""
         if not token:
+            token = request.headers.get("x-access-token") or ""
+        if not token:
             token = request.cookies.get("hopefx_access_token") or ""
         if not token:
             return None

@@ -47,6 +47,8 @@ interface ChatTurn {
   failed?: boolean;
   /** Read-only lookups the assistant made for this answer, rendered under it. */
   tools?: ChatToolOutcome[];
+  /** True while token chunks are still arriving. */
+  streaming?: boolean;
 }
 
 interface ChatReply {
@@ -80,6 +82,8 @@ const DEFAULT_IMAGE_QUESTION = 'What does this image show?';
 
 interface AIChatProps {
   sessionId: string;
+  /** Server resolves the original answer through the authenticated owner's jobs. */
+  generationId?: string;
   /** First assistant message shown before any user input. */
   intro?: string;
   placeholder?: string;
@@ -116,10 +120,13 @@ function renderText(text: string): React.ReactNode {
   });
 }
 
-const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggestions, compact }) => {
+const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeholder, suggestions, compact }) => {
   const [turns, setTurns]     = useState<ChatTurn[]>([]);
   const [input, setInput]     = useState('');
   const [sending, setSending] = useState(false);
+  const [canCancel, setCanCancel] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [clearError, setClearError] = useState<string | null>(null);
   const [speakReplies, setSpeakReplies] = useState(false);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
@@ -127,6 +134,11 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
   const inputRef  = useRef<HTMLTextAreaElement | null>(null);
   const fileRef   = useRef<HTMLInputElement | null>(null);
   const mountedRef = useRef(true);
+  const streamAbortRef = useRef<AbortController | null>(null);
+  // Dictation can retain a callback from an older render. This lock is read
+  // by every callback, so stale closures cannot overlap send and clear.
+  const operationRef = useRef(false);
+  const releaseOperation = useCallback(() => { operationRef.current = false; }, []);
   const spokenRef  = useRef<string | null>(null);
 
   // Browser-native voice (talk + listen). No key, no money path; safe no-op
@@ -135,7 +147,11 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
 
   useEffect(() => {
     mountedRef.current = true;
-    return () => { mountedRef.current = false; };
+    return () => {
+      mountedRef.current = false;
+      streamAbortRef.current?.abort();
+      streamAbortRef.current = null;
+    };
   }, []);
 
   // What the assistant raised on its own since this user last looked (risk
@@ -187,7 +203,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
   useEffect(() => {
     if (!speakReplies) return;
     const last = turns[turns.length - 1];
-    if (last && last.role === 'assistant' && last.id !== spokenRef.current) {
+    if (last && last.role === 'assistant' && !last.streaming && last.id !== spokenRef.current) {
       spokenRef.current = last.id;
       voice.speak(last.content);
     }
@@ -224,39 +240,169 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
   const send = useCallback(async (text: string) => {
     const pending = attachments;
     const content = text.trim() || (pending.length ? DEFAULT_IMAGE_QUESTION : '');
-    if (!content || sending) return;
+    if (!content || operationRef.current) return;
+    operationRef.current = true;
     setInput('');
     setAttachments([]);
     setAttachError(null);
     const userTurn: ChatTurn = {
-      id: `u-${Date.now()}`, role: 'user', content, ts: Date.now(),
+      id: 'u-' + Date.now(), role: 'user', content, ts: Date.now(),
       images: pending.map(a => ({ name: a.name, preview: a.preview })),
     };
     setTurns(prev => [...prev, userTurn]);
     setSending(true);
-    try {
-      const images = pending.map(a => ({ media_type: a.media_type, data_b64: a.data_b64 }));
-      const res = await aiAssistantApi.send(content, sessionId, images.length ? images : undefined);
-      const data = (res.data ?? {}) as ChatReply;
-      const reply = data.response ?? 'No response.';
+
+    const images = pending.map(a => ({ media_type: a.media_type, data_b64: a.data_b64 }));
+    const imagesPayload = images.length ? images : undefined;
+    const assistantId = 'a-' + Date.now();
+    let receivedStreamText = false;
+
+    const finishStream = (data: ChatReply, failed = false) => {
       const servedBy = data.mode === 'offline'
         ? 'offline — platform reference'
-        : data.provider ? `${data.provider}${data.model ? ` · ${data.model}` : ''}` : undefined;
-      if (!mountedRef.current) return;
-      setTurns(prev => [...prev, {
-        id: `a-${Date.now()}`, role: 'assistant', content: reply, ts: Date.now(),
-        servedBy, notice: data.notice ?? undefined,
-        tools: Array.isArray(data.tools) ? data.tools : undefined,
-      }]);
+        : data.provider ? data.provider + (data.model ? ' · ' + data.model : '') : undefined;
+      setTurns(prev => {
+        const index = prev.findIndex(t => t.id === assistantId);
+        const existing = index >= 0 ? prev[index] : undefined;
+        const completed: ChatTurn = {
+          id: assistantId,
+          role: 'assistant',
+          content: existing?.content || data.response || (failed ? data.notice || 'The response ended early.' : 'No response.'),
+          ts: existing?.ts ?? Date.now(),
+          servedBy,
+          notice: data.notice ?? undefined,
+          tools: Array.isArray(data.tools) ? data.tools : undefined,
+          failed: failed || data.mode === 'partial',
+          streaming: false,
+        };
+        if (index < 0) return [...prev, completed];
+        const copy = [...prev];
+        copy[index] = { ...existing, ...completed };
+        return copy;
+      });
+    };
+
+    try {
+      if (typeof aiAssistantApi.stream === 'function') {
+        const controller = new AbortController();
+        streamAbortRef.current = controller;
+        setCanCancel(true);
+        await aiAssistantApi.stream(
+          content,
+          sessionId,
+          imagesPayload,
+          generationId,
+          (event) => {
+            if (!mountedRef.current) return;
+            if (event.type === 'delta' && event.text) {
+              receivedStreamText = true;
+              setTurns(prev => {
+                const index = prev.findIndex(t => t.id === assistantId);
+                if (index < 0) {
+                  return [...prev, {
+                    id: assistantId, role: 'assistant', content: event.text || '',
+                    ts: Date.now(), streaming: true,
+                  }];
+                }
+                const copy = [...prev];
+                const current = copy[index];
+                if (current) {
+                  copy[index] = {
+                    ...current,
+                    content: current.content + event.text,
+                    streaming: true,
+                  };
+                }
+                return copy;
+              });
+            } else if (event.type === 'done') {
+              finishStream({
+                response: event.response,
+                provider: event.provider,
+                model: event.model,
+                mode: event.mode,
+                notice: event.notice,
+                images_seen: event.images_seen,
+                tools: event.tools as ChatToolOutcome[] | undefined,
+              });
+            } else if (event.type === 'error') {
+              finishStream({
+                response: receivedStreamText ? undefined : event.message,
+                mode: 'partial',
+                notice: event.message || 'The response stream ended early.',
+              }, true);
+            }
+          },
+          controller.signal,
+        );
+      } else {
+        const res = generationId
+          ? await aiAssistantApi.send(content, sessionId, imagesPayload, generationId)
+          : await aiAssistantApi.send(content, sessionId, imagesPayload);
+        const data = (res.data ?? {}) as ChatReply;
+        const reply = data.response ?? 'No response.';
+        const servedBy = data.mode === 'offline'
+          ? 'offline — platform reference'
+          : data.provider ? data.provider + (data.model ? ' · ' + data.model : '') : undefined;
+        if (!mountedRef.current) return;
+        setTurns(prev => [...prev, {
+          id: assistantId, role: 'assistant', content: reply, ts: Date.now(),
+          servedBy, notice: data.notice ?? undefined,
+          tools: Array.isArray(data.tools) ? data.tools : undefined,
+          streaming: false,
+        }]);
+      }
     } catch (err) {
       if (!mountedRef.current) return;
-      setTurns(prev => [...prev, {
-        id: `a-${Date.now()}`, role: 'assistant', content: describeFailure(err), ts: Date.now(), failed: true,
-      }]);
+      if ((err as { name?: string })?.name === 'AbortError') {
+        setTurns(prev => {
+          const index = prev.findIndex(t => t.id === assistantId);
+          if (index < 0) {
+            return [...prev, {
+              id: assistantId, role: 'assistant', content: 'Response stopped.', ts: Date.now(),
+              notice: 'Generation stopped by you.', streaming: false,
+            }];
+          }
+          const copy = [...prev];
+          const stopped = copy[index];
+          if (stopped) {
+            copy[index] = {
+              ...stopped,
+              streaming: false,
+              notice: 'Generation stopped by you.',
+            };
+          }
+          return copy;
+        });
+        return;
+      }
+      const failure = describeFailure(err);
+      setTurns(prev => {
+        const index = prev.findIndex(t => t.id === assistantId);
+        if (index < 0) {
+          return [...prev, {
+            id: assistantId, role: 'assistant', content: failure, ts: Date.now(), failed: true, streaming: false,
+          }];
+        }
+        const copy = [...prev];
+        const failedTurn = copy[index];
+        if (failedTurn) {
+          copy[index] = {
+            ...failedTurn,
+            failed: true,
+            streaming: false,
+            notice: failure,
+          };
+        }
+        return copy;
+      });
     } finally {
+      streamAbortRef.current = null;
+      if (mountedRef.current) setCanCancel(false);
+      releaseOperation();
       if (mountedRef.current) { setSending(false); inputRef.current?.focus(); }
     }
-  }, [attachments, sending, sessionId]);
+  }, [attachments, sessionId, generationId, releaseOperation]);
 
   const onPaste = useCallback((e: React.ClipboardEvent) => {
     const files = imageFilesFrom(e.clipboardData).filter(f => (f.type || '').startsWith('image/'));
@@ -269,10 +415,24 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
   }, [addFiles]);
 
   const clear = useCallback(async () => {
-    setTurns([]);
-    try { await aiAssistantApi.clearHistory(sessionId); } catch { /* best-effort */ }
-    inputRef.current?.focus();
-  }, [sessionId]);
+    if (operationRef.current) return;
+    operationRef.current = true;
+    setClearing(true);
+    setClearError(null);
+    try {
+      await aiAssistantApi.clearHistory(sessionId);
+      if (mountedRef.current) setTurns([]);
+    } catch (err) {
+      if (mountedRef.current) setClearError(`Conversation could not be cleared. ${describeFailure(err)}`);
+    } finally {
+      releaseOperation();
+      if (mountedRef.current) { setClearing(false); inputRef.current?.focus(); }
+    }
+  }, [sessionId, releaseOperation]);
+
+  const stopGeneration = useCallback(() => {
+    streamAbortRef.current?.abort();
+  }, []);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); }
@@ -292,7 +452,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
   const fs = compact ? 13 : 14;
   const pad = compact ? '8px 12px' : '10px 14px';
   const empty = turns.length === 0;
-  const canSend = (input.trim().length > 0 || attachments.length > 0) && !sending;
+  const canSend = (input.trim().length > 0 || attachments.length > 0) && !sending && !clearing;
 
   return (
     <div
@@ -354,7 +514,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
           const own = t.role === 'user';
           return (
             <div key={t.id} style={{ display: 'flex', flexDirection: own ? 'row-reverse' : 'row', gap: 8, alignItems: 'flex-end' }}>
-              <div style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, background: own ? '#1e3a5f' : '#16233a' }}>
+              <div style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: own ? '#1e3a5f' : '#16233a' }}>
                 {own ? <User size="1em" aria-hidden /> : <Bot size="1em" aria-hidden />}
               </div>
               <div style={{
@@ -394,7 +554,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
         })}
         {sending && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-muted)', fontSize: fs }}>
-            <div style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, background: '#16233a' }}><Bot size="1em" aria-hidden /></div>
+            <div style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: '#16233a' }}><Bot size="1em" aria-hidden /></div>
             <span>Thinking…</span>
           </div>
         )}
@@ -433,6 +593,11 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
         {attachError && (
           <div role="alert" style={{ marginBottom: 'var(--sp-2)', fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
             {attachError}
+          </div>
+        )}
+        {clearError && (
+          <div role="alert" style={{ marginBottom: 'var(--sp-2)', fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
+            {clearError}
           </div>
         )}
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
@@ -512,22 +677,39 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, intro, placeholder, suggesti
               {speakReplies ? <Volume2 size="1em" aria-hidden /> : <VolumeX size="1em" aria-hidden />}
             </button>
           )}
-          <button
-            onClick={() => void send(input)}
-            disabled={!canSend}
-            aria-label="Send"
-            style={{
-              background: canSend ? '#3b82f6' : 'var(--raised)', border: 'none', borderRadius: 10,
-              color: canSend ? '#fff' : 'var(--text-faint)', cursor: canSend ? 'pointer' : 'not-allowed',
-              fontSize: fs, fontWeight: 700, padding: compact ? '8px 14px' : '10px 18px',
-            }}
-          >
-            {sending ? '…' : 'Send'}
-          </button>
+          {sending ? (
+            <button
+              type="button"
+              onClick={stopGeneration}
+              disabled={!canCancel}
+              aria-label="Stop generating"
+              title="Stop generating"
+              style={{
+                background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10,
+                color: 'var(--text-dim)', cursor: canCancel ? 'pointer' : 'not-allowed',
+                fontSize: fs, fontWeight: 700, padding: compact ? '8px 14px' : '10px 18px',
+              }}
+            >
+              <Square size="1em" aria-hidden />
+            </button>
+          ) : (
+            <button
+              onClick={() => void send(input)}
+              disabled={!canSend}
+              aria-label="Send"
+              style={{
+                background: canSend ? '#3b82f6' : 'var(--raised)', border: 'none', borderRadius: 10,
+                color: canSend ? '#fff' : 'var(--text-faint)', cursor: canSend ? 'pointer' : 'not-allowed',
+                fontSize: fs, fontWeight: 700, padding: compact ? '8px 14px' : '10px 18px',
+              }}
+            >
+              Send
+            </button>
+          )}
         </div>
         {!empty && (
-          <button onClick={() => void clear()} style={{ marginTop: 6, background: 'none', border: 'none', color: 'var(--text-faint)', fontSize: 'var(--fs-label)', cursor: 'pointer', padding: 0 }}>
-            Clear conversation
+          <button disabled={sending || clearing} onClick={() => void clear()} style={{ marginTop: 6, background: 'none', border: 'none', color: 'var(--text-faint)', fontSize: 'var(--fs-label)', cursor: sending || clearing ? 'wait' : 'pointer', padding: 0 }}>
+            {clearing ? 'Clearing conversation…' : 'Clear conversation'}
           </button>
         )}
       </div>

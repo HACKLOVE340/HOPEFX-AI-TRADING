@@ -63,13 +63,13 @@ logger = logging.getLogger(__name__)
 ROOT = Path(__file__).parent.parent
 
 # ── Module-level lazy imports (patchable in tests) ────────────────────────────
-# KillSwitch and get_clock are imported at module level so unit tests can
-# patch ``core.live_trading_gate.KillSwitch`` and
+# kill_switch and get_clock are imported at module level so unit tests can
+# patch ``core.live_trading_gate.kill_switch`` and
 # ``core.live_trading_gate.get_clock`` without entering the method body.
 try:
-    from kill_switch import KillSwitch
+    from kill_switch import kill_switch
 except Exception:  # pragma: no cover
-    KillSwitch = None  # type: ignore[assignment,misc]
+    kill_switch = None  # type: ignore[assignment]
 
 try:
     from brokers.oanda_paper_clock import get_clock
@@ -102,25 +102,47 @@ def validate_trading_mode_config() -> tuple[bool, list[str]]:
     live = os.getenv("FEATURE_LIVE_TRADING", "false").lower() == "true"
     broker = os.getenv("BROKER_TYPE", "paper").lower()
     app_env = os.getenv("APP_ENV", os.getenv("ENVIRONMENT", "development")).lower()
-    oanda_practice = os.getenv("OANDA_PRACTICE", "true").lower() == "true"
+    practice_raw = os.getenv("OANDA_PRACTICE", "").strip().lower()
+    environment_raw = os.getenv("OANDA_ENVIRONMENT", "").strip().lower()
+    trading_mode = os.getenv("TRADING_MODE", "").strip().lower()
 
     blocking: list[str] = []
     advisory: list[str] = []
+
+    if practice_raw and practice_raw not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
+        blocking.append(f"OANDA_PRACTICE={practice_raw!r} is not a recognised boolean")
+    if environment_raw and environment_raw not in {"practice", "live"}:
+        blocking.append(f"OANDA_ENVIRONMENT={environment_raw!r} must be 'practice' or 'live'")
+
+    practice_from_bool = practice_raw in {"true", "1", "yes", "on"} if practice_raw else True
+    venue_from_bool = "practice" if practice_from_bool else "live"
+    venue = environment_raw or venue_from_bool
+
+    if practice_raw and environment_raw and venue_from_bool != environment_raw:
+        blocking.append(
+            f"OANDA_PRACTICE={practice_raw!r} and OANDA_ENVIRONMENT={environment_raw!r} name different venues"
+        )
 
     # Dangerous / incoherent for live routing → block.
     if live and broker in ("paper", ""):
         blocking.append("FEATURE_LIVE_TRADING=true but BROKER_TYPE=paper — live intent with a paper broker")
     if live and app_env not in ("production", "prod", "live"):
         blocking.append(f"FEATURE_LIVE_TRADING=true while APP_ENV={app_env!r} (expected 'production')")
+    if live and trading_mode != "live":
+        blocking.append(
+            f"FEATURE_LIVE_TRADING=true but TRADING_MODE={trading_mode or 'unset'!r}; both controls must explicitly say live"
+        )
+    if live and broker == "oanda" and venue != "live":
+        blocking.append("FEATURE_LIVE_TRADING=true with BROKER_TYPE=oanda but the resolved OANDA venue is not live")
 
     # Safe but worth surfacing loudly → advisory.
-    if not live and broker == "oanda" and not oanda_practice:
+    if not live and broker == "oanda" and venue == "live":
         advisory.append(
-            "NOTE: BROKER_TYPE=oanda + OANDA_PRACTICE=false (real-money account) is staged while "
-            "FEATURE_LIVE_TRADING is off — a real-money broker is one flag away from live"
+            "NOTE: OANDA is configured for the real-money venue while FEATURE_LIVE_TRADING is off — "
+            "the broker is staged one explicit live switch away from capital"
         )
-    if live and broker == "oanda" and oanda_practice:
-        advisory.append("NOTE: live flag on but OANDA_PRACTICE=true — orders route to the OANDA demo account")
+    if not live and trading_mode == "live":
+        advisory.append("NOTE: TRADING_MODE=live while FEATURE_LIVE_TRADING=false — the master gate remains closed")
 
     return (len(blocking) == 0), (blocking + advisory)
 
@@ -163,12 +185,12 @@ class LiveTradingGate:
             if "kill_switch" in sys.modules and sys.modules["kill_switch"] is None:
                 return False, "Kill-switch module unavailable"
 
-            # Use the module-level name so ``patch("core.live_trading_gate.KillSwitch")``
-            # overrides work in tests.
-            _ks_cls = KillSwitch
-            if _ks_cls is None:
+            # Read the running singleton, including its memory-only halt.
+            # A fresh instance only restores disk state; failed propagation
+            # must never turn an active emergency stop into an approval.
+            ks = kill_switch
+            if ks is None:
                 return False, "Kill-switch module unavailable"
-            ks = _ks_cls()
             if ks.is_active():
                 return False, f"Kill-switch is ACTIVE: {ks.reason}"
             return True, "Kill-switch inactive"
@@ -378,6 +400,38 @@ class LiveTradingGate:
         blocking = [i for i in issues if not i.startswith("NOTE:")]
         return False, "Trading-mode config inconsistent: " + "; ".join(blocking)
 
+    def _check_model_eligibility(self) -> tuple[bool, str]:
+        """Every symbol allowed to auto-trade must match the active model's evidence contract."""
+        try:
+            from ml.model_eligibility import active_model_eligibility
+
+            symbols = [
+                symbol.strip() for symbol in os.getenv("SIGNAL_ENGINE_SYMBOLS", "XAUUSD").split(",") if symbol.strip()
+            ]
+            if not symbols:
+                return False, "No live signal symbols are configured"
+            failures: list[str] = []
+            for symbol in symbols:
+                result = active_model_eligibility(symbol)
+                if not result.allowed:
+                    failures.append(f"{symbol}: {result.code} — {result.reason}")
+            if failures:
+                return False, "Live model eligibility BLOCKED: " + "; ".join(failures)
+            return True, "Active model is eligible for all configured live symbols"
+        except Exception as exc:
+            return False, f"Live model eligibility unavailable: {exc}"
+
+    def _check_venue_evidence(self) -> tuple[bool, str]:
+        """Real-money OANDA requires practice evidence bound to these adapter bytes."""
+        if os.getenv("BROKER_TYPE", "paper").strip().lower() != "oanda":
+            return True, "OANDA venue evidence not applicable to selected broker"
+        try:
+            from core.venue_evidence import check_oanda_practice_evidence
+
+            return check_oanda_practice_evidence()
+        except Exception as exc:
+            return False, f"OANDA practice venue evidence unavailable: {exc}"
+
     def _check_feature_flag(self) -> tuple[bool, str]:
         """Check 5: FEATURE_LIVE_TRADING=true must be set."""
         # Re-read env at check time (allows runtime toggle)
@@ -420,9 +474,11 @@ class LiveTradingGate:
             ("config_consistency", self._check_config_consistency),
             ("kill_switch", self._check_kill_switch),
             ("paper_clock", self._check_paper_clock),
+            ("model_eligibility", self._check_model_eligibility),
             ("oos_accuracy", self._check_oos_accuracy),
             ("sharpe_gate", self._check_sharpe_gate),
             ("model_evidence", self._check_model_evidence),
+            ("venue_evidence", self._check_venue_evidence),
             ("feature_flag", self._check_feature_flag),
         ]
 

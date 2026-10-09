@@ -171,6 +171,14 @@ class TestWatchlistFlow:
         assert r.status_code == 404
 
     def test_prices_endpoint_returns_items_with_bid_ask(self, watchlist_client):
+        # Quotes come only from a feed. The paper broker's hard-coded seed table
+        # is not a quote (PaperTradingBroker.has_live_price), so the feed is
+        # simulated here through the broker's own feed-write path.
+        import api.watchlist as _wl
+        from api.watchlist import DEFAULT_SYMBOLS
+
+        for sym in DEFAULT_SYMBOLS:
+            _wl.app_state.broker.update_market_price(sym, 1.2345)
         r = watchlist_client.get("/api/watchlist/prices", headers=_auth())
         assert r.status_code == 200
         items = r.json()
@@ -180,6 +188,12 @@ class TestWatchlistFlow:
         assert "bid" in first
         assert "ask" in first
         assert first["ask"] >= first["bid"]
+
+    def test_prices_endpoint_omits_seeded_prices_without_a_feed(self, watchlist_client):
+        # Regression guard: the seeded table must never be served as a live quote.
+        r = watchlist_client.get("/api/watchlist/prices", headers=_auth())
+        assert r.status_code == 200
+        assert r.json() == []
 
     def test_watchlists_are_isolated_per_user(self, watchlist_client):
         """Two users' watchlists must not bleed into each other."""

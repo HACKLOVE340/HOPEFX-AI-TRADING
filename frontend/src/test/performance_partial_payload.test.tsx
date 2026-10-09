@@ -43,7 +43,7 @@ const wrap = (ui: React.ReactElement) => {
 describe('Performance — partial public payload (F1-03)', () => {
   beforeEach(() => vi.resetModules());
 
-  const renderWith = async (pub: Record<string, unknown>) => {
+  const renderWith = async (pub: Record<string, unknown>, curve: object[] = []) => {
     vi.doMock('../hooks/useApi', async () => {
       const actual = await vi.importActual<Record<string, unknown>>('../hooks/useApi');
       return {
@@ -51,6 +51,7 @@ describe('Performance — partial public payload (F1-03)', () => {
         performanceApi: {
           ...(actual.performanceApi as object),
           summary: vi.fn(async () => ({ data: pub })),
+          equityCurve: vi.fn(async () => ({ data: curve })),
         },
       };
     });
@@ -83,6 +84,15 @@ describe('Performance — partial public payload (F1-03)', () => {
     const { container } = await renderWith({});
     await waitFor(() => expect(container.textContent ?? '').toMatch(/total trades/i));
     expect(container.textContent ?? '').not.toMatch(/undefined|NaN/);
+  });
+
+  it('plots the authenticated ISO timestamp/equity response', async () => {
+    const { container } = await renderWith({ total_trades: 1, max_drawdown_pct: 0 }, [
+      { timestamp: '2026-10-05T10:00:00+00:00', equity: 10000, drawdown: 0, balance: 10000 },
+      { timestamp: '2026-10-05T10:01:00+00:00', equity: 10020, drawdown: 0, balance: 10000 },
+    ]);
+    await waitFor(() => expect(container.querySelector('svg path[stroke-width="2"]')).not.toBeNull());
+    expect(container.textContent).not.toMatch(/No equity data yet/);
   });
 });
 

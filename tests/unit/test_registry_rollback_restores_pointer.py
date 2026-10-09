@@ -48,6 +48,9 @@ _GOOD = {
     # A0 fix #1: skill over the base rate of its own OOS window.
     "oos_majority_baseline_accuracy": 0.55,
     "oos_auc_ci_low": 0.56,
+    "symbol": "XAU_USD",
+    "timeframe_s": 86400,
+    "target_horizon_bars": 5,
 }
 
 
@@ -103,6 +106,7 @@ def test_rollback_resolves_a_repo_relative_file_like_the_shipped_registry(two_ve
     (``ml/saved_models/advanced_oos.pkl``) and no ``artifact_path`` at all.
     Rollback must resolve that from any working directory."""
     reg, a, b, tmp_path = two_versions
+    reg.promote("A")  # Emergency restore only targets a previously qualified model.
     reg.promote("B")
     manifest = reg._load()
     manifest["versions"]["A"]["file"] = os.path.relpath(a, _REPO_ROOT)
@@ -225,8 +229,8 @@ def test_register_records_sharpe_so_verify_model_can_read_it(two_versions):
     way to write it, so no registered model could pass verify_model without a
     hand edit of registry.json."""
     reg, a, *_ = two_versions
-    reg.register("A", a, data_end=_today(), sharpe=1.5, **_GOOD)
-    assert reg.get_version("A")["sharpe"] == 1.5
+    reg.register("C", a, data_end=_today(), sharpe=1.5, **_GOOD)
+    assert reg.get_version("C")["sharpe"] == 1.5
 
 
 # ── End to end: register → promote → rollback → verify_model ───────────────────
@@ -263,14 +267,8 @@ def _bind_trade_receipt(directory: Path, artifact: Path) -> None:
     )
 
 
-def _register_with_sharpe(reg, a, b) -> None:
-    reg.register("A", a, data_end=_today(), sharpe=1.5, **_GOOD)
-    reg.register("B", b, data_end=_today(), sharpe=1.5, **_GOOD)
-
-
 def test_register_promote_rollback_then_verify_model_passes(two_versions, monkeypatch):
     reg, a, b, tmp_path = two_versions
-    _register_with_sharpe(reg, a, b)
     # The trainer writes this sidecar beside the artifact; verify_model reads it.
     _bind_trade_receipt(tmp_path, a)
     _point_verify_model_at(monkeypatch, tmp_path)
@@ -293,7 +291,6 @@ def test_verify_model_still_refuses_a_non_active_state(two_versions, monkeypatch
     """The fix is in the writers. verify_model's check stays exactly as strict:
     a legacy ``production`` entry is still refused."""
     reg, a, b, tmp_path = two_versions
-    _register_with_sharpe(reg, a, b)
     (tmp_path / "advanced_oos_meta.json").write_text(json.dumps({"oos_accuracy": 0.9}))
     _point_verify_model_at(monkeypatch, tmp_path)
     reg.promote("A")

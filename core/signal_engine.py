@@ -23,6 +23,7 @@ Phase chain (Phases 1–4 are optional and gated by feature flags):
 
 import asyncio
 import logging
+import math
 import os
 from datetime import datetime, timezone
 
@@ -70,7 +71,7 @@ def _get_macro_store_bridge() -> Any | None:
         return None
 
 
-# ── Advanced ML predictor (122-feature, 68% OOS accuracy) ────────────────────
+# ── Advanced ML predictor (served only behind measured-skill gates) ──────────
 try:
     from ml import get_active_model, get_advanced_predictor, get_model_version
 
@@ -121,7 +122,11 @@ _deep_ensemble_store: Any | None = None
 # Separate from DeepEnsembleStore: a lightweight single-model LSTM that blends
 # with the XGBoost probability when LSTM_SIGNAL_ENABLED=true.
 _lstm_signal_layer: Any | None = None
-_LSTM_SIGNAL_ENABLED: bool = os.getenv("LSTM_SIGNAL_ENABLED", "false").lower() in ("1", "true", "yes")
+_LSTM_SIGNAL_ENABLED: bool = os.getenv("LSTM_SIGNAL_ENABLED", "false").lower() in (
+    "1",
+    "true",
+    "yes",
+)
 _LSTM_SIGNAL_WEIGHT: float = float(os.getenv("LSTM_SIGNAL_WEIGHT", "0.0"))
 
 
@@ -427,6 +432,10 @@ def _shape_bars(symbol: str, bars: list[dict[str, Any]]) -> dict[str, Any]:
         "low": float(last["low"]),
         "close": float(last["close"]),
         "volume": float(last.get("volume", 0)),
+        # Preserve the actual OHLCV history.  Several strategies require a
+        # DataFrame and cannot be reconstructed faithfully from closes/highs/
+        # lows alone because historical opens would have to be invented.
+        "bars": [dict(b) for b in bars],
         "prices": [float(b["close"]) for b in bars],
         "highs": [float(b["high"]) for b in bars],
         "lows": [float(b["low"]) for b in bars],
@@ -469,6 +478,7 @@ async def _fetch_market_data(
             data = await asyncio.wait_for(engine.get_ohlcv(symbol, "1h", 100), timeout=25.0)
             bars = [
                 {
+                    "timestamp": getattr(d, "timestamp", None),
                     "open": d.open,
                     "high": d.high,
                     "low": d.low,
@@ -567,38 +577,40 @@ def _compute_signal(
 
 
 def _build_ohlcv_df(data: dict[str, Any]) -> "pd.DataFrame":
-    """
-    Reconstruct a rolling OHLCV DataFrame from the broker bar list.
+    """Build a model frame only from market fields the caller actually has."""
+    bars = data.get("bars")
+    if isinstance(bars, list) and bars:
+        frame = pd.DataFrame([dict(bar) for bar in bars])
+        frame.columns = [str(column).lower() for column in frame.columns]
+        required = ["open", "high", "low", "close", "volume"]
+        missing = [column for column in required if column not in frame.columns]
+        if missing:
+            raise ValueError(f"OHLCV contract missing columns: {', '.join(missing)}")
+        for column in required:
+            frame[column] = pd.to_numeric(frame[column], errors="coerce")
+        if frame[required].isna().any().any():
+            raise ValueError("OHLCV contract contains non-numeric or missing values")
+        if "timestamp" in frame.columns:
+            raw_ts = frame.pop("timestamp")
+            if raw_ts.notna().all():
+                if pd.api.types.is_numeric_dtype(raw_ts):
+                    index = pd.to_datetime(raw_ts, unit="s", utc=True, errors="coerce")
+                else:
+                    index = pd.to_datetime(raw_ts, utc=True, errors="coerce")
+                if index.isna().any():
+                    raise ValueError("OHLCV contract contains an invalid timestamp")
+                frame.index = index
+        return frame[required]
 
-    The broker feed provides up to 100 bars. The advanced predictor needs
-    >= 100 bars for reliable rolling-window feature computation.
-    """
-
-    _close = data.get("close", 0.0)
-    prices = data.get("prices", [_close])
-    highs = data.get("highs", [data.get("high", _close)])
-    lows = data.get("lows", [data.get("low", _close)])
-    volumes = data.get("volumes", [data.get("volume", 0)])
+    prices = list(data.get("prices") or [])
+    opens = list(data.get("opens") or [])
+    highs = list(data.get("highs") or [])
+    lows = list(data.get("lows") or [])
+    volumes = list(data.get("volumes") or [])
     n = len(prices)
-
-    ohlcv_df = pd.DataFrame(
-        {
-            "open": prices,  # open not tracked per-bar; use close as proxy
-            "high": highs if len(highs) == n else prices,
-            "low": lows if len(lows) == n else prices,
-            "close": prices,
-            "volume": volumes if len(volumes) == n else [0.0] * n,
-        },
-    )
-    # Overwrite last bar with actual OHLCV from the tick
-    ohlcv_df.iloc[-1] = [
-        data.get("open", _close),
-        data.get("high", _close),
-        data.get("low", _close),
-        _close,
-        data.get("volume", 0),
-    ]
-    return ohlcv_df
+    if n == 0 or not (len(opens) == len(highs) == len(lows) == len(volumes) == n):
+        raise ValueError("full historical OHLCV bars are required; refusing to fabricate missing history")
+    return pd.DataFrame({"open": opens, "high": highs, "low": lows, "close": prices, "volume": volumes})
 
 
 def _fetch_macro_df(
@@ -767,7 +779,14 @@ def _store_has_skill(name: str, blended: float, prob: float, symbol: str) -> boo
         logger.warning("%s skill weight unreadable (%s) — not blended", name, exc)
         return False
     if skill.weight <= 0.0:
-        logger.info("%s view %.4f for %s not blended (kept %.4f) — %s", name, blended, symbol, prob, skill.reason)
+        logger.info(
+            "%s view %.4f for %s not blended (kept %.4f) — %s",
+            name,
+            blended,
+            symbol,
+            prob,
+            skill.reason,
+        )
         return False
     return True
 
@@ -884,41 +903,21 @@ def _predict_advanced(
     """
     ohlcv_df = _build_ohlcv_df(data)
 
-    # ── Timeframe alignment: resample H1 → daily before model inference ───────
-    model_df = ohlcv_df
+    # ── Timeframe alignment: the advanced model may only see a proven serving frame.
     try:
-        from ml.daily_aggregator import ensure_daily, needs_resampling
+        from ml.daily_aggregator import ensure_daily
 
-        if needs_resampling(ohlcv_df):
-            # Assign a proper DatetimeIndex so the resampler can work
-            if not isinstance(ohlcv_df.index, pd.DatetimeIndex):
-                idx = pd.date_range(
-                    end=datetime.now(UTC),
-                    periods=len(ohlcv_df),
-                    freq="1h",
-                    tz="UTC",
-                )
-                ohlcv_df = ohlcv_df.copy()
-                ohlcv_df.index = idx
-            resampled = ensure_daily(ohlcv_df, min_bars=100)
-            if resampled is not None:
-                model_df = resampled
-                logger.debug(
-                    "_predict_advanced: resampled %d H1 → %d daily bars for %s",
-                    len(ohlcv_df),
-                    len(model_df),
-                    symbol,
-                )
-            else:
-                logger.debug(
-                    "_predict_advanced: insufficient daily bars after resampling "
-                    "(%d H1 bars) — returning neutral 0.5 for %s",
-                    len(ohlcv_df),
-                    symbol,
-                )
-                return 0.5, adv_predictor.version
+        model_df = ensure_daily(ohlcv_df, min_bars=100)
     except Exception as _re:
-        logger.debug("_predict_advanced: resampling skipped: %s", _re)
+        logger.error("_predict_advanced: serving timeframe alignment failed for %s: %s", symbol, _re)
+        return 0.5, "none"
+
+    if model_df is None:
+        logger.warning(
+            "_predict_advanced: %s serving timeframe is unproven or insufficient — returning neutral",
+            symbol,
+        )
+        return 0.5, "none"
 
     macro_df = _fetch_macro_df(model_df, symbol)
     mtf_df = _fetch_mtf_df(model_df, app_state=app_state)
@@ -929,6 +928,14 @@ def _predict_advanced(
         symbol=symbol,
         mtf_df=mtf_df,
     )
+    if (
+        isinstance(prob, bool)
+        or not isinstance(prob, (int, float, np.floating))
+        or not np.isfinite(prob)
+        or not 0.0 <= prob <= 1.0
+    ):
+        logger.warning("_predict_advanced: no usable model score for %s", symbol)
+        return 0.5, "none"
     prob = _apply_anomaly_weighting(prob, model_df, symbol)
     prob = _apply_online_blend(prob, model_df, symbol)
     prob = _apply_deep_ensemble_blend(prob, model_df, symbol)
@@ -938,6 +945,14 @@ def _predict_advanced(
     # Weight is controlled by LSTM_SIGNAL_WEIGHT (default 0.0 = disabled).
     # The LSTM receives the same daily-resampled OHLCV and macro features.
     prob = _apply_lstm_signal_blend(prob, model_df, macro_df, symbol)
+    if (
+        isinstance(prob, bool)
+        or not isinstance(prob, (int, float, np.floating))
+        or not np.isfinite(prob)
+        or not 0.0 <= prob <= 1.0
+    ):
+        logger.warning("_predict_advanced: no usable blended score for %s", symbol)
+        return 0.5, "none"
 
     logger.debug(
         "ML chain (%s) %s: final=%.4f [macro=%s mtf=%s daily_bars=%d lstm=%s]",
@@ -983,7 +998,7 @@ def _predict_basic(
         return float(np.nan_to_num(val, nan=0.0, posinf=0.0, neginf=0.0))
 
     feat = {
-        "close": float(data.get("close", 0.0)) if np.isfinite(float(data.get("close", 0.0))) else 0.0,
+        "close": (float(data.get("close", 0.0)) if np.isfinite(float(data.get("close", 0.0))) else 0.0),
         "open": float(data.get("open", 0.0)) if np.isfinite(float(data.get("open", 0.0))) else 0.0,
         "high": float(data.get("high", 0.0)) if np.isfinite(float(data.get("high", 0.0))) else 0.0,
         "low": float(data.get("low", 0.0)) if np.isfinite(float(data.get("low", 0.0))) else 0.0,
@@ -995,17 +1010,39 @@ def _predict_basic(
     }
     X = pd.DataFrame([feat])
 
+    # This fallback owns a strict nine-feature contract.  The active artifact is
+    # often the full advanced model (100+ / historically 193 features); feeding
+    # this compact frame into it is not graceful degradation, it is a different
+    # model input.  Refuse before sklearn is called so the caller can record
+    # "no ML contribution" rather than hiding a shape error.
+    expected_names = tuple(feat)
+    model_width = getattr(active_model, "n_features_in_", None)
+    if isinstance(model_width, (int, np.integer)) and int(model_width) != len(expected_names):
+        raise ValueError(
+            f"basic predictor feature contract mismatch: model expects {int(model_width)} "
+            f"features, fallback provides {len(expected_names)}"
+        )
+
+    model_names = getattr(active_model, "feature_names_in_", None)
+    if isinstance(model_names, (list, tuple, np.ndarray, pd.Index)):
+        actual_names = tuple(str(name) for name in model_names)
+        if actual_names != expected_names:
+            raise ValueError(
+                "basic predictor feature contract mismatch: model feature names do not "
+                "match the nine-feature fallback contract"
+            )
+
     if hasattr(active_model, "predict_proba"):
         proba = active_model.predict_proba(X)
         prob = float(proba[0][1]) if proba.shape[1] > 1 else float(proba[0][0])
     elif hasattr(active_model, "predict"):
         prob = float(active_model.predict(X)[0])
     else:
-        prob = base_confidence
+        return base_confidence, "none"
 
     # Final NaN guard — never return a non-finite probability
-    if not np.isfinite(prob):
-        prob = base_confidence
+    if not np.isfinite(prob) or not 0.0 <= prob <= 1.0:
+        return base_confidence, "none"
     logger.debug("Basic ML (%s) prob for %s: %.4f", model_ver, symbol, prob)
     return prob, model_ver
 
@@ -1048,7 +1085,10 @@ def _compute_ml_probability(
                         logger.debug("HybridEnsemble prob=%.4f for %s", prob, symbol)
                         return float(prob), "hybrid_ensemble_v1"
                 except Exception as _he:
-                    logger.debug("HybridEnsemble predict failed (%s) — falling back to AdvancedPredictor", _he)
+                    logger.debug(
+                        "HybridEnsemble predict failed (%s) — falling back to AdvancedPredictor",
+                        _he,
+                    )
 
         # Path 2: Advanced XGBoost (Phase 1-4 chain)
         adv_predictor = get_advanced_predictor()
@@ -1642,10 +1682,28 @@ async def _place_order_and_notify(
       - Online learner Phase-3 feedback
     """
     try:
+        import inspect
+
+        provenance = {}
+        model_version = signal_payload.get("model_version")
+        try:
+            supports_provenance = "model_version" in inspect.signature(broker.place_market_order).parameters
+        except (TypeError, ValueError):
+            supports_provenance = False
+        if (
+            not signal_payload.get("fallback")
+            and isinstance(model_version, str)
+            and model_version.strip()
+            and supports_provenance
+        ):
+            provenance["model_version"] = model_version
         order = await broker.place_market_order(
             symbol=symbol,
             side=direction.lower(),
             quantity=quantity,
+            stop_loss=signal_payload.get("stop_loss"),
+            take_profit=signal_payload.get("take_profit"),
+            **provenance,
         )
     except Exception as exc:
         logger.error(
@@ -1659,6 +1717,7 @@ async def _place_order_and_notify(
 
     # Validate the order result before recording the fill.
     order_status = getattr(order, "status", None) or (order.get("status") if isinstance(order, dict) else None)
+    order_status = str(getattr(order_status, "value", order_status) or "").lower()
     if order_status in ("rejected", "error", "cancelled"):
         reason = getattr(order, "reason", None) or (order.get("reason") if isinstance(order, dict) else "unknown")
         logger.error(
@@ -1671,7 +1730,31 @@ async def _place_order_and_notify(
         )
         return
 
+    if order_status not in ("filled", "partial", "partially_filled"):
+        logger.warning("Auto-trade acknowledgement is not a confirmed fill: %s status=%s", symbol, order_status)
+        return
+
+    def _field(name: str) -> Any:
+        return order.get(name) if isinstance(order, dict) else getattr(order, name, None)
+
+    raw_quantity = _field("filled_quantity")
+    raw_price = _field("average_fill_price") or _field("average_price") or _field("fill_price")
+    if not (_field("order_id") or _field("id")) or isinstance(raw_quantity, bool) or isinstance(raw_price, bool):
+        logger.error("Auto-trade fill is not identifiable or numeric for %s; reconciliation required", symbol)
+        return
+    try:
+        filled_quantity = float(raw_quantity)
+        fill_price = float(raw_price)
+    except (TypeError, ValueError, OverflowError):
+        logger.error("Auto-trade fill could not be measured for %s; reconciliation required", symbol)
+        return
+    if not math.isfinite(filled_quantity) or filled_quantity <= 0 or not math.isfinite(fill_price) or fill_price <= 0:
+        logger.error("Auto-trade fill has invalid measurements for %s; reconciliation required", symbol)
+        return
+    quantity = filled_quantity
+
     order_id = getattr(order, "id", None) or (order.get("order_id") if isinstance(order, dict) else "unknown")
+    order_id = getattr(order, "order_id", None) or order_id
     logger.info(
         "Auto-trade executed: %s %s confidence=%.2f qty=%s order_id=%s",
         direction,
@@ -1746,7 +1829,10 @@ async def _broadcast_fill(
             or float(signal_payload["entry_price"])
         )
         trade_id = (
-            getattr(order, "id", None) or (order.get("order_id") if isinstance(order, dict) else None) or "unknown"
+            getattr(order, "id", None)
+            or getattr(order, "order_id", None)
+            or (order.get("order_id") if isinstance(order, dict) else None)
+            or "unknown"
         )
         trade_msg = {
             "type": "trade_fill",
@@ -1853,6 +1939,12 @@ async def _execute_if_approved(
     if not _AUTO_TRADE:
         return
 
+    # The signal loop is started for read-only analysis even when the shared
+    # trading engine is idle. Require the same explicit startup opt-in before
+    # it may submit orders to the deployment's shared broker.
+    if os.getenv("ENGINE_AUTOSTART", "false").lower() != "true":
+        return
+
     if not _check_live_trading_gate():
         return
 
@@ -1870,9 +1962,20 @@ async def _execute_if_approved(
     # Only auto-trade STRONG and GOOD signals (composite score ≥ 0.60).
     # FAIR and WEAK signals are published for human review but never auto-executed.
     _grade = signal_payload.get("signal_grade", "UNKNOWN")
-    _score = float(signal_payload.get("signal_strength_score", 0.5))
-    _min_auto_score = float(os.getenv("AUTOTRADE_MIN_SIGNAL_SCORE", "0.60"))
-    if _grade not in ("STRONG", "GOOD") and _score < _min_auto_score:
+    try:
+        _score = float(signal_payload.get("signal_strength_score"))
+        _min_auto_score = float(os.getenv("AUTOTRADE_MIN_SIGNAL_SCORE", "0.60"))
+    except (TypeError, ValueError):
+        logger.warning("Auto-trade blocked for %s: invalid signal score or threshold", symbol)
+        return
+    if (
+        not math.isfinite(_score)
+        or not math.isfinite(_min_auto_score)
+        or not 0 <= _score <= 1
+        or not 0 <= _min_auto_score <= 1
+        or _grade not in ("STRONG", "GOOD")
+        or _score < _min_auto_score
+    ):
         logger.info(
             "Auto-trade blocked by signal grade gate: %s grade=%s score=%.3f < %.3f threshold",
             symbol,
@@ -2062,6 +2165,20 @@ async def _tick(app_state: Any) -> None:
 
         data: dict[str, Any] | None = await _fetch_market_data(symbol, app_state=app_state)
         if not data:
+            # The scheduled evaluation happened, but no valid price existed.
+            # Record the EVALUATION REQUEST only. There is no direction/order
+            # to replay, so recovery still requires a fresh decision.
+            try:
+                from data_layer.orchestrator import defer_feed_work
+
+                defer_feed_work(
+                    kind="signal_tick",
+                    payload={"symbol": symbol, "source": "signal_engine"},
+                    reason="market_data_unavailable",
+                )
+            except Exception as exc:
+                # Outage bookkeeping is not an availability dependency.
+                logger.error("Could not record deferred signal evaluation for %s: %s", symbol, exc)
             continue
 
         # ── MTF live bar update ───────────────────────────────────────────────
@@ -2139,20 +2256,6 @@ async def _tick(app_state: Any) -> None:
         except Exception as _sm_exc:
             logger.debug("macro fetch for scorer failed (non-fatal): %s", _sm_exc)
         _enrich_with_signal_score(signal_payload, ohlcv_proxy, symbol, macro_df=_scorer_macro)
-
-        # ── Factor Attribution ────────────────────────────────────────────────
-        # Append live portfolio factor attribution (market/size/value betas and
-        # residual alpha) to the payload so subscribers can see factor P&L.
-        # Best-effort: fetches live positions from broker, falls back gracefully.
-        try:
-            _broker = getattr(app_state, "broker", None)
-            if _broker is not None:
-                _raw_pos = await _broker.get_positions()
-                _pos_map = {getattr(p, "symbol", "UNK"): float(getattr(p, "quantity", 0)) for p in (_raw_pos or [])}
-                _total_pnl = sum(float(getattr(p, "unrealized_pnl", 0)) for p in (_raw_pos or []))
-                signal_payload = _enrich_signal_with_factors(signal_payload, _pos_map, _total_pnl, app_state=app_state)
-        except Exception as _fac_exc:
-            logger.debug("Factor enrichment skipped (non-fatal): %s", _fac_exc)
 
         # ── Factor Attribution ────────────────────────────────────────────────
         # Append live portfolio factor attribution (market/size/value betas and

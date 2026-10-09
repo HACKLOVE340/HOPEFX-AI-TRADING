@@ -29,6 +29,7 @@ import { Ban, Clock, Loader2, Play, Send, XCircle, CheckCircle2, AlarmClock } fr
 
 import { aiCoreApi } from '../../hooks/useApi';
 import { useStore, selectAiJobs } from '../../store';
+import AIChat from './AIChat';
 
 const COLOR = {
   ok: 'var(--ok)',
@@ -120,6 +121,11 @@ const JobPanel: React.FC<{ job: GenerationJob; onCancel: (id: string) => void; b
   job, onCancel, busy,
 }) => {
   const live = job.state === 'queued' || job.state === 'running';
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatStarted, setChatStarted] = useState(false);
+  // A fresh page visit starts a fresh visible transcript rather than silently
+  // continuing server history that this instance has never displayed.
+  const [sessionId] = useState(() => `workbench-${job.id}-${crypto.randomUUID()}`);
   return (
     <article
       style={{ ...panel, display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}
@@ -205,6 +211,30 @@ const JobPanel: React.FC<{ job: GenerationJob; onCancel: (id: string) => void; b
                 spend, and that should be visible while deciding to run more. */}
             <span>{job.result.cached ? 'cached · $0.00' : `$${(job.result.cost_usd ?? 0).toFixed(4)}`}</span>
           </footer>
+          {!!job.result.text?.trim() && (
+            <>
+              <button
+                type="button"
+                aria-expanded={chatOpen}
+                aria-controls={`conversation-${job.id}`}
+                onClick={() => { setChatStarted(true); setChatOpen(open => !open); }}
+                style={button}
+              >
+                Reply to this answer
+              </button>
+              {chatStarted && (
+                <div id={`conversation-${job.id}`} hidden={!chatOpen} style={{ height: 420 }}>
+                  <AIChat
+                    sessionId={sessionId}
+                    generationId={job.id}
+                    intro="Ask a follow-up about the answer above. This conversation keeps its context."
+                    placeholder="Reply to this answer…"
+                    compact
+                  />
+                </div>
+              )}
+            </>
+          )}
         </>
       )}
 
@@ -297,6 +327,10 @@ export const GenerationWorkbench: React.FC = () => {
 
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <p style={{ margin: 0, color: COLOR.dim, fontSize: 'var(--fs-body)' }}>
+        Run several AI requests together, then reply to each completed answer.
+        Workbench generates text; it has no terminal execution control.
+      </p>
       {/* ── composer ── */}
       <div style={{ ...panel, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>

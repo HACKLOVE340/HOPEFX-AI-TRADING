@@ -217,21 +217,40 @@ def test_coverage_counts_by_state_and_says_what_was_measured():
     assert "verified" in c, "coverage does not distinguish what it MEASURED from what it was TOLD"
 
 
-def test_short_lived_memory_stays_staged_without_production_writers():
-    """A callable cleanup method does not prove the memory tier is in use.
+def test_short_lived_memory_is_live_only_with_production_writers():
+    """Working and session memory are live because both authenticated chat routes write them.
 
-    /api/chat now invokes the lifecycle methods, but neither working nor
-    session memory has a production writer, and /api/brain/chat is separate.
-    A future implementation should wire both before promoting these rows.
+    This test guards the opposite drift from the old version: once production
+    writers exist, the registry must not keep describing the tiers as staged.
     """
-    from ai.hub.capabilities import REGISTRY, layer_state
+    from ai.hub.capabilities import REGISTRY
 
     rows = {cap.id: cap for cap in REGISTRY}
     for ident in ("memory.working", "memory.session"):
-        assert rows[ident].state == "staged"
-        assert "no production writer" in rows[ident].note.lower()
-        assert "/api/brain/chat" in rows[ident].note
-    assert layer_state("B") == "staged", "the §4 intelligence rollup should follow its child rows"
+        assert rows[ident].state == "live"
+        assert "authenticated chat routes" in rows[ident].note.lower()
+
+
+def test_ai_hub_live_rows_point_at_their_real_production_consumers():
+    """A helper existing is not enough; these rows are live because the plane calls them."""
+    from pathlib import Path
+
+    from ai.hub.capabilities import REGISTRY
+
+    rows = {cap.id: cap for cap in REGISTRY}
+    expected = {
+        "vision.source_selection": ("frontend/src/hub/PresenceStage.tsx", "selectSource("),
+        "ui.schema_driven_panels": ("frontend/src/hub/PresenceStage.tsx", "describePanel("),
+        "ui.layout_engine": ("frontend/src/hub/PresenceStage.tsx", "geometryFor("),
+        "ui.accessibility": ("frontend/src/hub/SurfaceView.tsx", "PanelDescriptor"),
+        "legacy.cognitive_stream": ("frontend/src/hub/PresenceStage.tsx", "CognitiveStream"),
+    }
+    for ident, (path, needle) in expected.items():
+        assert rows[ident].state == "live", f"{ident} regressed from its wired production state"
+        assert rows[ident].evidence, f"{ident} lost implementation evidence"
+        assert rows[ident].consumer_evidence.startswith(path), f"{ident} lost its production consumer evidence"
+        source = Path(path).read_text(encoding="utf-8")
+        assert needle in source, f"{ident} is marked live but its production consumer no longer names {needle!r}"
 
 
 def test_coverage_is_measured_rather_than_asserted():
@@ -272,6 +291,33 @@ async def test_an_endpoint_exposes_the_registry():
     # registry does.
     assert body["live"] + body["staged"] + body["planned"] == body["total"]
     assert "verified" in body and "checked" in body
+
+
+def test_readiness_keeps_implementation_and_reachability_separate():
+    from ai.hub.capabilities import REGISTRY, readiness
+
+    rows = {cap.id: cap for cap in REGISTRY}
+    measured = readiness(rows["ui.layout_engine"])
+    assert measured.implementation == "pass"
+    assert measured.production_reachability == "pass"
+
+    unmeasured = next(cap for cap in REGISTRY if cap.state == "live" and not cap.consumer_evidence)
+    vector = readiness(unmeasured)
+    assert vector.implementation == "pass"
+    assert vector.production_reachability == "unknown"
+
+
+@pytest.mark.asyncio
+async def test_readiness_endpoint_exposes_every_capability_without_guessing_unknowns():
+    from api.ai_core import ai_core_capability_readiness
+    from api.auth import TokenPayload
+
+    body = await ai_core_capability_readiness(TokenPayload(sub="owner", role="superadmin"))
+    assert body["total"] == 233
+    assert len(body["capabilities"]) == 233
+    assert body["production_reachability_measured"] >= 5
+    assert body["production_reachability_unknown"] > 0
+    assert body["invalid_vectors"] == {}
 
 
 @pytest.mark.asyncio

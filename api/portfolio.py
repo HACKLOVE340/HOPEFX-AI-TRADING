@@ -472,7 +472,9 @@ async def factor_risk_report(
             # factor report was computed over everybody's positions.
             broker = await _user_broker(_user)
             if broker is not None and hasattr(broker, "get_positions"):
-                for p in await broker.get_positions():
+                from execution.broker_call import call_broker
+
+                for p in await call_broker(broker.get_positions):
                     sym = getattr(p, "symbol", "")
                     if sym:
                         positions[sym] = float(getattr(p, "market_value", 0.0))

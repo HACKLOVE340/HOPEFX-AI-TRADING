@@ -1,5 +1,114 @@
 # Gate injection evidence — Group 2 Rule 1.
 #
+# How an `evidence` value is read — one grammar, used by the checker and by
+# tests/unit/test_gate_evidence.py:
+#
+#     evidence  := reference (";" reference)*
+#     reference := path ("::" nodeid)?
+#
+# `path` is relative to the repository root. `nodeid` is the pytest node id
+# after the file (`test_x.py::TestY::test_z`), and a reference that names a
+# node must resolve to a file that defines it. Use `::`, not `:`, so a
+# reference cannot be mistaken for a path containing a colon.
+
+[[gate]]
+id = "position_accounting_measurement_integrity"
+kind = "runtime_guard"
+runs = "execution/position_manager.py:PositionManager.open_position; PositionManager.close_position; PositionManager.update_position"
+evidence = "tests/unit/test_position_accounting_measurements.py"
+injected = "Inject NaN/infinity/boolean prices and quantities, invalid marks/protection, corrupt restored entry state and overflowing calculated P&L; reject before account/history mutation. Underflowing/overflowing entry notional must not become zero-return Sharpe evidence. Twenty-five initial refusal cases failed first, followed by eight open-protection and two notional refusal cases before their repairs; a normal closed return remains measured."
+
+[[gate]]
+id = "performance_monitor_loop_ownership"
+kind = "runtime_guard"
+runs = "ml/performance_monitor.py:ModelPerformanceMonitor.run"
+evidence = "tests/unit/test_performance_monitor_lifecycle.py"
+injected = "Cancel during evaluation and sleep: running becomes false and restart evaluates again. Invoke a second loop while an owner is blocked, including after stop was requested: no second evaluation starts. All four cases failed before repair. Ownership remains process-local, not a distributed leader attestation."
+
+[[gate]]
+id = "paper_outcome_measurement_integrity"
+kind = "runtime_guard"
+runs = "execution/engine.py:ExecutionEngine._record_paper_clock_fill; execution/paper_runner.py:FillRecorder._record; brokers/oanda_paper_clock.py:OandaPaperClock.record_fill"
+evidence = "tests/unit/test_paper_outcome_evidence.py"
+injected = "Offer an opening fill with no realised P&L, invalid finite/boolean measurements, nonpositive notional, and price-vs-mid slippage. Invalid inputs must not create real Sharpe observations; fill history and phase execution counts remain intact with unmeasured P&L stored as null. Direct invalid clock inputs refuse before mutation. Ten cases failed before repair; explicit negative, zero and positive outcomes remain measured."
+
+[[gate]]
+id = "execution_model_pnl_evidence"
+kind = "runtime_guard"
+runs = "execution/engine.py:ExecutionEngine._update_sharpe_circuit_breaker"
+evidence = "tests/unit/test_execution_model_pnl_evidence.py"
+injected = "Supply absent, null, NaN, infinite, malformed or boolean realised P&L and a strategy label without an explicit model version. None may create circuit evidence. All seven refusal cases failed before repair. Explicit finite negative, zero and positive outcomes still record exactly one sample. This does not certify closed-trade attribution or distributed replay deduplication."
+
+[[gate]]
+id = "model_registry_whole_bar_provenance"
+kind = "runtime_guard"
+runs = "ml/model_registry.py:ModelRegistry.register; ModelRegistry._serving_provenance_check"
+evidence = "tests/unit/test_model_provenance_whole_bars.py"
+injected = "Register fractional or boolean timeframe seconds or target-horizon bars; the old int conversion stored truncated positive integers. Supply fractional, NaN or infinite timeframe in a manifest; the old gate accepted 1.5 as 1 and raised on infinity. The repaired paths refuse them, and an exact whole-number contract passes."
+
+[[gate]]
+id = "model_registry_future_data_refusal"
+kind = "runtime_guard"
+runs = "ml/model_registry.py:ModelRegistry._data_recency_check"
+evidence = "tests/unit/test_model_promotion_metric_bounds.py"
+injected = "Set a candidate's training-data end date one UTC day in the future. It passed the recency check as minus one days old before repair; now both the direct check and promote() refuse, leaving active_version unset."
+
+[[gate]]
+id = "model_registry_statistical_gate"
+kind = "runtime_guard"
+runs = "ml/model_registry.py:ModelRegistry._gate_check; ModelRegistry.register; ModelRegistry.bootstrap_from_meta"
+evidence = "tests/unit/test_model_promotion_metric_bounds.py"
+injected = "Supply NaN and negative OOS p-values, non-finite accuracy, non-boolean Sharpe verdicts and false-text metadata. Also set configured minimum accuracy or maximum p-value to NaN or outside [0, 1], which previously disabled or weakened the comparison. The refusal cases failed before repair; direct promote with NaN p-value now refuses before activation. Valid finite metrics and a boolean Sharpe pass."
+
+[[gate]]
+id = "oos_skill_probability_bounds"
+kind = "runtime_guard"
+runs = "ml/oos_skill.py:skill_over_base_rate_check"
+evidence = "tests/unit/test_oos_skill_probability_bounds.py"
+injected = "Supply impossible but finite OOS accuracy 1.01 or AUC lower bound 1.01 beside an otherwise passing baseline; both returned success before repair and now refuse. A valid 0.70 accuracy, 0.55 majority baseline, and 0.60 AUC lower bound still pass."
+
+[[gate]]
+id = "gate_candidate_model"
+kind = "ci_gate"
+runs = "scripts/ci/gate_candidate_model.py"
+evidence = "tests/unit/test_candidate_model_gate.py"
+injected = "Create isolated candidate artifacts; inject a majority-baseline tie, AUC lower bound of 0.5, failed Sharpe gate, stale training data, and absent artifact/metadata. Each is refused; measured-skill fixture opens the gate. No production artifact or promotion threshold changes."
+
+[[gate]]
+id = "gate_capability_execution_boundary"
+kind = "ci_gate"
+runs = "scripts/ci/gate_capability_execution_boundary.py"
+evidence = "tests/unit/test_capability_execution_boundary.py"
+injected = "Write isolated adapter files invoking subprocess, os.system, eval, exec, host open, or Docker; execute the gate against that tree and require a nonzero BLOCKED result. A declarative adapter fixture passes."
+
+[[gate]]
+id = "trading_caller_safety_parity"
+kind = "runtime_guard"
+runs = "api/server.py:_register_order_routes"
+evidence = "tests/unit/test_trading_route_safety_parity.py"
+injected = "Submit through the legacy HTTP caller with an active kill switch, risk halt, and live deployment disabled; require refusal and no simulated fill. Verify personal account and shared-venue ownership isolation."
+
+[[gate]]
+id = "trading_unavailable_controls"
+kind = "runtime_guard"
+runs = "api/trading.py:_apply_risk_checks"
+evidence = "tests/unit/test_trading_unavailable_guards.py"
+injected = "Remove risk manager, make kill singleton unavailable/unreadable, remove finite reference quote, and deny shared-venue ownership proof; each refuses before submission or closure."
+
+[[gate]]
+id = "memory_durable_authority"
+kind = "runtime_guard"
+runs = "ai/memory/tiers.py:recall"
+evidence = "tests/unit/test_operator_memory_durability.py"
+injected = "Warm a worker cache, then correct/delete/session-clear/approve/reject through the SQL backend as another worker. SQL changes must remain authoritative. Inject durable read outage and require unavailable instead of empty success; HTTP returns generic 503."
+
+[[gate]]
+id = "ai_job_terminal_truth"
+kind = "runtime_guard"
+runs = "ai/jobs/runner.py:JobRunner._run"
+evidence = "tests/unit/test_job_terminal_slot_release.py"
+injected = "Block a real worker, expire via the production read path, then release it or raise late; terminal outcome persists and admission dispatches the next job. Queued cancellation frees capacity. Real submission is persisted before restart recovery."
+#
 # Generated by scripts/gate_evidence.py. Rows are discovered; the
 # `evidence`, `injected` and `note` fields are written by humans and
 # preserved across regeneration.
@@ -8,6 +117,20 @@
 #            gate refuses. Not 'a test exists': a test that injects.
 # injected — what defect was introduced. Rule 1's claim is about a
 #            specific failure, not about coverage.
+
+[[gate]]
+id = "paper_personal_quote_freshness"
+kind = "runtime_guard"
+runs = "core/account_registry.py:AccountRegistry._create_broker"
+evidence = "tests/unit/test_paper_trading_lifecycle.py::test_personal_paper_requires_real_quote_by_default"
+injected = "Create a paper account without PAPER_RAISE_ON_STALE and submit a market order against a seeded quote without a tick; the order must refuse and leave the position and order books empty. Removing the guard made this test fill at the static 3300 quote."
+
+[[gate]]
+id = "signal_engine_autostart_order_gate"
+kind = "runtime_guard"
+runs = "core/signal_engine.py:_execute_if_approved"
+evidence = "tests/unit/test_paper_trading_lifecycle.py::test_signal_engine_does_not_auto_trade_when_engine_autostart_is_off"
+injected = "Enable SIGNAL_ENGINE_AUTO_TRADE while ENGINE_AUTOSTART is false and offer a broker and executable signal; risk and placement must never run. Removing the autostart check made both run."
 
 # Runtime guard: a caller supplied request ID must be safe before it enters
 # Runtime guard: queued AI jobs must keep their own request correlation when
@@ -323,3 +446,285 @@ kind = "pre_commit"
 runs = "scripts/model_artifact_manifest_gate.py"
 evidence = "tests/unit/test_model_artifact_manifest_gate.py"
 injected = "Against a real throwaway git repository, not a mock — the behaviour under test is what `git show :path` returns for a staged file, which is exactly what a mock would get wrong. An artefact staged without its checksum is refused; an artefact staged WITH a regenerated manifest is allowed, so the intended workflow is not blocked into being bypassed; a staged artefact the manifest does not mention is refused, because an unlisted artefact is one _verify_checksum refuses to load in production; the gate reads the index rather than the working tree, proven by staging a correct pair and then scribbling on the file afterwards (a working-tree gate would refuse a correct commit, and accept a wrong one whose disk copy happened to be right); and a mismatch that PREDATES the commit does not block unrelated work, which is a deliberate exemption with a test so nobody removes it — resolving the two live mismatches is an owner decision under §A8 and a gate blocking every commit until then would decide it by attrition. A staged training report (`.json`) is NOT refused — the manifest lists only what the loader verifies (`.pkl`, `.pt`, `.zip`), and the first version of this gate refused a staged advanced_oos_meta.json for `not being listed` in a manifest not supposed to list it; caught end to end against the real repository, and the exemption has its own test because a gate that refuses correct commits is one people switch off. The positive control is the eighth: a clean commit passes, so the refusals are not a gate that refuses everything"
+
+
+[[gate]]
+id = "capability_audit_durable_head"
+kind = "runtime_guard"
+runs = "compliance/compliance_manager.py:ComplianceManager._log_audit"
+evidence = "tests/unit/test_capability_audit_compliance.py"
+injected = "Insert a malformed hash or non-positive sequence into an isolated SQLite audit table and assert the injected head is present before append; the writer refuses and row count stays unchanged. Inject an unreadable head and assert no row or memory state is published. Restart and lost-commit-response cases prove allocation uses the persisted predecessor."
+
+
+
+[[gate]]
+id = "capability_audit_validated_record"
+kind = "runtime_guard"
+runs = "ai/capabilities/audit.py:InvocationAuditWriter.append"
+evidence = "tests/unit/test_capability_audit_record.py"
+injected = "Pass a raw mapping containing a fake token and a record subclass overriding serialization; assert refusal before any sink receipt. A validated typed record reaches the sink with redacted inputs."
+
+[[gate]]
+id = "capability_adapter_outstanding_calls"
+kind = "runtime_guard"
+runs = "ai/capabilities/broker.py:CapabilityBroker._bounded_call"
+evidence = "tests/unit/test_capability_adapter_broker.py"
+injected = "Block health and invocation callbacks across eight separate broker instances. Timeouts retain worker permits; outstanding callbacks never exceed four, further calls refuse capacity, and release restores real invocation capacity."
+
+[[gate]]
+id = "gate_a_factory_auth_resolution"
+kind = "runtime_guard"
+runs = "scripts/ci/gate_a_auth_coverage.py:_verified_auth_aliases"
+evidence = "tests/unit/test_gate_a_factory_branches.py"
+injected = "Execute anonymous FastAPI POST requests through conditional assignments, mixed returns, reassignment, decorated replacements and lexical/module binding replacements; each intentionally returns 200, and the scanner must flag it. The actual unconditional brain plan/quota factory remains recognized."
+
+[[gate]]
+id = "legacy_audit_volatile_retention"
+kind = "runtime_guard"
+runs = "compliance/compliance_manager.py:ComplianceManager._log_audit"
+evidence = "tests/unit/test_compliance_audit_fallback.py"
+injected = "Inject real SQLite add/commit/connection failures and lost commit responses. Legacy attempts remain visible as unconfirmed without durable sequence/hash, capability acknowledgements still refuse, and pre-storage AI/KYC/trade history survives database wiring and the first commit as memory_only."
+
+
+[[gate]]
+id = "legacy_audit_retention_budget"
+kind = "runtime_guard"
+runs = "compliance/compliance_manager.py:ComplianceManager._retain_audit_record"
+evidence = "tests/unit/test_compliance_audit_fallback.py"
+injected = "Fail real SQLite writes for 1,200 events and assert newest 500 plus 700 reported volatile drops; flood with 60-KiB payloads, reject oversized fallback snapshots, and mutate caller/read results to prove owned retention. Pre-storage cache stays bounded without resetting the head; recovery and oversized committed rows preserve durable sequence and acknowledgement independently of cache retention."
+
+
+[[gate]]
+id = "sqlite_audit_append_coordination"
+kind = "runtime_guard"
+runs = "compliance/audit_coordination.py:coordinate_sqlite_audit_append"
+evidence = "tests/unit/test_compliance_audit_coordination.py"
+injected = "Pause the first writer after reading genesis and start a second spawned process against the same SQLite file; the second cannot read until the first commits and durable sequences are [1,2], versus baseline [1,1]. Inject busy ownership, reused Session, and Connection-bound outer transactions to prove refusal without head publication. Disable the guard in an isolated process and flush then refuse commit under AUTOCOMMIT; the negative control leaves a row, while the guarded path rolls back and recovers at sequence1. Inject StaticPool and SingletonThreadPool shared-connection rollback races; no acknowledgement may survive loss of its row, and the guard refuses these pools before checkout. NullPool is a positive independent-connection control."
+
+
+[[gate]]
+id = "capability_broker_acknowledged_audit"
+kind = "runtime_guard"
+runs = "ai/capabilities/broker.py:CapabilityBroker.invoke_audited_enveloped"
+evidence = "tests/unit/test_capability_broker_audit.py"
+injected = "Refuse an absent sink before any health/provider callback; inspect a real SQLite attempt row from a separate session inside the provider health callback, then assert outcome rows are committed before return. Refuse terminal acknowledgement after successful provider work and withhold the result with an explicit possibly-completed message. Inject policy/schema/health/clock failures and unreviewed argument keys to prove truthful authorization and redaction."
+
+
+[[gate]]
+id = "compliance_kyc_error_privacy"
+kind = "runtime_guard"
+runs = "compliance/compliance_manager.py:ComplianceManager.submit_kyc"
+evidence = "tests/unit/test_compliance_error_privacy.py"
+injected = "Raise a database connection exception containing deterministic private fixture text through each KYC submit/approve/reject/status-read factory path. Assert no raw text reaches any captured log while exception class remains visible; all four cases fail against previous raw interpolation and pass with class-only logs."
+
+
+# Issue #329: a failed order control must not grant submission authority.
+[[gate]]
+id = "order_control_exception_refusal"
+kind = "runtime_guard"
+runs = "execution/smart_router.py:SmartRouter.route_and_execute; execution/oms.py:OrderLifecycleManager.submit_order"
+evidence = "tests/unit/test_order_control_exceptions.py"
+injected = "Make order authorization and OMS human approval raise RuntimeError, ImportError or AttributeError in off, monitor and enforce modes. Assert each injected check ran, the router returns unauthorized:check_failed with no broker call, and OMS returns False without changing CREATED or scheduling submission. All 18 original monitor/enforce cases failed before the repair."
+
+[[gate]]
+id = "startup_trading_requires_opt_in"
+kind = "runtime_guard"
+runs = "core/startup_factories.py:init_trading_engine"
+evidence = "tests/unit/test_api_process_declares_its_trading_role.py"
+injected = "Remove ENGINE_AUTOSTART in paper/live deployments even while LIVE_TRADING_ENABLED=true; assert the engine initialises but no task or start call is created. Explicit paper opt-in still schedules. The paper default test failed before repair."
+
+[[gate]]
+id = "shared_engine_fill_history_authority"
+kind = "runtime_guard"
+runs = "api/superadmin/trading_oversight.py:engine_fills"
+evidence = "tests/unit/test_engine_fill_history.py"
+injected = "Call shared-engine fill history unauthenticated and as trader/admin; assert 401/403. Read it as superadmin and assert the call is audited and internal notes excluded. Inject unreadable CSV storage and assert 503 rather than an empty successful book."
+
+[[gate]]
+id = "personal_paper_account_fail_closed"
+kind = "runtime_guard"
+runs = "core/account_registry.py:AccountRegistry.resolve"
+evidence = "tests/unit/test_paper_trading_lifecycle.py"
+injected = "Force paper-account construction to fail while a shared broker exists; resolution returns no broker, never another account's book. Submit an oversized order with no shared broker and verify the real risk manager rejects it. Invalid quantity and stale ticks produce no fill; zero balance remains zero in HTTP probes."
+
+[[gate]]
+id = "paper_order_type_is_explicit"
+kind = "runtime_guard"
+runs = "api/trading.py:_route_to_broker"
+evidence = "tests/unit/test_paper_trading_lifecycle.py"
+injected = "Send a limit order to the market-only route: 422 and no position, rather than an unintended market fill."
+
+[[gate]]
+id = "signal_execution_score_contract"
+kind = "runtime_guard"
+runs = "core/signal_engine.py:_execute_if_approved"
+evidence = "tests/unit/test_signal_execution_score_contract.py"
+injected = "Inject strong/low-score and weak/high-score contradictions, NaN, infinity, missing/malformed scores and out-of-range thresholds. Assert risk and execution are never called; valid GOOD/0.8 must execute. Eight refusal cases failed against the prior code."
+
+[[gate]]
+id = "memory_decision_owner_and_content"
+kind = "runtime_guard"
+runs = "ai/memory/governance.py:approve_long_term"
+evidence = "tests/unit/test_memory_governance_boundaries.py"
+injected = "Try approving/rejecting another user's proposal as a superadmin through HTTP; require false and unchanged pending state. Inject registered secret into correction/proposal; reject before mutation. Inject storage failure; preserve pending proposal. Concurrent approvals store once. Unknown/unauthenticated roles refused; supported roles can govern only their own memory."
+
+[[gate]]
+id = "market_acknowledgement_truth"
+kind = "runtime_guard"
+runs = "api/trading.py:_record_fill"
+evidence = "tests/unit/test_market_acknowledgement_truth.py"
+injected = "Pending, missing ID, unknown status, absent/nonfinite price or executed quantity and overfills cannot increment counters or emit fills. Partial fills preserve measured quantity."
+
+[[gate]]
+id = "signal_measured_fill_protection"
+kind = "runtime_guard"
+runs = "core/signal_engine.py:_place_order_and_notify"
+evidence = "tests/unit/test_signal_fill_protection.py"
+injected = "Submit through the signal caller; pending/rejected/nonfinite acknowledgements must not become fills. Missing identity or boolean measurements also refuse fill counters. Partial fills preserve actual quantity; actual paper marks trigger forwarded SL/TP and reconcile realized balance."
+
+[[gate]]
+id = "assistant_no_generation_after_deadline"
+kind = "runtime_guard"
+runs = "ai/assistant/agentic.py:converse_with_tools"
+evidence = "tests/unit/test_assistant_deadline_no_duplicate_calls.py"
+injected = "Expire or cancel a real scheduled model waiter and require cancellation and no second final-generation call; remaining budget bounds each waiter."
+
+[[gate]]
+id = "broker_measured_fill_integrity"
+kind = "runtime_guard"
+runs = "brokers/base.py:MarketOrderResult.from_order"
+evidence = "tests/unit/test_market_adapter_fill_integrity.py"
+injected = "Native and dictionary replies omit executed fields but include requested price/quantity; normalization must not invent execution. Invalid quantity or missing broker ID cannot create/count a position or clear its reconciliation intent. Measured quantity without price retains flagged provisional exposure; partial status aliases preserve actual exposure tracking."
+
+
+[[gate]]
+id = "execution_unwind_measured_close"
+kind = "runtime_guard"
+runs = "execution/hopefx_engine.py:_close_position_for_unwind"
+evidence = "tests/unit/test_engine_unwind_evidence.py"
+injected = "Rejected, uncertain, missing identity, partial/overfilled, nonfinite and boolean close evidence retains exposure and cannot record full-close P&L. Cancellation and overlapping unwinds cannot submit a second close. Overflow refuses accounting mutation."
+
+[[gate]]
+id = "execution_router_uncertain_submission"
+kind = "runtime_guard"
+runs = "execution/smart_router.py:_execute_with_fallback"
+evidence = "tests/unit/test_execution_router_outcome_integrity.py"
+injected = "Partial, pending, unknown, malformed replies and submission exceptions cannot reach another venue. Filled replies missing measured price, quantity or venue identity cannot increment fill counters; explicit rejection may fall back."
+
+
+[[gate]]
+id = "model_performance_measured_outcome"
+kind = "runtime_guard"
+runs = "ml/performance_monitor.py:ModelPerformanceMonitor.record_trade"
+evidence = "tests/unit/test_performance_outcome_measurements.py"
+injected = "Missing, boolean, nonnumeric, numeric-string and nonfinite P&L cannot create model windows or inflate minimum sample counts. Invalid explicit model identities cannot fall back to current. Maximum finite losses and subnormal outcomes retain a representable mean and reach evaluation; valid zero/loss outcomes remain samples."
+
+
+[[gate]]
+id = "paper_entry_model_settlement_feed"
+kind = "runtime_guard"
+runs = "core/signal_engine.py:_place_order_and_notify; execution/engine.py:ExecutionEngine._submit_to_broker; brokers/paper_trading.py:PaperTradingBroker._update_position"
+evidence = "tests/unit/test_paper_model_outcome_feed.py"
+injected = "Enter through signal/executor, partially close then restart/full-close, change closing model, mix entry models and fail shared commit. Only fully settled fee-adjusted entry-attributed outcomes appear. Unusable raw/blended scores lose attribution; signature failure preserves execution."
+
+[[gate]]
+id = "paper_model_evidence_replay_isolation"
+kind = "runtime_guard"
+runs = "ml/performance_monitor.py:ModelPerformanceMonitor.replace_paper_outcomes"
+evidence = "tests/unit/test_paper_model_outcome_feed.py"
+injected = "Replay durable history and reverse unordered records. Count and latest rolling mean remain stable; accounts remain separate and no live rollback window is created."
+
+[[gate]]
+id = "paper_sql_close_after_account_commit"
+kind = "runtime_guard"
+runs = "brokers/paper_trading.py:PaperTradingBroker.invoke_consistent; PaperTradingBroker._persist_trade"
+evidence = "tests/unit/test_paper_model_outcome_feed.py::test_database_close_is_published_only_after_shared_commit"
+injected = "Observe real SQLite Trade rows during shared snapshot commit, then reject that commit. No precommit SQL close may appear; failed account commit retains exposure and no SQL close, successful commit publishes one matching settled record. Both cases failed before repair."
+
+[[gate]]
+id = "paper_sql_replay_integrity"
+kind = "runtime_guard"
+runs = "brokers/paper_trading.py:PaperTradingBroker._reconcile_sql_history; PaperTradingBroker._persist_trade_to_db; PaperTradingBroker.invoke_consistent"
+evidence = "tests/unit/test_paper_model_outcome_feed.py"
+injected = "Fail SQL after account commit, reconnect/retry real callers and require one SQL outcome. Inject invalid identity/owner/measurements/text/time and conflicting rows; refuse without overwrite or starving later valid records. Replay 205 unordered records in 100-attempt pages. Invalid history must block snapshot rewrite instead of deleting unparsed records. Offset timestamps must round-trip as UTC."
+
+[[gate]]
+id = "paper_account_restore_atomicity"
+kind = "runtime_guard"
+runs = "brokers/paper_trading.py:PaperTradingBroker.connect; PaperTradingBroker.invoke_consistent; PaperTradingBroker._restore_state_from_redis; core/account_registry.py:AccountRegistry._create_broker; core/startup_factories.py:_connect_paper_broker; execution/redis_state.py:RedisStateStore.load_state_on_boot"
+evidence = "tests/unit/test_paper_connect_restore.py; tests/unit/test_paper_model_outcome_feed.py; tests/unit/test_paper_balance_survives_restart.py"
+injected = "Fail each Redis account read independently and corrupt indexed order/position/equity or account measurements. A partial restore cannot replace the durable snapshot or create nonfinite/unknown-side exposure. Inject lock/read refusal at connect and require all production callers to refuse the disconnected broker; no partial model outcome publication. Simulate lease loss during Redis WATCH/MULTI/EXEC and refuse stale snapshot; direct mutation routes remain a separate gap. SQL projection cannot extend the Redis account lease."
+
+[[gate]]
+id = "paper_snapshot_lease_cas"
+kind = "runtime_guard"
+runs = "execution/redis_state.py:RedisStateStore.account_lock; RedisStateStore.save_account_snapshot"
+evidence = "tests/unit/test_paper_snapshot_lease.py"
+injected = "Expire the account lock after WATCH and before EXEC. Require no balance snapshot write; require an owned lease before snapshot and retain the successful current-lease path. Deterministic Redis boundary only; real Redis and direct mutation paths remain unverified."
+
+[[gate]]
+id = "paper_direct_account_consistency"
+kind = "runtime_guard"
+runs = "brokers/paper_trading.py:_consistent_account; PaperTradingBroker.invoke_consistent; PaperTradingBroker.close_all_positions; PaperTradingBroker.get_equity_history; core/account_registry.py:AccountRegistry._on_price_tick"
+evidence = "tests/unit/test_paper_direct_account_operations.py; tests/unit/test_paper_connect_restore.py"
+injected = "Call ordinary broker entry methods from two stale workers and require one committed book; trigger bracket closes from price, position read and feed callback; close-all from a stale worker; refuse API_WORKERS>1 without Redis at method and connect boundaries; refresh equity without rewriting a snapshot; skip full tick snapshot on unexposed accounts. Deterministic shared boundary, not a real Redis concurrency run."
+
+
+[[gate]]
+id = "shared_paper_execution_truth"
+kind = "runtime_guard"
+runs = "hopefx_engine.py:HopeFXEngine._execute_decision; HopeFXEngine._on_nuclear_signal; HopeFXEngine._execution_binding_is_safe"
+evidence = "tests/unit/test_shared_paper_execution_truth.py"
+injected = "Missing/foreign executor, unknown mode, pending/rejected/error reports, executor exceptions, invalid measurements/identity, partial position exposure and quote preservation, nuclear refusal, live refusal without retry, and opening-fill feedback. Original 13-test baseline failed; current 16 boundary tests pass. Copied-engine nuclear kill-switch and zero-skill bypasses caused failures. Deterministic executor only; full pre-commit and broker integration are pending, explicitly deferred to owner verification."
+
+
+[[gate]]
+id = "oms_confirmed_execution_observations"
+kind = "runtime_guard"
+runs = "execution/oms.py:OrderLifecycleManager.record_execution_fill; OrderLifecycleManager.fill_order; OrderLifecycleManager.cancel_order; OrderLifecycleManager.expire_orders; hopefx_engine.py:HopeFXEngine._record_execution_in_oms"
+evidence = "tests/unit/test_oms_execution_observations.py; tests/unit/test_shared_paper_execution_truth.py; evidence/flows/shared-paper-oms/command-transcript.json"
+injected = "Real OMS engine regressions reproduce zero-fill/new-ID orders and omitted nuclear fills. Invalid cumulative Decimal measurements/status, identity conflict, quantity/status regression, duplicate and terminal underfilled observations, overfill and synthetic delta fills are exercised. Local cancel/expiry cannot invent broker outcomes; recording invokes no submission/callback. A copied-tree synthetic-fill refusal bypass caused a failure. 32 scoped tests pass; full repository pre-commit and broker/protection/recovery integration remain pending under explicit owner verification handoff."
+
+
+[[gate]]
+id = "shared_paper_tick_truth"
+kind = "runtime_guard"
+runs = "hopefx_engine.py:HopeFXEngine._init_broker; HopeFXEngine._poll_symbol; HopeFXEngine._on_tick; brokers/paper_trading.py:PaperTradingBroker.observe_tick"
+evidence = "tests/unit/test_shared_paper_tick_bridge.py; evidence/flows/shared-paper-ticks/command-transcript.json"
+injected = "Static paper seed cannot turn into a feed quote; missing broker connection and Redis-dependent multiworker startup refuse. Inject stale, future, wrong-symbol, malformed, out-of-order and equal-time replayed ticks and stale enrichment. Brokers must not mark or trigger brackets from these. Real fresh quotes update broker, execution and tracker before H1 closes; measured bracket close reconciles only matching opening-order identity, side, entry and quantity, while unrelated exposure is retained. Brackets use bid for long liquidation and ask for short liquidation; cached enrichment cannot mask a fresh feed quote. Four reviewer-driven tests failed first, then 18 bridge and 32 execution tests passed locally. Full pre-commit and integration checks remain pending under explicit owner verification handoff."
+
+
+[[gate]]
+id = "paper_query_quote_and_closure_truth"
+kind = "runtime_guard"
+runs = "brokers/paper_trading.py:PaperTradingBroker._refresh_mark; PaperTradingBroker.place_order; PaperTradingBroker.observe_tick; PaperTradingBroker.acknowledge_observed_closures; hopefx_engine.py:HopeFXEngine._on_tick"
+evidence = "tests/unit/test_shared_paper_tick_bridge.py; evidence/flows/shared-paper-query/command-transcript.json"
+injected = "Inject malformed and stale account-query feed quotes and a wrong-symbol directional fill; accepted marks, positions and fill prices must not change. Boolean bid refuses. Close a real bracket during account query, follow it with a no-closure engine tick, then require exact tracker reconciliation and acknowledgement; unmatched closures remain pending. Five follow-up regression tests failed first. 23 bridge and 32 execution tests pass locally; full pre-commit, Redis multiworker and restart durability remain pending under explicit owner verification handoff."
+
+[[gate]]
+id = "paper_quote_recovery_evidence"
+kind = "runtime_guard"
+runs = "brokers/paper_trading.py:PaperTradingBroker._restore_market_state; PaperTradingBroker.has_live_price; PaperTradingBroker.invoke_consistent; execution/redis_state.py:RedisStateStore.save_account_snapshot"
+evidence = "tests/unit/test_paper_quote_recovery.py"
+injected = "Restore a second worker, replay an older bracket tick, expire a source timestamp, corrupt quote metadata or snapshot parsing, and fail a snapshot write or pending-closure acknowledgement. Preserve original source age and executable side, reject stale/replayed or unavailable evidence, and roll back pending closures. Eleven parent-source cases produced ten failures; the later unreadable-state case also failed before repair. Twelve recovery cases pass. Real Redis runtime and durable closure consumption remain unverified; transcript in evidence/flows/paper-quote-recovery/command-transcript.json."
+
+[[gate]]
+id = "paper_closure_ack_measured"
+kind = "runtime_guard"
+runs = "hopefx_engine.py:HopeFXEngine._on_tick"
+evidence = "tests/unit/test_shared_paper_tick_bridge.py::SharedPaperTickBridgeTests::test_tracker_close_without_a_position_keeps_closure_pending"
+injected = "Return None from the tracker close after an exact bracket candidate was selected. Before repair, the engine removed the pending broker closure and notified risk despite no measured tracker close. After repair, keep the trade ID pending and suppress the risk notification. Local 68-case unittest suite passes; atomic identity-checked tracker ownership and cross-worker delivery remain open. Transcript in evidence/flows/paper-closure-ack/command-transcript.json."
+
+[[gate]]
+id = "paper_tracker_identity_at_closure"
+kind = "runtime_guard"
+runs = "execution/position_tracker.py:PositionTracker.close_position; hopefx_engine.py:HopeFXEngine._on_tick"
+evidence = "tests/unit/test_shared_paper_tick_bridge.py"
+injected = "Replace the exact matched tracker position with a different object carrying the same ID and measurements, or mutate quantity after candidate selection but before awaited close. Parent source closed/acknowledged both (26 bridge tests, two failures). Under the tracker lock, both now refuse and retain broker closure evidence; 70 local unit tests pass. Cross-worker consumer ownership and full repo pre-commit remain unverified; transcript at evidence/flows/paper-tracker-identity/command-transcript.json."
+
+[[gate]]
+id = "paper_cross_worker_closure_projection"
+kind = "runtime_guard"
+runs = "hopefx_engine.py:HopeFXEngine._on_tick"
+evidence = "tests/unit/test_shared_paper_tick_bridge.py::SharedPaperTickBridgeTests::test_other_worker_committed_close_reaches_matching_tracker"
+injected = "Worker B commits a bracket closure through shared paper snapshot while Worker A alone holds the exact opening-order tracker position. Worker A receives a later accepted tick. Parent leaves a stale tracker position (27 bridge tests, one failure); repaired engine reads committed trade history and closes only exact matched local exposure. 71 local unit tests pass. Shared adapter does not prove real Redis or global exactly-once ownership; transcript at evidence/flows/paper-cross-worker-closure/command-transcript.json."

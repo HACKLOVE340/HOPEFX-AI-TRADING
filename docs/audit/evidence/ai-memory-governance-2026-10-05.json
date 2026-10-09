@@ -1,0 +1,31 @@
+{
+  "base_commit": "aba7f5af19c1c0f1ed01f35c9fe20bfc0955aee8",
+  "scope": "AI memory governance HTTP access, owner decisions, content screening and retry",
+  "verified": [
+    "114 memory, chat-isolation and guardrail tests passed",
+    "Changed Python files Ruff clean",
+    "gate evidence: 39 proven, 0 unproven",
+    "doc metrics: 0 drifted, 4 snapshot-dependent figures unverifiable",
+    "git diff --check passed"
+  ],
+  "before": [
+    "HTTP memory routes returned 403 for superadmin due to nonexistent viewer role",
+    "Prior governance module approved and rejected alice proposals with by=bob in isolated reproduction",
+    "Secret correction and proposal insertion did not raise",
+    "Failed storage consumed a pending proposal"
+  ],
+  "review": "Independent static review: no blocker in changed code; implementing agent ran tests",
+  "backlog": {
+    "total": 233,
+    "live": 221,
+    "staged": 12,
+    "discrepancies": 0,
+    "status": "Capability completion unchanged"
+  },
+  "limits": [
+    "No deployed browser or full CI proof",
+    "Memory remains process-local",
+    "Direct internal long-term writes, mutable references and scanner metadata/escaping coverage remain open"
+  ],
+  "test_transcript": "........................................................................ [ 63%]\n..........................................                               [100%]\n114 passed in 2.46s\n"
+}

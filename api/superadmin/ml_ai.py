@@ -4,6 +4,7 @@
 """SuperAdmin ML/AI sub-router."""
 
 import logging
+import math
 import re
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -29,7 +30,7 @@ def _live_drift_score() -> float | None:
 
     Returns ``None`` when drift could not be measured — no Redis client, no
     ``ml:drift:status`` key (the monitor has never run), a malformed payload, a
-    payload with no ``drift_score``, or a non-numeric one.
+    payload with no ``drift_score``, or an invalid/non-finite one.
 
     ``None``, not ``0.0``. This returned 0.0 for every one of those cases, and
     0.0 is the *best* value on this scale, so "the monitor is down" rendered as
@@ -63,7 +64,14 @@ def _live_drift_score() -> float | None:
         if score is None:
             logger.warning("drift score unmeasured: ml:drift:status carries no drift_score field")
             return None
-        return float(score)
+        if isinstance(score, bool):
+            logger.warning("drift score unmeasured: boolean is not a measurement")
+            return None
+        value = float(score)
+        if not math.isfinite(value) or value < 0:
+            logger.warning("drift score unmeasured: value is non-finite or negative")
+            return None
+        return value
     except Exception as exc:
         # WARNING, not DEBUG. DEBUG is off in production, which is how four
         # alert call sites in this repository failed silently for months
@@ -73,6 +81,22 @@ def _live_drift_score() -> float | None:
 
 
 # ── ML / AI ───────────────────────────────────────────────────────────────────
+
+
+def _oos_accuracy_percent(raw: object) -> float | None:
+    """Return a finite percent, or absence for malformed training metrics."""
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError, OverflowError):
+        logger.warning("OOS accuracy is unmeasured: invalid registry or engine value")
+        return None
+    percent = value * 100 if value <= 1.0 else value
+    if not math.isfinite(percent) or not 0.0 <= percent <= 100.0:
+        logger.warning("OOS accuracy is unmeasured: value outside the finite 0–100 percent range")
+        return None
+    return round(percent, 2)
 
 
 def _base_rate_fields(entry: dict | None) -> dict:
@@ -100,11 +124,16 @@ def _base_rate_fields(entry: dict | None) -> dict:
         "beats_base_rate": None,
         "metrics_caveat": entry.get("metrics_caveat"),
     }
-    if isinstance(base, int | float) and not isinstance(base, bool):
+    # The majority-class probability is a fraction in [0.5, 1.0], as the
+    # promotion gate requires. A NaN, infinity or percentage-shaped value
+    # must not become a reported baseline or a false skill verdict.
+    if isinstance(base, int | float) and not isinstance(base, bool) and math.isfinite(base) and 0.5 <= base <= 1.0:
         from ml.oos_skill import skill_over_base_rate_check
 
-        fields["baseline_accuracy"] = round(float(base) * 100 if base <= 1.0 else float(base), 2)
+        fields["baseline_accuracy"] = round(float(base) * 100, 2)
         fields["beats_base_rate"] = skill_over_base_rate_check(entry)[0]
+    elif base is not None:
+        logger.warning("OOS majority baseline is unmeasured: invalid probability")
     return fields
 
 
@@ -120,9 +149,11 @@ async def get_ml_status(user: TokenPayload = Depends(_require_superadmin)) -> di
       accuracy_7d          — the ACTIVE MODEL'S OUT-OF-SAMPLE accuracy from
                              training (0–100 scale). Despite the name this is
                              not a 7-day rolling live accuracy; nothing
-                             computes one yet. The UI labels it "OOS ACCURACY",
+                             computes one yet. The UI labels it "Training OOS Accuracy",
                              which is honest — the field name is the part that
                              lies, and renaming it is tracked separately.
+      accuracy_measured    — whether the active engine supplied an OOS value;
+                             a measured 0.0 is distinct from missing data.
       drift_score          — feature drift score, or null when drift could not
                              be measured. Read drift_state before this value.
       drift_state          — "measured" | "unmeasured". 0.0 is the best value
@@ -139,6 +170,7 @@ async def get_ml_status(user: TokenPayload = Depends(_require_superadmin)) -> di
         "inference_latency_ms": 0.0,
         "predictions_today": 0,
         "accuracy_7d": 0.0,
+        "accuracy_measured": False,
         "drift_score": None,
         "drift_state": "unmeasured",
         "accuracy_baseline": None,
@@ -176,8 +208,10 @@ async def get_ml_status(user: TokenPayload = Depends(_require_superadmin)) -> di
         result["predictions_today"] = int(health.get("predict_count", 0))
 
         # oos_accuracy is stored as a fraction (0–1); frontend shows as percentage
-        oos_acc = float(health.get("oos_accuracy") or 0.0)
-        result["accuracy_7d"] = round(oos_acc * 100 if oos_acc <= 1.0 else oos_acc, 2)
+        oos_acc = _oos_accuracy_percent(health.get("oos_accuracy"))
+        if oos_acc is not None:
+            result["accuracy_7d"] = oos_acc
+            result["accuracy_measured"] = True
 
     except Exception as exc:
         # WARNING, not DEBUG: this leaves every figure below at its default and
@@ -231,6 +265,7 @@ async def list_ml_models(user: TokenPayload = Depends(_require_superadmin)) -> d
 
         for name, info in versions.items():
             state = info.get("state", "staging")
+            oos_acc = _oos_accuracy_percent(info.get("oos_accuracy"))
             # Map registry state → MLModel status values. The serving entry
             # says "active" (ml.model_registry.STATE_ACTIVE); this map knew
             # only the legacy "production", so the served model listed as
@@ -250,7 +285,8 @@ async def list_ml_models(user: TokenPayload = Depends(_require_superadmin)) -> d
                     "status": status,
                     # oos_accuracy is stored as a fraction (0–1); the frontend
                     # AccuracyBar expects a 0–100 percent (matches accuracy_7d).
-                    "accuracy": round((lambda a: a * 100 if a <= 1.0 else a)(float(info.get("oos_accuracy", 0.0))), 2),
+                    "accuracy": oos_acc if oos_acc is not None else 0.0,
+                    "accuracy_measured": oos_acc is not None,
                     "last_trained": info.get("registered_at", _utcnow().isoformat()),
                     "predictions_today": preds_today,
                     # Only the serving (active) model has a live drift score.
@@ -287,6 +323,7 @@ async def list_ml_models(user: TokenPayload = Depends(_require_superadmin)) -> d
                         "version": "1.0",
                         "status": "active",
                         "accuracy": 0.0,
+                        "accuracy_measured": False,
                         "last_trained": _utcnow().replace(second=0, microsecond=0).isoformat(),
                         "predictions_today": 0,
                         # A .pkl found by scanning a directory has no drift
@@ -342,6 +379,14 @@ async def retrain_model(model_name: str, user: TokenPayload = Depends(_require_s
     return {"ok": True, "model": model_name, "status": "retrain_queued"}
 
 
+def _reload_registry_active_model() -> bool:
+    """Use the engine's integrity-checked, registry-bound serving reload."""
+    from ml.inference_engine import get_inference_engine
+
+    reload_model = getattr(get_inference_engine(), "reload_model", None)
+    return callable(reload_model) and reload_model() is True
+
+
 @router.post("/ml/deploy")
 async def deploy_model(body: DeployModelBody, user: TokenPayload = Depends(require_superadmin_2fa)) -> dict:
     _log_superadmin_action(user, "deploy_model", f"{body.model}@{body.version}")
@@ -350,16 +395,14 @@ async def deploy_model(body: DeployModelBody, user: TokenPayload = Depends(requi
 
         registry = get_registry()
         registry.promote(body.model)
-        # Reload the inference engine so it picks up the newly promoted model
-        try:
-            from ml.inference_engine import get_inference_engine
-
-            engine = get_inference_engine()
-            if hasattr(engine, "reload"):
-                await engine.reload() if hasattr(engine.reload, "__await__") else engine.reload()
-        except Exception as exc:
-            logger.warning("deploy_model: inference engine reload failed: %s", exc)
+        if not _reload_registry_active_model():
+            raise HTTPException(
+                status_code=503,
+                detail="Registry promotion recorded, but serving reload was not verified.",
+            )
         return {"ok": True, "model": body.model, "version": body.version, "status": "deployed"}
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.warning("deploy_model %s@%s failed: %s", body.model, body.version, exc)
         raise HTTPException(status_code=500, detail="Deploy failed.") from exc
@@ -369,37 +412,34 @@ async def deploy_model(body: DeployModelBody, user: TokenPayload = Depends(requi
 async def rollback_model(model_name: str, user: TokenPayload = Depends(require_superadmin_2fa)) -> dict:
     _log_superadmin_action(user, "rollback_model", model_name)
     try:
-        from ml.model_registry import STATE_STAGING, get_registry, is_active_state
+        from ml.model_registry import STATE_RETIRED, get_registry, is_active_state
 
         registry = get_registry()
-        # Retire the current active version, then restore the most recent
-        # other active-or-staging version if one exists.
+        # Restore only an unchanged, previously qualified model. Staging is
+        # deliberately excluded: emergency restore cannot bypass promotion.
         manifest = registry._load()
         versions = manifest.get("versions", {})
         active = manifest.get("active_version")
-        # Find the most recent non-active active-state or staging version
         candidates = [
             (name, info)
             for name, info in versions.items()
-            if name != active and (is_active_state(info.get("state")) or info.get("state") == STATE_STAGING)
+            if name != active
+            and (is_active_state(info.get("state")) or info.get("state") == STATE_RETIRED)
+            and isinstance(info.get("promoted_at"), str)
+            and info["promoted_at"].strip()
         ]
         if not candidates:
             raise HTTPException(status_code=404, detail="No previous version available for rollback")
-        # Sort by registered_at descending and pick the most recent
-        candidates.sort(key=lambda x: x[1].get("registered_at", ""), reverse=True)
+        candidates.sort(key=lambda x: x[1]["promoted_at"], reverse=True)
         prev_name, _ = candidates[0]
         # Use rollback() which bypasses quality gates — this is an emergency
         # restore of a previously-validated model, not a new promotion.
         registry.rollback(prev_name)
-        # Reload inference engine
-        try:
-            from ml.inference_engine import get_inference_engine
-
-            engine = get_inference_engine()
-            if hasattr(engine, "reload"):
-                await engine.reload() if hasattr(engine.reload, "__await__") else engine.reload()
-        except Exception as exc:
-            logger.warning("rollback_model: inference engine reload failed: %s", exc)
+        if not _reload_registry_active_model():
+            raise HTTPException(
+                status_code=503,
+                detail="Registry rollback recorded, but serving reload was not verified.",
+            )
         return {"ok": True, "model": model_name, "rolled_back_to": prev_name, "status": "rolled_back"}
     except HTTPException:
         raise
@@ -516,12 +556,11 @@ async def list_ab_tests(user: TokenPayload = Depends(_require_superadmin)) -> di
 async def get_model_drift(user: TokenPayload = Depends(_require_superadmin)) -> dict:
     """Model drift metrics for all deployed models."""
     try:
-        from ml.drift_detector import get_drift_detector  # type: ignore[import]
+        from ml.drift_detector import get_deployment_drift_report  # type: ignore[import]
 
-        detector = get_drift_detector()
-        return detector.get_all_drift()
-    except Exception:  # nosec B110  # noqa: S110
-        pass
+        return await get_deployment_drift_report()
+    except Exception as exc:
+        logger.warning("prediction drift report unavailable: %s", exc)
     # No drift detector available and no real metrics to return.
     # Return an empty list rather than synthetic data — callers must handle
     # the empty case and prompt the operator to configure drift monitoring.

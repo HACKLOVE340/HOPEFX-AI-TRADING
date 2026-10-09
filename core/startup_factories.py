@@ -200,7 +200,7 @@ async def init_env(s: Any) -> bool:
 # ── Model registry ────────────────────────────────────────────────────────────
 
 
-async def init_model_registry(s: Any) -> bool:
+async def init_model_registry(s: Any) -> Any | None:
     """
     Bootstrap and verify the model registry on FastAPI startup.
 
@@ -213,9 +213,9 @@ async def init_model_registry(s: Any) -> bool:
     is_production = app_env == "production"
 
     try:
-        from ml.model_registry import ModelRegistry
+        from ml.model_registry import get_registry
 
-        reg = ModelRegistry()
+        reg = get_registry()
         manifest = reg._load()
 
         # Bootstrap from existing artifacts if registry is empty
@@ -231,7 +231,7 @@ async def init_model_registry(s: Any) -> bool:
                 )
             else:
                 logger.warning("ModelRegistry: bootstrap skipped — advanced_oos.pkl not found")
-            return True
+            return reg
 
         # Verify active production model
         active = manifest.get("active_version")
@@ -240,7 +240,7 @@ async def init_model_registry(s: Any) -> bool:
                 "ModelRegistry: no active production model — all versions staging. Registered: %s",
                 list(manifest["versions"].keys()),
             )
-            return True
+            return reg
 
         ok, msg = reg.verify_active()
         if ok:
@@ -256,8 +256,9 @@ async def init_model_registry(s: Any) -> bool:
             logger.critical("ModelRegistry: startup check failed in production: %s — aborting.", exc)
             sys.exit(1)
         logger.warning("ModelRegistry: startup check skipped: %s", exc)
+        return None
 
-    return True
+    return reg
 
 
 class _ConfigDatabaseDefaults:
@@ -766,18 +767,19 @@ async def init_ai_agent_bus(s: Any) -> Any:
     This points its fan-out at `core.event_bus`, which is already connected by
     the `event_bus` factory this one depends on.
 
-    **Fan-out is publish only.** Receiving another worker's messages needs a
-    reader loop per operator (`ai.bus.agent_bus.consume`), and nothing starts one
-    yet. That gap is reported in words by every `Delivery.fanout`, rather than
-    being left for a reader to infer from a number that looks fine.
+    Receiving is demand-driven rather than global. Each operator with at least
+    one local subscriber gets exactly one `AgentBus.consume` task; removing the
+    last subscriber cancels it. The Redis transport therefore never needs an
+    unbounded list of every operator that has ever existed, and degraded local
+    fallback is protected against self-echo by process-origin metadata.
     """
     from ai.bus.agent_bus import get_agent_bus, install_redis_fanout
     from api.admin import log_activity
 
     bus = get_agent_bus()
-    label = install_redis_fanout(bus, asyncio.get_running_loop())
+    label = install_redis_fanout(bus, asyncio.get_running_loop(), receive=True)
     s.ai_agent_bus = bus
-    log_activity(f"AI agent bus cross-worker fan-out installed — {label}")
+    log_activity(f"AI agent bus cross-worker transport installed — {label}")
     return bus
 
 
@@ -951,6 +953,85 @@ async def init_ai_risk_notices(s: Any) -> Any:
     return wiring
 
 
+async def init_ai_triggered_tasks(s: Any) -> Any:
+    """Drain reviewed agent-bus triggers into the bounded JobRunner.
+
+    The subscriber callback still only enqueues. A separate background loop
+    drains later, maps the fixed task name through a reviewed registry, and
+    submits through JobRunner. No event body can supply a callable or command.
+    """
+    from ai.bus.health_failure import TOPIC as HEALTH_FAILURE_TOPIC
+    from ai.bus.triggers import Trigger, TriggerRegistry
+    from ai.jobs.priority import AgeingPriorityQueue
+    from ai.jobs.runner import get_runner
+    from ai.jobs.triggered import TriggeredTask, TriggeredTaskDispatcher
+    from api.admin import log_activity
+
+    bus = getattr(s, "ai_agent_bus", None)
+    if bus is None:
+        log_activity("AI triggered tasks not started — no agent bus on app state")
+        return None
+
+    queue = AgeingPriorityQueue(max_queued=32)
+    registry = TriggerRegistry(bus, queue)
+    subscription = registry.register(
+        Trigger(
+            name="health-failure-review-task",
+            topic=HEALTH_FAILURE_TOPIC,
+            when=lambda message: message.body.get("outcome") == "failed",
+            task="review-health-sweep",
+            priority="secondary",
+        ),
+        operator="system",
+    )
+
+    def _health_review(payload: dict[str, Any]):
+        safe_task_id = str(payload.get("task_id") or "")[:256]
+        safe_message_id = str(payload.get("message_id") or "")[:256]
+
+        def _work(report):
+            report("Reviewing the failed AI health sweep event.")
+            return {
+                "kind": "health_sweep_review",
+                "task_id": safe_task_id,
+                "message_id": safe_message_id,
+                "recommendation": "Inspect the health-sweep log and affected department before taking action.",
+            }
+
+        return _work
+
+    dispatcher = TriggeredTaskDispatcher(
+        queue=queue,
+        runner=get_runner(),
+        tasks={
+            "review-health-sweep": TriggeredTask(
+                name="review-health-sweep",
+                prompt="Review the failed AI health sweep.",
+                build=_health_review,
+            )
+        },
+    )
+    interval_s = max(0.05, float(os.getenv("AI_TRIGGER_DRAIN_INTERVAL_S", "") or 0.25))
+
+    async def _loop() -> None:
+        try:
+            while True:
+                try:
+                    dispatcher.drain(max_items=32)
+                except Exception:
+                    logger.exception("AI triggered task drain failed; the loop continues")
+                await asyncio.sleep(interval_s)
+        finally:
+            bus.unsubscribe(subscription)
+
+    task = asyncio.create_task(_loop())
+    s.background_tasks.append(task)
+    s.ai_triggered_task_dispatcher = dispatcher
+    s.ai_triggered_task_registry = registry
+    log_activity(f"AI event-triggered task dispatcher started — 1 reviewed task, every {interval_s:.2f}s")
+    return task
+
+
 async def init_ai_agent_sweep(s: Any) -> Any:
     """Schedule the agentic loop's health sweep. Spec §2's `agent/`, wired.
 
@@ -973,7 +1054,7 @@ async def init_ai_agent_sweep(s: Any) -> Any:
     delay the trading engine. The interval is deliberately loose: this notices
     a condition, it does not poll.
     """
-    from ai.agent.sweep import run_health_sweep
+    from ai.agent.sweep import run_orchestrated_health_sweep
     from ai.bus.health_failure import create_health_failure_notice
     from api.admin import log_activity
 
@@ -1010,27 +1091,32 @@ async def init_ai_agent_sweep(s: Any) -> Any:
     async def _loop() -> None:
         try:
             while True:
-                for department in departments:
-                    try:
-                        run = await asyncio.to_thread(
-                            run_health_sweep, bus=bus, operator="system", department=department
-                        )
-                        logger.info(
-                            "AI agent sweep %s: %s, %d tool call(s) — %s",
-                            department,
-                            "completed" if run.completed else "stopped",
-                            run.tool_calls,
-                            run.stopped_reason,
-                        )
-                        if not run.completed:
-                            _report_failure(department, "stopped")
-                    except asyncio.CancelledError:
-                        raise
-                    except Exception:
-                        # One department's sweep failing must not stop the others,
-                        # nor end the schedule.
-                        logger.exception("AI agent sweep failed for %s; the schedule continues", department)
-                        _report_failure(department, "raised")
+                try:
+                    current_agent_bus = getattr(s, "ai_agent_bus", None)
+                    if current_agent_bus is None:
+                        raise RuntimeError("agent bus unavailable")
+                    report = await asyncio.to_thread(
+                        run_orchestrated_health_sweep,
+                        tool_bus=bus,
+                        agent_bus=current_agent_bus,
+                        departments=departments,
+                        operator="system",
+                        max_parallel=min(4, max(1, len(departments))),
+                    )
+                    logger.info(
+                        "AI orchestrated health sweep: %s — %d succeeded, %d failed, %d blocked",
+                        "completed" if report.succeeded else "stopped",
+                        int(report.graph.get("succeeded", 0)),
+                        int(report.graph.get("failed", 0)),
+                        int(report.graph.get("blocked", 0)),
+                    )
+                    if not report.succeeded:
+                        _report_failure("orchestrator", "stopped")
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.exception("AI orchestrated health sweep failed; the schedule continues")
+                    _report_failure("orchestrator", "raised")
                 await asyncio.sleep(interval_s)
         finally:
             if notice is not None:
@@ -1043,7 +1129,7 @@ async def init_ai_agent_sweep(s: Any) -> Any:
 
 
 async def init_ai_memory(s: Any) -> Any:
-    """Give department memory a store that outlives the process.
+    """Give department and operator-tier memory stores that outlive the process.
 
     Spec §2's `memory/`. Without this, everything a department observes lives in
     a process-local deque and evaporates on restart — the same defect the
@@ -1055,7 +1141,8 @@ async def init_ai_memory(s: Any) -> Any:
     in-process memory rather than losing the departments entirely.
     `store.backend_is_durable()` reports which of the two happened.
     """
-    from ai.memory import store
+    from ai.memory import store, tiers
+    from ai.memory.operator_sql_backend import SqlOperatorMemoryBackend
     from ai.memory.sql_backend import SqlMemoryBackend
     from api.admin import log_activity
 
@@ -1067,13 +1154,16 @@ async def init_ai_memory(s: Any) -> Any:
 
     if session_factory is None:
         logger.warning(
-            "AI department memory is process-local — no database session factory. "
-            "Everything a department observes will be lost on restart.",
+            "AI memory is process-local — no database session factory. "
+            "Department observations and durable operator tiers will be lost on restart.",
         )
         return None
 
     store.set_backend(SqlMemoryBackend(session_factory))
-    log_activity("AI department memory bound to ai_department_memory (survives restart)")
+    tiers.set_backend(SqlOperatorMemoryBackend(session_factory))
+    log_activity(
+        "AI memory bound to durable SQL stores (department + operator tiers; working memory remains turn-local)"
+    )
     return session_factory
 
 
@@ -1222,6 +1312,21 @@ async def init_ai_audit_sink(s: Any) -> Any:
     audit.set_durable_sink(manager.log_ai_call)
     log_activity("AI gateway audit trail bound to the durable compliance chain")
     return manager
+
+
+async def init_capability_audit_writer(s: Any) -> Any:
+    """Install the acknowledged capability writer through the compliance chain.
+
+    Missing storage never gains an in-memory durability acknowledgement. This
+    factory does not register an adapter or grant capability execution.
+    """
+    from ai.capabilities.audit import InvocationAuditWriter
+
+    manager = getattr(s, "compliance_manager", None)
+    if manager is None or not callable(getattr(manager, "log_capability_invocation", None)):
+        logger.error("Capability audit writer has no acknowledged compliance sink; invocations must refuse.")
+        return InvocationAuditWriter()
+    return InvocationAuditWriter.from_compliance(manager)
 
 
 async def init_ai_departments(s: Any) -> Any:
@@ -2000,7 +2105,8 @@ async def _connect_paper_broker(
 
     balance = float(os.getenv("PAPER_TRADING_BALANCE", os.getenv("INITIAL_BALANCE", "100000")))
     broker = PaperTradingBroker(initial_balance=balance, session_factory=s.db_session_factory)
-    await broker.connect()
+    if not await broker.connect():
+        raise RuntimeError("paper broker connection refused: account restore incomplete")
 
     if broker_type == "oanda" and not (oanda_token and oanda_account):
         logger.warning(
@@ -2196,12 +2302,16 @@ async def init_price_engine(s: Any) -> Any:
     # ── Fallback: RealTimePriceEngine REST polling ─────────────────────────────
     # Handles symbols not covered by NuclearStreamer and provides the
     # get_status() / get_last_price() interface consumed by api/broker.py.
+    # The app's session factory enables durable tick storage: every tick the
+    # engine handles (real or simulated — the row records its source) is
+    # batch-flushed to the tick_data table instead of living only in memory.
     pe = RealTimePriceEngine(
         {
             "symbols": syms,
             "websocket_url": os.getenv("WS_PRICE_FEED_URL", ""),
             "rest_url": os.getenv("REST_PRICE_FEED_URL", ""),
         },
+        session_factory=getattr(s, "db_session_factory", None),
     )
     await pe.start()
     if isinstance(s.broker, _PTB):
@@ -3615,6 +3725,12 @@ def build_component_registry(app, feature_flags):
             required=False,
             deps=["compliance_manager"],
         )
+        .register(
+            "capability_audit_writer",
+            F.init_capability_audit_writer,
+            required=False,
+            deps=["compliance_manager"],
+        )
         # The spend ceiling has to outlive the process too, and be shared
         # between workers. deps=["config"] only: it reads REDIS_URL directly
         # and must install before the first model call, not after the cache.
@@ -3695,10 +3811,16 @@ def build_component_registry(app, feature_flags):
             deps=["ai_agent_bus"],
         )
         .register(
+            "ai_triggered_tasks",
+            F.init_ai_triggered_tasks,
+            required=False,
+            deps=["ai_agent_bus"],
+        )
+        .register(
             "ai_agent_sweep",
             F.init_ai_agent_sweep,
             required=False,
-            deps=["ai_memory", "ai_departments"],
+            deps=["ai_memory", "ai_departments", "ai_triggered_tasks"],
         )
         .register(
             "online_learner_store",
@@ -3841,7 +3963,7 @@ def build_component_registry(app, feature_flags):
             "continuous_learning",
             F.init_continuous_learning,
             required=False,
-            deps=["inference_engine", "model_registry"],
+            deps=["inference_engine", "model_registry", "event_bus"],
         )
         .register(
             "tenant_isolation",
@@ -3882,8 +4004,8 @@ async def init_trading_engine(s: Any) -> Any | None:
         logger.info("HopeFXEngine initialised and wired to app_state.engine")
 
         # ── Gated, non-blocking auto-start ────────────────────────────────────
-        # Paper mode auto-starts so the engine is online and paper-trades when a
-        # data feed is present. LIVE trading is NEVER auto-started: it requires
+        # Startup only initialises the engine unless the operator opts in.
+        # Live trading requires
         # BOTH ENGINE_AUTOSTART=true AND LIVE_TRADING_ENABLED=true, and still
         # passes the kill switch + Sharpe/CI deployment gates before any real
         # order. start() runs as a background task so a slow/absent price feed
@@ -3895,7 +4017,7 @@ async def init_trading_engine(s: Any) -> Any | None:
                 and os.getenv("LIVE_TRADING_ENABLED", "false").lower() == "true"
             )
         else:
-            autostart = os.getenv("ENGINE_AUTOSTART", "true").lower() == "true"
+            autostart = os.getenv("ENGINE_AUTOSTART", "false").lower() == "true"
 
         if autostart:
 
@@ -4918,10 +5040,14 @@ async def init_telemetry(s: Any) -> bool:
 async def init_dynamic_strategy_registry(s: Any) -> Any | None:
     """Initialise the Dynamic Strategy Registry."""
     try:
-        from strategies.dynamic_registry import DynamicStrategyRegistry
+        from strategies.dynamic_registry import get_dynamic_registry
 
-        registry = DynamicStrategyRegistry()
-        await registry.start()
+        # The API routes all resolve the module singleton.  Startup must start
+        # that exact object too; constructing a second registry here made
+        # "registered/active" state invisible across startup and HTTP callers.
+        registry = get_dynamic_registry()
+        if not registry._running:
+            await registry.start()
         s.dynamic_strategy_registry = registry
         logger.info(
             "DynamicStrategyRegistry initialised (%d strategy versions loaded)",
@@ -4958,6 +5084,19 @@ async def init_continuous_learning(s: Any) -> Any | None:
 
         inference_engine = getattr(s, "inference_engine", None)
         model_registry = getattr(s, "model_registry", None)
+        event_bus = getattr(s, "event_bus", None)
+        if model_registry is None:
+            raise RuntimeError("Continuous learning requires the real ModelRegistry instance")
+        if event_bus is None:
+            raise RuntimeError("Continuous learning requires the real EventBus instance")
+
+        # Continuous learning consumes the same durable tick history the rest
+        # of the data layer writes. Creating the singleton here does not create
+        # a second backend; AsyncTickStore wraps get_tick_store().
+        from data_layer.tick_store import get_async_tick_store
+
+        data_store = get_async_tick_store()
+
         # The module singleton, not a fresh ContinuousLearningPipeline().
         #
         # This constructed its own instance and started that, while every
@@ -4973,11 +5112,13 @@ async def init_continuous_learning(s: Any) -> Any | None:
         # running drift checks and promotions against the same models, which is
         # the worse failure the split was one step away from.
         pipeline = get_continuous_learning_pipeline()
-        if inference_engine is not None and hasattr(pipeline, "inference_engine"):
+        if inference_engine is not None:
             pipeline.inference_engine = inference_engine
-        if model_registry is not None and hasattr(pipeline, "model_registry"):
-            pipeline.model_registry = model_registry
-        await pipeline.start()
+        await pipeline.start(
+            model_registry=model_registry,
+            data_store=data_store,
+            event_bus=event_bus,
+        )
         s.continuous_learning = pipeline
         logger.info("ContinuousLearningPipeline initialised")
         return pipeline

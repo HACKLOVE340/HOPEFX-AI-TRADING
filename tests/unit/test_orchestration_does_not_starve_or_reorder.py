@@ -625,17 +625,15 @@ def test_the_phase_b_rows_evidence_resolves_and_their_state_matches_who_calls_th
     Re-asserting `live` to get it green would have been precisely the F176
     defect this registry exists to prevent: a capability certified by a
     hand-typed literal while the code it names is reachable from nothing.
-    In 2026-09 the health sweep gained one narrow production caller: it uses
-    the registry for bounded operational notices, without running general
-    triggered work. This test permits exactly that caller while the broader
-    capability remains staged. A further production reference fails the gate.
+    The later production wiring adds `ai.jobs.triggered.TriggeredTaskDispatcher`
+    and `core.startup_factories.init_ai_triggered_tasks`: the subscriber still
+    only enqueues, while a separate loop drains reviewed fixed task names into
+    the bounded JobRunner. The capability can therefore be live without making
+    the message bus an execution path.
 
-    So no state is typed here any more. Each row is compared against
-    `Row.uncalled` from the screen itself rather than against a literal, and the
-    predicate is imported rather than re-derived — a second copy of "does
-    anything call this" is how the two answers drift apart. The narrow notice
-    is an explicit exception with a fixed reference count, so another caller
-    requires review rather than silently certifying broad task execution.
+    No state is typed here. Each row is compared against `Row.uncalled` from
+    the screen itself rather than against a literal, so future dead wiring
+    demotes itself instead of being hidden by this test.
     """
     from scripts.capability_callers import sweep
 
@@ -652,19 +650,102 @@ def test_the_phase_b_rows_evidence_resolves_and_their_state_matches_who_calls_th
 
         screen = screened.get(row)
         assert screen is not None, f"{row} is not covered by the caller screen — it should be"
-        if row == "parallel.event_triggered" and cap.state == "staged":
-            # Reviewed callers, each a bounded NOTICE path (enqueue, then drain
-            # outside the bus callback into a feed), neither executing an agent
-            # task: the health-sweep notice (ai/bus/health_failure.py) and, from
-            # 2026-10-02, the risk-threshold notice (ai/bus/risk_threshold.py,
-            # Tier 3.2 — the AI speaking first at amber/halt). General
-            # event-triggered task execution is still not built, so the row
-            # stays staged. A fourth production reference needs the same review.
-            assert screen.symbol == "TriggerRegistry"
-            assert screen.production_files == 3, "review the new trigger caller before claiming this remains staged"
-            continue
         assert cap.state == ("staged" if screen.uncalled else "live"), (
             f"{row} is recorded {cap.state}, but the caller screen "
             f"{'finds no production caller beyond its own definition' if screen.uncalled else 'finds a production caller'}"
             f" ({screen.symbol}, prod={screen.production_files}). Promote or demote the row to match."
         )
+
+
+def test_runtime_executes_ready_graph_tasks_and_blocks_dependents_on_failure():
+    from ai.agent.orchestrator import Step, decompose
+    from ai.agent.runtime import execute
+    from ai.hub.contracts import AgentMessage
+    from ai.tools.bus import ToolResult
+
+    class FakeToolBus:
+        def __init__(self):
+            self.calls = []
+
+        def invoke(self, tool, *, operator, allowed_actions, **context):
+            self.calls.append((tool, operator, allowed_actions, context))
+            if tool.endswith(".fetch_headlines"):
+                raise RuntimeError("feed down")
+            return ToolResult(tool=tool, allowed=True, value={"ok": tool})
+
+    class FakeAgentBus:
+        def __init__(self):
+            self.messages = []
+
+        def publish(self, message, *, operator, topic=""):
+            assert isinstance(message, AgentMessage)
+            self.messages.append((message.task_id, message.status, operator))
+
+    plan = decompose(
+        "runtime",
+        [
+            Step(task_id="health", department="system_ops", action="service_health"),
+            Step(task_id="news", department="news_intelligence", action="fetch_headlines"),
+            Step(
+                task_id="synth",
+                department="news_intelligence",
+                action="score_geopolitical_risk",
+                depends_on=("news",),
+                params={"text": "safe"},
+            ),
+        ],
+    )
+    tool_bus = FakeToolBus()
+    agent_bus = FakeAgentBus()
+
+    report = execute(
+        plan,
+        tool_bus=tool_bus,
+        agent_bus=agent_bus,
+        operator="system",
+        max_parallel=2,
+    )
+
+    assert report.graph["succeeded"] == 1
+    assert report.graph["failed"] == 1
+    assert report.graph["blocked"] == 1
+    assert report.succeeded is False
+    assert {call[0] for call in tool_bus.calls} == {
+        "system_ops.service_health",
+        "news_intelligence.fetch_headlines",
+    }
+    assert ("synth", "running", "system") not in agent_bus.messages
+
+
+def test_runtime_refuses_a_partial_plan_before_any_tool_runs():
+    from ai.agent.orchestrator import Step, decompose
+    from ai.agent.runtime import OrchestrationRefused, execute
+
+    class NeverBus:
+        def invoke(self, *args, **kwargs):
+            raise AssertionError("partial plan reached a tool")
+
+    class MessageBus:
+        def publish(self, *args, **kwargs):
+            raise AssertionError("partial plan emitted a lifecycle event")
+
+    plan = decompose(
+        "partial",
+        [Step(task_id="missing", department="no_department", action="anything")],
+    )
+    with pytest.raises(OrchestrationRefused):
+        execute(
+            plan,
+            tool_bus=NeverBus(),
+            agent_bus=MessageBus(),
+            operator="system",
+        )
+
+
+def test_scheduled_health_sweep_builds_a_real_orchestration_plan():
+    from ai.agent.sweep import build_health_orchestration
+
+    plan = build_health_orchestration(("system_ops", "data_ops"))
+    assert plan.steps
+    assert {step.department for step in plan.steps} == {"system_ops", "data_ops"}
+    assert plan.unassignable == ()

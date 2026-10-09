@@ -28,7 +28,7 @@ from http import HTTPStatus
 
 from fastapi import APIRouter, Depends
 from api.auth import TokenPayload, get_current_user, require_role
-from pydantic import BaseModel
+from pydantic import AliasChoices, BaseModel, Field
 
 _HTTP_OK = HTTPStatus.OK.value
 _HTTP_UNAUTHORIZED = HTTPStatus.UNAUTHORIZED.value
@@ -47,8 +47,8 @@ router = APIRouter(prefix="/api/broker", tags=["Broker"], dependencies=[Depends(
 
 class BrokerTestRequest(BaseModel):
     type: str = "paper"  # paper | oanda | alpaca
-    apiKey: str = ""
-    accountId: str = ""
+    apiKey: str = Field("", validation_alias=AliasChoices("apiKey", "api_key"))
+    accountId: str = Field("", validation_alias=AliasChoices("accountId", "account_id"))
     practice: bool = True
 
 
@@ -75,13 +75,25 @@ async def test_broker_connection(
     start = time.monotonic()
 
     if req.type == "paper":
-        return BrokerTestResponse(
-            ok=True,
-            broker="paper",
-            latency_ms=1,
-            balance="100,000.00",
-            currency="USD",
-        )
+        from core.account_registry import get_account_registry
+        from brokers.paper_trading import PaperTradingBroker
+
+        resolution = await get_account_registry().resolve(str(getattr(_user, "sub", "") or ""))
+        broker = resolution.broker
+        if not resolution.isolated or not isinstance(broker, PaperTradingBroker):
+            return BrokerTestResponse(ok=False, broker="paper", error="Isolated paper account unavailable")
+        try:
+            info = await broker.get_account_info()
+            return BrokerTestResponse(
+                ok=bool(broker.connected),
+                broker="paper",
+                latency_ms=int((time.monotonic() - start) * 1000),
+                balance=f"{info.balance:.2f}",
+                currency=info.currency,
+            )
+        except Exception as exc:
+            logger.error("Paper account probe failed: %s", type(exc).__name__)
+            return BrokerTestResponse(ok=False, broker="paper", error="Paper account unavailable")
 
     if req.type == "oanda":
         return await _test_oanda(req, start)
@@ -100,7 +112,10 @@ def _oanda_response_from_status(status_code: int, account_id: str, data: dict, l
     """Map an OANDA HTTP status code to a BrokerTestResponse."""
     if status_code == 401:
         return BrokerTestResponse(
-            ok=False, broker="oanda", error="401 Unauthorized — check your API token", latency_ms=latency
+            ok=False,
+            broker="oanda",
+            error="401 Unauthorized — check your API token",
+            latency_ms=latency,
         )
     if status_code == 404:
         return BrokerTestResponse(
@@ -287,10 +302,8 @@ async def broker_status(user: TokenPayload = Depends(get_current_user)):
     """
     Return broker connection state, account balance, data feed, and ML engine status.
 
-    Connectivity and broker_type describe the deployment — one venue connection,
-    shared by design. Balance and open_positions describe **the caller's own
-    account**: they used to be read off app_state.broker, so every user was
-    shown the shared engine's balance and position count as if it were theirs.
+    Connectivity, broker_type, balance and open_positions describe the caller's
+    resolved account. Personal paper trading is independent of the shared engine.
 
     data_feed: NuclearStreamer (primary) → RealTimePriceEngine (fallback).
     OANDA is never used as a price source.
@@ -302,88 +315,37 @@ async def broker_status(user: TokenPayload = Depends(get_current_user)):
     try:
         from core.app_state import app_state
 
-        broker = getattr(app_state, "broker", None)
+        from core.account_registry import get_account_registry
+        from brokers.paper_trading import PaperTradingBroker
 
-        # ── Broker section ────────────────────────────────────────────────────
+        resolution = await get_account_registry().resolve(str(getattr(user, "sub", "") or ""))
+        broker = resolution.broker
+        broker_section: dict = {
+            "connected": bool(broker is not None and getattr(broker, "connected", False)),
+            "broker_type": (
+                "paper" if isinstance(broker, PaperTradingBroker) else getattr(broker, "broker_type", "none")
+            ),
+            "balance": None,
+            "currency": None,
+            "open_positions": None,
+            "isolated": resolution.isolated,
+            "credentials_required": not isinstance(broker, PaperTradingBroker),
+            "persistence": ("redis" if getattr(broker, "_redis_state", None) is not None else "memory"),
+        }
         if broker is None:
-            broker_section: dict = {
-                "connected": False,
-                "broker_type": "none",
-                "balance": None,
-                "currency": None,
-                "open_positions": 0,
-                "error": "Broker not initialised",
-            }
+            broker_section["error"] = resolution.reason or "Account unavailable"
         else:
-            # Prefer explicit broker_type attr; fall back to class name stripped of
-            # "broker"/"trading" suffixes so "PaperTradingBroker" → "paper"
-            _raw_type = getattr(broker, "broker_type", None)
-            if not _raw_type:
-                _raw_type = (
-                    type(broker)
-                    .__name__.lower()
-                    .replace("tradingbroker", "")
-                    .replace("broker", "")
-                    .replace("trading", "")
-                    .strip("_")
-                    or "unknown"
-                )
-            broker_type = _raw_type
-            balance = None
-            currency = None
-            open_positions = 0
-            broker_error: str | None = None
-
-            # Balance and positions come from the caller's own account, not the
-            # shared engine. On a live single-account venue there is only one
-            # account and the registry says so; then this genuinely is the
-            # deployment's balance and is reported as before.
-            from core.account_registry import get_account_registry
-
-            _resolution = await get_account_registry().resolve(str(getattr(user, "sub", "") or ""))
-            account_broker = _resolution.broker or broker
-
             try:
-                if hasattr(account_broker, "get_account_info"):
-                    import inspect as _inspect
+                from execution.broker_call import call_broker
 
-                    if _inspect.iscoroutinefunction(account_broker.get_account_info):
-                        info = await account_broker.get_account_info()
-                    else:
-                        info = account_broker.get_account_info()
-                    # info may be a dataclass, dict, or object
-                    if hasattr(info, "__dict__"):
-                        info = info.__dict__
-                    if isinstance(info, dict):
-                        balance = info.get("balance") or info.get("equity") or info.get("nav")
-                        currency = info.get("currency", "USD")
-                    else:
-                        balance = getattr(info, "balance", None) or getattr(info, "equity", None)
-                        currency = getattr(info, "currency", "USD")
-                elif hasattr(account_broker, "get_account_balance"):
-                    balance = account_broker.get_account_balance()
-                elif hasattr(account_broker, "balance"):
-                    balance = account_broker.balance
+                info = await call_broker(broker.get_account_info)
+                broker_section["balance"] = info.get("balance") if isinstance(info, dict) else info.balance
+                broker_section["currency"] = info.get("currency", "USD") if isinstance(info, dict) else info.currency
+                broker_section["open_positions"] = len(await call_broker(broker.get_positions))
             except Exception as exc:
-                broker_error = "Account info unavailable — check server logs"
-                logger.warning("broker_status: account info error: %s", exc, exc_info=True)
-
-            try:
-                if hasattr(account_broker, "get_positions"):
-                    positions = await account_broker.get_positions()
-                    open_positions = len(positions) if positions else 0
-            except Exception as _exc:
-                logger.warning("broker_status: get_positions failed: %s", _exc)
-
-            broker_section = {
-                "connected": True,
-                "broker_type": broker_type,
-                "balance": balance,
-                "currency": currency,
-                "open_positions": open_positions,
-            }
-            if broker_error:
-                broker_section["error"] = broker_error
+                logger.warning("Broker account status unavailable: %s", type(exc).__name__)
+                broker_section["connected"] = False
+                broker_section["error"] = "Account information unavailable"
 
         # ── Data feed / price engine section ──────────────────────────────────
         # NuclearStreamer is the primary live tick source (WebSocket).
@@ -410,13 +372,15 @@ async def broker_status(user: TokenPayload = Depends(get_current_user)):
                 "subscriber_count": ns_status.get("subscriber_count", 0),
                 "anomaly_counts": ns_status.get("anomaly_counts", {}),
                 "circuit_breakers": ns_status.get("circuit_breakers", {}),
-                "rest_fallback": {
-                    "active": rest_status.get("active", False),
-                    "primary_active": rest_status.get("primary_active", False),
-                    "fallback_active": rest_status.get("fallback_active", False),
-                }
-                if rest_status
-                else {"active": False},
+                "rest_fallback": (
+                    {
+                        "active": rest_status.get("active", False),
+                        "primary_active": rest_status.get("primary_active", False),
+                        "fallback_active": rest_status.get("fallback_active", False),
+                    }
+                    if rest_status
+                    else {"active": False}
+                ),
             }
         elif price_engine is not None and hasattr(price_engine, "get_status"):
             # Fallback only: RealTimePriceEngine REST polling
@@ -446,10 +410,9 @@ async def broker_status(user: TokenPayload = Depends(get_current_user)):
                 "symbols": getattr(price_engine, "symbols", []),
             }
         else:
-            has_feed = hasattr(broker, "market_prices") if broker else False
             data_feed = {
-                "active": has_feed,
-                "source": "broker_internal" if has_feed else "none",
+                "active": False,
+                "source": ("offline_simulation" if isinstance(broker, PaperTradingBroker) else "none"),
                 "note": (
                     "No streaming keys set and no price engine initialised. "
                     "Set FINNHUB_API_KEY, TWELVE_API_KEY, or POLYGON_API_KEY."
@@ -492,7 +455,11 @@ async def broker_status(user: TokenPayload = Depends(get_current_user)):
     except Exception:
         logger.exception("broker_status: unexpected error")
         return {
-            "broker": {"connected": False, "broker_type": "unknown", "error": "Unavailable — check server logs"},
+            "broker": {
+                "connected": False,
+                "broker_type": "unknown",
+                "error": "Unavailable — check server logs",
+            },
             "data_feed": {"active": False, "source": "unknown"},
             "ml_engine": {"status": "unavailable"},
             "signal_engine_running": False,

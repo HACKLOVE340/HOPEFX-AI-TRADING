@@ -586,6 +586,23 @@ class AdvancedPredictor:
         self._predict_count += 1
         self._last_feature_window = None  # never judge this call on a previous window
 
+        from ml.model_eligibility import active_model_eligibility
+
+        eligibility = active_model_eligibility(symbol, expected_path=self._model_path)
+        if not eligibility.allowed:
+            logger.warning(
+                "AdvancedPredictor: refusing %s for %s (%s): %s",
+                eligibility.model,
+                symbol,
+                eligibility.code,
+                eligibility.reason,
+            )
+            return self._neutral(
+                ohlcv,
+                reason=f"model_ineligible:{eligibility.code.lower()}",
+                t0=t0,
+            )
+
         # ── Staleness gate — block predictions from an aged artifact ─────────
         if self._is_stale():
             return self._neutral(ohlcv, reason="model_stale", t0=t0)
@@ -598,12 +615,17 @@ class AdvancedPredictor:
         # A model trained on feature definitions that have since changed is
         # refused before any column is built or zero-filled.
         try:
-            from ml.feature_set import assert_feature_set_compatible
+            from ml.feature_set import FeatureSetMismatchError, assert_feature_set_compatible
 
             assert_feature_set_compatible(self._model)
-        except Exception as fs_exc:  # FeatureSetMismatchError — a refusal, reported
+        except FeatureSetMismatchError as fs_exc:
             logger.error("AdvancedPredictor: REFUSING %s — %s", symbol, fs_exc)
             return self._neutral(ohlcv, reason="feature_set_mismatch", t0=t0)
+        except Exception as fs_exc:
+            # Fail closed on any other error in the check itself: an unverifiable
+            # feature set is not scored either.
+            logger.error("AdvancedPredictor: feature-set check failed for %s — %s", symbol, fs_exc)
+            return self._neutral(ohlcv, reason="feature_set_check_error", t0=t0)
 
         if len(ohlcv) < self._min_bars:
             return self._neutral(

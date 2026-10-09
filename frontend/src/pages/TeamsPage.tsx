@@ -84,7 +84,7 @@ function StatCard({ label, value, color }: { label: string; value: string; color
   return (
     <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 16px' }}>
       <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{label}</div>
-      <div style={{ fontSize: 18, fontWeight: 700, color: color ?? 'var(--text)' }}>{value}</div>
+      <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: color ?? 'var(--text)' }}>{value}</div>
     </div>
   );
 }
@@ -138,7 +138,7 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
     <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
         <div>
-          <h2 style={{ margin: '0 0 4px', fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>{detailData?.name}</h2>
+          <h2 style={{ margin: '0 0 4px', fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text)' }}>{detailData?.name}</h2>
           <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>{detailData?.description}</p>
         </div>
         <button onClick={onClose}
@@ -325,7 +325,7 @@ const TeamsPage: React.FC = () => {
       {showCreate && (
         <div style={{ background: 'var(--raised)', border: '1px solid #06b6d444', borderRadius: 12,
           padding: 20, marginBottom: 20 }}>
-          <h3 style={{ margin: '0 0 14px', fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>Create Team</h3>
+          <h3 style={{ margin: '0 0 14px', fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>Create Team</h3>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
             <input aria-label="Team name" value={newName} onChange={e => setNewName(e.target.value)} placeholder="Team name"
               style={{ background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6,
@@ -363,7 +363,7 @@ const TeamsPage: React.FC = () => {
             <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
               padding: 40, textAlign: 'center' }}>
               <div style={{ fontSize: 32, marginBottom: 12 }}><Users size="1em" aria-hidden /></div>
-              <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 8 }}>No teams yet</div>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 8 }}>No teams yet</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Create a team to collaborate with other traders</div>
             </div>
           )}
@@ -408,7 +408,7 @@ const TeamsPage: React.FC = () => {
               gap: 12, flexWrap: 'wrap',
             }}>
               <div>
-                <div style={{ fontWeight: 700, color: 'var(--text-strong)', fontSize: 14 }}>Delete this team</div>
+                <div style={{ fontWeight: 700, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>Delete this team</div>
                 <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', marginTop: 2 }}>
                   Removes {selected.name} and every membership in it. Trades and journals are not affected.
                 </div>

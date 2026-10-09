@@ -469,3 +469,87 @@ def test_a_leg_that_failed_before_saying_anything_adds_no_extra_charge():
     single = budget.spent("owner")
     _drain(GatewayClient({"openai": _Streamer(pieces=("again",))}, cache=None))
     assert budget.spent("owner") == pytest.approx(single * 2, rel=0.5)
+
+
+class _Clock:
+    def __init__(self):
+        self.now = 100.0
+
+    def perf_counter(self):
+        return self.now
+
+
+class _DeadlineProvider:
+    supports_streaming = True
+    supports_images = False
+
+    def __init__(self, clock, *, fail=False, text="ok"):
+        self.clock = clock
+        self.fail = fail
+        self.text = text
+        self.timeouts = []
+
+    def complete(self, *, model, prompt, timeout_s, **_kw):
+        self.timeouts.append(timeout_s)
+        if self.fail:
+            self.clock.now += 4.0
+            raise ProviderError("timeout", provider="first", model=model)
+        return type("R", (), {"text": self.text, "cost_usd": 0.0, "tokens_in": 1, "tokens_out": 1})()
+
+    def stream(self, *, model, prompt, timeout_s, **_kw):
+        self.timeouts.append(timeout_s)
+        if self.fail:
+            self.clock.now += 4.0
+            raise ProviderError("timeout", provider="first", model=model)
+        yield _Chunk(text=self.text)
+        yield _Chunk(tokens_in=1, tokens_out=1)
+
+
+def test_buffered_fallback_shares_one_request_deadline(monkeypatch):
+    import ai.gateway.client as gateway_client
+    from ai.gateway.chain import ChainLeg
+
+    clock = _Clock()
+    first = _DeadlineProvider(clock, fail=True)
+    second = _DeadlineProvider(clock, text="fallback")
+    monkeypatch.setattr(gateway_client.time, "perf_counter", clock.perf_counter)
+    monkeypatch.setattr(
+        gateway_client,
+        "resolve_chain",
+        lambda role: (ChainLeg("first", "m1"), ChainLeg("second", "m2")),
+    )
+
+    response = GatewayClient({"first": first, "second": second}, cache=None).call_sync(
+        ModelRequest(prompt="deadline", timeout_s=10.0),
+        operator="owner",
+    )
+
+    assert response.text == "fallback"
+    assert first.timeouts == [pytest.approx(10.0)]
+    assert second.timeouts == [pytest.approx(6.0)]
+
+
+def test_streaming_fallback_shares_one_request_deadline(monkeypatch):
+    import ai.gateway.client as gateway_client
+    from ai.gateway.chain import ChainLeg
+
+    clock = _Clock()
+    first = _DeadlineProvider(clock, fail=True)
+    second = _DeadlineProvider(clock, text="fallback")
+    monkeypatch.setattr(gateway_client.time, "perf_counter", clock.perf_counter)
+    monkeypatch.setattr(
+        gateway_client,
+        "resolve_chain",
+        lambda role: (ChainLeg("first", "m1"), ChainLeg("second", "m2")),
+    )
+
+    answer = "".join(
+        GatewayClient({"first": first, "second": second}, cache=None).stream_sync(
+            ModelRequest(prompt="deadline", timeout_s=10.0),
+            operator="owner",
+        )
+    )
+
+    assert answer == "fallback"
+    assert first.timeouts == [pytest.approx(10.0)]
+    assert second.timeouts == [pytest.approx(6.0)]

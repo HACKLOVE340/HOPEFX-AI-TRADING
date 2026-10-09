@@ -37,6 +37,8 @@ pytestmark = pytest.mark.unit
 def _clean_registry(monkeypatch):
     monkeypatch.setenv("BROKER_TYPE", "paper")
     monkeypatch.setenv("INITIAL_BALANCE", "100000")
+    # These isolation tests intentionally use the static offline demo quotes.
+    monkeypatch.setenv("PAPER_RAISE_ON_STALE", "false")
     reset_account_registry()
     yield
     reset_account_registry()

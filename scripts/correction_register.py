@@ -2217,6 +2217,17 @@ _ASSERTS_RE = re.compile(
     r"|\bself\.fail\("  # unittest: explicit failure
     r"|\bpytest\.raises\b"  # context-manager assertion
     r"|\bpytest\.fail\b"
+    # mock / AsyncMock call assertions — `execute.assert_awaited_once()`,
+    # `risk.assert_not_awaited()`, `spy.assert_called_once_with(...)`. Each fails
+    # the test when the call did not happen, which is what an assertion is. The
+    # patterns above knew only `self.assert*`, so a file whose every assertion was
+    # a mock assertion read as asserting nothing: F108 reported
+    # `tests/unit/test_signal_execution_score_contract.py` — which asserts three
+    # times, all three of them mock assertions — as a test file that asserts
+    # nothing, and a regenerated headline would have written that miscount into
+    # the register as truth. The probe was wrong; the register's own counts were
+    # right, and this is the difference between the two.
+    r"|\.assert_(?:not_)?(?:called|awaited|any_call|any_await|has_calls|has_awaits)\w*\("
 )
 
 
@@ -4819,7 +4830,8 @@ FINDINGS: list[Finding] = [
         "Production runs `python app.py` — the Dockerfile's CMD — not `run.py`, so the run-mode "
         "resolver is not in that path at all. `app.py` builds the component registry, the "
         "registry registers `engine`, and `init_trading_engine` auto-starts it whenever "
-        "`TRADING_MODE` is not live: `ENGINE_AUTOSTART` defaults to **true** on that branch. "
+        "`TRADING_MODE` was not live: the old default was true. As of 2026-10-05 "
+        "ENGINE_AUTOSTART defaults to false; opening the API is not consent to trade. "
         "Live is properly gated (it needs ENGINE_AUTOSTART and LIVE_TRADING_ENABLED both), so "
         "the exposure is paper rather than real money. Two things were missing rather than "
         "wrong. `core/health.py::_probe_components` reported api, config, database, cache, auth, "
@@ -4839,7 +4851,7 @@ FINDINGS: list[Finding] = [
         "`tests/unit/test_api_process_declares_its_trading_role.py` — seven of its nine fail on "
         "the pre-fix tree. The two that pass both ways are the API-only profile itself, which "
         "already worked: ENGINE_AUTOSTART=false schedules no engine, and the default paper "
-        "deployment still does — the second is the positive control, because 'never trade' "
+        "deployment now requires explicit opt-in — that is the positive control, because 'never trade' "
         "would otherwise pass the first while removing the product.",
         "python scripts/correction_register.py --id API-TRADING-ROLE",
         _p_api_trading_role,

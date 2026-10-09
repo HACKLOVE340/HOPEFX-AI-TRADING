@@ -87,7 +87,14 @@ class TestFeedHealthIsObservable:
 
         h = FeedHealth.from_tick(last_tick_at=_at(2.0), sources_up=2, sources_total=6)
         payload = json.loads(json.dumps(h.as_dict()))
-        assert set(payload) >= {"state", "is_live", "age_s", "sources_up", "sources_total", "observed_at"}
+        assert set(payload) >= {
+            "state",
+            "is_live",
+            "age_s",
+            "sources_up",
+            "sources_total",
+            "observed_at",
+        }
         assert payload["state"] in ("healthy", "degraded", "outage")
 
 
@@ -248,3 +255,40 @@ class TestTheSupervisorTiesThemTogether:
         assert sup.outage_since is not None
         sup.observe(last_tick_at=_at(0.5), sources_up=4, sources_total=6)
         assert sup.outage_since is None, "recovery clears the outage start"
+
+
+def test_signal_engine_records_evaluation_when_market_data_is_unavailable(monkeypatch):
+    """A feed outage records skipped evaluation work without creating an order."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from core import signal_engine
+    from importlib import import_module
+
+    orchestrator_module = import_module("data_layer.orchestrator")
+
+    recorded: list[dict] = []
+
+    async def no_data(_symbol, *, app_state):
+        return None
+
+    monkeypatch.setattr(signal_engine, "_SYMBOLS", ["XAUUSD"])
+    monkeypatch.setattr(signal_engine, "_fetch_market_data", no_data)
+    monkeypatch.setattr(
+        orchestrator_module,
+        "defer_feed_work",
+        lambda **kwargs: recorded.append(kwargs) or {"kind": kwargs["kind"]},
+    )
+
+    asyncio.run(signal_engine._tick(SimpleNamespace(strategy_brain=object())))
+
+    assert recorded == [
+        {
+            "kind": "signal_tick",
+            "payload": {"symbol": "XAUUSD", "source": "signal_engine"},
+            "reason": "market_data_unavailable",
+        }
+    ]
+    assert "direction" not in recorded[0]["payload"]
+    assert "order_id" not in recorded[0]["payload"]
+    assert "approved" not in recorded[0]["payload"]

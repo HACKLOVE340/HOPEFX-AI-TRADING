@@ -134,6 +134,57 @@ def setup_compression(app: FastAPI) -> None:
     logger.info("Response compression enabled (gzip, min 1 kB)")
 
 
+# ── Bearer header normalization ───────────────────────────────────────────────
+
+
+class BearerNormalizationMiddleware:
+    """Restore ``Authorization: Bearer`` from the ``X-Access-Token`` header.
+
+    The React SPA sends its access token both on the standard Authorization
+    header and on the custom X-Access-Token header. Some proxy chains (the
+    sandboxed preview edge in particular) strip the standard header, and
+    endpoints guarded by a bare ``fastapi.security.HTTPBearer`` have no
+    fallback — they 401'd even though the client had a perfectly valid token
+    in flight, and the SPA's retry-then-logout cascade bounced the user back
+    to /login a few seconds after a successful sign-in.
+
+    Copying the custom header into Authorization at the ASGI scope level means
+    every downstream security dependency sees a canonical bearer request,
+    without each endpoint having to know about the fallback header.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            headers = list(scope.get("headers") or [])
+            xat = None
+            has_auth = False
+            for key, value in headers:
+                if key == b"x-access-token":
+                    xat = value
+                elif key == b"authorization":
+                    has_auth = True
+            if xat and not has_auth:
+                token = xat.decode("latin-1").strip()
+                if token:
+                    headers.append((b"authorization", ("Bearer " + token).encode("latin-1")))
+                    scope = dict(scope, headers=headers)
+        await self.app(scope, receive, send)
+
+
+def setup_bearer_normalization(app: FastAPI) -> None:
+    """Register :class:`BearerNormalizationMiddleware`.
+
+    Registered after (i.e. outside) CSRF and the paywall so those layers also
+    observe the restored Authorization header; CORS stays outermost so
+    preflight is still handled first.
+    """
+    app.add_middleware(BearerNormalizationMiddleware)
+    logger.info("Bearer normalization enabled (X-Access-Token -> Authorization)")
+
+
 # ── CORS ──────────────────────────────────────────────────────────────────────
 
 
@@ -605,10 +656,12 @@ class CSRFMiddleware(BaseHTTPMiddleware):
       1. The ``hopefx_csrf`` cookie is present.
       2. The ``X-CSRF-Token`` request header matches the cookie value.
 
-    The token is issued by GET /api/auth/csrf-token and stored as a
-    SameSite=Strict cookie.  JavaScript reads the cookie and echoes it
-    back as a header — cross-origin requests cannot do this because
-    SameSite=Strict prevents the cookie from being sent cross-origin.
+    The token is issued by GET /api/auth/csrf-token and stored as a cookie
+    whose SameSite comes from ``auth.router._cookie_flags`` (Lax by default,
+    None behind HTTPS).  JavaScript reads the cookie and echoes it back as a
+    header.  The header echo is what stops cross-origin requests — a
+    cross-site page cannot read the cookie to echo it — so the defence does
+    not depend on SameSite being Strict.
 
     Set CSRF_PROTECTION=false to disable in dev/test environments.
 
@@ -638,6 +691,17 @@ class CSRFMiddleware(BaseHTTPMiddleware):
         # for all external requests.
         client_ip = request.client.host if request.client else ""
         if client_ip in self._LOOPBACK_ADDRS and request.headers.get(self._INTERNAL_HEADER) == "1":
+            return await call_next(request)
+
+        # Token-header bypass: CSRF is an attack on AMBIENT cookie credentials.
+        # A request that authenticates with an explicit token header cannot be
+        # forged cross-site (browsers refuse custom headers without a CORS
+        # preflight, which the origin allowlist rejects), so the double-submit
+        # check adds nothing. It is also impossible to satisfy in contexts that
+        # block third-party cookies entirely (cross-site iframes on WebKit/iOS),
+        # where the hopefx_csrf cookie can never be stored.
+        _auth_hdr = request.headers.get("authorization", "")
+        if (_auth_hdr.lower().startswith("bearer ") and len(_auth_hdr) > 7) or request.headers.get("x-access-token"):
             return await call_next(request)
 
         cookie_token = request.cookies.get(_CSRF_COOKIE, "")
@@ -866,7 +930,10 @@ class SubscriptionPaywallMiddleware(BaseHTTPMiddleware):
         # Resolve the caller. An unauthenticated request is not the paywall's
         # problem — let the route's own auth dependency return 401.
         token = request.headers.get("authorization", "")
-        token = token[7:] if token.lower().startswith("bearer ") else request.cookies.get("hopefx_access_token", "")
+        if token.lower().startswith("bearer "):
+            token = token[7:]
+        else:
+            token = request.headers.get("x-access-token") or request.cookies.get("hopefx_access_token", "")
         if not token:
             return await call_next(request)
         try:
@@ -942,4 +1009,5 @@ def register_all(app: FastAPI) -> None:
     # Outside the security-header middleware so it compresses the final body,
     # but inside CORS so preflight responses are not needlessly wrapped.
     setup_compression(app)
+    setup_bearer_normalization(app)
     setup_cors(app)  # outermost — handles preflight first

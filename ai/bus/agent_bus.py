@@ -58,6 +58,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -119,6 +120,12 @@ class AgentBus:
         self._subs: dict[str, dict[str, list[Subscription]]] = {}
         self._fanout: Callable[[str, dict[str, Any]], None] | None = None
         self._fanout_label = _FANOUT_NOT_INSTALLED
+        self._remote_loop: asyncio.AbstractEventLoop | None = None
+        self._remote_tasks: dict[str, asyncio.Task[None]] = {}
+        # Transport metadata only. It never enters AgentMessage, but lets a
+        # degraded local event-bus path refuse to echo this process's own
+        # fan-out back into its subscribers.
+        self._origin = uuid.uuid4().hex
 
     # -- subscription ----------------------------------------------------------
 
@@ -147,6 +154,7 @@ class AgentBus:
         sub = Subscription(topic=topic, operator=operator, subscriber=subscriber, callback=callback)
         with self._lock:
             self._subs.setdefault(operator, {}).setdefault(topic, []).append(sub)
+        self._ensure_remote_consumer(operator)
         return sub
 
     def unsubscribe(self, subscription: Subscription) -> bool:
@@ -156,12 +164,95 @@ class AgentBus:
             handlers = topics.get(subscription.topic, [])
             if subscription in handlers:
                 handlers.remove(subscription)
+                if not any(self._subs.get(subscription.operator, {}).values()):
+                    self._subs.pop(subscription.operator, None)
+                    self._stop_remote_consumer(subscription.operator)
                 return True
         return False
 
     def subscriber_count(self, *, operator: str) -> int:
         with self._lock:
             return sum(len(v) for v in self._subs.get(operator, {}).values())
+
+    def enable_remote_receive(self, loop: asyncio.AbstractEventLoop) -> None:
+        """Start one cross-worker reader for every operator with subscribers.
+
+        The reader is demand-driven: an operator with no local subscriber has
+        nothing to deliver to, so opening a Redis pub/sub channel for it only
+        consumes a connection and creates an unbounded operator lifecycle.
+        """
+        with self._lock:
+            self._remote_loop = loop
+            operators = tuple(self._subs)
+        for operator in operators:
+            self._ensure_remote_consumer(operator)
+
+    def disable_remote_receive(self) -> None:
+        """Cancel all operator readers and stop creating new ones."""
+        with self._lock:
+            loop = self._remote_loop
+            self._remote_loop = None
+            tasks = tuple(self._remote_tasks.values())
+            self._remote_tasks.clear()
+
+        def _cancel_all() -> None:
+            for task in tasks:
+                task.cancel()
+
+        if loop is not None and not loop.is_closed():
+            loop.call_soon_threadsafe(_cancel_all)
+
+    def remote_receiver_count(self) -> int:
+        """Number of operator receive loops currently owned by this process."""
+        with self._lock:
+            return sum(1 for task in self._remote_tasks.values() if not task.done())
+
+    def _ensure_remote_consumer(self, operator: str) -> None:
+        with self._lock:
+            loop = self._remote_loop
+        if loop is None or loop.is_closed():
+            return
+
+        def _start() -> None:
+            with self._lock:
+                if self._remote_loop is not loop:
+                    return
+                if not any(self._subs.get(operator, {}).values()):
+                    return
+                existing = self._remote_tasks.get(operator)
+                if existing is not None and not existing.done():
+                    return
+                task = loop.create_task(consume(self, operator))
+                self._remote_tasks[operator] = task
+
+            def _finished(done: asyncio.Task[None]) -> None:
+                with self._lock:
+                    if self._remote_tasks.get(operator) is done:
+                        self._remote_tasks.pop(operator, None)
+                if done.cancelled():
+                    return
+                try:
+                    exc = done.exception()
+                except asyncio.CancelledError:
+                    return
+                if exc is not None:
+                    logger.error(
+                        "agent bus: remote receive loop for %s stopped: %s",
+                        operator,
+                        type(exc).__name__,
+                    )
+
+            task.add_done_callback(_finished)
+
+        loop.call_soon_threadsafe(_start)
+
+    def _stop_remote_consumer(self, operator: str) -> None:
+        with self._lock:
+            loop = self._remote_loop
+            task = self._remote_tasks.pop(operator, None)
+        if task is None or loop is None or loop.is_closed():
+            return
+        loop.call_soon_threadsafe(task.cancel)
 
     # -- publishing ------------------------------------------------------------
 
@@ -235,7 +326,14 @@ class AgentBus:
         if publisher is None:
             return self._fanout_label
         try:
-            publisher(f"{CHANNEL}:{operator}", {"type": "agent_message", **message.as_dict()})
+            publisher(
+                f"{CHANNEL}:{operator}",
+                {
+                    "type": "agent_message",
+                    "_agent_origin": self._origin,
+                    **message.as_dict(),
+                },
+            )
         except Exception as exc:
             # A transport failure is never the message's failure: it was
             # delivered in this process, and the report says what the other
@@ -255,7 +353,7 @@ class AgentBus:
         Local delivery only. Re-publishing what was received would send it back
         out, and every worker would rebroadcast every message for ever.
         """
-        fields = {k: v for k, v in payload.items() if k not in {"type", "_trace"}}
+        fields = {k: v for k, v in payload.items() if k not in {"type", "_trace", "_trace_context", "_agent_origin"}}
         message = AgentMessage.from_dict(fields)
         delivered, failed = self._dispatch(message, operator=operator, topic=message.recipient)
         return Delivery(delivered=delivered, failed=failed, fanout="received from another worker")
@@ -280,7 +378,12 @@ def reset_for_testing() -> None:
         _BUS = None
 
 
-def install_redis_fanout(bus: AgentBus, loop: asyncio.AbstractEventLoop) -> str:
+def install_redis_fanout(
+    bus: AgentBus,
+    loop: asyncio.AbstractEventLoop,
+    *,
+    receive: bool = False,
+) -> str:
     """Point `bus`'s fan-out at `core.event_bus`, from a startup factory.
 
     Returns the label it installed, so the caller can log the same words the
@@ -295,9 +398,14 @@ def install_redis_fanout(bus: AgentBus, loop: asyncio.AbstractEventLoop) -> str:
     def _publish(channel: str, payload: dict[str, Any]) -> None:
         asyncio.run_coroutine_threadsafe(core_bus.publish(channel, payload), loop)
 
-    label = (
-        "published to core.event_bus for other workers; a worker receives them only where AgentBus.consume is running"
-    )
+    if receive:
+        bus.enable_remote_receive(loop)
+        label = (
+            "published to core.event_bus for other workers; receive loops start "
+            "per operator when this worker has a subscriber"
+        )
+    else:
+        label = "published to core.event_bus for other workers; receive lifecycle is not enabled"
     bus.enable_fanout(_publish, label=label)
     return label
 
@@ -305,13 +413,20 @@ def install_redis_fanout(bus: AgentBus, loop: asyncio.AbstractEventLoop) -> str:
 async def consume(bus: AgentBus, operator: str) -> None:
     """Read one operator's channel and deliver into this process. Runs forever.
 
-    Kept explicit rather than started automatically: an unread channel is a
-    visible gap, and a subscription that silently never fires is not.
+    Startup enables this on demand for operators that actually have local
+    subscribers. Keeping the coroutine explicit lets tests and lifecycle code
+    prove when a reader exists instead of hiding transport work in an import.
     """
     from core.event_bus import bus as core_bus
 
     async for payload in core_bus.subscribe(f"{CHANNEL}:{operator}"):
         if not isinstance(payload, dict) or payload.get("type") != "agent_message":
+            continue
+        if payload.get("_agent_origin") == bus._origin:
+            # core.event_bus deliberately falls back to a local queue when
+            # Redis is unavailable. Without an origin marker that degraded path
+            # would deliver a local publish twice: direct, then echoed through
+            # the local transport subscriber.
             continue
         try:
             bus.deliver_remote(payload, operator=operator)

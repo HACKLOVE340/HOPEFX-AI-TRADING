@@ -932,55 +932,104 @@ class TestRedisState:
         mock_redis.load_state_on_boot.assert_called_once()
 
     def test_close_position_removes_from_redis(self):
+        """The closed position must be absent from what is persisted.
+
+        This asserted `remove_position` was called. That call still exists but is
+        deliberately suppressed inside a snapshot-writing operation
+        (`_suspend_redis_writes`), because the account lock now commits ONE
+        coherent snapshot instead of per-key edits: the wrapper calls
+        `save_account_snapshot(**self._snapshot_payload())` from `self.positions`,
+        which no longer holds the symbol. The guarantee is unchanged and the
+        mechanism moved, so assert the guarantee — which is what the name means.
+        """
         from brokers.paper_trading import PaperTradingBroker
 
         broker = PaperTradingBroker(slippage_model="zero", seed=0)
         broker.connected = True
         mock_redis = MagicMock()
+        # A redis that answers with something the restore can interpret. Without
+        # this the mock returns a Mock, the fail-closed restore refuses the write,
+        # and the test fails on the guard rather than on its own assertion.
+        mock_redis.load_state_on_boot.return_value = {"positions": []}
         broker._redis_state = mock_redis
         _buy(broker)
         broker.close_position("EURUSD")
-        mock_redis.remove_position.assert_called_once_with("EURUSD")
 
-    def test_close_position_redis_exception_does_not_raise(self):
+        assert mock_redis.save_account_snapshot.called, "the close persisted nothing"
+        persisted = mock_redis.save_account_snapshot.call_args.kwargs["positions"]
+        symbols = [p.get("symbol") if isinstance(p, dict) else getattr(p, "symbol", None) for p in persisted]
+        assert "EURUSD" not in symbols, f"the closed position is still persisted: {persisted}"
+
+    def test_close_with_a_failed_snapshot_commit_is_not_reported_as_success(self):
+        """A close whose durable record cannot be written must not look like a close.
+
+        Renamed from `..._does_not_raise` for the same reason as the place-order
+        case: the commit failure propagates. The old body injected into
+        `remove_position`, which is never called inside a snapshot transaction, so
+        its failure was unreachable and the test asserted nothing but the absence
+        of an exception.
+        """
         from brokers.paper_trading import PaperTradingBroker
 
         broker = PaperTradingBroker(slippage_model="zero", seed=0)
         broker.connected = True
         mock_redis = MagicMock()
-        mock_redis.remove_position.side_effect = RuntimeError("redis down")
+        mock_redis.load_state_on_boot.return_value = {"positions": []}
         broker._redis_state = mock_redis
         _buy(broker)
-        # Should not raise
-        broker.close_position("EURUSD")
+
+        mock_redis.save_account_snapshot.side_effect = RuntimeError("redis down")
+        with pytest.raises(RuntimeError, match="redis down"):
+            broker.close_position("EURUSD")
 
     def test_place_order_attempts_redis_save(self):
-        # The redis block is entered when _redis_state is set.
-        # order.filled_price doesn't exist on the Order dataclass, so the
-        # AttributeError is caught and logged — save_order may or may not be
-        # called depending on where the error occurs.  We verify the block is
-        # entered by confirming no exception propagates to the caller.
-        from brokers.paper_trading import PaperTradingBroker
+        """A fill persists the account snapshot.
+
+        The comment this replaces admitted the test could not check its own name:
+        `order.filled_price` did not exist on the dataclass, the AttributeError was
+        caught and logged, and "save_order may or may not be called" was verified
+        by asserting that nothing raised. A test that cannot fail is not a test.
+        The snapshot write is the observable interaction now; assert it.
+        """
         from brokers.base import OrderStatus
+        from brokers.paper_trading import PaperTradingBroker
 
         broker = PaperTradingBroker(slippage_model="zero", seed=0)
         broker.connected = True
         mock_redis = MagicMock()
+        mock_redis.load_state_on_boot.return_value = {"positions": []}
         broker._redis_state = mock_redis
         order = _buy(broker)
-        # Order must still be filled — Redis failure must not affect the result
-        assert order.status == OrderStatus.FILLED
 
-    def test_place_order_redis_exception_does_not_raise(self):
+        # Redis must not affect the order result...
+        assert order.status == OrderStatus.FILLED
+        # ...and the fill must reach persistence.
+        mock_redis.save_account_snapshot.assert_called_once()
+
+    def test_place_order_with_a_failed_snapshot_commit_is_not_reported_as_success(self):
+        """A fill whose durable record cannot be written must not look like a fill.
+
+        Renamed from `..._does_not_raise`, because that is the opposite of the
+        contract: the consistency wrapper restores the account from what was
+        actually persisted and then re-raises, so the failure is loud rather than
+        swallowed. The old body injected into `save_order`, which this broker no
+        longer calls — the failure it set up was unreachable, so the test passed
+        without exercising anything at all.
+        """
         from brokers.paper_trading import PaperTradingBroker
 
         broker = PaperTradingBroker(slippage_model="zero", seed=0)
         broker.connected = True
         mock_redis = MagicMock()
-        mock_redis.save_order.side_effect = RuntimeError("redis down")
+        mock_redis.load_state_on_boot.return_value = {"positions": []}
+        mock_redis.save_account_snapshot.side_effect = RuntimeError("redis down")
         broker._redis_state = mock_redis
-        # Should not raise
-        _buy(broker)
+
+        with pytest.raises(RuntimeError, match="redis down"):
+            _buy(broker)
+        # Fail-closed: the book is restored from what was really persisted, so the
+        # order that could not be recorded left no phantom position behind.
+        assert list(broker.positions) == [], f"a phantom position survived a failed commit: {list(broker.positions)}"
 
 
 # ---------------------------------------------------------------------------

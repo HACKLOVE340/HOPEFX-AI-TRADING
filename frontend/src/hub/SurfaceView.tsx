@@ -15,6 +15,8 @@
 import React from 'react';
 import { Pin, Table as TableIcon, X } from 'lucide-react';
 import type { Surface } from './workspace';
+import type { PanelDescriptor } from './panelSchema';
+import type { Strategy } from './layoutStrategy';
 import { surfaceData, type SurfaceData } from './surfaceData';
 import { focusTransition } from './spatial';
 import {
@@ -76,7 +78,7 @@ const C = {
 } as const;
 
 const label: React.CSSProperties = {
-  fontSize: 9,
+  fontSize: 'var(--fs-micro)',
   fontWeight: 800,
   letterSpacing: '.14em',
   textTransform: 'uppercase',
@@ -216,6 +218,8 @@ export interface SurfaceViewProps {
    * Defaults to the tier so a caller that has no layout still renders sensibly.
    */
   span?: number;
+  descriptor?: PanelDescriptor;
+  layoutStrategy?: Strategy;
   focused: boolean;
   /** The AI is talking about this surface right now (§9, §10). */
   spokenAbout?: boolean;
@@ -230,7 +234,7 @@ export interface SurfaceViewProps {
 }
 
 export const SurfaceView: React.FC<SurfaceViewProps> = ({
-  surface, span, focused, spokenAbout = false, onClose, onPin, onDrill,
+  surface, span, descriptor, layoutStrategy, focused, spokenAbout = false, onClose, onPin, onDrill,
 }) => {
   const Renderer = RENDERERS[surface.kind];
   const Table = TABLES[surface.kind];
@@ -263,9 +267,16 @@ export const SurfaceView: React.FC<SurfaceViewProps> = ({
   }, []);
   const markAffordance = affordanceVisibility(pointer, 'on-hover');
 
+  const describedBy = descriptor ? `panel-description-${surface.id}` : undefined;
+
   return (
     <section
-      aria-label={surface.meaning}
+      aria-label={descriptor?.a11y.label ?? surface.meaning}
+      aria-describedby={describedBy}
+      data-panel-schema={descriptor ? 'generated' : undefined}
+      data-panel-role={descriptor?.a11y.role}
+      data-panel-animated={descriptor ? String(descriptor.a11y.animated) : undefined}
+      data-layout-strategy={layoutStrategy}
       // Announced, not only drawn. A highlight that exists solely as a border
       // colour tells a screen-reader user nothing about which panel the AI is
       // describing — §27, and colour is never the only indicator here.
@@ -316,6 +327,24 @@ export const SurfaceView: React.FC<SurfaceViewProps> = ({
         boxSizing: 'border-box',
       }}
     >
+      {descriptor && (
+        <span
+          id={describedBy}
+          style={{
+            position: 'absolute',
+            width: 1,
+            height: 1,
+            padding: 0,
+            margin: -1,
+            overflow: 'hidden',
+            clip: 'rect(0, 0, 0, 0)',
+            whiteSpace: 'nowrap',
+            border: 0,
+          }}
+        >
+          {descriptor.a11y.description}
+        </span>
+      )}
       <header style={{ display: 'flex', alignItems: 'flex-start', gap: 8, justifyContent: 'space-between' }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ ...label, color: spokenAbout ? C.speak : C.quiet }}>
@@ -363,7 +392,11 @@ export const SurfaceView: React.FC<SurfaceViewProps> = ({
       </header>
 
       <div style={{ minWidth: 0, overflow: 'hidden' }}>
-        {!Renderer ? (
+        {descriptor && !descriptor.renderable ? (
+          <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: C.warn, lineHeight: 1.6 }}>
+            {descriptor.reason}
+          </p>
+        ) : !Renderer ? (
           // Stated, not blank. A missing renderer that draws nothing is
           // indistinguishable from data that has not arrived.
           <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: C.warn, lineHeight: 1.6 }}>

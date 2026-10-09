@@ -12,6 +12,7 @@ Abstract base class for all broker integrations.
 import asyncio
 import functools
 import logging
+import math
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable
@@ -359,8 +360,8 @@ class MarketOrderResult:
     """
 
     order_id: str
-    average_fill_price: float
-    filled_quantity: float
+    average_fill_price: float | None
+    filled_quantity: float | None
     status: str
     pnl: float = 0.0
     commission: float = 0.0
@@ -375,7 +376,7 @@ class MarketOrderResult:
     brackets_requested: bool = False
 
     @property
-    def fill_price(self) -> float:
+    def fill_price(self) -> float | None:
         """Alias used by some call sites."""
         return self.average_fill_price
 
@@ -385,18 +386,38 @@ class MarketOrderResult:
 
         def _g(*names: str, default: Any = None) -> Any:
             for n in names:
-                v = getattr(order, n, None)
+                v = order.get(n) if isinstance(order, dict) else getattr(order, n, None)
                 if v is not None:
                     return v
             return default
 
+        def _measurement(*names: str) -> float | None:
+            value = _g(*names)
+            if value is None or isinstance(value, bool):
+                return None
+            try:
+                measured = float(value)
+            except (ValueError, TypeError, OverflowError):
+                return None
+            return measured if math.isfinite(measured) else None
+
         status = _g("status", default="")
-        status_str = getattr(status, "value", status)
+        status_str = str(getattr(status, "value", status) or "").lower()
+        if status_str in {"partially_filled", "partial_fill"}:
+            status_str = "partial"
+        order_id = str(_g("order_id", "id", default="") or "")
+        # Requested quantity and limit price describe intent, never execution.
+        # Keep missing measurements unavailable so every downstream caller can
+        # reconcile the acknowledgement without counting a fictional fill.
+        fill_price = _measurement("average_fill_price", "average_price", "fill_price", "filled_price")
+        filled_quantity = _measurement("filled_quantity")
+        if status_str in {"filled", "partial"} and (not order_id or filled_quantity is None or filled_quantity <= 0):
+            status_str = "uncertain"
         return cls(
-            order_id=str(_g("order_id", "id", default="") or ""),
-            average_fill_price=float(_g("average_fill_price", "average_price", "price", default=0.0) or 0.0),
-            filled_quantity=float(_g("filled_quantity", "quantity", default=0.0) or 0.0),
-            status=str(status_str or ""),
+            order_id=order_id,
+            average_fill_price=fill_price,
+            filled_quantity=filled_quantity,
+            status=status_str,
             pnl=float(_g("pnl", "realized_pnl", default=0.0) or 0.0),
             commission=float(_g("commission", default=0.0) or 0.0),
             slippage=float(_g("slippage", default=0.0) or 0.0),

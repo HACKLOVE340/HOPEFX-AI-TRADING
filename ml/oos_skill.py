@@ -246,9 +246,9 @@ def skill_over_base_rate_check(metrics: Mapping[str, Any]) -> tuple[bool, str]:
     1. ``oos_accuracy`` > ``oos_majority_baseline_accuracy`` (strictly);
     2. ``oos_auc_ci_low`` > 0.5 (strictly).
 
-    A missing, non-numeric or non-finite value refuses, as does a baseline
-    outside [0.5, 1.0] — the majority class is right at least half the time by
-    definition, so anything else was not computed by :func:`oos_skill_metrics`.
+    A missing, non-numeric or non-finite value refuses. Accuracy and AUC must
+    be probabilities in [0, 1], and the majority baseline in [0.5, 1.0].
+    Values outside these ranges were not computed by :func:`oos_skill_metrics`.
     """
     values: dict[str, float] = {}
     for key in REQUIRED_KEYS:
@@ -266,6 +266,10 @@ def skill_over_base_rate_check(metrics: Mapping[str, Any]) -> tuple[bool, str]:
     auc_low = values["oos_auc_ci_low"]
     if not 0.5 <= base <= 1.0:
         return False, f"oos_majority_baseline_accuracy {base:.4f} is outside [0.5, 1.0]; it cannot be a majority rate"
+    if not 0.0 <= acc <= 1.0:
+        return False, f"oos_accuracy {acc:.4f} is outside [0, 1]; it cannot be an accuracy probability"
+    if not 0.0 <= auc_low <= 1.0:
+        return False, f"oos_auc_ci_low {auc_low:.4f} is outside [0, 1]; it cannot be an AUC bound"
     if not acc > base:
         return False, (
             f"OOS accuracy {acc:.4f} is not above the always-majority baseline {base:.4f} on the same window — "

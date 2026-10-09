@@ -284,7 +284,7 @@ Audit Dockerfile, docker/, docker-compose*.yml, k8s/, helm/ and
   2. Are health checks real (do they verify feed + broker + DB), or do they
      return 200 unconditionally?
   3. There are 21 workflows. Which are dead, duplicated, or never green?
-  4. Does the Docker image match the documented Python 3.10 target everywhere?
+  4. Does the Docker image match the documented Python range (3.11-3.12) everywhere?
   5. Secrets: anything reachable in a built image or a workflow log.
 ```
 

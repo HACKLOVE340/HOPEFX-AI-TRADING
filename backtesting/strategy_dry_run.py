@@ -241,7 +241,11 @@ def _child_script(payload: dict[str, Any]) -> str:
 
         class _Contract:
             # BaseStrategy's two-step contract, uncaught: an exception here
-            # propagates to the adapter, which RECORDS it per bar.
+            # propagates to the adapter, which RECORDS it per bar. It declares
+            # the contract it implements (a frame in, a signal out); without the
+            # declaration the adapter refuses every bar, correctly, as unsupported.
+            input_contract = "ohlcv_frame"
+
             def __init__(self, inner, window):
                 self.inner = inner
                 self.window = window

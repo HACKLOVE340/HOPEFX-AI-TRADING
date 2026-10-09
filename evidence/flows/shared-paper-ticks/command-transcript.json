@@ -1,0 +1,28 @@
+{
+  "scope": "partial source snapshot, branch claude/add-new-skills-lys862",
+  "baseline": "30d674e8f9c4bdeeb4896a812f56d4bc1d19b014",
+  "red": {
+    "command": "PYTHONPATH=source-snapshot python -m unittest discover -s source-snapshot/tests/unit -p test_shared_paper_tick_bridge.py",
+    "result": "11 run, 4 failures: stale enrichment, source timestamp, out-of-order bracket, opposite-side tracker close"
+  },
+  "green": [
+    {
+      "command": "PYTHONPATH=source-snapshot python -m unittest discover -s source-snapshot/tests/unit -p test_shared_paper_tick_bridge.py",
+      "result": "18 passed"
+    },
+    {
+      "command": "PYTHONPATH=source-snapshot python -m unittest discover -s source-snapshot/tests/unit -p 'test_*execution*.py'",
+      "result": "32 passed"
+    },
+    {
+      "command": "python -m py_compile source-snapshot/hopefx_engine.py source-snapshot/brokers/paper_trading.py source-snapshot/tests/unit/test_shared_paper_tick_bridge.py",
+      "result": "passed"
+    },
+    {
+      "command": "PYTHONPATH=task-deps python -m ruff check source-snapshot/hopefx_engine.py source-snapshot/brokers/paper_trading.py source-snapshot/tests/unit/test_shared_paper_tick_bridge.py --statistics",
+      "result": "66 existing branch baseline findings; test file clean; no new findings"
+    }
+  ],
+  "pending": "Full repository pre-commit cannot be run without the full git workspace; owner explicitly deferred full verification. Redis/feed/browser/venue end-to-end not proven. Timestamp ordering in Redis multiworker/restart is unproven.",
+  "safety": "No live activation, model promotion or weakened risk control."
+}

@@ -130,6 +130,7 @@ def test_the_operator_endpoints_exist():
         "/trading/accounts",
         "/trading/accounts/{account_user_id}",
         "/trading/positions",
+        "/trading/engine/fills",
     }
 
 

@@ -89,6 +89,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import io
 import json
 import logging
 import math
@@ -136,6 +137,27 @@ def is_active_state(state: object) -> bool:
     return state == STATE_ACTIVE or state in LEGACY_ACTIVE_STATES
 
 
+def resolve_target_horizon_bars(entry: dict[str, Any] | None) -> int | None:
+    """Resolve one unambiguous positive target horizon from registry provenance."""
+    if not isinstance(entry, dict):
+        return None
+    values: list[int] = []
+    for key in ("target_horizon_bars", "horizon", "hold_period_bars"):
+        raw = entry.get(key)
+        if raw is None or isinstance(raw, bool):
+            continue
+        try:
+            numeric = float(raw)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(numeric) or numeric <= 0 or not numeric.is_integer():
+            return None
+        values.append(int(numeric))
+    if not values or len(set(values)) != 1:
+        return None
+    return values[0]
+
+
 class StaleTrainingDataError(RuntimeError, ValueError):
     """Promotion refused: the candidate's training data is missing a
     ``data_end`` or ends more than ``MODEL_MAX_AGE_DAYS`` ago.
@@ -164,6 +186,19 @@ def _max_model_age_days() -> int:
     return int(os.getenv("MODEL_MAX_AGE_DAYS", "30"))
 
 
+def _positive_whole_number(raw: object) -> int | None:
+    """Preserve a declared bar count or duration without truncating it."""
+    if isinstance(raw, bool):
+        return None
+    try:
+        parsed = int(raw)
+        if not isinstance(raw, str) and raw != parsed:
+            return None
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return parsed if parsed > 0 else None
+
+
 # ── SHA-256 helper ────────────────────────────────────────────────────────────
 
 
@@ -180,6 +215,12 @@ def sha256_file(path: Path, chunk: int = 1 << 20) -> str:
 
 
 # ── ModelRegistry ─────────────────────────────────────────────────────────────
+
+
+#: Prefix of every ``verify`` message whose bytes differ from the recorded digest.
+#: Callers that must fail closed on tampering test for this, not for a message
+#: fragment they might not match.
+CHECKSUM_MISMATCH_MARKER = "SHA-256 MISMATCH"
 
 
 class ModelRegistry:
@@ -252,6 +293,10 @@ class ModelRegistry:
         oos_auc_ci_low: float | None = None,
         oos_balanced_accuracy: float | None = None,
         oos_base_rate: float | None = None,
+        symbol: str | None = None,
+        symbols: list[str] | tuple[str, ...] | None = None,
+        timeframe_s: int | None = None,
+        target_horizon_bars: int | None = None,
     ) -> dict[str, Any]:
         """
         Register a model artifact in the manifest.
@@ -286,6 +331,8 @@ class ModelRegistry:
         oos_auc_ci_low : Lower 95% bound on OOS AUC (moving-block bootstrap).
                         Required for :meth:`promote`; must be above 0.5.
         oos_balanced_accuracy, oos_base_rate : Recorded for the reader.
+        timeframe_s   : Bar duration in seconds used by this model.
+        target_horizon_bars : Number of bars ahead used by its target.
 
         Returns
         -------
@@ -300,6 +347,8 @@ class ModelRegistry:
             raise ValueError("name must be a non-empty string")
         if state not in (STATE_STAGING, STATE_RETIRED):
             raise ValueError("state must be 'staging' or 'retired' on registration")
+        if not isinstance(sharpe_gate_passed, bool):
+            raise ValueError("sharpe_gate_passed must be a boolean")
 
         file_path = Path(file_path)
         if not file_path.exists():
@@ -318,7 +367,7 @@ class ModelRegistry:
             "oos_accuracy": round(float(oos_accuracy), 6),
             "oos_auc": round(float(oos_auc), 6),
             "oos_p_value": round(float(oos_p_value), 8),
-            "sharpe_gate_passed": bool(sharpe_gate_passed),
+            "sharpe_gate_passed": sharpe_gate_passed,
             "n_trades": int(n_trades) if n_trades is not None else None,
             "feature_count": int(feature_count),
             "notes": notes,
@@ -326,6 +375,30 @@ class ModelRegistry:
         }
         if sharpe is not None:
             entry["sharpe"] = round(float(sharpe), 6)
+
+        declared_symbols: list[str] = []
+        if symbol is not None and str(symbol).strip():
+            declared_symbols.append(str(symbol).strip())
+        if symbols is not None:
+            declared_symbols.extend(str(value).strip() for value in symbols if str(value).strip())
+        if declared_symbols:
+            unique_symbols = list(dict.fromkeys(declared_symbols))
+            if len(unique_symbols) == 1:
+                entry["symbol"] = unique_symbols[0]
+            else:
+                entry["symbols"] = unique_symbols
+
+        if timeframe_s is not None:
+            parsed_timeframe = _positive_whole_number(timeframe_s)
+            if parsed_timeframe is None:
+                raise ValueError("timeframe_s must be a positive whole number of seconds")
+            entry["timeframe_s"] = parsed_timeframe
+        if target_horizon_bars is not None:
+            parsed_horizon = _positive_whole_number(target_horizon_bars)
+            if parsed_horizon is None:
+                raise ValueError("target_horizon_bars must be a positive whole number")
+            entry["target_horizon_bars"] = parsed_horizon
+
         # Absent stays absent: the promotion gate reads a missing value as
         # "not measured" and refuses, where a 0.0 default would read as a
         # measurement. Same 6-dp rounding as oos_accuracy, so a tie stays a tie.
@@ -339,6 +412,8 @@ class ModelRegistry:
                 entry[key] = round(float(value), 6)
 
         manifest = self._load()
+        if name in manifest["versions"]:
+            raise ValueError(f"Model version '{name}' is already registered; register a new candidate identity")
         manifest["versions"][name] = entry
         self._save(manifest)
 
@@ -361,9 +436,32 @@ class ModelRegistry:
           2. OOS p-value  <  _MAX_OOS_PVAL
           3. sharpe_gate_passed == True  (when _REQUIRE_SHARPE_GATE)
         """
-        acc = float(entry.get("oos_accuracy", 0.0))
-        pval = float(entry.get("oos_p_value", 1.0))
-        sharpe_ok = bool(entry.get("sharpe_gate_passed", False))
+        if not math.isfinite(_MIN_OOS_ACC) or not 0.0 <= _MIN_OOS_ACC <= 1.0:
+            return False, "OOS accuracy threshold is outside the finite [0, 1] range"
+        if not math.isfinite(_MAX_OOS_PVAL) or not 0.0 <= _MAX_OOS_PVAL <= 1.0:
+            return False, "OOS p-value threshold is outside the finite [0, 1] range"
+        raw_acc = entry.get("oos_accuracy")
+        raw_pval = entry.get("oos_p_value")
+        raw_sharpe = entry.get("sharpe_gate_passed", False)
+        if (
+            isinstance(raw_acc, bool)
+            or not isinstance(raw_acc, int | float)
+            or not math.isfinite(raw_acc)
+            or not 0.0 <= raw_acc <= 1.0
+        ):
+            return False, "OOS accuracy is missing or outside the finite [0, 1] range"
+        if (
+            isinstance(raw_pval, bool)
+            or not isinstance(raw_pval, int | float)
+            or not math.isfinite(raw_pval)
+            or not 0.0 <= raw_pval <= 1.0
+        ):
+            return False, "OOS p-value is missing or outside the finite [0, 1] range"
+        if not isinstance(raw_sharpe, bool):
+            return False, "Sharpe gate verdict must be a boolean"
+        acc = float(raw_acc)
+        pval = float(raw_pval)
+        sharpe_ok = raw_sharpe
 
         if acc < _MIN_OOS_ACC:
             return False, (
@@ -377,6 +475,32 @@ class ModelRegistry:
         if _REQUIRE_SHARPE_GATE and not sharpe_ok:
             return False, ("Sharpe gate not passed. Run multi-symbol backtest with N >= 600 trades.")
         return True, (f"Gate passed: acc={acc:.4f}, p={pval:.6f}, sharpe_ok={sharpe_ok}")
+
+    @staticmethod
+    def _serving_provenance_check(entry: dict[str, Any]) -> tuple[bool, str]:
+        """Require enough provenance to know what an active artifact may score."""
+        declared: list[str] = []
+        symbol = entry.get("symbol")
+        if isinstance(symbol, str) and symbol.strip():
+            declared.append(symbol.strip())
+        symbols = entry.get("symbols")
+        if isinstance(symbols, (list, tuple, set)):
+            declared.extend(str(value).strip() for value in symbols if str(value).strip())
+        if not declared:
+            return False, "instrument contract missing (no symbol/symbols recorded)"
+
+        timeframe_s = _positive_whole_number(entry.get("timeframe_s"))
+        if timeframe_s is None:
+            return False, "timeframe contract missing or invalid"
+
+        horizon = resolve_target_horizon_bars(entry)
+        if horizon is None:
+            return False, "target horizon missing, invalid, or contradictory"
+
+        return True, (
+            f"serving provenance recorded: instruments={list(dict.fromkeys(declared))}, "
+            f"timeframe_s={timeframe_s}, target_horizon_bars={horizon}"
+        )
 
     @staticmethod
     def _base_rate_skill_check(entry: dict[str, Any]) -> tuple[bool, str]:
@@ -414,6 +538,8 @@ class ModelRegistry:
         except ValueError:
             return False, f"training data ends {raw!r}, which is not an ISO date"
         age = (datetime.now(UTC).date() - end).days
+        if age < 0:
+            return False, f"training data ends {end.isoformat()} in the future; recency cannot be proven"
         if age > limit:
             return False, f"training data ends {end.isoformat()}, {age} days old > MODEL_MAX_AGE_DAYS ({limit})"
         return True, f"training data ends {end.isoformat()}, {age} days old"
@@ -451,6 +577,11 @@ class ModelRegistry:
 
         Gate 0 — Training-data recency (``_data_recency_check``):
           ``data_end`` within MODEL_MAX_AGE_DAYS → else StaleTrainingDataError.
+
+        Gate 0b — Serving provenance (``_serving_provenance_check``):
+          - at least one explicit instrument symbol
+          - positive timeframe_s
+          - one unambiguous positive target horizon
 
         Gate 1 — Statistical quality (``_gate_check``):
           - OOS accuracy >= REGISTRY_MIN_OOS_ACC (default 0.60)
@@ -503,6 +634,12 @@ class ModelRegistry:
         fresh, fresh_reason = self._data_recency_check(entry)
         if not fresh:
             raise StaleTrainingDataError(f"Promotion gate BLOCKED for '{name}': {fresh_reason}")
+
+        # Gate 0b: an artifact cannot become active before its serving contract
+        # says which instrument, bar duration, and target horizon it was validated on.
+        provenance_ok, provenance_reason = self._serving_provenance_check(entry)
+        if not provenance_ok:
+            raise RuntimeError(f"Promotion gate BLOCKED for '{name}': serving provenance: {provenance_reason}")
 
         # Gate 1: OOS accuracy, p-value, Sharpe
         passed, reason = self._gate_check(entry)
@@ -588,6 +725,34 @@ class ModelRegistry:
 
         return entry
 
+    def load_model(self, name: str) -> Any:
+        """Integrity-check and load a registered artifact for shadow/research use.
+
+        Loading is read-only: it never promotes a version or changes current.pkl.
+        The registry entry is the authority for the artifact path, and the exact
+        bytes are SHA-256 verified immediately before deserialisation.
+        """
+        manifest = self._load()
+        entry = manifest.get("versions", {}).get(name)
+        if not entry:
+            raise KeyError(f"Version '{name}' not found in registry")
+
+        # Resolve the exact registered artifact first so a missing file has a
+        # distinct fail-closed error and joblib is never reached.
+        artifact = self._require_artifact(name, entry)
+        # Keep the manifest identity and verified payload in one snapshot. A
+        # concurrent path/manifest replacement cannot substitute unverified bytes.
+        payload = artifact.read_bytes()
+        expected = entry.get("sha256")
+        if not expected:
+            raise RuntimeError(f"Model load refused for {name!r}: No SHA-256 stored")
+        if hashlib.sha256(payload).hexdigest() != expected:
+            raise RuntimeError(f"Model load refused for {name!r}: SHA-256 MISMATCH")
+
+        import joblib
+
+        return joblib.load(io.BytesIO(payload))  # nosec B301 - exact buffer SHA-256 verified above
+
     def _resolve_artifact(self, entry: dict[str, Any]) -> Path:
         """Where the artifact *entry* describes lives on disk.
 
@@ -661,7 +826,7 @@ class ModelRegistry:
             return False, f"Version '{name}' not found in registry"
 
         entry = manifest["versions"][name]
-        artifact = Path(entry["file"])
+        artifact = self._resolve_artifact(entry)
         if not artifact.exists():
             return False, f"Artifact missing: {artifact}"
 
@@ -671,7 +836,7 @@ class ModelRegistry:
 
         actual = sha256_file(artifact)
         if actual != expected:
-            return False, (f"SHA-256 MISMATCH for '{name}': expected {expected[:16]}… got {actual[:16]}…")
+            return False, (f"{CHECKSUM_MISMATCH_MARKER} for '{name}': expected {expected[:16]}… got {actual[:16]}…")
         return True, f"Integrity OK: {name}  sha256={actual[:16]}…"
 
     def verify_active(self) -> tuple[bool, str]:
@@ -718,7 +883,7 @@ class ModelRegistry:
             if digest:
                 by_digest.setdefault(digest, []).append(name)
             file_path = entry.get("file", "")
-            if file_path and not Path(file_path).exists():
+            if file_path and not self._resolve_artifact(entry).exists():
                 missing.append(name)
 
         duplicates = {d: sorted(names) for d, names in by_digest.items() if len(names) > 1}
@@ -757,8 +922,7 @@ class ModelRegistry:
             "stale_metrics": stale,
         }
 
-    @staticmethod
-    def _entries_disagreeing_with_their_artifact(versions: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    def _entries_disagreeing_with_their_artifact(self, versions: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
         """Entries whose recorded metrics contradict the artifact's own metadata.
 
         The trainer writes ``<stem>_meta.json`` beside the ``.pkl`` in the same
@@ -781,8 +945,8 @@ class ModelRegistry:
         """
         findings: list[dict[str, Any]] = []
         for name, entry in versions.items():
-            artifact = Path(entry.get("file", ""))
-            if not artifact.name or not artifact.exists():
+            artifact = self._resolve_artifact(entry)
+            if not entry.get("file") or not artifact.name or not artifact.exists():
                 continue
             sidecar = artifact.with_name(f"{artifact.stem}_meta.json")
             if not sidecar.exists():
@@ -822,11 +986,11 @@ class ModelRegistry:
         return manifest["versions"].get(name)
 
     def active_path(self) -> Path | None:
-        """Return the Path to the active model artifact, or None."""
+        """Return the resolved active artifact path, independent of process cwd."""
         entry = self.active_version()
         if not entry:
             return None
-        return Path(entry["file"])
+        return self._resolve_artifact(entry)
 
     def list_versions(self) -> dict[str, dict[str, Any]]:
         """Return all registered versions keyed by name."""
@@ -837,11 +1001,13 @@ class ModelRegistry:
         return self._load()["versions"].get(name)
 
     def refresh_digest(self, name: str) -> str:
-        """Recompute and persist the SHA-256 digest for *name* after the artifact changes.
+        """Recompute the SHA-256 digest for *name* without normalising changed bytes.
 
-        Call this immediately after retraining overwrites a model file so the
-        manifest digest stays in sync with the artifact on disk. Without this,
-        verify() will report a mismatch for every request after a retrain.
+        This compatibility method is intentionally fail-closed. A changed model
+        artifact is a new candidate and must be registered under a new version,
+        evaluated, and promoted through the normal gates. Updating the digest of
+        an existing entry after retraining would bind old OOS/P&L/trade evidence
+        to different bytes and silently bypass the promotion boundary.
 
         Parameters
         ----------
@@ -861,25 +1027,19 @@ class ModelRegistry:
             raise KeyError(f"Version '{name}' not found in registry")
 
         entry = manifest["versions"][name]
-        artifact = Path(entry["file"])
-        if not artifact.exists():
-            raise FileNotFoundError(f"Artifact missing: {artifact}")
+        artifact = self._require_artifact(name, entry)
+        old_digest = str(entry.get("sha256") or "")
+        if not old_digest:
+            raise RuntimeError(f"Version '{name}' has no registered SHA-256; re-register the artifact")
 
-        old_digest = entry.get("sha256", "")
         new_digest = sha256_file(artifact)
+        if new_digest != old_digest:
+            raise RuntimeError(
+                f"Refusing to refresh digest for '{name}': registered artifact bytes changed. "
+                "Register the retrained artifact as a new version and pass ModelRegistry.promote() gates."
+            )
 
-        if new_digest == old_digest:
-            logger.debug("ModelRegistry: digest unchanged for '%s' (%s…)", name, new_digest[:12])
-            return new_digest
-
-        entry["sha256"] = new_digest
-        self._save(manifest)
-        logger.info(
-            "ModelRegistry: digest refreshed for '%s'  old=%s… new=%s…",
-            name,
-            old_digest[:12],
-            new_digest[:12],
-        )
+        logger.debug("ModelRegistry: digest unchanged for '%s' (%s…)", name, new_digest[:12])
         return new_digest
 
     def retire(self, name: str) -> None:
@@ -893,12 +1053,12 @@ class ModelRegistry:
 
     def rollback(self, name: str) -> dict[str, Any]:
         """
-        Force-promote *name* to active, bypassing quality gates.
+        Restore an unchanged, previously promoted model in an emergency.
 
         Used exclusively for emergency rollbacks where a previously-validated
         model must be restored immediately without re-running the Sharpe/PnL
-        gates. The caller (superadmin endpoint) is responsible for ensuring
-        the target version was previously in production or staging.
+        gates. The registry itself requires a prior promotion and refuses staging
+        candidates or changed artifact bytes; rollback cannot replace promotion.
 
         Parameters
         ----------
@@ -928,6 +1088,14 @@ class ModelRegistry:
 
         entry = manifest["versions"][name]
         artifact = self._require_artifact(name, entry)
+        if (
+            not isinstance(entry.get("promoted_at"), str)
+            or not entry["promoted_at"].strip()
+            or not (entry.get("state") == STATE_RETIRED or is_active_state(entry.get("state")))
+        ):
+            raise RuntimeError(f"Rollback refused for '{name}': version was not previously promoted")
+        if sha256_file(artifact) != entry.get("sha256"):
+            raise RuntimeError(f"Rollback refused for '{name}': model artifact checksum has changed")
 
         # Retire the current active version
         prev_active = manifest.get("active_version")
@@ -1013,7 +1181,7 @@ class ModelRegistry:
             oos_accuracy=float(meta.get("oos_accuracy", 0.0)),
             oos_auc=float(meta.get("oos_auc", 0.0)),
             oos_p_value=float(meta.get("oos_p_value", 1.0)),
-            sharpe_gate_passed=bool(sg.get("gate_passed", False)),
+            sharpe_gate_passed=sg.get("gate_passed", False),
             n_trades=int(sg["n_trades"]) if sg.get("n_trades") is not None else None,
             sharpe=float(sg["sharpe"]) if sg.get("sharpe") is not None else None,
             feature_count=int(meta.get("feature_count", 0)),
@@ -1023,6 +1191,12 @@ class ModelRegistry:
             oos_auc_ci_low=meta.get("oos_auc_ci_low"),
             oos_balanced_accuracy=meta.get("oos_balanced_accuracy"),
             oos_base_rate=meta.get("oos_base_rate"),
+            symbol=meta.get("symbol") or meta.get("instrument"),
+            symbols=meta.get("symbols"),
+            timeframe_s=meta.get("timeframe_s"),
+            target_horizon_bars=(
+                meta.get("target_horizon_bars") if meta.get("target_horizon_bars") is not None else meta.get("horizon")
+            ),
         )
 
         if promote:

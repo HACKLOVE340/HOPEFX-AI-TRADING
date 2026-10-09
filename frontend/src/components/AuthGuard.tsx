@@ -96,15 +96,21 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children, requiredRole }) 
       // isAuthenticated) would never be restored and the user would be bounced
       // to /login. Restore the session from the refresh cookie first so the
       // token + isAuthenticated are re-established before we decide.
-      const ensureSession: Promise<string | null> = token
-        ? Promise.resolve(token)
-        : authApi.restoreSession();
+      const ensureSession: Promise<{ ok: boolean; definite: boolean }> = token
+        ? Promise.resolve({ ok: true, definite: false })
+        : authApi.restoreSessionEx().then((o) =>
+            o.token ? { ok: true, definite: false } : { ok: false, definite: o.definite },
+          );
 
       ensureSession
-        .then((restored) => {
-          if (!restored) {
-            // No valid session could be restored → force re-login.
-            clearAuth();
+        .then(({ ok, definite }) => {
+          if (!ok) {
+            // No session could be restored. Only a DEFINITIVE rejection (the
+            // refresh token itself was refused) ends the session; a transient
+            // failure (network / timeout / rate-limit) leaves the persisted
+            // user intact so the next load self-heals instead of forcing a
+            // re-login on a user whose session was fine.
+            if (definite) clearAuth();
             return;
           }
           return authApi.me()
@@ -133,8 +139,9 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children, requiredRole }) 
             });
         })
         .catch(() => {
-          // ensureSession (silent refresh on a cold load) failed → no session.
-          clearAuth();
+          // ensureSession (silent refresh on a cold load) failed transiently —
+          // keep the persisted session; the interceptor retries on the next
+          // request and the next load self-heals.
         })
         .finally(() => setSyncing(false));
     }
@@ -181,10 +188,10 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children, requiredRole }) 
           }}
         >
           <Lock size={40} strokeWidth={1.5} aria-hidden />
-          <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: 'var(--text-strong)' }}>
+          <h2 style={{ margin: 0, fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)' }}>
             Access Denied
           </h2>
-          <p style={{ margin: 0, fontSize: 14, color: 'var(--text-dim)', textAlign: 'center', maxWidth: 360 }}>
+          <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: 'var(--text-dim)', textAlign: 'center', maxWidth: 360 }}>
             This page requires the{' '}
             <span style={{ color: 'var(--link)', fontWeight: 600 }}>{requiredRole}</span>{' '}
             role. Your current role (<span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>{user.role}</span>)

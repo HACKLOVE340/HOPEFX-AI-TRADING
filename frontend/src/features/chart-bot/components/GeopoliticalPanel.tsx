@@ -282,8 +282,8 @@ const s: Record<string, React.CSSProperties> = {
   // Counts
   countsGrid: { display: 'flex', gap: 12 },
   countRow: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 },
-  countLabel: { fontSize: 9, color: 'var(--text-faint)', letterSpacing: 1.5, fontWeight: 700 },
-  countValue: { fontSize: 18, fontWeight: 900 },
+  countLabel: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 1.5, fontWeight: 700 },
+  countValue: { fontSize: 'var(--fs-title)', fontWeight: 900 },
 
   // Regions
   regionsRow: { display: 'flex', flexWrap: 'wrap', gap: 4 },
@@ -295,12 +295,12 @@ const s: Record<string, React.CSSProperties> = {
 
   // Events
   eventsSection: { display: 'flex', flexDirection: 'column', gap: 6 },
-  sectionLabel: { fontSize: 9, color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700 },
+  sectionLabel: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700 },
   eventItem: { display: 'flex', alignItems: 'flex-start', gap: 8 },
   severityDot: { width: 8, height: 8, borderRadius: '50%', flexShrink: 0, marginTop: 3 },
   eventContent: { display: 'flex', flexDirection: 'column', gap: 1 },
   eventTitle: { fontSize: 'var(--fs-label)', color: 'var(--text-dim)', lineHeight: 1.3 },
-  eventMeta: { fontSize: 9, color: 'var(--text-faint)' },
+  eventMeta: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' },
 
   // Recommendations
   recsSection: { display: 'flex', flexDirection: 'column', gap: 4 },

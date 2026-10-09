@@ -142,6 +142,24 @@ def test_reaching_zero_requires_deleting_the_line(project: Path):
     assert "delete" in result.stderr.lower()
 
 
+def test_a_file_that_reaches_zero_is_counted_in_the_reduction(project: Path):
+    """The number reported must match the two totals printed beside it.
+
+    A file that reaches zero leaves the scan set, and the failure above still
+    asks for its baseline line to be deleted. Counting only the files still in
+    the scan made the reported reduction read two lower than the difference
+    between the totals — a number that disagrees with itself invites a reader
+    to distrust both.
+    """
+    run("--adopt", "--root", str(project), cwd=project)
+    a = project / "frontend" / "src" / "pages" / "A.tsx"
+    a.write_text("export const A = () => <div style={{ color: 'var(--text-muted)' }} />;\n")
+
+    result = run("--check", "--root", str(project), cwd=project)
+    assert result.returncode == 1
+    assert "2 literal(s) removed" in result.stdout, result.stdout
+
+
 def test_the_recorded_total_is_reported(project: Path):
     run("--adopt", "--root", str(project), cwd=project)
     result = run("--check", "--root", str(project), cwd=project)

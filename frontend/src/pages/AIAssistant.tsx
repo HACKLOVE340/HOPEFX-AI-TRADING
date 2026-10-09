@@ -1,5 +1,5 @@
 /**
- * AI Assistant — full-page conversational trading assistant.
+ * AI Assistant — full-page general-purpose AI Core conversation surface.
  *
  * Wraps the shared <AIChat> core (POST /api/chat). The answering model is the
  * gateway chain configured on AI Core — a hosted vendor or a local Ollama
@@ -23,12 +23,15 @@ const SUGGESTIONS = [
   'What economic events are coming up?',
   'Explain how the risk kill-switch works',
   'Which AI model is answering me, and how do I change it?',
+  'Help me write, plan, research, or reason through something unrelated to trading',
+  'Explain a technical or business topic step by step',
 ];
 
 const INTRO =
-  '**HOPEFX AI Assistant.** Ask me about your account, open positions, live signals, ' +
-  'the gold market, risk controls, or how to use any part of the platform. ' +
-  'You can attach a chart screenshot with the paperclip, or paste one.';
+  '**HOPEFX AI Assistant.** Ask me anything: general knowledge, writing, planning, research, ' +
+  'software, business, your account, open positions, live signals, markets, risk controls, ' +
+  'or how to use any part of the platform. Trading is a specialist domain, not the limit. ' +
+  'You can also attach an image with the paperclip, or paste one.';
 
 const AIAssistant: React.FC = () => {
   return (
@@ -42,12 +45,12 @@ const AIAssistant: React.FC = () => {
         <Brain size={20} strokeWidth={1.75} aria-hidden />
         <div>
           <h2 style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: 0 }}>AI Assistant</h2>
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Your trading copilot — powered by HOPEFX AI</div>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>General AI Core assistant — with specialist trading intelligence</div>
           <ModelRouteBadge />
         </div>
       </div>
       <div style={{ flex: 1, minHeight: 0 }}>
-        <AIChat sessionId="assistant" intro={INTRO} suggestions={SUGGESTIONS} placeholder="Ask about your account, signals, risk…" />
+        <AIChat sessionId="assistant" intro={INTRO} suggestions={SUGGESTIONS} placeholder="Ask anything — general questions, platform, account, markets, code…" />
       </div>
 
 

@@ -54,6 +54,7 @@ logger = logging.getLogger(__name__)
 _ENABLED = os.getenv("ML_HOURLY_ENABLED", "false").lower() in ("true", "1", "yes")
 _INTERVAL_SECS = int(os.getenv("ML_HOURLY_INTERVAL_SECONDS", "3600"))
 _FULL_RETRAIN_HRS = int(os.getenv("ML_FULL_RETRAIN_HOURS", "24"))
+_MAX_BAR_AGE_SECONDS = float(os.getenv("ML_MAX_BAR_AGE_SECONDS", "7200"))
 _SYMBOLS = [s.strip() for s in os.getenv("ML_SYMBOLS", "XAU_USD").split(",") if s.strip()]
 from ml.model_paths import model_dir as _resolve_model_dir
 
@@ -165,7 +166,27 @@ class HourlyTrainer:
         now = time.time()
         for symbol in self.symbols:
             try:
-                await self._online_update(symbol)
+                bars = await self._fetch_recent_bars(symbol, n=24)
+                fresh, reason = self._training_data_fresh(bars)
+                if not fresh:
+                    logger.warning("HourlyTrainer: deferring %s cycle — %s", symbol, reason)
+                    try:
+                        from data_layer.orchestrator import defer_feed_work
+
+                        defer_feed_work(
+                            kind="ml_training_cycle",
+                            payload={"symbol": symbol, "source": "hourly_trainer"},
+                            reason=reason,
+                        )
+                    except Exception as exc:
+                        logger.error(
+                            "HourlyTrainer: could not record deferred training evaluation for %s: %s",
+                            symbol,
+                            exc,
+                        )
+                    continue
+
+                await self._online_update(symbol, bars=bars)
                 self._online_update_count += 1
 
                 last_full = self._last_full_retrain.get(symbol, 0.0)
@@ -177,7 +198,7 @@ class HourlyTrainer:
             except Exception as exc:
                 logger.warning("HourlyTrainer: error for %s: %s", symbol, exc)
 
-    async def _online_update(self, symbol: str) -> None:
+    async def _online_update(self, symbol: str, *, bars=None) -> None:
         """
         Feed the last 24 H1 bars to the OnlineLearner.
 
@@ -191,7 +212,8 @@ class HourlyTrainer:
             if learner is None:
                 return
 
-            bars = await self._fetch_recent_bars(symbol, n=24)
+            if bars is None:
+                bars = await self._fetch_recent_bars(symbol, n=24)
             if bars is None or len(bars) < 5:
                 logger.debug(
                     "OnlineUpdate %s: insufficient bars (%s)",
@@ -265,6 +287,29 @@ class HourlyTrainer:
             logger.info("LiveInference reloaded for %s", symbol)
         except Exception as exc:
             logger.warning("LiveInference reload failed for %s: %s", symbol, exc)
+
+    @staticmethod
+    def _training_data_fresh(bars) -> tuple[bool, str]:
+        """Require a recent completed H1 bar before scheduled model evaluation.
+
+        Re-reading the same stale CSV every hour is not online learning; it is
+        repeatedly training on old evidence while the live feed is unavailable.
+        """
+        if bars is None or len(bars) < 5:
+            return False, "training_data_unavailable"
+        try:
+            import pandas as pd
+
+            latest = pd.to_datetime(bars["timestamp"].iloc[-1], utc=True)
+            now = pd.Timestamp.now(tz="UTC")
+            age_s = float((now - latest).total_seconds())
+        except Exception:
+            return False, "training_timestamp_invalid"
+        if age_s < -60.0:
+            return False, "training_timestamp_in_future"
+        if age_s > _MAX_BAR_AGE_SECONDS:
+            return False, f"training_data_stale:{age_s:.0f}s"
+        return True, "fresh"
 
     async def _fetch_recent_bars(self, symbol: str, n: int = 24):
         """Fetch the last N H1 bars from the local CSV."""

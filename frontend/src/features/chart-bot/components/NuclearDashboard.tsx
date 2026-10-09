@@ -227,7 +227,7 @@ const s: Record<string, React.CSSProperties> = {
     borderBottom: '2px solid #ff0033',
     flexShrink: 0,
   },
-  protectedIcon: { fontSize: 16 },
+  protectedIcon: { fontSize: 'var(--fs-value)'},
   protectedText: {
     fontSize: 'var(--fs-body)', color: '#fca5a5', fontWeight: 700, letterSpacing: 0.5,
   },

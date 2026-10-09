@@ -144,6 +144,26 @@ def sa_client():
     return TestClient(app, raise_server_exceptions=True)
 
 
+@pytest.fixture(scope="module")
+def sa_read(sa_client):
+    """GET a superadmin path once per module and share the response.
+
+    The system-health read routes run the real service, backup, job and
+    dependency probes, which is the expensive part of these tests. Two tests
+    assert different things about the same response (its status and shape, and
+    that it leaks no traceback), so the second request only repeated the first.
+    Assertions are unchanged; only the duplicate probe is removed.
+    """
+    cache: dict[str, object] = {}
+
+    def get(path: str):
+        if path not in cache:
+            cache[path] = sa_client.get(path)
+        return cache[path]
+
+    return get
+
+
 # ---------------------------------------------------------------------------
 # Pydantic models
 # ---------------------------------------------------------------------------
@@ -866,15 +886,82 @@ class TestUserEndpoints:
 
 @pytest.mark.unit
 class TestMLEndpoints:
+    @pytest.mark.parametrize("baseline", [float("nan"), float("inf"), -0.1, 1.01, 65.5, True])
+    def test_invalid_majority_baseline_is_unmeasured(self, baseline):
+        from api.superadmin.ml_ai import _base_rate_fields
+
+        fields = _base_rate_fields({"oos_majority_baseline_accuracy": baseline})
+
+        assert fields["baseline_accuracy"] is None
+        assert fields["beats_base_rate"] is None
+
+    @pytest.mark.parametrize(("baseline", "percent"), [(0.5, 50.0), (0.655, 65.5), (1.0, 100.0)])
+    def test_valid_majority_baseline_preserves_measured_value(self, baseline, percent):
+        from api.superadmin.ml_ai import _base_rate_fields
+
+        fields = _base_rate_fields({"oos_majority_baseline_accuracy": baseline})
+
+        assert fields["baseline_accuracy"] == percent
+        assert fields["beats_base_rate"] is False
+
     def test_get_ml_status_200(self, sa_client):
         resp = sa_client.get("/api/superadmin/ml/status")
         assert resp.status_code == 200
+
+    @pytest.mark.parametrize(
+        ("health", "measured", "accuracy"),
+        [
+            ({"status": "healthy"}, False, 0.0),
+            ({"status": "healthy", "oos_accuracy": None}, False, 0.0),
+            ({"status": "healthy", "oos_accuracy": 0.0}, True, 0.0),
+            ({"status": "healthy", "oos_accuracy": 0.5734}, True, 57.34),
+            ({"status": "healthy", "oos_accuracy": float("nan")}, False, 0.0),
+            ({"status": "healthy", "oos_accuracy": float("inf")}, False, 0.0),
+            ({"status": "healthy", "oos_accuracy": -0.1}, False, 0.0),
+            ({"status": "healthy", "oos_accuracy": 101.0}, False, 0.0),
+            ({"status": "healthy", "oos_accuracy": "invalid"}, False, 0.0),
+        ],
+    )
+    def test_ml_status_distinguishes_missing_accuracy_from_zero(self, sa_client, health, measured, accuracy):
+        with patch("ml.inference_engine.get_inference_engine") as get_engine:
+            get_engine.return_value.health.return_value = health
+            resp = sa_client.get("/api/superadmin/ml/status")
+
+        assert resp.status_code == 200
+        assert resp.json()["accuracy_measured"] is measured
+        assert resp.json()["accuracy_7d"] == accuracy
 
     def test_list_ml_models_200(self, sa_client):
         resp = sa_client.get("/api/superadmin/ml/models")
         assert resp.status_code == 200
         body = resp.json()
         assert "models" in body
+
+    @pytest.mark.parametrize(
+        ("entry", "measured", "accuracy"),
+        [
+            ({}, False, 0.0),
+            ({"oos_accuracy": None}, False, 0.0),
+            ({"oos_accuracy": 0.0}, True, 0.0),
+            ({"oos_accuracy": 0.5734}, True, 57.34),
+            ({"oos_accuracy": float("nan")}, False, 0.0),
+            ({"oos_accuracy": float("inf")}, False, 0.0),
+            ({"oos_accuracy": -0.1}, False, 0.0),
+            ({"oos_accuracy": 101.0}, False, 0.0),
+            ({"oos_accuracy": "invalid"}, False, 0.0),
+        ],
+    )
+    def test_ml_model_row_distinguishes_missing_accuracy_from_zero(self, sa_client, entry, measured, accuracy):
+        with patch("ml.model_registry.get_registry") as get_registry:
+            get_registry.return_value.list_versions.return_value = {"candidate": {"state": "staging", **entry}}
+            get_registry.return_value._load.return_value = {"active_version": "candidate"}
+            get_registry.return_value.audit_manifest.return_value = {"ok": True}
+            resp = sa_client.get("/api/superadmin/ml/models")
+
+        assert resp.status_code == 200
+        row = next(m for m in resp.json()["models"] if m["name"] == "candidate")
+        assert row["accuracy_measured"] is measured
+        assert row["accuracy"] == accuracy
 
     def test_get_ml_metrics_200(self, sa_client):
         resp = sa_client.get("/api/superadmin/ml/metrics")
@@ -903,24 +990,29 @@ class TestMLEndpoints:
         assert resp.status_code == 403
 
     def test_rollback_model_200(self, sa_client):
-        # Mock the registry so the rollback always finds a staging candidate,
+        # Mock the registry so the rollback finds a previously promoted target,
         # regardless of the real registry state on disk.
         mock_registry = MagicMock()
         mock_registry._load.return_value = {
             "active_version": "xgb_v2",
             "versions": {
                 "xgb_v2": {"state": "active", "registered_at": "2026-05-01T00:00:00+00:00"},
-                "xgb_v1": {"state": "staging", "registered_at": "2026-04-01T00:00:00+00:00"},
+                "xgb_v1": {"state": "retired", "promoted_at": "2026-04-01T00:00:00+00:00"},
             },
         }
         mock_registry.rollback = MagicMock()
+        mock_engine = MagicMock()
+        mock_engine.reload_model.return_value = True
         with (
             _two_factor_verified_override(sa_client),
             patch("api.admin.log_activity"),
             patch("ml.model_registry.get_registry", return_value=mock_registry),
+            patch("ml.inference_engine.get_inference_engine", return_value=mock_engine),
         ):
             resp = sa_client.post("/api/superadmin/ml/rollback/xgboost")
         assert resp.status_code == 200
+        mock_registry.rollback.assert_called_once_with("xgb_v1")
+        mock_engine.reload_model.assert_called_once_with()
 
     def test_deploy_model_403_without_2fa(self, sa_client):
         # Mocked for the same reason as the rollback case above: a regressed
@@ -935,13 +1027,18 @@ class TestMLEndpoints:
     def test_deploy_model_200(self, sa_client):
         mock_registry = MagicMock()
         mock_registry.promote = MagicMock()
+        mock_engine = MagicMock()
+        mock_engine.reload_model.return_value = True
         with (
             _two_factor_verified_override(sa_client),
             patch("api.admin.log_activity"),
             patch("ml.model_registry.get_registry", return_value=mock_registry),
+            patch("ml.inference_engine.get_inference_engine", return_value=mock_engine),
         ):
             resp = sa_client.post("/api/superadmin/ml/deploy", json={"model": "xgboost", "version": "v3"})
         assert resp.status_code == 200
+        mock_registry.promote.assert_called_once_with("xgboost")
+        mock_engine.reload_model.assert_called_once_with()
 
 
 # ---------------------------------------------------------------------------
@@ -1095,27 +1192,27 @@ class TestSystemHealthSurfaceResponds:
     ]
 
     @pytest.mark.parametrize("route", READ_ROUTES)
-    def test_read_route_responds(self, sa_client, route):
-        resp = sa_client.get(f"/api/superadmin{route}")
+    def test_read_route_responds(self, sa_read, route):
+        resp = sa_read(f"/api/superadmin{route}")
         assert resp.status_code in (200, 404, 503), f"{route} -> {resp.status_code}: {resp.text[:300]}"
         if resp.status_code == 200:
             assert isinstance(resp.json(), (dict, list))
 
     @pytest.mark.parametrize("route", READ_ROUTES)
-    def test_read_route_never_leaks_a_traceback(self, sa_client, route):
-        body = sa_client.get(f"/api/superadmin{route}").text
+    def test_read_route_never_leaks_a_traceback(self, sa_read, route):
+        body = sa_read(f"/api/superadmin{route}").text
         assert "Traceback" not in body
         assert "/home/" not in body
 
-    def test_the_alias_and_the_canonical_route_agree(self, sa_client):
+    def test_the_alias_and_the_canonical_route_agree(self, sa_read):
         """Two paths to one panel must not diverge into two answers.
 
         `/system/services` exists because the frontend calls it; if it ever
         stops matching `/system-health/services`, the operator's view depends
         on which URL their build happens to use.
         """
-        canonical = sa_client.get("/api/superadmin/system-health/services")
-        alias = sa_client.get("/api/superadmin/system/services")
+        canonical = sa_read("/api/superadmin/system-health/services")
+        alias = sa_read("/api/superadmin/system/services")
         assert canonical.status_code == alias.status_code
         if canonical.status_code == 200:
             assert set(canonical.json()) == set(alias.json()) if isinstance(canonical.json(), dict) else True

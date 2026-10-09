@@ -1,13 +1,17 @@
 # AI Hub — the remaining work, in the order it should be done
 
+> **Current branch audit, 2026-10-06:** 233 rows · 233 live · 0 staged · 0 planned. Five rows that still read staged were not missing features: their production consumers were already wired in `PresenceStage` / `SurfaceView`. The registry now points at those callers directly, and regression coverage fails if the caller disappears. Historical counts below are retained as dated evidence rather than rewritten away.
+
 **Measured, not remembered.** Every number here comes from
 `ai/hub/capabilities.py`'s own verifier (`python -c "from ai.hub.capabilities
 import coverage; print(coverage())"`), which resolves each `live` claim by
 importing the module or reading the file it names. A row is not built because
 somebody said so.
 
-At the time of writing: **230 capabilities · 223 live · 7 staged · 0 planned ·
-230/230 evidence resolved · 0 discrepancies · 97% built.**
+**Historical initial snapshot:** **230 capabilities · 223 live · 7 staged · 0 planned ·
+230/230 evidence resolved · 0 discrepancies · 97% built.** This is retained as
+point-in-time evidence; the current-branch audit at the top of this file is the
+operative status.
 
 > **As of 2026-09-09 that is 233 rows · 233 live · 0 staged · 0 planned ·
 > 233/233 evidence resolves · 0 discrepancies.** Every number in this document
@@ -29,7 +33,7 @@ it was wrong before, not now.
 Sections finished (nothing planned or staged): §5, §6, §7, §8, §11, §12, §13,
 §14, §15, §16, §17, §19, §20, §22, §23, §25, §27, and both owner tracks — P and S.
 
-**7 rows remain**, across four sections. The owner asked for everything I had
+**Historical Phase H snapshot: 7 rows remained at this point**, across four sections. The owner asked for everything I had
 called blocking to be built, and re-examining the list found I was **wrong
 about four of the six** — I had labelled work I declined to do as
 infrastructure that did not exist:
@@ -119,13 +123,10 @@ would mean the first task in the cycle had already run.
    why `AgentBus` delivers in-process directly and treats Redis as additive
    fan-out rather than as its transport.
 
-3. **Cross-worker RECEIVE is not live, and says so.** `AgentBus.consume` exists;
-   no factory starts one. So `Delivery.fanout` always reports in words what
-   happened on the other workers — "in-process only…", or "published to
-   core.event_bus … a worker receives them only where AgentBus.consume is
-   running". Silence there would read, to a caller, as having reached them.
-   Starting a reader belongs to Phase B, where the orchestrator is the first
-   thing that needs another worker's messages.
+3. **Cross-worker receive is live.** Production startup enables demand-driven
+   `AgentBus.consume` readers: one per operator with local subscribers, removed
+   when the last subscriber leaves. Transport-only process-origin metadata
+   suppresses self-echo when the Redis event bus degrades to its local fallback.
 
 ## Phase B — §14 task orchestration  ✅ DONE
 
@@ -134,13 +135,15 @@ Track S at the owner's direction (2026-09-07).
 
 | Row | State |
 |---|---|
-| Event-triggered tasks | planned |
-| Long-running research jobs | planned |
-| Concurrency limits and priority queues | staged |
-| §11 Orchestrator — decompose, allocate, track, merge, resolve | staged |
+| Event-triggered tasks | **live** |
+| Long-running research jobs | **live** |
+| Concurrency limits and priority queues | **live** |
+| §11 Orchestrator — decompose, allocate, track, merge, resolve | **live** |
 
 **Built:** `ai/jobs/priority.py`, `ai/bus/triggers.py`,
-`ai/agent/orchestrator.py`, plus admission wiring in `ai/jobs/runner.py`.
+`ai/jobs/triggered.py`, `ai/agent/orchestrator.py`, plus admission wiring in
+`ai/jobs/runner.py`, durable job storage, and
+`core/startup_factories.py:init_ai_triggered_tasks`.
 
 **Rule held — a priority queue must not starve.** Rank is priority *minus* how
 long an item has waited, so a `background` item overtakes a just-arrived
@@ -171,13 +174,11 @@ thing §12 was built not to be. Every triggered item carries a depth one higher
 than the message that caused it, because a task that publishes the event that
 triggers it is a loop that eats the queue.
 
-**`parallel.long_running` is staged, not live** — the honest half-verdict. The
-*scheduling* half is built: a job can carry any deadline at `background`
-priority without starving interactive work and, because the queue ages, without
-being starved by it. The *durability* half is not: `JobRunner` holds jobs in an
-in-process dict, so an hour-long research job dies with the process and its
-result is unrecoverable. Calling it live would promise something a restart
-disproves.
+**`parallel.long_running` is live with durable recovery.** The runner can bind
+a durable job store; persisted terminal jobs survive restart and work that was
+`running` when a process died is recovered honestly as `interrupted`, never
+as still running. Without the store the runner reports `durable=False` with a
+reason rather than implying restart survival.
 
 **Three tests my own arithmetic got wrong**, fixed against the code rather than
 the other way round: a "just arrived" critical item is one enqueued at the
@@ -1922,10 +1923,14 @@ vanished looks, from the queue, exactly like one that was never made.
 
 **Two things the plan got wrong, found by running the code.**
 
-*"Signed queue entry → `SelfHealer` applies it" was not a real path.* Nothing
-in this repository ever signs a patch entry: `_sign_patch` has no production
-caller, and all three writers of `fixes:approved` push unsigned records.
-Measured:
+*"Signed queue entry → `SelfHealer` applies it" was not a real path.* The
+AI proposal/PR flow never signs an apply entry, and its approved records remain
+deliberately non-applicable by `SelfHealer`. A later 2026-10-06 audit found one
+legacy exception: `/superadmin/auto-healing/approve/{patch_index}` moved a
+previously trusted healer patch straight back to `fixes:approved` after one
+superadmin click. That endpoint now strips any apply signature and forwards the
+record to `fixes:queue` with the superadmin as approval #1; a second distinct
+approver must complete the normal PR flow. Measured:
 
 ```
 HEAL_PATCH_SIGNING_KEY set    -> _patch_entry_is_trusted(...) False   (no _sig)

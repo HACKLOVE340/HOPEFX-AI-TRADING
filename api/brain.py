@@ -24,6 +24,7 @@ import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone as _tz
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
@@ -177,7 +178,7 @@ class DeployRequest(BaseModel):
     strategy_code: str
     symbol: str = "XAU_USD"
     timeframe: str = "H1"
-    mode: str = "paper"
+    mode: Literal["paper", "live"] = "paper"
 
 
 class DeployResponse(BaseModel):
@@ -511,6 +512,18 @@ async def deploy_strategy(
 
     registry = get_dynamic_registry()
 
+    requested_scope = ExecutionScope(req.mode)
+    actual_scope = _activation_scope()
+    if requested_scope is not actual_scope:
+        return DeployResponse(
+            success=False,
+            message=(
+                f"Requested {req.mode} activation does not match this deployment's "
+                f"{actual_scope.value} broker mode. Nothing was activated."
+            ),
+            status="mode_mismatch",
+        )
+
     # Phase 1: register (AST safety validation + isolated compilation).
     try:
         version_id = await registry.register_strategy(
@@ -558,7 +571,7 @@ async def deploy_strategy(
 
     # Phase 2: activate (atomic swap into the live active strategy set).
     try:
-        await registry.activate_strategy(scope=_activation_scope(), version_id=version_id)
+        await registry.activate_strategy(scope=actual_scope, version_id=version_id)
     except Exception as exc:
         # Registered/validated but activation failed — be honest about the
         # partial state instead of reporting a successful deploy.
@@ -567,7 +580,7 @@ async def deploy_strategy(
             success=False,
             message=(
                 f"Strategy '{req.strategy_name}' validated and registered but activation FAILED — "
-                "it is NOT live. Check server logs."
+                "it is NOT active for execution. Check validation/approval logs."
             ),
             strategy_id=version_id,
             status="validated_not_activated",
@@ -579,8 +592,9 @@ async def deploy_strategy(
     return DeployResponse(
         success=True,
         message=(
-            f"Strategy '{req.strategy_name}' passed its dry run and was deployed and activated for {req.mode} "
-            f"trading. Dry run: {dry_run.get('reason') if dry_run else 'n/a'}"
+            f"Strategy '{req.strategy_name}' passed its dry run and is active for {req.mode} execution. "
+            "Paper activation is an evidence-gathering experiment, not live approval. "
+            f"Dry run: {dry_run.get('reason') if dry_run else 'n/a'}"
         ),
         strategy_id=version_id,
         status="active",
@@ -732,27 +746,47 @@ async def chat(
     answers and the response says so (`mode="offline"`).
     """
     from ai.assistant import routing, service
+    from ai.memory import tiers
+    from ai.memory.conversation import (
+        try_remember_assistant_reply,
+        try_remember_user_message,
+    )
 
     try:
         images = service.parse_images(req.images)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
 
+    # Outside provider handling: a missing subject is a 401, not something to
+    # degrade into a shared or anonymous memory scope.
+    key = _chat_key(user, req.session_id)
+    memory_session = f"{key[0]}:{key[1]}"
+    try_remember_user_message(
+        operator=key[0],
+        session_id=memory_session,
+        text=req.message,
+        source="api.brain.chat",
+    )
+
     # `_detect_llm_backend` is kept as a second witness: it can only name a
     # backend whose key the gateway would also build an adapter for.
     backend, _api_key = _detect_llm_backend()
     if not backend and not routing.can_answer("reasoning"):
+        offline_reply = _keyless_chat_reply(req.message)
+        try_remember_assistant_reply(
+            operator=key[0],
+            session_id=memory_session,
+            text=offline_reply,
+            source="api.brain.chat:offline",
+        )
+        tiers.end_turn(key[0], session_id=memory_session)
         return ChatResponse(
-            reply=_keyless_chat_reply(req.message),
+            reply=offline_reply,
             mode="offline",
             grounded=True,
             notice=routing.routing_status().get("detail") or routing.NO_MODEL_HELP,
             images_seen=False if images else None,
         )
-
-    # Outside the try: a missing subject is a 401, not something to degrade into
-    # the offline assistant, and never a reason to answer from a shared agent.
-    key = _chat_key(user, req.session_id)
 
     try:
         from brain.llm_agent import make_chat_agent
@@ -770,6 +804,13 @@ async def chat(
                 service.converse(convo.agent, req.message, images, caller=from_request(request, key[0])),
                 timeout=service.chat_timeout_s(),
             )
+        try_remember_assistant_reply(
+            operator=key[0],
+            session_id=memory_session,
+            text=reply.text,
+            source="api.brain.chat:model",
+        )
+        tiers.end_turn(key[0], session_id=memory_session)
         return ChatResponse(
             reply=reply.text,
             tools=list(reply.tools),
@@ -784,13 +825,38 @@ async def chat(
         # LLM backend errored (bad key, timeout, rate limit). Degrade to the
         # offline assistant so the user still gets a useful response.
         logger.warning("Chat agent error: %s — falling back to offline assistant", exc, exc_info=True)
+        offline_reply = _keyless_chat_reply(req.message)
+        try_remember_assistant_reply(
+            operator=key[0],
+            session_id=memory_session,
+            text=offline_reply,
+            source="api.brain.chat:offline",
+        )
+        tiers.end_turn(key[0], session_id=memory_session)
         return ChatResponse(
-            reply=_keyless_chat_reply(req.message),
+            reply=offline_reply,
             mode="offline",
             grounded=True,
             notice="The AI model failed to answer; this is the platform's own reference.",
             images_seen=False if images else None,
         )
+
+
+@router.delete("/chat/history")
+async def clear_chat_history(
+    session_id: str | None = None,
+    user: TokenPayload = Depends(get_current_user),
+):
+    """End exactly one authenticated brain-chat conversation and its short-lived memory."""
+    from ai.memory import tiers
+
+    key = _chat_key(user, session_id)
+    async with _chat_registry_lock:
+        _chat_conversations.pop(key, None)
+
+    memory_session = f"{key[0]}:{key[1]}"
+    tiers.end_session(key[0], session_id=memory_session)
+    return {"cleared": True, "session_id": memory_session}
 
 
 # ── Strategy history & management ─────────────────────────────────────────────

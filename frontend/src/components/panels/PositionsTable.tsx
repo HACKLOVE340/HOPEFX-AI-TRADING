@@ -34,7 +34,7 @@ function ConfirmDialog({
   onCancel: () => void;
 }) {
   return (
-    <div className="mx-4 mt-3 px-3 py-2.5 rounded bg-[var(--border)] border border-[var(--bear)]/30 flex items-center justify-between gap-3">
+    <div className="mx-4 mt-3 px-s4 py-2.5 rounded bg-[var(--border)] border border-[var(--bear)]/30 flex items-center justify-between gap-3">
       <span className="text-[12px] text-slate-300">{message}</span>
       <div className="flex gap-2 shrink-0">
         <button
@@ -209,6 +209,7 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
     account != null ? (account.balance != null && account.balance >= 0) : undefined;
 
   const [closingId, setClosingId]       = useState<string | null>(null);
+  const [partialClosingId, setPartialClosingId] = useState<string | null>(null);
   const [closingAll, setClosingAll]     = useState(false);
   const [error, setError]               = useState<string | null>(null);
   const [confirmCloseAll, setConfirmCloseAll] = useState(false);
@@ -223,6 +224,10 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
 
   const invalidate = useCallback(() => {
     qc.invalidateQueries({ queryKey: ['positions'] });
+    qc.invalidateQueries({ queryKey: ['account'] });
+    qc.invalidateQueries({ queryKey: ['trades'] });
+    qc.invalidateQueries({ queryKey: ['recent-trades-tab'] });
+    qc.invalidateQueries({ queryKey: ['performance'] });
   }, [qc]);
 
   const handleClose = useCallback(async (id: string) => {
@@ -244,6 +249,42 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
       setClosingId(null);
     }
   }, [removePos, onClosed, invalidate]);
+
+  const handlePartialClose = useCallback(async (pos: Position) => {
+    const quantity = Number(pos.size) / 2;
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      setError('Cannot partially close a position with an invalid size.');
+      return;
+    }
+    setPartialClosingId(pos.id);
+    setError(null);
+    try {
+      await tradingApi.partialClosePosition(pos.id, quantity);
+      // Partial close keeps the position open. Refresh from the authoritative
+      // account instead of subtracting locally: fill rounding, commission and
+      // a bracket-triggered close can all change the actual remainder.
+      const refreshed = await tradingApi.positions();
+      const rows = Array.isArray(refreshed.data) ? refreshed.data : [];
+      setPositions(rows);
+      invalidate();
+    } catch (e: unknown) {
+      const outcome = describeSubmitFailure(e, 'partial close');
+      setError(outcome.message);
+      if (!outcome.outcomeKnown) {
+        try {
+          const refreshed = await tradingApi.positions();
+          const rows = Array.isArray(refreshed.data) ? refreshed.data : [];
+          setPositions(rows);
+        } catch {
+          // Keep the existing row and the uncertainty message. A failed
+          // recovery read is not evidence that the close did or did not occur.
+        }
+        invalidate();
+      }
+    } finally {
+      setPartialClosingId(null);
+    }
+  }, [setPositions, invalidate]);
 
   const handleCloseAllConfirmed = useCallback(async () => {
     setConfirmCloseAll(false);
@@ -296,7 +337,7 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
       )}
 
       {error && (
-        <div className="mx-4 mt-3 px-3 py-2 rounded bg-[var(--bear)]/10 border border-[var(--bear)]/20 text-[var(--bear)] text-[11px]">
+        <div className="mx-4 mt-3 px-s4 py-s3 rounded bg-[var(--bear)]/10 border border-[var(--bear)]/20 text-[var(--bear)] text-[11px]">
           {error}
         </div>
       )}
@@ -311,7 +352,7 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
                 {['Symbol', 'Side', 'Size', 'Entry', 'Current', 'SL', 'TP', 'P&L', 'Opened', ''].map((h) => (
                   <th
                     key={h}
-                    className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap"
+                    className="px-s4 py-s3 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap"
                   >
                     {h}
                   </th>
@@ -324,6 +365,8 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
                   key={pos.id}
                   pos={pos}
                   closing={closingId === pos.id}
+                  partialClosing={partialClosingId === pos.id}
+                  onPartialClose={() => handlePartialClose(pos)}
                   onClose={() => handleClose(pos.id)}
                 />
               ))}
@@ -340,10 +383,14 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
 function PositionRow({
   pos,
   closing,
+  partialClosing,
+  onPartialClose,
   onClose,
 }: {
   pos: Position;
   closing: boolean;
+  partialClosing: boolean;
+  onPartialClose: () => void;
   onClose: () => void;
 }) {
   // F5-02: `pos.side === 'long' ? 1 : -1` decided the sign of this number, and
@@ -362,28 +409,28 @@ function PositionRow({
 
   return (
     <tr className="border-b border-[var(--surface)] hover:bg-[var(--border)]/40 transition-colors">
-      <td className="px-3 py-2.5 font-semibold text-slate-200 whitespace-nowrap">
+      <td className="px-s4 py-2.5 font-semibold text-slate-200 whitespace-nowrap">
         {pos.symbol}
       </td>
-      <td className="px-3 py-2.5">
+      <td className="px-s4 py-2.5">
         <SideBadge side={positionSide(pos)} />
       </td>
-      <td className="px-3 py-2.5 tabular-nums text-slate-300">
+      <td className="px-s4 py-2.5 tabular-nums text-slate-300">
         {pos.size}
       </td>
-      <td className="px-3 py-2.5 tabular-nums text-slate-300">
+      <td className="px-s4 py-2.5 tabular-nums text-slate-300">
         {fmtPrice(pos.entry_price)}
       </td>
-      <td className="px-3 py-2.5 tabular-nums text-slate-200 font-medium">
+      <td className="px-s4 py-2.5 tabular-nums text-slate-200 font-medium">
         {fmtPrice(pos.current_price)}
       </td>
-      <td className="px-3 py-2.5 tabular-nums text-slate-500">
+      <td className="px-s4 py-2.5 tabular-nums text-slate-500">
         {pos.stop_loss ? fmtPrice(pos.stop_loss) : '—'}
       </td>
-      <td className="px-3 py-2.5 tabular-nums text-slate-500">
+      <td className="px-s4 py-2.5 tabular-nums text-slate-500">
         {pos.take_profit ? fmtPrice(pos.take_profit) : '—'}
       </td>
-      <td className="px-3 py-2.5">
+      <td className="px-s4 py-2.5">
         <div className="flex flex-col gap-0.5">
           <PnlBadge value={pos.unrealized_pnl} />
           {pnlPct === null ? (
@@ -402,16 +449,23 @@ function PositionRow({
           )}
         </div>
       </td>
-      <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">
+      <td className="px-s4 py-2.5 text-slate-500 whitespace-nowrap">
         {fmtDateTime(pos.opened_at)}
       </td>
-      <td className="px-3 py-2.5">
-        <CloseBtn
-          label="Close"
-          onClick={onClose}
-          loading={closing}
-          danger
-        />
+      <td className="px-s4 py-2.5">
+        <div className="flex items-center gap-1.5">
+          <CloseBtn
+            label="Close 50%"
+            onClick={onPartialClose}
+            loading={partialClosing}
+          />
+          <CloseBtn
+            label="Close"
+            onClick={onClose}
+            loading={closing}
+            danger
+          />
+        </div>
       </td>
     </tr>
   );

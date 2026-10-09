@@ -33,19 +33,28 @@ interface Alert {
   ts: string;
 }
 
+type AttackFeedStatus = 'active' | 'unwired' | 'unknown';
+type AttackFeed = { log: AttackLog; total: number | null; status: AttackFeedStatus };
+
 // ── API helpers ───────────────────────────────────────────────────────────────
 
-async function fetchAttacks(): Promise<AttackLog> {
+async function fetchAttacks(): Promise<AttackFeed> {
   const { data } = await api.get<
-    // Backend may return either a map (IP → record) or { events: [...], total: N }
-    AttackLog | { events: Array<{ ip?: string; event_type?: string; timestamp?: string; details?: Record<string, unknown> }>; total?: number }
+    // A legacy map has no trustworthy total or recorder status.
+    AttackLog | { events: Array<{ ip?: string; event_type?: string; timestamp?: string; details?: Record<string, unknown> }>; total?: number; feed_status?: string }
   >('/security/attacks');
-  if (!data) return {};
-  // Already a map format
-  if (!('events' in data)) return data as AttackLog;
+  if (!data) return { log: {}, total: null, status: 'unknown' };
+  if (!('events' in data)) {
+    // Retain well-shaped legacy pins without treating other response fields as IPs.
+    const entries = Object.entries(data).filter(([, row]) => row && typeof row === 'object' &&
+      'geo' in row && 'intent' in row && 'severity' in row && 'time' in row);
+    return { log: Object.fromEntries(entries) as AttackLog, total: null, status: 'unknown' };
+  }
+  const response = data as { events: Array<{ ip?: string; event_type?: string; timestamp?: string; details?: Record<string, unknown> }>; total?: number; feed_status?: string };
+  if (!Array.isArray(response.events)) return { log: {}, total: null, status: 'unknown' };
   // Convert array format → map keyed by IP
   const map: AttackLog = {};
-  for (const ev of (data as { events: Array<{ ip?: string; event_type?: string; timestamp?: string; details?: Record<string, unknown> }> }).events) {
+  for (const ev of response.events) {
     const ip = ev.ip ?? 'unknown';
     map[ip] = {
       geo:      (ev.details?.geo as AttackRecord['geo']) ?? {},
@@ -55,7 +64,11 @@ async function fetchAttacks(): Promise<AttackLog> {
       raw:      ev.event_type,
     };
   }
-  return map;
+  const status: AttackFeedStatus = response.feed_status === 'active' || response.feed_status === 'unwired'
+    ? response.feed_status : 'unknown';
+  const total = typeof response.total === 'number' && Number.isSafeInteger(response.total) && response.total >= 0
+    ? response.total : null;
+  return { log: map, total, status };
 }
 
 async function fetchLockdown(): Promise<LockdownStatus> {
@@ -94,6 +107,8 @@ async function clearLockdown(): Promise<void> {
 const SecurityDashboard: React.FC = () => {
   const navigate = useNavigate();
   const [attacks, setAttacks] = useState<AttackLog>({});
+  const [attackFeedStatus, setAttackFeedStatus] = useState<AttackFeedStatus>('unknown');
+  const [attackTotal, setAttackTotal] = useState<number | null>(null);
   const [lockdown, setLockdown] = useState<LockdownStatus>({ lockdown_active: false });
   const [blockedIPs, setBlockedIPs] = useState<string[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
@@ -119,7 +134,9 @@ const SecurityDashboard: React.FC = () => {
         fetchAlerts(),
       ]);
       if (!mountedRef.current) return;
-      setAttacks(a);
+      setAttacks(a.log);
+      setAttackFeedStatus(a.status);
+      setAttackTotal(a.total);
       setLockdown(l);
       setBlockedIPs(b);
       setAlerts(al);
@@ -180,8 +197,13 @@ const SecurityDashboard: React.FC = () => {
   };
 
   // Derived stats
-  const totalAttacks = Object.keys(attacks).length;
+  const observedAttackIPs = Object.keys(attacks).length;
   const highSeverity = Object.values(attacks).filter(a => a.severity >= 0.7).length;
+  const attackCountKnown = !error && attackFeedStatus === 'active' && attackTotal !== null;
+  const attackCountDetail = error ? 'Data unavailable'
+    : attackFeedStatus === 'unwired' ? 'Feed not connected'
+    : !attackCountKnown ? 'Count unavailable'
+    : highSeverity > 0 ? `${highSeverity} high severity` : undefined;
   const intentCounts = Object.values(attacks).reduce<Record<string, number>>((acc, a) => {
     acc[a.intent] = (acc[a.intent] ?? 0) + 1;
     return acc;
@@ -209,7 +231,7 @@ const SecurityDashboard: React.FC = () => {
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         {lockdown.lockdown_active && (
           <div style={{ ...lockdownBannerStyle, flex: 1 }}>
-            <span style={{ fontWeight: 700, fontSize: 14 }}>
+            <span style={{ fontWeight: 700, fontSize: 'var(--fs-body)'}}>
               <AlertTriangle size="1em" aria-hidden /> FULL LOCKDOWN ACTIVE — Trading paused, IPs blocked
             </span>
             <button style={clearBtnStyle} onClick={handleClearLockdown} disabled={clearingLockdown}>
@@ -246,8 +268,8 @@ const SecurityDashboard: React.FC = () => {
       <div style={kpiGridStyle}>
         <MetricCard
           label="Total Threats"
-          value={error ? '—' : totalAttacks}
-          delta={error ? 'Data unavailable' : highSeverity > 0 ? `${highSeverity} high severity` : undefined}
+          value={attackCountKnown && attackTotal !== null ? attackTotal : '—'}
+          delta={attackCountDetail}
           deltaPositive={false}
           icon={<Globe size={18} aria-hidden />}
           loading={loading}
@@ -278,7 +300,7 @@ const SecurityDashboard: React.FC = () => {
       </div>
 
       {/* Intent breakdown */}
-      {totalAttacks > 0 && (
+      {observedAttackIPs > 0 && (
         <div style={intentRowStyle}>
           {Object.entries(intentCounts).map(([intent, count]) => (
             <span key={intent} style={intentChipStyle(intent)}>

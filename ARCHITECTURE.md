@@ -33,6 +33,20 @@ The legacy directory is kept as a compatibility shim and must not receive new co
 
 ---
 
+## AI/trading runtime boundaries
+
+Canonical orders and compatibility HTTP callers converge on `api/trading.py`.
+Fill side effects require measured execution; acknowledgement is separate from
+fill. `brokers/base.py` normalizes measured fields only; `execution/trade_executor.py`
+retains uncertain intents and tracks confirmed exposure with provisional price
+when needed. `core/signal_engine.py` preserves protective brackets and actual executed
+quantity. Frontend acknowledgement wording is shared in `frontend/src/lib/utils.ts`.
+Durable memory reads SQL through `ai/memory/tiers.py`; working memory stays local.
+`ai/jobs/runner.py` owns admission and atomic terminal transitions. Chat deadlines
+are enforced by `ai/assistant/agentic.py`; gateway policy is refreshed per resolve,
+with readiness deduplicated only within that operation. These are not an end-to-end
+inference-speed or live-venue certification. See the 2026-10-06 audit evidence.
+
 ## Key Entry Points
 
 | File | Purpose |
@@ -60,6 +74,7 @@ The legacy directory is kept as a compatibility shim and must not receive new co
 | `risk/manager.py` | Pre-trade gate, GARCH VaR, CVaR, Kelly sizing, kill switch, prop firm enforcement. `add_threshold_listener` lets observers hear the amber warning (60% of the drawdown limit, now evaluated on the production `update_equity` path) and any halt — after the decision, never part of it |
 | `execution/oms.py` | OMS: 9 order states, GTC/IOC/FOK/GTD/DAY, OCO/bracket |
 | `execution/smart_router.py` | Microstructure-aware broker routing with OFI alignment and circuit breakers |
+| `monitoring/trade_logger.py` → `api/superadmin/trading_oversight.py` | Persisted shared-engine CSV fills, read only by the audited operator route and shown by `EngineFillHistory.tsx`. Personal history retains per-user ownership. |
 | `api/server.py` | FastAPI router aggregator — mounts all sub-routers |
 | `api/admin_jobs.py` | Superadmin heavy jobs (`/api/admin/jobs`): a FIXED set — retrain (`ml/train_with_macro.py`), multi-symbol backtest (`backtesting/multi_symbol_backtest.py`), reports (`scripts/backlog_report.py`, `model_provenance_report.py`, `drift_guard_report.py`, `schema_migration_check.py`), Monte Carlo (`scripts/reconcile_backtest.py --mc-runs 200|1000`), documentation figures (`scripts/doc_metrics.py --check|--sync`). Constant argv, enumerated options only, scrubbed env, own process group killed on timeout/cancel, `require_superadmin_2fa` on every route, start/finish in the superadmin audit chain. Not a terminal: no free-form code or arguments |
 | `api/admin_jobs.py` → `draft_improvement` | AI-drafted code proposals (ADR 0022): the one job with free text (`prompt`). One gateway call (`reasoning` role, file paths only as context), reply written to gitignored `drafts/<run_id>.md` and returned. No subprocess, no apply, no git, no auto-merge — a human does everything after the draft |
@@ -69,14 +84,24 @@ The legacy directory is kept as a compatibility shim and must not receive new co
 | `database/backup.py` | Scheduled snapshots. SQLite uses the online backup API — a file copy loses WAL content |
 | `database/restore.py` | Verify-before-restore, and six fail-closed refusals. See [`docs/runbooks/database-restore.md`](docs/runbooks/database-restore.md) |
 | `ai/hub/capabilities.py` | The capability registry — 233 rows, each with an evidence locator `verify()` resolves |
+| `docs/architecture/capability-adapters.md` | CA-01 source of truth for the external capability-adapter boundary: inventory, trust boundaries, secret flow, deployment limits, and the required `ToolBus` → broker → reviewed adapter path. It records architecture only; no external adapter is claimed runnable |
+| `ai/capabilities/contracts.py` | CA-02 provider-neutral adapter contract: versioned `describe` / `install` / `health` / `invoke` / `remove`, frozen JSON-safe request types, typed results, and recursive refusal of shell-carrier fields. It grants no execution authority; the CA-04 broker remains behind `ToolBus` |
+| `ai/capabilities/state.py` | CA-03 explicit adapter state and transitions: seven immutable states with reason codes, operator-readable explanations, installed-version evidence, and context-bound authorization. State describes readiness; it does not bypass `ToolBus` or grant execution authority |
+| `ai/capabilities/broker.py` | Audited envelope invocation acknowledges redacted attempt/outcome records before work/result exposure; compatibility paths remain unaudited; CA-04 fail-closed adapter broker: closed input schemas, explicit readiness, exact action scope, policy review, fresh health, time bounds, and output-size bounds. It has no production registrations; each future operation must remain a distinct `ToolBus` action |
+| `ai/capabilities/results.py` | CA-05 provenance envelope: immutable provider observations, separately attributed model summaries, explicit timestamps/confidence, and artifact digests; broker stamps identity and retrieval time |
+| `ai/capabilities/audit.py` | CA-06 partial: validated immutable invocation records, structured-input redaction and a writer interface requiring persistence acknowledgement; startup binds the existing compliance writer with database-commit acknowledgement; only validated typed records reach the sink; broker wiring remains pending |
+| `compliance/compliance_manager.py` | Capability persistence acknowledges database commits and manager strict typing passes; one-manager audit writes serialize allocation/commit/publication and preserve the head on known pre-commit refusal. Each append reads the durable head for restart and lost-response continuity; SQLite manager writes acquire database ownership before allocation using fresh Engine-bound QueuePool/NullPool leases; shared pools refuse before checkout; PostgreSQL coordination, historical integrity and duplicate retry identity remain pending; legacy failures/pre-storage events remain visibly marked volatile outside the durable chain, with per-buffer 500-record/4-MiB JSON budgets, a 64-KiB record ceiling, and explicit volatile-loss counters |
 | `ai/gateway/` | The one door for every model call: `chain.py` (per-role ordered chains, egress policy, local Ollama leg), `client.py` (fall-through, budget, guardrails, audit, images), `adapters.py` (vendors; Ollama sees images per model) |
+| `ai/memory/operator_sql_backend.py` | Durable SQL backend for operator-scoped §16 memory tiers and pending long-term proposals: session, episodic, project and approved long-term survive restart; working memory intentionally stays turn-local. Operator/session columns make recovery, scoped deletion and approval lifecycle enforceable in storage |
+| `ai/agent/runtime.py` | Production executor for reviewed read-only task graphs: graph-ready work runs in bounded parallel batches through ToolBus, lifecycle events go over AgentBus, and failed dependencies block downstream work |
+| `ai/bus/agent_bus.py` | Typed operator-scoped agent messaging with direct in-process delivery plus Redis cross-worker publish **and demand-driven receive**; one reader per operator with local subscribers, self-echo suppressed in degraded local fallback |
 | `ai/assistant/` | What every AI page shares on top of the gateway: `routing.py` (who would answer, and why not — from the gateway's own chain), `knowledge.py` (the platform reference sent with every chat turn: `platform_facts.md`, `platform_pages.json` derived by `scripts/ai_platform_catalogue.py`, live routing), `service.py` (the one chat path: routed, grounded, images, attribution) |
 | `backtesting/strategy_dry_run.py` | The dry run no strategy code goes live without (§A24). Called by `strategies/dynamic_registry.py::register_strategy` BEFORE the in-process compile, on every registration route; compiles through the registry's own namespace in `ai/sandbox` and backtests with `BacktestStrategyAdapter` + `backtesting.engine_config.BacktestEngine` on held-out committed XAUUSD bars. Independent of `LLM_CODE_EXECUTION_ENABLED` |
 | `core/strategy_dry_run.py` | Composes that dry run with `ai.sandbox` and the `security` screen — `backtesting` may not import `ai`/`security` and `strategies` may not import `backtesting` (`package_register.toml`), so the registry calls this |
 | `ai/sandbox/runner.py` | The shared process sandbox for agent-authored code: scrubbed env, no network, rlimits, wall-clock kill. `cpu_seconds` / `address_space_bytes` raise a run's limits within fixed maxima (the backtesting engine hangs under the 512 MiB default) |
-| `ai/assistant/agentic.py` | Chat that can look things up: a model-driven planner for `ai/agent/loop.py::run_loop` over three READ-ONLY tools (`CHAT_TOOLS`), every call through `ToolBus.invoke`, results fenced. Textual `<tool_call>` protocol (the gateway has no native function calling). At most 3 lookups per turn; no mutating tools |
-| `ai/assistant/caller.py` | The signed-in user as the chat tools reach the platform: an in-process HTTP request to the running app with the user's own token, bound per turn by the route — never supplied by the model |
-| `ai/departments/assistant_ops.py` | The three chat tools: `market_chart` (`/api/trading/ohlcv`, with the last bar's date and `stale`), `risk_status` (`/api/trading/risk`), `account_balance` (`/api/billing/balance`) |
+| `ai/assistant/agentic.py` | Chat that can look things up: a model-driven planner for `ai/agent/loop.py::run_loop` over five READ-ONLY tools (`CHAT_TOOLS`), every call through `ToolBus.invoke`, results fenced. Textual `<tool_call>` protocol (the gateway has no native function calling). At most 3 lookups per turn; no mutating tools |
+| `ai/assistant/workbench.py` | Owner-scoped completed job context for Workbench follow-up chat: bounded quoted question/answer through the normal chat gateway, with no execution grant. Workbench panels keep separate conversations until navigation/reload |\n| `ai/assistant/caller.py` | The signed-in user as the chat tools reach the platform: an in-process HTTP request to the running app with the user's own token, bound per turn by the route — never supplied by the model |
+| `ai/departments/assistant_ops.py` | The five chat tools: `market_chart` (`/api/trading/ohlcv`, with the last bar's date and `stale`), `risk_status` (`/api/trading/risk`), `account_balance` (`/api/billing/balance`), `platform_status` (`/api/status`), and `recent_incidents` (`/api/status/incidents`) |
 | `ai/assistant/proactive.py` | What the AI says first: notices posted unprompted when the account crosses a risk threshold, composed from the measured figures (never generated), queued per user (`GET /api/chat/notices`) and pushed on the `alerts` WebSocket channel |
 | `ai/bus/risk_threshold.py` | The risk-threshold trigger: `RiskManager` listeners → agent bus → an enqueue-only trigger (`ai/bus/triggers.py`) → drained into the proactive feed. Wired by `core/startup_factories.py::init_ai_risk_notices` |
 | `invariants/registry.py` | Discovers the 339 `verify_*` / `catastrophic_*` predicates |
@@ -244,3 +269,61 @@ and, on its twelve Articles, above code.
 ---
 
 *Last updated: 2026-10-02 (v1.21 — strategy dry run, sandbox limits, dry-run and code-execution flags). Previously 2026-09-08 (v1.20 — removed two references to the deleted `websocket/` package, added the database, capability and invariant entry points, and routed programme state to the commands that measure it)*
+
+
+
+## Broker-free personal paper lifecycle — 2026-10-05
+
+Personal paper accounts resolve without a shared broker or external credentials.
+Orders, open positions, balance/equity, partial/full closes and closed outcomes
+come from the authenticated user's account. Opposite fills reduce, flatten or
+reverse exposure; realized history includes both entry and exit commission.
+Price-engine callbacks enforce stored stop-loss/take-profit protection and
+preserve quote timestamps. The size gate reads the user's paper quote when the
+shared engine is absent. Standard risk assessment uses each paper account's
+starting capital and equity rather than the shared engine baseline. Configured
+limits, the deployment-wide halt and CVaR gate remain enforced. Failed paper-account creation refuses shared-book
+fallback; measured zero balances stay zero. Redis restores orders, brackets,
+entry fees and closed outcomes, and paper working state has no expiry.
+
+The normal order route is market-only; it rejects limit/stop requests with 422
+instead of silently filling them at market. The advanced-order route retains
+its separate lifecycle. Broker status distinguishes an offline simulation from
+an active market-data feed. Personal paper fills now require a fresh market-data quote by default;
+`PAPER_RAISE_ON_STALE=false` explicitly permits static offline demos. Cash balance
+changes on realized P&L or fees; open marks change equity. Personal performance,
+weekly counts, equity curves and exports derive from the same account as Positions
+and Recent Trades. Closed trades alone count as performance trades. The startup
+signal loop may execute orders only when `ENGINE_AUTOSTART=true` as well as
+`SIGNAL_ENGINE_AUTO_TRADE=true`. Memory-only accounts do not survive restart.
+
+Verification and remaining limits are recorded in
+`docs/audit/evidence/paper-lifecycle-2026-10-05.json`. This change does not certify
+the alternative paper engine, multi-worker coherence, atomic recovery during
+a Redis outage, full CI, deployed browser behavior, or live trading.
+
+
+## AI execution score boundary — 2026-10-05
+
+`core/signal_engine.py::_execute_if_approved` requires both a GOOD/STRONG grade
+and a finite numeric `signal_strength_score` in [0, 1] meeting
+`AUTOTRADE_MIN_SIGNAL_SCORE`. Missing, malformed, non-finite or out-of-range
+scores/thresholds refuse execution before risk sizing. A grade cannot override
+the threshold. Startup opt-in, live gate and risk checks remain mandatory.
+Evidence: `tests/unit/test_signal_execution_score_contract.py` and
+`docs/audit/evidence/trading-ai-followup-2026-10-05.json`.
+
+
+## Memory governance repair — 2026-10-05
+
+AI memory HTTP routes now use the real lowest authenticated role (`starter`),
+replacing the nonexistent `viewer` role that refused every account. Approval
+and rejection look only in the authenticated caller's pending proposals; even
+a superadmin cannot decide another user's personal memory. Corrections and
+pending proposal values run the existing secret scanner before state changes.
+Rejected corrections return a generic 422; failed approval writes preserve
+the proposal for retry. Approval attempts serialize within this process.
+
+Evidence: `tests/unit/test_memory_governance_boundaries.py` and
+`docs/audit/evidence/ai-memory-governance-2026-10-05.json`. This repairs existing
+controls; it does not mark working/session memory writers as complete.

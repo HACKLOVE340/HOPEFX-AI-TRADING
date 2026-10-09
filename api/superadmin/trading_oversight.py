@@ -25,6 +25,7 @@ separate decision with different consequences, and it is not smuggled in here.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -37,6 +38,25 @@ from ._shared import _log_superadmin_action, _require_superadmin, _utcnow
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+@router.get("/trading/engine/fills", summary="Persisted shared engine fills (operator view)")
+async def engine_fills(
+    user: TokenPayload = Depends(_require_superadmin),
+    limit: int = Query(100, ge=1, le=1000),
+) -> dict[str, Any]:
+    """The shared engine CSV book, explicitly separate from personal trades."""
+    from monitoring.trade_logger import get_trade_logger
+
+    try:
+        rows = await asyncio.to_thread(get_trade_logger().read_fills, limit)
+    except (OSError, ValueError):
+        logger.warning("Operator engine fill history unavailable", exc_info=False)
+        raise HTTPException(status_code=503, detail="Engine fill history unavailable") from None
+    fields = ("timestamp", "symbol", "side", "lots", "fill_price", "pnl", "broker", "order_id")
+    fills = [{key: row.get(key, "") for key in fields} for row in rows]
+    _log_superadmin_action(user, "trading.engine.fills.read", {"count": len(fills), "limit": limit})
+    return {"fills": fills, "scope": "shared_engine", "source": "persisted_fill_log", "limit": limit}
 
 
 def _position_to_dict(p: Any) -> dict[str, Any]:

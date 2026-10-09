@@ -31,7 +31,7 @@ interface DepthRowProps {
 
 function DepthRow({ price, size, maxSize, side, isBest }: DepthRowProps) {
   const pct   = maxSize > 0 ? (size / maxSize) * 100 : 0;
-  const color = side === 'bid' ? '#00e676' : '#ff1744';
+  const color = side === 'bid' ? 'var(--bull)' : 'var(--bear)';
   const bgColor = side === 'bid' ? 'rgba(0,230,118,0.08)' : 'rgba(255,23,68,0.08)';
 
   return (

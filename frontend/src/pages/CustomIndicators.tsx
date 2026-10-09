@@ -303,7 +303,7 @@ const CustomIndicators: React.FC = () => {
             <div key={ind.id} style={s.indRow}>
               <div style={{ width:12, height:12, borderRadius:'50%', background:ind.color, flexShrink:0 }} />
               <div style={{ flex:1 }}>
-                <div style={{ fontWeight:600, fontSize:14 }}>{ind.name}</div>
+                <div style={{ fontWeight:600, fontSize: 'var(--fs-body)'}}>{ind.name}</div>
                 <div style={{ fontSize: 'var(--fs-body)', color:'var(--text-muted)', fontFamily:'monospace' }}>{ind.formula}</div>
               </div>
               <span style={{ fontSize: 'var(--fs-body)', color:'var(--text-muted)' }}>{ind.symbol}</span>

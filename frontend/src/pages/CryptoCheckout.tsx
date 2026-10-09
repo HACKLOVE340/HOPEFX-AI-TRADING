@@ -168,7 +168,7 @@ const PlanCard: React.FC<{ plan: Plan; selected: boolean; onSelect: () => void }
         textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4 }}>
         {plan.name}
       </div>
-      <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text-strong)', marginBottom: 8 }}>
+      <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', marginBottom: 8 }}>
         ${plan.price_usd.toLocaleString()}
         <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', fontWeight: 400 }}>/mo</span>
       </div>
@@ -193,7 +193,7 @@ const CryptoButton: React.FC<{ currency: CryptoOption; selected: boolean; onSele
       background: selected ? meta.color + '18' : 'var(--raised)',
       borderRadius: 10, cursor: 'pointer', flex: 1, minWidth: 100,
     }}>
-      <span style={{ fontSize: 22, color: meta.color }}>{meta.icon}</span>
+      <span style={{ fontSize: 'var(--fs-head)', color: meta.color }}>{meta.icon}</span>
       <div style={{ textAlign: 'left' }}>
         <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>{meta.name}</div>
         <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{currency}</div>
@@ -421,7 +421,7 @@ const CryptoCheckout: React.FC = () => {
         <section style={st.section}>
           <h2 style={st.sectionTitle}>1. Choose a plan</h2>
           {plansLoading ? (
-            <div style={{ color: 'var(--text-muted)', fontSize: 14 }}>Loading plans…</div>
+            <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>Loading plans…</div>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
               {plans.map(p => (
@@ -491,7 +491,7 @@ const CryptoCheckout: React.FC = () => {
 
         <CrossLinkBar title="Related" style={{ marginTop: 24 }} links={[
           { label: 'Wallet', icon: CreditCard,       href: '/wallet',   color: '#60a5fa' },
-          { label: 'Pricing', icon: Gem,      href: '/pricing',  color: '#a78bfa' },
+          { label: 'Pricing', icon: Gem,      href: '/pricing',  color: 'var(--ai-model)' },
           { label: 'Settings', icon: Settings,    href: '/settings', color: '#34d399' },
           { label: 'Dashboard', icon: BarChart3,   href: '/dashboard',color: '#fbbf24' },
         ]}/>
@@ -591,7 +591,7 @@ const CryptoCheckout: React.FC = () => {
         />
         <div style={{ ...st.card, textAlign: 'center', padding: '40px 32px' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}><Hourglass size="1em" aria-hidden /></div>
-          <div style={{ fontSize: 18, fontWeight: 600, color: 'var(--text-strong)', marginBottom: 8 }}>
+          <div style={{ fontSize: 'var(--fs-title)', fontWeight: 600, color: 'var(--text-strong)', marginBottom: 8 }}>
             Waiting for blockchain confirmations
           </div>
           <div style={{ color: 'var(--text-muted)', marginBottom: 24 }}>
@@ -629,7 +629,7 @@ const CryptoCheckout: React.FC = () => {
 
         <div style={{ ...st.card, textAlign: 'center', padding: '48px 32px' }}>
           <div style={{ fontSize: 56, marginBottom: 16 }}><CheckCircle2 size="1em" aria-hidden /></div>
-          <h2 style={{ fontSize: 24, fontWeight: 700, color: 'var(--text-strong)', marginBottom: 8 }}>
+          <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 8 }}>
             Payment confirmed!
           </h2>
           <p style={{ color: 'var(--text-dim)', marginBottom: 28 }}>
@@ -686,7 +686,7 @@ const CryptoCheckout: React.FC = () => {
               margin: '0 auto 16px',
             }} />
             <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-            <div style={{ color: 'var(--text-muted)', fontSize: 14 }}>
+            <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
               {loadingAddress ? 'Generating deposit address…' : 'Loading payment details…'}
             </div>
           </>
@@ -704,7 +704,7 @@ const st: Record<string, React.CSSProperties> = {
   sectionTitle: { fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', margin: '0 0 12px' },
   card:       { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24, marginBottom: 16 },
   proceedBtn: { padding: '12px 24px', background: '#3b82f6', color: '#fff', border: 'none',
-    borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: 'pointer' },
+    borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' },
   backBtn:    { background: 'none', border: '1px solid var(--border-strong)', borderRadius: 6,
     color: 'var(--text-dim)', fontSize: 'var(--fs-body)', padding: '6px 14px', cursor: 'pointer' },
   copyBtn:    { background: 'var(--surface-hover)', border: 'none', borderRadius: 6,

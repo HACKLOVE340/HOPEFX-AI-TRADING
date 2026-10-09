@@ -7,9 +7,11 @@
 
 `claude/add-new-skills-lys862` merged into `main` on **2026-09-18** as PR #315,
 merge commit **9cdc37a** — 666 commits, 1,561 files, in **one merge**, not nine
-slices. The branch is now **140 commits and 419 files ahead of `main`** (measured;
-`scripts/doc_metrics.py --sync` maintains both figures), and that figure is
-follow-up work, not a backlog to land.
+slices. Follow-up work continues on `claude/add-new-skills-lys862`. Measure its
+current gap from that branch with `git rev-list --count origin/main..HEAD` and
+`git diff --name-only origin/main...HEAD`; on `main` these commands measure
+the current checkout instead. The branch gap is follow-up work, not a backlog
+to land.
 
 ## Why the nine slices were abandoned
 
@@ -34,8 +36,9 @@ The review the slicing was meant to buy also was not available: greptile refuses
 at 100 files, and nine PRs of ~170 files each get read no more carefully than
 one. The safety argument that replaced it was **execution**: the full fast suite
 green on Python 3.11 **and** 3.12 (25,243 passed, 0 failed, clean tree on both)
-at the merged head, because GitHub Actions had assigned no runner to any job for
-twelve days (F95) and no CI run has ever executed against any of this.
+at the merged head, during the twelve-day period when GitHub Actions had not
+assigned a runner (F95). Actions runs have since been created; this historical
+local proof does not establish the current branch's CI status.
 
 Merging while Actions was down was the safest window rather than the riskiest:
 nothing deployed on the merge, and `main`'s own `deploy.yml` was at that moment

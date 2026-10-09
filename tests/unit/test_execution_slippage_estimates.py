@@ -976,8 +976,10 @@ class TestAsyncRedisStateStoreFull:
         r = self._mock_r()
         r.smembers = AsyncMock(side_effect=ConnectionError("down"))
         store = AsyncRedisStateStore(r)
-        orders = await store.load_orders()
-        assert orders == []
+        # Owner decision (2026-10-09): an unreachable index raises instead of
+        # reporting [] (which would look like "no open orders").
+        with pytest.raises(ConnectionError):
+            await store.load_orders()
 
     @pytest.mark.asyncio
     async def test_save_position_success(self):
@@ -1043,8 +1045,10 @@ class TestAsyncRedisStateStoreFull:
         r = self._mock_r()
         r.smembers = AsyncMock(side_effect=ConnectionError("down"))
         store = AsyncRedisStateStore(r)
-        positions = await store.load_positions()
-        assert positions == []
+        # Owner decision (2026-10-09): same as load_orders -- raise, do not
+        # report an empty book while Redis is down.
+        with pytest.raises(ConnectionError):
+            await store.load_positions()
 
     @pytest.mark.asyncio
     async def test_load_state_on_boot_with_data(self):
@@ -1189,7 +1193,8 @@ class TestSmartRouterFull:
             return_value={
                 "status": status,
                 "fill_price": fill_price,
-                "filled_qty": 1.0,
+                "quantity": 1.0,
+                "order_id": "venue-fill",
                 "latency_ms": 10.0,
             }
         )
@@ -1322,7 +1327,7 @@ class TestSmartRouterFull:
         assert result["status"] == "rejected"
 
     @pytest.mark.asyncio
-    async def test_route_broker_error_fallback(self):
+    async def test_route_broker_error_requires_reconciliation(self):
         b1 = AsyncMock()
         b1.place_order = AsyncMock(side_effect=RuntimeError("broker down"))
         b2 = self._broker()
@@ -1340,7 +1345,8 @@ class TestSmartRouterFull:
                 "features": {},
             }
         )
-        assert result["status"] in ("filled", "rejected")
+        assert result["status"] == "unknown"
+        b2.place_order.assert_not_awaited()
 
     def test_get_routing_stats(self):
         r = self._router()

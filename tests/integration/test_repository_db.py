@@ -274,6 +274,61 @@ class TestTradeRepository:
         assert trades_b[0].user_id == uid_b
 
     @pytest.mark.asyncio
+    async def test_get_by_user_symbol_filter(self, session: AsyncSession):
+        """The symbol filter added for the trade-history merge: only the
+        requested instrument comes back, other users' rows are untouched."""
+        repo = TradeRepository()
+        uid = f"user-{_uid()}"
+        session.add(_make_trade(uid, symbol="XAUUSD"))
+        session.add(_make_trade(uid, symbol="EURUSD"))
+        await session.flush()
+
+        trades = await repo.get_by_user(session, uid, symbol="EURUSD")
+        assert len(trades) == 1
+        assert trades[0].symbol == "EURUSD"
+
+    @pytest.mark.asyncio
+    async def test_get_by_user_offset_paginates_newest_first(self, session: AsyncSession):
+        repo = TradeRepository()
+        uid = f"user-{_uid()}"
+        base = datetime(2025, 1, 15, 9, 30, 0, tzinfo=UTC)
+        for i in range(3):
+            t = _make_trade(uid)
+            t.entry_time = base.replace(hour=9 + i)  # 09:30, 10:30, 11:30
+            session.add(t)
+        await session.flush()
+
+        page = await repo.get_by_user(session, uid, limit=1, offset=1)
+        assert len(page) == 1
+        # SQLite returns naive datetimes — compare as aware.
+        assert page[0].entry_time.replace(tzinfo=UTC) == base.replace(hour=10)  # 2nd-newest
+
+    @pytest.mark.asyncio
+    async def test_get_recent_symbol_filter(self, session: AsyncSession):
+        """get_recent gained a symbol filter for the P&L dashboard call sites
+        that used to pass one to a method that did not accept it."""
+        repo = TradeRepository()
+        uid_a, uid_b = f"user-{_uid()}", f"user-{_uid()}"
+        session.add(_make_trade(uid_a, symbol="XAUUSD", is_open=False))
+        session.add(_make_trade(uid_b, symbol="EURUSD", is_open=False))
+        await session.flush()
+
+        trades = await repo.get_recent(session, status="closed", symbol="EURUSD")
+        assert len(trades) == 1
+        assert trades[0].symbol == "EURUSD"
+        assert trades[0].user_id == uid_b
+
+    @pytest.mark.asyncio
+    async def test_get_recent_without_symbol_stays_platform_wide(self, session: AsyncSession):
+        repo = TradeRepository()
+        session.add(_make_trade(f"user-{_uid()}", symbol="XAUUSD", is_open=False))
+        session.add(_make_trade(f"user-{_uid()}", symbol="EURUSD", is_open=False))
+        await session.flush()
+
+        trades = await repo.get_recent(session, status="closed")
+        assert len(trades) == 2
+
+    @pytest.mark.asyncio
     async def test_close_trade(self, session: AsyncSession):
         repo = TradeRepository()
         uid = f"user-{_uid()}"

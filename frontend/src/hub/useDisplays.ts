@@ -34,7 +34,7 @@ const UNREAD: DisplaySnapshot = {
 export interface Displays {
   snapshot: DisplaySnapshot;
   /** Ask the operator. The ONLY path that can raise a permission prompt. */
-  request: () => Promise<void>;
+  request: () => Promise<DisplaySnapshot>;
 }
 
 export function useDisplays(): Displays {
@@ -43,15 +43,14 @@ export function useDisplays(): Displays {
   // again and does not silently fall back to the probe answer either.
   const granted = useRef(false);
 
-  const refresh = useCallback(async (probe: boolean) => {
+  const refresh = useCallback(async (probe: boolean): Promise<DisplaySnapshot> => {
     const next = await readDisplays({ probe });
     setSnapshot(next);
     if (next.state === 'measured') granted.current = true;
+    return next;
   }, []);
 
-  const request = useCallback(async () => {
-    await refresh(false);
-  }, [refresh]);
+  const request = useCallback(async (): Promise<DisplaySnapshot> => refresh(false), [refresh]);
 
   useEffect(() => {
     let alive = true;

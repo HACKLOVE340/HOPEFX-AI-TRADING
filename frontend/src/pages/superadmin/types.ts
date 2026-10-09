@@ -84,6 +84,8 @@ export interface MLModel {
   version: string;
   status: 'active' | 'training' | 'staged' | 'retired';
   accuracy: number;
+  /** A measured 0% is distinct from missing training accuracy. */
+  accuracy_measured?: boolean;
   last_trained: string;
   predictions_today: number;
   /** null when drift was not measured. 0.0 is the BEST value on this scale, so

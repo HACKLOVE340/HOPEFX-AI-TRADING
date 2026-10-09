@@ -45,6 +45,9 @@ _PASSES_OLD_GATES = {
     "data_end": _TODAY,
     "n_trades": 700,
     "sharpe": 1.5,
+    "symbol": "XAU_USD",
+    "timeframe_s": 86400,
+    "target_horizon_bars": 5,
 }
 
 
@@ -141,7 +144,12 @@ def test_refuses_candidate_missing_only_the_auc_bound(reg):
 def test_refuses_non_finite_or_non_numeric_metric(reg, bad):
     r, art = reg
     r.register(
-        "cand", art, oos_accuracy=0.90, oos_majority_baseline_accuracy=0.55, oos_auc_ci_low=0.6, **_PASSES_OLD_GATES
+        "cand",
+        art,
+        oos_accuracy=0.90,
+        oos_majority_baseline_accuracy=0.55,
+        oos_auc_ci_low=0.6,
+        **_PASSES_OLD_GATES,
     )
     manifest = json.loads(r._path.read_text())
     manifest["versions"]["cand"]["oos_auc_ci_low"] = bad
@@ -205,11 +213,13 @@ def test_register_records_the_base_rate_metrics(reg):
 # ── (e) the existing gates still fire ─────────────────────────────────────────
 
 _SKILFUL = {"oos_accuracy": 0.70, "oos_majority_baseline_accuracy": 0.55, "oos_auc_ci_low": 0.58}
+# Serving provenance: promotion refuses an artifact that does not record what it may score.
+_CONTRACT = {"symbol": "XAU_USD", "timeframe_s": 86400, "target_horizon_bars": 5}
 
 
 def test_stale_training_data_gate_still_fires(reg):
     r, art = reg
-    old = (dt.date.today() - dt.timedelta(days=183)).isoformat()
+    old = (dt.datetime.now(dt.UTC).date() - dt.timedelta(days=183)).isoformat()
     r.register("cand", art, oos_p_value=0.001, sharpe_gate_passed=True, data_end=old, **_SKILFUL)
     with pytest.raises(StaleTrainingDataError, match="183 days old > MODEL_MAX_AGE_DAYS"):
         r.promote("cand")
@@ -227,7 +237,7 @@ def test_stale_gate_fires_before_the_skill_gate(reg):
 
 def test_sharpe_gate_still_fires(reg):
     r, art = reg
-    r.register("cand", art, oos_p_value=0.001, sharpe_gate_passed=False, data_end=_TODAY, **_SKILFUL)
+    r.register("cand", art, oos_p_value=0.001, sharpe_gate_passed=False, data_end=_TODAY, **_SKILFUL, **_CONTRACT)
     with pytest.raises(RuntimeError, match="Sharpe gate not passed") as exc_info:
         r.promote("cand")
     assert not isinstance(exc_info.value, NoSkillOverBaseRateError)
@@ -235,10 +245,18 @@ def test_sharpe_gate_still_fires(reg):
 
 
 def test_rollback_stays_ungated(reg):
-    """An emergency restore of a model with no base-rate metrics stays possible."""
+    """An emergency restore of a previously promoted model stays possible.
+
+    Rollback needs a prior promotion, but it is not re-judged by the skill gate:
+    here the base-rate check refuses every candidate, and the rollback still works.
+    """
     r, art = reg
-    r.register("old", art, oos_accuracy=0.5734)
-    entry = r.rollback("old")
+    r.register("old", art, **_PASSES_OLD_GATES, **_SKILFUL)
+    r.promote("old")
+    r.register("new", art, **_PASSES_OLD_GATES, **_SKILFUL)
+    r.promote("new")
+    with patch.object(ModelRegistry, "_base_rate_skill_check", return_value=(False, "refused")):
+        entry = r.rollback("old")
     assert entry["state"] == "active"
 
 
@@ -319,6 +337,7 @@ def test_computed_metrics_flow_through_register_and_promote(reg):
         n_trades=700,
         sharpe=1.5,
         data_end=_TODAY,
+        **_CONTRACT,
     )
     assert r.promote("cand")["state"] == "active"
 
@@ -367,6 +386,9 @@ def test_bootstrap_from_meta_carries_the_base_rate_metrics(reg, tmp_path):
                 "oos_balanced_accuracy": 0.66,
                 "oos_base_rate": 0.55,
                 "data_end": _TODAY,
+                "symbol": "XAU_USD",
+                "timeframe_s": 86400,
+                "target_horizon_bars": 5,
                 "sharpe_gate": {"gate_passed": True, "n_trades": 700, "sharpe": 1.5},
             }
         )

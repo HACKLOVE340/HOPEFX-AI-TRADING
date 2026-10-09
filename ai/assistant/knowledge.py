@@ -278,22 +278,22 @@ def routing_facts() -> str:
 
         reachable = answerable_providers()
         lines = ["## AI model routing on this deployment (measured now)"]
-        for role in DEFAULT_CHAINS:
-            legs = resolve_chain(role)
+        resolved = {role: resolve_chain(role) for role in DEFAULT_CHAINS}
+        for role, legs in resolved.items():
             rendered = ", ".join(
                 f"{leg.provider}/{leg.model} ({'ready' if leg.provider in reachable else 'not configured'})"
                 for leg in legs
             )
             lines.append(f"- {role}: {rendered or 'no models'}")
         first = next(
-            (leg for leg in resolve_chain("reasoning") if leg.provider in reachable),
+            (leg for leg in resolved["reasoning"] if leg.provider in reachable),
             None,
         )
         if first is not None:
             lines.append(f"- Chat is currently answered by {first.provider}/{first.model}.")
         else:
             lines.append("- No configured model can answer chat right now.")
-        vision = next((leg for leg in resolve_chain("vision") if leg.provider in reachable), None)
+        vision = next((leg for leg in resolved["vision"] if leg.provider in reachable), None)
         lines.append(
             f"- Images go to {vision.provider}/{vision.model}."
             if vision is not None
@@ -328,11 +328,11 @@ def _render_pages(*, with_descriptions: bool) -> str:
             gate = (
                 " [admin only]"
                 if access == "admin"
-                else " [superadmin only]"
-                if access == "superadmin"
-                else f" [{page['plan']} plan]"
-                if page.get("plan") and page["plan"] != "free"
-                else ""
+                else (
+                    " [superadmin only]"
+                    if access == "superadmin"
+                    else (f" [{page['plan']} plan]" if page.get("plan") and page["plan"] != "free" else "")
+                )
             )
             desc = f" — {page['description']}" if with_descriptions and page.get("description") else ""
             lines.append(f"- {page['path']} — {page['label']}{gate}{desc}")

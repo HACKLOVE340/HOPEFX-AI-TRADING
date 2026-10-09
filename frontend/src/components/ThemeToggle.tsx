@@ -26,7 +26,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ style }) => {
         borderRadius: 8,
         color: 'var(--text-muted, var(--text-dim))',
         cursor: 'pointer',
-        fontSize: 16,
+        fontSize: 'var(--fs-value)',
         lineHeight: 1,
         padding: '6px 8px',
         transition: 'color 0.15s, border-color 0.15s',

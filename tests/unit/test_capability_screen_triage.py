@@ -108,9 +108,12 @@ class TestModuleReachabilityIsReportedSeparately:
         assert row is not None
         assert row.module_reached is True
 
-    def test_trigger_registry_is_reached_while_broad_capability_stays_staged(self, screen):
-        """The sweep's operational notice imports the registry, while broad
-        event-triggered task execution remains staged and without a caller."""
+    def test_triggered_task_dispatcher_is_reached_in_production(self, screen):
+        """The trigger registry and its dispatcher are now production-reachable.
+
+        The bus callback still only enqueues; startup drains reviewed task names
+        later through the bounded JobRunner, so reachability does not turn the
+        message bus itself into an execution path."""
         rows = {r.capability: r for r in screen.sweep()}
         row = rows.get("parallel.event_triggered")
 

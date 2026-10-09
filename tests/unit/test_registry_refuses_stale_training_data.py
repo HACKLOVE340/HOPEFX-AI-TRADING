@@ -33,6 +33,9 @@ _GOOD = {
     # A0 fix #1: skill over the base rate of its own OOS window.
     "oos_majority_baseline_accuracy": 0.55,
     "oos_auc_ci_low": 0.56,
+    "symbol": "XAU_USD",
+    "timeframe_s": 86400,
+    "target_horizon_bars": 5,
 }
 
 
@@ -117,9 +120,16 @@ def test_bootstrap_without_data_end_registers_but_does_not_promote(reg, tmp_path
 
 
 def test_rollback_is_deliberately_not_gated(reg):
-    """An emergency restore of a previously validated model must stay possible."""
+    """An emergency restore of a previously validated model must stay possible.
+
+    Rollback is not re-judged by the recency gate, but it requires a prior
+    promotion: "old" is promoted, replaced by "new", then restored.
+    """
     r, art = reg
-    r.register("old", art, **_GOOD)  # no data_end, like the shipped active entry
+    r.register("old", art, data_end=_days_ago(5), **_GOOD)
+    r.promote("old")
+    r.register("new", art, data_end=_days_ago(5), **_GOOD)
+    r.promote("new")
     entry = r.rollback("old")
     assert entry["state"] == "active"  # A0: was "production"; see STATE_ACTIVE
     assert r.active_version()["name"] == "old"

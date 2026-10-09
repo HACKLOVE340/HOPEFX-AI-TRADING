@@ -69,7 +69,7 @@ async def test_stale_model_runtimeerror_filters_signal():
     ml.predict.side_effect = RuntimeError("model stale: 9 days > 7")
     eng = _engine(ml)
 
-    out = await eng._phase2_ml(_ctx(), {"confidence": 0.99}, _result())
+    out = await eng._phase2_ml(_ctx(), {"confidence": 0.99, "direction": "BUY"}, _result())
 
     assert out is None  # signal filtered, NOT traded on base confidence
 
@@ -93,7 +93,7 @@ async def test_real_dict_prediction_confidence_used():
     eng._ml_skill = lambda: ComponentWeight("model", 0.1, True, "skilled")
     res = _result()
 
-    out = await eng._phase2_ml(_ctx(), {"confidence": 0.10}, res)
+    out = await eng._phase2_ml(_ctx(), {"confidence": 0.10, "direction": "BUY"}, res)
 
     assert out == pytest.approx(0.91)
     assert res.ml_probability == pytest.approx(0.91)
@@ -106,7 +106,7 @@ async def test_fallback_prediction_preserves_base_confidence():
     ml.predict.return_value = {"confidence": 0.0, "probability": 0.5, "fallback": True}
     eng = _engine(ml)
 
-    out = await eng._phase2_ml(_ctx(), {"confidence": 0.80}, _result())
+    out = await eng._phase2_ml(_ctx(), {"confidence": 0.80, "direction": "BUY"}, _result())
 
     assert out == pytest.approx(0.80)  # base confidence preserved
 
@@ -134,7 +134,73 @@ async def test_low_real_confidence_filters():
     eng = _engine(ml)
     res = _result()
 
-    out = await eng._phase2_ml(_ctx(), {"confidence": 0.99}, res)
+    out = await eng._phase2_ml(_ctx(), {"confidence": 0.99, "direction": "BUY"}, res)
 
     assert out is None
     assert res.ml_probability == pytest.approx(0.05)
+
+
+def test_phase_store_probability_conversion_for_buy_signal():
+    from core.decision.HOPEFXDecisionEngine import (
+        _direction_confidence_to_p_up,
+        _p_up_to_direction_confidence,
+    )
+
+    p_up = _direction_confidence_to_p_up(0.80, "BUY")
+    assert p_up == pytest.approx(0.80)
+    assert _p_up_to_direction_confidence(p_up, "BUY") == pytest.approx(0.80)
+
+
+def test_phase_store_probability_conversion_for_sell_signal():
+    from core.decision.HOPEFXDecisionEngine import (
+        _direction_confidence_to_p_up,
+        _p_up_to_direction_confidence,
+    )
+
+    p_up = _direction_confidence_to_p_up(0.80, "SELL")
+    assert p_up == pytest.approx(0.20)
+    assert _p_up_to_direction_confidence(p_up, "SELL") == pytest.approx(0.80)
+
+
+def test_phase_store_round_trip_refuses_unknown_direction():
+    from core.decision.HOPEFXDecisionEngine import _direction_confidence_to_p_up
+
+    with pytest.raises(ValueError, match="direction"):
+        _direction_confidence_to_p_up(0.75, "SIDEWAYS")
+
+
+@pytest.mark.asyncio
+async def test_phase2_passes_sell_confidence_to_stores_as_p_up(monkeypatch):
+    from core.decision.HOPEFXDecisionEngine import (
+        DecisionContext,
+        DecisionResult,
+        DecisionPhase,
+        DecisionOutcome,
+        HOPEFXDecisionEngine,
+    )
+
+    eng = HOPEFXDecisionEngine(MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock())
+    seen = {}
+
+    def store_chain(p_up, ctx):
+        seen["p_up"] = p_up
+        return 0.30
+
+    eng._apply_phase_stores = store_chain
+    result = DecisionResult(
+        decision_id="test",
+        symbol="XAUUSD",
+        timestamp=DecisionContext(symbol="XAUUSD", data={}).timestamp,
+        phase_reached=DecisionPhase.ML_ENRICHMENT,
+        outcome=DecisionOutcome.NO_SIGNAL,
+    )
+    ctx = DecisionContext(symbol="XAUUSD", data={"close": 2000.0})
+
+    confidence = await eng._phase2_ml(
+        ctx,
+        {"confidence": 0.80, "direction": "SELL", "signal": MagicMock()},
+        result,
+    )
+
+    assert seen["p_up"] == pytest.approx(0.20)
+    assert confidence == pytest.approx(0.70)

@@ -42,13 +42,23 @@ export type { UserRole } from '../types';
 
 interface AuthSlice {
   token:           string | null;
+  /**
+   * Refresh token kept in MEMORY ONLY (never persisted, never in a cookie).
+   * Environments that block third-party cookies entirely (e.g. the app
+   * embedded in a cross-site iframe on WebKit/iOS) cannot use the httpOnly
+   * hopefx_refresh_token cookie, so /auth/refresh must be able to fall back
+   * to a token sent in the request body. The login response already carries
+   * it; this is where the SPA keeps it for that fallback.
+   */
+  refreshToken:    string | null;
   user:            User | null;
   isAuthenticated: boolean;
   plan:            import('../lib/subscription').Plan;
   trial:           boolean;
   trialDaysRemaining: number | null;
   setPlan:         (plan: import('../lib/subscription').Plan, trial?: boolean, trialDaysRemaining?: number | null) => void;
-  setAuth:         (token: string, user: User) => void;
+  setAuth:         (token: string, user: User, refreshToken?: string | null) => void;
+  setRefreshToken: (refreshToken: string | null) => void;
   clearAuth:       () => void;
 }
 
@@ -303,20 +313,37 @@ export const useStore = create<AppStore>()(
       (set) => ({
         // ── Auth ──────────────────────────────────────────────────────────────
         token:              null,
+        refreshToken:       null,
         user:               null,
         isAuthenticated:    false,
         plan:               'free' as import('../lib/subscription').Plan,
         trial:              false,
         trialDaysRemaining: null,
 
-        setAuth: (token, user) =>
-          set({ token, user, isAuthenticated: true }, false, 'auth/setAuth'),
+        setAuth: (token, user, refreshToken) =>
+          set(
+            (state) => ({
+              token,
+              user,
+              isAuthenticated: true,
+              // Only overwrite the refresh token when the caller supplied one
+              // (login/refresh flows do; profile-update callers don't).
+              ...(refreshToken !== undefined ? { refreshToken } : {}),
+            }),
+            false,
+            'auth/setAuth',
+          ),
+
+        setRefreshToken: (refreshToken) =>
+          set({ refreshToken }, false, 'auth/setRefreshToken'),
 
         clearAuth: () => {
           // Invalidate the in-memory CSRF cache so the next request fetches a
           // fresh token rather than sending a stale one the server has expired.
           resetCsrfCache();
-          set({ token: null, user: null, isAuthenticated: false, plan: 'free', trial: false, trialDaysRemaining: null }, false, 'auth/clearAuth');
+          set({ token: null, refreshToken: null, user: null, isAuthenticated: false, plan: 'free', trial: false, trialDaysRemaining: null,
+            positions: [], account: null, equityCurve: [], performanceSummary: null,
+            equitySnapshot: null, riskSnapshot: null }, false, 'auth/clearAuth');
         },
 
         setPlan: (plan, trial = false, trialDaysRemaining = null) =>

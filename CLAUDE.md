@@ -28,12 +28,14 @@ is always today's. Everything below is the shape; that command is the state.
 
 | Question | Where it is answered |
 |---|---|
-| **Did the audit branch land?** | **Yes — PR #315 merged 2026-09-18**, merge commit `9cdc37a`: 666 commits and 1,561 files, in ONE merge, not nine slices. `docs/audit/LANDING_PLAN.md` is now a RECORD, not a plan — read its top box first, because everything below it is written in the present tense about a state that no longer holds. The branch is 140 commits and 419 files ahead of `main`, and that is follow-up work. Verified by local execution on Python 3.11 AND 3.12 (F95: Actions has assigned no runner for twelve days, so no CI run has ever executed against any of it). |
+| **Did the audit branch land?** | **Yes — PR #315 merged 2026-09-18**, merge commit `9cdc37a`: 666 commits and 1,561 files, in ONE merge, not nine slices. `docs/audit/LANDING_PLAN.md` is now a RECORD, not a plan — read its top box first, because everything below it is written in the present tense about a state that no longer holds. Follow-up work continues on `claude/add-new-skills-lys862`; measure its current gap with `git rev-list --count origin/main..HEAD` and `git diff --name-only origin/main...HEAD` while checked out on that branch. The merge was verified locally on Python 3.11 and 3.12. GitHub Actions runs now exist; check the current run and readable job evidence before claiming CI passed. |
 | **What do I fix next?** | **`docs/audit/CORRECTION_REGISTER.md`** — one entry per finding, each with the fix, the test to write first and the command that proves it. Status is probed from the code by `python scripts/correction_register.py`, not typed, so it cannot quietly go stale. **Start here.** |
 | **I am picking up the frontend / AI-presence work — what is done and what is next?** | **`docs/audit/FRONTEND_HANDOVER.md`** — what was built and why it is shaped that way, what is left in the order to do it, what is deliberately NOT worth doing, and the six traps this thread actually fell into. Start there before the plan. |
 | What was the frontend plan, and which parts are done? | `docs/audit/plans/2026-09-15-frontend-ultra.md` — Tasks 1–2 landed, 3–11 open. The handover above supersedes it where they differ, because it was measured later. |
 | What is outstanding, and what must the owner decide? | `docs/ai/MASTER_OUTSTANDING.md` — §A is decisions only the owner can make |
+| Where is the capability-adapter boundary and rollout recorded? | `docs/architecture/capability-adapters.md` — CA-01 inventory, trust boundaries, deployment limits, secret flow, and the rule that every adapter stays behind `ToolBus`; implementation backlog is `docs/HARDENING_BACKLOG.md` Round 27 |
 | What is left, in what order, and how long? | `docs/ai/PROGRAMME_PLAN.md` — audit, sequence and effort, measured 2026-09-09 |
+| Where is the current AI/trading repair evidence? | `docs/audit/evidence/ai-trading-2026-10-06.json` and `ai-performance-2026-10-06.json`: durable memory, terminal jobs, canonical trading safety, measured acknowledgements, migration merge and preparation overhead; actual inference/live/device/hosted-CI proof remains open. |
 | Which spec capabilities are live, staged or planned? | `python scripts/backlog_report.py` · `ai/hub/capabilities.py` |
 | Which safety gates have been proven able to fail? | `python scripts/gate_evidence.py` · `docs/GATE_EVIDENCE.toml` |
 | What does the AI OS specification require that this repo does not yet enforce? | `python scripts/aos_conformance.py` · `docs/ai/specs/AOS_INVARIANT_REGISTER.toml` |
@@ -45,7 +47,7 @@ is always today's. Everything below is the shape; that command is the state.
 | Can model-written strategy code go live without running? | No. `backtesting/strategy_dry_run.py` (composed with the sandbox and security screen by `core/strategy_dry_run.py`, because of the package boundaries) runs inside `DynamicStrategyRegistry.register_strategy`, BEFORE the in-process compile, on every route that registers code — whatever `LLM_CODE_EXECUTION_ENABLED` says. Compiled through the registry's own namespace in `ai/sandbox`, backtested by `BacktestStrategyAdapter` + `backtesting.engine_config.BacktestEngine` on 500 held-out daily XAUUSD bars; refused if any bar raises, no order, net < 0% or DD > 25% (env tightens; floors −10% / 50%). `deploy-strategy` returns `status="dry_run_failed"` with the report. Until 2026-10-02 the registry could compile no class at all (`__build_class__` missing) — repaired only together with this gate (§A24). `pytest tests/unit/test_generated_strategy_must_pass_a_dry_run.py` |
 | Who may generate an AI strategy, and what bounds it? | The `professional` plan (admins bypass), the per-user AI quota at 3 units per generation, and the caller's own gateway spend ceiling — generation is billed to the user's `sub`. One `AI_STRATEGY` audit entry per request (§A23). `pytest tests/unit/test_ai_strategy_is_open_to_the_plan_it_is_sold_at.py` |
 | Why do hosted AI models work on my fresh clone but not on a fresh server? | By design (§A22): `scripts/bootstrap_dev.py` saves the egress policy (`llm_local_only: false`) on a development database with none saved; production generators never do, so a superadmin must save Platform Configuration. `pytest tests/unit/test_dev_bootstrap_seeds_the_egress_policy.py` |
-| Can the chat assistant act, and through what? | It can LOOK THINGS UP, not act: three READ-ONLY tools (chart, the user's risk snapshot, the user's balance), each an in-process `GET` to the route the UI reads, as the signed-in user (`ai/assistant/caller.py`) — same auth, plan gate and rate limit. A model-driven planner for `ai/agent/loop.py::run_loop` (`ai/assistant/agentic.py`), every call through `ToolBus.invoke`, results fenced, ≤3 lookups a turn, no mutating tool. `CHAT_TOOLS_ENABLED=false` turns it off. `pytest tests/unit/test_the_assistant_can_look_things_up.py` |
+| Can the chat assistant act, and through what? | It can LOOK THINGS UP, not act: five READ-ONLY tools (chart, the user's risk snapshot, the user's balance, platform health, recent incidents), each an in-process `GET` to the route the UI reads, as the signed-in user (`ai/assistant/caller.py`) — same auth, plan gate and rate limit. A model-driven planner for `ai/agent/loop.py::run_loop` (`ai/assistant/agentic.py`), every call through `ToolBus.invoke`, results fenced, ≤3 lookups a turn, no mutating tool. `CHAT_TOOLS_ENABLED=false` turns it off. `pytest tests/unit/test_the_assistant_can_look_things_up.py` |
 | Does the AI ever speak first? | Yes, about one thing: when the account's drawdown crosses the risk manager's own amber warning (60% of the limit) or trading halts. `risk.manager.add_threshold_listener` → agent bus → enqueue-only trigger (`ai/bus/risk_threshold.py`) → `ai/assistant/proactive.py` → `GET /api/chat/notices` + live push on the `alerts` socket. Text composed from the figures, never generated. The amber warning had never fired in production — it lived in a function nothing called — and now runs in `update_equity`. `pytest tests/unit/test_risk_thresholds_reach_the_ai_unprompted.py` |
 | How does a superadmin run training, a big backtest or the reports — is there a terminal? | `api/admin_jobs.py` — no terminal, by decision: a fixed set of jobs (`retrain_model`, `full_backtest`, `reports`, `monte_carlo`, `doc_metrics`), each a constant argv with enumerated options only, `sys.executable`, a scrubbed environment (no DB URL, secrets or proxy), its own process group killed on timeout or cancel, `require_superadmin_2fa` on every route, start/finish audited. Run state is in-process memory. `pytest tests/unit/test_admin_jobs.py` · MASTER_OUTSTANDING §A26 |
 | Can the platform's AI improve its own code? | **Draft only — ADR 0022.** The `draft_improvement` admin job (`api/admin_jobs.py`, superadmin+2FA, required `prompt`) asks the gateway-routed model for a patch with file *paths* as context, writes the reply verbatim to `drafts/<run_id>.md` (gitignored) under a `NOT APPLIED` header and returns it. It never applies, runs, branches, commits or opens a PR; a human applies it, then tests/CI/review/merge as normal. Making any later step automatic needs a new ADR. `pytest tests/unit/test_admin_draft_improvement.py` |
@@ -493,26 +495,26 @@ they are the ones most often skipped under time pressure:
   putting real credentials in a tracked file. Keep credentials in environment
   variables. Note it also ships `enabled: true` with the FTMO ruleset, so a
   fresh deployment starts with those prop-firm limits active.
-- **An API deployment carries a trading engine unless you say otherwise.**
-  Production runs `python app.py` (the Dockerfile's CMD), which builds the
-  component registry; the registry registers `engine`, and
-  `init_trading_engine` auto-starts it whenever `TRADING_MODE` is not `live` —
-  `ENGINE_AUTOSTART` defaults to **true** on that branch. Live is properly
-  gated and needs `ENGINE_AUTOSTART=true` **and** `LIVE_TRADING_ENABLED=true`,
-  so the exposure is paper rather than real money, but "the API process is
-  healthy" has never meant "the engine is or is not running".
+- **App startup initialises an idle trading engine.** `ENGINE_AUTOSTART` now
+  defaults to `false` in paper and live modes (2026-10-05). Opening the app is
+  not consent to create orders. Market-data startup is independent. Operators
+  may explicitly opt in to the shared engine with `ENGINE_AUTOSTART=true`;
+  live mode also requires `LIVE_TRADING_ENABLED=true` and all deployment gates.
 
   | Want | Set |
   |---|---|
-  | API only — serve HTTP, trade nothing | `ENGINE_AUTOSTART=false` |
-  | API + paper engine (the default) | leave `ENGINE_AUTOSTART` unset |
-  | Live | `ENGINE_AUTOSTART=true` **and** `LIVE_TRADING_ENABLED=true`, plus the kill switch and deployment gates |
+  | API only (default) | leave `ENGINE_AUTOSTART` unset or set `false` |
+  | API + shared paper engine | `ENGINE_AUTOSTART=true` and `TRADING_MODE=paper` |
+  | Live | `ENGINE_AUTOSTART=true` and `LIVE_TRADING_ENABLED=true`, plus the kill switch and deployment gates |
 
-  `GET /health` reports `engine` as `unavailable` / `stopped` / `healthy`, so
-  the choice is visible from outside the process. It is deliberately NOT part of
-  the overall verdict — an API-only deployment has no engine by design, and a
-  permanently "degraded" field is one operators learn to ignore.
-  `ENGINE_AUTOSTART` was documented nowhere until 2026-09-14 (audit F58/F118).
+  `GET /health` reports the actual engine state. Personal trading pages use
+  per-user accounts, not the shared engine book. Superadmin → Trading Engine
+  now shows that book explicitly using `EngineFillHistory` and the protected
+  `/api/superadmin/trading/engine/fills` endpoint, backed by persisted CSV fills.
+  A fill is an execution record, not necessarily a closed trade. The existing
+  Resume endpoint changes the pause flag; it does not start an idle engine.
+  Paper broker settings consume the nested `/api/broker/status` contract and
+  do not replace the saved user choice with the deployment's broker.
 - **The committed model is 167 days old and the freshness gate now blocks on
   it.** `_check_model_staleness()` used to read the artifact's filesystem
   mtime, so deploying a stale model was how the staleness gate got cleared: the
@@ -608,3 +610,60 @@ they are the ones most often skipped under time pressure:
 - `test-results.xml` is a CI-generated artifact — never commit it.
 </content>
 </invoke>
+
+
+## Broker-free personal paper lifecycle — 2026-10-05
+
+Personal paper accounts resolve without a shared broker or external credentials.
+Orders, open positions, balance/equity, partial/full closes and closed outcomes
+come from the authenticated user's account. Opposite fills reduce, flatten or
+reverse exposure; realized history includes both entry and exit commission.
+Price-engine callbacks enforce stored stop-loss/take-profit protection and
+preserve quote timestamps. The size gate reads the user's paper quote when the
+shared engine is absent. Standard risk assessment uses each paper account's
+starting capital and equity rather than the shared engine baseline. Configured
+limits, the deployment-wide halt and CVaR gate remain enforced. Failed paper-account creation refuses shared-book
+fallback; measured zero balances stay zero. Redis restores orders, brackets,
+entry fees and closed outcomes, and paper working state has no expiry.
+
+The normal order route is market-only; it rejects limit/stop requests with 422
+instead of silently filling them at market. The advanced-order route retains
+its separate lifecycle. Broker status distinguishes an offline simulation from
+an active market-data feed. Personal paper fills now require a fresh market-data quote by default;
+`PAPER_RAISE_ON_STALE=false` explicitly permits static offline demos. Cash balance
+changes on realized P&L or fees; open marks change equity. Personal performance,
+weekly counts, equity curves and exports derive from the same account as Positions
+and Recent Trades. Closed trades alone count as performance trades. The startup
+signal loop may execute orders only when `ENGINE_AUTOSTART=true` as well as
+`SIGNAL_ENGINE_AUTO_TRADE=true`. Memory-only accounts do not survive restart.
+
+Verification and remaining limits are recorded in
+`docs/audit/evidence/paper-lifecycle-2026-10-05.json`. This change does not certify
+the alternative paper engine, multi-worker coherence, atomic recovery during
+a Redis outage, full CI, deployed browser behavior, or live trading.
+
+
+## AI execution score boundary — 2026-10-05
+
+`core/signal_engine.py::_execute_if_approved` requires both a GOOD/STRONG grade
+and a finite numeric `signal_strength_score` in [0, 1] meeting
+`AUTOTRADE_MIN_SIGNAL_SCORE`. Missing, malformed, non-finite or out-of-range
+scores/thresholds refuse execution before risk sizing. A grade cannot override
+the threshold. Startup opt-in, live gate and risk checks remain mandatory.
+Evidence: `tests/unit/test_signal_execution_score_contract.py` and
+`docs/audit/evidence/trading-ai-followup-2026-10-05.json`.
+
+
+## Memory governance repair — 2026-10-05
+
+AI memory HTTP routes now use the real lowest authenticated role (`starter`),
+replacing the nonexistent `viewer` role that refused every account. Approval
+and rejection look only in the authenticated caller's pending proposals; even
+a superadmin cannot decide another user's personal memory. Corrections and
+pending proposal values run the existing secret scanner before state changes.
+Rejected corrections return a generic 422; failed approval writes preserve
+the proposal for retry. Approval attempts serialize within this process.
+
+Evidence: `tests/unit/test_memory_governance_boundaries.py` and
+`docs/audit/evidence/ai-memory-governance-2026-10-05.json`. This repairs existing
+controls; it does not mark working/session memory writers as complete.

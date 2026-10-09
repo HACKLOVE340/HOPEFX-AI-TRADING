@@ -9,7 +9,7 @@
 #   Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
 #
 # What this does on every run:
-#   1. Verifies Python 3.10+
+#   1. Verifies Python 3.11+
 #   2. Creates venv on first run
 #   3. Upgrades pip (inside venv only)
 #   4. Installs / syncs all dependencies with --no-cache-dir
@@ -28,17 +28,17 @@ param(
 Set-Location $PSScriptRoot
 $ErrorActionPreference = "Stop"
 
-# ── 1. Verify Python 3.10+ ────────────────────────────────────────────────────
+# ── 1. Verify Python 3.11+ ────────────────────────────────────────────────────
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
     Write-Host "[ERROR] Python not found." -ForegroundColor Red
-    Write-Host "        Install Python 3.10+ from https://python.org" -ForegroundColor Red
+    Write-Host "        Install Python 3.11+ from https://python.org" -ForegroundColor Red
     Write-Host "        Tick 'Add Python to PATH' during installation." -ForegroundColor Red
     exit 1
 }
 $pyVer = (python --version 2>&1) -replace "Python ", ""
 $parts = $pyVer -split "\."
-if ([int]$parts[0] -lt 3 -or ([int]$parts[0] -eq 3 -and [int]$parts[1] -lt 10)) {
-    Write-Host "[ERROR] Python 3.10+ required. Found $pyVer." -ForegroundColor Red
+if ([int]$parts[0] -lt 3 -or ([int]$parts[0] -eq 3 -and [int]$parts[1] -lt 11)) {
+    Write-Host "[ERROR] Python 3.11+ required. Found $pyVer." -ForegroundColor Red
     exit 1
 }
 Write-Host "[OK] Python $pyVer" -ForegroundColor Green

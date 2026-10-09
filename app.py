@@ -297,7 +297,7 @@ try:
     from core.event_bus import bus as _event_bus
 
     kill_switch.set_event_bus(_event_bus)
-    logger.info("KillSwitch wired to Redis EventBus for cross-pod propagation")
+    logger.info("KillSwitch Redis publisher attached; dedicated breach listener handles incoming events")
 except Exception as _ks_bus_err:
     logger.warning(
         "KillSwitch: could not wire Redis EventBus (%s) — kill switch will only work within this pod",

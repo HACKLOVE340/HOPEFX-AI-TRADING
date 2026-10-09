@@ -34,6 +34,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import math
 import os
 import time
 import uuid
@@ -200,6 +201,7 @@ class HopeFXEngine:
         self._last_signal_ts: float = 0.0  # monotonic, for cooldown
         self._last_tick_epoch: float = 0.0
         self._open_positions: dict[str, dict[str, Any]] = {}
+        self._unwind_inflight: set[str] = set()
         # Pending orders: order_id → {signal, order_request, submitted_at}
         # Populated when broker returns status="pending" (limit orders).
         self._pending_orders: dict[str, dict[str, Any]] = {}
@@ -850,6 +852,18 @@ class HopeFXEngine:
             logger.error("copy_trading.broadcast_trade error (non-fatal): %s", _copy_exc)
 
     async def _close_position_for_unwind(self, unwind: Any) -> None:
+        # Ownership spans submission and accounting, including cancellation.
+        if unwind.symbol in self._unwind_inflight:
+            return
+        self._unwind_inflight.add(unwind.symbol)
+        try:
+            await self._close_position_for_unwind_owned(unwind)
+        finally:
+            self._unwind_inflight.discard(unwind.symbol)
+            if self._standby is not None:
+                self._standby.update_positions(self._open_positions)
+
+    async def _close_position_for_unwind_owned(self, unwind: Any) -> None:
         """
         Close a position triggered by IntraTradeMonitor auto-unwind.
 
@@ -865,6 +879,17 @@ class HopeFXEngine:
                 "Unwind for unknown position symbol=%s — already closed?",
                 unwind.symbol,
             )
+            return
+
+        if pos.get("unwind_reconciliation_required"):
+            logger.critical("Unwind requires reconciliation symbol=%s", unwind.symbol)
+            return
+        measurements = (pos.get("entry_price"), pos.get("quantity"))
+        if pos.get("direction") not in {"long", "short"} or any(
+            isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0
+            for value in measurements
+        ):
+            logger.critical("Invalid stored position for unwind symbol=%s", unwind.symbol)
             return
 
         close_direction = "short" if pos["direction"] == "long" else "long"
@@ -888,6 +913,13 @@ class HopeFXEngine:
             "unwind_reason": unwind.reason,
         }
 
+        # Persist uncertainty before the await: a timeout/cancellation is not
+        # evidence that the venue did not execute. Never blindly resubmit.
+        pos["unwind_reconciliation_required"] = True
+        pos["unwind_order_id"] = close_request["order_id"]
+        pos["unwind_reconciliation_reason"] = "awaiting close acknowledgement"
+        if self._standby is not None:
+            self._standby.update_positions(self._open_positions)
         try:
             fill = await self._router.route_and_execute(close_request)
         except (TimeoutError, RuntimeError, ConnectionError, ValueError) as exc:
@@ -899,13 +931,38 @@ class HopeFXEngine:
             )
             return
 
-        close_price = float(fill.get("fill_price", pos["entry_price"]))
+        if isinstance(fill, dict) and fill.get("status") == "rejected":
+            pos["unwind_reconciliation_required"] = False
+            pos["unwind_reconciliation_reason"] = "close rejected"
+            return
+        if not isinstance(fill, dict) or fill.get("status") != "filled":
+            pos["unwind_reconciliation_reason"] = "unconfirmed close acknowledgement"
+            return
+        executed = (fill.get("fill_price"), fill.get("quantity"))
+        if (
+            not isinstance(fill.get("order_id"), str)
+            or not fill["order_id"].strip()
+            or any(
+                isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0
+                for value in executed
+            )
+            or fill["quantity"] != pos["quantity"]
+        ):
+            pos["unwind_reconciliation_reason"] = "incomplete or mismatched close evidence"
+            return
+        close_price = float(fill["fill_price"])
 
         # Realised PnL
         if pos["direction"] == "long":
             realised_pnl = (close_price - pos["entry_price"]) * pos["quantity"] * 100.0
         else:
             realised_pnl = (pos["entry_price"] - close_price) * pos["quantity"] * 100.0
+
+        entry_value = pos["entry_price"] * pos["quantity"] * 100.0
+        new_equity = self._current_equity + realised_pnl
+        if not all(math.isfinite(value) for value in (realised_pnl, entry_value, new_equity)) or entry_value <= 0:
+            pos["unwind_reconciliation_reason"] = "invalid close accounting"
+            return
 
         # Notify IntraTradeMonitor
         self._intra_monitor.on_close(
@@ -926,7 +983,7 @@ class HopeFXEngine:
         )
 
         # Update equity and drawdown tracker
-        self._current_equity += realised_pnl
+        self._current_equity = new_equity
         self._dd_tracker.update(equity=self._current_equity)
         self._dd_tracker.record_fill(pnl=realised_pnl)
 
@@ -951,8 +1008,7 @@ class HopeFXEngine:
         # entry_value = entry_price * quantity * 100 (same denominator used
         # to compute realised_pnl above).  Guard against zero entry_price.
         try:
-            entry_value = pos["entry_price"] * pos["quantity"] * 100.0
-            trade_return = realised_pnl / entry_value if entry_value != 0.0 else 0.0
+            trade_return = realised_pnl / entry_value
             from brokers.oanda_paper_clock import get_clock
 
             get_clock().record_fill(trade_return=trade_return, symbol=unwind.symbol)

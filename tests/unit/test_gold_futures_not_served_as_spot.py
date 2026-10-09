@@ -658,3 +658,28 @@ class TestMTFFusionStoreYfinanceFallback:
         code = _code_only(REPO_ROOT / "research" / "pipeline" / "mtf_fusion.py")
         assert "GC=F" not in code
         assert "SI=F" not in code
+
+
+class TestRealTimePriceEngineTickerContract:
+    def test_it_has_no_private_futures_proxy_map(self):
+        from data.real_time_price_engine import RealTimePriceEngine
+
+        assert not hasattr(RealTimePriceEngine, "_YF_TICKER_MAP")
+        assert RealTimePriceEngine._configured_yfinance_ticker("XAUUSD") is None
+        assert RealTimePriceEngine._configured_yfinance_ticker("XAGUSD") is None
+        assert RealTimePriceEngine._configured_yfinance_ticker("XPTUSD") is None
+        assert RealTimePriceEngine._configured_yfinance_ticker("USOIL") is None
+
+    def test_legitimate_configured_fallbacks_still_resolve(self):
+        from data.real_time_price_engine import RealTimePriceEngine
+
+        assert RealTimePriceEngine._configured_yfinance_ticker("EURUSD") == "EURUSD=X"
+        assert RealTimePriceEngine._configured_yfinance_ticker("BTCUSD") == "BTC-USD"
+        assert RealTimePriceEngine._configured_yfinance_ticker("NAS100") == "^NDX"
+        assert RealTimePriceEngine._configured_yfinance_ticker("US30") == "^DJI"
+
+    def test_static_paper_seed_is_not_relabelled_as_a_fresh_tick(self):
+        from data.real_time_price_engine import RealTimePriceEngine
+
+        engine = RealTimePriceEngine({"symbols": ["XAUUSD"], "websocket_url": "", "rest_url": ""})
+        assert engine.get_last_price("XAUUSD") is None

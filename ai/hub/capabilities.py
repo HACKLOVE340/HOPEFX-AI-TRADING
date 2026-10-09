@@ -67,6 +67,9 @@ class Capability:
     state: State = "planned"
     #: `module`, `module:Attribute`, or a repo-relative path. Empty when planned.
     evidence: str = ""
+    #: Optional production consumer proving the implementation is actually reached.
+    #: Kept separate from implementation evidence so "exists" never means "runs".
+    consumer_evidence: str = ""
     note: str = ""
 
 
@@ -86,9 +89,25 @@ class VerificationReport:
 
 
 def _c(
-    id: str, section: str, layer: str, title: str, state: str = "planned", evidence: str = "", note: str = ""
+    id: str,
+    section: str,
+    layer: str,
+    title: str,
+    state: str = "planned",
+    evidence: str = "",
+    note: str = "",
+    consumer_evidence: str = "",
 ) -> Capability:
-    return Capability(id=id, section=section, layer=layer, title=title, state=state, evidence=evidence, note=note)  # type: ignore[arg-type]
+    return Capability(
+        id=id,
+        section=section,
+        layer=layer,
+        title=title,
+        state=state,
+        evidence=evidence,
+        consumer_evidence=consumer_evidence,
+        note=note,
+    )  # type: ignore[arg-type]
 
 
 # ── The registry ──────────────────────────────────────────────────────────────
@@ -771,7 +790,10 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "separately from what the others answered. A conflict goes to "
         "ai/debate/session.py and is never averaged: averaging two opposite "
         "conclusions produces a number nobody argued for, and cannot express "
-        "UNRESOLVED.",
+        "UNRESOLVED. Production execution is now ai.agent.runtime, reached by "
+        "the scheduled health sweep; graph-ready read-only tasks cross ToolBus "
+        "and publish lifecycle states over AgentBus.",
+        consumer_evidence="ai.agent.sweep:run_orchestrated_health_sweep",
     ),
     _c("agents.trading", "11", "C", "Trading agent", "live", "ai.departments.markets_execution", ""),
     _c(
@@ -1026,14 +1048,11 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "14",
         "C",
         "Event-triggered tasks",
-        "staged",
-        "ai.bus.triggers:TriggerRegistry",
-        # Two production callers, both bounded NOTICE paths that enqueue and
-        # drain into a feed: the health sweep's failure notice, and (Tier 3.2,
-        # 2026-10-02) the risk-threshold notice that lets the AI speak first at
-        # the risk manager's amber warning or a halt (ai/bus/risk_threshold.py).
-        # General event-triggered task EXECUTION still has no production
-        # caller, so this stays staged.
+        "live",
+        "ai.jobs.triggered:TriggeredTaskDispatcher",
+        # The bus remains enqueue-only. Startup now installs a separate named-task
+        # dispatcher that drains later into JobRunner. The first production task
+        # is the read-only review-health-sweep task fired by health.sweep.failed.
         "A trigger ENQUEUES and never executes: running the task inside the "
         "subscriber callback would make the message bus an execution path, "
         "which is the one thing \u00a712 was built not to be. ai/bus/triggers.py "
@@ -1177,23 +1196,23 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "16",
         "B",
         "Working memory for the current turn",
-        "staged",
-        "ai.memory.tiers:end_turn",
-        "Authenticated /api/chat turns now clear only their session's working entries, including "
-        "offline and failed-model replies. No production writer populates working memory, and "
-        "/api/brain/chat has its own lifecycle. Keep staged until a real writer and all relevant "
-        "conversation boundaries are connected and tested.",
+        "live",
+        "ai.memory.conversation:try_remember_user_message",
+        "Both authenticated chat routes write the current user turn into session-scoped working "
+        "memory before answering and clear that working tier when the request ends, including "
+        "offline and provider-failure paths. Memory storage failure is non-fatal to chat and is "
+        "logged by safe exception class only.",
     ),
     _c(
         "memory.session",
         "16",
         "B",
         "Session memory",
-        "staged",
-        "ai.memory.tiers:end_session",
-        "Authenticated DELETE /api/chat/history clears only that session's working and session "
-        "entries. No production writer populates session memory, and /api/brain/chat has no "
-        "corresponding scoped end boundary. Keep staged.",
+        "live",
+        "ai.memory.conversation:try_remember_assistant_reply",
+        "Both authenticated chat routes write user and assistant turns into operator/session-scoped "
+        "session memory. /api/chat/history and /api/brain/chat/history each end only the authenticated "
+        "conversation they name, leaving other tabs, operators and longer-lived tiers untouched.",
     ),
     _c("memory.project", "16", "B", "Project memory for long-running work", "live", "ai.memory.store", ""),
     _c(
@@ -1499,7 +1518,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "18",
         "A",
         "Screen and camera source selection",
-        "staged",
+        "live",
         "frontend/src/hub/visionSource.ts:selectSource",
         "The half worth getting right is that a SCREEN SHARE AND A WEBCAM ARE "
         "DIFFERENT CONSENTS. A webcam shows a face; a screen share shows the "
@@ -1509,6 +1528,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "rather than 'no camera' \u2014 only one of those is a fact. `none` is "
         "always allowed, because a control that can be refused is not an off "
         "switch.",
+        consumer_evidence="frontend/src/hub/PresenceStage.tsx:selectSource",
     ),
     _c(
         "vision.local_processing",
@@ -1905,7 +1925,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "23",
         "D",
         "Schema-driven panel generation",
-        "staged",
+        "live",
         "frontend/src/hub/panelSchema.ts:describePanel",
         "The request schema existed and no engine read it. Now a SurfaceRequest "
         "becomes a descriptor nobody hand-wrote \u2014 and one that CANNOT EXIST "
@@ -1917,13 +1937,14 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "'no open positions' is an answer; an empty chart is not, because an "
         "empty frame is indistinguishable from a loading state that never "
         "resolves.",
+        consumer_evidence="frontend/src/hub/PresenceStage.tsx:describePanel",
     ),
     _c(
         "ui.layout_engine",
         "23",
         "D",
         "Layout engine independent of content",
-        "staged",
+        "live",
         "frontend/src/hub/layoutStrategy.ts:geometryFor",
         "It was independent of content and had a single geometry: everything "
         "place() produced was a twelve-column grid. A second strategy sits on "
@@ -1934,6 +1955,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "narrow screens. An unknown strategy is REFUSED \u2014 falling back to grid "
         "would render a screen nobody asked for, report success, and leave the "
         "caller never finding out their strategy name was wrong.",
+        consumer_evidence="frontend/src/hub/PresenceStage.tsx:geometryFor",
     ),
     _c(
         "ui.animation_engine",
@@ -2027,7 +2049,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "23",
         "D",
         "Accessibility and reduced-motion support",
-        "staged",
+        "live",
         "frontend/src/hub/panelSchema.ts:PanelA11y",
         "Generated panels are exactly where accessibility quietly dies: a "
         "hand-built panel gets a label because somebody typed one, and a "
@@ -2037,6 +2059,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "constructed without a label, a real ARIA role, and a text alternative. "
         "Reduced motion is a property of the PANEL rather than of the renderer, "
         "so a component cannot forget to ask.",
+        consumer_evidence="frontend/src/hub/SurfaceView.tsx:PanelDescriptor",
     ),
     # §24 — Technical architecture
     _c("stack.frontend", "24", "D", "React/TypeScript preserved and improved", "live", "frontend/src/App.tsx", ""),
@@ -2367,7 +2390,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "23",
         "D",
         "Cognitive stream — user-facing explanation distinct from internal trace",
-        "staged",
+        "live",
         "frontend/src/hub/cognitiveStream.ts:CognitiveStream",
         "\u00a73 listed this as existing and it was not in this repository. They are "
         "TWO streams and merging them is a leak, not a tidy-up: the trace "
@@ -2380,6 +2403,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "it because it is the only text available is the leak arriving by "
         "convenience rather than by design. Both lists are bounded and the "
         "number dropped is reported.",
+        consumer_evidence="frontend/src/hub/PresenceStage.tsx:CognitiveStream",
     ),
     _c(
         "legacy.neural_engine",
@@ -2787,6 +2811,63 @@ def verify(registry: tuple[Capability, ...] | None = None) -> VerificationReport
     return VerificationReport(checked=checked, resolved=resolved, discrepancies=tuple(problems))
 
 
+ReadinessValue = Literal["pass", "fail", "unknown", "not_applicable"]
+
+
+@dataclass(frozen=True)
+class CapabilityReadiness:
+    """Independent readiness dimensions for one capability."""
+
+    declared_state: State
+    implementation: ReadinessValue
+    production_reachability: ReadinessValue
+
+    def as_dict(self) -> dict[str, str]:
+        return {
+            "declared_state": self.declared_state,
+            "implementation": self.implementation,
+            "production_reachability": self.production_reachability,
+        }
+
+
+def _locator_resolves(cap: Capability, locator: str, suffix: str) -> bool:
+    probe = Capability(
+        id=f"{cap.id}.{suffix}",
+        section=cap.section,
+        layer=cap.layer,
+        title=cap.title,
+        state="live",
+        evidence=locator,
+    )
+    return verify_one(probe) is None
+
+
+def readiness(cap: Capability) -> CapabilityReadiness:
+    """Measure dimensions separately; an unmeasured value stays unknown."""
+
+    if cap.state == "planned":
+        implementation: ReadinessValue = "not_applicable" if not cap.evidence else "fail"
+    else:
+        implementation = "pass" if verify_one(cap) is None else "fail"
+
+    if cap.consumer_evidence:
+        reachability: ReadinessValue = "pass" if _locator_resolves(cap, cap.consumer_evidence, "consumer") else "fail"
+    else:
+        reachability = "unknown"
+
+    return CapabilityReadiness(
+        declared_state=cap.state,
+        implementation=implementation,
+        production_reachability=reachability,
+    )
+
+
+def readiness_report() -> dict[str, dict[str, str]]:
+    """Readiness vector for every capability, keyed by stable capability id."""
+
+    return {cap.id: readiness(cap).as_dict() for cap in REGISTRY}
+
+
 def coverage() -> dict[str, Any]:
     """What the specification asks for, and how much of it is real.
 
@@ -2803,6 +2884,8 @@ def coverage() -> dict[str, Any]:
         "checked": report.checked,
         "discrepancies": [{"id": d.id, "detail": d.detail} for d in report.discrepancies],
         "sections": sorted({c.section for c in REGISTRY}, key=_section_order),
+        "readiness_measured": sum(1 for c in REGISTRY if c.consumer_evidence),
+        "readiness_unknown_reachability": sum(1 for c in REGISTRY if not c.consumer_evidence),
     }
 
 
@@ -2828,11 +2911,14 @@ __all__ = [
     "REGISTRY",
     "STATES",
     "Capability",
+    "CapabilityReadiness",
     "Discrepancy",
     "VerificationReport",
     "by_section",
     "by_state",
     "coverage",
+    "readiness",
+    "readiness_report",
     "verify",
     "verify_one",
 ]

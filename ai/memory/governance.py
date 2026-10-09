@@ -13,11 +13,12 @@ A `forget()` that clears the in-process tiers and leaves the durable rows
 returns success, prints a reassuring count, and has deleted nothing that
 survives a restart — the operator was told their data was gone.
 
-`SqlMemoryBackend` had `write` and `read` and no `delete`, so that was not a
-hypothetical: it was the only outcome available. It has a `delete` now, and
-this module still does not assume one exists. A backend without it makes
-`complete` false and names what was left behind, because **an incomplete
-deletion reported as complete is worse than a deletion that failed loudly.**
+`SqlMemoryBackend` has `write` and `read` but no operator-scoped `delete`, so
+this is not hypothetical: department memory cannot honestly claim an operator
+was erased. Operator-tier memory now has its own delete-capable backend; this
+module checks both stores separately. A backend it cannot clear makes `complete`
+false, because **an incomplete deletion reported as complete is worse than a
+deletion that failed loudly.**
 
 ## Correction is not overwriting
 
@@ -35,9 +36,10 @@ and the approver's name is stored with it.
 
 from __future__ import annotations
 
-import itertools
 import logging
 import threading
+import uuid
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -47,7 +49,6 @@ from ai.memory import graph, store, tiers
 logger = logging.getLogger(__name__)
 
 _LOCK = threading.Lock()
-_IDS = itertools.count(1)
 
 #: operator -> proposal id -> proposal, awaiting approval.
 _PENDING: dict[str, dict[str, dict[str, Any]]] = {}
@@ -98,6 +99,21 @@ def forget(*, operator: str) -> ForgetResult:
 
     durable_rows = 0
     unreachable: list[str] = []
+
+    operator_backend = tiers.current_backend()
+    if operator_backend is not None:
+        try:
+            durable_rows += int(operator_backend.delete_operator(operator=operator) or 0)
+        except Exception:
+            logger.exception("ai.memory: durable operator-memory delete failed for %s", operator)
+            unreachable.append(
+                "The durable operator-memory backend refused the delete; retained "
+                "session/project/episodic/long-term rows may still be on disk."
+            )
+
+    # Department memory is a separate store keyed by department. Keep its
+    # existing honesty check: it may contain operator-derived observations but
+    # cannot currently express an operator-scoped delete.
     backend = store.current_backend()
     if backend is not None:
         deleter = getattr(backend, "delete", None)
@@ -116,7 +132,7 @@ def forget(*, operator: str) -> ForgetResult:
             )
         else:
             try:
-                durable_rows = int(deleter(operator=operator) or 0)
+                durable_rows += int(deleter(operator=operator) or 0)
             except Exception as exc:
                 logger.exception("ai.memory: durable delete failed for %s", operator)
                 unreachable.append(f"The durable memory backend refused the delete: {exc}")
@@ -158,27 +174,40 @@ def correct(entry_id: str, *, operator: str, value: Any, by: str) -> dict[str, A
     if entry is None:
         return None
 
+    # Validate raw metadata and value before changing any retained state.
+    tiers._scan_for_secrets({"value": value, "corrected_by": by})
     previous = entry.get("value")
     entry["corrected_from"] = previous
     entry["corrected_by"] = by
     entry["corrected_at"] = datetime.now(UTC).isoformat()
     entry["value"] = value
-    return entry
+    tiers._replace_entry(entry)
+    return deepcopy(entry)
 
 
 def propose_long_term(*, operator: str, kind: str, value: Any, source: str) -> dict[str, Any]:
     """Ask for a fact to be kept permanently. It is not kept until approved."""
+    if not operator.strip() or not kind.strip() or not source.strip():
+        raise ValueError("a proposal requires operator, kind and source")
+    tiers._scan_for_secrets({"operator": operator, "kind": kind, "value": value, "source": source})
     proposal = {
-        "id": f"p{next(_IDS)}",
+        "id": f"p{uuid.uuid4().hex}",
         "operator": operator,
         "kind": kind,
         "value": value,
         "source": source,
         "proposed_at": datetime.now(UTC).isoformat(),
     }
+    backend = tiers.current_backend()
+    if backend is not None:
+        writer = getattr(backend, "write_proposal", None)
+        if not callable(writer):
+            raise RuntimeError("durable memory backend cannot persist long-term proposals")
+        writer(deepcopy(proposal))
+
     with _LOCK:
-        _PENDING.setdefault(operator, {})[proposal["id"]] = proposal
-    return proposal
+        _PENDING.setdefault(operator, {})[proposal["id"]] = deepcopy(proposal)
+    return deepcopy(proposal)
 
 
 def approve_long_term(proposal_id: str, *, by: str) -> bool:
@@ -187,43 +216,79 @@ def approve_long_term(proposal_id: str, *, by: str) -> bool:
     Approving twice returns False rather than storing the fact twice: the
     second call is usually a retry, not a second decision.
     """
-    owner: str | None = None
-    proposal: dict[str, Any] | None = None
-    with _LOCK:
-        for candidate, proposals in _PENDING.items():
-            found = proposals.pop(proposal_id, None)
-            if found is not None:
-                owner, proposal = candidate, found
-                break
-    if proposal is None or owner is None:
-        return False
+    backend = tiers.current_backend()
+    approved_at = datetime.now(UTC).isoformat()
+    if backend is not None:
+        approver = getattr(backend, "approve_proposal", None)
+        if not callable(approver):
+            raise RuntimeError("durable memory backend cannot approve long-term proposals")
+        entry = approver(
+            proposal_id=proposal_id,
+            operator=by,
+            approved_at=approved_at,
+        )
+        if entry is None:
+            with _LOCK:
+                _PENDING.get(by, {}).pop(proposal_id, None)
+            return False
+        with _LOCK:
+            _PENDING.get(by, {}).pop(proposal_id, None)
+        tiers._cache_entry(entry)
+        return True
 
-    tiers.remember(
-        "long_term",
-        operator=owner,
-        kind=proposal["kind"],
-        value=proposal["value"],
-        source=proposal["source"],
-        approved_by=by,
-        approved_at=datetime.now(UTC).isoformat(),
-    )
+    # In-memory fallback for database-free development.
+    # Keep lookup, storage and removal under one lock so concurrent retries
+    # cannot store duplicates. A failed write leaves the proposal available.
+    with _LOCK:
+        proposals = _PENDING.get(by, {})
+        proposal = proposals.get(proposal_id)
+        if proposal is None:
+            return False
+        tiers._remember_approved_long_term(
+            operator=by,
+            kind=proposal["kind"],
+            value=proposal["value"],
+            source=proposal["source"],
+            approved_by=by,
+            approved_at=approved_at,
+        )
+        del proposals[proposal_id]
     return True
 
 
 def reject_long_term(proposal_id: str, *, by: str) -> bool:
-    """Decline a proposal. Recorded as a decision rather than a silent drop."""
+    """Decline only the caller's proposal, without revealing other owners."""
+    durable_rejected = False
+    backend = tiers.current_backend()
+    if backend is not None:
+        rejecter = getattr(backend, "reject_proposal", None)
+        if not callable(rejecter):
+            raise RuntimeError("durable memory backend cannot reject long-term proposals")
+        durable_rejected = bool(rejecter(proposal_id=proposal_id, operator=by))
+
     with _LOCK:
-        for proposals in _PENDING.values():
-            proposal = proposals.pop(proposal_id, None)
-            if proposal is not None:
-                logger.info("ai.memory: long-term proposal %s rejected by %s", proposal_id, by)
-                return True
+        proposal = _PENDING.get(by, {}).pop(proposal_id, None)
+    rejected = durable_rejected if backend is not None else proposal is not None
+    if rejected:
+        logger.info("ai.memory: long-term proposal %s rejected by %s", proposal_id, by)
+        return True
     return False
 
 
 def pending_long_term(*, operator: str) -> list[dict[str, Any]]:
     with _LOCK:
-        return list(_PENDING.get(operator, {}).values())
+        local = deepcopy(list(_PENDING.get(operator, {}).values()))
+
+    by_id = {proposal["id"]: proposal for proposal in local}
+    backend = tiers.current_backend()
+    if backend is not None:
+        reader = getattr(backend, "read_proposals", None)
+        if not callable(reader):
+            raise RuntimeError("durable memory backend cannot read long-term proposals")
+        # Successful proposal writes are durable before entering _PENDING.
+        # Another worker may already have approved/rejected/deleted them.
+        by_id = {proposal["id"]: proposal for proposal in reader(operator=operator)}
+    return deepcopy(sorted(by_id.values(), key=lambda p: p["proposed_at"], reverse=True))
 
 
 def reset_for_testing() -> None:

@@ -5,10 +5,10 @@
 ::   start.bat              (port 8000)
 ::   start.bat --port 8080  (custom port)
 ::
-:: Requirements: Python 3.10+, Node.js (for frontend build)
+:: Requirements: Python 3.11+, Node.js (for frontend build)
 ::
 :: What this does:
-::   1. Checks Python 3.10+
+::   1. Checks Python 3.11+
 ::   2. Creates a venv on first run
 ::   3. Installs dependencies ONLY on first run or when requirements.txt changes
 ::   4. Installs MetaTrader5 SDK if not present (Windows only)
@@ -20,10 +20,10 @@
 setlocal EnableDelayedExpansion
 cd /d "%~dp0"
 
-:: ── 1. Check Python 3.10+ ────────────────────────────────────────────────────
+:: ── 1. Check Python 3.11+ ────────────────────────────────────────────────────
 python --version >nul 2>&1
 if errorlevel 1 (
-    echo [ERROR] Python not found. Install Python 3.10+ from https://python.org
+    echo [ERROR] Python not found. Install Python 3.11+ from https://python.org
     pause & exit /b 1
 )
 for /f "tokens=2 delims= " %%v in ('python --version 2^>^&1') do set PY_VER=%%v
@@ -32,11 +32,11 @@ for /f "tokens=1,2 delims=." %%a in ("%PY_VER%") do (
     set PY_MINOR=%%b
 )
 if %PY_MAJOR% LSS 3 (
-    echo [ERROR] Python 3.10+ required. Found %PY_VER%.
+    echo [ERROR] Python 3.11+ required. Found %PY_VER%.
     pause & exit /b 1
 )
-if %PY_MINOR% LSS 10 (
-    echo [ERROR] Python 3.10+ required. Found %PY_VER%.
+if %PY_MINOR% LSS 11 (
+    echo [ERROR] Python 3.11+ required. Found %PY_VER%.
     pause & exit /b 1
 )
 echo [OK] Python %PY_VER%

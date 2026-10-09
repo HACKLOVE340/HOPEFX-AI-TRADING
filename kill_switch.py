@@ -165,6 +165,16 @@ class KillSwitch:
         """Activate the kill switch immediately."""
         self._activate_internal(reason)
 
+    async def activate_async(self, reason: str = "manual activation") -> bool:
+        """Halt locally now, then await broker cancellation before returning.
+
+        ``False`` means broker cancellation was unavailable or failed; the
+        local halt and its persistent latches remain active in that case.
+        """
+        if not self._activate_internal(reason, cancel_broker=False):
+            return False
+        return await self._broker_cancel_all_async(reason)
+
     def deactivate(self, token: str | None = None) -> None:
         """
         Deactivate the kill switch and allow trading to resume.
@@ -295,11 +305,7 @@ class KillSwitch:
 
         # Wire up legacy in-process event-bus subscription (kept for backward compat)
         if self._event_bus is not None:
-            try:
-                self._event_bus.subscribe("KILL_SWITCH", self.on_bus_event)
-                logger.info("Kill switch subscribed to event bus KILL_SWITCH events")
-            except Exception as exc:
-                logger.warning("Could not subscribe to event bus: %s", exc)
+            self._subscribe_legacy_event_bus(self._event_bus)
 
         # Start Redis breach subscription for cross-pod kill propagation
         self._redis_sub_task = asyncio.create_task(self._redis_breach_listener(), name="kill_switch_redis_sub")
@@ -350,7 +356,7 @@ class KillSwitch:
                         "Kill switch: Redis distributed latch detected at startup — activating. Reason: %s",
                         reason,
                     )
-                    self._activate_internal(f"[redis-latch] {reason}")
+                    await self.activate_async(f"[redis-latch] {reason}")
         except Exception as exc:
             logger.debug("Kill switch: Redis latch check failed (non-fatal): %s", exc)
 
@@ -599,10 +605,10 @@ class KillSwitch:
     # Internal helpers                                                         #
     # ---------------------------------------------------------------------- #
 
-    def _activate_internal(self, reason: str) -> None:
+    def _activate_internal(self, reason: str, *, cancel_broker: bool = True) -> bool:
         """Core activation logic (idempotent)."""
         if self._active:
-            return  # already active – avoid duplicate log spam
+            return False  # already active – avoid duplicate log spam
         self._active = True
         self._reason = reason
         self._activated_at = datetime.now(UTC)
@@ -681,73 +687,88 @@ class KillSwitch:
         # the kill switch from activating. Each broker connector implements
         # its own mass-cancel (IBKR: reqGlobalCancel, OANDA: bulk position
         # close, MT5: iterate positions/orders).
-        self._broker_cancel_all(reason)
+        if cancel_broker:
+            self._broker_cancel_all(reason)
+        return True
 
     def _broker_cancel_all(self, reason: str) -> None:
-        """
-        Best-effort broker-level mass cancel on kill switch activation.
+        """Dispatch from synchronous callers without blocking their event loop."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            # Preserve the direct synchronous broker call. Running a sync
+            # broker through asyncio.to_thread() under a temporary loop can
+            # stall that loop's executor shutdown after cancellation returns.
+            try:
+                import inspect
 
-        Resolves the active broker via ``_resolve_active_broker`` — the same
-        chain ``check_broker_cod`` uses — and calls cancel_all_orders(). Async
-        brokers (OANDA, MT5) are dispatched via asyncio. Failure is logged but
-        never prevents the kill switch from activating — the flag is already
-        set before this is called.
-        """
+                broker = self._resolve_active_broker()
+                if broker is None:
+                    logger.warning("KillSwitch._broker_cancel_all: no active broker found — skipping broker cancel")
+                    return
+                broker_name = getattr(broker, "name", type(broker).__name__)
+                logger.warning("KillSwitch._broker_cancel_all: calling cancel_all_orders on %s", broker_name)
+                cancel_fn = getattr(broker, "cancel_all_orders", None)
+                if cancel_fn is None:
+                    logger.warning("KillSwitch._broker_cancel_all: %s has no cancel_all_orders method", broker_name)
+                    return
+                result = (
+                    asyncio.run(asyncio.wait_for(cancel_fn(), timeout=10))
+                    if inspect.iscoroutinefunction(cancel_fn)
+                    else cancel_fn()
+                )
+                if inspect.isawaitable(result):
+                    result = asyncio.run(asyncio.wait_for(result, timeout=10))
+                if result is False:
+                    logger.error("KillSwitch._broker_cancel_all: cancel_all_orders on %s returned false", broker_name)
+                else:
+                    logger.warning("KillSwitch._broker_cancel_all: cancel_all_orders completed on %s", broker_name)
+            except Exception as exc:
+                logger.error("KillSwitch._broker_cancel_all: broker cancellation failed: %s", exc)
+            return
+
+        # A synchronous caller already on the loop cannot await broker I/O.
+        # Preserve the immediate local halt, retain the task until completion,
+        # and say explicitly that cancellation was not confirmed at return.
+        task = loop.create_task(self._broker_cancel_all_async(reason))
+        if not hasattr(self, "_broker_cancel_tasks"):
+            self._broker_cancel_tasks: set[asyncio.Task[bool]] = set()
+        self._broker_cancel_tasks.add(task)
+        task.add_done_callback(self._broker_cancel_tasks.discard)
+        logger.error("KillSwitch._broker_cancel_all: broker cancellation pending; use activate_async to await it")
+
+    async def _broker_cancel_all_async(self, reason: str) -> bool:
+        """Attempt broker mass cancel, await completion, and report confirmation."""
+        import inspect
+
         try:
             broker = self._resolve_active_broker()
-
             if broker is None:
                 logger.warning("KillSwitch._broker_cancel_all: no active broker found — skipping broker cancel")
-                return
-
+                return False
             broker_name = getattr(broker, "name", type(broker).__name__)
             logger.warning("KillSwitch._broker_cancel_all: calling cancel_all_orders on %s", broker_name)
-
             cancel_fn = getattr(broker, "cancel_all_orders", None)
             if cancel_fn is None:
                 logger.warning("KillSwitch._broker_cancel_all: %s has no cancel_all_orders method", broker_name)
-                return
-
-            import asyncio
-            import inspect
-
+                return False
             if inspect.iscoroutinefunction(cancel_fn):
-                # Async broker (OANDA, MT5) — must wait for completion; fire-and-forget
-                # is unsafe because orders may remain open if the task is GC-collected.
-                try:
-                    loop = asyncio.get_running_loop()
-                    # Block synchronously up to 10s so kill switch activation is confirmed
-                    future = asyncio.run_coroutine_threadsafe(cancel_fn(), loop)
-                    try:
-                        future.result(timeout=10)
-                    except Exception as _cancel_exc:
-                        logger.error(
-                            "KillSwitch._broker_cancel_all: cancel_all_orders on %s failed: %s",
-                            broker_name,
-                            _cancel_exc,
-                        )
-                    else:
-                        logger.warning(
-                            "KillSwitch._broker_cancel_all: async cancel_all_orders completed on %s", broker_name
-                        )
-                except RuntimeError:
-                    # No running loop — run synchronously in a new loop
-                    asyncio.run(cancel_fn())
-                    logger.warning(
-                        "KillSwitch._broker_cancel_all: async cancel_all_orders completed on %s", broker_name
-                    )
+                result = await asyncio.wait_for(cancel_fn(), timeout=10)
             else:
-                # Sync broker (IBKR)
-                ok = cancel_fn()
-                logger.warning(
-                    "KillSwitch._broker_cancel_all: cancel_all_orders on %s returned %s",
-                    broker_name,
-                    ok,
-                )
-
+                # Some legacy brokers expose synchronous cancellation. Keep
+                # their established direct-call behavior; only native async
+                # cancellation can be cooperatively timed out by wait_for.
+                result = cancel_fn()
+                if inspect.isawaitable(result):
+                    result = await asyncio.wait_for(result, timeout=10)
+            if result is False:
+                logger.error("KillSwitch._broker_cancel_all: cancel_all_orders on %s returned false", broker_name)
+                return False
+            logger.warning("KillSwitch._broker_cancel_all: cancel_all_orders completed on %s", broker_name)
+            return True
         except Exception as exc:
-            # Never let broker cancel failure prevent the kill switch from activating
-            logger.error("KillSwitch._broker_cancel_all: unexpected error: %s", exc)
+            logger.error("KillSwitch._broker_cancel_all: broker cancellation failed: %s", exc)
+            return False
 
     def _persist_state(self) -> None:
         """
@@ -1018,7 +1039,7 @@ class KillSwitch:
                         )
                         # activate() is idempotent; it will not re-publish since
                         # we are already in the activated state from the remote pod.
-                        self._activate_internal(f"[remote] {reason}")
+                        await self.activate_async(f"[remote] {reason}")
                 except Exception as exc:
                     logger.warning("Kill switch: error processing breach message: %s", exc)
         except asyncio.CancelledError:
@@ -1102,7 +1123,7 @@ class KillSwitch:
                         "Kill switch K8s watcher: ConfigMap flag set — activating. Reason: %s",
                         reason,
                     )
-                    self._activate_internal(f"[k8s-configmap] {reason}")
+                    await self.activate_async(f"[k8s-configmap] {reason}")
 
             except asyncio.CancelledError:
                 return
@@ -1190,18 +1211,43 @@ class KillSwitch:
         """
         Attach an event-bus instance after construction.
 
-        Subscribes the kill switch to incoming KILL_SWITCH events so that
-        activation signals published by other components are honoured.
+        Callback-based legacy buses receive a KILL_SWITCH subscription.
+        The Redis stream bus is attached for publishing; its incoming breach
+        events are consumed by ``_redis_breach_listener`` after ``start()``.
 
         Args:
-            event_bus: Event bus instance (must expose ``subscribe`` and
-                       ``publish`` methods).
+            event_bus: Legacy callback bus or Redis stream bus.
         """
         self._event_bus = event_bus
+        self._subscribe_legacy_event_bus(event_bus)
+
+    def _subscribe_legacy_event_bus(self, event_bus) -> bool:
+        """Register a callback only when the bus actually accepts callbacks.
+
+        The Redis bus's ``subscribe(*channels)`` is an async stream. Calling
+        it with a handler returns an inert iterator, so it never registered
+        the kill switch despite earlier success logs. Redis reception is
+        handled separately by ``_redis_breach_listener``.
+        """
+        import inspect
+
+        subscribe = getattr(event_bus, "subscribe", None)
+        if inspect.isasyncgenfunction(subscribe) or inspect.iscoroutinefunction(subscribe):
+            logger.info("Kill switch Redis stream bus attached; dedicated Redis breach listener handles reception")
+            return False
+        if not callable(subscribe):
+            logger.warning("Kill switch event bus has no callback subscription method")
+            return False
+        if getattr(self, "_legacy_subscribed_bus", None) is event_bus:
+            return True
         try:
-            event_bus.subscribe("KILL_SWITCH", self.on_bus_event)
+            subscribe("KILL_SWITCH", self.on_bus_event)
+            self._legacy_subscribed_bus = event_bus
+            logger.info("Kill switch subscribed to legacy event bus KILL_SWITCH events")
+            return True
         except Exception as exc:
-            logger.warning("Could not subscribe kill switch to event bus: %s", exc)
+            logger.warning("Could not subscribe kill switch to legacy event bus: %s", exc)
+            return False
 
     def on_bus_event(self, event) -> None:
         """Handle incoming KILL_SWITCH events from the event bus (public API)."""
@@ -1228,11 +1274,11 @@ class KillSwitch:
                                 break
                     except OSError:
                         reason = "flag file detected"
-                    self._activate_internal(f"[file] {reason}")
+                    await self.activate_async(f"[file] {reason}")
 
                 # Env-var check (supports runtime injection)
                 if os.environ.get("HOPEFX_KILL_SWITCH", "0") == "1" and not self._active:
-                    self._activate_internal("[env] HOPEFX_KILL_SWITCH=1")
+                    await self.activate_async("[env] HOPEFX_KILL_SWITCH=1")
 
             except Exception as exc:
                 logger.error("Kill switch poll error: %s", exc)
@@ -1352,7 +1398,7 @@ def create_kill_switch_router(ks: KillSwitch):
             return {"status": "already_active", "reason": ks.reason}
 
         reason = f"[api:{user_id}] {req.reason}"
-        ks.activate(reason)
+        broker_cancel_confirmed = await ks.activate_async(reason)
         logger.critical(
             "AUDIT: Kill switch ACTIVATED via API | user=%s | ip=%s | reason=%r",
             user_id,
@@ -1361,6 +1407,7 @@ def create_kill_switch_router(ks: KillSwitch):
         )
         return {
             "status": "activated",
+            "broker_cancel_confirmed": broker_cancel_confirmed,
             "reason": ks.reason,
             "activated_at": ks.activated_at.isoformat() if ks.activated_at else None,
         }

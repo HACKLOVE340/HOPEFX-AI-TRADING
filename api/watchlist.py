@@ -260,7 +260,14 @@ def _get_price(symbol: str) -> dict | None:
         broker = getattr(app_state, "broker", None) if app_state else None
         if broker is not None:
             prices = getattr(broker, "market_prices", {})
-            if symbol in prices:
+            # market_prices is seeded with a hardcoded table (see
+            # PaperTradingBroker.has_live_price). A seed is not a quote: only a value a
+            # feed has written, and that is still fresh, may be shown as live.
+            # A broker without has_live_price() keeps the old behaviour, as in
+            # api/ws_live.py::_get_live_price.
+            _checker = getattr(broker, "has_live_price", None)
+            _is_fed = _checker(symbol) if callable(_checker) else True
+            if _is_fed and symbol in prices:
                 p = prices[symbol]
                 bid = float(getattr(p, "bid", p) if hasattr(p, "bid") else p)
                 ask = float(getattr(p, "ask", bid) if hasattr(p, "ask") else bid)

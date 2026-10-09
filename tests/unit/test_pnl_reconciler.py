@@ -37,6 +37,7 @@ import pytest
 # own OOS window (ml/oos_skill.py). A fixture that must reach promotion records
 # a baseline below its accuracy and an AUC lower bound above 0.5.
 _BEATS_BASE_RATE = {"oos_majority_baseline_accuracy": 0.55, "oos_auc_ci_low": 0.56}
+_SERVING_PROVENANCE = {"symbol": "XAU_USD", "timeframe_s": 86400, "target_horizon_bars": 5}
 
 
 # Promotion now requires a recent training-data end date (A0 Task 1).
@@ -540,6 +541,7 @@ class TestModelRegistryPnLGate:
             sharpe=1.5,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
 
     def test_promote_blocked_when_pnl_gate_fails(self, registry, artifact):
@@ -580,6 +582,7 @@ class TestModelRegistryPnLGate:
             sharpe_gate_passed=True,
             **_BEATS_BASE_RATE,
             data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
 
         pnl_check = MagicMock(return_value=(True, "ok"))

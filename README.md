@@ -11,25 +11,24 @@
 
 # HOPEFX — AI Gold Trading Platform
 
-**Institutional-grade XAUUSD automation. ML-driven. Prop-firm compliant. Production-ready.**
+**XAUUSD trading research and paper execution with ML and risk controls.**
 
 [![CI](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/actions/workflows/ci.yml/badge.svg)](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/actions/workflows/ci.yml)
 [![Tests](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/actions/workflows/tests.yml/badge.svg)](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/actions/workflows/tests.yml)
 [![Security Scan](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/actions/workflows/security-scan.yml/badge.svg)](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/actions/workflows/security-scan.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 
 <br/>
 
-| 📊 OOS Accuracy | 🎯 Win Rate | 📉 Max Drawdown | ⚡ Sharpe | 🔢 Multi-Symbol N |
-|:-:|:-:|:-:|:-:|:-:|
-| **56.5%** | **61.9%** | **−6.2%** | **1.52** | **2016+ trades** |
-| p = 0.0000 · N=2,016 bars · 193 features | XAU/USD OOS | 2017–2026 OOS period | Trade-level | SE≤0.10 gate PASSED |
-
-<br/>
-
-> **Current status: Paper Trading active** — live OANDA run is the next milestone
+> **Current status: paper execution available; live strategy signals off.**
+> The committed model has no demonstrated edge on the clean validation in
+> [the A0 investigation](docs/audit/2026-09-24-a0-no-edge-investigation.md)
+> (OOS AUC 0.499). Earlier accuracy, win-rate, Sharpe and trade-count claims
+> are historical and do not establish live readiness. OANDA practice-account
+> proof, safety gates and a signed-off paper run remain open; do not enable
+> live trading from this README.
 
 **Working on this repository?** Run `python scripts/backlog_report.py` — it reads
 the registries, the specifications and the working tree, so it answers "what is
@@ -62,7 +61,7 @@ the decisions only the owner can make.
 
 Most retail trading bots are backtested on in-sample data, use fixed rules, and blow up on live markets. HOPEFX is built differently:
 
-- **Walk-forward validated** — 56.5% OOS accuracy on 2,016 held-out bars (p = 0.0000). The model abstains on low-confidence bars; only high-conviction signals reach execution.
+- **Validation gated** — clean OOS and walk-forward tests have not shown a deployable ML edge. The stale-model gate and the decision to keep live strategy signals off remain in force; see [A0](docs/ai/MASTER_OUTSTANDING.md).
 - **Chaos-aware** — Lyapunov exponents, Higuchi fractal dimension, approximate entropy, and permutation entropy measure whether the market is in a predictable or chaotic state. The system reduces exposure when chaos is high.
 - **Continually learning** — EWC (Elastic Weight Consolidation) prevents catastrophic forgetting during live adaptation. The model adapts to new regimes without losing knowledge of past ones.
 - **Pre-execution probability filter** — every signal passes through Itô stochastic calculus price cones (±2σ GBM) before reaching the broker. Late entries are rejected before they cost money.
@@ -113,7 +112,7 @@ Most retail trading bots are backtested on in-sample data, use fixed rules, and 
 
 ## ML Pipeline
 
-### Production Model — `advanced_oos.pkl`
+### Historical model components — `advanced_oos.pkl`
 
 | Property | Value |
 |---|---|
@@ -121,12 +120,8 @@ Most retail trading bots are backtested on in-sample data, use fixed rules, and 
 | Calibration | Isotonic (CalibratedClassifierCV) |
 | Features | **193** engineered (stationary-tested, ADF + KPSS) |
 | Training data | ~50 years XAUUSD (GC=F daily) |
-| OOS period | 2017–2026 (2,016 bars) |
-| OOS accuracy | **56.5%** (p = 0.0000, binomial one-sided) |
-| OOS F1 | 0.689 |
-| OOS AUC | 0.543 |
-| Sharpe gate | PASSED — N=2,016 ≥ 600, SE=0.033 ≤ 0.10 |
-| Multi-symbol backtest | N>2,016 trades (GC=F, 50-yr real data) |
+| Validation status | Historical headline figures invalidated as evidence of an edge; clean retrain AUC 0.499 OOS and 0.48 walk-forward in the [A0 investigation](docs/audit/2026-09-24-a0-no-edge-investigation.md) |
+| Live promotion | Blocked pending a candidate that beats the baseline on leakage-safe data, provenance and owner approval |
 
 ### Feature Categories (176 features)
 
@@ -144,7 +139,7 @@ Most retail trading bots are backtested on in-sample data, use fixed rules, and 
 
 `SklearnOnlineLearner` (SGDClassifier-backed) updates incrementally every hour via `HourlyTrainer`. A daily EWC regime-adaptation loop runs at 00:05 UTC, adjusting model plasticity to the current market regime using Elastic Weight Consolidation — preventing catastrophic forgetting when regimes change. Enable with `ML_HOURLY_ENABLED=true`.
 
-### Top Predictive Features
+### Historical feature importances (not proof of predictive skill)
 
 ```
 ri_bear_score        0.032   Regime bear pressure composite
@@ -183,7 +178,7 @@ python backtest/multi_symbol_backtest.py --years 10 --oos-frac 0.3
 | Feature | Status |
 |---------|--------|
 | Paper trading simulator | ✅ Stable |
-| OANDA v20 (paper + live) | ✅ Stable |
+| OANDA v20 adapter | ⚠️ Practice-account round trip and reconciliation proof pending |
 | IBKR TWS / Gateway | ✅ Stable |
 | MetaTrader 5 (Python API + ZeroMQ bridge) | ✅ Stable |
 | Binance / Bybit / Alpaca / CCXT (50+ exchanges) | ✅ Stable |
@@ -430,7 +425,11 @@ Feature flags are controlled via `FEATURE_*` env vars — see [`docs/archive/FEA
 <details>
 <summary><strong>Paper Trading (default)</strong></summary>
 
-No credentials required. Leave `BROKER_TYPE` unset or set to `paper`. Initial balance is controlled by `PAPER_TRADING_BALANCE` (default: 100,000).
+No broker credentials required. Leave `BROKER_TYPE` unset or set to `paper`. Each authenticated user gets an isolated account. Starting capital uses the first configured value from `INITIAL_BALANCE`, `PAPER_INITIAL_BALANCE`, `PAPER_STARTING_BALANCE`, and `PAPER_TRADING_BALANCE`; the default is 10,000 USD. Existing persisted balances are restored, including zero.
+
+Market orders, partial/full closes, opposite-order netting, stop-loss/take-profit protection, orders, and closed-trade history use that account. The standard order route rejects pending-order types rather than silently filling them at market; use the advanced-order route for those types. Redis preserves paper balances, positions, orders and outcomes across restarts without expiry. Without Redis, the account is in memory only.
+
+Broker-free execution still needs a fresh independent market-data feed for valid prices and moving P&L. Personal paper accounts reject seeded or stale quotes by default. `PAPER_RAISE_ON_STALE=false` explicitly permits static-price offline demos, whose results cannot validate performance. Cash balance changes on realized P&L or fees; open positions change equity as fresh marks arrive. Open trades appear in Positions; Recent Trades and trade counts include closed outcomes. The Performance curve and exports use the signed-in paper account. Where intraday chart data is unavailable, choose the offered daily history if provided. The autonomous engine remains idle unless explicitly enabled (`ENGINE_AUTOSTART=true` and `SIGNAL_ENGINE_AUTO_TRADE=true` for signal-driven orders).
 
 </details>
 
@@ -452,9 +451,17 @@ pytest tests/test_ibkr_broker.py -v
 pytest tests/ -m "not slow" --cov=. --cov-report=term-missing
 ```
 
-**Test matrix:** Python 3.11 and 3.12 · 20,385 fast Python tests + 2,594 frontend tests · 70% coverage gate
+**Test matrix:** Python 3.11 and 3.12 · 27,673 fast Python tests · 70% coverage gate
 
-*(Measured 2026-09-08. This line previously read "Python 3.10, 3.11, 3.12 · 2,560+ tests": 3.10 is tested by nothing — `Dockerfile` runs 3.12 and the CI matrix is 3.11/3.12 — and the test count was an order of magnitude low.)*
+*(Python figure measured 2026-10-08 by `python -m pytest tests/ -m "not slow" --collect-only -q`,
+which reported `27673/27741 tests collected (68 deselected)` — 27,741 collected in full.
+Re-measured after `tests/unit/test_enable_live_trading_gate.py` added 22 tests.*
+
+*The line previously read "20,385 fast Python tests + 2,594 frontend tests", measured
+2026-09-08, and before that "2,560+ tests". **The frontend figure is no longer stated
+here:** it cannot be re-measured in an environment without `frontend/node_modules`,
+so quoting it again would repeat a number nobody in that session measured. Restore it
+only from a run of the frontend suite.)*
 
 ---
 
@@ -477,7 +484,7 @@ See [`docs/roadmap.md`](docs/roadmap.md) for the full milestone plan.
 
 | Milestone | Status | Description |
 |---|---|---|
-| Statistical robustness | ✅ Done | 56.5% OOS, N=2,016 bars, SE≤0.10 |
+| Statistical robustness | ⚠️ Open | Model edge not demonstrated on clean OOS validation |
 | Monetization platform | ✅ Done | Stripe, dunning, marketplace, white-label |
 | MT5 ZeroMQ export | ✅ Done | Custom MQL5 EA + ZeroMQ bridge |
 | Multi-symbol expansion | ✅ Done | 7 symbols, portfolio risk wired |
@@ -486,7 +493,7 @@ See [`docs/roadmap.md`](docs/roadmap.md) for the full milestone plan.
 | Web frontend | ✅ Done | 38 pages, real-time charts, order book depth |
 | Mobile app | ✅ Done | 19 screens, biometric auth, push notifications |
 | White-label API | ✅ Done | Per-tenant auth, rate limiting, branding |
-| Live OANDA trading | ⏳ Next | After 30-day paper run completes |
+| Live OANDA trading | ⛔ Blocked | Requires model edge, safety and reconciliation proof, practice run, paper sign-off and owner approval |
 
 ---
 

@@ -185,6 +185,125 @@ def _route_owner(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str | None:
     return None
 
 
+def _factory_auth_expression(
+    value: ast.expr,
+    aliases: set[str],
+    shadowed: frozenset[str] | set[str] = frozenset(),
+) -> bool:
+    """Prove a callable by structure, never by a marker inside arbitrary text.
+
+    Conditional expressions, boolean expressions, and other dynamic selection
+    cannot establish that FastAPI always receives an authenticated dependency.
+    """
+    markers = AUTH_DEPENDS_MARKERS - {"_auth", "_Depends", "security"}
+    if isinstance(value, ast.Name):
+        return value.id in aliases or (value.id in markers and value.id not in shadowed)
+    if isinstance(value, ast.Call):
+        return isinstance(value.func, ast.Name) and value.func.id in markers and value.func.id not in shadowed
+    return False
+
+
+def _factory_auth_default(value: ast.expr, aliases: set[str], shadowed: set[str]) -> bool:
+    if not isinstance(value, ast.Call) or not isinstance(value.func, ast.Name):
+        return False
+    if value.func.id != "Depends" or "Depends" in shadowed:
+        return False
+    if len(value.args) == 1:
+        return _factory_auth_expression(value.args[0], aliases, shadowed)
+    if not value.args:
+        dependencies = [kw.value for kw in value.keywords if kw.arg == "dependency"]
+        return len(dependencies) == 1 and _factory_auth_expression(dependencies[0], aliases, shadowed)
+    return False
+
+
+def _trusted_marker_imports(node: ast.ImportFrom) -> set[str]:
+    sources = {
+        "fastapi": {"Depends"},
+        "api.auth": {"get_current_user", "require_role", "require_kyc"},
+        "monetization.subscription": {"require_plan"},
+        "core.ai_quota": {"ai_quota"},
+    }
+    return {
+        alias.name
+        for alias in node.names
+        if not node.level
+        and alias.name in sources.get(node.module, set())
+        and (alias.asname is None or alias.asname == alias.name)
+    }
+
+
+def _verified_factory(
+    node: ast.FunctionDef | ast.AsyncFunctionDef,
+    module_shadowed: frozenset[str] | set[str] = frozenset(),
+) -> bool:
+    """Prove all returns of a straight-line dependency factory.
+
+    Unsupported control flow fails closed. Assignments are processed in order,
+    so reassignment cannot leave stale auth evidence. A nested dependency's
+    default is evaluated when it is defined, just as Python evaluates it.
+    """
+    if node.decorator_list:
+        return False  # A decorator can replace the factory's returned callable.
+    local_aliases: set[str] = set()
+    shadowed = set(module_shadowed) | {
+        argument.arg for argument in [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
+    }
+    if node.args.vararg:
+        shadowed.add(node.args.vararg.arg)
+    if node.args.kwarg:
+        shadowed.add(node.args.kwarg.arg)
+    dependencies: set[str] = set()
+    returns: list[bool] = []
+    for statement in node.body:
+        if isinstance(statement, ast.Assign):
+            if any(not isinstance(target, ast.Name) for target in statement.targets):
+                return False
+            proven = _factory_auth_expression(statement.value, local_aliases, shadowed)
+            names = {target.id for target in statement.targets if isinstance(target, ast.Name)}
+            local_aliases.difference_update(names)
+            dependencies.difference_update(names)
+            shadowed.update(names)
+            if proven:
+                local_aliases.update(names)
+        elif isinstance(statement, ast.FunctionDef | ast.AsyncFunctionDef):
+            defaults = list(statement.args.defaults) + [
+                default for default in statement.args.kw_defaults if default is not None
+            ]
+            proven = not statement.decorator_list and any(
+                _factory_auth_default(default, local_aliases, shadowed) for default in defaults
+            )
+            local_aliases.discard(statement.name)
+            dependencies.discard(statement.name)
+            shadowed.add(statement.name)
+            if proven:
+                dependencies.add(statement.name)
+        elif isinstance(statement, ast.Return):
+            returns.append(isinstance(statement.value, ast.Name) and statement.value.id in dependencies)
+        elif isinstance(statement, ast.Import | ast.ImportFrom):
+            names = {alias.asname or alias.name.split(".")[0] for alias in statement.names}
+            local_aliases.difference_update(names)
+            dependencies.difference_update(names)
+            shadowed.update(names)
+            # The actual brain factory imports its reviewed plan gate locally.
+            # Unknown imports cannot restore a shadowed trusted marker name.
+            if isinstance(statement, ast.ImportFrom):
+                shadowed.difference_update(_trusted_marker_imports(statement))
+        elif (
+            isinstance(statement, ast.Expr)
+            and isinstance(statement.value, ast.Constant)
+            and isinstance(statement.value.value, str)
+        ):
+            continue  # Docstrings do not alter dependency selection.
+        else:
+            return False
+    return bool(returns) and all(returns) and isinstance(node.body[-1], ast.Return)
+
+
+def _binding_names(targets: list[ast.expr]) -> set[str]:
+    """Invalidate unpacked bindings and conservative attribute mutations too."""
+    return {child.id for target in targets for child in ast.walk(target) if isinstance(child, ast.Name)}
+
+
 def _verified_auth_aliases(tree: ast.Module) -> set[str]:
     """
     Return module-local names that are *verified* auth dependencies.
@@ -217,15 +336,100 @@ def _verified_auth_aliases(tree: ast.Module) -> set[str]:
                 aliases.add(node.name)
         # _require_superadmin = require_role("superadmin")
         elif isinstance(node, ast.Assign):
-            value_src = ast.unparse(node.value)
-            if any(marker in value_src for marker in AUTH_DEPENDS_MARKERS):
+            if _factory_auth_expression(node.value, set()):
                 for target in node.targets:
                     if isinstance(target, ast.Name):
                         aliases.add(target.id)
-    return aliases
+
+    # A dependency factory may compose two verified dependencies and return a
+    # nested dependency, as api.brain does for plan-before-quota ordering:
+    #
+    #     def _factory():
+    #         plan_dep = require_plan("professional")
+    #         async def _gate(user = Depends(plan_dep)): ...
+    #         return _gate
+    #     _strategy_gate = _factory()
+    #
+    # All returned callables must be proved, with no unsupported selection.
+    # The legacy route marker heuristic is not used to establish factories.
+    # Factory globals are resolved when the factory is CALLED, not defined.
+    # Store definitions and re-prove against the bindings at each call site.
+    factories: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] = {}
+    module_shadowed: set[str] = set()
+    factory_aliases: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            factory_aliases.discard(node.name)
+            module_shadowed.add(node.name)
+            factories[node.name] = node
+        elif isinstance(node, ast.Assign):
+            proven = (
+                isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Name)
+                and node.value.func.id in factories
+                and _verified_factory(factories[node.value.func.id], module_shadowed)
+                and all(isinstance(target, ast.Name) for target in node.targets)
+            )
+            names = _binding_names(node.targets)
+            for name in names:
+                factories.pop(name, None)
+            module_shadowed.update(names)
+            factory_aliases.difference_update(names)
+            if proven:
+                factory_aliases.update(names)
+        elif isinstance(node, ast.AnnAssign | ast.AugAssign):
+            names = _binding_names([node.target])
+            for name in names:
+                factories.pop(name, None)
+            module_shadowed.update(names)
+            factory_aliases.difference_update(names)
+        elif isinstance(node, ast.Import | ast.ImportFrom):
+            if any(alias.name == "*" for alias in node.names):
+                factories.clear()
+                factory_aliases.clear()
+                module_shadowed.update(AUTH_DEPENDS_MARKERS | {"Depends"})
+            names = {alias.asname or alias.name.split(".")[0] for alias in node.names}
+            for name in names:
+                factories.pop(name, None)
+            module_shadowed.update(names)
+            if isinstance(node, ast.ImportFrom):
+                module_shadowed.difference_update(_trusted_marker_imports(node))
+            factory_aliases.difference_update(names)
+        elif isinstance(node, ast.Delete):
+            names = _binding_names(node.targets)
+            for name in names:
+                factories.pop(name, None)
+            module_shadowed.update(names)
+            factory_aliases.difference_update(names)
+        else:
+            # Do not preserve a binding through unsupported module control flow.
+            # Conservative lexical invalidation may report a false positive;
+            # accepting a replacement factory would waive a real auth check.
+            names: set[str] = set()
+            for child in ast.walk(node):
+                if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store | ast.Del):
+                    names.add(child.id)
+                elif isinstance(child, ast.Assign | ast.Delete):
+                    names.update(_binding_names(child.targets))
+                elif isinstance(child, ast.AnnAssign | ast.AugAssign):
+                    names.update(_binding_names([child.target]))
+                elif isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+                    names.add(child.name)
+                elif isinstance(child, ast.Import | ast.ImportFrom):
+                    if any(alias.name == "*" for alias in child.names):
+                        names.update(set(factories) | factory_aliases | AUTH_DEPENDS_MARKERS | {"Depends"})
+                    names.update(alias.asname or alias.name.split(".")[0] for alias in child.names)
+            for name in names:
+                factories.pop(name, None)
+            module_shadowed.update(names)
+            factory_aliases.difference_update(names)
+    return aliases | factory_aliases
 
 
-def _has_auth_depends(node: ast.FunctionDef | ast.AsyncFunctionDef, auth_aliases: frozenset[str] = frozenset()) -> bool:
+def _has_auth_depends(
+    node: ast.FunctionDef | ast.AsyncFunctionDef,
+    auth_aliases: frozenset[str] = frozenset(),
+) -> bool:
     """
     Return True if the function is protected by auth, either via:
       (a) a parameter default containing Depends(<auth_func>), or

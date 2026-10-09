@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import time
 import uuid
@@ -555,8 +556,10 @@ class SmartRouter:
             if not _auth.allowed:
                 logger.critical("Router BLOCKED order %s: %s", order_request.get("order_id"), _auth.reason)
                 return {"status": "rejected", "reason": f"unauthorized:{_auth.reason}", "broker": "none"}
-        except Exception as _auth_exc:  # never let the gate crash routing
-            logger.error("Router: authorization check raised %s", _auth_exc)
+        except Exception as _auth_exc:
+            # An unavailable control is not permission to submit, in any mode.
+            logger.error("Router: authorization check raised %s — blocking order", type(_auth_exc).__name__)
+            return {"status": "rejected", "reason": "unauthorized:check_failed", "broker": "none"}
 
         last_error = "unknown"
         for broker_id, score in ranked:
@@ -568,9 +571,31 @@ class SmartRouter:
                 )
                 latency_ms = (time.monotonic() - t0) * 1000
 
+                if not isinstance(result, dict):
+                    self._states[broker_id].record_error()
+                    return {"status": "unknown", "reason": "malformed_acknowledgement", "broker": broker_id}
                 if result.get("status") == "filled":
+                    values = (result.get("fill_price"), result.get("quantity"))
+                    if (
+                        not isinstance(result.get("order_id"), str)
+                        or not result["order_id"].strip()
+                        or any(
+                            isinstance(value, bool)
+                            or not isinstance(value, (int, float))
+                            or not math.isfinite(value)
+                            or value <= 0
+                            for value in values
+                        )
+                    ):
+                        self._states[broker_id].record_error()
+                        return {
+                            **result,
+                            "status": "unknown",
+                            "reason": "incomplete_fill_evidence",
+                            "broker": broker_id,
+                        }
                     self._total_filled += 1
-                    fill_price = float(result.get("fill_price", order_request.get("mid_price", 0)))
+                    fill_price = float(result["fill_price"])
                     expected = order_request.get(
                         "ask" if order_request.get("direction") == "long" else "bid",
                         fill_price,
@@ -593,8 +618,11 @@ class SmartRouter:
                         "routing_score": score,
                     }
 
-                # Broker returned non-fill (e.g. partial, rejected)
+                # Only a definitive rejection permits another submission.
+                # Partial/pending/unknown responses can already hold exposure.
                 self._states[broker_id].record_error()
+                if result.get("status") != "rejected":
+                    return {**result, "status": result.get("status") or "unknown", "broker": broker_id}
                 last_error = result.get("reason", "broker_non_fill")
                 logger.warning(
                     "Router: broker=%s non-fill: %s — trying fallback",
@@ -621,8 +649,8 @@ class SmartRouter:
                 }
             except (RuntimeError, ConnectionError, ValueError) as exc:
                 self._states[broker_id].record_error()
-                last_error = str(exc)
-                logger.error("Router: broker=%s error: %s", broker_id, exc)
+                logger.error("Router: broker=%s submission outcome unknown: %s", broker_id, exc)
+                return {"status": "unknown", "reason": f"submission_error:{broker_id}", "broker": broker_id}
 
         logger.critical("Router: ALL brokers failed. last_error=%s", last_error)
         return {

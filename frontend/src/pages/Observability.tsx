@@ -97,13 +97,13 @@ const Observability: React.FC = () => {
             {tiles.map((t) => (
               <div key={t.label} style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' }}>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>{t.label}</div>
-                <div style={{ fontSize: 22, fontWeight: 700 }}>{t.value}</div>
+                <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700 }}>{t.value}</div>
               </div>
             ))}
           </div>
 
           {/* Services */}
-          <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Services</h2>
+          <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Services</h2>
           <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12, marginBottom: 20 }}>
             {services.length === 0 ? (
               <div style={{ color: 'var(--text-muted)', padding: 8 }}>No service data.</div>
@@ -124,7 +124,7 @@ const Observability: React.FC = () => {
           </div>
 
           {/* Alerts */}
-          <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Recent Alerts</h2>
+          <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Recent Alerts</h2>
           <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12 }}>
             {alerts.length === 0 ? (
               <div style={{ color: 'var(--text-muted)', padding: 8 }}>No active alerts.</div>

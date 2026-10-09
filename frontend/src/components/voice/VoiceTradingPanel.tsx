@@ -20,7 +20,7 @@ import { isSuperAdmin } from '../../lib/subscription';
 import { useVoice } from '../../hooks/useVoice';
 import { parseVoiceCommand, describeIntent, type VoiceIntent } from '../../lib/voiceCommands';
 import { tradingApi } from '../../hooks/useApi';
-import { describeSubmitFailure } from '../../lib/utils';
+import { describeOrderAcknowledgement, describeSubmitFailure } from '../../lib/utils';
 import { useToast } from '../Toast';
 import { AlertTriangle, Mic, Square } from 'lucide-react';
 
@@ -77,15 +77,15 @@ const VoiceTradingPanel: React.FC = () => {
     setBusy(true);
     try {
       if (pending.kind === 'trade') {
-        await tradingApi.placeOrder({
+        const response = await tradingApi.placeOrder({
           symbol: pending.symbol,
           side: pending.side,
           quantity: pending.quantity,
           order_type: 'market',
         });
-        const msg = `${pending.side.toUpperCase()} ${pending.quantity} ${pending.symbol} submitted.`;
-        toast.success(msg);
-        voice.speak(msg);
+        const outcome = describeOrderAcknowledgement(response.data, pending);
+        toast[outcome.severity](outcome.message, outcome.status === 'uncertain' ? { duration: 0 } : undefined);
+        voice.speak(outcome.message);
       } else if (pending.kind === 'kill_switch') {
         await tradingApi.emergencyStop();
         const msg = 'Kill switch activated. Trading halted.';
@@ -176,7 +176,7 @@ const VoiceTradingPanel: React.FC = () => {
             </div>
             {heard && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 10 }}>Heard: “{heard}”</div>}
             <div style={{
-              fontSize: 16, fontWeight: 800,
+              fontSize: 'var(--fs-value)', fontWeight: 800,
               color: pending.kind === 'kill_switch' ? '#fca5a5' : 'var(--link)',
               background: '#0f1e35', border: '1px solid #1e3a5f', borderRadius: 9, padding: '12px 14px', marginBottom: 16,
             }}>

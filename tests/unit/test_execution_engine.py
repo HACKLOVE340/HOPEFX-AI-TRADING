@@ -209,7 +209,9 @@ class _ConnectedPaperBroker(PaperTradingBroker):
         )
 
 
-def _make_broker_manager(order_status: OrderStatus = OrderStatus.FILLED) -> _ConnectedPaperBroker:
+def _make_broker_manager(
+    order_status: OrderStatus = OrderStatus.FILLED,
+) -> _ConnectedPaperBroker:
     """Return a real connected PaperTradingBroker for ExecutionEngine tests."""
     return _ConnectedPaperBroker(order_status)
 
@@ -312,7 +314,16 @@ class TestExecutionEngine:
         class _FailingBroker(_ConnectedPaperBroker):
             """Real broker that always raises on place_order to trigger circuit breaker."""
 
-            def place_order(self, symbol, side, order_type, quantity, price=None, stop_price=None, **kwargs):
+            def place_order(
+                self,
+                symbol,
+                side,
+                order_type,
+                quantity,
+                price=None,
+                stop_price=None,
+                **kwargs,
+            ):
                 raise RuntimeError("broker down")
 
         broker = _FailingBroker()
@@ -403,9 +414,7 @@ class TestExecutionEngine:
         fills = []
         engine.add_fill_callback(fills.append)
 
-        report = await engine.execute(
-            ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0)
-        )
+        report = await engine.execute(ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0))
 
         assert report.status == ExecutionStatus.SUBMITTED
         assert report.filled_quantity == 0
@@ -417,7 +426,16 @@ class TestExecutionEngine:
         class _ErrorBroker(_ConnectedPaperBroker):
             """Real broker that raises on place_order to test error handling."""
 
-            def place_order(self, symbol, side, order_type, quantity, price=None, stop_price=None, **kwargs):
+            def place_order(
+                self,
+                symbol,
+                side,
+                order_type,
+                quantity,
+                price=None,
+                stop_price=None,
+                **kwargs,
+            ):
                 raise RuntimeError("connection lost")
 
         broker = _ErrorBroker()
@@ -441,7 +459,16 @@ class TestExecutionEngine:
         class _CatastrophicBroker(_ConnectedPaperBroker):
             """Real broker that raises an unexpected exception."""
 
-            def place_order(self, symbol, side, order_type, quantity, price=None, stop_price=None, **kwargs):
+            def place_order(
+                self,
+                symbol,
+                side,
+                order_type,
+                quantity,
+                price=None,
+                stop_price=None,
+                **kwargs,
+            ):
                 raise Exception("catastrophic failure")
 
         broker = _CatastrophicBroker()

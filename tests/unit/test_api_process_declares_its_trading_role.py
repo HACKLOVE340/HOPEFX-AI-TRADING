@@ -7,10 +7,9 @@ readiness.*
 Grounded here, it is sharper than that. Production runs ``python app.py`` — the
 Dockerfile's CMD — not `run.py`, so the run-mode resolver is not in that path at
 all. `app.py` builds the component registry, the registry registers `engine`,
-and `init_trading_engine` auto-starts it whenever ``TRADING_MODE`` is not live
-(``ENGINE_AUTOSTART`` defaults to **true** on that branch). Live is properly
-gated — it needs ENGINE_AUTOSTART **and** LIVE_TRADING_ENABLED — so the exposure
-is paper, not real money.
+and `init_trading_engine` constructs it idle. Startup now requires explicit
+``ENGINE_AUTOSTART=true`` in paper mode; live also requires
+``LIVE_TRADING_ENABLED=true``. Opening the API is not consent to trade.
 
 Two things were missing rather than wrong:
 
@@ -23,7 +22,7 @@ Two things were missing rather than wrong:
   docstring *"for health endpoints"* and had **zero** consumers — written for a
   caller that never arrived.
 
-`ENGINE_AUTOSTART=false` is the API-only profile and already works. It is
+`ENGINE_AUTOSTART=false` is the API-only profile and is now the default. It is
 deliberately reused rather than replaced with a new name: a fourth spelling of
 one run-configuration concept is the defect MODE-SPLIT was about. What it lacked
 was documentation and any way to see its effect from outside the process.
@@ -140,13 +139,13 @@ class TestTheApiOnlyProfileActuallyRefusesToTrade:
         assert getattr(state, "engine_task", None) is None
 
     @pytest.mark.asyncio
-    async def test_the_default_paper_deployment_does_schedule_it(self, monkeypatch):
+    async def test_explicit_paper_autostart_schedules_it(self, monkeypatch):
         """The positive control. If this also refused, the 'fix' would be
         'never trade', which passes the test above while removing the product.
         """
         import core.startup_factories as F
 
-        monkeypatch.delenv("ENGINE_AUTOSTART", raising=False)
+        monkeypatch.setenv("ENGINE_AUTOSTART", "true")
         monkeypatch.setenv("TRADING_MODE", "paper")
 
         class _Engine:
@@ -172,3 +171,27 @@ class TestTheSwitchIsDocumented:
 
         text = Path(__file__).resolve().parents[2].joinpath("CLAUDE.md").read_text(encoding="utf-8")
         assert "ENGINE_AUTOSTART" in text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["paper", "live"])
+async def test_startup_without_opt_in_never_schedules_trading(monkeypatch, mode):
+    import core.startup_factories as F
+
+    monkeypatch.delenv("ENGINE_AUTOSTART", raising=False)
+    monkeypatch.setenv("TRADING_MODE", mode)
+    monkeypatch.setenv("LIVE_TRADING_ENABLED", "true")
+    started = []
+
+    class Engine:
+        _running = False
+
+        async def start(self):
+            started.append("start")
+
+    engine = Engine()
+    monkeypatch.setattr("hopefx_engine.HopeFXEngine", lambda: engine)
+    state = _state()
+    assert await F.init_trading_engine(state) is engine
+    assert getattr(state, "engine_task", None) is None
+    assert started == []

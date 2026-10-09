@@ -281,8 +281,10 @@ export interface TradeOrder {
 
 export interface TradeResult {
   order_id: string;
-  status: 'filled' | 'pending' | 'rejected';
-  fill_price: number;
-  fill_time: string;
+  status: 'filled' | 'partial' | 'pending' | 'uncertain' | 'rejected';
+  severity: 'success' | 'info' | 'warning';
+  fill_price: number | null;
+  filled_quantity: number | null;
+  fill_time: string | null;
   message?: string;
 }

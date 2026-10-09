@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import math
 import os
 import resource
 import subprocess  # nosec B404 - fixed argv, no shell, scrubbed env; see module docstring
@@ -54,6 +55,7 @@ import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +63,30 @@ DEFAULT_TIMEOUT_S = 10.0
 DEFAULT_CPU_SECONDS = 5
 DEFAULT_ADDRESS_SPACE_BYTES = 512 * 1024 * 1024
 DEFAULT_MAX_FDS = 64
+
+
+@dataclass(frozen=True)
+class ResourceProfile:
+    """Reviewed execution budget, selected by trusted caller code."""
+
+    timeout_s: float
+    cpu_seconds: int
+    address_space_bytes: int
+
+
+RESOURCE_PROFILES = MappingProxyType(
+    {
+        "standard": ResourceProfile(10.0, 5, 512 * 1024 * 1024),
+        "heavy": ResourceProfile(180.0, 120, 2 * 1024 * 1024 * 1024),
+    }
+)
+_NUMERICAL_THREADS = (
+    "OPENBLAS_NUM_THREADS",
+    "OMP_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "NUMEXPR_NUM_THREADS",
+    "VECLIB_MAXIMUM_THREADS",
+)
 
 #: The only variables the child inherits. Everything else -- every credential,
 #: key, token and password in the parent's environment -- is dropped.
@@ -109,7 +135,10 @@ MAX_CPU_SECONDS = 300
 MAX_ADDRESS_SPACE_BYTES = 2 * 1024 * 1024 * 1024
 
 
-def _limits(cpu_seconds: int = DEFAULT_CPU_SECONDS, address_space: int = DEFAULT_ADDRESS_SPACE_BYTES) -> None:
+def _limits(
+    cpu_seconds: int = DEFAULT_CPU_SECONDS,
+    address_space: int = DEFAULT_ADDRESS_SPACE_BYTES,
+) -> None:
     """Applied in the child, before exec. Never call this in the parent."""
     resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds))
     resource.setrlimit(resource.RLIMIT_AS, (address_space, address_space))
@@ -121,7 +150,8 @@ def _limits(cpu_seconds: int = DEFAULT_CPU_SECONDS, address_space: int = DEFAULT
 def run(
     code: str,
     *,
-    timeout_s: float = DEFAULT_TIMEOUT_S,
+    timeout_s: float | None = None,
+    profile: str = "standard",
     net: bool = False,
     extra_env: dict[str, str] | None = None,
     prefilter: bool = True,
@@ -129,6 +159,17 @@ def run(
     address_space_bytes: int | None = None,
 ) -> SandboxResult:
     """Execute `code` in a contained child process.
+
+    The default `standard` profile retains the existing 10-second wall budget,
+    5 CPU seconds, and 512 MiB address-space limit. Trusted callers may select
+    `heavy` for 180 wall seconds, 120 CPU seconds, and 2 GiB address space.
+    Explicit individual limits override profile defaults; the existing CPU
+    and address-space ceilings still apply. Numerical libraries receive one
+    thread per heavy job to avoid uncontrolled BLAS/OpenMP oversubscription.
+
+    Profiles do not create a persistent worker or add host hardware. Large
+    training, GPU work, and jobs exceeding these budgets need a separately
+    provisioned worker. Profile selection must follow caller authorization.
 
     `cpu_seconds` raises the child's CPU rlimit above `DEFAULT_CPU_SECONDS`
     for work that genuinely needs it, clamped to `MAX_CPU_SECONDS`. Omitted,
@@ -142,6 +183,38 @@ def run(
     tests prove them with the screen off. Production callers leave it on.
     """
     started = time.perf_counter()
+
+    budget = RESOURCE_PROFILES.get(profile)
+    if budget is None:
+        return SandboxResult(
+            ok=False,
+            stderr="sandbox: unknown resource profile",
+            reason_codes=("unknown_resource_profile",),
+        )
+    wall_limit = budget.timeout_s if timeout_s is None else timeout_s
+    try:
+        if isinstance(wall_limit, bool) or not math.isfinite(wall_limit) or wall_limit <= 0:
+            raise ValueError("invalid timeout")
+        cpu_limit = max(
+            1,
+            min(
+                budget.cpu_seconds if cpu_seconds is None else int(cpu_seconds),
+                MAX_CPU_SECONDS,
+            ),
+        )
+        as_limit = max(
+            64 * 1024 * 1024,
+            min(
+                budget.address_space_bytes if address_space_bytes is None else int(address_space_bytes),
+                MAX_ADDRESS_SPACE_BYTES,
+            ),
+        )
+    except (TypeError, ValueError, OverflowError):
+        return SandboxResult(
+            ok=False,
+            stderr="sandbox: invalid resource limits",
+            reason_codes=("invalid_resource_limits",),
+        )
 
     # Pre-filter first: refuse before spawning anything at all.
     if prefilter:
@@ -159,17 +232,14 @@ def run(
         except ImportError:  # the pre-filter is optional, the containment is not
             logger.warning("ai.sandbox: static pre-filter unavailable; continuing with containment only")
 
-    cpu_limit = DEFAULT_CPU_SECONDS if cpu_seconds is None else max(1, min(int(cpu_seconds), MAX_CPU_SECONDS))
-    as_limit = (
-        DEFAULT_ADDRESS_SPACE_BYTES
-        if address_space_bytes is None
-        else max(64 * 1024 * 1024, min(int(address_space_bytes), MAX_ADDRESS_SPACE_BYTES))
-    )
-
     env = {name: os.environ[name] for name in _ENV_ALLOWLIST if name in os.environ}
     env["PYTHONNOUSERSITE"] = "1"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env.update(extra_env or {})
+    if profile == "heavy":
+        # A bounded process should not create one BLAS worker per host CPU.
+        # Apply after extra_env so callers cannot silently oversubscribe it.
+        env.update(dict.fromkeys(_NUMERICAL_THREADS, "1"))
 
     body = code if net else _PREAMBLE_NO_NET + "\n" + code
 
@@ -183,7 +253,7 @@ def run(
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=timeout_s,
+                timeout=wall_limit,
                 check=False,
                 preexec_fn=functools.partial(_limits, cpu_limit, as_limit),
             )
@@ -205,7 +275,12 @@ def run(
             reason_codes=("nonzero_exit",),
             duration_ms=duration_ms,
         )
-    return SandboxResult(ok=True, stdout=completed.stdout, stderr=completed.stderr, duration_ms=duration_ms)
+    return SandboxResult(
+        ok=True,
+        stdout=completed.stdout,
+        stderr=completed.stderr,
+        duration_ms=duration_ms,
+    )
 
 
 def _text(value: bytes | str | None) -> str:
@@ -214,4 +289,10 @@ def _text(value: bytes | str | None) -> str:
     return value.decode("utf-8", "replace") if isinstance(value, bytes) else value
 
 
-__all__ = ["DEFAULT_TIMEOUT_S", "MAX_ADDRESS_SPACE_BYTES", "MAX_CPU_SECONDS", "SandboxResult", "run"]
+__all__ = [
+    "DEFAULT_TIMEOUT_S",
+    "MAX_ADDRESS_SPACE_BYTES",
+    "MAX_CPU_SECONDS",
+    "SandboxResult",
+    "run",
+]

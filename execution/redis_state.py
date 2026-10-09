@@ -26,12 +26,19 @@ Namespacing isolates broker instances from each other — especially important
 in test environments where multiple broker instances share the same Redis DB.
 Each instance should be given a stable namespace (e.g. user_id) so its state
 persists across restarts without bleeding into other instances.
+
+The synchronous paper account snapshot also stores ``hopefx:<namespace>:market_state``
+without a TTL, in the account's lease-checked transaction. Quote timestamps retain
+their original source age; restoring a snapshot does not refresh them.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import math
+import threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Union
 
@@ -70,13 +77,27 @@ def _key_prefixes(namespace: str) -> tuple[str, str, str, str]:
     )
 
 
+def _paper_trades_key(namespace: str) -> str:
+    base = f"hopefx:{namespace}:" if namespace else "hopefx:"
+    return f"{base}paper_trades"
+
+
+def _equity_key(namespace: str) -> str:
+    base = f"hopefx:{namespace}:" if namespace else "hopefx:"
+    return f"{base}equity_history"
+
+
+def _account_lock_key(namespace: str) -> str:
+    base = f"hopefx:{namespace}:" if namespace else "hopefx:"
+    return f"{base}account_lock"
+
+
 def _balance_key(namespace: str) -> str:
     """Key holding the account's cash balance for *namespace*.
 
-    Deliberately has no TTL, unlike orders and positions. Orders and positions
-    expiring after a week is a bounded loss — they are working state. A balance
-    that expires reverts the account to its starting capital, which is not a
-    gap in the record but a wrong number that looks entirely plausible.
+    Deliberately has no TTL. Paper brokers also disable expiry for orders and
+    positions; other store clients retain the legacy seven-day default. An
+    expired balance would falsely restore the account's starting capital.
     """
     base = f"hopefx:{namespace}:" if namespace else "hopefx:"
     return f"{base}balance"
@@ -96,6 +117,8 @@ class RedisStateStore:
     Parameters
     ----------
     redis_client : sync Redis client
+    state_ttl : int | None
+        Working-state expiry in seconds; None preserves paper state indefinitely.
     namespace : str
         Optional namespace that scopes all Redis keys to this broker instance.
         Pass a stable identifier (e.g. user_id or broker name) for production
@@ -105,15 +128,149 @@ class RedisStateStore:
         un-namespaced key layout.
     """
 
-    def __init__(self, redis_client: Any, namespace: str = "") -> None:
+    def __init__(self, redis_client: Any, namespace: str = "", state_ttl: int | None = _ORDER_TTL) -> None:
         self._r = redis_client
+        self._state_ttl = state_ttl
         (
             self._order_prefix,
             self._position_prefix,
             self._order_index,
             self._position_index,
         ) = _key_prefixes(namespace)
+        self._namespace = namespace
         self._balance_key = _balance_key(namespace)
+        self._paper_trades_key = _paper_trades_key(namespace)
+        self._equity_key = _equity_key(namespace)
+        self._account_lock_key = _account_lock_key(namespace)
+        self._market_state_key = self._balance_key.removesuffix("balance") + "market_state"
+        self._account_lease = threading.local()
+
+    @contextmanager
+    def account_lock(self, *, timeout_s: float = 20.0, blocking_timeout_s: float = 5.0):
+        """One cross-process critical section for a paper account."""
+        lock_factory = getattr(self._r, "lock", None)
+        if lock_factory is None:
+            raise RuntimeError("Redis client does not provide distributed locks")
+        lock = lock_factory(
+            self._account_lock_key,
+            timeout=timeout_s,
+            blocking_timeout=blocking_timeout_s,
+            thread_local=False,
+        )
+        acquired = lock.acquire()
+        if not acquired:
+            raise TimeoutError("paper account is busy in another API worker")
+        self._account_lease.token = getattr(getattr(lock, "local", None), "token", None)
+        try:
+            yield
+        finally:
+            self._account_lease.token = None
+            try:
+                lock.release()
+            except Exception as exc:
+                logger.error("RedisStateStore.account_lock release failed: %s", exc)
+
+    def save_account_snapshot(
+        self,
+        *,
+        balance: float,
+        orders: list[dict[str, Any]],
+        positions: list[dict[str, Any]],
+        trades: list[dict[str, Any]],
+        equity_history: list[tuple[float, float]],
+        market_state: list[dict[str, Any]] | None = None,
+    ) -> None:
+        """Replace the snapshot only while this worker still owns its lease."""
+        # Imported through the cache facade rather than the driver: execution
+        # may depend on `cache` (the endpoint that enforces TLS) but not on
+        # `redis` itself — see docs/architecture/package-ownership.md.
+        from cache.redis_client import WatchError
+
+        token = getattr(self._account_lease, "token", None)
+        if token is None:
+            raise RuntimeError("paper snapshot requires an owned Redis account lease")
+
+        def decode(value: Any) -> str:
+            return value.decode() if isinstance(value, bytes) else str(value)
+
+        with self._r.pipeline(transaction=True) as pipe:
+            # Redis 7 expiration or another lock acquisition invalidates WATCH.
+            # Read the token and indices on this same connection before MULTI;
+            # no stale worker can EXEC after its lease changes.
+            pipe.watch(self._account_lock_key)
+            current = pipe.get(self._account_lock_key)
+            if decode(current) != decode(token):
+                raise TimeoutError("paper account lease was lost before snapshot")
+            old_order_ids = pipe.smembers(self._order_index) or set()
+            old_symbols = pipe.smembers(self._position_index) or set()
+            pipe.multi()
+            pipe.set(
+                self._balance_key,
+                json.dumps({"balance": float(balance), "_saved_at": _now_iso()}),
+            )
+            if market_state is not None:
+                pipe.set(self._market_state_key, json.dumps(market_state, allow_nan=False))
+
+            pipe.delete(self._order_index)
+            for oid in old_order_ids:
+                pipe.delete(f"{self._order_prefix}{decode(oid)}")
+            for order in orders:
+                oid = str(order.get("id") or order.get("order_id") or "")
+                if not oid:
+                    continue
+                payload = json.dumps({**order, "_saved_at": _now_iso()}, default=str)
+                pipe.set(f"{self._order_prefix}{oid}", payload, ex=self._state_ttl)
+                pipe.sadd(self._order_index, oid)
+
+            pipe.delete(self._position_index)
+            for sym in old_symbols:
+                pipe.delete(f"{self._position_prefix}{decode(sym)}")
+            for position in positions:
+                symbol = str(position.get("symbol") or "")
+                if not symbol:
+                    continue
+                payload = json.dumps({**position, "_saved_at": _now_iso()}, default=str)
+                pipe.set(f"{self._position_prefix}{symbol}", payload, ex=self._state_ttl)
+                pipe.sadd(self._position_index, symbol)
+
+            pipe.delete(self._paper_trades_key)
+            for trade in trades:
+                trade_id = str(trade.get("trade_id") or "")
+                if trade_id:
+                    pipe.hset(self._paper_trades_key, trade_id, json.dumps(trade, default=str))
+
+            pipe.delete(self._equity_key)
+            for ts, equity in equity_history[-10000:]:
+                pipe.rpush(self._equity_key, json.dumps([float(ts), float(equity)]))
+
+            try:
+                pipe.execute()
+            except WatchError as exc:
+                raise TimeoutError("paper account lease changed during snapshot") from exc
+
+    def save_equity_point(self, timestamp: float, equity: float) -> None:
+        self._r.rpush(self._equity_key, json.dumps([float(timestamp), float(equity)]))
+        self._r.ltrim(self._equity_key, -10000, -1)
+
+    def load_equity_history(self) -> list[tuple[float, float]]:
+        rows = self._r.lrange(self._equity_key, 0, -1) or []
+        out: list[tuple[float, float]] = []
+        for raw in rows:
+            try:
+                ts, equity = json.loads(raw)
+                if (
+                    isinstance(ts, bool)
+                    or isinstance(equity, bool)
+                    or not isinstance(ts, (int, float))
+                    or not isinstance(equity, (int, float))
+                    or not math.isfinite(ts)
+                    or not math.isfinite(equity)
+                ):
+                    raise ValueError("Invalid paper equity point")
+                out.append((float(ts), float(equity)))
+            except (ValueError, TypeError) as exc:
+                raise ValueError("Cannot restore paper equity history") from exc
+        return out
 
     # ------------------------------------------------------------------
     # Balance
@@ -141,14 +298,24 @@ class RedisStateStore:
         confused with it — a fresh namespace starts at its initial balance, a
         wiped-out account starts at zero.
         """
-        try:
-            raw = self._r.get(self._balance_key)
-            if not raw:
-                return None
-            return float(json.loads(raw)["balance"])
-        except (OSError, ValueError, TypeError, KeyError) as exc:
-            logger.error("RedisStateStore.load_balance error: %s", exc)
+        raw = self._r.get(self._balance_key)
+        if raw is None:
             return None
+        try:
+            value = json.loads(raw)["balance"]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError("Invalid paper balance")
+            return float(value)
+        except (ValueError, TypeError, KeyError) as exc:
+            raise ValueError("Cannot restore paper balance") from exc
+
+    def save_paper_trade(self, trade: dict[str, Any]) -> None:
+        """Persist the owner-scoped paper outcome without expiring its history."""
+        # A single Redis hash write is idempotent for the outcome ID.
+        self._r.hset(self._paper_trades_key, str(trade["trade_id"]), json.dumps(trade))
+
+    def load_paper_trades(self) -> list[dict[str, Any]]:
+        return [json.loads(raw) for raw in self._r.hvals(self._paper_trades_key)]
 
     # ------------------------------------------------------------------
     # Orders
@@ -163,7 +330,7 @@ class RedisStateStore:
         key = f"{self._order_prefix}{order_id}"
         payload = json.dumps({**order, "_saved_at": _now_iso()})
         try:
-            self._r.set(key, payload, ex=_ORDER_TTL)
+            self._r.set(key, payload, ex=self._state_ttl)
             self._r.sadd(self._order_index, order_id)
             logger.debug("RedisStateStore: saved order %s", order_id)
         except (OSError, ValueError) as exc:
@@ -181,16 +348,17 @@ class RedisStateStore:
     def load_orders(self) -> list[dict[str, Any]]:
         """Return all persisted open orders."""
         orders: list[dict[str, Any]] = []
-        try:
-            order_ids = self._r.smembers(self._order_index)
-            for oid in order_ids:
-                raw = self._r.get(
-                    f"{self._order_prefix}{oid.decode() if isinstance(oid, bytes) else oid}",
-                )
-                if raw:
-                    orders.append(json.loads(raw))
-        except (OSError, ValueError) as exc:
-            logger.error("RedisStateStore.load_orders error: %s", exc)
+        order_ids = self._r.smembers(self._order_index)
+        for oid in order_ids:
+            raw = self._r.get(
+                f"{self._order_prefix}{oid.decode() if isinstance(oid, bytes) else oid}",
+            )
+            if raw is None:
+                raise ValueError("Indexed paper order is missing")
+            order = json.loads(raw)
+            if not isinstance(order, dict):
+                raise ValueError("Invalid paper order payload")
+            orders.append(order)
         return orders
 
     # ------------------------------------------------------------------
@@ -208,7 +376,7 @@ class RedisStateStore:
         key = f"{self._position_prefix}{symbol}"
         payload = json.dumps({**position, "_saved_at": _now_iso()})
         try:
-            self._r.set(key, payload, ex=_POSITION_TTL)
+            self._r.set(key, payload, ex=self._state_ttl)
             self._r.sadd(self._position_index, symbol)
             logger.debug("RedisStateStore: saved position %s", symbol)
         except (OSError, ValueError) as exc:
@@ -226,17 +394,26 @@ class RedisStateStore:
     def load_positions(self) -> list[dict[str, Any]]:
         """Return all persisted open positions."""
         positions: list[dict[str, Any]] = []
-        try:
-            symbols = self._r.smembers(self._position_index)
-            for sym in symbols:
-                raw = self._r.get(
-                    f"{self._position_prefix}{sym.decode() if isinstance(sym, bytes) else sym}",
-                )
-                if raw:
-                    positions.append(json.loads(raw))
-        except (OSError, ValueError) as exc:
-            logger.error("RedisStateStore.load_positions error: %s", exc)
+        symbols = self._r.smembers(self._position_index)
+        for sym in symbols:
+            raw = self._r.get(
+                f"{self._position_prefix}{sym.decode() if isinstance(sym, bytes) else sym}",
+            )
+            if raw is None:
+                raise ValueError("Indexed paper position is missing")
+            position = json.loads(raw)
+            if not isinstance(position, dict):
+                raise ValueError("Invalid paper position payload")
+            positions.append(position)
         return positions
+
+    def has_open_position_for_symbol(self, symbol: str) -> bool:
+        """Check the durable position index before doing full work on a feed tick."""
+        normalized = str(symbol).replace("/", "").replace("_", "").upper()
+        return any(
+            (s.decode() if isinstance(s, bytes) else str(s)).replace("/", "").replace("_", "").upper() == normalized
+            for s in self._r.smembers(self._position_index)
+        )
 
     # ------------------------------------------------------------------
     # Boot restore
@@ -261,7 +438,14 @@ class RedisStateStore:
                 "RedisStateStore: restored %d open position(s) from Redis",
                 len(positions),
             )
-        return {"orders": orders, "positions": positions}
+        state = {"orders": orders, "positions": positions}
+        raw_market = self._r.get(self._market_state_key)
+        if raw_market is not None:
+            market_state = json.loads(raw_market)
+            if not isinstance(market_state, list):
+                raise ValueError("Invalid paper market state payload")
+            state["market_state"] = market_state
+        return state
 
 
 class AsyncRedisStateStore:
@@ -295,14 +479,16 @@ class AsyncRedisStateStore:
 
     async def load_balance(self) -> float | None:
         """See :meth:`RedisStateStore.load_balance`."""
-        try:
-            raw = await self._r.get(self._balance_key)
-            if not raw:
-                return None
-            return float(json.loads(raw)["balance"])
-        except (OSError, ValueError, TypeError, KeyError) as exc:
-            logger.error("AsyncRedisStateStore.load_balance error: %s", exc)
+        raw = await self._r.get(self._balance_key)
+        if raw is None:
             return None
+        try:
+            value = json.loads(raw)["balance"]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError("Invalid paper balance")
+            return float(value)
+        except (ValueError, TypeError, KeyError) as exc:
+            raise ValueError("Cannot restore paper balance") from exc
 
     async def save_order(self, order: dict[str, Any]) -> None:
         order_id = str(order.get("id") or order.get("order_id", ""))
@@ -326,16 +512,19 @@ class AsyncRedisStateStore:
 
     async def load_orders(self) -> list[dict[str, Any]]:
         orders: list[dict[str, Any]] = []
-        try:
-            order_ids = await self._r.smembers(self._order_index)
-            for oid in order_ids:
-                raw = await self._r.get(
-                    f"{self._order_prefix}{oid.decode() if isinstance(oid, bytes) else oid}",
-                )
-                if raw:
-                    orders.append(json.loads(raw))
-        except (OSError, ValueError) as exc:
-            logger.error("AsyncRedisStateStore.load_orders error: %s", exc)
+        # An unreachable index raises: reporting [] here would look like "no open
+        # orders" while Redis is down (owner decision, 2026-10-09).
+        order_ids = await self._r.smembers(self._order_index)
+        for oid in order_ids:
+            raw = await self._r.get(
+                f"{self._order_prefix}{oid.decode() if isinstance(oid, bytes) else oid}",
+            )
+            if raw is None:
+                raise ValueError("Indexed paper order is missing")
+            order = json.loads(raw)
+            if not isinstance(order, dict):
+                raise ValueError("Invalid paper order payload")
+            orders.append(order)
         return orders
 
     async def save_position(self, position: dict[str, Any]) -> None:
@@ -362,16 +551,18 @@ class AsyncRedisStateStore:
 
     async def load_positions(self) -> list[dict[str, Any]]:
         positions: list[dict[str, Any]] = []
-        try:
-            symbols = await self._r.smembers(self._position_index)
-            for sym in symbols:
-                raw = await self._r.get(
-                    f"{self._position_prefix}{sym.decode() if isinstance(sym, bytes) else sym}",
-                )
-                if raw:
-                    positions.append(json.loads(raw))
-        except (OSError, ValueError) as exc:
-            logger.error("AsyncRedisStateStore.load_positions error: %s", exc)
+        # Raises when the index is unreachable, for the same reason as load_orders.
+        symbols = await self._r.smembers(self._position_index)
+        for sym in symbols:
+            raw = await self._r.get(
+                f"{self._position_prefix}{sym.decode() if isinstance(sym, bytes) else sym}",
+            )
+            if raw is None:
+                raise ValueError("Indexed paper position is missing")
+            position = json.loads(raw)
+            if not isinstance(position, dict):
+                raise ValueError("Invalid paper position payload")
+            positions.append(position)
         return positions
 
     async def load_state_on_boot(self) -> dict[str, list[dict[str, Any]]]:

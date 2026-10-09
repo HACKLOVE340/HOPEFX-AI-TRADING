@@ -16,7 +16,7 @@ import { useStore, selectIsBlackout, selectFeedLive } from '../../store';
 import { tradingApi } from '../../hooks/useApi';
 import { Panel } from '../ui/Panel';
 import { withPanelGuard } from '../ui/withPanelGuard';
-import { fmtPrice, cn, extractApiError, describeSubmitFailure } from '../../lib/utils';
+import { fmtPrice, cn, extractApiError, describeOrderAcknowledgement, describeSubmitFailure } from '../../lib/utils';
 import { useConfirm } from '../ConfirmDialog';
 import { useHotkeys } from '../../hooks/useHotkeys';
 import { AlertTriangle } from 'lucide-react';
@@ -375,26 +375,8 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
     try {
       const res = await tradingApi.placeOrder(payload);
 
-      // The broker may accept the order and silently drop the bracket: adapters
-      // without native bracket support log the stop and discard it, so a filled
-      // order can leave an UNPROTECTED position. The API reports this as
-      // `stop_loss_placed` (null when no bracket was requested). Surfacing it
-      // here is the difference between "your stop is set" and "you have no
-      // stop and do not know it". See audit F151 / F169.
-      const slPlaced = (res as { data?: { stop_loss_placed?: boolean | null } })
-        ?.data?.stop_loss_placed;
-
-      if (slPlaced === false) {
-        setResult({
-          ok: false,
-          msg:
-            `${side.toUpperCase()} ${qtyNum} ${symbol} FILLED — but the STOP LOSS was ` +
-            `NOT placed with the broker. This position is UNPROTECTED. Close it or ` +
-            `set a stop manually.`,
-        });
-      } else {
-        setResult({ ok: true, msg: `${side.toUpperCase()} ${qtyNum} ${symbol} placed` });
-      }
+      const outcome = describeOrderAcknowledgement(res.data, payload);
+      setResult({ ok: outcome.severity === 'success', msg: outcome.message });
       setQty('0.01');
       setSl('');
       setTp('');
@@ -402,6 +384,8 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
       qc.invalidateQueries({ queryKey: ['positions'] });
       qc.invalidateQueries({ queryKey: ['account'] });
       qc.invalidateQueries({ queryKey: ['trades'] });
+      qc.invalidateQueries({ queryKey: ['performance'] });
+      qc.invalidateQueries({ queryKey: ['recent-trades-tab'] });
       onOrderPlaced?.();
     } catch (e: unknown) {
       const httpStatus = (e as { response?: { status?: number } })?.response?.status;

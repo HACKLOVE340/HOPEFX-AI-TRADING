@@ -147,6 +147,23 @@ class TestEventBus:
         ks.set_event_bus(FakeBus())
         assert any(ch == "KILL_SWITCH" for ch, _ in subscribed)
 
+    def test_redis_stream_bus_uses_dedicated_listener_not_callback_subscribe(self, caplog):
+        ks = _fresh_ks()
+
+        class StreamBus:
+            async def subscribe(self, *channels):
+                yield {"channels": channels}
+
+            async def publish_breach(self, payload):
+                return payload
+
+        bus = StreamBus()
+        with caplog.at_level("INFO", logger="kill_switch"):
+            ks.set_event_bus(bus)
+
+        assert ks._event_bus is bus
+        assert "dedicated Redis breach listener" in caplog.text
+
     def test_on_bus_event_activates(self):
         ks = _fresh_ks()
 

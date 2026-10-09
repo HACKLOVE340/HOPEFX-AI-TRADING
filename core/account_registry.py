@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 from typing import Any
 
@@ -85,12 +86,18 @@ class AccountResolution:
 
 
 def _starting_balance() -> float:
-    raw = os.getenv("INITIAL_BALANCE") or os.getenv("PAPER_INITIAL_BALANCE") or ""
+    raw = (
+        os.getenv("INITIAL_BALANCE")
+        or os.getenv("PAPER_INITIAL_BALANCE")
+        or os.getenv("PAPER_STARTING_BALANCE")
+        or os.getenv("PAPER_TRADING_BALANCE")
+        or ""
+    )
     try:
         value = float(raw)
     except (TypeError, ValueError):
         return _DEFAULT_STARTING_BALANCE
-    return value if value > 0 else _DEFAULT_STARTING_BALANCE
+    return value if math.isfinite(value) and value > 0 else _DEFAULT_STARTING_BALANCE
 
 
 def _configured_broker_type() -> str:
@@ -104,6 +111,7 @@ class AccountRegistry:
         self._brokers: dict[str, Any] = {}
         self._lock = asyncio.Lock()
         self._warned_about_size = False
+        self._price_feed = None
 
     # ── Introspection ────────────────────────────────────────────────────────
 
@@ -134,10 +142,11 @@ class AccountRegistry:
 
         Falls back to the shared broker — flagged ``isolated=False`` — when the
         deployment is on a live single-account venue, when no user id is
-        available, or when a per-user broker cannot be created. Falling back is
-        never silent: the reason travels with the result.
+        available. Failed paper-account creation returns no broker rather than
+        exposing another account's book; the reason travels with the result.
         """
         shared = self._shared_broker()
+        self._attach_price_feed()
 
         if not user_id:
             return AccountResolution(shared, isolated=False, user_id="", reason="no authenticated user id")
@@ -170,12 +179,12 @@ class AccountRegistry:
             except Exception as exc:
                 logger.error(
                     "Could not create an isolated paper account for user=%s (%s) — "
-                    "falling back to the shared broker, which is NOT isolated.",
+                    "paper account unavailable; refusing shared-book fallback.",
                     user_id,
                     exc,
                 )
                 return AccountResolution(
-                    shared,
+                    None,
                     isolated=False,
                     user_id=user_id,
                     reason=f"per-user account creation failed: {exc}",
@@ -194,6 +203,47 @@ class AccountRegistry:
             return AccountResolution(broker, isolated=True, user_id=user_id)
 
     # ── Internals ────────────────────────────────────────────────────────────
+
+    def _attach_price_feed(self) -> None:
+        from core.app_state import app_state
+
+        feed = getattr(app_state, "price_engine", None)
+        if feed is self._price_feed:
+            return
+        self._price_feed = feed
+        for broker in self._brokers.values():
+            broker.set_price_feed(feed)
+        if feed is not None and hasattr(feed, "register_price_callback"):
+
+            def on_tick(tick):
+                if self._price_feed is feed:
+                    self._on_price_tick(tick)
+
+            feed.register_price_callback(on_tick)
+
+    def _on_price_tick(self, tick) -> None:
+        """Refresh only accounts with existing exposure; never create orders to open."""
+        symbol = str(tick.symbol).replace("/", "").replace("_", "").upper()
+        for broker in list(self._brokers.values()):
+            try:
+                store = broker._redis_state
+                if store is None:
+                    if not any(
+                        pos.symbol.replace("/", "").replace("_", "").upper() == symbol
+                        for pos in broker.positions.values()
+                    ):
+                        continue
+                else:
+                    has_exposure = getattr(store, "has_open_position_for_symbol", None)
+                    if has_exposure is not None and not has_exposure(symbol):
+                        continue
+                broker.invoke_consistent("_apply_tick_and_brackets", tick)
+            except Exception as exc:
+                logger.error(
+                    "Paper position price update failed for user=%s: %s",
+                    broker._user_id,
+                    type(exc).__name__,
+                )
 
     @staticmethod
     def _shared_broker() -> Any:
@@ -217,7 +267,19 @@ class AccountRegistry:
             namespace=f"user:{user_id}",
             initial_balance=_starting_balance(),
         )
-        await broker.connect()
+        if not await broker.connect():
+            raise RuntimeError("paper broker connection refused: account restore incomplete")
+        # Personal accounts must not treat a fixed seed as a live price.
+        # Operators can explicitly enable offline/demo fills with false.
+        broker._raise_on_stale = os.getenv("PAPER_RAISE_ON_STALE", "true").lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        from core.app_state import app_state
+
+        broker.set_price_feed(getattr(app_state, "price_engine", None))
+        broker._session_factory = getattr(app_state, "db_session_factory", None)
         return broker
 
     async def close_all(self) -> None:
@@ -250,4 +312,7 @@ def get_account_registry() -> AccountRegistry:
 def reset_account_registry() -> None:
     """Drop the process-wide registry. For tests and shutdown."""
     global _registry
+    if _registry is not None:
+        _registry._price_feed = None
+        _registry._brokers.clear()
     _registry = None

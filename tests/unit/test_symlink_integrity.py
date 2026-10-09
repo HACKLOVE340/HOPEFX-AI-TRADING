@@ -66,15 +66,9 @@ def verify_no_broken_or_absolute_symlinks_in_repo() -> None:
         except ValueError:
             outside_repo.append(f"{rel_link} -> {resolved}")
 
-    assert not absolute, (
-        f"Found {len(absolute)} absolute symlink(s) in repository (must be relative): {absolute}"
-    )
-    assert not broken, (
-        f"Found {len(broken)} broken symlink(s) in repository: {broken}"
-    )
-    assert not outside_repo, (
-        f"Found {len(outside_repo)} symlink(s) pointing outside repository: {outside_repo}"
-    )
+    assert not absolute, f"Found {len(absolute)} absolute symlink(s) in repository (must be relative): {absolute}"
+    assert not broken, f"Found {len(broken)} broken symlink(s) in repository: {broken}"
+    assert not outside_repo, f"Found {len(outside_repo)} symlink(s) pointing outside repository: {outside_repo}"
 
 
 def verify_shellcheckrc_and_hadolint_symlinks_are_relative() -> None:
@@ -99,4 +93,3 @@ class TestSymlinkIntegrity(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

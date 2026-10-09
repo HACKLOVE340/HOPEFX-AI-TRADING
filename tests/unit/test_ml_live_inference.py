@@ -9,6 +9,7 @@ Covers _FeatureCache, AdvancedModelPredictor, LiveInferenceLoop.
 from __future__ import annotations
 
 import time
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import numpy as np
@@ -30,6 +31,17 @@ def _ohlcv(n: int = 120) -> pd.DataFrame:
         },
         index=idx,
     )
+
+
+def _daily_ohlcv(n: int = 120) -> pd.DataFrame:
+    """Daily bars: the serving frame the model is trained on.
+
+    Intraday bars are refused for conversion to daily without a proven session
+    boundary (ml.daily_aggregator), so tests that must reach scoring use this.
+    """
+    frame = _ohlcv(n)
+    frame.index = pd.date_range("2024-01-01", periods=n, freq="1D", tz="UTC")
+    return frame
 
 
 # ── _FeatureCache ─────────────────────────────────────────────────────────────
@@ -242,6 +254,65 @@ class TestAdvancedModelPredictor:
             result = p.predict_proba(_ohlcv(120))
         assert 0.0 <= result <= 1.0
 
+    def test_predict_proba_refuses_missing_required_features_instead_of_zero_filling(self, tmp_path):
+        p = self._make(tmp_path)
+        mock_model = MagicMock()
+        mock_model.feature_names_in_ = np.array(["f0", "f1", "f2"])
+        mock_model.predict_proba.return_value = np.array([[0.2, 0.8]])
+        p._model = mock_model
+        X = pd.DataFrame({"f0": [1.0], "f1": [2.0]})
+        eligible = SimpleNamespace(allowed=True, model="v1", code="ELIGIBLE", reason="ok")
+
+        with (
+            patch("ml.model_eligibility.active_model_eligibility", return_value=eligible),
+            patch.object(p, "_build_features", return_value=X),
+        ):
+            result = p.predict_proba(_ohlcv(120))
+
+        assert result == pytest.approx(0.5)
+        mock_model.predict_proba.assert_not_called()
+        assert p.last_scored_features is None
+
+    def test_predict_proba_refuses_nonfinite_required_input(self, tmp_path):
+        p = self._make(tmp_path)
+        mock_model = MagicMock()
+        mock_model.feature_names_in_ = np.array(["f0", "f1"])
+        mock_model.predict_proba.return_value = np.array([[0.2, 0.8]])
+        p._model = mock_model
+        X = pd.DataFrame({"f0": [1.0], "f1": [np.inf]})
+        eligible = SimpleNamespace(allowed=True, model="v1", code="ELIGIBLE", reason="ok")
+
+        with (
+            patch("ml.model_eligibility.active_model_eligibility", return_value=eligible),
+            patch.object(p, "_build_features", return_value=X),
+        ):
+            result = p.predict_proba(_ohlcv(120))
+
+        assert result == pytest.approx(0.5)
+        mock_model.predict_proba.assert_not_called()
+        assert p.last_scored_features is None
+
+    def test_predict_proba_scores_only_complete_finite_required_vector(self, tmp_path):
+        p = self._make(tmp_path)
+        mock_model = MagicMock()
+        mock_model.feature_names_in_ = np.array(["f0", "f1"])
+        mock_model.predict_proba.return_value = np.array([[0.3, 0.7]])
+        p._model = mock_model
+        X = pd.DataFrame({"f1": [2.0], "f0": [1.0], "extra": [99.0]})
+        eligible = SimpleNamespace(allowed=True, model="v1", code="ELIGIBLE", reason="ok")
+
+        with (
+            patch("ml.model_eligibility.active_model_eligibility", return_value=eligible),
+            patch.object(p, "_build_features", return_value=X),
+        ):
+            result = p.predict_proba(_ohlcv(120))
+
+        assert result == pytest.approx(0.7)
+        scored = mock_model.predict_proba.call_args.args[0]
+        assert list(scored.columns) == ["f0", "f1"]
+        assert np.isfinite(scored.to_numpy(dtype=float)).all()
+        assert p.last_scored_features is not None
+
     def test_predict_proba_with_mtf_features(self, tmp_path):
         p = self._make(tmp_path)
         mock_model = MagicMock()
@@ -314,6 +385,14 @@ class TestLiveInferenceLoop:
             "last_close": 2000.0,
         }
         loop._predictor = mock_pred
+        loop._check_model_eligibility = MagicMock(
+            return_value=SimpleNamespace(
+                allowed=True,
+                code="ELIGIBLE",
+                reason="test fixture eligible",
+                model="v1",
+            )
+        )
         return loop
 
     def test_add_and_remove_callback(self):
@@ -359,7 +438,9 @@ class TestLiveInferenceLoop:
         cb = MagicMock()
         loop.add_callback(cb)
         with (
-            patch.object(loop, "_fetch_ohlcv", return_value=_ohlcv(120)),
+            patch.object(loop, "_fetch_ohlcv", return_value=_daily_ohlcv(120)),
+            # _tick re-reads the process-wide predictor each tick; hold the fake for this test.
+            patch("ml.live_inference.get_advanced_predictor", return_value=loop._predictor),
             patch.object(loop, "_fetch_macro", return_value=None),
             patch.object(loop, "_apply_signal_filter", side_effect=lambda s, o: s),
         ):
@@ -368,11 +449,44 @@ class TestLiveInferenceLoop:
         assert loop._tick_count == 1
 
     @pytest.mark.asyncio
+    async def test_tick_never_scores_an_ineligible_active_model(self):
+        loop = self._make_loop()
+        loop._check_model_eligibility = MagicMock(
+            return_value=SimpleNamespace(
+                allowed=False,
+                code="LEAKAGE_CONTAMINATED",
+                reason="active model evidence is leakage contaminated",
+                model="xgb_horizon5_v3",
+            )
+        )
+        cb = MagicMock()
+        loop.add_callback(cb)
+
+        with (
+            patch.object(loop, "_fetch_ohlcv", return_value=_daily_ohlcv(120)),
+            # _tick re-reads the process-wide predictor each tick; hold the fake for this test.
+            patch("ml.live_inference.get_advanced_predictor", return_value=loop._predictor),
+            patch.object(loop, "_fetch_macro", return_value=None),
+        ):
+            await loop._tick()
+
+        loop._predictor.predict_signal.assert_not_called()
+        cb.assert_called_once()
+        signal = cb.call_args.args[0]
+        assert signal["direction"] == "neutral"
+        assert signal["filtered"] is False
+        assert signal["filter_gate"] == "model_eligibility"
+        assert signal["eligibility_code"] == "LEAKAGE_CONTAMINATED"
+        assert loop.status["last_eligibility_code"] == "LEAKAGE_CONTAMINATED"
+
+    @pytest.mark.asyncio
     async def test_tick_handles_predict_exception(self):
         loop = self._make_loop()
         loop._predictor.predict_signal.side_effect = RuntimeError("model crash")
         with (
-            patch.object(loop, "_fetch_ohlcv", return_value=_ohlcv(120)),
+            patch.object(loop, "_fetch_ohlcv", return_value=_daily_ohlcv(120)),
+            # _tick re-reads the process-wide predictor each tick; hold the fake for this test.
+            patch("ml.live_inference.get_advanced_predictor", return_value=loop._predictor),
             patch.object(loop, "_fetch_macro", return_value=None),
         ):
             await loop._tick()
@@ -384,7 +498,9 @@ class TestLiveInferenceLoop:
         bad_cb = MagicMock(side_effect=RuntimeError("cb crash"))
         loop.add_callback(bad_cb)
         with (
-            patch.object(loop, "_fetch_ohlcv", return_value=_ohlcv(120)),
+            patch.object(loop, "_fetch_ohlcv", return_value=_daily_ohlcv(120)),
+            # _tick re-reads the process-wide predictor each tick; hold the fake for this test.
+            patch("ml.live_inference.get_advanced_predictor", return_value=loop._predictor),
             patch.object(loop, "_fetch_macro", return_value=None),
             patch.object(loop, "_apply_signal_filter", side_effect=lambda s, o: s),
         ):
@@ -451,13 +567,17 @@ class TestLiveInferenceLoop:
         result = await loop._fetch_macro()
         assert result is None
 
-    def test_apply_signal_filter_passes_through_on_error(self):
+    def test_apply_signal_filter_fails_closed_on_error(self):
         loop = self._make_loop()
-        signal = {"direction": "long", "probability": 0.7}
+        signal = {"direction": "long", "probability": 0.7, "confidence": 0.4}
         with patch.dict("sys.modules", {"ml.signal_filter": None}):
             result = loop._apply_signal_filter(signal, _ohlcv(120))
-        assert result["filtered"] is True
+        assert result["filtered"] is False
+        assert result["direction"] == "neutral"
+        assert result["probability"] == pytest.approx(0.5)
+        assert result["confidence"] == pytest.approx(0.0)
         assert result["filter_reason"] == "filter_unavailable"
+        assert result["filter_gate"] == "signal_filter"
 
     def test_apply_signal_filter_uses_signal_filter(self):
         loop = self._make_loop()

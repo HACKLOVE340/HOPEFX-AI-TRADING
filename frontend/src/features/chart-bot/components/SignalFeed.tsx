@@ -243,7 +243,7 @@ const SignalFeed: React.FC = () => {
       },
       {
         onSuccess: (result) => {
-          setToast({ message: `Order ${result.status} @ ${formatPrice(result.fill_price)}`, success: result.status === 'filled' });
+          setToast({ message: result.message ?? `Order ${result.status}`, success: result.severity === 'success' });
           setTimeout(() => setToast(null), 4000);
         },
         onError: () => {
@@ -306,7 +306,7 @@ const scDynamic = {
     borderRadius: 4, padding: '3px 7px', flexShrink: 0,
   }),
   rrBadge: (color: string): React.CSSProperties => ({
-    fontFamily: '"JetBrains Mono", monospace', fontSize: 9, fontWeight: 700,
+    fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', fontWeight: 700,
     color, background: `${color}18`,
     border: `1px solid ${color}33`,
     borderRadius: 4, padding: '2px 6px', marginLeft: 'auto',
@@ -360,9 +360,9 @@ const sf: Record<string, React.CSSProperties> = {
   headerLeft: { display: 'flex', alignItems: 'center', gap: 8 },
   title: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', fontWeight: 700, color: COLORS.text.muted, letterSpacing: '0.12em' },
   activeBadge: { fontFamily: '"JetBrains Mono", monospace', fontSize: 8, fontWeight: 700, color: COLORS.profit.base, background: COLORS.profit.bg, border: `1px solid ${COLORS.profit.border}`, padding: '1px 6px', borderRadius: 3, letterSpacing: '0.06em' },
-  totalCount: { fontFamily: '"JetBrains Mono", monospace', fontSize: 9, color: COLORS.text.muted },
+  totalCount: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.text.muted },
   filterBar: { display: 'flex', gap: 0, borderBottom: `1px solid ${COLORS.bg.border}` },
-  filterBtn: { flex: 1, background: 'transparent', border: 'none', borderRight: `1px solid ${COLORS.bg.border}`, color: COLORS.text.muted, cursor: 'pointer', fontFamily: '"JetBrains Mono", monospace', fontSize: 9, fontWeight: 600, padding: '6px 0', letterSpacing: '0.08em', transition: 'all 100ms ease' },
+  filterBtn: { flex: 1, background: 'transparent', border: 'none', borderRight: `1px solid ${COLORS.bg.border}`, color: COLORS.text.muted, cursor: 'pointer', fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', fontWeight: 600, padding: '6px 0', letterSpacing: '0.08em', transition: 'all 100ms ease' },
   filterBtnActive: { background: COLORS.bg.elevated, color: COLORS.neon.cyan },
   list: { overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 10px', maxHeight: 600 },
   empty: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.text.muted, padding: '20px', textAlign: 'center' },

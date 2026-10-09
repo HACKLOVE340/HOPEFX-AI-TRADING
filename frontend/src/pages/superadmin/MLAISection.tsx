@@ -13,8 +13,11 @@ import { AlertTriangle, BarChart3, Bot, Brain, Check, Hash, Package, Pause, Play
 const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
-const AccuracyBar: React.FC<{ value: number }> = ({ value }) => {
-  const color = value >= 70 ? '#4ade80' : value >= 55 ? '#fbbf24' : '#f87171';
+const AccuracyBar: React.FC<{ value: number; measured?: boolean }> = ({ value, measured }) => {
+  if (!measured) {
+    return <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>— not measured</span>;
+  }
+  const color = value >= 70 ? 'var(--ok)' : value >= 55 ? 'var(--warn)' : 'var(--failed)';
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       <div style={{ flex: 1, height: 6, background: 'var(--raised)', borderRadius: 3, overflow: 'hidden' }}>
@@ -44,7 +47,7 @@ const DriftBar: React.FC<{ value: number | null; state?: string }> = ({ value, s
       </span>
     );
   }
-  const color = value < 0.1 ? '#4ade80' : value < 0.3 ? '#fbbf24' : '#f87171';
+  const color = value < 0.1 ? 'var(--ok)' : value < 0.3 ? 'var(--warn)' : 'var(--failed)';
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       <div style={{ flex: 1, height: 6, background: 'var(--raised)', borderRadius: 3, overflow: 'hidden' }}>
@@ -73,6 +76,7 @@ interface MLStatus {
    *  name — nothing computes a 7-day rolling figure yet. Labelled "OOS
    *  ACCURACY" below so the display does not repeat the field name's claim. */
   accuracy_7d: number;
+  accuracy_measured?: boolean;
   drift_score: number | null;
   drift_state?: 'measured' | 'unmeasured' | 'not_serving';
 }
@@ -190,19 +194,19 @@ const MLAISection: React.FC = () => {
       {mlStatus && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20, padding: '14px 18px', background: mlStatus.status === 'healthy' ? '#052e16' : '#450a0a', borderRadius: 12, border: `1px solid ${mlStatus.status === 'healthy' ? '#16a34a44' : '#dc262644'}` }}>
           {[
-            { label: 'ML System',        value: mlStatus.status.toUpperCase(),                   color: mlStatus.status === 'healthy' ? '#4ade80' : '#f87171', icon: <Brain size={16} aria-hidden /> },
-            { label: 'Active Model',     value: mlStatus.active_model,                           color: '#a78bfa', icon: <Package size={16} aria-hidden /> },
-            { label: 'Latency',          value: `${mlStatus.inference_latency_ms.toFixed(0)}ms`, color: mlStatus.inference_latency_ms < 50 ? '#4ade80' : '#fbbf24', icon: <Zap size={16} aria-hidden /> },
+            { label: 'ML System',        value: mlStatus.status.toUpperCase(),                   color: mlStatus.status === 'healthy' ? 'var(--ok)' : 'var(--failed)', icon: <Brain size={16} aria-hidden /> },
+            { label: 'Active Model',     value: mlStatus.active_model,                           color: 'var(--ai-model)', icon: <Package size={16} aria-hidden /> },
+            { label: 'Latency',          value: `${mlStatus.inference_latency_ms.toFixed(0)}ms`, color: mlStatus.inference_latency_ms < 50 ? 'var(--ok)' : 'var(--warn)', icon: <Zap size={16} aria-hidden /> },
             { label: 'Predictions Today', value: mlStatus.predictions_today.toLocaleString(),    color: '#60a5fa', icon: <BarChart3 size={16} aria-hidden /> },
-            { label: '7-Day Accuracy',   value: `${mlStatus.accuracy_7d.toFixed(1)}%`,           color: mlStatus.accuracy_7d >= 65 ? '#4ade80' : '#f87171', icon: <Target size={16} aria-hidden /> },
+            { label: 'Training OOS Accuracy', value: mlStatus.accuracy_measured ? `${mlStatus.accuracy_7d.toFixed(1)}%` : 'not measured', color: !mlStatus.accuracy_measured ? '#64748b' : mlStatus.accuracy_7d >= 65 ? 'var(--ok)' : 'var(--failed)', icon: <Target size={16} aria-hidden /> },
             // Never renders a number the backend did not measure: an
             // unreachable drift monitor reads "not measured", in grey, not a
             // green 0.000.
-            { label: 'Drift Score',      value: mlStatus.drift_score === null || mlStatus.drift_score === undefined ? 'not measured' : mlStatus.drift_score.toFixed(3), color: mlStatus.drift_score === null || mlStatus.drift_score === undefined ? '#64748b' : mlStatus.drift_score < 0.1 ? '#4ade80' : mlStatus.drift_score < 0.3 ? '#fbbf24' : '#f87171', icon: <TrendingUp size={16} aria-hidden /> },
+            { label: 'Drift Score',      value: mlStatus.drift_score === null || mlStatus.drift_score === undefined ? 'not measured' : mlStatus.drift_score.toFixed(3), color: mlStatus.drift_score === null || mlStatus.drift_score === undefined ? '#64748b' : mlStatus.drift_score < 0.1 ? 'var(--ok)' : mlStatus.drift_score < 0.3 ? 'var(--warn)' : 'var(--failed)', icon: <TrendingUp size={16} aria-hidden /> },
           ].map(m => (
             <div key={m.label}>
               <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginBottom: 3 }}>{m.icon} {m.label}</div>
-              <div style={{ fontSize: 16, fontWeight: 700, color: m.color }}>{m.value}</div>
+              <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: m.color }}>{m.value}</div>
             </div>
           ))}
         </div>
@@ -219,7 +223,7 @@ const MLAISection: React.FC = () => {
 
       {/* RL Agent */}
       {rlStatus && (
-        <SectionCard title="RL Agent" icon={<Bot size={18} aria-hidden />} accent="#a78bfa"
+        <SectionCard title="RL Agent" icon={<Bot size={18} aria-hidden />} accent="var(--ai-model)"
           subtitle={`Model v${rlStatus.model_version ?? '1.0'} · Last updated ${fmtDate(rlStatus.last_updated ?? null)}`}
           actions={<ActionBtn label="Refresh" onClick={load} icon={<RefreshCw size={18} aria-hidden />} size="sm" />}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12, marginBottom: 16 }}>
@@ -231,7 +235,7 @@ const MLAISection: React.FC = () => {
             ].map(m => (
               <div key={m.label} style={{ background: 'var(--raised)', borderRadius: 8, padding: '10px 12px' }}>
                 <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginBottom: 4 }}>{m.label}</div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-strong)' }}>{m.value}</div>
+                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{m.value}</div>
               </div>
             ))}
           </div>
@@ -286,7 +290,7 @@ const MLAISection: React.FC = () => {
                     )}
                   </td>
                   <td style={{ padding: '12px 12px' }}><StatusBadge status={m.status} size="sm" /></td>
-                  <td style={{ padding: '12px 12px', minWidth: 120 }}><AccuracyBar value={m.accuracy} /></td>
+                  <td style={{ padding: '12px 12px', minWidth: 120 }}><AccuracyBar value={m.accuracy} measured={m.accuracy_measured} /></td>
                   <td style={{ padding: '12px 12px', minWidth: 120 }}><DriftBar value={m.drift_score} state={m.drift_state} /></td>
                   <td style={{ padding: '12px 12px', color: 'var(--text-dim)' }}>{m.predictions_today.toLocaleString()}</td>
                   <td style={{ padding: '12px 12px', color: 'var(--text-muted)', fontSize: 'var(--fs-body)', whiteSpace: 'nowrap' }}>{fmtDate(m.last_trained)}</td>
@@ -383,7 +387,7 @@ const MLSubsystemsPanel: React.FC = () => {
   ] as const;
 
   return (
-    <SectionCard title="Advanced ML Subsystems" icon={<Settings size={18} aria-hidden />} accent="#a78bfa">
+    <SectionCard title="Advanced ML Subsystems" icon={<Settings size={18} aria-hidden />} accent="var(--ai-model)">
       <div style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap' }}>
         {STABS.map(t => (
           <button key={t.id} onClick={() => setTab(t.id)} style={{
@@ -405,7 +409,7 @@ const MLSubsystemsPanel: React.FC = () => {
           {Object.entries(filterStats as Record<string, unknown>).filter(([, v]) => typeof v !== 'object').map(([key, val]) => (
             <div key={key} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
               <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4, textTransform: 'uppercase' }}>{key.replace(/_/g, ' ')}</div>
-              <div style={{ fontSize: 16, fontWeight: 700, color: '#c084fc' }}>{String(val)}</div>
+              <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: '#c084fc' }}>{String(val)}</div>
             </div>
           ))}
         </div>
@@ -419,7 +423,7 @@ const MLSubsystemsPanel: React.FC = () => {
           {Object.entries(onlineStatus as Record<string, unknown>).filter(([, v]) => typeof v !== 'object').map(([key, val]) => (
             <div key={key} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
               <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4, textTransform: 'uppercase' }}>{key.replace(/_/g, ' ')}</div>
-              <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--link)' }}>{String(val)}</div>
+              <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--link)' }}>{String(val)}</div>
             </div>
           ))}
         </div>

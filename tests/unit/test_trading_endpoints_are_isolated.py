@@ -18,6 +18,9 @@ which is exactly how the original gaps appeared, endpoint by endpoint.
 
 from __future__ import annotations
 
+import time
+from types import SimpleNamespace
+
 import pytest
 
 from core.account_registry import reset_account_registry
@@ -35,6 +38,10 @@ class _User:
 def _isolated_paper_accounts(monkeypatch):
     monkeypatch.setenv("BROKER_TYPE", "paper")
     monkeypatch.setenv("INITIAL_BALANCE", "50000")
+    from core.app_state import app_state
+
+    feed = SimpleNamespace(get_last_price=lambda symbol: SimpleNamespace(bid=2000, ask=2000, timestamp=time.time()))
+    monkeypatch.setattr(app_state, "price_engine", feed)
     reset_account_registry()
     yield
     reset_account_registry()

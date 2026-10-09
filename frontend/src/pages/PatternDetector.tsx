@@ -6,7 +6,7 @@
  */
 
 import { PageShell } from '../components/system/PageShell';
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { RelatedPages } from '../components';
 import { AlertTriangle, BarChart3, BookOpen, Bot, Brain, Cpu, Radar, ScanSearch, Search, Shield, TrendingDown } from 'lucide-react';
@@ -46,6 +46,17 @@ interface PatternResponse {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const SYMBOLS = ['XAU/USD', 'XAG/USD', 'EUR/USD', 'GBP/USD', 'BTC/USD', 'ETH/USD'] as const;
+/**
+ * Those spellings of gold, whose daily history ships with the deployment.
+ *
+ * The API will not serve intraday gold without a live feed — it refuses rather
+ * than fabricating bars — and it names the timeframe that *is* servable in the
+ * refusal. `_servable_fallback_timeframes()` on the backend is the same
+ * fact, and the same symbol check.
+ */
+const GOLD_SYMBOLS = new Set(['XAU/USD', 'XAUUSD', 'XAU_USD']);
+/** The timeframe the bundled history serves when no feed is configured. */
+const BUNDLED_TIMEFRAME = '1d';
 const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
 
 /** snake_case / camelCase / PascalCase → Title Case with ampersand variants */
@@ -94,7 +105,7 @@ const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) =
     <div style={s.card}>
       {/* Header row */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-        <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-strong)' }}>
+        <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' }}>
           {formatPatternName(pattern.pattern_type)}
         </div>
         <span style={{
@@ -181,7 +192,13 @@ const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) =
 const PatternDetector: React.FC = () => {
   const navigate = useNavigate();
   const [symbol, setSymbol]     = useState<string>('XAU/USD');
-  const [timeframe, setTimeframe] = useState<string>('1h');
+  // Open on the timeframe a deployment with no feed can actually serve. The
+  // page defaulted to 1h, which needs a live feed, so a fresh install showed
+  // "insufficient price history" while daily gold — 27 patterns' worth at the
+  // time of writing — sat in the bundle unread.
+  const [timeframe, setTimeframe] = useState<string>(BUNDLED_TIMEFRAME);
+  /** Timeframes the API said it can serve instead, when it refused one. */
+  const [servable, setServable] = useState<string[]>([]);
   const [minConf, setMinConf]   = useState<number>(0.5);
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState<string | null>(null);
@@ -196,6 +213,7 @@ const PatternDetector: React.FC = () => {
   const scan = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setServable([]);
     try {
       const res = await tradingApi.patterns(symbol, timeframe, 200, minConf);
       if (!mountedRef.current) return;
@@ -203,6 +221,15 @@ const PatternDetector: React.FC = () => {
     } catch (err) {
       if (!mountedRef.current) return;
       const msg = extractApiError(err, 'Failed to scan patterns');
+      // The refusal is machine-readable: `available_timeframes` names what this
+      // deployment can serve for this symbol. Offering the switch beats making
+      // the reader parse a sentence out of the message.
+      const detail = (err as { response?: { data?: { detail?: { available_timeframes?: unknown } } } })
+        ?.response?.data?.detail;
+      const offered = detail?.available_timeframes;
+      if (Array.isArray(offered)) {
+        setServable(offered.filter((tf): tf is string => typeof tf === 'string'));
+      }
       setError(msg);
     } finally {
       if (mountedRef.current) setLoading(false);
@@ -224,6 +251,15 @@ const PatternDetector: React.FC = () => {
 
   // Auto-scan on mount and when params change
   useEffect(() => { scan(); }, [scan]);
+
+  // What else is worth trying, in one place: the API's own list when it refused,
+  // and the bundled history for gold when detection ran out of bars.
+  const alternatives = useMemo(() => {
+    const offered = servable.length
+      ? servable
+      : (GOLD_SYMBOLS.has(symbol.toUpperCase()) && data?.note ? [BUNDLED_TIMEFRAME] : []);
+    return offered.filter((tf) => tf !== timeframe);
+  }, [servable, symbol, data, timeframe]);
 
   return (
     <PageShell
@@ -306,12 +342,19 @@ const PatternDetector: React.FC = () => {
       {loading ? (
         <div style={s.center}>
           <div style={s.spinner} />
-          <span style={{ color: 'var(--text-dim)', fontSize: 14, marginTop: 12 }}>Scanning patterns…</span>
+          <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', marginTop: 12 }}>Scanning patterns…</span>
         </div>
       ) : error ? (
         <div style={{ ...s.center, gap: 12 }}>
-          <span style={{ color: 'var(--loss)', fontSize: 14 }}><AlertTriangle size="1em" aria-hidden /> {error}</span>
-          <button onClick={scan} style={s.retryBtn}>Retry</button>
+          <span style={{ color: 'var(--loss)', fontSize: 'var(--fs-body)'}}><AlertTriangle size="1em" aria-hidden /> {error}</span>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button onClick={scan} style={s.retryBtn}>Retry</button>
+            {alternatives.map((tf) => (
+              <button key={tf} onClick={() => setTimeframe(tf)} style={s.retryBtn}>
+                Scan {tf} instead
+              </button>
+            ))}
+          </div>
         </div>
       ) : data ? (
         (data.patterns ?? []).length === 0 ? (
@@ -319,7 +362,7 @@ const PatternDetector: React.FC = () => {
             /* Detection never ran — say so, rather than reporting a clean negative. */
             <div style={s.center}>
               <span style={{ fontSize: 32, marginBottom: 12 }}><TrendingDown size="1em" aria-hidden /></span>
-              <p style={{ color: '#facc15', fontSize: 14, textAlign: 'center', maxWidth: 460, lineHeight: 1.7 }}>
+              <p style={{ color: '#facc15', fontSize: 'var(--fs-body)', textAlign: 'center', maxWidth: 460, lineHeight: 1.7 }}>
                 Insufficient price history for{' '}
                 <strong style={{ color: '#fde68a' }}>{data.symbol}</strong> / {timeframe}
                 {typeof data.bars === 'number' ? ` — only ${data.bars} bar${data.bars === 1 ? '' : 's'}` : ''}.
@@ -327,12 +370,25 @@ const PatternDetector: React.FC = () => {
               <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', textAlign: 'center', maxWidth: 460, lineHeight: 1.7 }}>
                 {data.note}
               </p>
-              <button onClick={scan} style={s.retryBtn}>Retry</button>
+              {alternatives.length > 0 && (
+                <p style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', textAlign: 'center', maxWidth: 460, lineHeight: 1.7 }}>
+                  Intraday timeframes need a live data feed. The daily gold history ships with
+                  this deployment and needs no feed:
+                </p>
+              )}
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button onClick={scan} style={s.retryBtn}>Retry</button>
+                {alternatives.map((tf) => (
+                  <button key={tf} onClick={() => setTimeframe(tf)} style={s.retryBtn}>
+                    Scan {tf} instead
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
             <div style={s.center}>
               <span style={{ fontSize: 32, marginBottom: 12 }}><Search size="1em" aria-hidden /></span>
-              <p style={{ color: 'var(--text-muted)', fontSize: 14, textAlign: 'center', maxWidth: 420, lineHeight: 1.7 }}>
+              <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', textAlign: 'center', maxWidth: 420, lineHeight: 1.7 }}>
                 No patterns detected above{' '}
                 <strong style={{ color: 'var(--text-dim)' }}>{Math.round(minConf * 100)}%</strong>{' '}
                 confidence threshold. Try lowering the threshold or switching timeframe.
@@ -372,7 +428,7 @@ const s: Record<string, React.CSSProperties> = {
   page:    { minHeight: '100vh', background: 'var(--surface)', color: 'var(--text-strong)', fontFamily: "'Inter',system-ui,sans-serif", padding: 24 },
   header:  { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 28, flexWrap: 'wrap', gap: 20 },
   title:   { fontSize: 'var(--fs-hero)', fontWeight: 700, margin: 0 },
-  subtitle:{ fontSize: 14, color: 'var(--text-dim)', marginTop: 4 },
+  subtitle:{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 },
 
   controls: { display: 'flex', alignItems: 'flex-end', gap: 20, flexWrap: 'wrap' },
   controlGroup: { display: 'flex', flexDirection: 'column', gap: 6 },
@@ -393,7 +449,7 @@ const s: Record<string, React.CSSProperties> = {
 
   scanBtn: {
     background: '#3b82f6', border: 'none', borderRadius: 8,
-    color: '#fff', fontSize: 14, fontWeight: 600,
+    color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600,
     padding: '9px 22px', cursor: 'pointer', whiteSpace: 'nowrap',
   },
   scanBtnDisabled: { opacity: 0.6, cursor: 'not-allowed' },
@@ -409,7 +465,7 @@ const s: Record<string, React.CSSProperties> = {
 
   priceCell:  { background: 'var(--surface)', borderRadius: 8, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 4 },
   priceLabel: { fontSize: 'var(--fs-label)', color: 'var(--text-faint)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' },
-  priceVal:   { fontSize: 14, fontWeight: 700 },
+  priceVal:   { fontSize: 'var(--fs-body)', fontWeight: 700 },
 
   center: { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 64, gap: 8 },
   spinner: {

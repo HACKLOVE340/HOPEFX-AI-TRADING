@@ -346,7 +346,7 @@ and a deploy overrides them with `--set` (the production command above pins
 |-------|-------|-----|
 | `Secret not found` | Secret not added to GitHub | Add the secret in Settings → Secrets → Actions |
 | `pip-audit` fails | Known CVE in a dependency | Check if a patched version exists; update `requirements.txt` |
-| Tests fail on Python 3.10 but pass on 3.12 | Syntax or API incompatibility | Check for 3.11+ syntax (e.g., `match`, `tomllib`) |
+| Tests fail on Python 3.10 but pass on 3.12 | 3.10 is below the supported floor | Nothing to fix here — `requires-python` is `>=3.11` because the code imports `tomllib` and `enum.StrEnum` with no fallback |
 | Coverage below 70% | New code without tests | Add tests for the new code |
 | Docker push fails | `DOCKER_PASSWORD` expired | Regenerate Docker Hub access token |
 | Codacy grade drops | New issues introduced | Fix issues flagged in the PR Codacy comment |

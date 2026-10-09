@@ -170,7 +170,30 @@ class BacktestStrategyAdapter:
             self.strategy.position = "LONG" if self.position == "long" else None
 
         try:
-            raw = self.strategy.generate_signal(history)
+            contract = getattr(self.strategy, "input_contract", None)
+            if contract == "ohlcv_frame":
+                raw = self.strategy.generate_signal(history)
+            elif contract == "bar_dict":
+                bar = history.iloc[-1].to_dict()
+                bar["timestamp"] = timestamp
+                bar.setdefault("symbol", self.symbol)
+                raw = self.strategy.on_bar(bar)
+            elif contract in {"history_dict", "candles_history"}:
+                rows = history.to_dict("records")
+                payload = {
+                    "symbol": self.symbol,
+                    "price": float(history["close"].iloc[-1]),
+                    "close": float(history["close"].iloc[-1]),
+                    "timestamp": timestamp,
+                }
+                payload["prices" if contract == "history_dict" else "candles"] = rows
+                raw = self.strategy.generate_signal(self.strategy.analyze(payload))
+            else:
+                raise StrategyAdapterError(
+                    f"{type(self.strategy).__name__} has unsupported input_contract={contract!r}"
+                )
+        except StrategyAdapterError:
+            raise
         except Exception as exc:
             # Recorded, not swallowed: `errors` is read back by the caller.
             self.errors.append(f"{timestamp}: {type(exc).__name__}: {exc}")

@@ -1523,3 +1523,26 @@ def get_feed_outage_status() -> dict:
     from data_layer.outage import get_supervisor
 
     return get_supervisor().as_dict()
+
+
+def defer_feed_work(
+    *,
+    kind: str,
+    payload: dict[str, Any],
+    reason: str = "feed_outage",
+    price_context: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Record work that could not be evaluated because the live feed is down.
+
+    This public wrapper preserves the data-layer import boundary. It records an
+    intent for later re-decision; it never executes, submits, or replays it.
+    """
+    from data_layer.outage import get_supervisor
+
+    item = get_supervisor().defer(
+        kind=kind,
+        payload=payload,
+        reason=reason,
+        price_context=price_context,
+    )
+    return item.as_dict()

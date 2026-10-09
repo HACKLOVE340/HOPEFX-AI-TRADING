@@ -35,7 +35,24 @@ def _user(sub: str) -> TokenPayload:
 
 
 def _remember(tier: str, operator: str, session_id: str, text: str) -> None:
-    tiers.remember(tier, operator=operator, session_id=session_id, kind="note", value=text, source="test")
+    if tier == "long_term":
+        tiers._remember_approved_long_term(
+            operator=operator,
+            kind="note",
+            value=text,
+            source="test",
+            approved_by=operator,
+            approved_at="test",
+        )
+        return
+    tiers.remember(
+        tier,
+        operator=operator,
+        session_id=session_id,
+        kind="note",
+        value=text,
+        source="test",
+    )
 
 
 def test_chat_turn_clears_only_its_session_and_operators_working_memory():
@@ -56,7 +73,9 @@ def test_chat_turn_clears_only_its_session_and_operators_working_memory():
         "other tab still in progress",
     ]
     assert len(tiers.recall("working", operator="bob")) == 1
-    assert len(tiers.recall("session", operator="alice")) == 1
+    session = tiers.recall("session", operator="alice")
+    assert [row["kind"] for row in reversed(session)] == ["note", "user_message", "assistant_reply"]
+    assert session[-1]["value"] == "same session must survive this turn"
 
 
 def test_chat_history_clear_ends_only_the_authenticated_session():

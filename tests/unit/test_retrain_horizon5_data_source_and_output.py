@@ -208,3 +208,54 @@ def test_archival_under_a_redirected_model_dir_uses_that_dirs_registry(monkeypat
     reg = ta._archival_registry()
     assert reg is not None
     assert reg._path == tmp_path / "registry.json"
+
+
+def test_full_candidate_freshness_gate_refuses_stale_training_csv(tmp_path, monkeypatch):
+    import argparse
+    import datetime as dt
+    import pandas as pd
+    from scripts import retrain_horizon5 as rh
+
+    stale = tmp_path / "stale.csv"
+    end = dt.date.today() - dt.timedelta(days=90)
+    pd.DataFrame(
+        {
+            "Date": [end.isoformat()],
+            "Open": [2000.0],
+            "High": [2001.0],
+            "Low": [1999.0],
+            "Close": [2000.5],
+            "Volume": [1.0],
+        }
+    ).to_csv(stale, index=False)
+
+    monkeypatch.setenv("MODEL_MAX_AGE_DAYS", "30")
+    args = argparse.Namespace(cached_csv=str(stale), require_fresh_data=True)
+
+    with pytest.raises(SystemExit):
+        rh.require_fresh_training_data(args)
+
+
+def test_full_candidate_freshness_gate_accepts_recent_training_csv(tmp_path, monkeypatch):
+    import argparse
+    import datetime as dt
+    import pandas as pd
+    from scripts import retrain_horizon5 as rh
+
+    recent = tmp_path / "recent.csv"
+    end = dt.date.today() - dt.timedelta(days=5)
+    pd.DataFrame(
+        {
+            "Date": [end.isoformat()],
+            "Open": [2000.0],
+            "High": [2001.0],
+            "Low": [1999.0],
+            "Close": [2000.5],
+            "Volume": [1.0],
+        }
+    ).to_csv(recent, index=False)
+
+    monkeypatch.setenv("MODEL_MAX_AGE_DAYS", "30")
+    args = argparse.Namespace(cached_csv=str(recent), require_fresh_data=True)
+
+    rh.require_fresh_training_data(args)

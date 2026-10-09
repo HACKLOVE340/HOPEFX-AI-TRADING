@@ -75,6 +75,10 @@ class Tick:
     volume: float = 0.0
     bid_volume: float = 0.0
     ask_volume: float = 0.0
+    # Where the tick came from: "websocket", "rest", or "simulated".  The
+    # simulated feed sets this so no consumer can mistake model-generated
+    # prices for live market data (see tests/support/simulated_feed.py, dev/test only).
+    source: str = "websocket"
 
     @property
     def spread(self) -> float:
@@ -563,13 +567,34 @@ class RealTimePriceEngine:
                                session_factory is provided (useful in tests)
     """
 
-    def __init__(self, config: dict[str, Any], session_factory=None):
+    def __init__(self, config: dict[str, Any], session_factory=None, simulated_feed=None):
+        """``simulated_feed`` is an optional dev/test harness object exposing the
+        simulated-feed interface (``register_callback``/``start``/``stop``/
+        ``get_ohlcv``/``get_last_price``/``get_status``). Production never passes
+        one, so the engine cannot serve model-generated prices by default.
+        See docs/audit/MERGE_AND_FIX_PLAN_2026-10-09.md (D1)."""
         self.config = config
         self.symbols = config.get("symbols", ["EURUSD", "XAUUSD"])
 
         # Primary and fallback feeds
         self._ws_feed = WebSocketPriceFeed(self.symbols, config)
         self._rest_feed = RESTPriceFeed(self.symbols, config)
+
+        # Simulated feed: dev/test only. The production engine has no simulated
+        # feed unless a harness injects one, and every simulated tick is labelled
+        # source="simulated".  Without an injected feed every simulated mode is a
+        # logged no-op, so no model-generated price can reach the app.
+        self._sim_feed = simulated_feed
+        # auto     — start the injected simulation only when no real tick has arrived
+        # simulated — always on, when a feed was injected (operator/harness override)
+        # off      — never (the default)
+        self._feed_mode = os.getenv("PRICE_FEED_MODE", "off").strip().lower()
+        self._sim_start_after_s = float(os.getenv("SIMULATED_START_AFTER_S", "20"))
+        self._sim_started = False
+        self._sim_started_at: float | None = None
+        self._last_real_tick_at: float | None = None
+        self._last_sim_tick_at: float | None = None
+        self._started_at = time.time()
 
         # State
         self.active = False
@@ -586,6 +611,7 @@ class RealTimePriceEngine:
         self._tasks: list[asyncio.Task] = []
         self._monitor_task: asyncio.Task | None = None
         self._tick_flush_task: asyncio.Task | None = None
+        self._sim_watchdog_task: asyncio.Task | None = None
 
         # ── Tick persistence ──────────────────────────────────────────────────
         import os as _os
@@ -638,6 +664,13 @@ class RealTimePriceEngine:
         # Start monitoring
         self._monitor_task = asyncio.create_task(self._monitor_loop())
 
+        # Simulated-feed watchdog: starts the simulation when no real feed is
+        # producing ticks, and stands it down when a real feed resumes.
+        if self._sim_feed is not None:
+            self._sim_watchdog_task = asyncio.create_task(self._sim_watchdog_loop())
+        if self._feed_mode == "simulated":
+            await self._start_sim_feed()
+
         # Start tick persistence flush loop if a session factory was provided
         if self._tick_persist_enabled:
             self._tick_flush_task = asyncio.create_task(self._tick_flush_loop(), name="tick_flush")
@@ -662,6 +695,10 @@ class RealTimePriceEngine:
         if self._monitor_task:
             self._monitor_task.cancel()
 
+        if self._sim_watchdog_task:
+            self._sim_watchdog_task.cancel()
+        await self._stop_sim_feed()
+
         # Stop tick flush loop and drain any remaining buffered ticks
         if self._tick_flush_task and not self._tick_flush_task.done():
             self._tick_flush_task.cancel()
@@ -677,8 +714,9 @@ class RealTimePriceEngine:
         self.active = False
         logger.info("Price engine stopped")
 
-    def _on_price_update(self, tick: Tick):
-        """Handle price update from WebSocket."""
+    def _fan_out_tick(self, tick: Tick) -> None:
+        """Metrics, persistence buffer and callback fan-out — shared by real
+        and simulated ticks so both reach the broker and the tick table."""
         # Record metrics
         self._spread_metrics[tick.symbol].append(tick.spread)
 
@@ -692,6 +730,115 @@ class RealTimePriceEngine:
                 callback(tick)
             except Exception as e:
                 logger.error("Price callback error: %s", e)
+
+    def _on_price_update(self, tick: Tick):
+        """Handle price update from WebSocket (a REAL tick)."""
+        self._last_real_tick_at = time.time()
+        self._fan_out_tick(tick)
+
+    def _on_sim_tick(self, tick: Tick) -> None:
+        """Handle a tick from the simulated feed.
+
+        The broker and the tick table get the same treatment as a real tick —
+        that is what makes the platform usable offline — but the tick never
+        counts as real-feed evidence, and it is published to the event bus so
+        the /ws/live broadcaster streams it like any other tick.
+        """
+        self._last_sim_tick_at = time.time()
+        self._fan_out_tick(tick)
+        try:
+            loop = asyncio.get_running_loop()
+            loop.create_task(self._publish_tick_to_bus(tick))
+        except RuntimeError:
+            pass  # no running loop (unit tests) — the fan-out above still ran
+
+    async def _publish_tick_to_bus(self, tick: Tick) -> None:
+        """Publish a tick to the EventBus CH_TICK channel (fire-and-forget)."""
+        try:
+            from core.event_bus import bus
+
+            await bus.publish_tick(
+                {
+                    "symbol": tick.symbol,
+                    "bid": tick.bid,
+                    "ask": tick.ask,
+                    "mid": tick.mid,
+                    "timestamp": tick.timestamp,
+                    "source": getattr(tick, "source", "websocket"),
+                }
+            )
+        except Exception as exc:
+            logger.debug("Sim tick event-bus publish failed: %s", exc)
+
+    async def _start_sim_feed(self) -> None:
+        if self._sim_started:
+            return
+        if self._sim_feed is None:
+            logger.error(
+                "PRICE_FEED_MODE=%s requested a simulated feed, but none is injected. "
+                "The simulated feed is dev/test-only; no simulated prices will be served.",
+                self._feed_mode,
+            )
+            return
+        self._sim_feed.register_callback(self._on_sim_tick)
+        await self._sim_feed.start()
+        self._sim_started = True
+        self._sim_started_at = time.time()
+        logger.warning(
+            "Simulated price feed STARTED (mode=%s) — no live market data is "
+            "reachable; prices are model-generated and labelled source='simulated'.",
+            self._feed_mode,
+        )
+
+    async def _stop_sim_feed(self) -> None:
+        if not self._sim_started:
+            return
+        await self._sim_feed.stop()
+        self._sim_started = False
+        self._sim_started_at = None
+        logger.info("Simulated price feed stood down — a real feed is delivering ticks.")
+
+    async def _sim_watchdog_loop(self) -> None:
+        """Start/stop the simulated feed based on real-feed evidence.
+
+        auto:      start once no real tick has arrived within
+                   SIMULATED_START_AFTER_S of engine start; stand down when a
+                   real tick arrives (the real feed wins from then on).
+        simulated: always on (started in start()).
+        off:       never.
+
+        The check runs BEFORE the sleep so a zero start-after delay takes
+        effect on the first pass rather than one interval in.
+        """
+        while self.active:
+            try:
+                if self._feed_mode == "simulated":
+                    if not self._sim_started:
+                        await self._start_sim_feed()
+                elif self._feed_mode != "off":
+                    if not self._sim_started:
+                        idle_for = time.time() - self._started_at
+                        if self._last_real_tick_at is not None:
+                            idle_for = time.time() - self._last_real_tick_at
+                        if idle_for >= self._sim_start_after_s:
+                            await self._start_sim_feed()
+                    elif (
+                        # A real tick arrived AFTER the simulation started —
+                        # the live feed is back and wins from here on.  If it
+                        # dies again, the auto branch above restarts the
+                        # simulation once no real tick has arrived for
+                        # SIMULATED_START_AFTER_S.
+                        self._last_real_tick_at is not None
+                        and self._sim_started_at is not None
+                        and self._last_real_tick_at >= self._sim_started_at
+                    ):
+                        await self._stop_sim_feed()
+                await asyncio.sleep(5)
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:
+                logger.error("Sim watchdog loop error: %s", exc)
+                await asyncio.sleep(5)
 
     async def _tick_flush_loop(self) -> None:
         """Periodically flush buffered ticks to the tick_data table."""
@@ -756,7 +903,7 @@ class RealTimePriceEngine:
                         last_price=tick.mid,
                         volume=tick.volume,
                         timestamp=datetime.fromtimestamp(tick.timestamp, tz=UTC),
-                        source="websocket",
+                        source=getattr(tick, "source", "websocket"),
                     )
                     for tick in batch
                 ]
@@ -781,8 +928,17 @@ class RealTimePriceEngine:
         Resolution order:
         1. WebSocket in-memory buffer (when primary feed is active)
         2. REST feed (Coinbase / configured endpoint)
-        3. yfinance (free, no API key required) — always available
-        4. Paper broker market_prices synthetic bars (last resort)
+        3. Simulated feed — a MOVING, warm-started series when no real source
+           is reachable, so charts and pattern detection have real candles to
+           work with.  Only runs while the watchdog has started it; the bars
+           come from ticks labelled source="simulated".
+        4. yfinance only when config/multi_source_feed.yaml declares a ticker
+        5. Paper broker market_prices synthetic bars (last resort, deliberately
+           degenerate and rejected by trading/ML callers that require movement)
+
+        A different contract/future is never substituted for the requested
+        instrument. An empty yfinance_ticker in the feed config is an explicit
+        refusal, not a hole to fill with a proxy.
 
         Applies the data validation layer before returning bars to callers so
         that strategies and the ML pipeline never receive malformed data.
@@ -798,39 +954,56 @@ class RealTimePriceEngine:
         if raw:
             return self._validate_ohlcv_list(raw, symbol)
 
-        # 3. yfinance fallback — free, no API key required
+        # 3. Simulated feed — moving candles when offline (labelled simulated)
+        if self._sim_started:
+            sim_bars = self._sim_feed.get_ohlcv(symbol, timeframe, limit)
+            if sim_bars:
+                return self._validate_ohlcv_list(sim_bars, symbol)
+
+        # 4. yfinance fallback — free, no API key required
         yf_data = await self._get_ohlcv_yfinance(symbol, timeframe, limit)
         if yf_data:
             return self._validate_ohlcv_list(yf_data, symbol)
 
-        # 4. Paper broker synthetic bars (last resort — uses static market_prices)
+        # 5. Paper broker synthetic bars (last resort — uses static market_prices)
         synth = self._get_ohlcv_from_broker(symbol, limit)
         return self._validate_ohlcv_list(synth, symbol)
 
     # ── yfinance OHLCV fallback ───────────────────────────────────────────────
 
-    # Map internal symbol names to yfinance tickers
-    _YF_TICKER_MAP: dict[str, str] = {
-        "XAUUSD": "GC=F",
-        "XAGUSD": "SI=F",
-        "XPTUSD": "PL=F",
-        "EURUSD": "EURUSD=X",
-        "GBPUSD": "GBPUSD=X",
-        "USDJPY": "JPY=X",
-        "USDCHF": "CHF=X",
-        "AUDUSD": "AUDUSD=X",
-        "NZDUSD": "NZDUSD=X",
-        "USDCAD": "CAD=X",
-        "BTCUSD": "BTC-USD",
-        "BTC/USD": "BTC-USD",
-        "ETHUSD": "ETH-USD",
-        "ETH/USD": "ETH-USD",
-        "US30": "YM=F",
-        "US500": "ES=F",
-        "NAS100": "NQ=F",
-        "USOIL": "CL=F",
-        "UKOIL": "BZ=F",
-    }
+    @staticmethod
+    def _configured_yfinance_ticker(symbol: str) -> str | None:
+        """Return the canonical configured Yahoo ticker, or None to refuse.
+
+        config/multi_source_feed.yaml is the one source of truth. In
+        particular, spot metals and oil intentionally carry an empty ticker
+        because their futures/ETF proxies are different instruments.
+        """
+        try:
+            from pathlib import Path
+            import yaml
+
+            config_path = Path(__file__).resolve().parent.parent / "config" / "multi_source_feed.yaml"
+            with config_path.open("r", encoding="utf-8") as fh:
+                cfg = yaml.safe_load(fh) or {}
+            symbols = (cfg.get("multi_source_feed") or {}).get("symbols") or {}
+            canonical = symbol.replace("/", "").replace("_", "").upper()
+            entry = symbols.get(canonical)
+            if not isinstance(entry, dict) or "yfinance_ticker" not in entry:
+                logger.warning(
+                    "OHLCV yfinance: %s has no declared ticker in multi_source_feed.yaml — refusing fallback",
+                    symbol,
+                )
+                return None
+            ticker = str(entry.get("yfinance_ticker") or "").strip()
+            return ticker or None
+        except Exception as exc:
+            logger.warning(
+                "OHLCV yfinance config unavailable for %s (%s) — refusing fallback rather than guessing a ticker",
+                symbol,
+                exc,
+            )
+            return None
 
     _YF_INTERVAL_MAP: dict[str, str] = {
         "1m": "1m",
@@ -871,7 +1044,13 @@ class RealTimePriceEngine:
             import yfinance as yf
             import pandas as pd
 
-            ticker_sym = self._YF_TICKER_MAP.get(symbol.upper(), symbol)
+            ticker_sym = self._configured_yfinance_ticker(symbol)
+            if not ticker_sym:
+                logger.info(
+                    "OHLCV yfinance: no valid configured fallback for %s — leaving data unavailable",
+                    symbol,
+                )
+                return []
             interval = self._YF_INTERVAL_MAP.get(timeframe, "1h")
 
             # Determine period based on limit + interval.
@@ -975,7 +1154,11 @@ class RealTimePriceEngine:
         Resolution order:
         1. WebSocket feed in-memory buffer
         2. REST feed in-memory buffer
-        3. Paper broker market_prices (synthesise a Tick on the fly)
+
+        Seed prices in PaperTradingBroker are not a live feed and are therefore
+        never converted into a fresh current-time tick here. Callers that need
+        offline/demo seed prices can read the paper broker explicitly; callers
+        using this interface are asking for observed market data.
         """
         # 1. WebSocket buffer
         tick = self._ws_feed.get_last_price(symbol)
@@ -987,33 +1170,12 @@ class RealTimePriceEngine:
         if tick is not None:
             return tick
 
-        # 3. Paper broker static prices
-        try:
-            from core.app_state import app_state  # type: ignore[import]
+        # 3. Simulated buffer (last resort — moving, but model-generated)
+        if self._sim_started:
+            tick = self._sim_feed.get_last_price(symbol)
+            if tick is not None:
+                return tick
 
-            broker = getattr(app_state, "broker", None)
-            market_prices = getattr(broker, "market_prices", {}) if broker else {}
-            price = market_prices.get(symbol)
-            if price and price > 0:
-                spread_map = {
-                    "XAUUSD": 0.30,
-                    "XAGUSD": 0.03,
-                    "EURUSD": 0.0001,
-                    "GBPUSD": 0.0002,
-                    "USDJPY": 0.02,
-                    "BTCUSD": 10.0,
-                }
-                spread = spread_map.get(symbol, price * 0.0002)
-                return Tick(
-                    symbol=symbol,
-                    timestamp=time.time(),
-                    bid=round(price - spread / 2, 5),
-                    ask=round(price + spread / 2, 5),
-                    mid=round(price, 5),
-                    volume=0.0,
-                )
-        except Exception:  # noqa: S110
-            pass
         return None
 
     def _validate_ohlcv_list(self, bars: list, symbol: str) -> list:
@@ -1089,6 +1251,7 @@ class RealTimePriceEngine:
 
     def get_status(self) -> dict[str, Any]:
         """Get engine status"""
+        now = time.time()
         return {
             "active": self.active,
             "primary_active": self._primary_active,
@@ -1096,6 +1259,13 @@ class RealTimePriceEngine:
             "symbols": self.symbols,
             "websocket_connected": self._ws_feed.active if self._ws_feed else False,
             "rest_available": self._rest_feed.active if self._rest_feed else False,
+            # Simulated-feed transparency: the UI badges these prices as
+            # model-generated rather than live.
+            "feed_mode": self._feed_mode,
+            "simulated_active": self._sim_started,
+            "simulated_status": self._sim_feed.get_status() if self._sim_started else None,
+            "last_real_tick_age_s": (round(now - self._last_real_tick_at, 1) if self._last_real_tick_at else None),
+            "last_sim_tick_age_s": (round(now - self._last_sim_tick_at, 1) if self._last_sim_tick_at else None),
         }
 
 

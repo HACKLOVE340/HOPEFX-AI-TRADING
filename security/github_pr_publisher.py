@@ -39,10 +39,12 @@ Security
 from __future__ import annotations
 
 import base64
+import hashlib
 import logging
 import os
 import re
 import textwrap
+from pathlib import PurePosixPath
 from datetime import datetime, timezone
 
 UTC = timezone.utc
@@ -83,6 +85,41 @@ _ENDPOINT_FILE_MAP: dict[str, str] = {
     "/api/payments/": "api/payments.py",
     "/api/compliance/": "api/compliance.py",
 }
+
+
+def _safe_target_file(path: str) -> str:
+    """Validate an explicit repository-relative target path."""
+    raw = str(path or "").strip().replace("\\", "/")
+    pure = PurePosixPath(raw)
+    if not raw or pure.is_absolute() or ".." in pure.parts or raw.startswith(".git/"):
+        raise ValueError("target_file must be a safe repository-relative path")
+    return str(pure)
+
+
+def _content_sha256(content: str) -> str:
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+def _prepare_target_content(
+    current_content: str,
+    *,
+    original_code: str,
+    fix_code: str,
+    replace_entire_file: bool,
+    expected_base_sha256: str | None,
+) -> str:
+    """Produce PR content only when it is based on the reviewed source."""
+    if expected_base_sha256:
+        actual = _content_sha256(current_content)
+        if actual != expected_base_sha256:
+            raise RuntimeError(
+                "target changed after proposal generation; regenerate the proposal against the current base"
+            )
+    if replace_entire_file:
+        if not fix_code.strip():
+            raise ValueError("full-file proposal is empty")
+        return fix_code
+    return _apply_patch(current_content, original_code, fix_code)
 
 
 def _resolve_file_path(endpoint: str) -> str | None:
@@ -336,6 +373,9 @@ class GitHubPRPublisher:
         fix_code: str,
         approved_by: str = "dashboard",
         fix_ts: str | None = None,
+        target_file: str | None = None,
+        replace_entire_file: bool = False,
+        expected_base_sha256: str | None = None,
     ) -> dict[str, Any]:
         """
         Create a branch, commit the fix, and open a GitHub PR.
@@ -359,7 +399,10 @@ class GitHubPRPublisher:
         ts_tag = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
         branch_name = f"auto-heal/{ts_tag}-{slug}"
 
-        file_path = _resolve_file_path(endpoint)
+        try:
+            file_path = _safe_target_file(target_file) if target_file else _resolve_file_path(endpoint)
+        except ValueError as exc:
+            return {"status": "error", "error": str(exc)}
 
         try:
             repo = _repo()
@@ -372,10 +415,10 @@ class GitHubPRPublisher:
                 # 1. Get base branch HEAD SHA
                 base_sha = await _get_branch_sha(client, repo, GITHUB_BASE_BRANCH)
 
-                # 2. Create feature branch
-                await _create_branch(client, repo, branch_name, base_sha)
-
-                # 3. Fetch current file content (if file path is known)
+                # 2. Resolve and validate the exact content against the base
+                # branch BEFORE creating a branch. AI full-file proposals carry
+                # a sha256 of the source humans reviewed; if that source changed,
+                # the proposal is stale and must be regenerated.
                 file_sha: str | None = None
                 patched_content: str
 
@@ -383,22 +426,31 @@ class GitHubPRPublisher:
                     file_data = await _get_file(client, repo, file_path)
                     if file_data:
                         raw_bytes = base64.b64decode(file_data["content"])
-                        current_content = raw_bytes.decode("utf-8", errors="replace")
+                        current_content = raw_bytes.decode("utf-8", errors="strict")
                         file_sha = file_data["sha"]
-                        patched_content = _apply_patch(current_content, original_code, fix_code)
-                    else:
-                        # File not found on GitHub — create it with the fix
-                        patched_content = fix_code
-                        logger.warning(
-                            "Auto-heal: %s not found on GitHub — creating new file",
-                            file_path,
+                        patched_content = _prepare_target_content(
+                            current_content,
+                            original_code=original_code,
+                            fix_code=fix_code,
+                            replace_entire_file=replace_entire_file,
+                            expected_base_sha256=expected_base_sha256,
                         )
+                    elif target_file:
+                        return {
+                            "status": "error",
+                            "error": f"Explicit target file {file_path!r} does not exist on the GitHub base branch",
+                        }
+                    else:
+                        patched_content = fix_code
+                        logger.warning("Auto-heal: %s not found on GitHub — creating new file", file_path)
                 else:
-                    # No file mapping — create a standalone patch file
                     file_path = f"security/patches/{ts_tag}-{slug}.py"
                     patched_content = (
                         f"# Auto-heal patch for endpoint: {endpoint}\n# Generated: {ts_str}\n\n{fix_code}\n"
                     )
+
+                # 3. Only now create the feature branch.
+                await _create_branch(client, repo, branch_name, base_sha)
 
                 # 4. Commit the patched file
                 commit_message = (

@@ -38,7 +38,7 @@ export const Toggle: React.FC<ToggleProps> = ({ id, label, description, checked,
     }}
   >
     <div>
-      <div id={`${id}-label`} style={{ fontSize: 14, color: 'var(--text)', fontWeight: 500 }}>{label}</div>
+      <div id={`${id}-label`} style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 500 }}>{label}</div>
       {description && (
         <div id={`${id}-desc`} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>{description}</div>
       )}
@@ -128,7 +128,7 @@ export const Input: React.FC<InputProps> = ({ icon, style, ...props }) => (
     {icon && (
       <span style={{
         position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)',
-        fontSize: 14, pointerEvents: 'none',
+        fontSize: 'var(--fs-body)', pointerEvents: 'none',
       }}>{icon}</span>
     )}
     <input
@@ -136,7 +136,7 @@ export const Input: React.FC<InputProps> = ({ icon, style, ...props }) => (
       style={{
         width: '100%', padding: icon ? '10px 12px 10px 36px' : '10px 12px',
         background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8,
-        color: 'var(--text-strong)', fontSize: 14, boxSizing: 'border-box', outline: 'none',
+        color: 'var(--text-strong)', fontSize: 'var(--fs-body)', boxSizing: 'border-box', outline: 'none',
         transition: 'border-color 0.15s',
         ...style,
       }}
@@ -158,7 +158,7 @@ export const Select: React.FC<SelectProps> = ({ options, style, ...props }) => (
     style={{
       width: '100%', padding: '10px 12px',
       background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8,
-      color: 'var(--text-strong)', fontSize: 14, boxSizing: 'border-box', outline: 'none',
+      color: 'var(--text-strong)', fontSize: 'var(--fs-body)', boxSizing: 'border-box', outline: 'none',
       cursor: 'pointer', appearance: 'none',
       backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2394a3b8' d='M6 8L1 3h10z'/%3E%3C/svg%3E")`,
       backgroundRepeat: 'no-repeat', backgroundPosition: 'right 12px center',
@@ -206,11 +206,11 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({ title, description
   const subtitle = description ?? desc;
   return (
     <div style={{ marginBottom: 24 }}>
-      <h2 style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-strong)', margin: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
-        {icon && <span style={{ fontSize: 22 }}>{icon}</span>}
+      <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
+        {icon && <span style={{ fontSize: 'var(--fs-head)'}}>{icon}</span>}
         {title}
       </h2>
-      {subtitle && <p style={{ fontSize: 14, color: 'var(--text-muted)', marginTop: 6, marginBottom: 0 }}>{subtitle}</p>}
+      {subtitle && <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 6, marginBottom: 0 }}>{subtitle}</p>}
     </div>
   );
 };

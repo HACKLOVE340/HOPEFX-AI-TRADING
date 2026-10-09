@@ -852,6 +852,25 @@ def _get_live_price(symbol: str) -> float | None:
     return None
 
 
+def _feed_source_label() -> str | None:
+    """ "simulated" when the price engine is running on its simulated feed.
+
+    The poll path serves whatever the 4-level price chain returns; when the
+    engine is on its last-resort simulated feed the ticks it serves are
+    model-generated, and the frontend badges them rather than presenting them
+    as live.
+    """
+    try:
+        from core.app_state import app_state
+
+        pe = getattr(app_state, "price_engine", None)
+        if pe is not None and hasattr(pe, "get_status") and pe.get_status().get("simulated_active"):
+            return "simulated"
+    except Exception as exc:
+        logger.debug("_feed_source_label: %s", exc)
+    return None
+
+
 def _make_tick(symbol: str) -> dict | None:
     """
     Build a price_tick message for the given symbol from live sources only.
@@ -876,18 +895,21 @@ def _make_tick(symbol: str) -> dict | None:
     half = spread / 2
     prev = _baseline_for(symbol, mid)
     change = (mid - prev) / prev * 100 if prev > 0 else 0.0
-    return {
-        "type": "price_tick",
-        "data": {
-            "symbol": symbol,
-            "bid": round(mid - half, 5),
-            "ask": round(mid + half, 5),
-            "mid": round(mid, 5),
-            "spread": spread,
-            "timestamp": int(datetime.now(UTC).timestamp() * 1000),
-            "change_pct": round(change, 3),
-        },
+    data = {
+        "symbol": symbol,
+        "bid": round(mid - half, 5),
+        "ask": round(mid + half, 5),
+        "mid": round(mid, 5),
+        "spread": spread,
+        "timestamp": int(datetime.now(UTC).timestamp() * 1000),
+        "change_pct": round(change, 3),
     }
+    # Provenance: badge model-generated prices as simulated (see
+    # _feed_source_label).
+    src = _feed_source_label()
+    if src:
+        data["source"] = src
+    return {"type": "price_tick", "data": data}
 
 
 # ─── Background broadcaster ───────────────────────────────────────────────────
@@ -998,6 +1020,11 @@ async def _eventbus_tick_once(attempt: int) -> int:
                 "timestamp": ts_ms,
                 "change_pct": round(change, 4),
             }
+            # Provenance: simulated-feed ticks carry source="simulated" so the
+            # frontend can badge them instead of presenting them as live.
+            msg_source = msg.get("source")
+            if msg_source:
+                tick_data["source"] = str(msg_source)
             tick = {"type": "price_tick", "data": tick_data}
             await _manager.broadcast("prices", tick)
             # Also write tick:{symbol} so ws_public.py Redis fallback chain is populated.
@@ -1007,8 +1034,8 @@ async def _eventbus_tick_once(attempt: int) -> int:
                 _rc = await _get_redis()
                 if _rc is not None:
                     await _rc.setex(f"tick:{symbol}", 60, json.dumps(tick_data))
-            except Exception:  # nosec B110 — non-fatal, fallback chain degrades gracefully  # noqa: S110
-                pass
+            except Exception as exc:
+                logger.debug("Public tick cache write unavailable: %s", type(exc).__name__)
     except Exception as exc:
         delay = _retry_delays[min(attempt, len(_retry_delays) - 1)]
         logger.warning(
@@ -1523,7 +1550,12 @@ async def _chartbot_once() -> None:
             rm = getattr(_app_state, "risk_manager", None) if _app_state else None
             if rm is not None:
                 risk_data: dict = {}
-                for attr in ("daily_loss_pct", "max_drawdown_pct", "open_risk_pct", "kill_switch_active"):
+                for attr in (
+                    "daily_loss_pct",
+                    "max_drawdown_pct",
+                    "open_risk_pct",
+                    "kill_switch_active",
+                ):
                     val = getattr(rm, attr, None)
                     if val is not None:
                         risk_data[attr] = val
@@ -1627,8 +1659,6 @@ async def _chartbot_broadcaster() -> None:
 async def _build_account_message(broker: Any) -> dict | None:
     """Render one account's metrics in the AccountMetrics shape the frontend
     store expects. Returns None when the broker has nothing to report."""
-    from core.app_state import app_state as _app_state  # type: ignore[import]
-
     # A broker that is not there has nothing to report, which is exactly what
     # the docstring promises this returns None for. Without this the call
     # raised AttributeError. Its only caller checks `resolution.broker is None`
@@ -1637,8 +1667,9 @@ async def _build_account_message(broker: Any) -> dict | None:
     if broker is None:
         return None
 
-    _acct_coro = broker.get_account_info()
-    acct_raw = await _acct_coro if asyncio.iscoroutine(_acct_coro) else _acct_coro
+    from execution.broker_call import call_broker
+
+    acct_raw = await call_broker(broker.get_account_info)
     if not acct_raw:
         return None
 
@@ -1662,15 +1693,30 @@ async def _build_account_message(broker: Any) -> dict | None:
     daily_pnl_pct = (daily_pnl / balance * 100) if balance > 0 else 0.0
     total_pnl = float(_acct_get("total_pnl", _acct_get("realized_pnl", 0.0)))
 
-    # Risk manager stats (optional). Process-wide, not per account — these are
-    # engine statistics rather than anybody's balance.
-    rm = getattr(_app_state, "risk_manager", None) if _app_state else None
-    win_rate = float(getattr(rm, "win_rate", 0.0) or 0.0)
-    sharpe = float(getattr(rm, "sharpe_ratio", 0.0) or 0.0)
-    max_dd = float(getattr(rm, "max_drawdown_pct", 0.0) or 0.0)
+    # This message is sent per user. Shared engine risk statistics would
+    # overwrite the authenticated account statistics fetched by REST.
+    closed = await call_broker(broker.get_closed_trades) if hasattr(broker, "get_closed_trades") else []
+    pnls = [float(t.realized_pnl) for t in closed]
+    win_rate = round(sum(p > 0 for p in pnls) / len(pnls) * 100, 2) if pnls else None
+    initial = float(getattr(broker, "initial_balance", 0) or 0)
+    running = initial
+    peak = initial
+    max_dd = None
+    for pnl in pnls:
+        running += pnl
+        peak = max(peak, running)
+        dd = (peak - running) / peak * 100 if peak > 0 else 0
+        max_dd = max(max_dd or 0, dd)
+    sharpe = None
+    if initial > 0 and len(pnls) >= 50:
+        import math
 
-    _pos_coro = broker.get_positions() if hasattr(broker, "get_positions") else []
-    positions = await _pos_coro if asyncio.iscoroutine(_pos_coro) else _pos_coro
+        returns = [p / initial for p in pnls]
+        mean = sum(returns) / len(returns)
+        std = math.sqrt(sum((r - mean) ** 2 for r in returns) / len(returns))
+        sharpe = round(mean / std * math.sqrt(252), 3) if std > 0 else None
+
+    positions = await call_broker(broker.get_positions) if hasattr(broker, "get_positions") else []
     open_trades = len(positions) if positions else int(_acct_get("open_trades", 0))
 
     return {
@@ -1684,9 +1730,9 @@ async def _build_account_message(broker: Any) -> dict | None:
             "daily_pnl": round(daily_pnl, 2),
             "daily_pnl_pct": round(daily_pnl_pct, 4),
             "total_pnl": round(total_pnl, 2),
-            "win_rate": round(win_rate, 2),
-            "sharpe_ratio": round(sharpe, 4),
-            "max_drawdown": round(max_dd, 4),
+            "win_rate": win_rate,
+            "sharpe_ratio": sharpe,
+            "max_drawdown": round(max_dd, 4) if max_dd is not None else None,
             "open_trades": open_trades,
         },
     }
@@ -1913,7 +1959,11 @@ async def _ws_auth_gate(cid: str, websocket: Any) -> bool:
         if msg.get("type") != "auth":
             await _manager.send(
                 cid,
-                {"type": "error", "code": "AUTH_REQUIRED", "message": "First message must be {type: auth, token: ...}"},
+                {
+                    "type": "error",
+                    "code": "AUTH_REQUIRED",
+                    "message": "First message must be {type: auth, token: ...}",
+                },
             )
             await _safe_ws_close(websocket, code=4001)
             _manager.disconnect(cid)
@@ -1930,7 +1980,12 @@ async def _ws_auth_gate(cid: str, websocket: Any) -> bool:
         return True
     except TimeoutError:
         await _manager.send(
-            cid, {"type": "error", "code": "AUTH_TIMEOUT", "message": f"Auth required within {AUTH_TIMEOUT_SECONDS}s"}
+            cid,
+            {
+                "type": "error",
+                "code": "AUTH_TIMEOUT",
+                "message": f"Auth required within {AUTH_TIMEOUT_SECONDS}s",
+            },
         )
         await _safe_ws_close(websocket, code=4001)
         _manager.disconnect(cid)
@@ -1991,11 +2046,17 @@ async def _ws_handle_message(cid: str, msg: dict) -> None:
                 await _manager.send(cid, {"type": "auth_ok", "user_id": user_id, "role": role})
             else:
                 await _manager.send(
-                    cid, {"type": "error", "code": "AUTH_FAILED", "message": "Invalid or expired token"}
+                    cid,
+                    {"type": "error", "code": "AUTH_FAILED", "message": "Invalid or expired token"},
                 )
     else:
         await _manager.send(
-            cid, {"type": "error", "code": "UNKNOWN_MESSAGE_TYPE", "message": f"Unknown message type: {msg_type}"}
+            cid,
+            {
+                "type": "error",
+                "code": "UNKNOWN_MESSAGE_TYPE",
+                "message": f"Unknown message type: {msg_type}",
+            },
         )
 
 
@@ -2008,7 +2069,12 @@ async def _ws_message_loop(cid: str, websocket: Any) -> None:
                 msg = json.loads(raw)
             except json.JSONDecodeError:
                 await _manager.send(
-                    cid, {"type": "error", "code": "INVALID_JSON", "message": "Message must be valid JSON"}
+                    cid,
+                    {
+                        "type": "error",
+                        "code": "INVALID_JSON",
+                        "message": "Message must be valid JSON",
+                    },
                 )
                 continue
             await _ws_handle_message(cid, msg)

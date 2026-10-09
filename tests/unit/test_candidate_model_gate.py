@@ -1,0 +1,89 @@
+# HOPEFX-AI-TRADING
+# Copyright (c) 2025-2026
+# Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
+"""Candidate-model promotion-readiness gate.
+
+These tests prove the gate can both open and close. The gate evaluates the
+candidate produced by the current retrain run, not a separately trained proxy.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+from pathlib import Path
+
+import pytest
+
+from scripts.ci.gate_candidate_model import evaluate_candidate
+
+pytestmark = [pytest.mark.unit]
+
+
+def _write_candidate(root: Path, **overrides) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "advanced_oos.pkl").write_bytes(b"candidate")
+    meta = {
+        "oos_accuracy": 0.70,
+        "oos_majority_baseline_accuracy": 0.55,
+        "oos_auc_ci_low": 0.58,
+        "oos_n": 700,
+        "feature_count": 193,
+        "data_end": dt.date.today().isoformat(),
+        "sharpe_gate": {"gate_passed": True, "n_trades": 700, "se": 0.04, "sharpe": 1.5},
+    }
+    meta.update(overrides)
+    (root / "advanced_oos_meta.json").write_text(json.dumps(meta))
+    return root
+
+
+def test_candidate_gate_opens_for_measured_skill(tmp_path):
+    ok, reason = evaluate_candidate(_write_candidate(tmp_path))
+    assert ok is True, reason
+
+
+def test_candidate_gate_refuses_base_rate_tie(tmp_path):
+    ok, reason = evaluate_candidate(_write_candidate(tmp_path, oos_accuracy=0.55, oos_majority_baseline_accuracy=0.55))
+    assert ok is False
+    assert "base-rate skill gate" in reason
+
+
+def test_candidate_gate_refuses_bad_auc_bound(tmp_path):
+    ok, reason = evaluate_candidate(_write_candidate(tmp_path, oos_auc_ci_low=0.50))
+    assert ok is False
+    assert "base-rate skill gate" in reason
+
+
+def test_candidate_gate_refuses_failed_sharpe_gate(tmp_path):
+    ok, reason = evaluate_candidate(
+        _write_candidate(
+            tmp_path,
+            sharpe_gate={"gate_passed": False, "n_trades": 700, "se": 0.04, "sharpe": 0.1},
+        )
+    )
+    assert ok is False
+    assert "Sharpe gate" in reason
+
+
+def test_candidate_gate_refuses_stale_training_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("MODEL_MAX_AGE_DAYS", "30")
+    old = (dt.date.today() - dt.timedelta(days=31)).isoformat()
+    ok, reason = evaluate_candidate(_write_candidate(tmp_path, data_end=old))
+    assert ok is False
+    assert "stale training data" in reason
+
+
+def test_candidate_gate_refuses_missing_model_artifact(tmp_path):
+    root = _write_candidate(tmp_path)
+    (root / "advanced_oos.pkl").unlink()
+    ok, reason = evaluate_candidate(root)
+    assert ok is False
+    assert "advanced_oos.pkl" in reason
+
+
+def test_candidate_gate_refuses_missing_metadata(tmp_path):
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "advanced_oos.pkl").write_bytes(b"candidate")
+    ok, reason = evaluate_candidate(tmp_path)
+    assert ok is False
+    assert "advanced_oos_meta.json" in reason

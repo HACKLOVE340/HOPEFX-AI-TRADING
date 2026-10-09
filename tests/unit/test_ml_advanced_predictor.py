@@ -18,6 +18,22 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
+def _eligible_model_verdict(monkeypatch):
+    """These tests exercise predict()'s scoring paths, not the eligibility gate.
+
+    The fake model has no integrity evidence, so the real gate would refuse every
+    call before the path under test. The gate has its own tests; this only supplies
+    an eligible verdict.
+    """
+    from types import SimpleNamespace
+
+    from ml import model_eligibility
+
+    verdict = SimpleNamespace(allowed=True, code="ELIGIBLE", reason="test fixture eligible", model="test")
+    monkeypatch.setattr(model_eligibility, "active_model_eligibility", lambda *a, **k: verdict)
+
+
+@pytest.fixture(autouse=True)
 def _fresh_by_provenance(monkeypatch):
     """Hold the staleness gate open: these tests cover the branches after it.
 

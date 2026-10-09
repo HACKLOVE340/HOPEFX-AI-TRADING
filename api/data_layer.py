@@ -369,7 +369,7 @@ async def get_feed_status(user: TokenPayload = Depends(get_current_user)) -> dic
         # scripts/ci/gate_g_import_discipline.py, which caught the original).
         from data_layer.orchestrator import get_feed_outage_status
 
-        return get_feed_outage_status()
+        status = get_feed_outage_status()
     except Exception as exc:
         # A status endpoint that 200s with an optimistic body when it cannot
         # read the real state is worse than one that fails: the caller would
@@ -377,6 +377,29 @@ async def get_feed_status(user: TokenPayload = Depends(get_current_user)) -> dic
         # not.
         logger.error("Feed status unavailable: %s", exc, exc_info=True)
         raise HTTPException(status_code=503, detail="Feed status unavailable — check server logs") from None
+
+    # Feed provenance: when the engine is running on its simulated feed, the
+    # prices are model-generated — the UI must badge them as SIMULATED rather
+    # than live, the same honesty rule the tick rows and engine status follow.
+    try:
+        from core.app_state import app_state
+
+        pe = getattr(app_state, "price_engine", None)
+        if pe is not None and hasattr(pe, "get_status"):
+            eng = pe.get_status()
+            simulated = bool(eng.get("simulated_active"))
+            status["simulated_feed_active"] = simulated
+            status["price_feed_mode"] = eng.get("feed_mode")
+            status["price_source"] = (
+                "simulated"
+                if simulated
+                else ("live" if (eng.get("primary_active") or eng.get("fallback_active")) else "none")
+            )
+            status["last_real_tick_age_s"] = eng.get("last_real_tick_age_s")
+            status["last_sim_tick_age_s"] = eng.get("last_sim_tick_age_s")
+    except Exception as exc:
+        logger.debug("feed-status provenance enrichment failed: %s", exc)
+    return status
 
 
 @router.get("/ml-features")

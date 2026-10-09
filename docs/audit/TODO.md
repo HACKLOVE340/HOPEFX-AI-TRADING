@@ -30,7 +30,7 @@ each contains — the same rule `FIX_PHASES.md` uses.
 | 5 | F222 · 8 critical modules with no test | HIGH | **8 of 8 done**; five found live defects |
 | 6 | Crypto currency read from a free-text field | MEDIUM | fixed |
 | 7 | OANDA adapter never run against the venue | HIGH | **owner** |
-| 7b | `get_order` missing on OANDA, charged to the breaker | HIGH | part 1 no, part 2 owner |
+| 7b | `get_order` missing on OANDA, charged to the breaker | HIGH | part 1 fixed (capability refusal); part 2 owner practice round-trip |
 | 8 | Coverage headroom — resolved, rule stands | — | — |
 | 9 | Coverage measures 38.6% of the application | MEDIUM | — |
 | 10 | `execution/` omissions, with measured debt | MEDIUM | — |
@@ -732,12 +732,14 @@ account that is entirely healthy, and tripping that breaker stops trading.
 
 **Do, in two parts, and keep them separate:**
 
-1. **Now, and verifiable here:** `manager.get_order` must tell "this broker does
-   not implement the call" apart from "the broker call failed". Only the second
-   is a health signal. A `NotImplementedError`/`AttributeError` from the
-   connector should raise a capability error that does **not** touch
-   `_record_failure` or the breaker. Test it by configuring a connector without
-   `get_order` and asserting the breaker's counter is unchanged.
+1. **Fixed on the active branch:** `manager.get_order` raises `BrokerCapabilityError`
+   for an absent/non-callable method or a connector's explicit `NotImplementedError`.
+   These capability refusals leave the broker failure counter and failover state
+   unchanged; an actual venue exception still increments failure accounting.
+   A regression test repeats the unsupported lookup beyond the failover threshold.
+   An `AttributeError` raised *inside* an implemented method remains a connector
+   defect and is counted until it is diagnosed, rather than silently recast as
+   an unsupported operation.
 2. **Owner-blocked, with item 7:** implement `get_order` on the OANDA connector
    against `GET /v3/accounts/{id}/orders/{orderID}`. **Do not write this from
    the API docs and call it done** — that is precisely the F267 shape: code that
@@ -747,6 +749,48 @@ account that is entirely healthy, and tripping that breaker stops trading.
 **Also:** make `OANDABroker` inherit `BrokerConnector`. The ABC would have caught
 this at import. Check the other connectors for the same gap before assuming it is
 only OANDA.
+
+### 7c. Async kill-switch activation cannot confirm broker cancellation · HIGH — OPEN
+
+The async `kill_switch.py` API handler calls synchronous `ks.activate(reason)` on
+its event-loop thread. Activation reaches `_broker_cancel_all`, which calls
+`asyncio.run_coroutine_threadsafe(cancel_fn(), loop)` and then
+`future.result(timeout=10)` on that **same thread**. The event loop cannot run
+the cancel coroutine while `result()` blocks it. After the timeout the method
+logs a cancel failure and returns; the coroutine may run only once the route
+yields back to the loop. Broker cancellation was not confirmed when activation
+reported success.
+
+A local probe of the production method capped the 10-second wait at 10 ms:
+`cancelled_at_return=0`, then `cancelled_after_loop_resumes=1`. The cap only
+shortened the wait; it did not alter the dispatch path. The existing test in
+`test_kill_switch_load.py` calls the method from an event loop with a
+fabricated `execution.engine.get_active_broker` accessor and makes no
+assertion about when cancellation completes.
+
+**Active-branch fix (2026-10-07):** `activate_async` sets the local halt and
+persistent layers first, then awaits broker cancellation. The REST activation
+route and async Redis/K8s/file/env listeners use it. The route reports
+`broker_cancel_confirmed` alongside `status=activated`, so broker failure is
+visible while the local halt remains active. Focused production-method probes
+covered async success/failure, a synchronous broker, an off-loop caller, and a
+legacy same-loop caller. The latter now schedules a retained task and logs
+that cancellation is pending instead of deadlocking for 10 seconds.
+
+**Wiring correction (2026-10-07):** the app attaches `core.event_bus.bus`,
+whose `subscribe(*channels)` is an async stream, not a callback registration.
+The earlier `subscribe("KILL_SWITCH", on_bus_event)` returned an inert iterator
+while logging that the handler was wired. `set_event_bus` and `start` now
+recognize that bus and state that the dedicated Redis breach listener is the
+receiver. A callback-based legacy bus still registers once.
+
+**Still open:** direct `on_bus_event` on an event-loop thread is synchronous;
+it can only schedule broker cancellation and log it as unconfirmed. The live
+Redis receiver is already awaited. Run the ASGI route, full pytest suite, and
+pre-commit gates in a complete checkout before closing 7c. Native synchronous
+broker calls remain direct and can block an async caller; their bounded/async
+adapter needs a separate venue-aware design. Do not call a scheduled task
+confirmed.
 
 ---
 
@@ -799,6 +843,14 @@ the test would still pass.
 real assertion or a name that admits what it does. Do not delete them wholesale.
 **Done when:** no assertion-free test remains in `risk/`, `execution/` or
 `kill_switch` coverage files.
+
+2026-10-07: `test_execution_coverage10.py` now makes the fill-callback case
+deterministic and checks recorded fill state after a callback raises.
+`test_execution_coverage13.py` now asserts that an open fill without realized
+P&L cannot train the online learner. Three `test_kill_switch_load.py` cases
+now verify the no-broker, broker-failure, and missing-method logs without
+manufacturing a production-inaccessible accessor. The wider F223 inventory
+remains open.
 
 ### 12. F104 — the job named "Coverage gate (>=70%)" cannot fail · HIGH
 

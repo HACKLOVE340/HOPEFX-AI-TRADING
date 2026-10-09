@@ -21,6 +21,14 @@ logger = logging.getLogger(__name__)
 
 
 class MovingAverageCrossover(BaseStrategy):
+    # This strategy is stateful one-bar-at-a-time: analyze() appends the latest
+    # close to self.price_history and detects a crossover against the previous
+    # moving averages.  Sending a whole DataFrame to generate_signal() skips
+    # analyze() entirely and makes DataFrame truth-testing explode.  Declare the
+    # live contract explicitly so StrategyBrain dispatches the latest OHLCV bar
+    # through BaseStrategy.on_bar().
+    input_contract = "bar_dict"
+
     """
     Moving Average Crossover Strategy.
 

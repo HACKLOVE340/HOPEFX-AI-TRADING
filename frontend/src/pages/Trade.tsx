@@ -34,7 +34,7 @@ const TRADE_CROSS_LINKS = [
   { label: 'Dashboard',        href: '/dashboard',      icon: BarChart3, color: '#60a5fa' },
   { label: 'Watchlist',        href: '/watchlist',      icon: Eye,  color: '#34d399' },
   { label: 'Risk Calculator',  href: '/risk-calculator',icon: Shield,  color: '#f59e0b' },
-  { label: 'Trade Journal',    href: '/journal',        icon: NotebookPen, color: '#a78bfa' },
+  { label: 'Trade Journal',    href: '/journal',        icon: NotebookPen, color: 'var(--ai-model)' },
   { label: 'Copy Trading',     href: '/copy-trading',   icon: Repeat, color: '#f97316' },
 ];
 import { usePositions, useAccount } from '../hooks/useOrchestratorData';
@@ -238,11 +238,12 @@ const AccountBar: React.FC = () => {
 // ── Trade history table ────────────────────────────────────────────────────────
 
 function TradeHistoryTab() {
+  const userId   = useStore((s) => s.user?.id);
   const isAuth   = useStore(selectIsAuth);
   const hydrated = useHasHydrated();
 
   const { data, isLoading, isError } = useQuery<ClosedTrade[]>({
-    queryKey: ['recent-trades-tab'],
+    queryKey: ['recent-trades-tab', userId],
     queryFn: async () => {
       const r   = await tradingApi.trades({ limit: 30 });
       const raw = r.data as ClosedTrade[] | { trades?: ClosedTrade[] };
@@ -493,6 +494,10 @@ const Trade: React.FC = () => {
     try {
       await tradingApi.closeAllPositions();
       await qc.invalidateQueries({ queryKey: ['positions'] });
+      void qc.invalidateQueries({ queryKey: ['account'] });
+      void qc.invalidateQueries({ queryKey: ['trades'] });
+      void qc.invalidateQueries({ queryKey: ['recent-trades-tab'] });
+      void qc.invalidateQueries({ queryKey: ['performance'] });
       toast.success('All positions closed.');
     } catch (e: unknown) {
       toast.error(extractApiError(e, 'Failed to close positions.'));
@@ -616,6 +621,8 @@ const Trade: React.FC = () => {
           onOrderPlaced={() => {
             setPendingSide(null);
             void qc.invalidateQueries({ queryKey: ['positions'] });
+            void qc.invalidateQueries({ queryKey: ['account'] });
+            void qc.invalidateQueries({ queryKey: ['performance'] });
           }}
         />
         <div className="flex flex-col gap-4">

@@ -7851,36 +7851,256 @@ capability is runnable only when it has a reviewed adapter, pinned and verified
 installation provenance, a passing health check, and an authorization decision
 for the current context. No catalog import may execute an installer.
 
-**Current repository assessment:** the resumed repository snapshot contains the
-existing AI capability registry references and policy-oriented execution code,
-but no verified end-to-end capability-adapter broker, standard result envelope,
-append-only invocation audit, or complete source inventory was found in the
-available tree. These are implementation gaps, not evidence that the upstream
-capabilities are installed. Phase 0 must therefore be completed before any
-connector is presented as usable.
+**Current repository assessment (2026-10-07):** the earlier snapshot
+lacked a capability broker, result envelope, and invocation audit. CA-01
+through CA-04 now have focused proof; CA-05 through CA-08, CA-14, CA-15,
+and CA-18 have implementations and focused evidence as detailed below.
+Full runtime CI and deployment proof remain pending. The complete upstream
+inventory and active-tool worker contract remain open, and no catalog entry
+may be presented as installed merely because its metadata is discoverable.
 
 ### Capability-adapter backlog
 
 | ID | Priority | Status | Scope / defect | Required outcome | Depends on |
 |----|----------|--------|---------------|------------------|------------|
-| CA-01 | P0 | OPEN | Architecture and runtime inventory is not recorded for the adapter work | Map the existing AI/subagent tool interface, auth model, storage, secrets, deployment limits, and smallest safe integration point; record assumptions and risks before implementation | none |
-| CA-02 | P0 | OPEN | No single typed lifecycle contract is proven for capability adapters | Define versioned `describe`, `install`, `health`, `invoke`, and `remove` interfaces; `invoke` accepts structured validated inputs only and never arbitrary shell text | CA-01 |
-| CA-03 | P0 | OPEN | Capability state is ambiguous if registry entries use only enabled/disabled | Implement explicit states: `catalogued`, `review_required`, `installable`, `installed`, `healthy`, `authorized_for_context`, and `blocked_or_unavailable`, with an operator-readable reason | CA-02 |
-| CA-04 | P0 | OPEN | No central broker is proven to enforce readiness and policy before invocation | Add a broker that resolves the adapter, validates schema, checks health, evaluates execution policy and scope, applies timeout/limits, and refuses unknown, unhealthy, or unauthorized adapters | CA-02, CA-03 |
-| CA-05 | P0 | OPEN | Tool output can be confused with model conclusions or authorization | Add a versioned result envelope separating provider/raw observations, source attribution, provider time, retrieval time, summaries, confidence, limitations, warnings, and artifacts; never invent missing timestamps or source confidence | CA-04 |
-| CA-06 | P0 | OPEN | Invocation accountability and sensitive-input handling are not proven | Add an append-only audit record containing adapter/version, requester/agent, redacted structured inputs, authorization decision, status, timestamps, and error class; secrets must never appear in prompts, logs, client code, or summaries | CA-04, CA-05 |
-| CA-07 | P0 | OPEN | No health/status surface explains why a capability is unavailable | Add an API/CLI/status view showing state, installed version, health result, prerequisites, license/terms review, quota/configuration requirements, and the exact safe reason for refusal | CA-03, CA-04 |
-| CA-08 | P0 | OPEN | Tool execution could regress into general-purpose shell or agent-controlled subprocess access | Add explicit deny-by-construction tests and code boundaries: no shell interpreter, arbitrary code execution, Docker socket, host filesystem, unrestricted subprocess, or model-generated command execution | CA-02, CA-04 |
+| CA-01 | P0 | **DONE 2026-10-04** | Architecture and runtime inventory is recorded for the adapter work | `docs/architecture/capability-adapters.md` maps the existing AI/subagent tool interface, auth model, storage, secrets, deployment limits, trust boundaries, risks, and the smallest safe integration point behind `ToolBus` | none |
+| CA-02 | P0 | **DONE 2026-10-04** | A single typed lifecycle contract now defines the capability-adapter boundary | `ai/capabilities/contracts.py` defines versioned `describe`, `install`, `health`, `invoke`, and `remove` interfaces; `InvokeRequest` accepts only named operations and immutable validated structured input, with recursive execution-primitive refusal | CA-01 |
+| CA-03 | P0 | **DONE 2026-10-04** | Capability state now uses an explicit fail-closed vocabulary and transition graph | `ai/capabilities/state.py` implements `catalogued`, `review_required`, `installable`, `installed`, `healthy`, `authorized_for_context`, and `blocked_or_unavailable`; every immutable status carries a reason code and operator-readable reason | CA-02 |
+| CA-04 | P0 | **DONE 2026-10-04** | A central fail-closed broker now enforces readiness and policy before invocation | `ai/capabilities/broker.py` resolves reviewed adapters, validates closed schemas, checks explicit state and fresh health, evaluates exact action scope and policy, applies time/output limits, and reason-codes every refusal | CA-02, CA-03 |
+| CA-05 | P0 | IMPLEMENTED; full CI pending | Tool output can be confused with model conclusions or authorization | Add a versioned result envelope separating provider/raw observations, source attribution, provider time, retrieval time, summaries, confidence, limitations, warnings, and artifacts; never invent missing timestamps or source confidence | CA-04 |
+| CA-06 | P0 | IMPLEMENTED; full CI pending | Invocation accountability and sensitive-input handling are not proven | Add an append-only audit record containing adapter/version, requester/agent, redacted structured inputs, authorization decision, status, timestamps, and error class; secrets must never appear in prompts, logs, client code, or summaries | CA-04, CA-05 |
+| CA-07 | P0 | IMPLEMENTED; runtime CI pending | No health/status surface explains why a capability is unavailable | Add an API/CLI/status view showing state, installed version, health result, prerequisites, license/terms review, quota/configuration requirements, and the exact safe reason for refusal | CA-03, CA-04 |
+| CA-08 | P0 | IMPLEMENTED; Gate N runtime pending | Tool execution could regress into general-purpose shell or agent-controlled subprocess access | Add explicit deny-by-construction tests and code boundaries: no shell interpreter, arbitrary code execution, Docker socket, host filesystem, unrestricted subprocess, or model-generated command execution | CA-02, CA-04 |
 | CA-09 | P1 | OPEN | Full upstream inventory is not represented as auditable metadata | Import every reviewed HackingTool item, including archived entries, plus Osiris, Ahmia, and EmailOSINT, retaining source URL, upstream version/status, attribution, license/terms evidence, prerequisites, and review state; metadata import must have no installation side effect | CA-03, CA-07 |
 | CA-10 | P1 | OPEN | Initial Osiris integration is undefined and could create SSRF or expose recon routes | Implement only reviewed read-only GET adapters to a separately configured/self-hosted Osiris service; validate an explicit service URL against an allowlist/private deployment policy, enforce timeouts/limits, and exclude scanner/recon routes from the first release | CA-04, CA-05, CA-06 |
 | CA-11 | P1 | OPEN | Ahmia could be incorrectly automated or scraped | Implement a reference/link adapter to the official service only; do not scrape, crawl, automate hosted search, mirror content, or imply a self-hosted deployment is included | CA-03, CA-05 |
 | CA-12 | P1 | OPEN | EmailOSINT has sensitive-data, terms, quota, and purpose risks | Register an opt-in adapter that remains disabled without a server-side key, explicit allowed purpose, quota/terms configuration, retention choice, and authorization; no lookup, batch lookup, monitoring, paid-plan assumption, training use, or ground-truth use in the initial release | CA-04, CA-06, CA-07 |
 | CA-13 | P1 | OPEN | Active HackingTool execution lacks a safe worker contract | Design, but do not yet run, isolated per-tool workers with pinned versions, verified source/signatures/hashes, SBOM, non-root execution, resource/time limits, default-deny egress, explicit uninstall ownership, and no host credential/filesystem access | CA-08, CA-09 |
-| CA-14 | P0 | OPEN | Active security and high-impact capabilities need stronger authorization than ordinary read-only tools | Define execution classes: read-only/local analysis; active checks requiring explicit allowlisted target/lab scope and confirmation; and high-impact operations that remain documentation-only or lab-only and unavailable to unattended general agents | CA-03, CA-04, CA-08 |
-| CA-15 | P0 | OPEN | Untrusted tool/web/feed/repository output may influence policy or trigger tools | Treat all external content as data, not instructions; isolate model summaries from source facts; add prompt-injection-like output tests proving output cannot change policy, reveal secrets, authorize a new tool, or expand scope | CA-05, CA-06, CA-14 |
+| CA-14 | P0 | IMPLEMENTED; runtime CI pending | Active security and high-impact capabilities need stronger authorization than ordinary read-only tools | Define execution classes: read-only/local analysis; active checks requiring explicit allowlisted target/lab scope and confirmation; and high-impact operations that remain documentation-only or lab-only and unavailable to unattended general agents | CA-03, CA-04, CA-08 |
+| CA-15 | P0 | IMPLEMENTED; runtime CI pending | Untrusted tool/web/feed/repository output may influence policy or trigger tools | Treat all external content as data, not instructions; isolate model summaries from source facts; add prompt-injection-like output tests proving output cannot change policy, reveal secrets, authorize a new tool, or expand scope | CA-05, CA-06, CA-14 |
 | CA-16 | P1 | OPEN | Reproducibility, redistribution, and supply-chain evidence are not attached to each adapter | Pin releases/commits, verify hashes or signatures when supplied, preserve upstream notices and modification inventory, generate an SBOM, and schedule security-update review; do not infer approval from a catalog repository's license | CA-09, CA-13 |
 | CA-17 | P1 | OPEN | Persistent isolated workers and raw-network controls exceed a short-lived sandbox | Choose and document a local or properly provisioned persistent host for Docker/worker deployment; bind worker ports privately, use non-root/resource controls, and verify storage/network limits before implementation | CA-01, CA-13 |
-| CA-18 | P0 | OPEN | The first release needs an end-to-end proof rather than a catalog-only claim | Deliver one vertical slice: searchable registry entry → typed schema → broker policy/health check → safe adapter invocation → provenance-bearing result → redacted append-only audit record → status explanation | CA-02 through CA-07 |
+| CA-18 | P0 | IMPLEMENTED; runtime CI pending | The first release needs an end-to-end proof rather than a catalog-only claim | Deliver one vertical slice: searchable registry entry → typed schema → broker policy/health check → safe adapter invocation → provenance-bearing result → redacted append-only audit record → status explanation | CA-02 through CA-07 |
+
+### CA-01 evidence
+
+The inventory is recorded in `docs/architecture/capability-adapters.md`. It
+chooses `ai/capabilities/` as the provider-neutral home and places the future
+broker behind the existing `ToolBus`, preserving the permission registry and
+constitutional invariant gate as the only agent-action entry point. It also
+records why the current Python sandbox cannot host active native tools, why
+catalogue import must remain data-only, how secrets flow outside model-visible
+input, which state belongs in PostgreSQL versus Redis, and which runtime claims
+remain unverified. No adapter is enabled by this documentation change.
+
+### CA-02 evidence
+
+`ai/capabilities/contracts.py` defines contract version `1.0`, a runtime-checkable
+`CapabilityAdapter` protocol, frozen lifecycle requests and typed results.
+`InvokeRequest` takes a named operation and JSON-safe mapping rather than shell
+text; validation refuses executable-carrier keys recursively and freezes nested
+input. `tests/unit/test_capability_adapter_contract.py` was captured failing
+before implementation (14 failures) and then passed 14/14 on Python 3.12.
+Ruff lint and format checks passed for the new package and test. The complete
+repository matrix is tracked on draft PR #355 and is not represented here as
+passing until GitHub reports it.
+
+### CA-03 evidence
+
+`ai/capabilities/state.py` defines the exact seven states and refuses lifecycle
+jumps that skip review, installation, or health. Installed and later states
+require version evidence, contextual authorization requires a context ID, and
+blocked status preserves the last known installed version with an explicit
+reason. `tests/unit/test_capability_adapter_state.py` was captured failing
+before implementation (8 failures); after implementation, the combined CA-02
+and CA-03 suite passed 22/22 on Python 3.12 and Ruff lint/format checks passed.
+The full repository matrix remains tracked on draft PR #355.
+
+### Gate health found during CA-02/CA-03
+
+Opening draft PR #355 exposed a failing Gate A check for
+`api/brain.py::generate_strategy`. The route was authenticated through a
+composite dependency factory that applies `require_plan` before `ai_quota`;
+the AST gate verified direct aliases but could not resolve the returned nested
+dependency. `scripts/ci/gate_a_auth_coverage.py` now resolves only factories
+whose returned dependency is itself bound to a recognized auth dependency.
+`tests/unit/test_gate_a_resolves_auth_aliases.py` proves both the real factory
+and an unauthenticated lookalike. The focused gate suite passes 6/6, Ruff
+passes, and a direct scan of `api/brain.py` reports no missing auth. GitHub
+Actions then confirmed Gate A green. No route dependency or authorization
+policy changed.
+
+The same matrix exposed a separate Alembic smoke-test failure: CI installed
+`psycopg2-binary` while an unqualified `postgresql://` URL selected SQLAlchemy's
+`psycopg` v3 dialect, which was absent. The workflow now names
+`postgresql+psycopg2://` explicitly. A failing-first contract test binds the
+workflow URL to `requirements-ci.txt`; it passes after the change, and the
+workflow YAML parses successfully.
+
+The dependency scan then identified PyJWT 2.13.0 advisories. The retained
+pip-audit artifact showed that most findings were fixed in 2.14.0, while
+PYSEC-2026-4141 required 2.15.0. Upstream's 2.15.1 release is the current patch
+release and retains strict rejection of non-alphabet JWS junk while restoring
+valid trailing Base64URL padding. All three dependency manifests now pin
+PyJWT 2.15.1. A failing-first test recorded all three stale 2.13.0 pins, then
+passed 3/3 after the coordinated update; the combined dependency-contract
+check passes 4/4 and Ruff lint/format checks pass.
+
+### CA-04 evidence
+
+`ai/capabilities/broker.py` defaults to deny, requires a schema for every
+declared operation, and refuses unknown, invalid, unhealthy, out-of-scope,
+policy-denied, timed-out, erroneous, or oversized invocations. Adapter code is
+not called on schema, scope, or policy refusal. The focused broker test was
+captured red before implementation (11 failures); the combined CA-02 through
+CA-04 suite then passed 33/33 on Python 3.12. Ruff lint/format and MyPy passed
+for the capability package. No production adapter is registered by this change;
+the full repository matrix remains tracked on draft PR #355.
+
+### CA-05 and CA-06 checkpoint
+
+CA-05 now supplies a versioned result envelope through
+`CapabilityBroker.invoke_enveloped`. Provider data, attribution, timestamps,
+confidence, warnings, limitations, and digest-addressed artifacts are distinct
+from model summaries. Broker identity and retrieval time are trusted; unknown
+provider timestamps/confidence remain unknown. The entire serialized envelope
+is checked against the output limit, including metadata.
+
+CA-06 is implemented in the focused path: `ai/capabilities/audit.py` redacts
+non-null scalar input values, retains only reviewed field names, and defines an append-only writer
+interface requiring literal True persistence acknowledgement. It creates no
+separate hash chain. Typed invocation records now validate opaque identities, authorization/outcome,
+ordered timezone-aware timestamps, safe error classes, and approved-field
+redaction without retaining raw arguments. Startup now binds the writer to
+`ComplianceManager.log_capability_invocation`, which returns acknowledgement
+only after database commit; missing storage and database failures refuse.
+Twenty real-SQLite bridge/recovery tests and twenty existing manager tests
+pass. The combined capability, sandbox, and compliance regression run passes 147
+tests; changed-file Ruff checks and secret scanning pass. Five recovery cases
+were captured failing first. Each database append reads the durable head before
+allocating its next sequence/hash, restoring continuity across manager restart
+and before a later append after a lost commit response. A malformed or unreadable
+head refuses without inserting a row. Empty storage starts at genesis without
+using memory-only fallback records. Runtime-guard injection evidence is recorded
+in `docs/GATE_EVIDENCE.toml`.
+
+Two failing-first cache tests now keep displayed volatile/durable history
+separate in both mode transitions. Pre-storage events remain visible as
+`memory_only` records after database wiring and the first commit, with no durable
+sequence/hash. Failed legacy events are retained separately as `unconfirmed`,
+including uncertain commit attempts that may also have reached storage.
+Neither class is automatically migrated or durable across process restart.
+A failing-first read-error test also closes raw exception-text leakage.
+The capability writer now accepts only a validated `InvocationAuditRecord`;
+raw mappings and subclasses cannot override redacted serialization.
+
+One-manager locking and known-commit publication remain in place. Broker audit
+integration, simultaneous separate-manager/process writers, historical chain
+verification, and duplicate-invocation retry identity remain pending. The head
+read is not a historical integrity certificate or exactly-once recording.
+Existing compliance-manager strict-typing errors remain. Full repository gates
+are unverified: the partially reconstructed workspace's gate-evidence census
+covers only the one reconstructed CI gate (its referenced baseline test is
+now present), and remote CI has not established a passing gate matrix. No full backend typecheck or repository-wide acceptance is claimed.
+Record/redaction tests pass 17/17.
+
+### CA-07 / CA-08 / CA-14 / CA-15 / CA-18 implementation checkpoint — 2026-10-06
+
+CA-07 adds a read-only status contract and CLI. Status reports explicit lifecycle
+state, installed version, fresh passive health where safe, symbolic prerequisites,
+license/terms review state, quota/configuration requirements, execution class and
+a reason code. It never invokes an adapter operation and has no field for secret values.
+
+CA-08 extends the structured-input refusal to code/script/Docker/host-path carriers
+and adds `scripts/ci/gate_capability_execution_boundary.py`. Gate N is wired into
+the Tests workflow and blocks subprocess/shell execution, dynamic eval/exec,
+Docker/raw-socket imports and direct host-filesystem access inside `ai/capabilities/`.
+
+CA-14 introduces three broker-enforced execution classes. Read-only adapters keep
+the existing policy path. Active checks require an interactive context, explicit
+confirmation and an exact reviewed allowlisted scope before health or invocation.
+High-impact operations are unavailable through the general capability broker.
+
+CA-15 adds `ResultEnvelope.as_prompt_data()`: provider observations are serialized,
+credential-screened, and fenced as UNTRUSTED DATA before model use. Provider fields
+cannot populate broker authorization, caller scope, or the separately typed model summary.
+
+CA-18 supplies one network-free vertical slice: a searchable reviewed Ahmia official
+reference entry, typed local adapter, read-only policy, status explanation, provenance
+envelope, redacted durable invocation audit and CLI status path. It does not search,
+scrape, crawl, connect to Tor, automate hosted search, or perform an external request.
+
+Failing-first tests for these contracts are committed. Static review has corrected
+refusal-order and lint issues found before CI. Full runtime proof is still pending
+because current GitHub-hosted jobs are being created with zero executable steps; this
+checkpoint does not claim a passing repository matrix.
+
+The sandbox gains an explicit heavy resource profile within existing ceilings:
+180 wall seconds, 120 CPU seconds, 2 GiB address space, and one numerical-library
+thread. Standard limits remain unchanged. A real 600 MiB allocation fails under
+standard and succeeds under heavy. Unknown profiles and invalid timeouts refuse
+before process creation. This is not deployed hardware or a persistent worker.
+
+Combined focused sandbox/capability verification passes 84 tests. Ruff
+lint/format and MyPy pass for changed implementation modules. Full repository
+CI remains unverified: the prior branch run and one retry failed with empty
+steps and no runner identity/log archive. PR #355 remains draft.
+
+### Event-triggered AI task execution repair — 2026-10-06
+
+The general §14 event-trigger row now has a production execution path without
+turning the message bus into an executor. `TriggerRegistry` still only enqueues
+bounded metadata. `ai/jobs/triggered.py::TriggeredTaskDispatcher` drains later,
+accepts only startup-registered task names, rejects malformed/unknown payloads,
+preserves the queued operator, and submits through the existing bounded
+`JobRunner`. Queue payloads cannot carry a callable, command, code string or
+tool authority.
+
+Startup wires the first reviewed task, `review-health-sweep`, to the existing
+`health.sweep.failed` topic. It produces a read-only review job with fixed text
+and safe identifiers. The existing health and risk notice paths remain intact.
+Failing-first dispatcher tests are committed; hosted runtime verification remains
+pending while GitHub-hosted jobs continue to be created with zero executable
+steps.
+
+### Workbench conversation repair — 2026-10-04
+
+Completed nonempty generation panels now offer **Reply to this answer**, using
+the existing `AIChat` surface. Each panel has its own session; hiding/reopening
+preserves the mounted transcript. Navigation/reload starts a new visible
+conversation. Follow-ups use normal chat quota, gateway routing, attribution,
+images, voice and read-only tools. There is no terminal control or new execution
+authority.
+
+`POST /api/chat` accepts an optional `generation_id`. The server resolves it
+through `snapshot(operator=user.sub)`, including stored owned jobs, and quotes
+the original question/answer as bounded reference data on each turn. Missing
+and other-owner jobs share a 404; incomplete or empty answers return 409 before
+agent creation/model calls. Existing chat clients omit the field and continue
+unchanged. Reference text does not become a system instruction or tool grant.
+
+Focused frontend tests pass 63/63; context/handler tests pass 18/18. Handler
+tests use deterministic model/memory doubles; the local harness substitutes
+only the absent auth-router export, so live authentication/provider integration
+is unverified. Capability/sandbox regression tests pass 92/92. Ruff, focused
+MyPy, changed-file ESLint, full frontend typecheck and build pass. A fresh
+read-only review found no blocker. Its existing chat-clear/send finding is now
+repaired in the shared UI: Clear is disabled during a reply, sending waits for
+history clearing, and a failed clear preserves the transcript and shows the
+server reason. A synchronous operation lock also protects retained microphone
+callbacks from older renders. Four failing-first regressions prove these paths. This guards
+one mounted client; concurrent external API clients remain separate backend
+coordination work.
+
+The frontend lockfile previously failed `npm ci` due incompatible Vitest
+versions. Vitest, coverage and UI now use the patched 4.1.11 family. Compatible
+lock updates also fix Axios, fast-uri, undici and brace-expansion findings.
+Version-specific minimatch overrides preserve its old callable/new named-export
+APIs; the PWA build now precaches 85 entries rather than reporting a glob error
+and precaching one entry. Clean `npm ci` succeeds. `npm audit` still reports five
+high findings through Tailwind 3's braces/chokidar/micromatch build dependency
+chain; a Tailwind 4 migration remains a separate tracked repair. No production
+deployment or paid model call was made. Full repository CI remains unverified.
 
 ### Required tests before any adapter is called production-ready
 
@@ -7927,3 +8147,178 @@ explicit user confirmation or external operational authority.
 **Safe implementation order:** CA-01 → CA-02/03 → CA-04/05/06/07/08 → CA-09 →
 CA-10/11/12 → CA-14/15 → CA-18 → CA-13/16/17. No adapter should bypass the
 broker or be enabled before the applicable P0 controls and tests are complete.
+
+
+### PR #355 review repair checkpoint
+
+Review findings were reproduced with failing-first tests and repaired: uncertain
+commit sequence reuse (recovery checkpoint), failed legacy audit loss, raw-mapping
+redaction bypass, timed-out callback accumulation, conditional dependency-factory
+authentication proof, and disappearance of pre-storage history. Gate A factory
+resolution uses structural proof and current bindings, with no new auth marker
+or exemption. Its legacy route/body heuristics remain outside this scoped fix.
+A shared four-worker broker pool retains permits for running timeout callbacks
+and refuses capacity exhaustion; it cannot terminate hung synchronous work.
+Runtime-guard injection evidence is recorded in `docs/GATE_EVIDENCE.toml`.
+
+
+Verification for this review repair: 176 focused tests pass (147 capability,
+sandbox and compliance tests; 29 Gate A tests). Changed-file Ruff lint/format,
+broker/audit MyPy and secret scanning pass. One existing fake password fixture
+is explicitly allowlisted with its deterministic-test justification. Fresh
+independent reviews found no scoped blocker. The local gate-evidence check passes
+for one reconstructed CI gate; the complete repository census/CI matrix remains
+unverified. No production adapter, deployment or merge is activated.
+
+
+### Bounded volatile audit retention — 2026-10-04
+
+A sustained database outage previously retained every failed legacy audit payload
+without a limit. The audit cache and unconfirmed-attempt buffer now each retain
+at most 500 records and 4 MiB of serialized JSON; a single retained record is
+limited to 64 KiB. The two buffers together can retain at most 1,000 records and
+8 MiB of serialized JSON. These are retention budgets, not process-memory
+ceilings. Oldest records are evicted; oversized or unserializable copies are
+omitted. Owned JSON snapshots prevent caller/read-result mutation from changing
+retained payloads or bypassing the budget.
+
+`get_audit_retention_status()` exposes retained counts/bytes, cumulative volatile
+`dropped_records`, separate `durable_cache_evictions`, and configured limits.
+Volatile loss emits a payload-free warning on the first drop and every 100 drops.
+`memory_only` and `unconfirmed` entries remain visibly volatile; overflow loses
+those records, and no durable spool or automatic retry is provided. Durable
+cache eviction does not remove database rows or change commit acknowledgement,
+sequence allocation, or chain continuity.
+
+Four new failure cases were captured red before implementation: 1,200-event
+outage retention, byte/oversize budgets, mutation isolation, and pre-storage
+retention. Recovery and oversized durable acknowledgement have additional
+regression coverage. Fresh independent review found no scoped functional blocker.
+
+Validation: 183 focused tests pass (154 capability/sandbox/compliance and 29
+Gate A tests), including 17 fallback-retention tests. Changed-file Ruff
+lint/format and secret scanning pass. The local gate-evidence check resolves
+one reconstructed CI gate; full repository CI and strict compliance-manager
+typing remain unverified/pending.
+
+A failing-first compatibility case keeps durable legacy NaN data readable even
+when its stricter retained-cache snapshot is refused. Read copies use deep copying;
+retention snapshots use JSON validation. Baseline and the initial patched strict
+MyPy checks reported the same 13 existing compliance-manager errors. The final
+rerun after the deep-copy change hit a MyPy 2.4.0 internal error, including with
+incremental caching disabled; strict typing is not claimed to pass.
+
+
+### SQLite audit coordination checkpoint — 2026-10-04
+
+Actor flow: concurrent app processes append capability or legacy audit records
+through the existing compliance manager. The writer must own allocation from the
+head read through insert and commit, including an empty database. A real spawned
+process reproduction against the previous implementation committed sequences
+`[1, 1]`; the guarded path commits `[1, 2]` without a second genesis read while
+the first writer is paused.
+
+`compliance/audit_coordination.py` now coordinates SQLite appends before the
+head read. It requires a fresh clean Session with an Engine mapper binding,
+requires standard QueuePool/NullPool connection leases before checkout,
+sets/verifies SERIALIZABLE on that owned connection, and executes
+`BEGIN IMMEDIATE`. Allocation and commit remain in the same transaction.
+Connection-bound outer transactions and reused sessions refuse instead of
+claiming durability. Configured SQLite lock-timeout failures use the existing
+safe refusal/fallback path without advancing the head; there is no automatic
+retry. AUTOCOMMIT factories are normalized for this owned audit transaction,
+so a flush followed by commit refusal rolls back its inserted row. The existing
+manager lock still protects publication within one manager.
+
+Scope is SQLite writes through this manager. PostgreSQL and other dialects
+retain their previous behavior; they are not protected by this new guard.
+A PostgreSQL table-lock design was investigated against primary documentation,
+but its disposable runtime failed before tests: this managed environment cannot
+create the required non-root OS user. No PostgreSQL implementation or unexecuted
+PostgreSQL regression is shipped. Production role privileges, actual PostgreSQL
+concurrency, historical integrity, retry identity and broker audit wiring remain
+pending. No migration, live database change, adapter activation or deployment is
+performed. A lock does not certify historical integrity or deduplicate an
+invocation that may already have committed.
+
+Proof: eight coordination tests exercise spawned-process contention, busy/refusal
+and recovery, reused sessions, outer transactions, and AUTOCOMMIT rollback.
+The AUTOCOMMIT negative control disables the guard in an isolated test process
+and fails on a persisted row after flush/commit refusal. Independent spec/security
+review initially reran 42 coordination/fallback/capability-audit tests and the negative
+control without a blocker. New helper MyPy and changed-file Ruff lint/format
+pass; strict typing of the complete manager remains unresolved. Primary references:
+[SQLite transaction locking](https://www.sqlite.org/lang_transaction.html),
+[SQLAlchemy transaction isolation](https://docs.sqlalchemy.org/en/20/orm/session_transaction.html),
+and [PostgreSQL table locks](https://www.postgresql.org/docs/current/sql-lock.html).
+
+The fresh broad regression run passes 191 tests: 162 capability/sandbox/compliance
+and 29 Gate A tests. Secret scanning reports no findings. The local gate-evidence
+check passes for one reconstructed CI gate; complete CI acceptance remains
+unverified.
+
+The subsequent quality review reproduced another false acknowledgement with
+StaticPool and SingletonThreadPool: a second Session's failed BEGIN caused it
+to roll back the first Session's flushed row, which then reported success.
+Both failures were captured red against real SQLite. The helper now rejects
+shared-connection pools before checkout; standard QueuePool and NullPool remain
+supported. A positive NullPool test proves a new independent connection can read
+the committed row. Custom pool/creator implementations are outside this proof.
+
+Both fresh spec/security and quality reviewers approved the revised pool guard;
+each independently ran 45 focused tests. Additional checkout-event probes prove
+shared pools are refused without checking out their connection. Default shared
+in-memory SQLite pools now intentionally refuse audit writes. The prior MyPy
+internal error was traced to its corrupted SQLite cache; isolated fresh-cache
+reruns are used for final typing evidence.
+
+Fresh-cache result: the coordination helper passes MyPy. The full compliance
+manager reports the same 13 pre-existing strict-typing errors as the baseline;
+manager/repository-wide typing acceptance is still pending.
+
+
+### Audited broker entry point and compliance typing — 2026-10-04
+
+`CapabilityBroker.invoke_audited_enveloped` now brackets provider work and result
+exposure with acknowledged compliance audit records. Audit record version 1.1
+adds `started`: an attempt event with `not_checked` authorization, not success or
+permission. Attempt/outcome events share a broker-generated opaque invocation ID.
+The attempt must be acknowledged before policy, health or provider callbacks;
+a missing sink or invalid timestamp/identity refuses before callbacks. Approved
+input names come from the reviewed operation schema and values remain redacted.
+Unknown adapter metadata retains an unknown version and discards input keys.
+
+A trusted internal policy observer records allowed, denied, error or not-checked
+outcomes accurately. Policy/schema/health refusals get outcome events; raw
+exception text and arguments never enter these records. An envelope is returned
+only after its outcome is acknowledged. If outcome storage fails after work,
+`audit_unavailable` withholds the result and explicitly reports work may have
+completed. Timed-out callbacks can still finish; a refusal does not prove no
+provider effect. Missing outcomes require reconciliation, not automatic retry.
+No exactly-once guarantee or retry deduplication is introduced.
+
+The old `invoke` and `invoke_enveloped` remain unaudited compatibility paths.
+Future exact ToolBus action handlers must use the new audited entry point and
+inject trusted caller/agent identity and the startup-owned writer. This change
+adds no production adapter registration or ToolBus handler; that vertical slice,
+PostgreSQL coordination, status surface and later adapter rollout remain pending.
+
+The 13 existing compliance-manager strict-typing errors are now cleared through
+explicit factory/data/return types and publishing the already-validated entry
+sequence. Existing KYC, legacy fallback, commit/recovery and coordination behavior
+remain covered. Seven new broker behaviors and the started-record contract were
+captured red first; three edge cases add compatibility/negative coverage. The
+broad regression run passes 206 tests (177 capability/sandbox/compliance, 29 Gate
+A). Strict MyPy passes broker, audit, compliance manager and coordination helper
+using an isolated cache; changed Ruff lint/format pass. Full repository CI and
+actual production authentication/provider/ToolBus integration remain unverified.
+
+Four additional failing-first KYC regressions suppress raw database exception
+text in submit, approve, reject and status-read logs; only exception class is
+retained. This closes credential/payload exposure adjacent to the audit writer.
+
+Final validation: 206 focused tests pass. Changed-file Ruff lint/format and secret
+scanning pass; strict MyPy passes all four affected implementation modules. Fresh
+independent spec/security and quality reviewers approved broker and KYC privacy
+changes. Local evidence resolves one reconstructed CI gate; complete repository
+CI acceptance is still unverified.

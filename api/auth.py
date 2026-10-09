@@ -240,16 +240,24 @@ def get_current_user(
 
     Token resolution order:
       1. Authorization: Bearer <token> header  (API clients, React SPA fetch)
-      2. hopefx_access_token cookie            (browser navigation fallback)
+      2. X-Access-Token header                 (SPA fallback for proxies that
+         strip the standard Authorization header)
+      3. hopefx_access_token cookie            (browser navigation fallback)
 
-    Raises 401 if neither is present or the token is invalid.
+    Raises 401 if none is present or the token is invalid.
 
     Also schedules a background update of UserSession.last_active_at so the
     superadmin sessions panel reflects real activity rather than creation time.
     """
-    token: str | None = (
-        credentials.credentials if credentials is not None else request.cookies.get("hopefx_access_token")
-    )
+    token: str | None = None
+    if credentials is not None:
+        token = credentials.credentials
+    if not token:
+        _hdr = request.headers.get("x-access-token")
+        if isinstance(_hdr, str) and _hdr.strip():
+            token = _hdr
+    if not token:
+        token = request.cookies.get("hopefx_access_token")
 
     if not token:
         raise HTTPException(
