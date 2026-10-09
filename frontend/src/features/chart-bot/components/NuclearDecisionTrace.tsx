@@ -177,14 +177,14 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', flexDirection: 'column', gap: 6,
   },
   sectionTitle: {
-    fontSize: 9, color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 4,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 4,
   },
   featureRow: {
     display: 'flex', alignItems: 'center', gap: 6,
     position: 'relative', cursor: 'default',
   },
   featureName: {
-    fontSize: 9, color: 'var(--text-muted)', width: 80, flexShrink: 0,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', width: 80, flexShrink: 0,
     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
     fontFamily: 'monospace',
   },
@@ -195,7 +195,7 @@ const s: Record<string, React.CSSProperties> = {
     height: '100%', borderRadius: 2, transition: 'width 0.4s ease',
   },
   featurePct: {
-    fontSize: 9, fontFamily: 'monospace', width: 28, textAlign: 'right', flexShrink: 0,
+    fontSize: 'var(--fs-micro)', fontFamily: 'monospace', width: 28, textAlign: 'right', flexShrink: 0,
   },
   tooltip: {
     position: 'absolute', bottom: '100%', left: 0, right: 0,

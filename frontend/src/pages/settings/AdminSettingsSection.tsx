@@ -211,7 +211,7 @@ const AdminSettingsSection: React.FC = () => {
                     borderRadius: 6, padding: '4px 10px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)',
                   }}>
                     {ip}
-                    <button onClick={() => removeIp(ip)} style={{ background: 'none', border: 'none', color: 'var(--loss)', cursor: 'pointer', fontSize: 14, padding: 0, lineHeight: 1 }}>×</button>
+                    <button onClick={() => removeIp(ip)} style={{ background: 'none', border: 'none', color: 'var(--loss)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: 0, lineHeight: 1 }}>×</button>
                   </div>
                 ))}
               </div>

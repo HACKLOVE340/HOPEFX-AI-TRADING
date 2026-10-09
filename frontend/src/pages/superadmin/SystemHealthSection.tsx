@@ -149,7 +149,7 @@ const SystemHealthSection: React.FC = () => {
         <KpiTile label="Healthy Services" value={`${healthyServices}/${services.length}`} icon={<CheckCircle2 size={18} aria-hidden />} accent={downServices > 0 ? '#f87171' : '#22c55e'} />
         <KpiTile label="Down Services" value={downServices} icon={<XCircle size={18} aria-hidden />} accent={downServices > 0 ? '#ef4444' : '#22c55e'} />
         <KpiTile label="Active Jobs" value={activeJobs} icon={<AlarmClock size={18} aria-hidden />} accent="#60a5fa" />
-        <KpiTile label="Active API Keys" value={activeKeys} icon={<KeyRound size={18} aria-hidden />} accent="#a78bfa" />
+        <KpiTile label="Active API Keys" value={activeKeys} icon={<KeyRound size={18} aria-hidden />} accent="var(--ai-model)" />
       </div>
 
       <div style={{ display: 'flex', gap: 4, marginBottom: 16, flexWrap: 'wrap' }}>
@@ -175,8 +175,8 @@ const SystemHealthSection: React.FC = () => {
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 18 }}>{(() => { const I = SERVICE_ICONS[svc.name] ?? Wrench; return <I size="1em" aria-hidden />; })()}</span>
-                  <span style={{ fontWeight: 700, fontSize: 14, textTransform: 'capitalize' }}>{svc.name.replace(/_/g, ' ')}</span>
+                  <span style={{ fontSize: 'var(--fs-title)'}}>{(() => { const I = SERVICE_ICONS[svc.name] ?? Wrench; return <I size="1em" aria-hidden />; })()}</span>
+                  <span style={{ fontWeight: 700, fontSize: 'var(--fs-body)', textTransform: 'capitalize' }}>{svc.name.replace(/_/g, ' ')}</span>
                 </div>
                 <StatusBadge status={svc.status} />
               </div>
@@ -289,7 +289,7 @@ const SystemHealthSection: React.FC = () => {
       )}
 
       {tab === 'apikeys' && (
-        <SectionCard title="API Key Audit" icon={<KeyRound size={18} aria-hidden />} accent="#a78bfa" noPad
+        <SectionCard title="API Key Audit" icon={<KeyRound size={18} aria-hidden />} accent="var(--ai-model)" noPad
           subtitle="Cross-user API key inventory — revoke compromised keys immediately">
           {apiKeys.length === 0 ? (
             <EmptyState compact icon={KeyRound} title="No API keys found" description="Platform API keys will appear here once created." />

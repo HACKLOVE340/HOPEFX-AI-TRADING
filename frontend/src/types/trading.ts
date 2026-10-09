@@ -54,6 +54,11 @@ export interface PriceTick {
   readonly change_pct:  number;
   readonly quality?:    TickQuality;
   readonly confidence?: number;
+  // Provenance: "simulated" when the price engine is running on its
+  // last-resort simulated feed (offline/demo operation). Absent means the
+  // tick came from a live source. The UI badges simulated prices rather
+  // than presenting them as live.
+  readonly source?:    string;
 }
 
 // ── Microstructure ────────────────────────────────────────────────────────────

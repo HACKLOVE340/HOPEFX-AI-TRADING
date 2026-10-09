@@ -149,9 +149,7 @@ class AccountRegistry:
         self._attach_price_feed()
 
         if not user_id:
-            return AccountResolution(
-                shared, isolated=False, user_id="", reason="no authenticated user id"
-            )
+            return AccountResolution(shared, isolated=False, user_id="", reason="no authenticated user id")
 
         if not self.isolation_supported():
             return AccountResolution(

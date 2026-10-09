@@ -84,10 +84,7 @@ def _confirmed_execution_fill(report: object) -> bool:
     )
     try:
         return all(
-            not isinstance(value, bool)
-            and isinstance(value, (int, float))
-            and math.isfinite(value)
-            and value > 0
+            not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value) and value > 0
             for value in measurements
         )
     except (TypeError, ValueError, OverflowError):
@@ -486,9 +483,7 @@ class HopeFXEngine:
 
             self._predictor = get_predictor()
             self._brain.inject(ml_predictor=self._predictor)
-            logger.info(
-                "AdvancedPredictor artifact loaded — influence remains gated by verified active-model skill"
-            )
+            logger.info("AdvancedPredictor artifact loaded — influence remains gated by verified active-model skill")
         except Exception as exc:
             logger.warning("AdvancedPredictor load failed (will degrade): %s", exc)
 
@@ -1033,13 +1028,9 @@ class HopeFXEngine:
                 if isinstance(tick_timestamp, bool):
                     raise TypeError("Boolean timestamp is not a tick time")
                 source_seconds = (
-                    source_timestamp.timestamp()
-                    if isinstance(source_timestamp, datetime) else float(source_timestamp)
+                    source_timestamp.timestamp() if isinstance(source_timestamp, datetime) else float(source_timestamp)
                 )
-                if (
-                    not math.isfinite(source_seconds)
-                    or source_seconds > received_at.timestamp() + 5
-                ):
+                if not math.isfinite(source_seconds) or source_seconds > received_at.timestamp() + 5:
                     logger.warning("Invalid source tick time refused for %s", symbol)
                     return
             except (TypeError, ValueError, OverflowError):
@@ -1074,7 +1065,8 @@ class HopeFXEngine:
                 if self.trading_mode == "paper":
                     previously_seen = max(
                         (
-                            stamp for alias, stamp in self._broker._price_timestamps.items()
+                            stamp
+                            for alias, stamp in self._broker._price_timestamps.items()
                             if alias.replace("/", "").replace("_", "").upper()
                             == symbol.replace("/", "").replace("_", "").upper()
                             and alias in self._broker._fed_symbols
@@ -1088,14 +1080,8 @@ class HopeFXEngine:
                     == symbol.replace("/", "").replace("_", "").upper()
                     and -5 <= dl_age <= dl_limit
                     and dl_stamp.timestamp() > previously_seen
-                    and (
-                        tick_timestamp is None
-                        or dl_stamp.timestamp() >= source_seconds
-                    )
-                    and all(
-                        math.isfinite(value) and value > 0
-                        for value in (dl_tick.bid, dl_tick.mid, dl_tick.ask)
-                    )
+                    and (tick_timestamp is None or dl_stamp.timestamp() >= source_seconds)
+                    and all(math.isfinite(value) and value > 0 for value in (dl_tick.bid, dl_tick.mid, dl_tick.ask))
                     and dl_tick.bid <= dl_tick.mid <= dl_tick.ask
                     and abs(dl_tick.mid - mid) / max(mid, 1.0) < 0.005
                 ):
@@ -1144,12 +1130,8 @@ class HopeFXEngine:
             reconciled_trade_ids: set[str] = set()
             # Committed broker history can contain a closure made by another
             # worker. Consume it only for an exact locally tracked opening ID.
-            local_open_ids = {
-                pos.id for pos in self._position_tracker.get_all_positions()
-            }
-            pending_closures = {
-                closed.trade_id: closed for closed in self._broker._last_observed_closures
-            }
+            local_open_ids = {pos.id for pos in self._position_tracker.get_all_positions()}
+            pending_closures = {closed.trade_id: closed for closed in self._broker._last_observed_closures}
             for closed in self._broker._closed_trades:
                 position_id = getattr(closed, "position_id", None)
                 if isinstance(position_id, str) and position_id in local_open_ids:
@@ -1159,11 +1141,13 @@ class HopeFXEngine:
                 from core.side import normalise_side
 
                 same_symbol = [
-                    pos for pos in self._position_tracker.get_all_positions()
+                    pos
+                    for pos in self._position_tracker.get_all_positions()
                     if pos.symbol.replace("/", "").replace("_", "").upper() == closed_symbol
                 ]
                 candidates = [
-                    pos for pos in same_symbol
+                    pos
+                    for pos in same_symbol
                     if pos.id == getattr(closed, "position_id", None)
                     and normalise_side(pos.side) == normalise_side(closed.side)
                 ]
@@ -1172,24 +1156,22 @@ class HopeFXEngine:
                     not getattr(closed, "position_id", None)
                     or len(candidates) != len(same_symbol)
                     or not candidates
-                    or not math.isclose(
-                        sum(pos.quantity for pos in candidates), exit_quantity, rel_tol=1e-9
-                    )
+                    or not math.isclose(sum(pos.quantity for pos in candidates), exit_quantity, rel_tol=1e-9)
                     or not math.isclose(
                         sum(pos.entry_price * pos.quantity for pos in candidates) / exit_quantity,
-                        float(closed.entry_price), rel_tol=1e-9, abs_tol=1e-8,
+                        float(closed.entry_price),
+                        rel_tol=1e-9,
+                        abs_tol=1e-8,
                     )
                 ):
                     logger.error("Paper closure exposure mismatch for %s; reconciliation required", closed.symbol)
                     continue
-                candidate_evidence = [
-                    (pos, pos.symbol, pos.side, pos.quantity, pos.entry_price)
-                    for pos in candidates
-                ]
+                candidate_evidence = [(pos, pos.symbol, pos.side, pos.quantity, pos.entry_price) for pos in candidates]
                 closed_positions = []
                 for pos, symbol_at_match, side_at_match, quantity_at_match, entry_at_match in candidate_evidence:
                     settled = await self._position_tracker.close_position(
-                        pos.id, float(closed.exit_price),
+                        pos.id,
+                        float(closed.exit_price),
                         expected=(pos, symbol_at_match, side_at_match, quantity_at_match, entry_at_match),
                     )
                     if settled is None:

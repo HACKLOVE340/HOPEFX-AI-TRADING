@@ -1,4 +1,15 @@
 # Gate injection evidence — Group 2 Rule 1.
+#
+# How an `evidence` value is read — one grammar, used by the checker and by
+# tests/unit/test_gate_evidence.py:
+#
+#     evidence  := reference (";" reference)*
+#     reference := path ("::" nodeid)?
+#
+# `path` is relative to the repository root. `nodeid` is the pytest node id
+# after the file (`test_x.py::TestY::test_z`), and a reference that names a
+# node must resolve to a file that defines it. Use `::`, not `:`, so a
+# reference cannot be mistaken for a path containing a colon.
 
 [[gate]]
 id = "position_accounting_measurement_integrity"
@@ -627,7 +638,7 @@ injected = "Replay durable history and reverse unordered records. Count and late
 id = "paper_sql_close_after_account_commit"
 kind = "runtime_guard"
 runs = "brokers/paper_trading.py:PaperTradingBroker.invoke_consistent; PaperTradingBroker._persist_trade"
-evidence = "tests/unit/test_paper_model_outcome_feed.py:test_database_close_is_published_only_after_shared_commit"
+evidence = "tests/unit/test_paper_model_outcome_feed.py::test_database_close_is_published_only_after_shared_commit"
 injected = "Observe real SQLite Trade rows during shared snapshot commit, then reject that commit. No precommit SQL close may appear; failed account commit retains exposure and no SQL close, successful commit publishes one matching settled record. Both cases failed before repair."
 
 [[gate]]

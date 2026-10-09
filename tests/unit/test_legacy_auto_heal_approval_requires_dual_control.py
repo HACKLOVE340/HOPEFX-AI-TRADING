@@ -53,9 +53,7 @@ async def test_legacy_superadmin_approval_cannot_write_the_apply_queue(monkeypat
     monkeypatch.setattr("cache.redis_client.get_sync_redis_client", lambda: redis)
     monkeypatch.setattr(auto_healing, "_log_superadmin_action", lambda *a, **k: None)
 
-    result = await auto_healing.approve_patch(
-        0, user=SimpleNamespace(sub="sue", role="superadmin")
-    )
+    result = await auto_healing.approve_patch(0, user=SimpleNamespace(sub="sue", role="superadmin"))
 
     assert result["ok"] is True
     assert result["status"] == "awaiting_second_approval"
@@ -88,9 +86,7 @@ async def test_legacy_forward_is_write_first_so_failure_does_not_drop_patch(monk
     monkeypatch.setattr("cache.redis_client.get_sync_redis_client", lambda: redis)
     monkeypatch.setattr(auto_healing, "_log_superadmin_action", lambda *a, **k: None)
 
-    result = await auto_healing.approve_patch(
-        0, user=SimpleNamespace(sub="sue", role="superadmin")
-    )
+    result = await auto_healing.approve_patch(0, user=SimpleNamespace(sub="sue", role="superadmin"))
 
     assert result["ok"] is False
     assert redis.lists["heal:pending_approval"] == [raw]
@@ -106,9 +102,7 @@ async def test_legacy_forward_refuses_invalid_json_without_losing_it(monkeypatch
     monkeypatch.setattr("cache.redis_client.get_sync_redis_client", lambda: redis)
     monkeypatch.setattr(auto_healing, "_log_superadmin_action", lambda *a, **k: None)
 
-    result = await auto_healing.approve_patch(
-        0, user=SimpleNamespace(sub="sue", role="superadmin")
-    )
+    result = await auto_healing.approve_patch(0, user=SimpleNamespace(sub="sue", role="superadmin"))
 
     assert result["ok"] is False
     assert redis.lists["heal:pending_approval"] == ["not-json"]

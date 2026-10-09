@@ -39,8 +39,7 @@ class SharedSnapshot:
         return self.payload.get("balance")
 
     def load_state_on_boot(self):
-        return {key: copy.deepcopy(self.payload.get(key, []))
-                for key in ("orders", "positions", "market_state")}
+        return {key: copy.deepcopy(self.payload.get(key, [])) for key in ("orders", "positions", "market_state")}
 
     def load_paper_trades(self):
         return copy.deepcopy(self.payload.get("trades", []))
@@ -85,8 +84,9 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
     async def test_first_tick_marks_broker_and_position_before_bar_closes(self):
         await self.broker.connect()
         await self.engine._position_tracker.add_position(
-            Position(id="order-1", symbol="XAU/USD", side="long", quantity=0.01,
-                     entry_price=2000.0, current_price=2000.0)
+            Position(
+                id="order-1", symbol="XAU/USD", side="long", quantity=0.01, entry_price=2000.0, current_price=2000.0
+            )
         )
         await self.engine._on_tick("XAU/USD", 2009.9, 2010.1, 2010.0)
         self.assertTrue(self.broker.has_live_price("XAU/USD"))
@@ -107,9 +107,7 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_bad_tick_cannot_touch_mark_cache_or_training_window(self):
         await self.broker.connect()
-        for bid, ask, mid in ((float("nan"), 2000.2, 2000.1),
-                              (2001.0, 2000.0, 2000.5),
-                              (0.0, 2000.0, 1000.0)):
+        for bid, ask, mid in ((float("nan"), 2000.2, 2000.1), (2001.0, 2000.0, 2000.5), (0.0, 2000.0, 1000.0)):
             with self.subTest(bid=bid, ask=ask, mid=mid):
                 await self.engine._on_tick("XAU/USD", bid, ask, mid)
                 self.assertFalse(self.broker.has_live_price("XAU/USD"))
@@ -119,9 +117,7 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
     async def test_broker_and_tracker_reflect_mark_then_bracket_close(self):
         await self.broker.connect()
         await self.engine._on_tick("XAU/USD", 1999.9, 2000.1, 2000.0)
-        order = await self.broker.place_market_order(
-            "XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
-        )
+        order = await self.broker.place_market_order("XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0)
         self.assertEqual(len(self.broker.positions), 1)
         await self.engine._position_tracker.add_position(
             Position(
@@ -164,9 +160,7 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
     async def test_stale_polled_tick_cannot_be_retimestamped_or_mark_positions(self):
         await self.broker.connect()
         stamp = datetime.now(timezone.utc) - timedelta(minutes=10)
-        stale = SimpleNamespace(
-            symbol="XAUUSD", bid=1999.9, ask=2000.1, mid=2000.0, timestamp=stamp
-        )
+        stale = SimpleNamespace(symbol="XAUUSD", bid=1999.9, ask=2000.1, mid=2000.0, timestamp=stamp)
         self.broker._latest_ticks["XAUUSD"] = stale
         await self.engine._poll_symbol("XAUUSD")
         self.assertFalse(self.broker.has_live_price("XAUUSD"))
@@ -177,8 +171,13 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
         await self.broker.connect()
         old = datetime.now(timezone.utc) - timedelta(minutes=10)
         dl = SimpleNamespace(
-            symbol="XAUUSD", bid=2008.9, ask=2009.1, mid=2009.0,
-            spread=0.2, timestamp=old, is_valid=lambda: True,
+            symbol="XAUUSD",
+            bid=2008.9,
+            ask=2009.1,
+            mid=2009.0,
+            spread=0.2,
+            timestamp=old,
+            is_valid=lambda: True,
         )
         self.engine._dl_orchestrator = SimpleNamespace(get_latest_tick=lambda: dl)
         await self.engine._on_tick("XAU/USD", 1999.9, 2000.1, 2000.0)
@@ -189,8 +188,13 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
     async def test_wrong_symbol_enrichment_cannot_change_paper_mark(self):
         await self.broker.connect()
         dl = SimpleNamespace(
-            symbol="XAGUSD", bid=2008.9, ask=2009.1, mid=2009.0,
-            spread=0.2, timestamp=datetime.now(timezone.utc), is_valid=lambda: True,
+            symbol="XAGUSD",
+            bid=2008.9,
+            ask=2009.1,
+            mid=2009.0,
+            spread=0.2,
+            timestamp=datetime.now(timezone.utc),
+            is_valid=lambda: True,
         )
         self.engine._dl_orchestrator = SimpleNamespace(get_latest_tick=lambda: dl)
         await self.engine._on_tick("XAU/USD", 1999.9, 2000.1, 2000.0)
@@ -199,12 +203,20 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
     async def test_stale_source_cannot_be_laundered_by_fresh_enrichment(self):
         await self.broker.connect()
         dl = SimpleNamespace(
-            symbol="XAUUSD", bid=2008.9, ask=2009.1, mid=2009.0,
-            spread=0.2, timestamp=datetime.now(timezone.utc), is_valid=lambda: True,
+            symbol="XAUUSD",
+            bid=2008.9,
+            ask=2009.1,
+            mid=2009.0,
+            spread=0.2,
+            timestamp=datetime.now(timezone.utc),
+            is_valid=lambda: True,
         )
         self.engine._dl_orchestrator = SimpleNamespace(get_latest_tick=lambda: dl)
         await self.engine._on_tick(
-            "XAU/USD", 1999.9, 2000.1, 2000.0,
+            "XAU/USD",
+            1999.9,
+            2000.1,
+            2000.0,
             datetime.now(timezone.utc) - timedelta(minutes=10),
         )
         self.assertFalse(self.broker.has_live_price("XAU/USD"))
@@ -214,8 +226,13 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
         await self.broker.connect()
         stamp = datetime.now(timezone.utc) - timedelta(seconds=30)
         dl = SimpleNamespace(
-            symbol="XAUUSD", bid=2008.9, ask=2009.1, mid=2009.0,
-            spread=0.2, timestamp=stamp, is_valid=lambda: True,
+            symbol="XAUUSD",
+            bid=2008.9,
+            ask=2009.1,
+            mid=2009.0,
+            spread=0.2,
+            timestamp=stamp,
+            is_valid=lambda: True,
         )
         self.engine._dl_orchestrator = SimpleNamespace(get_latest_tick=lambda: dl)
         await self.engine._on_tick("XAU/USD", 1999.9, 2000.1, 2000.0)
@@ -227,12 +244,8 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
         await self.broker.connect()
         now = datetime.now(timezone.utc)
         await self.engine._on_tick("XAU/USD", 1999.9, 2000.1, 2000.0, now)
-        await self.broker.place_market_order(
-            "XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
-        )
-        await self.engine._on_tick(
-            "XAU/USD", 2024.9, 2025.1, 2025.0, now - timedelta(seconds=1)
-        )
+        await self.broker.place_market_order("XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0)
+        await self.engine._on_tick("XAU/USD", 2024.9, 2025.1, 2025.0, now - timedelta(seconds=1))
         self.assertEqual(len(self.broker.positions), 1)
         self.assertEqual(self.broker.market_prices["XAU/USD"], 2000.0)
 
@@ -240,24 +253,24 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
         await self.broker.connect()
         now = datetime.now(timezone.utc)
         await self.engine._on_tick("XAU/USD", 1999.9, 2000.1, 2000.0, now)
-        await self.broker.place_market_order(
-            "XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
-        )
+        await self.broker.place_market_order("XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0)
         await self.engine._on_tick("XAU/USD", 2024.9, 2025.1, 2025.0, now)
         self.assertEqual(len(self.broker.positions), 1)
 
     async def test_cached_enrichment_does_not_mask_newer_protective_quote(self):
         await self.broker.connect()
         dl = SimpleNamespace(
-            symbol="XAUUSD", bid=2018.9, ask=2019.1, mid=2019.0,
-            spread=0.2, timestamp=datetime.now(timezone.utc) - timedelta(seconds=30),
+            symbol="XAUUSD",
+            bid=2018.9,
+            ask=2019.1,
+            mid=2019.0,
+            spread=0.2,
+            timestamp=datetime.now(timezone.utc) - timedelta(seconds=30),
             is_valid=lambda: True,
         )
         self.engine._dl_orchestrator = SimpleNamespace(get_latest_tick=lambda: dl)
         await self.engine._on_tick("XAU/USD", 2018.9, 2019.1, 2019.0)
-        await self.broker.place_market_order(
-            "XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
-        )
+        await self.broker.place_market_order("XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0)
         await self.engine._on_tick("XAU/USD", 2024.9, 2025.1, 2025.0)
         self.assertEqual(len(self.broker.positions), 0)
 
@@ -274,16 +287,22 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
                 broker = PaperTradingBroker(user_id=f"bracket-{opening}-{price}", seed=1)
                 broker._redis_state = None
                 await broker.connect()
-                start = SimpleNamespace(symbol="XAU/USD", bid=1999.9, ask=2000.1,
-                                        mid=2000.0, timestamp=datetime.now(timezone.utc))
+                start = SimpleNamespace(
+                    symbol="XAU/USD", bid=1999.9, ask=2000.1, mid=2000.0, timestamp=datetime.now(timezone.utc)
+                )
                 self.assertTrue(broker.observe_tick(start))
                 await broker.place_market_order(
-                    "XAU/USD", opening, 0.01,
+                    "XAU/USD",
+                    opening,
+                    0.01,
                     stop_loss=1990.0 if opening == "BUY" else 2010.0,
                     take_profit=2020.0 if opening == "BUY" else 1980.0,
                 )
                 next_tick = SimpleNamespace(
-                    symbol="XAU/USD", bid=price[0], ask=price[1], mid=price[2],
+                    symbol="XAU/USD",
+                    bid=price[0],
+                    ask=price[1],
+                    mid=price[2],
                     timestamp=datetime.now(timezone.utc) + timedelta(milliseconds=1),
                 )
                 self.assertTrue(broker.observe_tick(next_tick))
@@ -299,12 +318,16 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
     async def test_opposite_side_tracker_exposure_is_not_deleted_by_broker_close(self):
         await self.broker.connect()
         await self.engine._on_tick("XAU/USD", 1999.9, 2000.1, 2000.0)
-        await self.broker.place_market_order(
-            "XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
-        )
+        await self.broker.place_market_order("XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0)
         await self.engine._position_tracker.add_position(
-            Position(id="unrelated-short", symbol="XAU/USD", side="short",
-                     quantity=0.01, entry_price=2000.0, current_price=2000.0)
+            Position(
+                id="unrelated-short",
+                symbol="XAU/USD",
+                side="short",
+                quantity=0.01,
+                entry_price=2000.0,
+                current_price=2000.0,
+            )
         )
         await self.engine._on_tick("XAU/USD", 2024.9, 2025.1, 2025.0)
         self.assertEqual(len(self.broker.positions), 0)
@@ -314,13 +337,16 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
     async def test_same_side_unrelated_tracker_exposure_is_not_deleted(self):
         await self.broker.connect()
         await self.engine._on_tick("XAU/USD", 1999.9, 2000.1, 2000.0)
-        order = await self.broker.place_market_order(
-            "XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
-        )
+        order = await self.broker.place_market_order("XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0)
         await self.engine._position_tracker.add_position(
-            Position(id="unrelated-long", symbol="XAU/USD", side="long",
-                     quantity=0.01, entry_price=order.average_price,
-                     current_price=order.average_price)
+            Position(
+                id="unrelated-long",
+                symbol="XAU/USD",
+                side="long",
+                quantity=0.01,
+                entry_price=order.average_price,
+                current_price=order.average_price,
+            )
         )
         await self.engine._on_tick("XAU/USD", 2024.9, 2025.1, 2025.0)
         self.assertEqual(len(self.broker.positions), 0)
@@ -330,14 +356,17 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
     async def test_account_query_cannot_apply_bad_external_feed_quote(self):
         await self.broker.connect()
         now = datetime.now(timezone.utc)
-        self.assertTrue(self.broker.observe_tick(SimpleNamespace(
-            symbol="XAU/USD", bid=1999.9, ask=2000.1, mid=2000.0, timestamp=now
-        )))
-        await self.broker.place_market_order(
-            "XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
+        self.assertTrue(
+            self.broker.observe_tick(
+                SimpleNamespace(symbol="XAU/USD", bid=1999.9, ask=2000.1, mid=2000.0, timestamp=now)
+            )
         )
+        await self.broker.place_market_order("XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0)
         invalid = SimpleNamespace(
-            symbol="XAGUSD", bid=2025.1, ask=2024.9, mid=2025.0,
+            symbol="XAGUSD",
+            bid=2025.1,
+            ask=2024.9,
+            mid=2025.0,
             timestamp=now + timedelta(milliseconds=1),
         )
         self.broker.set_price_feed(SimpleNamespace(get_last_price=lambda _symbol: invalid))
@@ -348,15 +377,18 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
     async def test_account_query_cannot_roll_mark_back_to_stale_feed(self):
         await self.broker.connect()
         now = datetime.now(timezone.utc)
-        self.assertTrue(self.broker.observe_tick(SimpleNamespace(
-            symbol="XAU/USD", bid=1999.9, ask=2000.1, mid=2000.0, timestamp=now
-        )))
-        await self.broker.place_market_order(
-            "XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
+        self.assertTrue(
+            self.broker.observe_tick(
+                SimpleNamespace(symbol="XAU/USD", bid=1999.9, ask=2000.1, mid=2000.0, timestamp=now)
+            )
         )
+        await self.broker.place_market_order("XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0)
         self.broker._latest_ticks.clear()
         stale = SimpleNamespace(
-            symbol="XAU/USD", bid=2024.9, ask=2025.1, mid=2025.0,
+            symbol="XAU/USD",
+            bid=2024.9,
+            ask=2025.1,
+            mid=2025.0,
             timestamp=now - timedelta(minutes=10),
         )
         self.broker.set_price_feed(SimpleNamespace(get_last_price=lambda _symbol: stale))
@@ -367,11 +399,16 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
     async def test_bad_external_feed_cannot_supply_directional_fill_quote(self):
         await self.broker.connect()
         now = datetime.now(timezone.utc)
-        self.assertTrue(self.broker.observe_tick(SimpleNamespace(
-            symbol="XAU/USD", bid=1999.9, ask=2000.1, mid=2000.0, timestamp=now
-        )))
+        self.assertTrue(
+            self.broker.observe_tick(
+                SimpleNamespace(symbol="XAU/USD", bid=1999.9, ask=2000.1, mid=2000.0, timestamp=now)
+            )
+        )
         invalid = SimpleNamespace(
-            symbol="XAGUSD", bid=1900.9, ask=1901.1, mid=1901.0,
+            symbol="XAGUSD",
+            bid=1900.9,
+            ask=1901.1,
+            mid=1901.0,
             timestamp=now + timedelta(milliseconds=1),
         )
         self.broker.set_price_feed(SimpleNamespace(get_last_price=lambda _symbol: invalid))
@@ -381,7 +418,10 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
     async def test_direct_paper_tick_rejects_boolean_quote(self):
         await self.broker.connect()
         invalid = SimpleNamespace(
-            symbol="XAU/USD", bid=True, ask=2.0, mid=1.5,
+            symbol="XAU/USD",
+            bid=True,
+            ask=2.0,
+            mid=1.5,
             timestamp=datetime.now(timezone.utc),
         )
         self.assertFalse(self.broker.observe_tick(invalid))
@@ -391,15 +431,22 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
         await self.broker.connect()
         now = datetime.now(timezone.utc)
         await self.engine._on_tick("XAU/USD", 1999.9, 2000.1, 2000.0, now)
-        order = await self.broker.place_market_order(
-            "XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
+        order = await self.broker.place_market_order("XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0)
+        await self.engine._position_tracker.add_position(
+            Position(
+                id=order.id,
+                symbol="XAU/USD",
+                side="long",
+                quantity=0.01,
+                entry_price=order.average_price,
+                current_price=order.average_price,
+            )
         )
-        await self.engine._position_tracker.add_position(Position(
-            id=order.id, symbol="XAU/USD", side="long", quantity=0.01,
-            entry_price=order.average_price, current_price=order.average_price,
-        ))
         target = SimpleNamespace(
-            symbol="XAU/USD", bid=2024.9, ask=2025.1, mid=2025.0,
+            symbol="XAU/USD",
+            bid=2024.9,
+            ask=2025.1,
+            mid=2025.0,
             timestamp=now + timedelta(milliseconds=1),
         )
         self.broker.set_price_feed(SimpleNamespace(get_last_price=lambda _symbol: target))
@@ -408,7 +455,10 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(self.engine._position_tracker.get_position(order.id))
         self.broker.set_price_feed(None)
         await self.engine._on_tick(
-            "XAU/USD", 2025.9, 2026.1, 2026.0,
+            "XAU/USD",
+            2025.9,
+            2026.1,
+            2026.0,
             now + timedelta(milliseconds=2),
         )
         self.assertIsNone(self.engine._position_tracker.get_position(order.id))
@@ -418,18 +468,25 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
         await self.broker.connect()
         now = datetime.now(timezone.utc)
         await self.engine._on_tick("XAU/USD", 1999.9, 2000.1, 2000.0, now)
-        order = await self.broker.place_market_order(
-            "XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
+        order = await self.broker.place_market_order("XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0)
+        await self.engine._position_tracker.add_position(
+            Position(
+                id=order.id,
+                symbol="XAU/USD",
+                side="long",
+                quantity=0.01,
+                entry_price=order.average_price,
+                current_price=order.average_price,
+            )
         )
-        await self.engine._position_tracker.add_position(Position(
-            id=order.id, symbol="XAU/USD", side="long", quantity=0.01,
-            entry_price=order.average_price, current_price=order.average_price,
-        ))
         tracker = self.engine._position_tracker
         self.engine._risk_manager = SimpleNamespace(notify_position_closed=unittest.mock.Mock())
         with patch.object(tracker, "close_position", new_callable=AsyncMock, return_value=None):
             await self.engine._on_tick(
-                "XAU/USD", 2024.9, 2025.1, 2025.0,
+                "XAU/USD",
+                2024.9,
+                2025.1,
+                2025.0,
                 now + timedelta(milliseconds=1),
             )
         self.assertEqual(len(self.broker._last_observed_closures), 1)
@@ -440,17 +497,25 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
         await self.broker.connect()
         now = datetime.now(timezone.utc)
         await self.engine._on_tick("XAU/USD", 1999.9, 2000.1, 2000.0, now)
-        order = await self.broker.place_market_order(
-            "XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
+        order = await self.broker.place_market_order("XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0)
+        await self.engine._position_tracker.add_position(
+            Position(
+                id=order.id,
+                symbol="XAU/USD",
+                side="long",
+                quantity=0.01,
+                entry_price=order.average_price,
+                current_price=order.average_price,
+            )
         )
-        await self.engine._position_tracker.add_position(Position(
-            id=order.id, symbol="XAU/USD", side="long", quantity=0.01,
-            entry_price=order.average_price, current_price=order.average_price,
-        ))
         tracker = self.engine._position_tracker
         replacement = Position(
-            id=order.id, symbol="XAU/USD", side="long", quantity=0.01,
-            entry_price=order.average_price, current_price=order.average_price,
+            id=order.id,
+            symbol="XAU/USD",
+            side="long",
+            quantity=0.01,
+            entry_price=order.average_price,
+            current_price=order.average_price,
         )
         self.engine._risk_manager = SimpleNamespace(notify_position_closed=unittest.mock.Mock())
         original_close = tracker.close_position
@@ -461,7 +526,10 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(tracker, "close_position", side_effect=replace_before_close):
             await self.engine._on_tick(
-                "XAU/USD", 2024.9, 2025.1, 2025.0,
+                "XAU/USD",
+                2024.9,
+                2025.1,
+                2025.0,
                 now + timedelta(milliseconds=1),
             )
         self.assertIs(tracker.get_position(order.id), replacement)
@@ -472,13 +540,17 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
         await self.broker.connect()
         now = datetime.now(timezone.utc)
         await self.engine._on_tick("XAU/USD", 1999.9, 2000.1, 2000.0, now)
-        order = await self.broker.place_market_order(
-            "XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
+        order = await self.broker.place_market_order("XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0)
+        await self.engine._position_tracker.add_position(
+            Position(
+                id=order.id,
+                symbol="XAU/USD",
+                side="long",
+                quantity=0.01,
+                entry_price=order.average_price,
+                current_price=order.average_price,
+            )
         )
-        await self.engine._position_tracker.add_position(Position(
-            id=order.id, symbol="XAU/USD", side="long", quantity=0.01,
-            entry_price=order.average_price, current_price=order.average_price,
-        ))
         tracker = self.engine._position_tracker
         original_close = tracker.close_position
 
@@ -488,7 +560,10 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(tracker, "close_position", side_effect=alter_before_close):
             await self.engine._on_tick(
-                "XAU/USD", 2024.9, 2025.1, 2025.0,
+                "XAU/USD",
+                2024.9,
+                2025.1,
+                2025.0,
                 now + timedelta(milliseconds=1),
             )
         self.assertIsNotNone(tracker.get_position(order.id))
@@ -500,27 +575,41 @@ class SharedPaperTickBridgeTests(unittest.IsolatedAsyncioTestCase):
         await self.broker.connect()
         now = datetime.now(timezone.utc)
         await self.engine._on_tick("XAU/USD", 1999.9, 2000.1, 2000.0, now)
-        order = await self.broker.place_market_order(
-            "XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
+        order = await self.broker.place_market_order("XAU/USD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0)
+        await self.engine._position_tracker.add_position(
+            Position(
+                id=order.id,
+                symbol="XAU/USD",
+                side="long",
+                quantity=0.01,
+                entry_price=order.average_price,
+                current_price=order.average_price,
+            )
         )
-        await self.engine._position_tracker.add_position(Position(
-            id=order.id, symbol="XAU/USD", side="long", quantity=0.01,
-            entry_price=order.average_price, current_price=order.average_price,
-        ))
         with patch.object(PaperTradingBroker, "_init_redis_state"):
             other = PaperTradingBroker(user_id="tick-bridge", seed=1)
         other._redis_state = store
         self.assertTrue(await other.connect())
-        self.assertTrue(other.observe_tick(SimpleNamespace(
-            symbol="XAU/USD", bid=2024.9, ask=2025.1, mid=2025.0,
-            timestamp=now + timedelta(milliseconds=1),
-        )))
+        self.assertTrue(
+            other.observe_tick(
+                SimpleNamespace(
+                    symbol="XAU/USD",
+                    bid=2024.9,
+                    ask=2025.1,
+                    mid=2025.0,
+                    timestamp=now + timedelta(milliseconds=1),
+                )
+            )
+        )
         self.assertEqual(len(store.payload["trades"]), 1)
         self.assertEqual(self.broker._last_observed_closures, ())
         self.assertIsNotNone(self.engine._position_tracker.get_position(order.id))
 
         await self.engine._on_tick(
-            "XAU/USD", 2025.9, 2026.1, 2026.0,
+            "XAU/USD",
+            2025.9,
+            2026.1,
+            2026.0,
             now + timedelta(milliseconds=2),
         )
         self.assertIsNone(self.engine._position_tracker.get_position(order.id))

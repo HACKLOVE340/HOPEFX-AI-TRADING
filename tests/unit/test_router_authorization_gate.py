@@ -21,7 +21,9 @@ def _router_with_broker():
 
     r = SmartRouter()
     broker = MagicMock()
-    broker.place_order = AsyncMock(return_value={"status": "filled", "fill_price": 2350.0, "quantity": 0.01, "order_id": "venue-fill"})
+    broker.place_order = AsyncMock(
+        return_value={"status": "filled", "fill_price": 2350.0, "quantity": 0.01, "order_id": "venue-fill"}
+    )
     r.add_broker("b1", broker)
     r._states["b1"] = BrokerState(broker_id="b1", ema_latency_ms=10.0, fill_rate=0.99)
     return r

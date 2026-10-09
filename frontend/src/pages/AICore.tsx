@@ -104,7 +104,7 @@ const Verdict: React.FC<{ ok: boolean; yes: string; no: string }> = ({ ok, yes, 
 const Stat: React.FC<{ name: string; value: React.ReactNode; sub?: string; color?: string }> = ({ name, value, sub, color }) => (
   <div style={{ ...panel, padding: '12px 14px', flex: 1, minWidth: 150 }}>
     <div style={label}>{name}</div>
-    <div style={{ fontSize: 20, fontWeight: 850, marginTop: 4, color: color ?? COLOR.text }}>{value}</div>
+    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 850, marginTop: 4, color: color ?? COLOR.text }}>{value}</div>
     {sub && <div style={{ color: COLOR.muted, fontSize: 'var(--fs-micro)', marginTop: 3 }}>{sub}</div>}
   </div>
 );

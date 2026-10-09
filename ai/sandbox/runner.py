@@ -193,11 +193,7 @@ def run(
         )
     wall_limit = budget.timeout_s if timeout_s is None else timeout_s
     try:
-        if (
-            isinstance(wall_limit, bool)
-            or not math.isfinite(wall_limit)
-            or wall_limit <= 0
-        ):
+        if isinstance(wall_limit, bool) or not math.isfinite(wall_limit) or wall_limit <= 0:
             raise ValueError("invalid timeout")
         cpu_limit = max(
             1,
@@ -209,9 +205,7 @@ def run(
         as_limit = max(
             64 * 1024 * 1024,
             min(
-                budget.address_space_bytes
-                if address_space_bytes is None
-                else int(address_space_bytes),
+                budget.address_space_bytes if address_space_bytes is None else int(address_space_bytes),
                 MAX_ADDRESS_SPACE_BYTES,
             ),
         )
@@ -236,9 +230,7 @@ def run(
                     duration_ms=(time.perf_counter() - started) * 1000,
                 )
         except ImportError:  # the pre-filter is optional, the containment is not
-            logger.warning(
-                "ai.sandbox: static pre-filter unavailable; continuing with containment only"
-            )
+            logger.warning("ai.sandbox: static pre-filter unavailable; continuing with containment only")
 
     env = {name: os.environ[name] for name in _ENV_ALLOWLIST if name in os.environ}
     env["PYTHONNOUSERSITE"] = "1"

@@ -232,7 +232,7 @@ function TabBar({
             <span style={{ textTransform: 'uppercase' }}>{label}</span>
             {badge !== undefined && badge > 0 && (
               <span style={{
-                fontSize: 9, fontWeight: 800,
+                fontSize: 'var(--fs-micro)', fontWeight: 800,
                 background: isActive ? `${color}25` : 'var(--border)',
                 color: isActive ? color : 'var(--text-muted)',
                 padding: '0px 4px', borderRadius: 8, lineHeight: '14px',

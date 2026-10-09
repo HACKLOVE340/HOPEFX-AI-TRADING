@@ -185,14 +185,28 @@ async def test_an_unrelated_system_message_reloads_nothing():
 
 
 class _OrderManager:
+    """Mirrors AdvancedOrderManager's real tick interface.
+
+    The real manager exposes ``on_tick(message)`` — it records the latest mid
+    per symbol, and its own monitor loop evaluates OCO / trailing / stop-limit
+    triggers against those prices.  (The wiring used to call
+    ``evaluate_triggers(symbol, bid, ask)``, a method that does not exist on
+    the real manager, so it raised on every tick.)
+    """
+
     def __init__(self):
-        self.evaluated: list = []
+        self.latest_prices: dict[str, float] = {}
+        self.ticks: list = []
 
-    async def evaluate_triggers(self, symbol, bid, ask):
-        self.evaluated.append((symbol, bid, ask))
+    def on_tick(self, message: dict) -> None:
+        self.ticks.append(message)
+        symbol = message.get("symbol", "")
+        mid = message.get("mid")
+        if symbol and mid is not None:
+            self.latest_prices[symbol] = float(mid)
 
 
-async def test_a_tick_evaluates_advanced_order_triggers():
+async def test_a_tick_feeds_the_managers_latest_prices():
     from core.event_bus import CH_TICK
     from core.roadmap_event_wiring import wire_roadmap_events
 
@@ -203,21 +217,21 @@ async def test_a_tick_evaluates_advanced_order_triggers():
 
     assert "advanced_order_manager" in wired
     for h in _handlers(CH_TICK):
-        await h({"symbol": "XAU_USD", "bid": "4001.5", "ask": "4001.9"})
+        await h({"symbol": "XAU_USD", "bid": "4001.5", "ask": "4001.9", "mid": "4001.7"})
 
-    assert om.evaluated == [("XAU_USD", 4001.5, 4001.9)], "bid/ask must reach the manager as floats"
+    assert om.latest_prices == {"XAU_USD": 4001.7}, "the mid must reach the manager as a float"
 
 
 @pytest.mark.parametrize(
     "tick",
     [
         {"bid": 1.0, "ask": 1.1},  # no symbol
-        {"symbol": "XAU_USD", "ask": 1.1},  # no bid
-        {"symbol": "XAU_USD", "bid": 1.0},  # no ask
+        {"symbol": "XAU_USD", "ask": 1.1},  # no mid
+        {"symbol": "XAU_USD", "bid": 1.0},  # no mid
         {},  # nothing
     ],
 )
-async def test_an_incomplete_tick_does_not_evaluate_triggers(tick):
+async def test_an_incomplete_tick_does_not_feed_the_manager(tick):
     """A partial tick must be skipped, not passed through as None or 0."""
     from core.event_bus import CH_TICK
     from core.roadmap_event_wiring import wire_roadmap_events
@@ -230,7 +244,8 @@ async def test_an_incomplete_tick_does_not_evaluate_triggers(tick):
     for h in _handlers(CH_TICK):
         await h(tick)
 
-    assert om.evaluated == []
+    assert om.latest_prices == {}
+    assert om.ticks == []
 
 
 # ── Continuous learning ───────────────────────────────────────────────────────

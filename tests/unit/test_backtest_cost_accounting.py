@@ -81,9 +81,7 @@ def test_overnight_financing_is_attributed_to_closed_trade_and_equity():
 
     expected_net = -(entry["commission"] + exit_["commission"] + financing)
     assert trade["financing"] == pytest.approx(financing)
-    assert trade["total_costs"] == pytest.approx(
-        entry["commission"] + exit_["commission"] + financing
-    )
+    assert trade["total_costs"] == pytest.approx(entry["commission"] + exit_["commission"] + financing)
     assert trade["net_pnl"] == pytest.approx(expected_net)
     assert broker.get_equity() == pytest.approx(100_000.0 + expected_net)
 
@@ -148,9 +146,7 @@ def test_cost_multiplier_must_be_finite_and_positive(value):
 
 def test_open_position_at_end_blocks_complete_cost_certification():
     config = _config()
-    engine = __import__("backtesting.engine_config", fromlist=["BacktestEngine"]).BacktestEngine(
-        config
-    )
+    engine = __import__("backtesting.engine_config", fromlist=["BacktestEngine"]).BacktestEngine(config)
 
     assert engine.broker.place_market_order("XAUUSD", "buy", 1.0, 2000.0)["success"]
     assert engine.broker.place_market_order("XAUUSD", "sell", 1.0, 2050.0)["success"]

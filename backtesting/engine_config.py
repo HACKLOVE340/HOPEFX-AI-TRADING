@@ -216,9 +216,7 @@ class HistoricalDataLoader:
                     df = df.dropna(subset=["timestamp"])
                     start_ts = pd.Timestamp(start)
                     end_ts = pd.Timestamp(end)
-                    start_ts = (
-                        start_ts.tz_localize("UTC") if start_ts.tzinfo is None else start_ts.tz_convert("UTC")
-                    )
+                    start_ts = start_ts.tz_localize("UTC") if start_ts.tzinfo is None else start_ts.tz_convert("UTC")
                     end_ts = end_ts.tz_localize("UTC") if end_ts.tzinfo is None else end_ts.tz_convert("UTC")
                     df = df[(df["timestamp"] >= start_ts) & (df["timestamp"] <= end_ts)].copy()
                     if not df.empty:
@@ -435,9 +433,7 @@ class SimulatedBroker:
                 del self.positions[symbol]
             else:
                 pos["quantity"] = remaining
-                pos["entry_commission"] = max(
-                    0.0, float(pos.get("entry_commission", 0.0)) - entry_commission
-                )
+                pos["entry_commission"] = max(0.0, float(pos.get("entry_commission", 0.0)) - entry_commission)
                 pos["overnight_cost"] = max(0.0, float(pos.get("overnight_cost", 0.0)) - financing)
 
             return {
@@ -1321,9 +1317,7 @@ class BacktestEngine:
             "total_attributed_costs": float(sum(t.get("total_costs", 0.0) for t in trades)),
             "open_positions_at_end": len(self.broker.positions),
             "cost_attribution_complete": bool(
-                self.config.use_unified_costs
-                and self.config.slippage_model != "none"
-                and not self.broker.positions
+                self.config.use_unified_costs and self.config.slippage_model != "none" and not self.broker.positions
             ),
             "mark_to_market_drawdown": True,
             "lookahead_protection": self.lookahead_protection,

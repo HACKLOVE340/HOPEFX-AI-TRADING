@@ -118,7 +118,7 @@ const TradePressureGauge = memo(({ pressure }: { pressure: number }) => {
           {pressure.toFixed(0)}
         </text>
       </svg>
-      <div style={{ textAlign: 'center', fontFamily: '"JetBrains Mono", monospace', fontSize: 9, color: COLORS.text.muted, letterSpacing: '0.08em' }}>
+      <div style={{ textAlign: 'center', fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.text.muted, letterSpacing: '0.08em' }}>
         {pressure > 70 ? 'BULLISH' : pressure < 30 ? 'BEARISH' : 'NEUTRAL'}
       </div>
     </div>
@@ -241,9 +241,9 @@ const MicrostructurePanel: React.FC = () => {
       <div style={s.header}>
         <span style={s.title}>MICROSTRUCTURE</span>
         <div style={s.tickDir}>
-          {micro?.tickDirection === 'up'   && <span style={{ color: COLORS.profit.base, fontSize: 14 }}>▲</span>}
-          {micro?.tickDirection === 'down' && <span style={{ color: COLORS.loss.base,   fontSize: 14 }}>▼</span>}
-          {micro?.tickDirection === 'flat' && <span style={{ color: COLORS.text.muted,  fontSize: 14 }}>—</span>}
+          {micro?.tickDirection === 'up'   && <span style={{ color: COLORS.profit.base, fontSize: 'var(--fs-body)'}}>▲</span>}
+          {micro?.tickDirection === 'down' && <span style={{ color: COLORS.loss.base,   fontSize: 'var(--fs-body)'}}>▼</span>}
+          {micro?.tickDirection === 'flat' && <span style={{ color: COLORS.text.muted,  fontSize: 'var(--fs-body)'}}>—</span>}
           <span style={s.tickLabel}>{micro?.tickDirection?.toUpperCase() ?? '—'}</span>
         </div>
       </div>
@@ -336,7 +336,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   gaugeTitle: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 9,
+    fontSize: 'var(--fs-micro)',
     color: COLORS.text.muted,
     letterSpacing: '0.1em',
     textTransform: 'uppercase' as const,
@@ -345,7 +345,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   gaugeValue: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 16,
+    fontSize: 'var(--fs-value)',
     fontWeight: 700,
     letterSpacing: '-0.01em',
   },

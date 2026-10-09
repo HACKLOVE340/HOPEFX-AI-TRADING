@@ -257,7 +257,6 @@ async def test_shadow_deployment_loads_verified_staging_candidate_with_provenanc
     assert pipe._shadow._shadow_models["candidate"] is model
 
 
-
 @pytest.mark.asyncio
 async def test_repeated_scores_on_one_market_bar_create_only_one_shadow_sample():
     from ml.continuous_learning import ContinuousLearningPipeline
@@ -292,7 +291,6 @@ async def test_repeated_scores_on_one_market_bar_create_only_one_shadow_sample()
     await pipe._resolve_pending_outcomes()
 
     assert pipe._shadow.get_shadow_results()["candidate"].predictions == 1
-
 
 
 @pytest.mark.asyncio

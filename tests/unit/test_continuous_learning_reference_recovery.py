@@ -20,9 +20,15 @@ async def test_reference_excludes_unavailable_macro_and_live_features(monkeypatc
         index=idx,
     )
     external = [
-        "im_gold_dxy_div", "im_gold_strong_demand", "cot_large_spec_proxy",
-        "cot_cb_buying_proxy", "cot_cb_buying_freq20", "cot_geopolitical",
-        "cot_geo_score20", "macro_dxy_ret", "dl_spread",
+        "im_gold_dxy_div",
+        "im_gold_strong_demand",
+        "cot_large_spec_proxy",
+        "cot_cb_buying_proxy",
+        "cot_cb_buying_freq20",
+        "cot_geopolitical",
+        "cot_geo_score20",
+        "macro_dxy_ret",
+        "dl_spread",
     ]
 
     def build(_frame, **kwargs):

@@ -57,7 +57,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
             border: 'none',
             color: ls.color,
             cursor: 'pointer',
-            fontSize: 14,
+            fontSize: 'var(--fs-body)',
             lineHeight: 1,
             opacity: 0.7,
             padding: 2,

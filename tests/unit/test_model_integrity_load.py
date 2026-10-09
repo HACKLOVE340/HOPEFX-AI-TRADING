@@ -31,6 +31,7 @@ def test_untracked_model_allowed_with_warning(tmp_path):
 
 def test_tracked_model_checksum_mismatch_rejected(monkeypatch):
     p = AdvancedModelPredictor()  # tracked path
-    # Simulate the on-disk file differing from the registry checksum.
-    monkeypatch.setattr("ml.verify_model._sha256", lambda path: "0" * 64)
+    # Simulate the on-disk file differing from the registry checksum. The live
+    # check is ModelRegistry.verify, which hashes through model_registry.sha256_file.
+    monkeypatch.setattr("ml.model_registry.sha256_file", lambda path, chunk=0: "0" * 64)
     assert p._verify_model_integrity() is False

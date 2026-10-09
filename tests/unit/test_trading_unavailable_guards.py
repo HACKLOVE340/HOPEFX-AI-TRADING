@@ -16,9 +16,7 @@ from api.auth import TokenPayload
 async def test_unavailable_risk_blocks_order(monkeypatch):
     monkeypatch.setattr(trading, "app_state", SimpleNamespace(risk_manager=None))
     with pytest.raises(HTTPException) as caught:
-        await trading._apply_risk_checks(
-            trading.OrderRequest(symbol="XAUUSD", side="buy", quantity=1), "alice"
-        )
+        await trading._apply_risk_checks(trading.OrderRequest(symbol="XAUUSD", side="buy", quantity=1), "alice")
     assert caught.value.status_code == 503
 
 
@@ -60,9 +58,7 @@ async def test_missing_reference_price_cannot_skip_position_risk(monkeypatch):
 
     monkeypatch.setattr(trading, "_resolve_account", resolve)
     with pytest.raises(HTTPException) as caught:
-        await trading._run_standard_risk_check(
-            trading.OrderRequest(symbol="XAUUSD", side="buy", quantity=1), "alice"
-        )
+        await trading._run_standard_risk_check(trading.OrderRequest(symbol="XAUUSD", side="buy", quantity=1), "alice")
     assert caught.value.status_code == 503
 
 
@@ -90,8 +86,6 @@ async def test_shared_close_refuses_unmeasured_ownership(monkeypatch, factory):
 
     monkeypatch.setattr(trading, "_resolve_account", resolve)
     with pytest.raises(HTTPException) as caught:
-        await trading.close_position(
-            "someone-elses-position", TokenPayload(sub="alice", role="trader")
-        )
+        await trading.close_position("someone-elses-position", TokenPayload(sub="alice", role="trader"))
     assert caught.value.status_code == 403
     assert not calls

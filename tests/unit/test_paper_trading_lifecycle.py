@@ -79,9 +79,7 @@ def test_marks_use_attached_feed(paper):
     paper.place_order("XAUUSD", OrderSide.BUY, OrderType.MARKET, 2)
     paper.set_price_feed(
         SimpleNamespace(
-            get_last_price=lambda symbol: SimpleNamespace(
-                bid=2020, ask=2020, mid=2020, timestamp=time.time()
-            )
+            get_last_price=lambda symbol: SimpleNamespace(bid=2020, ask=2020, mid=2020, timestamp=time.time())
         )
     )
     account = paper._get_account_info_sync()
@@ -116,9 +114,7 @@ async def test_history_and_orders_restore_with_brackets_and_fees(paper):
     redis = Redis()
     paper._redis_state = RedisStateStore(redis, namespace="alice")
     paper._commission_per_lot = 100000
-    order = paper.place_order(
-        "XAUUSD", OrderSide.BUY, OrderType.MARKET, 2, stop_loss=1900, take_profit=2200
-    )
+    order = paper.place_order("XAUUSD", OrderSide.BUY, OrderType.MARKET, 2, stop_loss=1900, take_profit=2200)
     restored = PaperTradingBroker()
     restored._redis_state = RedisStateStore(redis, namespace="alice")
     await restored.connect()
@@ -163,9 +159,7 @@ async def test_registry_attaches_market_data(monkeypatch):
     from core.app_state import app_state
 
     feed = SimpleNamespace(
-        get_last_price=lambda symbol: SimpleNamespace(
-            bid=2500, ask=2500, mid=2500, timestamp=time.time()
-        )
+        get_last_price=lambda symbol: SimpleNamespace(bid=2500, ask=2500, mid=2500, timestamp=time.time())
     )
     monkeypatch.setattr(app_state, "price_engine", feed)
     account = await get_account_registry().resolve("alice")
@@ -183,9 +177,7 @@ async def test_price_callback_protects_open_paper_position_without_polling(monke
     paper = (await get_account_registry().resolve("alice")).broker
     paper.update_market_price("XAUUSD", 2000)
     await paper.place_market_order("XAUUSD", "buy", 1, stop_loss=1990)
-    feed._on_price_update(
-        Tick(symbol="XAUUSD", bid=1980, ask=1980, mid=1980, timestamp=time.time())
-    )
+    feed._on_price_update(Tick(symbol="XAUUSD", bid=1980, ask=1980, mid=1980, timestamp=time.time()))
     assert not paper.positions
     assert paper.balance == pytest.approx(9980)
 
@@ -214,9 +206,7 @@ def test_strict_feed_rejects_repeated_old_tick(paper):
     paper._raise_on_stale = True
     paper.set_price_feed(
         SimpleNamespace(
-            get_last_price=lambda symbol: SimpleNamespace(
-                bid=2020, ask=2020, mid=2020, timestamp=time.time() - 600
-            )
+            get_last_price=lambda symbol: SimpleNamespace(bid=2020, ask=2020, mid=2020, timestamp=time.time() - 600)
         )
     )
     with pytest.raises(StalePriceError):
@@ -465,9 +455,7 @@ async def test_http_market_lifecycle_runs_real_risk_checks(http_app, monkeypatch
     broker = (await get_account_registry().resolve(user.sub)).broker
     broker.update_market_price("XAUUSD", 2000)
     with TestClient(app) as client:
-        placed = client.post(
-            "/api/trading/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 0.1}
-        )
+        placed = client.post("/api/trading/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 0.1})
         assert placed.status_code == 201, placed.text
         assert placed.json()["filled_price"] == pytest.approx(2000)
         assert len(client.get("/api/trading/positions").json()) == 1
@@ -488,9 +476,7 @@ async def test_broker_free_order_still_enforces_position_size(http_app, monkeypa
     broker = (await get_account_registry().resolve(user.sub)).broker
     broker.update_market_price("XAUUSD", 2000)
     with TestClient(app) as client:
-        rejected = client.post(
-            "/api/trading/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 10}
-        )
+        rejected = client.post("/api/trading/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 10})
         assert rejected.status_code == 403, rejected.text
         assert not broker.positions
 
@@ -500,9 +486,7 @@ async def test_handlers_expose_orders_history_and_pnl(http_app):
     _, trading, user = http_app
     account = (await get_account_registry().resolve(user.sub)).broker
     account.update_market_price("XAUUSD", 2000)
-    fill = await trading._route_to_broker(
-        trading.OrderRequest(symbol="XAUUSD", side="buy", quantity=2), user.sub
-    )
+    fill = await trading._route_to_broker(trading.OrderRequest(symbol="XAUUSD", side="buy", quantity=2), user.sub)
     orders = await trading.get_orders(user=user, status_filter="filled", limit=50, offset=0)
     assert [o["order_id"] for o in orders["orders"]] == [fill.id]
     assert orders["orders"][0]["price"] == pytest.approx(2000)
@@ -526,9 +510,7 @@ async def test_nonmarket_request_is_not_silently_executed_at_market(http_app):
 
     with pytest.raises(HTTPException) as exc:
         await trading._route_to_broker(
-            trading.OrderRequest(
-                symbol="XAUUSD", side="buy", quantity=1, order_type="limit", price=1000
-            ),
+            trading.OrderRequest(symbol="XAUUSD", side="buy", quantity=1, order_type="limit", price=1000),
             user.sub,
         )
     assert exc.value.status_code == 422
@@ -540,9 +522,7 @@ async def test_position_modification_uses_owner_account(http_app):
     _, trading, user = http_app
     broker = (await get_account_registry().resolve(user.sub)).broker
     await broker.place_market_order("XAUUSD", "buy", 2)
-    await trading.modify_position(
-        "XAUUSD", trading.ModifyPositionRequest(stop_loss=1900), user=user
-    )
+    await trading.modify_position("XAUUSD", trading.ModifyPositionRequest(stop_loss=1900), user=user)
     assert broker.positions["XAUUSD"].stop_loss == pytest.approx(1900)
     bob = (await get_account_registry().resolve("bob")).broker
     assert not bob.positions

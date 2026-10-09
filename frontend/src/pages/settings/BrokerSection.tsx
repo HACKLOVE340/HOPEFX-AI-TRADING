@@ -160,7 +160,7 @@ const BrokerSection: React.FC = () => {
         <Card>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
-              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
+              <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
                 Current connection
               </div>
               {brokerStatus.connected && brokerStatus.balance !== undefined && (

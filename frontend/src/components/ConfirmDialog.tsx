@@ -179,7 +179,7 @@ export const ConfirmDialogProvider: React.FC<{ children: React.ReactNode }> = ({
               width: 44, height: 44, borderRadius: 12, marginBottom: 16,
               background: variant === 'danger' ? '#450a0a' : variant === 'warning' ? '#431407' : '#1e3a5f',
               border: `1px solid ${variant === 'danger' ? '#7f1d1d' : variant === 'warning' ? '#92400e' : '#1d4ed8'}`,
-              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20,
+              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-head)',
             }}>
               {variant === 'danger' ? <Trash2 size="1em" aria-hidden="true" /> : variant === 'warning' ? <AlertTriangle size="1em" aria-hidden="true" /> : <HelpCircle size="1em" aria-hidden="true" />}
             </div>

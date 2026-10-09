@@ -72,12 +72,30 @@ def _build_equity_points(equity_values: list[tuple], starting: float) -> list[Eq
             ts_str = _dt.datetime.fromtimestamp(float(ts_raw), tz=_dt.timezone.utc).isoformat()
         else:
             ts_str = str(ts_raw)
-        points.append(
-            EquityPoint(
-                timestamp=ts_str, equity=round(eq, 4), drawdown=round(dd, 6), balance=round(eq, 4)
-            )
-        )
+        points.append(EquityPoint(timestamp=ts_str, equity=round(eq, 4), drawdown=round(dd, 6), balance=round(eq, 4)))
     return points
+
+
+def _with_opening_balance(pairs: list[tuple], starting: float) -> list[tuple]:
+    """Prepend the opening balance to a per-trade equity series.
+
+    Without it, N closed trades produce N points and therefore N-1 *returns* —
+    and `total_trades` is derived from the returns' length, so the first closed
+    trade displayed as zero and every count lagged by one. Measured 2026-10-08
+    after a paper order filled and closed: `/api/trading/trades` carried the
+    closed trade while `/api/performance/public` still said `total_trades: 0`.
+
+    With it, each trade contributes exactly one return, which is what the
+    percentage and win-rate arithmetic downstream already assumes.
+    """
+    if not pairs:
+        return pairs
+    first_ts = pairs[0][0]
+    try:
+        open_ts = first_ts - timedelta(seconds=1)
+    except Exception:
+        open_ts = first_ts
+    return [(open_ts, starting), *pairs]
 
 
 async def _personal_equity_and_trades(user_id: str) -> tuple[list[EquityPoint], list]:
@@ -101,9 +119,7 @@ async def _personal_equity_and_trades(user_id: str) -> tuple[list[EquityPoint], 
     closed.sort(key=lambda trade: trade.exit_time)
     now = datetime.now(UTC)
     history = await call_broker(broker.get_equity_history)
-    started = (
-        datetime.fromtimestamp(history[0][0], tz=UTC) if history else now - timedelta(seconds=1)
-    )
+    started = datetime.fromtimestamp(history[0][0], tz=UTC) if history else now - timedelta(seconds=1)
     if closed:
         entry = closed[0].entry_time
         if entry.tzinfo is None:
@@ -153,11 +169,7 @@ async def account_performance(user: TokenPayload = Depends(require_role("user"))
             sharpe = round(mean / std * math.sqrt(252), 3)
     return PublicPerformance(
         total_trades=len(closed),
-        win_rate=(
-            round(sum(t.realized_pnl > 0 for t in closed) / len(closed) * 100, 1)
-            if closed
-            else None
-        ),
+        win_rate=(round(sum(t.realized_pnl > 0 for t in closed) / len(closed) * 100, 1) if closed else None),
         avg_return_pct=round(sum(returns) / len(returns) * 100, 4) if returns else None,
         sharpe=sharpe,
         max_drawdown_pct=round(abs(min(point.drawdown for point in points)) * 100, 3),
@@ -180,9 +192,7 @@ async def account_weekly(user: TokenPayload = Depends(require_role("user"))):
         "total_trades": len(pnls),
         "win_rate": round(sum(p > 0 for p in pnls) / len(pnls) * 100, 2) if pnls else None,
         "sharpe_ratio": None,
-        "max_drawdown_pct": round(
-            abs(min((p.drawdown for p in weekly_points), default=0)) * 100, 3
-        ),
+        "max_drawdown_pct": round(abs(min((p.drawdown for p in weekly_points), default=0)) * 100, 3),
         "best_trade_pnl": max(pnls) if pnls else None,
         "worst_trade_pnl": min(pnls) if pnls else None,
     }
@@ -224,7 +234,7 @@ def _load_equity_curve() -> list[EquityPoint]:
                     equity += float(getattr(f, "pnl", 0.0) or 0.0)
                     pairs.append((f.filled_at, equity))
                 if pairs:
-                    return _build_equity_points(pairs, eng_start)
+                    return _build_equity_points(_with_opening_balance(pairs, eng_start), eng_start)
     except Exception as exc:
         logger.debug("engine fill history load failed: %s", exc)
 
@@ -266,7 +276,7 @@ def _load_equity_curve() -> list[EquityPoint]:
                 equity += float(getattr(t, "realized_pnl", 0) or 0.0)
                 pairs.append((getattr(t, "exit_time", None), equity))
             if pairs:
-                return _build_equity_points(pairs, starting)
+                return _build_equity_points(_with_opening_balance(pairs, starting), starting)
     except Exception as exc:
         logger.debug("DB trade history load failed: %s", exc)
 
@@ -393,9 +403,7 @@ def _compute_public_stats(curve: list[EquityPoint]) -> PublicPerformance:
 
     return PublicPerformance(
         total_trades=len(returns),
-        win_rate=(
-            round(sum(1 for r in returns if r > 0) / len(returns) * 100, 1) if returns else None
-        ),
+        win_rate=(round(sum(1 for r in returns if r > 0) / len(returns) * 100, 1) if returns else None),
         avg_return_pct=round(avg_ret, 4) if avg_ret is not None else None,
         sharpe=sharpe,
         max_drawdown_pct=round(max_dd * 100, 3),
@@ -484,9 +492,7 @@ async def generate_weekly_report(
         logger.error("Weekly report generation failed: %s", exc)
         from fastapi import HTTPException
 
-        raise HTTPException(
-            status_code=500, detail="Report generation failed — check server logs"
-        ) from None
+        raise HTTPException(status_code=500, detail="Report generation failed — check server logs") from None
 
 
 @router.get(
@@ -781,9 +787,7 @@ def _load_trades() -> list[dict]:
                     or 0.0
                 )
                 raw_status = getattr(t, "status", "open")
-                status_str = (
-                    raw_status.value if hasattr(raw_status, "value") else str(raw_status or "open")
-                )
+                status_str = raw_status.value if hasattr(raw_status, "value") else str(raw_status or "open")
                 entry_time = getattr(t, "entry_time", None)
                 exit_time = getattr(t, "exit_time", None)
                 result.append(
@@ -803,9 +807,7 @@ def _load_trades() -> list[dict]:
                         "status": status_str,
                         "strategy": getattr(t, "strategy", None) or "unknown",
                         "entry_time": (
-                            entry_time.isoformat()
-                            if hasattr(entry_time, "isoformat")
-                            else str(entry_time or "")
+                            entry_time.isoformat() if hasattr(entry_time, "isoformat") else str(entry_time or "")
                         ),
                         "exit_time": (
                             exit_time.isoformat()

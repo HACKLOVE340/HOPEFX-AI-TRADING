@@ -115,7 +115,7 @@ const AppearanceSection: React.FC = () => {
                 display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
               }}
             >
-              <span style={{ fontSize: 22 }}>
+              <span style={{ fontSize: 'var(--fs-head)'}}>
                 {t === 'dark' ? <Moon size="1em" aria-hidden /> : t === 'light' ? <Sun size="1em" aria-hidden /> : <Laptop size="1em" aria-hidden />}
               </span>
               {t.charAt(0).toUpperCase() + t.slice(1)}

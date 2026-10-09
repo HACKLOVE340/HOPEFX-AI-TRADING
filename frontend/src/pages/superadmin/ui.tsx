@@ -62,7 +62,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({
       <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
         {label}
       </div>
-      {icon && <span style={{ fontSize: 18, opacity: 0.7 }}>{icon}</span>}
+      {icon && <span style={{ fontSize: 'var(--fs-title)', opacity: 0.7 }}>{icon}</span>}
     </div>
     <div style={{ fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)', marginTop: 8, letterSpacing: '-0.02em' }}>
       {value}
@@ -122,13 +122,13 @@ export const SectionCard: React.FC<SectionCardProps> = ({
             width: 32, height: 32, borderRadius: 8,
             background: `${accent}22`, border: `1px solid ${accent}44`,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 16,
+            fontSize: 'var(--fs-value)',
           }}>
             {icon}
           </div>
         )}
         <div>
-          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-strong)' }}>{title}</div>
+          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{title}</div>
           {subtitle && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginTop: 1 }}>{subtitle}</div>}
         </div>
       </div>
@@ -500,7 +500,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       background: 'var(--surface)', border: `1px solid ${resolvedVariant === 'danger' ? '#7f1d1d' : '#92400e'}`,
       borderRadius: 14, padding: '28px 32px', maxWidth: 420, width: '90%',
     }}>
-      <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-strong)', marginBottom: 10 }}>{title}</div>
+      <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 10 }}>{title}</div>
       <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.6, marginBottom: children ? 16 : 24 }}>{message}</div>
       {children && <div style={{ marginBottom: 24 }}>{children}</div>}
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>

@@ -17,7 +17,9 @@ def _router_with_broker(fill_status="filled", fill_price=2350.0, raise_exc=None)
     if raise_exc:
         broker.place_order = AsyncMock(side_effect=raise_exc)
     else:
-        broker.place_order = AsyncMock(return_value={"status": fill_status, "fill_price": fill_price, "quantity": 0.01, "order_id": "venue-fill"})
+        broker.place_order = AsyncMock(
+            return_value={"status": fill_status, "fill_price": fill_price, "quantity": 0.01, "order_id": "venue-fill"}
+        )
     r.add_broker("b1", broker)
     # Inject a state so ranking works
     r._states["b1"] = BrokerState(broker_id="b1", ema_latency_ms=10.0, fill_rate=0.99)
@@ -90,7 +92,9 @@ class TestExecuteWithFallback:
         b1 = MagicMock()
         b1.place_order = AsyncMock(return_value={"status": "rejected", "reason": "b1_fail"})
         b2 = MagicMock()
-        b2.place_order = AsyncMock(return_value={"status": "filled", "fill_price": 2351.0, "quantity": 0.01, "order_id": "venue-fill"})
+        b2.place_order = AsyncMock(
+            return_value={"status": "filled", "fill_price": 2351.0, "quantity": 0.01, "order_id": "venue-fill"}
+        )
         r.add_broker("b1", b1)
         r.add_broker("b2", b2)
         r._states["b1"] = BrokerState(broker_id="b1", ema_latency_ms=200.0, fill_rate=0.5)
@@ -200,7 +204,9 @@ class TestRouteViaAlgo:
         r._algo.submit_auto = AsyncMock(return_value=None)
         # Add a broker so fallback can fill
         broker = MagicMock()
-        broker.place_order = AsyncMock(return_value={"status": "filled", "fill_price": 2350.0, "quantity": 0.01, "order_id": "venue-fill"})
+        broker.place_order = AsyncMock(
+            return_value={"status": "filled", "fill_price": 2350.0, "quantity": 0.01, "order_id": "venue-fill"}
+        )
         r.add_broker("b1", broker)
         r._states["b1"] = BrokerState(broker_id="b1", ema_latency_ms=10.0, fill_rate=0.99)
         result = await r.route_and_execute(_order(qty=_ALGO_LARGE_THRESHOLD + 1.0))

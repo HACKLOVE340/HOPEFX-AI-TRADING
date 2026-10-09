@@ -976,8 +976,10 @@ class TestAsyncRedisStateStoreFull:
         r = self._mock_r()
         r.smembers = AsyncMock(side_effect=ConnectionError("down"))
         store = AsyncRedisStateStore(r)
-        orders = await store.load_orders()
-        assert orders == []
+        # Owner decision (2026-10-09): an unreachable index raises instead of
+        # reporting [] (which would look like "no open orders").
+        with pytest.raises(ConnectionError):
+            await store.load_orders()
 
     @pytest.mark.asyncio
     async def test_save_position_success(self):
@@ -1043,8 +1045,10 @@ class TestAsyncRedisStateStoreFull:
         r = self._mock_r()
         r.smembers = AsyncMock(side_effect=ConnectionError("down"))
         store = AsyncRedisStateStore(r)
-        positions = await store.load_positions()
-        assert positions == []
+        # Owner decision (2026-10-09): same as load_orders -- raise, do not
+        # report an empty book while Redis is down.
+        with pytest.raises(ConnectionError):
+            await store.load_positions()
 
     @pytest.mark.asyncio
     async def test_load_state_on_boot_with_data(self):

@@ -28,6 +28,7 @@ Usage:
     python scripts/frontend_drilldown_ratchet.py --check   # print + compare debt
     python scripts/frontend_drilldown_ratchet.py --adopt   # bank a lower baseline
 """
+
 from __future__ import annotations
 
 import argparse

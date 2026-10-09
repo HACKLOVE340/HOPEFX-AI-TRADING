@@ -190,9 +190,7 @@ def curated_facts() -> tuple[Section, ...]:
     try:
         return tuple(_split_markdown("platform_facts", FACTS_PATH.read_text(encoding="utf-8")))
     except OSError as exc:
-        logger.error(
-            "assistant knowledge: platform facts unreadable (%s); answering without them", exc
-        )
+        logger.error("assistant knowledge: platform facts unreadable (%s); answering without them", exc)
         return ()
 
 
@@ -333,16 +331,10 @@ def _render_pages(*, with_descriptions: bool) -> str:
                 else (
                     " [superadmin only]"
                     if access == "superadmin"
-                    else (
-                        f" [{page['plan']} plan]"
-                        if page.get("plan") and page["plan"] != "free"
-                        else ""
-                    )
+                    else (f" [{page['plan']} plan]" if page.get("plan") and page["plan"] != "free" else "")
                 )
             )
-            desc = (
-                f" — {page['description']}" if with_descriptions and page.get("description") else ""
-            )
+            desc = f" — {page['description']}" if with_descriptions and page.get("description") else ""
             lines.append(f"- {page['path']} — {page['label']}{gate}{desc}")
     return "\n".join(lines)
 
@@ -376,8 +368,7 @@ def platform_brief(question: str = "", *, max_chars: int = MAX_BRIEF_CHARS) -> s
             parts.append(
                 "## Documentation excerpts (may be out of date — the facts above take precedence)\n"
                 + "\n\n".join(
-                    f"[{s.source}] {s.heading}\n{s.body[:_DOC_EXCERPT_CHARS]}".strip()
-                    for s in excerpts[:n_excerpts]
+                    f"[{s.source}] {s.heading}\n{s.body[:_DOC_EXCERPT_CHARS]}".strip() for s in excerpts[:n_excerpts]
                 )
             )
         return "\n\n".join(p for p in parts if p.strip())
@@ -403,9 +394,7 @@ def pages_matching(question: str, *, limit: int = 4) -> list[dict]:
     brief — it can still point at real pages instead of invented ones.
     """
     pages = page_catalogue().get("pages", [])
-    as_sections = [
-        Section("pages", p["label"], f"{p['path']} {p.get('description', '')}") for p in pages
-    ]
+    as_sections = [Section("pages", p["label"], f"{p['path']} {p.get('description', '')}") for p in pages]
     ranked = rank(question, as_sections, limit=limit)
     by_label = {p["label"]: p for p in pages}
     return [by_label[s.heading] for s in ranked if s.heading in by_label]

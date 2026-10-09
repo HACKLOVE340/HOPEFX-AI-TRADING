@@ -61,9 +61,7 @@ async def test_unconfirmed_close_preserves_exposure_and_equity(reply):
 async def test_confirmed_full_close_uses_measured_price_and_records_once(monkeypatch):
     clock = SimpleNamespace(record_fill=Mock())
     monkeypatch.setattr("brokers.oanda_paper_clock.get_clock", lambda: clock)
-    engine = engine_with(
-        {"status": "filled", "fill_price": 2010.0, "quantity": 2.0, "order_id": "close"}
-    )
+    engine = engine_with({"status": "filled", "fill_price": 2010.0, "quantity": 2.0, "order_id": "close"})
     await engine._close_position_for_unwind(unwind())
     await engine._close_position_for_unwind(unwind())
     assert engine._open_positions == {}
@@ -130,9 +128,7 @@ async def test_invalid_measurements_require_reconciliation(field, value):
 
 @pytest.mark.asyncio
 async def test_overflow_close_cannot_mutate_accounting():
-    engine = engine_with(
-        {"status": "filled", "fill_price": 1e308, "quantity": 2.0, "order_id": "close"}
-    )
+    engine = engine_with({"status": "filled", "fill_price": 1e308, "quantity": 2.0, "order_id": "close"})
     await engine._close_position_for_unwind(unwind())
     assert engine._open_positions["XAUUSD"]["unwind_reconciliation_required"]
     assert engine._current_equity == 10000.0

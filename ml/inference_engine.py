@@ -1167,10 +1167,7 @@ class InferenceEngine:
             return False
         try:
             bar_ts = pd.Timestamp(ohlcv.index[-1])
-            if bar_ts.tzinfo is None:
-                bar_ts = bar_ts.tz_localize("UTC")
-            else:
-                bar_ts = bar_ts.tz_convert("UTC")
+            bar_ts = bar_ts.tz_localize("UTC") if bar_ts.tzinfo is None else bar_ts.tz_convert("UTC")
             bar_close = float(ohlcv["close"].iloc[-1])
         except Exception:
             return False
@@ -2386,9 +2383,7 @@ class InferenceEngine:
             from ml.live_inference import AdvancedModelPredictor, _install_advanced_predictor
 
             new_predictor = (
-                AdvancedModelPredictor()
-                if model_path is None
-                else AdvancedModelPredictor(model_path=Path(model_path))
+                AdvancedModelPredictor() if model_path is None else AdvancedModelPredictor(model_path=Path(model_path))
             )
             target = Path(new_predictor.model_path)
             if not new_predictor.is_available:

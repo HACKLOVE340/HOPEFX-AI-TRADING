@@ -1028,9 +1028,7 @@ async def init_ai_triggered_tasks(s: Any) -> Any:
     s.background_tasks.append(task)
     s.ai_triggered_task_dispatcher = dispatcher
     s.ai_triggered_task_registry = registry
-    log_activity(
-        f"AI event-triggered task dispatcher started — 1 reviewed task, every {interval_s:.2f}s"
-    )
+    log_activity(f"AI event-triggered task dispatcher started — 1 reviewed task, every {interval_s:.2f}s")
     return task
 
 
@@ -1164,8 +1162,7 @@ async def init_ai_memory(s: Any) -> Any:
     store.set_backend(SqlMemoryBackend(session_factory))
     tiers.set_backend(SqlOperatorMemoryBackend(session_factory))
     log_activity(
-        "AI memory bound to durable SQL stores "
-        "(department + operator tiers; working memory remains turn-local)"
+        "AI memory bound to durable SQL stores (department + operator tiers; working memory remains turn-local)"
     )
     return session_factory
 
@@ -2305,12 +2302,16 @@ async def init_price_engine(s: Any) -> Any:
     # ── Fallback: RealTimePriceEngine REST polling ─────────────────────────────
     # Handles symbols not covered by NuclearStreamer and provides the
     # get_status() / get_last_price() interface consumed by api/broker.py.
+    # The app's session factory enables durable tick storage: every tick the
+    # engine handles (real or simulated — the row records its source) is
+    # batch-flushed to the tick_data table instead of living only in memory.
     pe = RealTimePriceEngine(
         {
             "symbols": syms,
             "websocket_url": os.getenv("WS_PRICE_FEED_URL", ""),
             "rest_url": os.getenv("REST_PRICE_FEED_URL", ""),
         },
+        session_factory=getattr(s, "db_session_factory", None),
     )
     await pe.start()
     if isinstance(s.broker, _PTB):

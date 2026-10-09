@@ -109,3 +109,38 @@ def test_generated_video_url_surfaces_from_registry(monkeypatch) -> None:
 
     detail = client.get("/api/tutorials/1").json()
     assert detail["video_url"] == "https://cdn.example/ep1.mp4"
+
+
+# ── the written lesson ───────────────────────────────────────────────────────
+# The catalogue and the gate worked; the page still showed "Coming soon" for
+# every episode while the script sat in docs/VIDEO_TUTORIALS.md. The lesson is
+# now served on the detail endpoint, behind the same gate as the video.
+
+
+def test_detail_carries_the_written_lesson() -> None:
+    body = _client().get("/api/tutorials/1").json()
+    lesson = body["lesson"]
+    assert isinstance(lesson, list) and lesson, "episode 1 has no lesson blocks"
+    assert all(b["kind"] in {"heading", "paragraph", "bullets", "code"} for b in lesson)
+    assert any(b["kind"] == "code" for b in lesson), "the demo commands were lost"
+
+
+def test_catalogue_advertises_lessons_without_shipping_them() -> None:
+    body = _client().get("/api/tutorials").json()
+    assert all(ep["has_lesson"] is True for ep in body["episodes"])
+    # The text itself belongs on the detail endpoint, not in a 15-episode list.
+    assert all("lesson" not in ep for ep in body["episodes"])
+
+
+def test_a_gated_episode_does_not_leak_its_lesson() -> None:
+    r = _client().get("/api/tutorials/8")
+    assert r.status_code == 403
+    assert "lesson" not in r.text.lower()
+    assert "Script Outline" not in r.text
+
+
+def test_the_lesson_is_readable_by_the_plan_that_may_watch_it() -> None:
+    """An admin bypasses the gate — and gets the same lesson the page renders."""
+    body = _client(role="admin").get("/api/tutorials/8").json()
+    assert body["locked"] is False
+    assert body["lesson"], "a permitted reader got no lesson"

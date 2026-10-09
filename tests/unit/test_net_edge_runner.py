@@ -59,8 +59,11 @@ def test_walk_forward_windows_are_chronological_and_purged():
 
 
 @pytest.mark.asyncio
-async def test_unsupported_candidate_is_not_certifiable_without_fake_flat_run():
-    key = next(iter(UNSUPPORTED))
+async def test_unsupported_candidate_is_not_certifiable_without_fake_flat_run(monkeypatch):
+    # UNSUPPORTED is empty now that every registered strategy is bar-driven, so pin
+    # the refusal with a synthetic entry (same dict object the runner reads).
+    key = "syntheticonly"
+    monkeypatch.setitem(UNSUPPORTED, key, "no bar-driven analysis path")
     outcome = await NetEdgeRunner().run_candidate(key)
 
     assert outcome.report.verdict is Verdict.NOT_CERTIFIABLE

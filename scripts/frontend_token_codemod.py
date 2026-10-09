@@ -74,28 +74,9 @@ SRC = REPO / "frontend" / "src"
 # mapping stops being exact — a token whose palette is retuned must drop out of
 # this table rather than silently start moving 697 call sites.
 EXACT: dict[str, str] = {
-    "#080c14": "--bg",
-    "#0d1421": "--surface",
-    "#111827": "--raised",
-    "#05070c": "--sunken",
-    "#1e2d3d": "--border",
-    "#2b3f56": "--border-strong",
-    "#16222f": "--hairline",
-    "#141c2b": "--surface-hover",
-    "#e2e8f0": "--text",
-    "#f8fafc": "--text-strong",
-    "#94a3b8": "--text-dim",
-    "#64748b": "--text-muted",
-    "#56627a": "--text-faint",
-    "#00d4ff": "--accent",
-    "#60a5fa": "--link",
-    "#38bdf8": "--focus",
     "#7dd3fc": "--info",
     "#00e676": "--bull",
     "#ff1744": "--bear",
-    "#4ade80": "--gain",
-    "#f87171": "--loss",
-    "#fbbf24": "--warn",
     "#42d392": "--ok",
     "#f5b84b": "--degraded",
     "#f36d78": "--failed",
@@ -109,6 +90,38 @@ EXACT: dict[str, str] = {
     "#0a1a24": "--q-selected-bg",
     "#06404f": "--q-accent-edge",
 }
+
+# ── Option A (owner decision, 2026-10-09): migrate to the CURRENT tokens. ─────
+# These literals were byte-identical to their token when EXACT was written. The
+# tokens were then retuned in index.css, so migrating moves the dark look (accent
+# cyan to gold, several status colours) and lets the light theme follow the toggle.
+# Each entry records the token value it was approved against. A further retune
+# fails --selftest, and the entry must be decided again rather than moving call
+# sites silently.
+APPROVED_OPTION_A: dict[str, tuple[str, str]] = {
+    "#080c14": ("--bg", "#05070d"),
+    "#0d1421": ("--surface", "#0a0e18"),
+    "#111827": ("--raised", "#0f1523"),
+    "#05070c": ("--sunken", "#020408"),
+    "#1e2d3d": ("--border", "#1b2433"),
+    "#2b3f56": ("--border-strong", "#2a3648"),
+    "#16222f": ("--hairline", "#121926"),
+    "#141c2b": ("--surface-hover", "#131a28"),
+    "#e2e8f0": ("--text", "#dbe3ee"),
+    "#f8fafc": ("--text-strong", "#f7f9fc"),
+    "#94a3b8": ("--text-dim", "#93a1b5"),
+    "#64748b": ("--text-muted", "#7286a0"),
+    "#56627a": ("--text-faint", "#5b6d86"),
+    "#00d4ff": ("--accent", "#f0b429"),
+    "#60a5fa": ("--link", "#7cc0ff"),
+    "#38bdf8": ("--focus", "#58b6ff"),
+    "#4ade80": ("--gain", "#3ddc97"),
+    "#f87171": ("--loss", "#ff5c6c"),
+    "#fbbf24": ("--warn", "#f5b84b"),
+}
+
+# The mapping the rewrite uses: the exact entries plus the approved retunes.
+_MAPPING: dict[str, str] = {**EXACT, **{lit: tok for lit, (tok, _v) in APPROVED_OPTION_A.items()}}
 
 # Literals that appear often and map to NO token exactly. Reported, never
 # rewritten: each is doing more than one job and needs a decision per site.
@@ -165,7 +178,7 @@ _ARBITRARY = re.compile(r"(\[)(#[0-9a-fA-F]{6})(\])")
 
 def _substitute(segment: str, counts: dict[str, int]) -> str:
     def repl(m: re.Match[str]) -> str:
-        token = EXACT.get(m.group(0).lower())
+        token = _MAPPING.get(m.group(0).lower())
         if token is None:
             return m.group(0)
         counts[token] = counts.get(token, 0) + 1
@@ -197,7 +210,7 @@ def rewrite(text: str, allow_declarations: bool) -> tuple[str, dict[str, int]]:
 
     # Tailwind arbitrary values are CSS wherever they appear.
     def arb(m: re.Match[str]) -> str:
-        token = EXACT.get(m.group(2).lower())
+        token = _MAPPING.get(m.group(2).lower())
         if token is None:
             return m.group(0)
         counts[token] = counts.get(token, 0) + 1
@@ -206,8 +219,8 @@ def rewrite(text: str, allow_declarations: bool) -> tuple[str, dict[str, int]]:
     return _ARBITRARY.sub(arb, out), counts
 
 
-def selftest() -> int:
-    """Every mapping must still be byte-identical to its token's dark value."""
+def base_tokens() -> dict[str, str]:
+    """The declared value of every token in the base :root block of index.css."""
     css = (SRC / "index.css").read_text(encoding="utf-8")
     # The base :root block only — a light or AI value is not what pages carry.
     at = css.index(":root")
@@ -222,10 +235,15 @@ def selftest() -> int:
                 end = i
                 break
     base = css[open_at:end]
-    declared = {
+    return {
         m.group(1): m.group(2).strip().lower()
         for m in re.finditer(r"(--[\w-]+)\s*:\s*([^;]+);", re.sub(r"/\*.*?\*/", " ", base, flags=re.S))
     }
+
+
+def selftest() -> int:
+    """Every mapping must still be byte-identical to its token's dark value."""
+    declared = base_tokens()
 
     bad = []
     for literal, token in EXACT.items():
@@ -237,7 +255,21 @@ def selftest() -> int:
         print("\n".join(bad), file=sys.stderr)
         print("\nA retuned token must LEAVE this table, not silently move its call sites.", file=sys.stderr)
         return 1
-    print(f"frontend_token_codemod: all {len(EXACT)} mappings are exact")
+
+    # Option A retunes: each token must still hold the value it was approved for.
+    moved = []
+    for literal, (token, approved) in APPROVED_OPTION_A.items():
+        value = declared.get(token)
+        if value != approved:
+            moved.append(f"  {literal} -> {token}: approved for {approved!r}, now {value!r}")
+    if moved:
+        print("frontend_token_codemod: an Option A token has been retuned since approval:", file=sys.stderr)
+        print("\n".join(moved), file=sys.stderr)
+        print("\nRe-decide these entries; do not update the recorded value silently.", file=sys.stderr)
+        return 1
+    print(
+        f"frontend_token_codemod: all {len(EXACT)} mappings are exact; {len(APPROVED_OPTION_A)} Option A retunes match their approval"
+    )
     return 0
 
 
@@ -246,6 +278,13 @@ def main() -> int:
     ap.add_argument("--apply", action="store_true", help="rewrite files in place")
     ap.add_argument("--check", action="store_true", help="report what would change")
     ap.add_argument("--selftest", action="store_true", help="verify the mapping is still exact")
+    ap.add_argument(
+        "--only",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help="limit to files under this repo-relative path (repeatable); default: all of frontend/src",
+    )
     args = ap.parse_args()
 
     if args.selftest:
@@ -257,6 +296,8 @@ def main() -> int:
     touched = 0
     for path in sorted(SRC.rglob("*")):
         if path.suffix not in (".tsx", ".ts") or path.name.endswith(".d.ts"):
+            continue
+        if args.only and not any(path.relative_to(REPO).as_posix().startswith(o) for o in args.only):
             continue
         if "/test/" in path.as_posix() or path.name.endswith((".test.ts", ".test.tsx")):
             continue

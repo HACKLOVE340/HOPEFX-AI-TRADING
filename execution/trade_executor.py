@@ -215,9 +215,7 @@ class TradeExecutor:
             else:
                 _c2 = self.metrics.get_collector("orders_rejected_total")
                 if _c2 is not None:
-                    cast(MetricCounter, _c2).inc(
-                        1, {"symbol": symbol, "reason": result.status.value}
-                    )
+                    cast(MetricCounter, _c2).inc(1, {"symbol": symbol, "reason": result.status.value})
 
             await self._notify_callbacks(result, signal)
             return result
@@ -403,9 +401,7 @@ class TradeExecutor:
 
             _auth = enforce_order_authorization(signal)
             if not _auth.allowed:
-                logger.critical(
-                    "TradeExecutor BLOCKED order | symbol=%s reason=%s", symbol, _auth.reason
-                )
+                logger.critical("TradeExecutor BLOCKED order | symbol=%s reason=%s", symbol, _auth.reason)
                 return ExecutionResult(
                     success=False,
                     order_id=None,
@@ -420,9 +416,7 @@ class TradeExecutor:
             # Authorization is a safety boundary, not an observability aid. If
             # the invariant cannot produce a decision, the order is not proven
             # safe and must not reach the broker.
-            logger.critical(
-                "TradeExecutor: authorization check unavailable; blocking order: %s", _auth_exc
-            )
+            logger.critical("TradeExecutor: authorization check unavailable; blocking order: %s", _auth_exc)
             return ExecutionResult(
                 success=False,
                 order_id=None,
@@ -483,9 +477,7 @@ class TradeExecutor:
                 # Leave the write-ahead intent for reconciliation; do not clear
                 # it by creating an empty or fictional position.
                 order_status = "uncertain"
-                logger.critical(
-                    "Uncertain broker fill %s: no measured quantity or identifier", order_ref
-                )
+                logger.critical("Uncertain broker fill %s: no measured quantity or identifier", order_ref)
 
         if order_status in ("filled", "partial"):
             # The broker has ALREADY EXECUTED this order. A missing or zero
@@ -783,9 +775,7 @@ class TradeExecutor:
             # open-position counter only ever grows, and the position cap
             # eventually blocks all trading with no positions actually open.
             try:
-                self.risk_manager.notify_position_closed(
-                    getattr(closed_position, "symbol", position_id)
-                )
+                self.risk_manager.notify_position_closed(getattr(closed_position, "symbol", position_id))
             except Exception as _notify_exc:
                 logger.error(
                     "TradeExecutor: notify_position_closed failed for %s: %s — open-position count is now overstated",
@@ -881,9 +871,7 @@ class TradeExecutor:
         DRAWDOWN_HALT_PCT.  Idempotent — safe to call after every close.
         """
         current_dd = getattr(self.risk_manager, "current_drawdown", 0.0)
-        if current_dd >= DRAWDOWN_HALT_PCT and not getattr(
-            self.risk_manager, "_trading_halted", False
-        ):
+        if current_dd >= DRAWDOWN_HALT_PCT and not getattr(self.risk_manager, "_trading_halted", False):
             reason = f"Drawdown circuit breaker: {current_dd:.2%} >= {DRAWDOWN_HALT_PCT:.2%}"
             logger.warning(
                 "DRAWDOWN CIRCUIT BREAKER TRIGGERED: %s — halting trading",
@@ -1009,9 +997,7 @@ class TradeExecutor:
 
     # ── Callbacks ─────────────────────────────────────────────────────────────
 
-    def register_callback(
-        self, callback: Callable[[ExecutionResult, dict[str, Any]], None]
-    ) -> None:
+    def register_callback(self, callback: Callable[[ExecutionResult, dict[str, Any]], None]) -> None:
         """Register an execution callback."""
         self._execution_callbacks.append(callback)
 
@@ -1032,9 +1018,7 @@ class TradeExecutor:
         ):
             await self._notify_inference_engine_fill(result, signal)
 
-    async def _notify_inference_engine_fill(
-        self, result: ExecutionResult, signal: dict[str, Any]
-    ) -> None:
+    async def _notify_inference_engine_fill(self, result: ExecutionResult, signal: dict[str, Any]) -> None:
         """
         Notify InferenceEngine of a confirmed fill for online learning.
 
@@ -1148,10 +1132,7 @@ class TradeExecutor:
         return {
             "consecutive_losses": self._consecutive_losses,
             "streak_halt_threshold": STREAK_HALT_LOSSES,
-            "streak_halted": (
-                self._streak_halted_until is not None
-                and time.monotonic() < self._streak_halted_until
-            ),
+            "streak_halted": (self._streak_halted_until is not None and time.monotonic() < self._streak_halted_until),
             "streak_cooldown_remaining_min": streak_cooldown_remaining,
             "drawdown_halt_pct": DRAWDOWN_HALT_PCT,
             "max_risk_pct_per_trade": MAX_RISK_PCT_PER_TRADE,

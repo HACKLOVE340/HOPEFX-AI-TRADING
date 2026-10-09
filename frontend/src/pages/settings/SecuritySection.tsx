@@ -271,7 +271,7 @@ const SecuritySection: React.FC = () => {
             }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2 }}>
-                  <span style={{ fontSize: 14, color: 'var(--text)', fontWeight: 500 }}>
+                  <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 500 }}>
                     {session.device_info || 'Unknown device'}
                   </span>
                   {session.current && <StatusBadge status="ok" label="This device" />}

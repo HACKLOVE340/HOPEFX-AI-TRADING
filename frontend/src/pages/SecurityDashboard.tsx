@@ -231,7 +231,7 @@ const SecurityDashboard: React.FC = () => {
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         {lockdown.lockdown_active && (
           <div style={{ ...lockdownBannerStyle, flex: 1 }}>
-            <span style={{ fontWeight: 700, fontSize: 14 }}>
+            <span style={{ fontWeight: 700, fontSize: 'var(--fs-body)'}}>
               <AlertTriangle size="1em" aria-hidden /> FULL LOCKDOWN ACTIVE — Trading paused, IPs blocked
             </span>
             <button style={clearBtnStyle} onClick={handleClearLockdown} disabled={clearingLockdown}>

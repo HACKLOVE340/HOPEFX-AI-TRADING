@@ -59,9 +59,18 @@ def _source(rel_path: str) -> str:
 class TestPerformanceFixes:
     def test_datetime_imported_at_module_level(self):
         """datetime must be imported at module level (not only inside functions)."""
-        src = _source("api/performance.py")
-        # The fix adds 'from datetime import datetime' at the top
-        assert "from datetime import datetime" in src, "api/performance.py must import datetime at module level"
+        import ast
+
+        tree = ast.parse(_source("api/performance.py"))
+        # Checked on the parsed module, not by substring: the import may be
+        # combined (e.g. ``from datetime import UTC, datetime, timedelta``).
+        bound = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "datetime"
+            and any((alias.asname or alias.name) == "datetime" for alias in node.names)
+            for node in tree.body
+        )
+        assert bound, "api/performance.py must bind datetime at module level"
 
     def test_no_unused_start_variable(self):
         """The bare 'curve[0].equity' useless attribute access must be gone."""

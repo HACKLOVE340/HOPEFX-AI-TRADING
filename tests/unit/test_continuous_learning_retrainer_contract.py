@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC
 
 import pandas as pd
 import pytest
@@ -71,7 +71,6 @@ def test_shadow_admission_does_not_claim_unmeasured_sharpe(tmp_path, monkeypatch
     assert asyncio.run(retrainer._validate_model(candidate, metrics)) is True
 
 
-
 def test_shadow_admission_refuses_unmeasured_auc_confidence_bound(tmp_path):
     from ml.continuous_learning import RetrainingOrchestrator
 
@@ -122,7 +121,6 @@ def test_registry_entry_gets_serving_timeframe_and_target_provenance(tmp_path):
     assert registry.kwargs["symbol"] == "XAU_USD"
     assert registry.kwargs["timeframe_s"] == _CONTINUOUS_TIMEFRAME_S
     assert registry.kwargs["target_horizon_bars"] == 1
-
 
 
 def test_continuous_challenger_artifact_is_stamped_with_current_feature_set(tmp_path, monkeypatch):
@@ -180,6 +178,7 @@ def test_continuous_challenger_artifact_is_stamped_with_current_feature_set(tmp_
     assert model_feature_set_version(loaded) == FEATURE_SET_VERSION
     assert metrics["feature_set_version"] == FEATURE_SET_VERSION
 
+
 @pytest.mark.asyncio
 async def test_failed_retrain_cooldown_does_not_sleep_or_hold_monitoring(monkeypatch):
     import ml.continuous_learning as cl
@@ -226,4 +225,3 @@ def test_failed_retrain_cooldown_expires_without_mutating_success_timestamp():
     assert retrainer.can_retrain is True
     assert retrainer.failure_cooldown_remaining_s == 0.0
     assert retrainer._last_retrain is None
-

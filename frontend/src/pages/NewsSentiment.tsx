@@ -84,7 +84,7 @@ const NewsSentiment: React.FC = () => {
             {tiles.map((t) => (
               <div key={t.label} style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' }}>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>{t.label}</div>
-                <div style={{ fontSize: 22, fontWeight: 700 }}>{t.value}</div>
+                <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700 }}>{t.value}</div>
               </div>
             ))}
           </div>

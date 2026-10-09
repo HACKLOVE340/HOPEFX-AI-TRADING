@@ -277,7 +277,7 @@ const DocsPage: React.FC = () => {
                 style={{
                   width: '100%', boxSizing: 'border-box',
                   background: 'var(--surface)', border: '1px solid var(--border)',
-                  borderRadius: 10, color: 'var(--text)', fontSize: 14,
+                  borderRadius: 10, color: 'var(--text)', fontSize: 'var(--fs-body)',
                   padding: '10px 14px 10px 40px', outline: 'none',
                 }}
               />
@@ -353,7 +353,7 @@ const DocsPage: React.FC = () => {
         {/* FAQ section */}
         <div style={{ marginBottom: 56 }}>
           <h2 style={{
-            fontSize: 20, fontWeight: 700, color: 'var(--text-strong)',
+            fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)',
             marginBottom: 20, letterSpacing: '-0.3px',
           }}>
             Frequently Asked Questions

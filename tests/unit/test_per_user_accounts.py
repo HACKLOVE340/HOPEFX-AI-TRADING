@@ -81,9 +81,7 @@ async def test_a_superadmin_trade_is_not_visible_to_another_user():
 
     await _buy(superadmin, qty=2.0)
 
-    assert (
-        await trader.broker.get_positions() == []
-    ), "a trade placed by the superadmin appears in another user's book"
+    assert await trader.broker.get_positions() == [], "a trade placed by the superadmin appears in another user's book"
 
 
 @pytest.mark.asyncio
@@ -143,9 +141,7 @@ async def test_the_same_user_always_gets_the_same_account():
     second = await reg.resolve("alice")
 
     assert second.broker is first.broker
-    assert (
-        len(await second.broker.get_positions()) == 1
-    ), "the user's own position vanished on the second call"
+    assert len(await second.broker.get_positions()) == 1, "the user's own position vanished on the second call"
 
 
 @pytest.mark.asyncio

@@ -121,7 +121,7 @@ const ProfileSection: React.FC = () => {
             }
           </div>
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
+            <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
               {form.username || 'Your Name'}
             </div>
             <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 10 }}>{form.email}</div>
@@ -164,7 +164,7 @@ const ProfileSection: React.FC = () => {
             style={{
               width: '100%', padding: '10px 12px', background: 'var(--surface)',
               border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)',
-              fontSize: 14, boxSizing: 'border-box', outline: 'none', resize: 'vertical',
+              fontSize: 'var(--fs-body)', boxSizing: 'border-box', outline: 'none', resize: 'vertical',
               fontFamily: 'inherit',
             }}
           />

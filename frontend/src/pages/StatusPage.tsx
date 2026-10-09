@@ -84,9 +84,9 @@ interface Incident {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const STATUS_COLOR: Record<string, string> = {
-  healthy:   '#22c55e',
-  degraded:  '#f59e0b',
-  unhealthy: '#ef4444',
+  healthy:   'var(--ok)',
+  degraded:  'var(--warn)',
+  unhealthy: 'var(--failed)',
   unknown:   'var(--text-muted)',
 };
 
@@ -138,7 +138,7 @@ const UptimeBar: React.FC<{ history: HistoryDay[] }> = ({ history }) => (
     {history.map((day) => {
       const pct = day.uptime_pct;
       const h = Math.max(4, Math.round(32 * pct / 100));
-      const bg = pct >= 99 ? '#22c55e' : pct >= 90 ? '#f59e0b' : '#ef4444';
+      const bg = pct >= 99 ? 'var(--ok)' : pct >= 90 ? 'var(--warn)' : 'var(--failed)';
       return (
         <div
           key={day.date}
@@ -335,10 +335,10 @@ const StatusPage: React.FC = () => {
               borderRadius: 10, padding: '12px 16px', marginBottom: 10,
             }}>
               {liveGate.allowed
-                ? <CheckCircle2 size={18} strokeWidth={2} aria-hidden style={{ color: '#22c55e', flexShrink: 0, marginTop: 1 }} />
+                ? <CheckCircle2 size={18} strokeWidth={2} aria-hidden style={{ color: 'var(--ok)', flexShrink: 0, marginTop: 1 }} />
                 : <ShieldAlert size={18} strokeWidth={2} aria-hidden style={{ color: 'var(--warn)', flexShrink: 0, marginTop: 1 }} />}
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: liveGate.allowed ? '#22c55e' : 'var(--warn)' }}>
+                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: liveGate.allowed ? 'var(--ok)' : 'var(--warn)' }}>
                   {liveGate.allowed
                     ? 'Live trading is permitted'
                     : 'Live trading is blocked'}
@@ -358,7 +358,7 @@ const StatusPage: React.FC = () => {
                 <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-faint)' }}>
                   Statistical confidence
                 </div>
-                <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', fontFamily: 'ui-monospace, monospace', marginTop: 4 }}>
+                <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text)', fontFamily: 'ui-monospace, monospace', marginTop: 4 }}>
                   {sharpe.trade_count ?? 0} / {sharpe.n_needed ?? '—'} trades
                 </div>
                 {/* Progress toward a Sharpe the platform will trust. */}
@@ -393,10 +393,10 @@ const StatusPage: React.FC = () => {
                   ].map((ph) => (
                     <li key={ph.n} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
                       {ph.ok
-                        ? <CheckCircle2 size={13} strokeWidth={2.5} aria-hidden style={{ color: '#22c55e', flexShrink: 0, marginTop: 2 }} />
+                        ? <CheckCircle2 size={13} strokeWidth={2.5} aria-hidden style={{ color: 'var(--ok)', flexShrink: 0, marginTop: 2 }} />
                         : <Circle size={13} strokeWidth={2} aria-hidden style={{ color: 'var(--text-faint)', flexShrink: 0, marginTop: 2 }} />}
                       <span style={{ minWidth: 0 }}>
-                        <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: ph.ok ? '#22c55e' : 'var(--text-dim)' }}>{ph.n}</span>
+                        <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: ph.ok ? 'var(--ok)' : 'var(--text-dim)' }}>{ph.n}</span>
                         {ph.why && <span style={{ display: 'block', fontSize: 'var(--fs-label)', color: 'var(--text-muted)', lineHeight: 1.5 }}>{ph.why}</span>}
                       </span>
                     </li>
@@ -419,11 +419,11 @@ const StatusPage: React.FC = () => {
       }}>
         <span style={{
           width: 9, height: 9, borderRadius: '50%', flexShrink: 0,
-          background: wsStatus === 'connected' ? '#22c55e' : wsStatus === 'connecting' ? '#f59e0b' : '#ef4444',
-          boxShadow: wsStatus === 'connected' ? '0 0 6px #22c55e' : 'none',
+          background: wsStatus === 'connected' ? 'var(--ok)' : wsStatus === 'connecting' ? 'var(--warn)' : 'var(--failed)',
+          boxShadow: wsStatus === 'connected' ? '0 0 6px var(--ok)' : 'none',
         }} />
         <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
-          WebSocket feed: <strong style={{ color: wsStatus === 'connected' ? '#22c55e' : wsStatus === 'connecting' ? '#f59e0b' : '#ef4444' }}>
+          WebSocket feed: <strong style={{ color: wsStatus === 'connected' ? 'var(--ok)' : wsStatus === 'connecting' ? 'var(--warn)' : 'var(--failed)' }}>
             {wsStatus.charAt(0).toUpperCase() + wsStatus.slice(1)}
           </strong>
         </span>
@@ -445,10 +445,10 @@ const StatusPage: React.FC = () => {
             width: 9, height: 9, borderRadius: '50%', flexShrink: 0, marginTop: 5,
             background:
               feedOutage.health.state === 'healthy'
-                ? '#22c55e'
+                ? 'var(--ok)'
                 : feedOutage.health.state === 'degraded'
-                  ? '#f59e0b'
-                  : '#ef4444',
+                  ? 'var(--warn)'
+                  : 'var(--failed)',
           }} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
@@ -456,10 +456,10 @@ const StatusPage: React.FC = () => {
               <strong style={{
                 color:
                   feedOutage.health.state === 'healthy'
-                    ? '#22c55e'
+                    ? 'var(--ok)'
                     : feedOutage.health.state === 'degraded'
-                      ? '#f59e0b'
-                      : '#ef4444',
+                      ? 'var(--warn)'
+                      : 'var(--failed)',
                 textTransform: 'capitalize',
               }}>
                 {feedOutage.health.state}
@@ -522,7 +522,7 @@ const StatusPage: React.FC = () => {
             <div style={styles.uptimeLabel}>30-day uptime</div>
           </div>
           <div>
-            <div style={{ ...styles.uptimeValue, fontSize: 24 }}>{data?.uptime_human ?? '—'}</div>
+            <div style={{ ...styles.uptimeValue, fontSize: 'var(--fs-head)'}}>{data?.uptime_human ?? '—'}</div>
             <div style={styles.uptimeLabel}>Current uptime</div>
           </div>
         </div>
@@ -537,11 +537,11 @@ const StatusPage: React.FC = () => {
       <div style={styles.sectionTitle}>Recent incidents</div>
       <div style={styles.incidentCard}>
         {incidents.length === 0 ? (
-          <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>No incidents in the last 90 days.</p>
+          <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>No incidents in the last 90 days.</p>
         ) : (
           incidents.slice(0, 10).map(inc => (
             <div key={inc.date} style={styles.incidentRow}>
-              <span style={{ color: inc.severity === 'major' ? '#ef4444' : 'var(--warn)' }}>
+              <span style={{ color: inc.severity === 'major' ? 'var(--failed)' : 'var(--warn)' }}>
                 {inc.severity === 'major' ? <XCircle size="1em" aria-hidden /> : <AlertTriangle size="1em" aria-hidden />}
               </span>
               <span style={{ color: 'var(--text)', fontWeight: 500 }}>{inc.date}</span>
@@ -584,7 +584,7 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     gap: 16,
   },
-  bannerTitle: { fontSize: 18, fontWeight: 700, color: 'var(--text-strong)' },
+  bannerTitle: { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)' },
   bannerSub: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 },
   refreshBtn: {
     marginLeft: 'auto',
@@ -593,7 +593,7 @@ const styles: Record<string, React.CSSProperties> = {
     color: 'var(--text-dim)',
     borderRadius: 6,
     padding: '6px 12px',
-    fontSize: 18,
+    fontSize: 'var(--fs-title)',
     cursor: 'pointer',
     flexShrink: 0,
   },
@@ -619,7 +619,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '13px 20px',
     gap: 12,
   },
-  componentName: { fontSize: 14, fontWeight: 500, color: 'var(--text)' },
+  componentName: { fontSize: 'var(--fs-body)', fontWeight: 500, color: 'var(--text)' },
   componentStatus: { display: 'flex', alignItems: 'center', gap: 7, whiteSpace: 'nowrap' },
   componentMsg: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textAlign: 'right' },
   uptimeCard: {
@@ -651,7 +651,7 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 12,
     padding: '8px 0',
     borderBottom: '1px solid var(--border)',
-    fontSize: 14,
+    fontSize: 'var(--fs-body)',
   },
   footer: {
     textAlign: 'center',

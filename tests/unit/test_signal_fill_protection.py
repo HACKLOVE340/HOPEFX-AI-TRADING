@@ -16,18 +16,14 @@ from core import signal_engine
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mark,balance", [(1980, 9960), (2050, 10100)])
-async def test_signal_fill_keeps_brackets_and_closes_with_realized_outcome(
-    monkeypatch, mark, balance
-):
+async def test_signal_fill_keeps_brackets_and_closes_with_realized_outcome(monkeypatch, mark, balance):
     monkeypatch.setenv("PAPER_RAISE_ON_STALE", "false")
     monkeypatch.setattr(PaperTradingBroker, "_init_redis_state", lambda self: None)
     broker = PaperTradingBroker(initial_balance=10000, slippage_model="zero")
     broker.connected = True
     broker.update_market_price("XAUUSD", 2000)
     payload = {"confidence": 0.8, "entry_price": 2000, "stop_loss": 1990, "take_profit": 2040}
-    await signal_engine._place_order_and_notify(
-        broker, SimpleNamespace(), "XAUUSD", "BUY", 2, payload
-    )
+    await signal_engine._place_order_and_notify(broker, SimpleNamespace(), "XAUUSD", "BUY", 2, payload)
     assert broker.positions["XAUUSD"].stop_loss == pytest.approx(1990)
     assert broker.positions["XAUUSD"].take_profit == pytest.approx(2040)
     broker.update_market_price("XAUUSD", mark)
@@ -70,12 +66,8 @@ async def test_signal_partial_fill_reports_the_measured_quantity(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "order_id,quantity,price", [("", 0.5, 2000), ("fill", True, 2000), ("fill", 0.5, True)]
-)
-async def test_signal_unidentified_or_boolean_fill_never_counts(
-    monkeypatch, order_id, quantity, price
-):
+@pytest.mark.parametrize("order_id,quantity,price", [("", 0.5, 2000), ("fill", True, 2000), ("fill", 0.5, True)])
+async def test_signal_unidentified_or_boolean_fill_never_counts(monkeypatch, order_id, quantity, price):
     class Venue:
         async def place_market_order(self, **kwargs):
             return MarketOrderResult(order_id, price, quantity, "filled")

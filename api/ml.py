@@ -1165,8 +1165,13 @@ async def ml_health(user: TokenPayload = Depends(get_current_user)):
             if _async_pool is None:
                 raise RuntimeError("Async DB pool not initialised")
             async with _async_pool.session() as _db:
-                repo = _TR(_db)
-                closed = await repo.get_by_user(user_id=None, status="closed", limit=500)
+                # TradeRepository is stateless — the session goes to the method.
+                # (This call site used to construct ``_TR(_db)`` and call
+                # ``get_by_user(user_id=None, status=...)``, which matches no
+                # signature and was swallowed by the except below — the "live
+                # trade stats" enrichment never ran.)
+                repo = _TR()
+                closed = await repo.get_recent(_db, status="closed", limit=500)
                 if closed:
                     pnls = [float(getattr(t, "realized_pnl", 0) or 0) for t in closed]
                     wins = sum(1 for p in pnls if p > 0)

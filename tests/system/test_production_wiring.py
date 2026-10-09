@@ -408,7 +408,9 @@ class TestLiveTradingGate:
             "paper_clock",
             "oos_accuracy",
             "sharpe_gate",
+            "model_eligibility",
             "model_evidence",
+            "venue_evidence",
             "feature_flag",
         }
 

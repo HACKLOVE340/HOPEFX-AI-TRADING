@@ -17,7 +17,7 @@
 [![Tests](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/actions/workflows/tests.yml/badge.svg)](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/actions/workflows/tests.yml)
 [![Security Scan](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/actions/workflows/security-scan.yml/badge.svg)](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/actions/workflows/security-scan.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 
 <br/>
@@ -451,9 +451,17 @@ pytest tests/test_ibkr_broker.py -v
 pytest tests/ -m "not slow" --cov=. --cov-report=term-missing
 ```
 
-**Test matrix:** Python 3.11 and 3.12 · 20,385 fast Python tests + 2,594 frontend tests · 70% coverage gate
+**Test matrix:** Python 3.11 and 3.12 · 27,673 fast Python tests · 70% coverage gate
 
-*(Measured 2026-09-08. This line previously read "Python 3.10, 3.11, 3.12 · 2,560+ tests": 3.10 is tested by nothing — `Dockerfile` runs 3.12 and the CI matrix is 3.11/3.12 — and the test count was an order of magnitude low.)*
+*(Python figure measured 2026-10-08 by `python -m pytest tests/ -m "not slow" --collect-only -q`,
+which reported `27673/27741 tests collected (68 deselected)` — 27,741 collected in full.
+Re-measured after `tests/unit/test_enable_live_trading_gate.py` added 22 tests.*
+
+*The line previously read "20,385 fast Python tests + 2,594 frontend tests", measured
+2026-09-08, and before that "2,560+ tests". **The frontend figure is no longer stated
+here:** it cannot be re-measured in an environment without `frontend/node_modules`,
+so quoting it again would repeat a number nobody in that session measured. Restore it
+only from a run of the frontend suite.)*
 
 ---
 

@@ -156,7 +156,7 @@ const BrokerManagementSection: React.FC = () => {
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-strong)' }}>{b.name}</div>
+                  <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{b.name}</div>
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>{b.type} · {b.broker_id}</div>
                 </div>
                 <StatusBadge status={b.status} size="sm" />

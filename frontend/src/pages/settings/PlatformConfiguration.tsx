@@ -1393,7 +1393,7 @@ const HealingTab: React.FC<{
             ].map((kpi) => (
               <div key={kpi.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
                 <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{kpi.label}</div>
-                <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--text-strong)', marginTop: 4 }}>{kpi.value}</div>
+                <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', marginTop: 4 }}>{kpi.value}</div>
               </div>
             ))}
           </div>
@@ -2044,7 +2044,7 @@ const ModelChainEditor: React.FC<{
         return (
           <div key={role} style={{ marginBottom: 20 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-              <strong style={{ color: 'var(--text)', fontSize: 14 }}>{title}</strong>
+              <strong style={{ color: 'var(--text)', fontSize: 'var(--fs-body)'}}>{title}</strong>
               <StatusBadge status={isOverridden(role) ? 'info' : 'ok'}
                 label={isOverridden(role) ? 'custom' : 'platform default'} />
             </div>
@@ -2471,7 +2471,7 @@ const InfrastructureTab: React.FC = () => {
             ].map((m) => (
               <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{m.label}</div>
-                <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-strong)' }}>{m.value}</div>
+                <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' }}>{m.value}</div>
               </div>
             ))}
           </div>
@@ -2521,7 +2521,7 @@ const InfrastructureTab: React.FC = () => {
             {Object.entries(dbStats as Record<string, unknown>).filter(([, v]) => typeof v !== 'object').map(([key, val]) => (
               <div key={key} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{key.replace(/_/g, ' ')}</div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-strong)' }}>{String(val)}</div>
+                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{String(val)}</div>
               </div>
             ))}
           </div>
@@ -2535,7 +2535,7 @@ const InfrastructureTab: React.FC = () => {
             {Object.entries(queueStats as Record<string, unknown>).filter(([, v]) => typeof v !== 'object').map(([key, val]) => (
               <div key={key} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{key.replace(/_/g, ' ')}</div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-strong)' }}>{String(val)}</div>
+                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{String(val)}</div>
               </div>
             ))}
           </div>
@@ -2663,7 +2663,7 @@ const DiagnosticsTab: React.FC = () => {
               { label: 'Critical', value: String((summary.counts as Record<string,number>)?.critical ?? 0), color: '#dc2626' },
             ].map((m) => (
               <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 16px', textAlign: 'center', minWidth: 80 }}>
-                <div style={{ fontSize: 20, fontWeight: 800, color: m.color }}>{m.value}</div>
+                <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: m.color }}>{m.value}</div>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 2 }}>{m.label}</div>
               </div>
             ))}
@@ -2914,7 +2914,7 @@ const PlatformConfiguration: React.FC = () => {
                 ? <><CircleCheck size="1em" aria-hidden /> Config valid</>
                 : <><CircleX size="1em" aria-hidden /> {validationResult.error_count} error(s), {validationResult.warning_count} warning(s)</>}
             </span>
-            <button onClick={() => setValidationResult(null)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 16 }}>×</button>
+            <button onClick={() => setValidationResult(null)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-value)'}}>×</button>
           </div>
           {validationResult.issues.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

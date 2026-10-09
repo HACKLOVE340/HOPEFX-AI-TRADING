@@ -117,7 +117,7 @@ export const MODES: Record<ModeId, PresentationMode> = {
     depth: 'detailed',
     density: 12,
     opens: [CALLS, AGENTS],
-    accent: '#42d392',
+    accent: 'var(--ok)',
   },
   teaching: {
     id: 'teaching',
@@ -167,7 +167,7 @@ export const MODES: Record<ModeId, PresentationMode> = {
     depth: 'headline',
     density: 4,
     opens: [RISK, POSITIONS],
-    accent: '#f36d78',
+    accent: 'var(--failed)',
   },
   child_simple: {
     id: 'child_simple',
@@ -177,7 +177,7 @@ export const MODES: Record<ModeId, PresentationMode> = {
     depth: 'teaching',
     density: 4,
     opens: [RISK],
-    accent: '#42d392',
+    accent: 'var(--ok)',
   },
 };
 

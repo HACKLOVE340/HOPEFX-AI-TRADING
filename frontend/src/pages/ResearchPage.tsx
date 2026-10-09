@@ -134,7 +134,7 @@ function MetricsGrid({ metrics }: { metrics: Record<string, number> }) {
           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4, textTransform: 'capitalize' }}>
             {key.replace(/_/g, ' ')}
           </div>
-          <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>
+          <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)' }}>
             {typeof val === 'number' ? (Number.isFinite(val) ? val.toFixed(2) : '—') : val}
           </div>
         </div>
@@ -171,7 +171,7 @@ function CreateModal({ templates, onClose, onCreate, creating }: CreateModalProp
         background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
         padding: 24, width: '100%', maxWidth: 480,
       }}>
-        <h2 style={{ margin: '0 0 20px', fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>
+        <h2 style={{ margin: '0 0 20px', fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)' }}>
           New Research Notebook
         </h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -303,7 +303,7 @@ const ResearchPage: React.FC = () => {
             <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
               padding: 40, textAlign: 'center' }}>
               <Microscope size={30} strokeWidth={1.5} aria-hidden style={{ marginBottom: 12, color: 'var(--text-faint)' }} />
-              <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 8 }}>No research notebooks yet</div>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 8 }}>No research notebooks yet</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 16 }}>Create one to start AI-powered market analysis</div>
               <button onClick={() => navigate('/ai-strategy')}
                 style={{ padding: '7px 18px', background: 'rgba(34,197,94,0.15)', border: '1px solid rgba(34,197,94,0.4)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
@@ -342,7 +342,7 @@ const ResearchPage: React.FC = () => {
           <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24 }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 20 }}>
               <div>
-                <h2 style={{ margin: '0 0 4px', fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>{selected.title}</h2>
+                <h2 style={{ margin: '0 0 4px', fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text)' }}>{selected.title}</h2>
                 <div style={{ display: 'flex', gap: 8, fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
                   <span>{selected.symbol}</span><span>·</span>
                   <span>{selected.timeframe}</span><span>·</span>

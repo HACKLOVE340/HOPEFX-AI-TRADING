@@ -588,7 +588,12 @@ class SmartRouter:
                         )
                     ):
                         self._states[broker_id].record_error()
-                        return {**result, "status": "unknown", "reason": "incomplete_fill_evidence", "broker": broker_id}
+                        return {
+                            **result,
+                            "status": "unknown",
+                            "reason": "incomplete_fill_evidence",
+                            "broker": broker_id,
+                        }
                     self._total_filled += 1
                     fill_price = float(result["fill_price"])
                     expected = order_request.get(

@@ -25,7 +25,7 @@ class _HealthyBus:
 
 @pytest.mark.asyncio
 async def test_roadmap_wiring_uses_redis_subscriber_when_bus_is_healthy(monkeypatch):
-    import core.event_bus as event_bus
+    from core import event_bus
     from core.roadmap_event_wiring import wire_roadmap_events
 
     healthy = _HealthyBus()
@@ -53,7 +53,7 @@ async def test_roadmap_wiring_uses_redis_subscriber_when_bus_is_healthy(monkeypa
 
 @pytest.mark.asyncio
 async def test_roadmap_wiring_does_not_duplicate_redis_consumers(monkeypatch):
-    import core.event_bus as event_bus
+    from core import event_bus
     from core.roadmap_event_wiring import wire_roadmap_events
 
     healthy = _HealthyBus()

@@ -121,7 +121,7 @@ const SessionRow: React.FC<{
       width: 38, height: 38, borderRadius: 10,
       background: 'var(--raised)', border: '1px solid var(--border-strong)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      fontSize: 18, flexShrink: 0,
+      fontSize: 'var(--fs-title)', flexShrink: 0,
     }}>
       <Smartphone size="1em" aria-hidden />
     </div>

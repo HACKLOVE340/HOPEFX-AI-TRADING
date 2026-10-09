@@ -162,15 +162,15 @@ const TenantDrawer: React.FC<TenantDrawerProps> = ({ tenant: initial, onClose, o
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ width: 36, height: 36, borderRadius: 8, background: `${tenant.branding.primary_color}33`, border: `2px solid ${tenant.branding.primary_color}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 700, color: tenant.branding.primary_color }}>
+            <div style={{ width: 36, height: 36, borderRadius: 8, background: `${tenant.branding.primary_color}33`, border: `2px solid ${tenant.branding.primary_color}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-value)', fontWeight: 700, color: tenant.branding.primary_color }}>
               {tenant.name[0]}
             </div>
             <div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-strong)' }}>{tenant.name}</div>
+              <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{tenant.name}</div>
               <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{tenant.domain}</div>
             </div>
           </div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 20 }}>×</button>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-head)'}}>×</button>
         </div>
 
         {/* Tabs */}
@@ -282,7 +282,7 @@ const TenantDrawer: React.FC<TenantDrawerProps> = ({ tenant: initial, onClose, o
                 ].map(m => (
                   <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: '14px 16px' }}>
                     <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginBottom: 6 }}>{m.icon} {m.label}</div>
-                    <div style={{ fontSize: 20, fontWeight: 700, color: m.color }}>{m.value}</div>
+                    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: m.color }}>{m.value}</div>
                   </div>
                 ))}
               </div>
@@ -323,8 +323,8 @@ const CreateTenantForm: React.FC<CreateTenantFormProps> = ({ onClose, onCreated 
       <div style={{ position: 'fixed', inset: 0, zIndex: 800, background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(3px)' }} onClick={onClose} />
       <div style={{ position: 'fixed', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', zIndex: 801, width: 420, background: '#0a1628', border: '1px solid var(--border)', borderRadius: 14, padding: 28, animation: 'sa-fadein 0.2s ease' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-strong)' }}>Create New Tenant</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 20 }}>×</button>
+          <h3 style={{ margin: 0, fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' }}>Create New Tenant</h3>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-head)'}}>×</button>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <Input label="Tenant Name *"   value={form.name}         onChange={e => set('name', e.target.value)}         placeholder="Acme Capital" />
@@ -417,11 +417,11 @@ const WhiteLabelSection: React.FC = () => {
               style={{ background: 'var(--raised)', borderRadius: 12, padding: '16px 18px', border: '1px solid var(--border-strong)', cursor: 'pointer', transition: 'border-color 0.15s' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div style={{ width: 36, height: 36, borderRadius: 8, background: t.branding.primary_color + '33', border: `2px solid ${t.branding.primary_color}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 700, color: t.branding.primary_color }}>
+                  <div style={{ width: 36, height: 36, borderRadius: 8, background: t.branding.primary_color + '33', border: `2px solid ${t.branding.primary_color}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-value)', fontWeight: 700, color: t.branding.primary_color }}>
                     {t.name[0]}
                   </div>
                   <div>
-                    <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-strong)' }}>{t.name}</div>
+                    <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{t.name}</div>
                     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>{t.domain}</div>
                   </div>
                 </div>

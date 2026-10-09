@@ -276,7 +276,7 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-label)', fontWeight: 800, letterSpacing: 2, color: 'var(--text-dim)',
   },
   panelSubtitle: {
-    fontSize: 9, color: 'var(--text-faint)', letterSpacing: 1.5,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 1.5,
   },
   scrollArea: {
     flex: 1, overflowY: 'auto', padding: '12px',
@@ -288,7 +288,7 @@ const s: Record<string, React.CSSProperties> = {
     borderRadius: 6, padding: '10px 12px',
   },
   explainLabel: {
-    fontSize: 9, color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 6,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 6,
   },
   explainText: {
     fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.7,
@@ -304,10 +304,10 @@ const s: Record<string, React.CSSProperties> = {
     marginBottom: 10,
   },
   cardTitle: {
-    fontSize: 9, color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700,
   },
   cardSubtitle: {
-    fontSize: 9, color: 'var(--text-faint)',
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)',
   },
   rlBadge: {
     fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px',
@@ -358,13 +358,13 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-label)', fontWeight: 600, fontFamily: 'monospace',
   },
   termCat: {
-    fontSize: 9, color: 'var(--text-faint)', textTransform: 'capitalize',
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'capitalize',
   },
   termRight: {
     display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 1,
   },
   termWeight: {
-    fontSize: 9, color: 'var(--text-faint)', fontFamily: 'monospace',
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontFamily: 'monospace',
   },
   termContrib: {
     fontSize: 'var(--fs-label)', fontWeight: 700, fontFamily: 'monospace',
@@ -383,7 +383,7 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-label)', fontFamily: 'monospace', fontWeight: 600,
   },
   killBadge: {
-    fontSize: 9, fontWeight: 800, color: '#ff0033',
+    fontSize: 'var(--fs-micro)', fontWeight: 800, color: '#ff0033',
     border: '1px solid #ff0033', borderRadius: 3,
     padding: '1px 6px', letterSpacing: 1,
   },
@@ -400,10 +400,10 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-micro)', fontWeight: 800, fontFamily: 'monospace',
   },
   eventAction: {
-    fontSize: 9, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1,
   },
   eventTime: {
-    fontSize: 9, color: 'var(--text-faint)', marginLeft: 'auto', fontFamily: 'monospace',
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginLeft: 'auto', fontFamily: 'monospace',
   },
   eventText: {
     fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', lineHeight: 1.5,

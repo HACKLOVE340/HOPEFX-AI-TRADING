@@ -149,7 +149,7 @@ function MicroStrip() {
   const ofi      = micro.order_flow_imbalance;
   const delta    = micro.volume_delta;
   const pressure = micro.buy_pressure;
-  const ofiColor = !enough ? '#64748b' : ofi > 0.1 ? '#00e676' : ofi < -0.1 ? '#ff1744' : '#ffb800';
+  const ofiColor = !enough ? '#64748b' : ofi > 0.1 ? 'var(--bull)' : ofi < -0.1 ? 'var(--bear)' : '#ffb800';
 
   return (
     <div className="flex items-center gap-6 px-5 py-2 border-t border-[var(--border)] bg-[var(--bg)]">

@@ -115,20 +115,14 @@ def _isolate(monkeypatch):
     chat_api._agents.clear()
 
 
-def _install(
-    monkeypatch, providers: dict, *, config: dict | None = None, local_ready: bool = False
-):
+def _install(monkeypatch, providers: dict, *, config: dict | None = None, local_ready: bool = False):
     """Replace the vendor boundary and the saved platform config."""
     from ai.gateway import adapters
 
     monkeypatch.setattr(adapters, "build_providers", lambda: dict(providers))
-    monkeypatch.setattr(
-        "ai.gateway.chain._stored_config", lambda: dict(config or {"llm_local_only": False})
-    )
+    monkeypatch.setattr("ai.gateway.chain._stored_config", lambda: dict(config or {"llm_local_only": False}))
     monkeypatch.setattr("ai.gateway.chain._local_is_ready", lambda: local_ready)
-    monkeypatch.setattr(
-        "ai.gateway.chain._credentialed_providers", lambda: frozenset(providers) - {"ollama"}
-    )
+    monkeypatch.setattr("ai.gateway.chain._credentialed_providers", lambda: frozenset(providers) - {"ollama"})
 
 
 @pytest.fixture()
@@ -154,9 +148,7 @@ def test_assistant_chat_is_answered_by_a_local_only_deployment(client, monkeypat
     local = RecordingProvider("ollama")
     _install(monkeypatch, {"ollama": local}, local_ready=True)
 
-    body = client.post(
-        "/api/chat", json={"message": "hello there", "session_id": "assistant"}
-    ).json()
+    body = client.post("/api/chat", json={"message": "hello there", "session_id": "assistant"}).json()
 
     assert local.calls, f"the local model was never asked; reply was {body!r}"
     assert body["provider"] == "ollama"
@@ -187,9 +179,7 @@ def test_switching_the_chain_on_ai_core_switches_every_surface(client, monkeypat
     google, local = RecordingProvider("google"), RecordingProvider("ollama")
 
     def use(primary: str) -> None:
-        legs = [
-            {"provider": primary, "model": "gemini-3.1-pro" if primary == "google" else "llama3"}
-        ]
+        legs = [{"provider": primary, "model": "gemini-3.1-pro" if primary == "google" else "llama3"}]
         _install(
             monkeypatch,
             {"google": google, "ollama": local},
@@ -198,31 +188,15 @@ def test_switching_the_chain_on_ai_core_switches_every_surface(client, monkeypat
         )
 
     use("google")
-    assert (
-        client.post("/api/chat", json={"message": "a", "session_id": "s1"}).json()["provider"]
-        == "google"
-    )
-    assert (
-        client.post("/api/brain/chat", json={"message": "a", "session_id": "s1"}).json()["provider"]
-        == "google"
-    )
-    gen = client.post(
-        "/api/brain/generate-strategy", json={"prompt": "RSI mean reversion on gold"}
-    ).json()
+    assert client.post("/api/chat", json={"message": "a", "session_id": "s1"}).json()["provider"] == "google"
+    assert client.post("/api/brain/chat", json={"message": "a", "session_id": "s1"}).json()["provider"] == "google"
+    gen = client.post("/api/brain/generate-strategy", json={"prompt": "RSI mean reversion on gold"}).json()
     assert gen["provider"] == "google"
 
     use("ollama")
-    assert (
-        client.post("/api/chat", json={"message": "b", "session_id": "s2"}).json()["provider"]
-        == "ollama"
-    )
-    assert (
-        client.post("/api/brain/chat", json={"message": "b", "session_id": "s2"}).json()["provider"]
-        == "ollama"
-    )
-    gen = client.post(
-        "/api/brain/generate-strategy", json={"prompt": "RSI mean reversion on gold"}
-    ).json()
+    assert client.post("/api/chat", json={"message": "b", "session_id": "s2"}).json()["provider"] == "ollama"
+    assert client.post("/api/brain/chat", json={"message": "b", "session_id": "s2"}).json()["provider"] == "ollama"
+    gen = client.post("/api/brain/generate-strategy", json={"prompt": "RSI mean reversion on gold"}).json()
     assert gen["provider"] == "ollama"
 
 
@@ -265,9 +239,7 @@ def test_with_no_model_at_all_the_reply_says_why_and_names_real_pages(client, mo
     body = client.post("/api/chat", json={"message": "how does the kill switch work?"}).json()
 
     assert body["mode"] == "offline"
-    assert (
-        "OLLAMA" in body["response"] or "Ollama" in body["response"]
-    ), "the offline note must name the local option"
+    assert "OLLAMA" in body["response"] or "Ollama" in body["response"], "the offline note must name the local option"
     _assert_only_real_pages(body["response"])
 
 
@@ -313,9 +285,7 @@ def test_the_brief_reaches_brain_chat_and_the_support_widget_session(client, mon
     client.post("/api/brain/chat", json={"message": "which page shows my P&L?"})
     client.post("/api/chat", json={"message": "which page shows my P&L?", "session_id": "support"})
 
-    assert (
-        len(local.calls) == 2
-    ), "an empty list satisfies all(); both surfaces must have asked the model"
+    assert len(local.calls) == 2, "an empty list satisfies all(); both surfaces must have asked the model"
     assert all("HOPEFX platform reference" in call["prompt"] for call in local.calls)
 
 
@@ -454,9 +424,7 @@ def test_strategy_generation_works_without_an_anthropic_or_openai_key(client, mo
     local = RecordingProvider("ollama")
     _install(monkeypatch, {"ollama": local}, local_ready=True)
 
-    resp = client.post(
-        "/api/brain/generate-strategy", json={"prompt": "Buy gold when RSI is below 30"}
-    )
+    resp = client.post("/api/brain/generate-strategy", json={"prompt": "Buy gold when RSI is below 30"})
 
     assert resp.status_code == 200, resp.text
     body = resp.json()
@@ -473,9 +441,7 @@ def test_with_code_execution_off_the_strategy_is_returned_checked_not_run(client
     local = RecordingProvider("ollama")
     _install(monkeypatch, {"ollama": local}, local_ready=True)
 
-    body = client.post(
-        "/api/brain/generate-strategy", json={"prompt": "Trend following with EMAs"}
-    ).json()
+    body = client.post("/api/brain/generate-strategy", json={"prompt": "Trend following with EMAs"}).json()
 
     assert body["success"] is True
     assert body["execution"] == "static_only"
@@ -511,9 +477,7 @@ def test_a_non_admin_still_cannot_generate(monkeypatch):
     app = FastAPI()
     app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="t", role="trader")
     app.include_router(brain_router)
-    resp = TestClient(app).post(
-        "/api/brain/generate-strategy", json={"prompt": "RSI strategy please"}
-    )
+    resp = TestClient(app).post("/api/brain/generate-strategy", json={"prompt": "RSI strategy please"})
     assert resp.status_code == 403
 
 
@@ -573,9 +537,7 @@ class _OllamaProtocol(BaseHTTPRequestHandler):
         type(self).received.append({"path": self.path, "body": body})
         if self.path == "/api/show":
             return self._send({"capabilities": ["completion"]})
-        self._send(
-            {"response": "served over HTTP", "done": True, "prompt_eval_count": 1, "eval_count": 1}
-        )
+        self._send({"response": "served over HTTP", "done": True, "prompt_eval_count": 1, "eval_count": 1})
 
 
 def test_end_to_end_over_http_to_a_local_model(client, monkeypatch):
@@ -586,9 +548,7 @@ def test_end_to_end_over_http_to_a_local_model(client, monkeypatch):
     _OllamaProtocol.received = []
     try:
         monkeypatch.setenv("OLLAMA_BASE_URL", f"http://127.0.0.1:{server.server_address[1]}")
-        monkeypatch.setattr(
-            chain, "_stored_config", lambda: {"llm_local_only": True, "llm_local_model": "llama3"}
-        )
+        monkeypatch.setattr(chain, "_stored_config", lambda: {"llm_local_only": True, "llm_local_model": "llama3"})
         monkeypatch.setattr(chain, "_local_is_ready", lambda: True)
         assert "ollama" in adapters.build_providers()
 
@@ -609,9 +569,7 @@ def _assert_only_real_pages(text: str) -> None:
 
     from ai.assistant.knowledge import page_catalogue
 
-    real = {p["path"] for p in page_catalogue()["pages"]} | {
-        h["path"] for h in page_catalogue()["hubs"]
-    }
+    real = {p["path"] for p in page_catalogue()["pages"]} | {h["path"] for h in page_catalogue()["hubs"]}
     mentioned = set(re.findall(r"(?<![\w/])(/[a-z][a-z0-9-]+)", text))
     invented = sorted(m for m in mentioned if m not in real)
     assert not invented, f"the reply sends the user to pages that do not exist: {invented}"

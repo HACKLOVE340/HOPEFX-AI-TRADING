@@ -657,7 +657,6 @@ def test_the_phase_b_rows_evidence_resolves_and_their_state_matches_who_calls_th
         )
 
 
-
 def test_runtime_executes_ready_graph_tasks_and_blocks_dependents_on_failure():
     from ai.agent.orchestrator import Step, decompose
     from ai.agent.runtime import execute

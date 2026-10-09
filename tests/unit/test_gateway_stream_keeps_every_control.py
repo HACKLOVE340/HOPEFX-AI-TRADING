@@ -471,7 +471,6 @@ def test_a_leg_that_failed_before_saying_anything_adds_no_extra_charge():
     assert budget.spent("owner") == pytest.approx(single * 2, rel=0.5)
 
 
-
 class _Clock:
     def __init__(self):
         self.now = 100.0

@@ -127,14 +127,14 @@ const EventRow: React.FC<{ event: CalendarEvent; onPlanTrade?: () => void }> = (
   return (
     <div style={{ ...s.eventRow, borderLeft: `3px solid ${color}` }}>
       <div style={s.eventTime}>
-        <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-strong)' }}>{formatTime(ev.scheduled_time)}</div>
+        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{formatTime(ev.scheduled_time)}</div>
         <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 2 }}>{formatCountdown(mins)}</div>
       </div>
 
       <div style={s.eventMain}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={s.countryBadge} aria-label={COUNTRY_NAME[country] ?? country}>{country}</span>
-          <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-strong)' }}>{ev.title}</span>
+          <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{ev.title}</span>
           {ev.currency && <span style={s.currencyBadge}>{ev.currency}</span>}
         </div>
         <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
@@ -423,8 +423,8 @@ const EconomicCalendar: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   page:          { padding: 24, maxWidth: 960, margin: '0 auto' },
   header:        { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20, flexWrap: 'wrap', gap: 16 },
-  title:         { fontSize: 24, fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
-  subtitle:      { fontSize: 14, color: 'var(--text-muted)', margin: 0 },
+  title:         { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
+  subtitle:      { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   autoPauseCard: { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '12px 16px', minWidth: 260 },
   toggleBtn:     { border: 'none', borderRadius: 6, cursor: 'pointer', padding: '6px 14px', fontWeight: 700, fontSize: 'var(--fs-body)'},
   tabs:          { display: 'flex', gap: 8, marginBottom: 20 },
@@ -438,11 +438,11 @@ const s: Record<string, React.CSSProperties> = {
   eventData:     { display: 'flex', gap: 16 },
   dataItem:      { display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 60 },
   dataLabel:     { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: 0.5 },
-  dataValue:     { fontSize: 14, fontWeight: 600, color: 'var(--text-strong)', marginTop: 2 },
+  dataValue:     { fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)', marginTop: 2 },
   currencyBadge: { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 4, color: 'var(--text-dim)', fontSize: 'var(--fs-label)', padding: '1px 6px' },
   countryBadge:  { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 4, color: 'var(--text-muted)', fontSize: 'var(--fs-label)', fontWeight: 700, letterSpacing: 0.5, padding: '1px 6px' },
   empty:         { textAlign: 'center', color: 'var(--text-faint)', padding: 40 },
-  errorBox:      { background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 14, marginBottom: 16 },
+  errorBox:      { background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
 };
 
 export default EconomicCalendar;

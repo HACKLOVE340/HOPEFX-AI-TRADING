@@ -44,6 +44,25 @@ functions returning violations rather than processes that exit non-zero — and
 they need their own mechanism. Recording that here is better than a ledger that
 silently implies the invariants are covered.
 
+## How an `evidence` value is read
+
+One grammar, and every reader uses it — this module's `--check`, and the
+honesty test that audits the ledger:
+
+    evidence  := reference (";" reference)*
+    reference := path ("::" nodeid)?
+
+`path` is relative to the repository root. `nodeid` is the pytest node id after
+the file (`test_x.py::TestY::test_z`); a reference that names a node must resolve
+to a file that defines it, not merely to a file that exists. Semicolons list
+several artifacts, for the rows whose evidence genuinely needs more than one.
+
+Three shapes were in use by 2026-10-08 — `path`, `path::node`, and one row that
+wrote a node with a single colon — and only the first was understood, so five
+references went unverified while the ledger reported them as evidence. A
+reference form one reader understands and another does not is a reference that
+silently stops being checked.
+
 ## What "proven" means here, exactly — and what it does not
 
 A row is `proven` when it cites a test that **introduces the defect the gate
@@ -94,6 +113,11 @@ _OURS_MODULE: Final = re.compile(r"python\s+-m\s+([\w]+(?:\.[\w]+)+)")
 _HOOK_ID: Final = re.compile(r"^\s*-\s*id:\s*(\S+)\s*$")
 _HOOK_ENTRY: Final = re.compile(r"^\s*entry:\s*(.+?)\s*$")
 
+#: See "How an `evidence` value is read" above. `::` and not `:`, so a reference
+#: can never be confused with a path that contains a colon.
+_EVIDENCE_SEPARATOR: Final = ";"
+_NODE_SEPARATOR: Final = "::"
+
 
 class EvidenceBroken(RuntimeError):
     """The check could not be performed, so its result means nothing."""
@@ -110,6 +134,9 @@ class Gate:
 class Entry:
     id: str
     kind: str = ""
+    #: Only read back for rows discovery cannot see, which `generate()` must
+    #: copy forward verbatim rather than derive.
+    runs: str = ""
     evidence: str = ""
     injected: str = ""
     note: str = ""
@@ -179,6 +206,7 @@ def load(path: Path | None = None) -> tuple[list[Entry], Baseline]:
         Entry(
             id=row["id"],
             kind=row.get("kind", ""),
+            runs=row.get("runs", ""),
             evidence=row.get("evidence", ""),
             injected=row.get("injected", ""),
             note=row.get("note", ""),
@@ -187,6 +215,59 @@ def load(path: Path | None = None) -> tuple[list[Entry], Baseline]:
     ]
     baseline = Baseline(unproven_count=int(data.get("baseline", {}).get("unproven_count", 0)))
     return entries, baseline
+
+
+@dataclass(frozen=True)
+class EvidenceRef:
+    """One artifact an `evidence` value points at."""
+
+    raw: str
+    path: str
+    node: str = ""
+
+
+def evidence_references(value: str) -> list[EvidenceRef]:
+    """Split one `evidence` value into references, per the documented grammar.
+
+    Strict on purpose: a single-colon node id parses as one long path and then
+    resolves to nothing, which is the honest reading — the wrong separator
+    hides a reference, so it should fail rather than be guessed at.
+    """
+    refs: list[EvidenceRef] = []
+    for chunk in value.split(_EVIDENCE_SEPARATOR):
+        raw = chunk.strip()
+        if not raw:
+            continue
+        path, _, node = raw.partition(_NODE_SEPARATOR)
+        refs.append(EvidenceRef(raw=raw, path=path.strip(), node=node.strip()))
+    return refs
+
+
+def missing_evidence(repo: Path, value: str) -> list[str]:
+    """Every part of *value* that cannot be resolved under *repo*.
+
+    Empty means the claim is honoured: each cited file exists, and each cited
+    node is defined in the file that should contain it.
+    """
+    reasons: list[str] = []
+    for ref in evidence_references(value):
+        target = repo / ref.path
+        if not target.exists():
+            # Name the near-miss rather than reporting a broken filename: a
+            # single-colon node id exists in this ledger, and "does not exist"
+            # alone sends the reader looking for a deleted test.
+            head, sep, _ = ref.path.rpartition(":")
+            hint = ""
+            if sep and not ref.node and (repo / head).exists():
+                hint = f" (a node id written with one colon; the separator is {_NODE_SEPARATOR!r})"
+            reasons.append(f"{ref.raw} does not exist{hint}")
+            continue
+        if ref.node:
+            text = target.read_text(encoding="utf-8", errors="replace")
+            absent = [part for part in ref.node.split(_NODE_SEPARATOR) if part and part not in text]
+            if absent:
+                reasons.append(f"{ref.raw} names {', '.join(absent)}, which {ref.path} does not define")
+    return reasons
 
 
 def check(
@@ -226,8 +307,9 @@ def check(
         if not evidence:
             report.unproven += 1
             continue
-        if not (repo / evidence).exists():
-            report.blocking.append(f"{gate.id}: cites evidence {evidence}, which does not exist.")
+        unresolved = missing_evidence(repo, evidence)
+        if unresolved:
+            report.blocking.append(f"{gate.id}: cites evidence that does not resolve — " + "; ".join(unresolved))
             continue
         report.proven += 1
 
@@ -271,6 +353,8 @@ def generate(repo: Path | None = None, ledger: Path | None = None) -> str:
     ledger = ledger or LEDGER
     existing = {e.id: e for e in load(ledger)[0]}
     _, baseline = load(ledger)
+    gates = discover_gates(repo)
+    discovered = {gate.id for gate in gates}
 
     lines = [
         "# Gate injection evidence — Group 2 Rule 1.",
@@ -286,7 +370,7 @@ def generate(repo: Path | None = None, ledger: Path | None = None) -> str:
         "",
     ]
     unproven = 0
-    for gate in sorted(discover_gates(repo), key=lambda g: (g.kind, g.id)):
+    for gate in sorted(gates, key=lambda g: (g.kind, g.id)):
         prior = existing.get(gate.id, Entry(gate.id))
         if not prior.evidence:
             unproven += 1
@@ -301,6 +385,37 @@ def generate(repo: Path | None = None, ledger: Path | None = None) -> str:
         if prior.note:
             lines.append(f"note = {toml_string(prior.note)}")
         lines.append("")
+
+    # Rows for controls discovery cannot see. A `runtime_guard` is a function
+    # inside a module — `execution/position_manager.py:PositionManager.open_position`
+    # — not a script this repository runs, so it is not discoverable and not
+    # derivable from disk. The documented command for adding a row is
+    # `--generate`, and until now that command emitted discovered gates only:
+    # it would have deleted 56 of this ledger's 97 rows, the entire
+    # runtime-guard corpus, on the path everybody takes. Copy them forward
+    # verbatim; `existing` is the only record of them.
+    kept = sorted((e for eid, e in existing.items() if eid not in discovered), key=lambda e: e.id)
+    if kept:
+        lines += [
+            "# Rows for controls discovery cannot see — runtime guards living inside a",
+            "# module rather than in a script or hook. Copied forward verbatim:",
+            "# `--generate` cannot derive them, so it must not discard them.",
+            "",
+        ]
+        for entry in kept:
+            if not entry.evidence:
+                unproven += 1
+            lines += [
+                "[[gate]]",
+                f"id = {toml_string(entry.id)}",
+                f"kind = {toml_string(entry.kind)}",
+                f"runs = {toml_string(entry.runs)}",
+                f"evidence = {toml_string(entry.evidence)}",
+                f"injected = {toml_string(entry.injected)}",
+            ]
+            if entry.note:
+                lines.append(f"note = {toml_string(entry.note)}")
+            lines.append("")
 
     lines += [
         "[baseline]",

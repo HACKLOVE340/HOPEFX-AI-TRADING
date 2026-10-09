@@ -38,10 +38,7 @@ async def test_public_market_entry_full_close_records_net_outcome_once(paper):
     assert monitor.get_stats() == {}  # paper cannot become live recovery samples
     broker._sync_model_outcomes()
     broker._sync_model_outcomes()
-    assert (
-        monitor.status()["paper_outcomes"][broker._redis_namespace]["entry-model"]["trade_count"]
-        == 1
-    )
+    assert monitor.status()["paper_outcomes"][broker._redis_namespace]["entry-model"]["trade_count"] == 1
 
 
 def test_partial_closes_accumulate_one_full_position_sample(paper):
@@ -91,10 +88,7 @@ async def test_signal_caller_preserves_the_scored_entry_model(paper):
     )
     broker.update_market_price("XAUUSD", 2010)
     broker.close_position("XAUUSD")
-    assert (
-        monitor.status()["paper_outcomes"][broker._redis_namespace]["scored-model"]["mean_net_pnl"]
-        == 12.0
-    )
+    assert monitor.status()["paper_outcomes"][broker._redis_namespace]["scored-model"]["mean_net_pnl"] == 12.0
 
 
 @pytest.mark.asyncio
@@ -105,18 +99,11 @@ async def test_executor_submission_preserves_explicit_entry_model(paper):
     broker, monitor = paper
     engine = ExecutionEngine.__new__(ExecutionEngine)
     engine._broker = broker
-    request = ExecutionRequest(
-        symbol="XAUUSD", side="BUY", quantity=2, metadata={"model_version": "executor-model"}
-    )
+    request = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=2, metadata={"model_version": "executor-model"})
     await engine._submit_to_broker(request, time.monotonic())
     broker.update_market_price("XAUUSD", 2010)
     broker.close_position("XAUUSD")
-    assert (
-        monitor.status()["paper_outcomes"][broker._redis_namespace]["executor-model"][
-            "mean_net_pnl"
-        ]
-        == 12.0
-    )
+    assert monitor.status()["paper_outcomes"][broker._redis_namespace]["executor-model"]["mean_net_pnl"] == 12.0
 
 
 class SnapshotStore:
@@ -230,9 +217,7 @@ async def test_replay_bounds_work_and_progresses_through_history(replay_database
 
     broker, factory = replay_database
     template = broker._redis_state.snapshot["trades"][0]
-    broker._redis_state.snapshot["trades"] = [
-        dict(template, trade_id=f"settled-{i:04}") for i in range(205)
-    ]
+    broker._redis_state.snapshot["trades"] = [dict(template, trade_id=f"settled-{i:04}") for i in range(205)]
     for expected in (100, 200, 205):
         # Redis hash iteration is unordered; progress must not depend on it.
         broker._redis_state.snapshot["trades"].reverse()
@@ -358,9 +343,7 @@ def test_partial_restart_finishes_one_net_outcome(paper):
     broker, monitor = paper
     store = SnapshotStore(broker._snapshot_payload())
     broker._redis_state = store
-    broker.invoke_consistent(
-        "place_order", "XAUUSD", OrderSide.BUY, OrderType.MARKET, 2, model_version="v1"
-    )
+    broker.invoke_consistent("place_order", "XAUUSD", OrderSide.BUY, OrderType.MARKET, 2, model_version="v1")
     broker.update_market_price("XAUUSD", 2010)
     broker.invoke_consistent("place_order", "XAUUSD", OrderSide.SELL, OrderType.MARKET, 1)
     restarted = PaperTradingBroker(namespace="account", slippage_model="zero", commission_per_lot=2)
@@ -383,9 +366,7 @@ def test_failed_shared_commit_cannot_publish_close_evidence(paper):
     broker, monitor = paper
     store = SnapshotStore(broker._snapshot_payload())
     broker._redis_state = store
-    broker.invoke_consistent(
-        "place_order", "XAUUSD", OrderSide.BUY, OrderType.MARKET, 2, model_version="v1"
-    )
+    broker.invoke_consistent("place_order", "XAUUSD", OrderSide.BUY, OrderType.MARKET, 2, model_version="v1")
     broker.update_market_price("XAUUSD", 2010)
     store.fail = True
     with pytest.raises(RuntimeError):
@@ -458,18 +439,14 @@ def test_history_replay_isolated_and_deduplicated(paper):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("restart", [False, True])
-async def test_committed_history_repairs_sql_outage_without_duplicate_rows(
-    paper, tmp_path, restart, caplog
-):
+async def test_committed_history_repairs_sql_outage_without_duplicate_rows(paper, tmp_path, restart, caplog):
     import asyncio
     from sqlalchemy import create_engine, select
     from sqlalchemy.orm import sessionmaker
     from database.models import Trade
 
     broker, _ = paper
-    engine = create_engine(
-        f"sqlite:///{tmp_path / 'replay.db'}", connect_args={"check_same_thread": False}
-    )
+    engine = create_engine(f"sqlite:///{tmp_path / 'replay.db'}", connect_args={"check_same_thread": False})
     Trade.__table__.create(engine)
     factory = sessionmaker(bind=engine)
     store = SnapshotStore(broker._snapshot_payload())
@@ -487,9 +464,7 @@ async def test_committed_history_repairs_sql_outage_without_duplicate_rows(
     with factory() as session:
         assert session.scalars(select(Trade)).all() == []
     if restart:
-        broker = PaperTradingBroker(
-            namespace="account", slippage_model="zero", session_factory=factory
-        )
+        broker = PaperTradingBroker(namespace="account", slippage_model="zero", session_factory=factory)
         broker._redis_state = store
     else:
         broker._session_factory = factory

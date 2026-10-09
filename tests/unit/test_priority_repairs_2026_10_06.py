@@ -105,6 +105,7 @@ def test_moving_average_live_contract_is_one_bar_at_a_time():
     assert strategy.input_contract == "bar_dict"
     assert strategy.price_history == [100.0, 101.0, 102.0]
 
+
 from strategies.strategy_execution_boundary import ExecutionScope
 
 
@@ -113,16 +114,19 @@ class _GeneratedPaperStrategy:
 
     def __init__(self):
         from strategies.base import StrategyStatus
+
         self.config = StrategyConfig(name="GeneratedPaper", symbol="XAUUSD", timeframe="1h")
         self.status = StrategyStatus.IDLE
         self.seen = None
 
     def start(self):
         from strategies.base import StrategyStatus
+
         self.status = StrategyStatus.RUNNING
 
     def pause(self):
         from strategies.base import StrategyStatus
+
         self.status = StrategyStatus.PAUSED
 
     def analyze(self, data):
@@ -132,24 +136,36 @@ class _GeneratedPaperStrategy:
     def generate_signal(self, analysis):
         from datetime import datetime, timezone
         from strategies.base import Signal, SignalType
+
         return Signal(
-            signal_type=SignalType.BUY, symbol="XAUUSD", price=analysis["price"],
-            timestamp=datetime.now(timezone.utc), confidence=0.8,
+            signal_type=SignalType.BUY,
+            symbol="XAUUSD",
+            price=analysis["price"],
+            timestamp=datetime.now(timezone.utc),
+            confidence=0.8,
         )
 
 
 def _dynamic_version(instance=None):
     from strategies.dynamic_registry import StrategyState, StrategyVersion
+
     return StrategyVersion(
-        version_id="v-paper", name="GeneratedPaper", source_code="# test",
-        source_hash="deadbeef", symbol="XAUUSD", timeframe="1h", author_id="tester",
-        state=StrategyState.VALIDATED, instance=instance or _GeneratedPaperStrategy(),
+        version_id="v-paper",
+        name="GeneratedPaper",
+        source_code="# test",
+        source_hash="deadbeef",
+        symbol="XAUUSD",
+        timeframe="1h",
+        author_id="tester",
+        state=StrategyState.VALIDATED,
+        instance=instance or _GeneratedPaperStrategy(),
     )
 
 
 def test_dry_run_only_strategy_is_refused_at_live_scope():
     import pytest
     from strategies.dynamic_registry import DynamicStrategyRegistry
+
     registry = DynamicStrategyRegistry()
     version = _dynamic_version()
     registry._versions[version.version_id] = version

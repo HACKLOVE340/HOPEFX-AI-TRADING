@@ -615,12 +615,17 @@ class AdvancedPredictor:
         # A model trained on feature definitions that have since changed is
         # refused before any column is built or zero-filled.
         try:
-            from ml.feature_set import assert_feature_set_compatible
+            from ml.feature_set import FeatureSetMismatchError, assert_feature_set_compatible
 
             assert_feature_set_compatible(self._model)
-        except Exception as fs_exc:  # FeatureSetMismatchError — a refusal, reported
+        except FeatureSetMismatchError as fs_exc:
             logger.error("AdvancedPredictor: REFUSING %s — %s", symbol, fs_exc)
             return self._neutral(ohlcv, reason="feature_set_mismatch", t0=t0)
+        except Exception as fs_exc:
+            # Fail closed on any other error in the check itself: an unverifiable
+            # feature set is not scored either.
+            logger.error("AdvancedPredictor: feature-set check failed for %s — %s", symbol, fs_exc)
+            return self._neutral(ohlcv, reason="feature_set_check_error", t0=t0)
 
         if len(ohlcv) < self._min_bars:
             return self._neutral(

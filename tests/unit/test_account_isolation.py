@@ -197,6 +197,10 @@ async def test_the_registry_is_what_separates_them():
         reg = get_account_registry()
         alice = await reg.resolve("iso-alice")
         bob = await reg.resolve("iso-bob")
+        # The paper broker refuses to fill on its hard-coded seed price (no live
+        # feed tick). Feed a quote through the broker's own feed-write path first.
+        for acct in (alice, bob):
+            acct.broker.update_market_price("XAUUSD", 2000.0)
 
         await alice.broker.place_market_order(symbol="XAUUSD", side="buy", quantity=1.0)
         await bob.broker.place_market_order(symbol="XAUUSD", side="buy", quantity=3.0)

@@ -523,7 +523,9 @@ class TestShadowDeployment:
     async def test_a_failing_shadow_never_affects_the_others(self):
         """Shadow predictions must not be able to disturb live trading."""
         shadow = ShadowDeployment()
-        broken = MagicMock()
+        # spec restricts the mock to `predict`; an unrestricted MagicMock would also
+        # answer `predict_proba` (which the shadow path prefers) and never fail.
+        broken = MagicMock(spec=["predict"])
         broken.predict.side_effect = RuntimeError("challenger exploded")
         shadow.deploy_shadow("broken", broken)
         shadow.deploy_shadow("good", _Model(0.6))

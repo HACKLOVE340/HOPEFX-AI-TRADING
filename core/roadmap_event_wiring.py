@@ -41,10 +41,18 @@ async def wire_roadmap_events(app_state: Any) -> list[str]:
     # in-process delivery path. With Redis healthy, publish() never calls those
     # handlers. Keep a per-app registry so repeated wiring cannot create duplicate
     # Redis consumers.
-    subscriptions = getattr(app_state, "_roadmap_event_subscriptions", None)
-    if not isinstance(subscriptions, dict):
+    #
+    # Read defensively: a broken app_state (one whose attribute access raises
+    # something other than AttributeError) must not abort wiring — startup
+    # calls this, and an exception here would abort the rest of startup.
+    try:
+        subscriptions = getattr(app_state, "_roadmap_event_subscriptions", None)
+        if not isinstance(subscriptions, dict):
+            subscriptions = {}
+            app_state._roadmap_event_subscriptions = subscriptions
+    except Exception as exc:
+        logger.warning("roadmap wiring: app_state registry unavailable (%s)", exc)
         subscriptions = {}
-        setattr(app_state, "_roadmap_event_subscriptions", subscriptions)
 
     def _register_subscription(bus: Any, key: str, channel: str, handler: Any) -> None:
         if key in subscriptions:
@@ -98,16 +106,19 @@ async def wire_roadmap_events(app_state: Any) -> list[str]:
         if order_manager is not None:
 
             async def _on_tick_for_orders(msg: dict) -> None:
-                """Evaluate advanced order triggers on each tick."""
+                """Feed tick prices to the advanced-order manager.
+
+                The manager's real interface is ``on_tick(message)`` — it records
+                the latest mid per symbol and the manager's own monitor loop
+                evaluates OCO / trailing / stop-limit triggers against those
+                prices.  (This handler used to call ``evaluate_triggers(...)``,
+                a method that does not exist on AdvancedOrderManager, so it
+                raised on every tick as soon as any tick actually flowed.)
+                """
                 symbol = msg.get("symbol")
-                bid = msg.get("bid")
-                ask = msg.get("ask")
-                if symbol and bid and ask:
-                    await order_manager.evaluate_triggers(
-                        symbol=symbol,
-                        bid=float(bid),
-                        ask=float(ask),
-                    )
+                mid = msg.get("mid")
+                if symbol and mid is not None:
+                    order_manager.on_tick(msg)
 
             _register_subscription(bus, "advanced_order_manager:tick", CH_TICK, _on_tick_for_orders)
             wired.append("advanced_order_manager")

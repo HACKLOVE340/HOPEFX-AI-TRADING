@@ -195,7 +195,7 @@ const SecurityInfraSection: React.FC = () => {
         <KpiTile label="Self-Healer" value={healer?.status ?? 'unknown'} icon={<Wrench size={18} aria-hidden />} accent={STATUS_COLOR(healer?.status ?? '')} />
         <KpiTile label="Tracked Files" value={healer?.tracked_files ?? 0} icon={<Folder size={18} aria-hidden />} accent="#60a5fa" />
         <KpiTile label="AV Threats" value={av?.threats_found ?? 0} icon={<Bug size={18} aria-hidden />} accent={av?.threats_found ? '#f87171' : '#22c55e'} />
-        <KpiTile label="HSM Keys" value={hsm?.key_count ?? 0} icon={<KeyRound size={18} aria-hidden />} accent="#a78bfa" />
+        <KpiTile label="HSM Keys" value={hsm?.key_count ?? 0} icon={<KeyRound size={18} aria-hidden />} accent="var(--ai-model)" />
       </div>
 
       <div style={{ display: 'flex', gap: 4, marginBottom: 16, flexWrap: 'wrap' }}>
@@ -223,13 +223,13 @@ const SecurityInfraSection: React.FC = () => {
                 { label: 'Status',          value: healer.status,                    color: STATUS_COLOR(healer.status) },
                 { label: 'Tracked Files',   value: healer.tracked_files,             color: '#60a5fa' },
                 { label: 'Last Scan',       value: fmtDate(healer.last_scan),        color: '#94a3b8' },
-                { label: 'Patches Applied', value: healer.patches_applied,           color: '#a78bfa' },
+                { label: 'Patches Applied', value: healer.patches_applied,           color: 'var(--ai-model)' },
                 { label: 'Quarantined',     value: healer.quarantined?.length ?? 0,  color: healer.quarantined?.length ? '#f87171' : '#22c55e' },
                 { label: 'Violations',      value: healer.violations?.length ?? 0,   color: healer.violations?.length ? '#f87171' : '#22c55e' },
               ].map(item => (
                 <div key={item.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 14px' }}>
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{item.label}</div>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: item.color, marginTop: 4 }}>{String(item.value)}</div>
+                  <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: item.color, marginTop: 4 }}>{String(item.value)}</div>
                 </div>
               ))}
             </div>
@@ -265,11 +265,11 @@ const SecurityInfraSection: React.FC = () => {
                  yara_rules_loaded, and `String(undefined)` is "undefined". It
                  sends it now; the fallback keeps a missing field readable
                  rather than turning it into a word the user has to interpret. */
-              { label: 'YARA Rules',      value: av.yara_rules_loaded ?? '—',                   color: '#a78bfa' },
+              { label: 'YARA Rules',      value: av.yara_rules_loaded ?? '—',                   color: 'var(--ai-model)' },
             ].map(item => (
               <div key={item.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 14px' }}>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{item.label}</div>
-                <div style={{ fontSize: 18, fontWeight: 700, color: item.color, marginTop: 4 }}>{String(item.value)}</div>
+                <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: item.color, marginTop: 4 }}>{String(item.value)}</div>
               </div>
             ))}
           </div>
@@ -277,7 +277,7 @@ const SecurityInfraSection: React.FC = () => {
       )}
 
       {tab === 'hsm' && hsm && (
-        <SectionCard title="HSM Vault — Key Management" icon={<KeyRound size={18} aria-hidden />} accent="#a78bfa"
+        <SectionCard title="HSM Vault — Key Management" icon={<KeyRound size={18} aria-hidden />} accent="var(--ai-model)"
           /* `hsm.hsm_type.toUpperCase()` crashed the entire section with
              "undefined is not an object": the API's field is `type`, not
              `hsm_type`, and `keys` was never sent at all. The backend now

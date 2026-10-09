@@ -36,7 +36,7 @@ const Pill: React.FC<{
       <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
         {label}
       </span>
-      <span style={{ fontSize: 14, fontWeight: 700, color: colors.fg }}>{value}</span>
+      <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: colors.fg }}>{value}</span>
     </div>
   );
 };
@@ -85,7 +85,7 @@ export const MlSafetyStrip: React.FC = () => {
       padding: 16,
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-        <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-strong)' }}><Brain size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 6 }} />Model Health &amp; Safety Gates</span>
+        <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}><Brain size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 6 }} />Model Health &amp; Safety Gates</span>
         <span style={{
           fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px', borderRadius: 5,
           textTransform: 'uppercase', letterSpacing: '0.06em',

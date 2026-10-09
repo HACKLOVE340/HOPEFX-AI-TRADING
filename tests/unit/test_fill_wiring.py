@@ -16,6 +16,7 @@ calls are made.
 
 from __future__ import annotations
 
+import math
 from datetime import timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
@@ -358,15 +359,39 @@ class TestExecutionEngineFillWiring:
 
     @pytest.mark.asyncio
     async def test_record_paper_clock_fill_zero_notional_safe(self):
-        """Zero fill_price must not raise ZeroDivisionError; trade_return=0.0."""
+        """A degenerate fill is never turned into a fabricated return.
+
+        The point of this test is the guard: `fill_price=0` must not divide by a
+        zero notional. The code answers that by contributing no trade evidence at
+        all — `_record_paper_clock_fill` returns before `record_fill` for a
+        non-positive or non-finite price or quantity, and its docstring says so.
+
+        Asserting `trade_return == 0.0` asked for the opposite: a fabricated flat
+        outcome in the Sharpe sample for a fill that has no real price, which
+        biases the measurement instead of protecting it. So assert what the guard
+        promises — nothing raises, and nothing non-finite ever reaches the tracker
+        — and keep a positive control beside it, because "contributed nothing" is
+        also what a broken recorder looks like.
+        """
         engine = _make_engine()
         request = _make_execution_request()
-        # fill_price=0 → notional=0 → trade_return must be 0.0, not ZeroDivisionError
         report = _make_execution_report(fill_price=0.0, qty=1.0, realised_pnl=0.0)
 
         clock = _make_clock_mock()
         with patch("brokers.oanda_paper_clock.get_clock", return_value=clock):
-            await engine._record_paper_clock_fill(request, report)
+            await engine._record_paper_clock_fill(request, report)  # must not raise
 
-        _, kwargs = clock.record_fill.call_args
-        assert kwargs["trade_return"] == pytest.approx(0.0)
+        recorded = clock.record_fill.call_args
+        if recorded is not None:
+            assert math.isfinite(recorded.kwargs["trade_return"]), (
+                f"a degenerate fill reached the Sharpe tracker: {recorded.kwargs['trade_return']}"
+            )
+
+        # Positive control: a real fill does record, so an empty call list above
+        # means the guard refused this fill rather than the recorder being broken.
+        real = _make_execution_report(fill_price=2000.0, qty=1.0, realised_pnl=10.0)
+        real_clock = _make_clock_mock()
+        with patch("brokers.oanda_paper_clock.get_clock", return_value=real_clock):
+            await engine._record_paper_clock_fill(request, real)
+        assert real_clock.record_fill.call_args is not None, "a real fill was not recorded at all"
+        assert math.isfinite(real_clock.record_fill.call_args.kwargs["trade_return"])

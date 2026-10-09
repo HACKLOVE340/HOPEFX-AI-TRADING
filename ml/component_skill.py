@@ -269,9 +269,7 @@ def active_model_weight() -> ComponentWeight:
             if isinstance(item, Mapping)
         )
         active_stale = any(
-            item.get("version") == active_name
-            for item in audit.get("stale_metrics", [])
-            if isinstance(item, Mapping)
+            item.get("version") == active_name for item in audit.get("stale_metrics", []) if isinstance(item, Mapping)
         )
         active_missing = active_name in set(audit.get("missing_artifacts", []))
         if active_conflict or active_stale or active_missing:

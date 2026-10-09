@@ -318,7 +318,7 @@ const TradeHistory: React.FC = () => {
             background: filter === id ? `${color}18` : 'transparent',
             border: `1px solid ${filter === id ? `${color}50` : 'var(--border)'}`,
             color: filter === id ? color : 'var(--text-faint)',
-            fontSize: 9, fontWeight: 700, letterSpacing: 0.8, cursor: 'pointer',
+            fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: 0.8, cursor: 'pointer',
           }}
         >
           {icon}{label}

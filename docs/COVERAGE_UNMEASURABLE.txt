@@ -245,7 +245,6 @@ api/accounts.py
 api/advanced_orders.py
 api/advanced_trading.py
 api/ai_core.py
-api/ai_memory.py
 api/ai_notifications.py
 api/alerts.py
 api/analysis.py
@@ -369,7 +368,6 @@ charting/websocket_server.py
 config/settings.py
 config/vault.py
 core/__init__.py
-core/account_registry.py
 core/background_tasks.py
 core/decision/HOPEFXDecisionEngine.py
 core/email_webhook.py

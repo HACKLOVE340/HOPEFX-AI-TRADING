@@ -73,9 +73,7 @@ def test_forgetting_removes_the_fact_from_every_tier():
                 approved_at="test",
             )
         else:
-            tiers.remember(
-                tier, operator="owner", kind="note", value=f"something in {tier}", source="test"
-            )
+            tiers.remember(tier, operator="owner", kind="note", value=f"something in {tier}", source="test")
 
     result = governance.forget(operator="owner")
     assert result.complete is True
@@ -182,9 +180,7 @@ def test_ending_a_turn_leaves_the_longer_tiers_alone():
         tiers.remember(tier, operator="owner", kind="note", value="keep me", source="test")
     tiers.end_turn("owner")
     for tier in ("session", "episodic", "project"):
-        assert (
-            len(tiers.recall(tier, operator="owner")) == 1
-        ), f"{tier} was cleared by a turn ending"
+        assert len(tiers.recall(tier, operator="owner")) == 1, f"{tier} was cleared by a turn ending"
 
 
 def test_session_memory_does_not_survive_the_session():
@@ -207,9 +203,7 @@ def test_ending_a_session_ends_the_turn_inside_it():
 def test_episodic_and_long_term_survive_a_session():
     from ai.memory import tiers
 
-    tiers.remember(
-        "episodic", operator="owner", kind="event", value="the kill switch tripped", source="test"
-    )
+    tiers.remember("episodic", operator="owner", kind="event", value="the kill switch tripped", source="test")
     tiers.end_session("owner")
     assert len(tiers.recall("episodic", operator="owner")) == 1
 
@@ -260,9 +254,7 @@ def test_an_unknown_tier_is_refused():
 def test_every_entry_records_where_it_came_from_and_when():
     from ai.memory import tiers
 
-    entry = tiers.remember(
-        "episodic", operator="owner", kind="event", value="x", source="watcher:drawdown"
-    )
+    entry = tiers.remember("episodic", operator="owner", kind="event", value="x", source="watcher:drawdown")
     assert entry["source"] == "watcher:drawdown"
     assert entry["at"]
     assert entry["operator"] == "owner"
@@ -316,9 +308,7 @@ def test_correcting_a_fact_keeps_that_it_was_corrected():
     else — which is exactly what somebody auditing a wrong decision needs."""
     from ai.memory import governance, tiers
 
-    entry = tiers.remember(
-        "project", operator="owner", kind="fact", value="gold at 2400", source="test"
-    )
+    entry = tiers.remember("project", operator="owner", kind="fact", value="gold at 2400", source="test")
     corrected = governance.correct(entry["id"], operator="owner", value="gold at 2450", by="owner")
 
     assert corrected is not None
@@ -340,9 +330,7 @@ def test_reviewing_returns_everything_remembered_about_one_operator():
 
     for tier in tiers.TIERS:
         if tier == "long_term":
-            proposal = governance.propose_long_term(
-                operator="owner", kind="n", value=tier, source="test"
-            )
+            proposal = governance.propose_long_term(operator="owner", kind="n", value=tier, source="test")
             assert governance.approve_long_term(proposal["id"], by="owner")
         else:
             tiers.remember(tier, operator="owner", kind="n", value=tier, source="test")
@@ -365,9 +353,7 @@ def test_a_fact_does_not_reach_long_term_without_approval():
     """Otherwise "long-term" is a synonym for "everything, for ever"."""
     from ai.memory import governance, tiers
 
-    governance.propose_long_term(
-        operator="owner", kind="fact", value="XAUUSD is the only symbol traded", source="test"
-    )
+    governance.propose_long_term(operator="owner", kind="fact", value="XAUUSD is the only symbol traded", source="test")
     assert tiers.recall("long_term", operator="owner") == []
 
 
@@ -523,11 +509,7 @@ def test_routine_chatter_does_not_become_an_episodic_memory():
     from ai.notify import Notification, Severity, service
 
     service.reset_for_testing()
-    service.submit(
-        Notification(
-            key="fyi", severity=Severity.INFORMATIONAL, title="t", body="b", operator="owner"
-        )
-    )
+    service.submit(Notification(key="fyi", severity=Severity.INFORMATIONAL, title="t", body="b", operator="owner"))
     assert tiers.recall("episodic", operator="owner") == []
     service.reset_for_testing()
 
@@ -542,9 +524,7 @@ def test_a_broken_memory_store_cannot_stop_a_critical_alert():
     tiers_module.remember = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("memory is down"))
     try:
         decision = service.submit(
-            Notification(
-                key="kill", severity=Severity.CRITICAL, title="t", body="b", operator="owner"
-            )
+            Notification(key="kill", severity=Severity.CRITICAL, title="t", body="b", operator="owner")
         )
         assert decision.action == "deliver"
         assert len(service.inbox_for("owner")) == 1
@@ -577,9 +557,7 @@ async def test_correcting_someone_elses_entry_is_a_404_not_a_403():
 
     entry = tiers.remember("project", operator="alice", kind="n", value="x", source="test")
     with pytest.raises(HTTPException) as caught:
-        await memory_correct(
-            entry["id"], {"value": "y"}, TokenPayload(sub="bob", role="superadmin")
-        )
+        await memory_correct(entry["id"], {"value": "y"}, TokenPayload(sub="bob", role="superadmin"))
     assert caught.value.status_code == 404
 
 

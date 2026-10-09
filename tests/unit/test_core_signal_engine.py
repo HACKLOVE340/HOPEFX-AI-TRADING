@@ -362,8 +362,14 @@ def test_predict_advanced_with_mock_predictor():
         "closes": [1900.0 + i for i in range(50)],
     }
     data["bars"] = [
-        {"open": 1900.0, "high": 1930.0, "low": 1890.0, "close": 1920.0,
-         "volume": 5000.0, "timestamp": timestamp.isoformat()}
+        {
+            "open": 1900.0,
+            "high": 1930.0,
+            "low": 1890.0,
+            "close": 1920.0,
+            "volume": 5000.0,
+            "timestamp": timestamp.isoformat(),
+        }
         for timestamp in pd.date_range("2025-01-01", periods=120, freq="D", tz="UTC")
     ]
     mock_pred = MagicMock()

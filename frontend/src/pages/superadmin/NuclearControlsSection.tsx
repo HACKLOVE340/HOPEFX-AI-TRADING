@@ -367,7 +367,7 @@ const PropFirmBreachPanel: React.FC = () => {
             { label: 'Near Limit', value: String(drawdown.accounts_near_limit ?? 0), color: '#ef4444' },
           ].map(m => (
             <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px', textAlign: 'center' }}>
-              <div style={{ fontSize: 18, fontWeight: 800, color: m.color }}>{m.value}</div>
+              <div style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: m.color }}>{m.value}</div>
               <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 2, textTransform: 'uppercase' }}>{m.label}</div>
             </div>
           ))}

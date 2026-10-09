@@ -353,11 +353,7 @@ class AgentBus:
         Local delivery only. Re-publishing what was received would send it back
         out, and every worker would rebroadcast every message for ever.
         """
-        fields = {
-            k: v
-            for k, v in payload.items()
-            if k not in {"type", "_trace", "_trace_context", "_agent_origin"}
-        }
+        fields = {k: v for k, v in payload.items() if k not in {"type", "_trace", "_trace_context", "_agent_origin"}}
         message = AgentMessage.from_dict(fields)
         delivered, failed = self._dispatch(message, operator=operator, topic=message.recipient)
         return Delivery(delivered=delivered, failed=failed, fanout="received from another worker")
@@ -409,9 +405,7 @@ def install_redis_fanout(
             "per operator when this worker has a subscriber"
         )
     else:
-        label = (
-            "published to core.event_bus for other workers; receive lifecycle is not enabled"
-        )
+        label = "published to core.event_bus for other workers; receive lifecycle is not enabled"
     bus.enable_fanout(_publish, label=label)
     return label
 

@@ -151,6 +151,15 @@
    "description": "The high-conviction engine and what it is currently refusing."
   },
   {
+   "path": "/bot",
+   "label": "Bot Operations",
+   "group": "trading",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": ""
+  },
+  {
    "path": "/journal",
    "label": "Trade Journal",
    "group": "tools",

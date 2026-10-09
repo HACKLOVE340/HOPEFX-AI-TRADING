@@ -342,16 +342,18 @@ async def ai_chat_stream(
                     source="api.chat:stream:offline",
                 )
                 yield encode({"type": "delta", "text": offline_reply})
-                yield encode({
-                    "type": "done",
-                    "response": offline_reply,
-                    "session_id": session_key,
-                    "mode": "offline",
-                    "grounded": True,
-                    "notice": status_now.get("detail") or routing.NO_MODEL_HELP,
-                    "images_seen": False if images else None,
-                    "tools": [],
-                })
+                yield encode(
+                    {
+                        "type": "done",
+                        "response": offline_reply,
+                        "session_id": session_key,
+                        "mode": "offline",
+                        "grounded": True,
+                        "notice": status_now.get("detail") or routing.NO_MODEL_HELP,
+                        "images_seen": False if images else None,
+                        "tools": [],
+                    }
+                )
                 return
 
             agent, key = _get_agent(session_key)
@@ -407,16 +409,17 @@ async def ai_chat_stream(
                 task.cancel()
                 logger.warning("Streaming LLM chat unavailable (%s)", type(exc).__name__)
                 if emitted:
-                    yield encode({
-                        "type": "error",
-                        "message": (
-                            f"The model stream stopped before it completed within "
-                            f"{service.chat_timeout_s():.0f}s."
-                            if isinstance(exc, (TimeoutError, asyncio.TimeoutError))
-                            else "The model stream stopped before it completed."
-                        ),
-                        "partial": True,
-                    })
+                    yield encode(
+                        {
+                            "type": "error",
+                            "message": (
+                                f"The model stream stopped before it completed within {service.chat_timeout_s():.0f}s."
+                                if isinstance(exc, (TimeoutError, asyncio.TimeoutError))
+                                else "The model stream stopped before it completed."
+                            ),
+                            "partial": True,
+                        }
+                    )
                     return
 
                 offline_reply = _keyless_chat_reply(body.message)
@@ -427,20 +430,22 @@ async def ai_chat_stream(
                     source="api.chat:stream:offline",
                 )
                 yield encode({"type": "delta", "text": offline_reply})
-                yield encode({
-                    "type": "done",
-                    "response": offline_reply,
-                    "session_id": key,
-                    "mode": "offline",
-                    "grounded": True,
-                    "notice": (
-                        f"The AI model did not answer within {service.chat_timeout_s():.0f}s."
-                        if isinstance(exc, (TimeoutError, asyncio.TimeoutError))
-                        else "The AI model failed to answer; this is the platform's own reference."
-                    ),
-                    "images_seen": False if images else None,
-                    "tools": [],
-                })
+                yield encode(
+                    {
+                        "type": "done",
+                        "response": offline_reply,
+                        "session_id": key,
+                        "mode": "offline",
+                        "grounded": True,
+                        "notice": (
+                            f"The AI model did not answer within {service.chat_timeout_s():.0f}s."
+                            if isinstance(exc, (TimeoutError, asyncio.TimeoutError))
+                            else "The AI model failed to answer; this is the platform's own reference."
+                        ),
+                        "images_seen": False if images else None,
+                        "tools": [],
+                    }
+                )
                 return
 
             if reply.text and not emitted:
@@ -455,18 +460,20 @@ async def ai_chat_stream(
                     source="api.chat:stream:model" if reply.mode == "model" else "api.chat:stream:offline",
                 )
 
-            yield encode({
-                "type": "done",
-                "response": reply.text,
-                "session_id": key,
-                "provider": reply.provider,
-                "model": reply.model,
-                "mode": reply.mode,
-                "grounded": reply.grounded,
-                "notice": reply.notice,
-                "images_seen": reply.images_seen,
-                "tools": list(reply.tools),
-            })
+            yield encode(
+                {
+                    "type": "done",
+                    "response": reply.text,
+                    "session_id": key,
+                    "provider": reply.provider,
+                    "model": reply.model,
+                    "mode": reply.mode,
+                    "grounded": reply.grounded,
+                    "notice": reply.notice,
+                    "images_seen": reply.images_seen,
+                    "tools": list(reply.tools),
+                }
+            )
         finally:
             tiers.end_turn(user.sub, session_id=session_key)
 

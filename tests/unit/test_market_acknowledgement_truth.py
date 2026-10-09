@@ -22,9 +22,7 @@ def effects(monkeypatch, tmp_path):
 
     from api import ws_live
 
-    monkeypatch.setattr(
-        ws_live, "get_live_manager", lambda: SimpleNamespace(send_to_user=send_to_user)
-    )
+    monkeypatch.setattr(ws_live, "get_live_manager", lambda: SimpleNamespace(send_to_user=send_to_user))
     monkeypatch.setattr(trading, "_send_fill_push", lambda *args: None)
     monkeypatch.setattr(trading, "_send_fill_email", lambda *args: None)
     monkeypatch.setenv("PAPER_FILL_COUNT", "0")
@@ -43,9 +41,7 @@ def request():
 @pytest.mark.parametrize("status", ["pending", "open", "accepted"])
 async def test_pending_dicts_do_not_create_fills(effects, status):
     messages, gate, metric, before = effects
-    result = await trading._record_fill(
-        request(), {"order_id": "pending-1", "status": status, "quantity": 2}, "alice"
-    )
+    result = await trading._record_fill(request(), {"order_id": "pending-1", "status": status, "quantity": 2}, "alice")
     assert result["status"] == status
     assert result["filled_quantity"] == 0
     assert result["filled_price"] is None
@@ -124,9 +120,7 @@ async def test_partial_fill_reports_only_executed_quantity(effects, dict_result)
         (3, 2000, "filled"),
     ],
 )
-async def test_unverified_fill_never_creates_counter_or_notification(
-    effects, quantity, price, status
-):
+async def test_unverified_fill_never_creates_counter_or_notification(effects, quantity, price, status):
     messages, gate, metric, before = effects
     result = await trading._record_fill(
         request(),
@@ -150,17 +144,13 @@ async def test_unverified_fill_never_creates_counter_or_notification(
 def test_legacy_http_keeps_pending_status(legacy, effects, monkeypatch):
     client, _, _ = legacy
     messages, gate, metric, before = effects
-    monkeypatch.setattr(
-        trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: False)
-    )
+    monkeypatch.setattr(trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: False))
 
     async def submit(order, user_id):
         return {"order_id": "pending-http", "status": "accepted"}
 
     monkeypatch.setattr(trading, "_route_to_broker", submit)
-    response = client.post(
-        "/api/v1/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 0.1}
-    )
+    response = client.post("/api/v1/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 0.1})
     assert response.status_code == 201
     assert response.json()["status"] == "accepted"
     assert response.json()["filled_quantity"] == 0
@@ -173,9 +163,7 @@ def test_legacy_http_keeps_pending_status(legacy, effects, monkeypatch):
 @pytest.mark.asyncio
 async def test_normalized_full_fill_keeps_actual_order_identifier(effects):
     messages, gate, metric, before = effects
-    result = await trading._record_fill(
-        request(), MarketOrderResult("venue-42", 2000, 2, "filled"), "alice"
-    )
+    result = await trading._record_fill(request(), MarketOrderResult("venue-42", 2000, 2, "filled"), "alice")
     assert result["status"] == "success"
     assert result["order_id"] == "venue-42"
     assert result["filled_quantity"] == 2
@@ -187,9 +175,7 @@ async def test_normalized_full_fill_keeps_actual_order_identifier(effects):
 def test_uncertain_http_response_preserves_absent_values(legacy, effects, monkeypatch):
     client, _, _ = legacy
     messages, gate, metric, before = effects
-    monkeypatch.setattr(
-        trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: False)
-    )
+    monkeypatch.setattr(trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: False))
     client.app.include_router(trading.router)
 
     async def submit(order, user_id):

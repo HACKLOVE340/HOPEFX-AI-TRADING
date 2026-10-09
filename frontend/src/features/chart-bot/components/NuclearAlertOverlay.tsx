@@ -221,7 +221,7 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 32, flexShrink: 0,
   },
   alertTitle: {
-    fontSize: 18, fontWeight: 900, letterSpacing: 1,
+    fontSize: 'var(--fs-title)', fontWeight: 900, letterSpacing: 1,
     fontFamily: 'monospace',
   },
   alertSubtitle: {
@@ -230,7 +230,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   dismissBtn: {
     background: 'transparent', border: '1px solid var(--border-strong)',
-    borderRadius: 4, color: 'var(--text-muted)', fontSize: 14,
+    borderRadius: 4, color: 'var(--text-muted)', fontSize: 'var(--fs-body)',
     cursor: 'pointer', padding: '4px 8px', flexShrink: 0,
   },
   explanationBox: {
@@ -239,7 +239,7 @@ const s: Record<string, React.CSSProperties> = {
     borderRadius: 6, padding: '10px 14px',
   },
   explanationLabel: {
-    fontSize: 9, color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 6,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 6,
   },
   explanationText: {
     fontSize: 'var(--fs-body)', color: 'var(--text)', lineHeight: 1.6,
@@ -250,7 +250,7 @@ const s: Record<string, React.CSSProperties> = {
     borderRadius: 6, padding: '10px 14px',
   },
   analogLabel: {
-    fontSize: 9, color: 'var(--warn)', letterSpacing: 2, fontWeight: 700, marginBottom: 6,
+    fontSize: 'var(--fs-micro)', color: 'var(--warn)', letterSpacing: 2, fontWeight: 700, marginBottom: 6,
   },
   analogText: {
     fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.6,
@@ -261,7 +261,7 @@ const s: Record<string, React.CSSProperties> = {
     border: '1px solid rgba(255,0,51,0.3)',
     borderRadius: 6, padding: '8px 12px',
   },
-  lockIcon: { fontSize: 16 },
+  lockIcon: { fontSize: 'var(--fs-value)'},
   lockText: {
     fontSize: 'var(--fs-label)', color: '#fca5a5', fontFamily: 'monospace', lineHeight: 1.5,
   },

@@ -143,7 +143,7 @@ const MetricRow: React.FC<{ label: string; value: string; sub?: string; color?: 
 const StatTile: React.FC<{ label: string; value: string; color?: string }> = ({ label, value, color }) => (
   <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
     <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>{label}</div>
-    <div style={{ fontSize: 16, fontWeight: 700, color: color ?? 'var(--text)', fontFamily: 'JetBrains Mono, monospace' }}>{value}</div>
+    <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: color ?? 'var(--text)', fontFamily: 'JetBrains Mono, monospace' }}>{value}</div>
   </div>
 );
 
@@ -417,7 +417,7 @@ const PerformanceSection: React.FC = () => {
                   />
                   <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text)' }}>{c.name}</span>
                   {c.critical && (
-                    <span style={{ fontSize: 9, fontWeight: 700, padding: '1px 5px', borderRadius: 3, background: '#1e3a5f', color: 'var(--link)', border: '1px solid #1e3a5f' }}>
+                    <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 5px', borderRadius: 3, background: '#1e3a5f', color: 'var(--link)', border: '1px solid #1e3a5f' }}>
                       CRITICAL
                     </span>
                   )}

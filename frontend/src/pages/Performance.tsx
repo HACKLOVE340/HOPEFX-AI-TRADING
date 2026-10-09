@@ -639,7 +639,7 @@ const Performance: React.FC = () => {
                   {rows.map(({ label, value, positive }) => (
                     <div key={label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
                       <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{label}</div>
-                      <div style={{ fontSize: 16, fontWeight: 700, color: positive === undefined ? 'var(--text-strong)' : positive ? 'var(--gain)' : 'var(--loss)' }}>{value}</div>
+                      <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: positive === undefined ? 'var(--text-strong)' : positive ? 'var(--gain)' : 'var(--loss)' }}>{value}</div>
                     </div>
                   ))}
                 </div>
@@ -677,8 +677,8 @@ const Performance: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   page:        { padding: 'clamp(12px,4vw,24px)', maxWidth: 1100, margin: '0 auto' },
   header:      { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24, flexWrap: 'wrap', gap: 12 },
-  title:       { fontSize: 24, fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
-  subtitle:    { fontSize: 14, color: 'var(--text-muted)', margin: 0 },
+  title:       { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
+  subtitle:    { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   tabBtn:      { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 12px' },
   tabBtnActive:{ background: '#1e3a5f', border: '1px solid #3b82f6', color: 'var(--link)' },
   refreshBtn:  { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 12px' },
@@ -686,7 +686,7 @@ const s: Record<string, React.CSSProperties> = {
   statsGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20 },
   statCard:    { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' },
   statLabel:   { fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.08em' },
-  statValue:   { fontSize: 22, fontWeight: 700 },
+  statValue:   { fontSize: 'var(--fs-head)', fontWeight: 700 },
   statSub:     { fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 4 },
   noteBox:     { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 20 },
   card:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 16, marginBottom: 16 },
@@ -694,7 +694,7 @@ const s: Record<string, React.CSSProperties> = {
   table:       { width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'},
   th:          { textAlign: 'left', color: 'var(--text-faint)', fontSize: 'var(--fs-micro)', fontWeight: 600, textTransform: 'uppercase', padding: '6px 10px', borderBottom: '1px solid var(--border-strong)' },
   td:          { padding: '8px 10px', color: 'var(--text-dim)', fontSize: 'var(--fs-body)'},
-  filterInput: { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-strong)', padding: '8px 10px', fontSize: 16, outline: 'none', width: '100%', maxWidth: 160, WebkitAppearance: 'none' },
+  filterInput: { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-strong)', padding: '8px 10px', fontSize: 'var(--fs-value)', outline: 'none', width: '100%', maxWidth: 160, WebkitAppearance: 'none' },
   apiNote:     { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 16 },
 };
 

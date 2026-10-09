@@ -1448,7 +1448,8 @@ class ExecutionEngine:
                 if (
                     "model_version" in _params
                     and not request.metadata.get("fallback")
-                    and isinstance(model_version, str) and model_version.strip()
+                    and isinstance(model_version, str)
+                    and model_version.strip()
                 ):
                     _po_kwargs["model_version"] = model_version
                 if "client_order_id" in _params or any(

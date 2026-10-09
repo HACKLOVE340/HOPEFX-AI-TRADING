@@ -106,7 +106,7 @@ export const SignalDistribution: React.FC<{ analytics: SignalAnalyticsReport }> 
             />
           ))}
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 9, color: 'var(--text-faint)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>
           <span>00</span><span>06</span><span>12</span><span>18</span><span>23</span>
         </div>
       </Panel>

@@ -886,10 +886,7 @@ class HopeFXEngine:
             return
         measurements = (pos.get("entry_price"), pos.get("quantity"))
         if pos.get("direction") not in {"long", "short"} or any(
-            isinstance(value, bool)
-            or not isinstance(value, (int, float))
-            or not math.isfinite(value)
-            or value <= 0
+            isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0
             for value in measurements
         ):
             logger.critical("Invalid stored position for unwind symbol=%s", unwind.symbol)
@@ -946,10 +943,7 @@ class HopeFXEngine:
             not isinstance(fill.get("order_id"), str)
             or not fill["order_id"].strip()
             or any(
-                isinstance(value, bool)
-                or not isinstance(value, (int, float))
-                or not math.isfinite(value)
-                or value <= 0
+                isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0
                 for value in executed
             )
             or fill["quantity"] != pos["quantity"]

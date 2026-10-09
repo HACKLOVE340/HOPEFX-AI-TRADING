@@ -44,11 +44,7 @@ def build_reference_broker() -> CapabilityBroker:
             reason="Reviewed local reference metadata is available.",
             installed_version="1.0.0",
         ),
-        schemas={
-            "lookup": OperationSchema(
-                fields=(FieldSchema("section", "string", required=True, max_length=40),)
-            )
-        },
+        schemas={"lookup": OperationSchema(fields=(FieldSchema("section", "string", required=True, max_length=40),))},
         metadata=CapabilityMetadata(
             prerequisites=(),
             license_review="not_applicable",

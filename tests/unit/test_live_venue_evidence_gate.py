@@ -23,10 +23,7 @@ def _write(path, adapter_digest, **overrides):
     row.update(overrides)
     lines = ["[oanda]"]
     for key, value in row.items():
-        if isinstance(value, bool):
-            rendered = "true" if value else "false"
-        else:
-            rendered = '"' + str(value) + '"'
+        rendered = ("true" if value else "false") if isinstance(value, bool) else '"' + str(value) + '"'
         lines.append(f"{key} = {rendered}")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 

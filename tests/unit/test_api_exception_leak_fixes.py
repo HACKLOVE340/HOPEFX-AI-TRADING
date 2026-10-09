@@ -23,6 +23,7 @@ Covered endpoints / files:
 from __future__ import annotations
 
 import os
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -68,6 +69,19 @@ class TestTradingBrokerErrorsNotLeaked:
 
         with (
             patch.object(trading_mod, "app_state", mock_state),
+            # These handlers act on the account `core.account_registry` resolves
+            # for the caller, not on the process-wide `app_state.broker` — that is
+            # the point of `_user_broker_call`. Patching only `app_state` left the
+            # injected error unreachable: the broker method was called ZERO times
+            # and the assertions below failed on whatever the resolution path
+            # returned instead (404/200/501), which is a test that cannot see the
+            # defect it names. The error is injected into the broker the handler
+            # actually calls, and every assertion is unchanged.
+            patch.object(
+                trading_mod,
+                "_resolve_account",
+                AsyncMock(return_value=SimpleNamespace(broker=mock_broker, isolated=True)),
+            ),
             patch.object(trading_mod, "_check_kill_switch", return_value=None),
         ):
             resp = client.patch(
@@ -89,6 +103,19 @@ class TestTradingBrokerErrorsNotLeaked:
 
         with (
             patch.object(trading_mod, "app_state", mock_state),
+            # These handlers act on the account `core.account_registry` resolves
+            # for the caller, not on the process-wide `app_state.broker` — that is
+            # the point of `_user_broker_call`. Patching only `app_state` left the
+            # injected error unreachable: the broker method was called ZERO times
+            # and the assertions below failed on whatever the resolution path
+            # returned instead (404/200/501), which is a test that cannot see the
+            # defect it names. The error is injected into the broker the handler
+            # actually calls, and every assertion is unchanged.
+            patch.object(
+                trading_mod,
+                "_resolve_account",
+                AsyncMock(return_value=SimpleNamespace(broker=mock_broker, isolated=True)),
+            ),
             patch.object(trading_mod, "_check_kill_switch", return_value=None),
         ):
             resp = client.delete("/api/trading/orders/ord-001")
@@ -107,6 +134,19 @@ class TestTradingBrokerErrorsNotLeaked:
 
         with (
             patch.object(trading_mod, "app_state", mock_state),
+            # These handlers act on the account `core.account_registry` resolves
+            # for the caller, not on the process-wide `app_state.broker` — that is
+            # the point of `_user_broker_call`. Patching only `app_state` left the
+            # injected error unreachable: the broker method was called ZERO times
+            # and the assertions below failed on whatever the resolution path
+            # returned instead (404/200/501), which is a test that cannot see the
+            # defect it names. The error is injected into the broker the handler
+            # actually calls, and every assertion is unchanged.
+            patch.object(
+                trading_mod,
+                "_resolve_account",
+                AsyncMock(return_value=SimpleNamespace(broker=mock_broker, isolated=True)),
+            ),
             patch.object(trading_mod, "_check_kill_switch", return_value=None),
         ):
             resp = client.patch(
@@ -128,6 +168,19 @@ class TestTradingBrokerErrorsNotLeaked:
 
         with (
             patch.object(trading_mod, "app_state", mock_state),
+            # These handlers act on the account `core.account_registry` resolves
+            # for the caller, not on the process-wide `app_state.broker` — that is
+            # the point of `_user_broker_call`. Patching only `app_state` left the
+            # injected error unreachable: the broker method was called ZERO times
+            # and the assertions below failed on whatever the resolution path
+            # returned instead (404/200/501), which is a test that cannot see the
+            # defect it names. The error is injected into the broker the handler
+            # actually calls, and every assertion is unchanged.
+            patch.object(
+                trading_mod,
+                "_resolve_account",
+                AsyncMock(return_value=SimpleNamespace(broker=mock_broker, isolated=True)),
+            ),
             patch.object(trading_mod, "_check_kill_switch", return_value=None),
         ):
             resp = client.post(

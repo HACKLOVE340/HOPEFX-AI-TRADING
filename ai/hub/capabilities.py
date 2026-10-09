@@ -2851,9 +2851,7 @@ def readiness(cap: Capability) -> CapabilityReadiness:
         implementation = "pass" if verify_one(cap) is None else "fail"
 
     if cap.consumer_evidence:
-        reachability: ReadinessValue = (
-            "pass" if _locator_resolves(cap, cap.consumer_evidence, "consumer") else "fail"
-        )
+        reachability: ReadinessValue = "pass" if _locator_resolves(cap, cap.consumer_evidence, "consumer") else "fail"
     else:
         reachability = "unknown"
 

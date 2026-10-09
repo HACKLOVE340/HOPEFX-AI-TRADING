@@ -276,36 +276,64 @@ def measure(repo: Path | None = None) -> dict[str, int]:
     }
 
 
+def _git_in(repo: Path, *args: str) -> str | None:
+    """Run git in *repo*; stdout on success, None on any non-zero exit."""
+    try:
+        done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, timeout=30, check=False)
+    except Exception:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def distance_is_measurable(repo: Path | None = None, rev: str = "HEAD") -> bool:
+    """Whether branch distance can be MEASURED here, not merely looked up.
+
+    A resolving `origin/main` is not sufficient, and this is the point: in a
+    shallow clone that has fetched `main`, the ref resolves and
+    `git rev-list --count origin/main..HEAD` returns a number — but the grafted
+    boundary truncates the walk, so the number is **wrong rather than absent**.
+    Measured 2026-10-08 in this repository's sandbox: **8** where the true
+    distance is **346**, with `HEAD..origin/main` reporting 1 where the truth is
+    0. `git diff --name-only origin/main...HEAD` fails there (`fatal: no merge
+    base`), which is the only reason the measurement degraded to `{}` — and it
+    degraded for an undocumented reason, so the two tests that guard the wiring
+    read that emptiness as a broken measurement instead of a truncated history.
+
+    Measurability is therefore defined as: both refs resolve AND a merge base
+    exists. When it is False the caller reports nothing (`Report.unmeasured`),
+    which is the safe answer — a truncated count is worse than no count.
+    """
+    repo = repo or REPO
+    for ref in ("origin/main", rev):
+        if _git_in(repo, "rev-parse", "--verify", "--quiet", ref) is None:
+            return False
+    return _git_in(repo, "merge-base", "origin/main", rev) is not None
+
+
 def _branch_distance_at(repo: Path, rev: str) -> dict[str, int]:
     """The branch distance measured at *rev*, or nothing at all.
 
-    Returns an EMPTY dict when `origin/main` or *rev* does not resolve — a
-    shallow or single-branch clone has no such ref. Zero would be the rule-2
-    defect (an unmeasured value is absent, never zero) and would read as drift
-    against every document stating a real number.
+    Returns an EMPTY dict when the distance cannot be measured here: when
+    `origin/main` or *rev* does not resolve (a single-branch clone has no such
+    ref), **or** when the two share no merge base (a shallow clone that fetched
+    `main`). Zero would be the rule-2 defect (an unmeasured value is absent,
+    never zero) and would read as drift against every document stating a real
+    number — and a truncated count would be worse still: see
+    :func:`distance_is_measurable` for the measured 8-versus-346 discrepancy.
 
     Deliberately does not raise. `measure()` raising here would take the whole
     doc-metrics gate down in any checkout without the ref, turning a working
     check into a blocker — so the absence is carried up and *reported* instead,
     by name, as `Report.unmeasured`. That is a visible degradation rather than a
-    silent one; `--check` still fails whenever the ref is present and a document
-    disagrees, which is every ordinary working copy.
+    silent one; `--check` still fails whenever the distance is measurable and a
+    document disagrees, which is every ordinary working copy.
     """
+    if not distance_is_measurable(repo, rev):
+        return {}
 
-    def _git(*args: str) -> str | None:
-        try:
-            done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, timeout=30, check=False)
-        except Exception:
-            return None
-        return done.stdout if done.returncode == 0 else None
-
-    for ref in ("origin/main", rev):
-        if _git("rev-parse", "--verify", "--quiet", ref) is None:
-            return {}
-
-    ahead = _git("rev-list", "--count", f"origin/main..{rev}")
-    behind = _git("rev-list", "--count", f"{rev}..origin/main")
-    files = _git("diff", "--name-only", f"origin/main...{rev}")
+    ahead = _git_in(repo, "rev-list", "--count", f"origin/main..{rev}")
+    behind = _git_in(repo, "rev-list", "--count", f"{rev}..origin/main")
+    files = _git_in(repo, "diff", "--name-only", f"origin/main...{rev}")
     if ahead is None or behind is None or files is None:
         return {}
 

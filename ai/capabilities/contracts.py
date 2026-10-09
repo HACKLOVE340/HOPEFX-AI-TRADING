@@ -47,31 +47,23 @@ _EXECUTION_KEYS: Final[frozenset[str]] = frozenset(
 )
 
 JSONScalar: TypeAlias = str | int | float | bool | None
-FrozenJSON: TypeAlias = (
-    JSONScalar | tuple["FrozenJSON", ...] | Mapping[str, "FrozenJSON"]
-)
+FrozenJSON: TypeAlias = JSONScalar | tuple["FrozenJSON", ...] | Mapping[str, "FrozenJSON"]
 
 
 def _require_contract_version(value: str) -> None:
     if value != CONTRACT_VERSION:
-        raise ValueError(
-            f"unsupported contract version {value!r}; expected {CONTRACT_VERSION!r}"
-        )
+        raise ValueError(f"unsupported contract version {value!r}; expected {CONTRACT_VERSION!r}")
 
 
 def _require_identifier(value: str, *, label: str) -> str:
     if not isinstance(value, str) or not _IDENTIFIER.fullmatch(value):
-        raise ValueError(
-            f"{label} must be a lowercase dotted identifier, got {value!r}"
-        )
+        raise ValueError(f"{label} must be a lowercase dotted identifier, got {value!r}")
     return value
 
 
 def _require_adapter_version(value: str) -> str:
     if not isinstance(value, str) or not _VERSION.fullmatch(value):
-        raise ValueError(
-            f"adapter version must be numeric and versioned, got {value!r}"
-        )
+        raise ValueError(f"adapter version must be numeric and versioned, got {value!r}")
     return value
 
 
@@ -100,8 +92,7 @@ def _freeze_value(
             normalized = key.casefold().replace("-", "_")
             if forbid_execution_keys and normalized in _EXECUTION_KEYS:
                 raise ValueError(
-                    f"{path}.{key} is an execution primitive; "
-                    "adapters accept declarative fields, not commands"
+                    f"{path}.{key} is an execution primitive; adapters accept declarative fields, not commands"
                 )
             frozen[key] = _freeze_value(
                 item,
@@ -120,9 +111,7 @@ def _freeze_value(
             )
             for index, item in enumerate(value)
         )
-    raise TypeError(
-        f"{path} must contain JSON values; {type(value).__name__} is not JSON-safe"
-    )
+    raise TypeError(f"{path} must contain JSON values; {type(value).__name__} is not JSON-safe")
 
 
 def _freeze_mapping(

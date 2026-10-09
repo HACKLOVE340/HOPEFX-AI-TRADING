@@ -55,6 +55,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -193,8 +194,65 @@ def _on_shell(text: str) -> bool:
     element with no import does not compile, and counting it would record a
     broken page as a migrated one.
     """
-    code = _strip_prose(text)
-    return bool(_IMPORTS_SHELL.search(code)) and bool(_RENDERS_SHELL.search(code))
+    return _shell_ast(text)
+
+
+# Parsed by the TypeScript compiler the frontend already builds with, not by
+# regex. The regex stripper above mis-reads regex literals that contain a
+# backtick (`/(`[^`]+`)/`) as template literals, so every later backtick flips
+# parity and a page that DOES render PageShell reads as off it. Academy.tsx was
+# recorded as off the shell for exactly that reason, on 2026-10-09.
+_TS_PROBE = r"""
+const ts = require(process.argv[1]);
+let text = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (c) => (text += c));
+process.stdin.on('end', () => {
+  const sf = ts.createSourceFile('page.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let imported = false;
+  let rendered = false;
+  const visit = (node) => {
+    if (ts.isImportDeclaration(node) && node.importClause) {
+      const clause = node.importClause;
+      if (clause.name && clause.name.text === 'PageShell') imported = true;
+      const named = clause.namedBindings;
+      if (named && ts.isNamedImports(named) && named.elements.some((e) => e.name.text === 'PageShell')) imported = true;
+    }
+    if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && node.tagName.getText(sf) === 'PageShell') {
+      rendered = true;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  process.stdout.write(imported && rendered ? '1' : '0');
+});
+"""
+
+
+def _shell_ast(text: str) -> bool:
+    """True only when the file imports PageShell AND renders a <PageShell> element."""
+    # The parser ships with this checkout, so it is found from the script, not from REPO
+    # (the tests point REPO at a throwaway tree).
+    ts_lib = Path(__file__).resolve().parents[1] / "frontend" / "node_modules" / "typescript" / "lib" / "typescript.js"
+    if not ts_lib.is_file():
+        raise SystemExit(
+            "frontend_page_shell_ratchet: frontend/node_modules/typescript is missing. "
+            "Run `npm ci` in frontend/ — refusing to guess page shells with a regex."
+        )
+    try:
+        proc = subprocess.run(
+            ["node", "-e", _TS_PROBE, str(ts_lib)],
+            input=text,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except FileNotFoundError as exc:
+        raise SystemExit("frontend_page_shell_ratchet: `node` is required to parse TSX.") from exc
+    if proc.returncode != 0 or proc.stdout not in ("0", "1"):
+        raise SystemExit(f"frontend_page_shell_ratchet: TSX probe failed: {proc.stderr[-400:]}")
+    return proc.stdout == "1"
 
 
 def measure() -> dict[str, int]:

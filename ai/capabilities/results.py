@@ -89,9 +89,7 @@ class ArtifactReference:
     def __post_init__(self) -> None:
         _require_identifier(self.artifact_id, label="artifact_id")
         _text(self.media_type, "media_type")
-        if not isinstance(self.sha256, str) or not re.fullmatch(
-            r"[a-f0-9]{64}", self.sha256
-        ):
+        if not isinstance(self.sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", self.sha256):
             raise ValueError("sha256 must be a lowercase 64-character digest")
 
 
@@ -193,14 +191,9 @@ class ResultEnvelope:
             "retrieved_at": self.retrieved_at.isoformat(),
             "observation": {
                 "data": _plain(observation.data),
-                "sources": [
-                    {"source_id": s.source_id, "title": s.title, "uri": s.uri}
-                    for s in observation.sources
-                ],
+                "sources": [{"source_id": s.source_id, "title": s.title, "uri": s.uri} for s in observation.sources],
                 "provider_time": (
-                    observation.provider_time.isoformat()
-                    if observation.provider_time is not None
-                    else None
+                    observation.provider_time.isoformat() if observation.provider_time is not None else None
                 ),
                 "confidence": observation.confidence,
                 "limitations": list(observation.limitations),

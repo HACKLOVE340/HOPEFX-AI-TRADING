@@ -107,6 +107,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-core/calls` | JWT | Recent model calls, newest first. Prompts are digests, never text. | AI Core |
 | `GET` | `/api/ai-core/capabilities` | JWT | What this caller may do, as the server would decide it. | AI Core |
 | `GET` | `/api/ai-core/capabilities/app` | JWT | What the PLATFORM can do, derived from the running route table. | AI Core |
+| `GET` | `/api/ai-core/capabilities/readiness` | JWT | Per-capability readiness dimensions, without collapsing unknowns into success. | AI Core |
 | `GET` | `/api/ai-core/capabilities/registry` | JWT | What the AI Hub specification asks for, and how much of it is real. | AI Core |
 | `GET` | `/api/ai-core/chain` | JWT | The resolved chain per role, and which legs this deployment can reach. | AI Core |
 | `GET` | `/api/ai-core/departments` | JWT | The Cluster A department directory, and what is actually wired. | AI Core |
@@ -217,6 +218,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/billing/webhook/stripe` | None | Stripe webhook receiver — production client with signature verification. | Billing |
 | `POST` | `/api/brain/analyze` | JWT | Run AI analysis on a symbol/timeframe | AI Brain |
 | `POST` | `/api/brain/chat` | JWT | Free-form chat with the HOPEFX AI trading assistant. | AI Brain |
+| `DELETE` | `/api/brain/chat/history` | JWT | End exactly one authenticated brain-chat conversation and its short-lived memory. | AI Brain |
 | `POST` | `/api/brain/complete` | JWT | Raw LLM completion | AI Brain |
 | `POST` | `/api/brain/deploy-strategy` | JWT | Deploy a generated strategy to paper/live trading. | AI Brain |
 | `POST` | `/api/brain/embed` | JWT | Generate text embeddings | AI Brain |
@@ -267,6 +269,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `DELETE` | `/api/chat/rooms/{room_id}/messages/{msg_id}/reactions/{emoji}` | JWT | Remove the current user's emoji reaction from a message. | Community Chat |
 | `POST` | `/api/chat/rooms/{room_id}/read` | JWT | Mark all messages in a room as read for the current user. | Community Chat |
 | `GET` | `/api/chat/status` | JWT | AI chat readiness check | AI Chat |
+| `POST` | `/api/chat/stream` | JWT | Stream a message from the AI assistant | AI Chat |
 | `GET` | `/api/control-plane/audit` | JWT |  | Control Plane |
 | `GET` | `/api/control-plane/configuration` | JWT |  | Control Plane |
 | `POST` | `/api/control-plane/configuration/apply` | JWT |  | Control Plane |
@@ -567,10 +570,10 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/payments/deposit` | JWT | Initiate a fiat deposit | Payments |
 | `POST` | `/api/payments/webhook` | None | Receive on-chain confirmation callbacks from a crypto payment processor | Payments, Payments |
 | `POST` | `/api/payments/withdraw` | JWT | Initiate a fiat withdrawal | Payments |
+| `GET` | `/api/performance/account` | JWT |  | Performance |
+| `GET` | `/api/performance/account/equity-curve` | JWT |  | Performance |
+| `GET` | `/api/performance/account/weekly` | JWT | Seven-day results from this account's closed trades. | Performance |
 | `GET` | `/api/performance/attribution` | JWT | P&L attribution by factor | Performance |
-| `GET` | `/api/performance/account` | JWT | Account Performance | Performance |
-| `GET` | `/api/performance/account/equity-curve` | JWT | Account Equity Curve | Performance |
-| `GET` | `/api/performance/account/weekly` | JWT | Account Weekly | Performance |
 | `GET` | `/api/performance/equity-curve` | JWT | Equity curve time series | Performance |
 | `GET` | `/api/performance/export` | JWT | Export personal performance as CSV, JSON or PDF | Performance |
 | `GET` | `/api/performance/metrics` | JWT | Performance metrics (alias for /summary) | Performance |
@@ -690,6 +693,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/safe-platform/proposals/{proposal_id}/checkpoint` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/proposals/{proposal_id}/rollback` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/research/request` | JWT |  | Safe Agent Platform |
+| `POST` | `/api/safe-platform/supervisor/conflicts/resolve` | JWT | Weigh a real multi-agent disagreement; never average it into consensus. | Safe Agent Platform |
 | `GET` | `/api/safe-platform/supervisor/tasks` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/supervisor/tasks` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/supervisor/tasks/delegate` | JWT |  | Safe Agent Platform |
@@ -817,7 +821,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/superadmin/alerting/rules/{rule_id}/test` | JWT |  |  |
 | `GET` | `/api/superadmin/audit` | JWT |  |  |
 | `GET` | `/api/superadmin/audit/export` | JWT |  |  |
-| `POST` | `/api/superadmin/auto-healing/approve/{patch_index}` | JWT | Move a pending patch to fixes:approved queue. |  |
+| `POST` | `/api/superadmin/auto-healing/approve/{patch_index}` | JWT | Record approval #1 and forward a legacy healer patch to dual control. |  |
 | `GET` | `/api/superadmin/auto-healing/audit-log` | JWT | Return the healer audit log (baseline rebuilds, manual actions). |  |
 | `POST` | `/api/superadmin/auto-healing/baseline/rebuild` | JWT | Rebuild the SelfHealer integrity baseline from current file state. |  |
 | `GET` | `/api/superadmin/auto-healing/config` | JWT | Return the current healing engine configuration. |  |
@@ -1100,7 +1104,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/trading/paper/start` | JWT | Activate paper trading mode for the authenticated user. | Trading |
 | `POST` | `/api/trading/paper/stop` | JWT | Deactivate paper trading mode for the authenticated user. | Trading |
 | `GET` | `/api/trading/patterns` | JWT | Chart patterns for a symbol | Trading |
-| `GET` | `/api/trading/performance/summary` | JWT |  |  |
+| `GET` | `/api/trading/performance/summary` | JWT | Authenticated account metrics, backed by visible personal trades. |  |
 | `GET` | `/api/trading/performance/{strategy_id}` | JWT |  |  |
 | `POST` | `/api/trading/position-size` | JWT |  |  |
 | `GET` | `/api/trading/positions` | JWT | Get the authenticated user's open positions — theirs and only theirs. | Trading |

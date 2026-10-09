@@ -689,7 +689,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-          <span style={{ fontSize: 14, fontWeight: 800, letterSpacing: '.15em' }}>HOPEFX</span>
+          <span style={{ fontSize: 'var(--fs-body)', fontWeight: 800, letterSpacing: '.15em' }}>HOPEFX</span>
           {trail.length > 1 && (
             // §9 layer navigation. Rendered only when there is somewhere to go
             // back to — a breadcrumb trail of one is a label.

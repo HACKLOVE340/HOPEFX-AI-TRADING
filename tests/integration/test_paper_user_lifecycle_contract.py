@@ -18,8 +18,8 @@ def test_brokerless_paper_trade_lifecycle_feeds_positions_recent_trades_and_perf
     browser consumes without pretending to be deployed-browser evidence.
     """
     from api.auth import TokenPayload
-    import api.performance as performance
-    import api.trading as trading
+    from api import performance
+    from api import trading
     from brokers.base import OrderSide, OrderType
     from brokers.paper_trading import PaperTradingBroker
     from core.account_registry import AccountResolution
@@ -81,26 +81,24 @@ def test_brokerless_paper_trade_lifecycle_feeds_positions_recent_trades_and_perf
     assert asyncio.run(broker.get_positions()) == []
     assert broker.balance == pytest.approx(10_300.0)
 
-    recent = asyncio.run(trading.get_trade_history(
-        user=TokenPayload(sub="paper-lifecycle", role="trader"),
-        symbol=None,
-        limit=100,
-        offset=0,
-    ))
+    recent = asyncio.run(
+        trading.get_trade_history(
+            user=TokenPayload(sub="paper-lifecycle", role="trader"),
+            symbol=None,
+            limit=100,
+            offset=0,
+        )
+    )
     assert recent["count"] == 2
     assert sum(row["realized_pnl"] for row in recent["trades"]) == pytest.approx(300.0)
     assert all(row["status"] == "closed" for row in recent["trades"])
 
-    perf = asyncio.run(
-        performance.account_performance(TokenPayload(sub="paper-lifecycle", role="trader"))
-    )
+    perf = asyncio.run(performance.account_performance(TokenPayload(sub="paper-lifecycle", role="trader")))
     assert perf.total_trades == 2
     assert perf.win_rate == pytest.approx(100.0)
     assert perf.avg_return_pct == pytest.approx(1.5)
 
-    curve = asyncio.run(
-        performance.account_equity_curve(TokenPayload(sub="paper-lifecycle", role="trader"))
-    )
+    curve = asyncio.run(performance.account_equity_curve(TokenPayload(sub="paper-lifecycle", role="trader")))
     assert len(curve) >= 4
     assert curve[-1].equity == pytest.approx(10_300.0)
     assert curve[-1].balance == pytest.approx(10_300.0)

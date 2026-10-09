@@ -96,9 +96,7 @@ def _coordination_redis(event_bus: Any) -> Any:
     if not _distributed_coordination_required():
         return None
     if event_bus is None or getattr(event_bus, "_degraded", False):
-        raise ContinuousLearningCoordinationError(
-            "continuous-learning mutation requires shared Redis coordination"
-        )
+        raise ContinuousLearningCoordinationError("continuous-learning mutation requires shared Redis coordination")
     client = getattr(event_bus, "_redis", None)
     if client is None:
         raise ContinuousLearningCoordinationError(
@@ -111,13 +109,9 @@ class _MLMutationLease:
     """Owned Redis lease serialising one class of continuous-learning work."""
 
     _RENEW_SCRIPT = (
-        "if redis.call('get', KEYS[1]) == ARGV[1] then "
-        "return redis.call('expire', KEYS[1], ARGV[2]) else return 0 end"
+        "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('expire', KEYS[1], ARGV[2]) else return 0 end"
     )
-    _DELETE_SCRIPT = (
-        "if redis.call('get', KEYS[1]) == ARGV[1] then "
-        "return redis.call('del', KEYS[1]) else return 0 end"
-    )
+    _DELETE_SCRIPT = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end"
 
     def __init__(
         self,
@@ -214,9 +208,7 @@ class _MLMutationLease:
         if not _distributed_coordination_required():
             return
         if not self._owned or self._lost or self._redis is None:
-            raise ContinuousLearningCoordinationError(
-                f"continuous-learning {self._label} lease is not owned"
-            )
+            raise ContinuousLearningCoordinationError(f"continuous-learning {self._label} lease is not owned")
         try:
             owner = await self._redis.get(self._key)
         except Exception as exc:
@@ -226,9 +218,7 @@ class _MLMutationLease:
             ) from exc
         if owner != self._token:
             self._lost = True
-            raise ContinuousLearningCoordinationError(
-                f"continuous-learning {self._label} lease ownership changed"
-            )
+            raise ContinuousLearningCoordinationError(f"continuous-learning {self._label} lease ownership changed")
 
     async def release(self) -> None:
         task = self._renew_task
@@ -268,9 +258,7 @@ async def _shared_retrain_cooldown_active(event_bus: Any) -> bool:
     try:
         return bool(await client.exists(_ML_RETRAIN_COOLDOWN_KEY))
     except Exception as exc:
-        raise ContinuousLearningCoordinationError(
-            f"continuous-learning cooldown check failed: {exc}"
-        ) from exc
+        raise ContinuousLearningCoordinationError(f"continuous-learning cooldown check failed: {exc}") from exc
 
 
 async def _claim_shared_retrain_cooldown(event_bus: Any, token: str) -> bool:
@@ -287,19 +275,14 @@ async def _claim_shared_retrain_cooldown(event_bus: Any, token: str) -> bool:
             )
         )
     except Exception as exc:
-        raise ContinuousLearningCoordinationError(
-            f"continuous-learning cooldown reservation failed: {exc}"
-        ) from exc
+        raise ContinuousLearningCoordinationError(f"continuous-learning cooldown reservation failed: {exc}") from exc
 
 
 async def _release_shared_retrain_cooldown(event_bus: Any, token: str) -> None:
     if not _distributed_coordination_required() or _RETRAIN_COOLDOWN_HOURS <= 0:
         return
     client = _coordination_redis(event_bus)
-    script = (
-        "if redis.call('get', KEYS[1]) == ARGV[1] then "
-        "return redis.call('del', KEYS[1]) else return 0 end"
-    )
+    script = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end"
     with contextlib.suppress(Exception):
         await client.eval(script, 1, _ML_RETRAIN_COOLDOWN_KEY, token)
 
@@ -842,9 +825,7 @@ class RetrainingOrchestrator:
                 # or block outcome resolution/promotion monitoring. Record a
                 # non-blocking retry deadline and return the state machine to idle.
                 self._last_failure_at = datetime.now(UTC)
-                self._failure_cooldown_until = self._last_failure_at + timedelta(
-                    seconds=_RETRAIN_FAILURE_COOLDOWN_S
-                )
+                self._failure_cooldown_until = self._last_failure_at + timedelta(seconds=_RETRAIN_FAILURE_COOLDOWN_S)
                 self._state = RetrainingState.IDLE
             elif self._state != RetrainingState.IDLE:
                 # Cancellation must not strand the singleton in COLLECTING_DATA
@@ -880,7 +861,10 @@ class RetrainingOrchestrator:
 
         required = ["open", "high", "low", "close"]
         if any(col not in frame.columns for col in required):
-            logger.error("Continuous learning OHLCV response is missing columns: %s", [c for c in required if c not in frame.columns])
+            logger.error(
+                "Continuous learning OHLCV response is missing columns: %s",
+                [c for c in required if c not in frame.columns],
+            )
             return None
         if "volume" not in frame.columns:
             frame["volume"] = 0.0
@@ -912,8 +896,7 @@ class RetrainingOrchestrator:
                 # data rather than silently changing the model timeframe.
                 limit = max(
                     1000,
-                    (_TRAINING_DATA_DAYS * 86400 + _CONTINUOUS_TIMEFRAME_S - 1)
-                    // _CONTINUOUS_TIMEFRAME_S,
+                    (_TRAINING_DATA_DAYS * 86400 + _CONTINUOUS_TIMEFRAME_S - 1) // _CONTINUOUS_TIMEFRAME_S,
                 )
                 data = await self._data_store.to_ohlcv_df(
                     "XAU_USD",
@@ -923,8 +906,7 @@ class RetrainingOrchestrator:
             elif hasattr(self._data_store, "ohlcv"):
                 limit = max(
                     1000,
-                    (_TRAINING_DATA_DAYS * 86400 + _CONTINUOUS_TIMEFRAME_S - 1)
-                    // _CONTINUOUS_TIMEFRAME_S,
+                    (_TRAINING_DATA_DAYS * 86400 + _CONTINUOUS_TIMEFRAME_S - 1) // _CONTINUOUS_TIMEFRAME_S,
                 )
                 maybe = self._data_store.ohlcv(
                     "XAU_USD",
@@ -1084,11 +1066,7 @@ class RetrainingOrchestrator:
         if auc <= 0.5:
             logger.warning("Model validation failed: OOS AUC %.4f does not beat chance", auc)
             return False
-        if (
-            not isinstance(auc_ci_low, int | float)
-            or not np.isfinite(float(auc_ci_low))
-            or float(auc_ci_low) <= 0.5
-        ):
+        if not isinstance(auc_ci_low, int | float) or not np.isfinite(float(auc_ci_low)) or float(auc_ci_low) <= 0.5:
             logger.warning(
                 "Model validation failed: OOS AUC lower confidence bound is not above chance: %r",
                 auc_ci_low,
@@ -1318,6 +1296,7 @@ class ShadowDeployment:
             _shadow_accuracy.set(result.accuracy)
         return True
 
+
 # ── Champion/Challenger Promotion ─────────────────────────────────────────────
 
 
@@ -1508,11 +1487,13 @@ class ContinuousLearningPipeline:
         )
 
         if not self._running or self._monitor_task is None or self._monitor_task.done():
-            if self._monitor_task is not None and self._monitor_task.done():
-                if not self._monitor_task.cancelled():
-                    failure = self._monitor_task.exception()
-                    if failure is not None:
-                        logger.error("Continuous-learning monitor exited: %s", failure)
+            if (
+                self._monitor_task is not None
+                and self._monitor_task.done()
+                and not self._monitor_task.cancelled()
+                and self._monitor_task.exception() is not None
+            ):
+                logger.error("Continuous-learning monitor exited: %s", self._monitor_task.exception())
             self._running = True
             await self._initialize_reference_distributions()
             self._monitor_task = asyncio.create_task(
@@ -1610,10 +1591,7 @@ class ContinuousLearningPipeline:
             anchor_close = float(message["bar_close"])
             champion = float(message["probability"])
             bar_ts = pd.Timestamp(message["bar_timestamp"])
-            if bar_ts.tzinfo is None:
-                bar_ts = bar_ts.tz_localize("UTC")
-            else:
-                bar_ts = bar_ts.tz_convert("UTC")
+            bar_ts = bar_ts.tz_localize("UTC") if bar_ts.tzinfo is None else bar_ts.tz_convert("UTC")
         except (KeyError, TypeError, ValueError, OverflowError):
             return
 
@@ -1766,10 +1744,7 @@ class ContinuousLearningPipeline:
 
             for pending in observations:
                 anchor = pd.Timestamp(pending.bar_timestamp)
-                if anchor.tzinfo is None:
-                    anchor = anchor.tz_localize("UTC")
-                else:
-                    anchor = anchor.tz_convert("UTC")
+                anchor = anchor.tz_localize("UTC") if anchor.tzinfo is None else anchor.tz_convert("UTC")
 
                 if anchor not in frame.index:
                     # Never substitute a different bar. If the exact anchor has
@@ -1787,9 +1762,7 @@ class ContinuousLearningPipeline:
                 if now < target_complete_at:
                     continue
                 if target_ts not in frame.index:
-                    if now > pending.bar_timestamp + timedelta(
-                        seconds=timeframe_s * (512 + target_horizon)
-                    ):
+                    if now > pending.bar_timestamp + timedelta(seconds=timeframe_s * (512 + target_horizon)):
                         expired.append(pending.decision_id)
                     continue
 
@@ -1861,9 +1834,7 @@ class ContinuousLearningPipeline:
         synthetic distribution is created from summary statistics.
         """
         if self._data_store is None or not hasattr(self._data_store, "to_ohlcv_df"):
-            logger.warning(
-                "Continuous-learning drift reference unavailable: durable OHLCV store is not configured"
-            )
+            logger.warning("Continuous-learning drift reference unavailable: durable OHLCV store is not configured")
             return
 
         try:
@@ -1914,11 +1885,7 @@ class ContinuousLearningPipeline:
             for col_name in features.columns:
                 if str(col_name).startswith(("im_", "macro_", "dl_")) or col_name in unavailable_macro_features:
                     continue
-                values = (
-                    pd.to_numeric(features[col_name], errors="coerce")
-                    .replace([np.inf, -np.inf], np.nan)
-                    .dropna()
-                )
+                values = pd.to_numeric(features[col_name], errors="coerce").replace([np.inf, -np.inf], np.nan).dropna()
                 if len(values) < _DRIFT_REFERENCE_MIN_SAMPLES:
                     continue
                 references[str(col_name)] = values.tail(_DRIFT_REFERENCE_BARS).to_numpy(dtype=float)
@@ -2084,9 +2051,7 @@ class ContinuousLearningPipeline:
             "retraining_state": self._retraining.state.value,
             "can_retrain": self._retraining.can_retrain,
             "retraining_last_failure_at": (
-                self._retraining._last_failure_at.isoformat()
-                if self._retraining._last_failure_at is not None
-                else None
+                self._retraining._last_failure_at.isoformat() if self._retraining._last_failure_at is not None else None
             ),
             "retraining_failure_cooldown_remaining_s": self._retraining.failure_cooldown_remaining_s,
             "retraining_target_horizon_bars": self._retraining._target_horizon_bars,

@@ -169,9 +169,7 @@ class BearerNormalizationMiddleware:
             if xat and not has_auth:
                 token = xat.decode("latin-1").strip()
                 if token:
-                    headers.append(
-                        (b"authorization", ("Bearer " + token).encode("latin-1"))
-                    )
+                    headers.append((b"authorization", ("Bearer " + token).encode("latin-1")))
                     scope = dict(scope, headers=headers)
         await self.app(scope, receive, send)
 
@@ -658,10 +656,12 @@ class CSRFMiddleware(BaseHTTPMiddleware):
       1. The ``hopefx_csrf`` cookie is present.
       2. The ``X-CSRF-Token`` request header matches the cookie value.
 
-    The token is issued by GET /api/auth/csrf-token and stored as a
-    SameSite=Strict cookie.  JavaScript reads the cookie and echoes it
-    back as a header — cross-origin requests cannot do this because
-    SameSite=Strict prevents the cookie from being sent cross-origin.
+    The token is issued by GET /api/auth/csrf-token and stored as a cookie
+    whose SameSite comes from ``auth.router._cookie_flags`` (Lax by default,
+    None behind HTTPS).  JavaScript reads the cookie and echoes it back as a
+    header.  The header echo is what stops cross-origin requests — a
+    cross-site page cannot read the cookie to echo it — so the defence does
+    not depend on SameSite being Strict.
 
     Set CSRF_PROTECTION=false to disable in dev/test environments.
 
@@ -701,9 +701,7 @@ class CSRFMiddleware(BaseHTTPMiddleware):
         # block third-party cookies entirely (cross-site iframes on WebKit/iOS),
         # where the hopefx_csrf cookie can never be stored.
         _auth_hdr = request.headers.get("authorization", "")
-        if (_auth_hdr.lower().startswith("bearer ") and len(_auth_hdr) > 7) or request.headers.get(
-            "x-access-token"
-        ):
+        if (_auth_hdr.lower().startswith("bearer ") and len(_auth_hdr) > 7) or request.headers.get("x-access-token"):
             return await call_next(request)
 
         cookie_token = request.cookies.get(_CSRF_COOKIE, "")
@@ -935,10 +933,7 @@ class SubscriptionPaywallMiddleware(BaseHTTPMiddleware):
         if token.lower().startswith("bearer "):
             token = token[7:]
         else:
-            token = (
-                request.headers.get("x-access-token")
-                or request.cookies.get("hopefx_access_token", "")
-            )
+            token = request.headers.get("x-access-token") or request.cookies.get("hopefx_access_token", "")
         if not token:
             return await call_next(request)
         try:

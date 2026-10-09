@@ -20,9 +20,7 @@ pytestmark = pytest.mark.unit
 def durable_memory():
     from sqlalchemy.pool import StaticPool
 
-    engine = create_engine(
-        "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     OperatorMemoryEntry.__table__.create(engine)
     OperatorMemoryProposal.__table__.create(engine)
     backend = SqlOperatorMemoryBackend(sessionmaker(bind=engine))
@@ -201,14 +199,10 @@ def test_other_worker_deletion_cannot_return_from_a_warm_cache(durable_memory):
 
 @pytest.mark.parametrize("decision", ["approve", "reject"])
 def test_other_worker_resolved_proposal_does_not_remain_pending(durable_memory, decision):
-    proposal = governance.propose_long_term(
-        operator="alice", kind="fact", value="fact", source="test"
-    )
+    proposal = governance.propose_long_term(operator="alice", kind="fact", value="fact", source="test")
     if decision == "approve":
         assert (
-            durable_memory.approve_proposal(
-                proposal_id=proposal["id"], operator="alice", approved_at="test"
-            )
+            durable_memory.approve_proposal(proposal_id=proposal["id"], operator="alice", approved_at="test")
             is not None
         )
     else:
@@ -245,15 +239,8 @@ def test_durable_read_outage_never_reports_stale_or_empty_success(durable_memory
 
 
 def test_stale_worker_cannot_claim_it_rejected_an_approved_fact(durable_memory):
-    proposal = governance.propose_long_term(
-        operator="alice", kind="fact", value="fact", source="test"
-    )
-    assert (
-        durable_memory.approve_proposal(
-            proposal_id=proposal["id"], operator="alice", approved_at="test"
-        )
-        is not None
-    )
+    proposal = governance.propose_long_term(operator="alice", kind="fact", value="fact", source="test")
+    assert durable_memory.approve_proposal(proposal_id=proposal["id"], operator="alice", approved_at="test") is not None
     assert governance.reject_long_term(proposal["id"], by="alice") is False
     assert tiers.recall("long_term", operator="alice")[0]["value"] == "fact"
 
@@ -277,7 +264,7 @@ def test_http_memory_outage_is_unavailable_not_empty_or_missing(durable_memory, 
     with TestClient(app, raise_server_exceptions=False) as client:
         for response in (
             client.get("/api/ai-memory"),
-            client.patch(f'/api/ai-memory/{entry["id"]}', json={"value": "new"}),
+            client.patch(f"/api/ai-memory/{entry['id']}", json={"value": "new"}),
         ):
             assert response.status_code == 503
             assert "database endpoint" not in response.text
@@ -296,21 +283,10 @@ def test_both_chat_routes_persist_owned_sessions_across_cache_restart(durable_me
         app.include_router(router)
     app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="alice", role="admin")
     with TestClient(app) as client:
-        assert (
-            client.post("/api/chat", json={"message": "alice chat", "session_id": "a"}).status_code
-            == 200
-        )
-        assert (
-            client.post(
-                "/api/brain/chat", json={"message": "alice brain", "session_id": "b"}
-            ).status_code
-            == 200
-        )
+        assert client.post("/api/chat", json={"message": "alice chat", "session_id": "a"}).status_code == 200
+        assert client.post("/api/brain/chat", json={"message": "alice brain", "session_id": "b"}).status_code == 200
         app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="bob", role="admin")
-        assert (
-            client.post("/api/chat", json={"message": "bob chat", "session_id": "a"}).status_code
-            == 200
-        )
+        assert client.post("/api/chat", json={"message": "bob chat", "session_id": "a"}).status_code == 200
         _restart(durable_memory)
         chat._agents.clear()
         brain._reset_chat_agents_for_test()
@@ -321,13 +297,9 @@ def test_both_chat_routes_persist_owned_sessions_across_cache_restart(durable_me
         assert memory["working"] == []
         assert {row["session_id"] for row in memory["session"]} == {"alice:a", "alice:b"}
         assert len(memory["session"]) == 4
-        assert all(
-            row["source"].startswith(("api.chat", "api.brain.chat")) for row in memory["session"]
-        )
+        assert all(row["source"].startswith(("api.chat", "api.brain.chat")) for row in memory["session"])
         assert client.delete("/api/chat/history", params={"session_id": "a"}).status_code == 200
         _restart(durable_memory)
-        assert {
-            row["session_id"] for row in client.get("/api/ai-memory").json()["tiers"]["session"]
-        } == {"alice:b"}
+        assert {row["session_id"] for row in client.get("/api/ai-memory").json()["tiers"]["session"]} == {"alice:b"}
         app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="bob", role="admin")
         assert len(client.get("/api/ai-memory").json()["tiers"]["session"]) == 2
