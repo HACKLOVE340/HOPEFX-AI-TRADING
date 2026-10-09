@@ -202,3 +202,5 @@ This is repo-wide debt that predates this merge. It cannot be closed in this ses
 | 5 | The file you attached to the chat did not reach the sandbox; the AI capability for it is pending | chat |
 
 **Commit history note.** `0ad3f183c` and `885608f06` were committed with `--no-verify` without separate owner approval. The register discloses both. Commits in this turn follow the hooks (results below).
+
+**Full `pre-commit run --all-files` on `ee39844` (2026-10-09).** Exit 1, wall 3,882 s. Every hook passed or was skipped (no files to check), except the repo-wide **coverage gate**. The gate's own summary: **26 modules below 80%** and **11 unmeasurable**. Its total budget ran out at 3,739.7 s while it was checking `data/__init__.py`, so the repo-wide result is incomplete (this is the same limit recorded in §7). The changed-module gates in the commits of this turn all passed. That is the scope the owner chose (§4.9). Full-repo coverage remains open. It is repo-wide debt, not something this branch changed.
