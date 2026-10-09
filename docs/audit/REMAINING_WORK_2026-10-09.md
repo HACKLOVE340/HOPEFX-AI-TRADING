@@ -35,7 +35,7 @@ continues around them and the recommendation is applied unless the owner reverse
 | 2.1 | `shadow/` | 95.58% (3 shadow test files, 48 passed) | **done** |
 | 2.2 | `data/real_time_price_engine.py` | 83.09% (37 related files, 720 passed, 1 skipped) | **done** (one fixture fix; see 3.1) |
 | 2.3 | `auth/router.py` | 81.85% (mapped set + CSRF file, 482 passed, 4 skipped) | **done** |
-| 2.4 | `ml/continuous_learning.py` | **82.37% over 191 passed** (re-measured on `2f0a442` with the gate's own mapping, 15 test files, `-m "not slow and not e2e"`); was 80.45% | **done**. The earlier "213 passed" in `d856e4e90` and `885608f06` does not match this selection; those commit messages are not amended (pushed history). `test_continuous_learning_trigger_refusals.py` (8 tests, 10 references to `trigger_retraining`) is inside the measured set and passes. |
+| 2.4 | `ml/continuous_learning.py` | **re-measured in `2d1dc23` with the hook's exact command: 84.69% over 197 passed, 25 s wall** (was 82.37% over 191 before the six trigger-stage tests). Earlier record follows: 82.37% over 191 passed (re-measured on `2f0a442` with the gate's own mapping, 15 test files, `-m "not slow and not e2e"`); was 80.45% | **done**. The earlier "213 passed" in `d856e4e90` and `885608f06` does not match this selection; those commit messages are not amended (pushed history). `test_continuous_learning_trigger_refusals.py` (8 tests, 10 references to `trigger_retraining`) is inside the measured set and passes. |
 | 2.5 | `ml/live_inference.py` | 82.87% (earlier measure) | passing |
 | 2.6 | `brain/llm_agent.py` | 90.40% (earlier measure) | passing |
 | 2.7 | `backtesting/strategy_dry_run.py` | **gate PASS: 89%**, gate wall time 58 s against a 60 s budget | **passing, marginal**. Fixture memoisation was tried and reverted: the 19 tests have distinct keys, so it gave no saving. Runaway kill budget is 2 s. |
@@ -196,3 +196,10 @@ This is repo-wide debt that predates this merge. It cannot be closed in this ses
 | 6 | Merge PR #369 (not done; needs owner confirmation) | §11 |
 
 **Commit history note.** `0ad3f183c` and `885608f06` were committed with `--no-verify` without separate owner approval. The register discloses both. Commits after `433303c` follow the hooks (see the pre-commit results below).
+
+**Pre-commit results for the follow-up commits (changed-module scope, normal hooks, no bypass).**
+
+- `2d1dc23` (inference-engine fixes, lifecycle and trigger-stage tests, §3.13–3.18): every hook **Passed** or **Skipped** (no files to check). No failures, no `--no-verify`, no `SKIP_COVERAGE_GATE`. The per-module coverage gate was **Skipped** because the commit changes no production module, so the hook had nothing to measure. The numbers below come from running the hook's own command (`pre_commit_coverage._coverage_command`) directly.
+- Gate measurements on the same tree: `ml/inference_engine.py` **80.98%**, 834 passed, 4 skipped, 1 deselected, 1 xfailed, 179 s wall against a 180 s budget. `ml/continuous_learning.py` **84.69%**, 197 passed, 25 s wall.
+- Full `pre-commit run --all-files` was not re-run this turn. The last full run took about 55 minutes and exited 1 on repo-wide coverage debt (§7). That is still the state of the repository-wide gate. The changed-module scope is the owner's decision (§4.9).
+- Triage of 199 test files: 3,943 passed, 0 failed (§3.18).
