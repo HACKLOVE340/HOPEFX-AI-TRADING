@@ -24,7 +24,7 @@ continues around them and the recommendation is applied unless the owner reverse
 | 1.5 | `ruff` UP028 in `test_llm_agent_stream_gateway.py` | fixed | `yield from`. |
 | 1.6 | `doc-metrics` coverage-debt figure 217 vs measured 216 | fixed | `docs/ai/MASTER_OUTSTANDING.md:2074`. `doc_metrics.py`: 0 drifted. |
 | 1.7 | `correction-register` headline stale | fixed | Regenerated. |
-| 1.8 | Full `pre-commit run --all-files` | **running at time of writing** | Log: `/home/user/precommit_all.log`. Results recorded in the PR comment. |
+| 1.8 | Full `pre-commit run --all-files` | **ran; not green** (exit 1) | Non-coverage hooks (ruff, ruff-format, detect-secrets, document registry) now pass on the current tree. The coverage gate fails repo-wide: 70 FAIL, 50 DEBT, 157 OK, and the 3,600 s total budget ran out before `enhanced_ml_predictor.py`. See section 7. |
 
 ## 2. Coverage and timing
 
@@ -88,3 +88,17 @@ These change live trading, auth or ML safety behaviour, so they need an owner de
 ## 6. Merge-phase artifacts
 
 Safe to delete after the merge is final: `/home/user/mergeview/`, `sync_final.py`, `worktree_backup_2026-10-09.tgz`, and the conflict, resolver and patch helper scripts and lists in `/home/user/`. They are outside the repository and are not committed.
+
+## 7. Full pre-commit run (`--all-files`)
+
+Run on `885608f06`, with `.venv/bin` on `PATH`. Log: `/home/user/precommit_all.log` (not committed).
+
+- Passing now: trailing whitespace, end of file, YAML, JSON, TOML, merge conflicts, symlinks, line endings, ruff, ruff-format, bandit, detect-secrets, self-healer, decision records, plaintext credentials, document freshness, source preservation, gate injection evidence, measured figures, correction register, checksum rule, frontend literal/size/emoji ratchets, AI page catalogue, model loaders, ORM migrations, capability and AOS registers, package boundaries.
+- Fixed after the run: document registry (`docs/audit/REMAINING_WORK_2026-10-09.md` registered in `docs/REGISTRY.toml`, commit `e277901af`).
+- **Still failing: the per-module coverage gate, repo-wide.** 70 modules FAIL, 50 DEBT, 157 OK. Examples below 80%: `ai/departments/vision_ops.py` 65%, `data_layer/tick_store.py` 39%, `health_check_service.py` 48%, `payments/crypto/rate_feed.py` 63%, `core/event_bus.py` 73%, `validation.py` 79%, `compliance/__init__.py` 60%, `trader_full.py` 19%, `data_layer/quality/engine.py` 46%, `notifications/manager.py` 47%. Many more are 0% (for example `ml/training.py`, `ml/signal_scorer.py`, `ml/sharpe_circuit_breaker.py`).
+- Timeouts: `forward_test.py`, `data_layer/feeds/macro/cftc_cot.py`, `data_layer/feeds/macro/__init__.py`, `api/__init__.py` (278 test files).
+- Could not be measured: `ai/awareness/__init__.py`, `ai/policy/__init__.py`, `conftest.py`, `reports/__init__.py`. `whitelabel/rate_limiting.py` is excluded by `.coveragerc` omit and needs its omit line removed.
+- Test failures inside gate runs ("pytest exited 1") for `ml/model_registry.py`, `ml/daily_aggregator.py`, `ml/regime_conditional.py`, `ml/oos_skill.py`, `ml/signal_filter.py`, `ml/model_paths.py`, `strategies/__init__.py`, `data_layer/__init__.py`. The gate's per-module test selection is broad, so these need individual triage.
+- The total budget (`COVERAGE_TOTAL_TIMEOUT_SECONDS`, 3,600 s) is shorter than a full-repo run, so a single `--all-files` pass cannot finish. That needs a decision: a larger budget, or a changed-files-only gate for PRs.
+
+This is repo-wide debt that predates this merge. It cannot be closed in this session without a multi-module coverage programme. **Decision needed:** whether the PR should be gated on changed modules only (the commit-time gate, which passes on the staged set), or on the full repository.
