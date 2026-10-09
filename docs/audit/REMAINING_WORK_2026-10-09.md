@@ -9,6 +9,8 @@ Commits on this branch after the merge:
 - `73bffed1a` merge (committed with `--no-verify` at the owner's request, usage limits)
 - `0ad3f183c` fail closed on checksum mismatch in production paper mode; shadow edge
 - `d856e4e90` price-engine, auth-router and continuous-learning coverage; priority-repair fixture fix
+- `885608f06`, `e277901af`, `8912375a2` memoised scans, registry entry, register section 7 (see section 7)
+- `2f0a442` gate-fixture corrections and the `merge()` false-positive annotation (see section 8)
 
 Each item shows its status. **DECISION** items have a recommendation; the work
 continues around them and the recommendation is applied unless the owner reverses it.
@@ -33,7 +35,7 @@ continues around them and the recommendation is applied unless the owner reverse
 | 2.1 | `shadow/` | 95.58% (3 shadow test files, 48 passed) | **done** |
 | 2.2 | `data/real_time_price_engine.py` | 83.09% (37 related files, 720 passed, 1 skipped) | **done** (one fixture fix; see 3.1) |
 | 2.3 | `auth/router.py` | 81.85% (mapped set + CSRF file, 482 passed, 4 skipped) | **done** |
-| 2.4 | `ml/continuous_learning.py` | 82.37% (213 passed); was 80.45% | **done** (new `test_continuous_learning_trigger_refusals.py`, 8 tests) |
+| 2.4 | `ml/continuous_learning.py` | **82.37% over 191 passed** (re-measured on `2f0a442` with the gate's own mapping, 15 test files, `-m "not slow and not e2e"`); was 80.45% | **done**. The earlier "213 passed" in `d856e4e90` and `885608f06` does not match this selection; those commit messages are not amended (pushed history). `test_continuous_learning_trigger_refusals.py` (8 tests, 10 references to `trigger_retraining`) is inside the measured set and passes. |
 | 2.5 | `ml/live_inference.py` | 82.87% (earlier measure) | passing |
 | 2.6 | `brain/llm_agent.py` | 90.40% (earlier measure) | passing |
 | 2.7 | `backtesting/strategy_dry_run.py` | **gate PASS: 89%**, gate wall time 58 s against a 60 s budget | **passing, marginal**. Fixture memoisation was tried and reverted: the 19 tests have distinct keys, so it gave no saving. Runaway kill budget is 2 s. |
@@ -55,6 +57,12 @@ Recorded DEBT (non-blocking, unchanged): `api/broker.py` 36%, `core/middleware.p
 | 3.4 | `ret_1` strict xfail (`test_prediction_components_use_right_inputs.py`) | intentional. Remove only after the live feature builder is fixed under retrain approval. |
 | 3.5 | Gate-list tests (33 IDs) | **passing**: 32 passed, 1 expected xfail. |
 | 3.6 | `test_the_commands_we_tell_operators_to_run_work.py` and `test_security_audit_detects.py` repeated repo-wide walks | **fixed** (memoised per session; assertions unchanged). |
+| 3.7 | `test_inference_engine.py::TestPredict` (3 failures) | **fixed** (fixture, `2f0a442`): the eligibility verdict is stubbed for the prediction-path tests. The committed model is correctly ineligible (unproven skill, so the engine abstains). All 25 pass. |
+| 3.8 | `test_ml_regime_signal_macro.py::test_ensure_daily_intraday_resamples` | **fixed, flagged** (`2f0a442`): `ensure_daily` now refuses intraday-to-daily resampling without a proven session boundary, and that is the intended production behaviour. The old expectation encoded the behaviour the refusal replaces. The test now asserts the refusal, and a daily-cadence positive case was added. **Owner to confirm the refusal.** |
+| 3.9 | `test_model_live_eligibility.py::test_unproven_oos_skill_is_refused_even_when_integrity_matches` | **fixed** (fixture): the entry now records `timeframe_s` and `horizon`. Without them eligibility refuses on the contract before it reaches the skill check. |
+| 3.10 | `test_model_loaders_reach_the_integrity_gate.py::test_ppo_rl_agent_load_refuses_a_corrupted_policy` | **fixed** (fixture): stable-baselines3 2.9.0 is now installed in `.venv`, so the intact control fails inside the real loader on the file format. The control now checks for the integrity refusal specifically. The leakage and integrity assertions are unchanged. |
+| 3.11 | `test_promotion_requires_skill_over_base_rate.py` (4) and `test_registry_refuses_stale_training_data.py::test_rollback_is_deliberately_not_gated` | **fixed** (fixtures). Candidates record the serving contract (symbol, timeframe, horizon). The rollback tests build a real history: a version is promoted before it is restored. Rollback still refuses a version that was never promoted, which is the current, intended behaviour. The bootstrap fixture's meta file now carries the contract that `bootstrap_from_meta` reads. |
+| 3.12 | `tests/unit/test_fixes.py`, `test_drift_guard_has_a_writer.py` (the `ai/agent/runtime.py:123` false positive) | **fixed**: `orchestrator.merge()` joins agent result dicts, so the `nan_leak` finding is annotated as a false positive (`2f0a442`). |
 
 ## 4. Decisions (recommendation applied unless reversed)
 
@@ -102,3 +110,27 @@ Run on `885608f06`, with `.venv/bin` on `PATH`. Log: `/home/user/precommit_all.l
 - The total budget (`COVERAGE_TOTAL_TIMEOUT_SECONDS`, 3,600 s) is shorter than a full-repo run, so a single `--all-files` pass cannot finish. That needs a decision: a larger budget, or a changed-files-only gate for PRs.
 
 This is repo-wide debt that predates this merge. It cannot be closed in this session without a multi-module coverage programme. **Decision needed:** whether the PR should be gated on changed modules only (the commit-time gate, which passes on the staged set), or on the full repository.
+
+## 8. Status after `2f0a442` (2026-10-09)
+
+**Hook disclosure.** `2f0a442` was committed while `.git/hooks/pre-commit` was missing in this clone (the workspace reset left only the `commit-msg` trailer hook), so its pre-commit hooks did not run. This was not an approved bypass. The hook was installed afterwards (`pre-commit install`), and `pre-commit run --files` on the seven files in `2f0a442` passed every hook: whitespace, EOF, large files, merge conflicts, line endings, ruff, ruff-format, bandit, detect-secrets, the self-healer static check, the per-module coverage gate, and package boundaries. Later commits use the installed hook.
+
+**Test results on `2f0a442`.**
+- Eight triage files (analyzer, inference engine, daily aggregator, eligibility, loaders, promotion, registry): 168 passed, 1 skipped.
+- Analyzer and inference-engine files after the annotation was reformatted: 74 passed, 1 skipped.
+- `test_continuous_learning_trigger_refusals.py`: 8 passed.
+- Gate-mapped `ml/continuous_learning.py` set: 191 passed, 82.37%.
+- The full 160-file triage of the 12 gate modules was **not** re-run after these fixes.
+
+**Still open (not done in this session).**
+- Full `pre-commit run --all-files` on the post-`2f0a442` tree. Not run. The coverage gate's 3,600 s total budget is shorter than a full run (section 7). Decision needed (section 7).
+- §2.8 `cli.py` and §2.9 `database/models.py` re-measures with the exact gate command, and the §4.6 and §4.7 gate-budget decisions. Fixture-only speed-ups for `database/models.py` (the dev-bootstrap `_run` interpreter-per-call and the superadmin health probes) are specified in §2.9 but not applied.
+- §2.11 `ml/inference_engine.py` gate timeout (34 files). Not diagnosed.
+- §2.12 `conftest.py` (DECISION, ADR 0017). Unchanged; recorded as a decision.
+- §4.3 MovingAverageCrossover refusal: deviation unchanged; owner must confirm.
+- Section 5 safety clusters: unchanged; still flagged, not fixed.
+
+**New items for owner review (from this session).**
+- §3.8: intraday-to-daily resampling is refused without a proven session boundary, and tests were updated to match. Confirm the refusal is intended.
+- §3.11: rollback to a version that was never promoted is refused. Confirm this is intended.
+- §3.12: the `merge()` annotation is a false positive, not a suppression of a real finding.
