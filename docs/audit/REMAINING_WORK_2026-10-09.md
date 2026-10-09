@@ -39,8 +39,8 @@ continues around them and the recommendation is applied unless the owner reverse
 | 2.5 | `ml/live_inference.py` | 82.87% (earlier measure) | passing |
 | 2.6 | `brain/llm_agent.py` | 90.40% (earlier measure) | passing |
 | 2.7 | `backtesting/strategy_dry_run.py` | **gate PASS: 89%**, gate wall time 58 s against a 60 s budget | **passing, marginal**. Fixture memoisation was tried and reverted: the 19 tests have distinct keys, so it gave no saving. Runaway kill budget is 2 s. |
-| 2.8 | `cli.py` | gate **FAIL (timeout)** at baseline; exact gate command now 53 s wall against a 60 s budget, 79 passed | **open, marginal**. Repo-wide scanners dominate (`test_the_commands_we_tell_operators_to_run_work.py`, `test_security_audit_detects.py`). Memoised both. Remaining cost: one `scan_file` walk ~8.6 s and one AST walk ~4 s over 2,359 tracked files. **DECISION:** see section 4.6. |
-| 2.9 | `database/models.py` | gate **FAIL (timeout)**; exact gate command 181 s wall against a 180 s budget; 1200 passed, 22 skipped, **87.48%** | **open, at the edge**. Slow tests: 8 `test_superadmin.py` system-health route tests (~4 s each, real DB/Redis/Celery probes) and 14 `test_dev_bootstrap_seeds_the_egress_policy.py` cases (~4 s each, one fresh interpreter per case). **DECISION:** see section 4.7. |
+| 2.8 | `cli.py` | **FAIL, and not a timing problem.** Re-measured on the current tree with the gate's exact command: 79 passed, 81 s pytest / 87 s wall against a 60 s budget, and **`cli.py` 0.00% (201 statements)**. None of the six mapped files imports `cli.py`; they are repo-wide scanners and safety tests that mention it as text. Fixtures cannot close this: the scanners are slow only under coverage tracing, and the real gap is that nothing runs `cli.py`. | **open: needs real tests.** Write tests that run each of the six subcommands (`init`, `status`, `config`, `cache`, `db`, `start`), with the database, cache, config and uvicorn mocked. This is a focused coverage task, not a fixture change. Under the owner's changed-module gate scope (§4.9), it blocks only commits that touch `cli.py`. |
+| 2.9 | `database/models.py` | **passing, within budget.** Before: 181 s wall against 180 s. After the fixture change (superadmin read-route responses memoised per module, so each probe runs once; assertions unchanged): gate command **1200 passed, 22 skipped, 87.48%**, 146.6 s pytest, **154 s wall** against 180 s. The dev-bootstrap subprocess cases were not changed; they are not needed to pass the budget. | **done** (owner decision §4.7: fixture speed-ups). |
 | 2.10 | `core/startup_factories.py` | DEBT, 61% | recorded debt (non-blocking). Its gate run timed out once. |
 | 2.11 | `ml/inference_engine.py` | DEBT, timed out (34 files, 180 s budget) | recorded debt (non-blocking). |
 | 2.12 | `conftest.py` | unmeasurable | **DECISION** (ADR 0017): keep recorded as unmeasurable. Add to `docs/COVERAGE_UNMEASURABLE.txt` only with owner agreement. |
@@ -70,12 +70,13 @@ Recorded DEBT (non-blocking, unchanged): `api/broker.py` 36%, `core/middleware.p
 |---|----------|----------------|--------|
 | 4.1 | `package.tests` import edge to `shadow` | add the edge, for review | **applied**; owner reviews in PR #369 |
 | 4.2 | Checksum mismatch in production | refuse in code, fail closed | **applied** (`0ad3f183c`). `verify()` already returned False on a mismatch; the gap was `core/main_loop.py`, where `PAPER_TRADING=true` in production only warned. Now fatal in production in every mode; missing artifact stays non-fatal in paper mode. Regression test fails on the pre-fix file (verified). |
-| 4.3 | MovingAverageCrossover refusal (owner accepted) | **not executed**: the three dict-analysis strategies stay registered because `BacktestStrategyAdapter` makes them backtest-reachable and `test_strategy_input_contracts.py::test_structured_strategies_are_backtest_reachable` requires it. | **DEVIATION**: owner must confirm |
+| 4.3 | MovingAverageCrossover refusal (owner accepted) | **not executed**: the three dict-analysis strategies stay registered because `BacktestStrategyAdapter` makes them backtest-reachable and `test_strategy_input_contracts.py::test_structured_strategies_are_backtest_reachable` requires it. | **Owner accepted the deviation.** Revisit only with a change to `BacktestStrategyAdapter` and that contract test together. |
 | 4.4 | `resolve_supervisor_conflict` and `ai_core_capability_readiness` classified `_VIEW` (admin-gated, `side_effects: none`) | accepted; flagged | owner confirms classification |
 | 4.5 | Size ratchet: 28 chart/canvas literals (9px ×9, 14px ×10, 16px ×2, 18px ×2, 20px ×1, 22px ×4) | per-site decisions | open |
-| 4.6 | `cli.py` gate budget (exact command 53 s against 60 s) | Option A (recommended): leave the gate unchanged and accept the marginal pass once the repo-wide scanners are cheaper; Option B: mark the two whole-tree scanner classes `slow`, which the gate deselects with `-m "not slow and not e2e"`. Option B removes scanner tests from the gate run; neither file exercises `cli.py`, but this changes what the gate runs, so it needs owner approval. | **DECISION** |
-| 4.7 | `database/models.py` gate budget (181 s against 180 s) | Recommended: stub the health probes in the system-health read-route tests (fixture-only) and run the dev-bootstrap cases in one shared interpreter. Both change how tests run, not what they assert, but they need review. | **DECISION** |
+| 4.6 | `cli.py` gate budget | Owner chose **fixture speed-ups only**, so the scanner tests were not marked `slow`. Re-measure (§2.8) shows the real gap is coverage: no test runs `cli.py`. | **Owner decision recorded.** Open item: real `cli.py` tests (§2.8). Gate scope: owner chose **changed-module gating** for the PR (§4.9). |
+| 4.7 | `database/models.py` gate budget (181 s against 180 s) | Owner chose **fixture speed-ups**. Applied: memoised superadmin read-route responses. Result 154 s wall (§2.9). The dev-bootstrap interpreter sharing was not needed and is not applied. | **Owner decision recorded; applied.** |
 | 4.8 | `ModelRegistry`/`main_loop` behaviour in paper mode | paper mode now refuses a tampered artifact in production | **applied**; owner reviews |
+| 4.9 | Gate scope for the PR | Options: changed modules only (matches the commit-time gate); full repo with a larger budget; full repo as is. | **Owner chose changed modules only.** The full `--all-files` run is still red for repo-wide coverage debt (section 7). That debt is recorded, not closed by this PR. |
 
 ## 5. Safety findings flagged to the owner (not fixed in this branch)
 
@@ -134,3 +135,18 @@ This is repo-wide debt that predates this merge. It cannot be closed in this ses
 - §3.8: intraday-to-daily resampling is refused without a proven session boundary, and tests were updated to match. Confirm the refusal is intended.
 - §3.11: rollback to a version that was never promoted is refused. Confirm this is intended.
 - §3.12: the `merge()` annotation is a false positive, not a suppression of a real finding.
+
+## 9. Session update after the re-clone (2026-10-09)
+
+**Workspace re-clone.** The clone was rebuilt between turns. Its local session branch sat at the old base `46e84ae`, and the index was stale, so `git status` showed 58 untracked files. I checked by building a tree from the working directory with a temporary index: it is **identical** to the remote tip `f6a9d69`. The branch was moved to `origin/arena/79d3ab22-hopefx-ai-trading` with a mixed reset (no working-tree changes). A backup of the pre-reset worktree is at `/home/user/recovery/worktree_before_resync_2026-10-09.tgz` (30 MB).
+
+**Environment.** `.venv` and `frontend/node_modules` were recreated (the second is needed by the docs-freshness hook). `pre-commit install` was run again, because the re-clone had removed `.git/hooks/pre-commit`. The filtered requirements are at `/home/user/req_dev_filtered.txt`, outside the repo.
+
+**Commit `f6a9d69` hook result.** It passed every hook, with `frontend/node_modules` present. Commit `2f0a442` is documented in section 8.
+
+**Measurements on the current tree.**
+- `database/models.py` (gate command): 1200 passed, 22 skipped, 87.48%, 154 s wall against 180 s. Passing.
+- `cli.py` (gate command): 79 passed, 87 s wall against 60 s, **0.00% coverage**. Failing. Open (§2.8).
+- Superadmin file: 152 passed, 21 s. Dev-bootstrap and superadmin together: 164 passed, 58 s.
+
+**Still open.** `cli.py` tests (§2.8). The full `--all-files` run after the latest commits (§7 and §4.9). `ml/inference_engine.py` gate timeout (§2.11, not diagnosed). `conftest.py` (§2.12). The §5 safety clusters.

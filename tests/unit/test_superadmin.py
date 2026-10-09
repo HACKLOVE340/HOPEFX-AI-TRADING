@@ -144,6 +144,26 @@ def sa_client():
     return TestClient(app, raise_server_exceptions=True)
 
 
+@pytest.fixture(scope="module")
+def sa_read(sa_client):
+    """GET a superadmin path once per module and share the response.
+
+    The system-health read routes run the real service, backup, job and
+    dependency probes, which is the expensive part of these tests. Two tests
+    assert different things about the same response (its status and shape, and
+    that it leaks no traceback), so the second request only repeated the first.
+    Assertions are unchanged; only the duplicate probe is removed.
+    """
+    cache: dict[str, object] = {}
+
+    def get(path: str):
+        if path not in cache:
+            cache[path] = sa_client.get(path)
+        return cache[path]
+
+    return get
+
+
 # ---------------------------------------------------------------------------
 # Pydantic models
 # ---------------------------------------------------------------------------
@@ -1172,27 +1192,27 @@ class TestSystemHealthSurfaceResponds:
     ]
 
     @pytest.mark.parametrize("route", READ_ROUTES)
-    def test_read_route_responds(self, sa_client, route):
-        resp = sa_client.get(f"/api/superadmin{route}")
+    def test_read_route_responds(self, sa_read, route):
+        resp = sa_read(f"/api/superadmin{route}")
         assert resp.status_code in (200, 404, 503), f"{route} -> {resp.status_code}: {resp.text[:300]}"
         if resp.status_code == 200:
             assert isinstance(resp.json(), (dict, list))
 
     @pytest.mark.parametrize("route", READ_ROUTES)
-    def test_read_route_never_leaks_a_traceback(self, sa_client, route):
-        body = sa_client.get(f"/api/superadmin{route}").text
+    def test_read_route_never_leaks_a_traceback(self, sa_read, route):
+        body = sa_read(f"/api/superadmin{route}").text
         assert "Traceback" not in body
         assert "/home/" not in body
 
-    def test_the_alias_and_the_canonical_route_agree(self, sa_client):
+    def test_the_alias_and_the_canonical_route_agree(self, sa_read):
         """Two paths to one panel must not diverge into two answers.
 
         `/system/services` exists because the frontend calls it; if it ever
         stops matching `/system-health/services`, the operator's view depends
         on which URL their build happens to use.
         """
-        canonical = sa_client.get("/api/superadmin/system-health/services")
-        alias = sa_client.get("/api/superadmin/system/services")
+        canonical = sa_read("/api/superadmin/system-health/services")
+        alias = sa_read("/api/superadmin/system/services")
         assert canonical.status_code == alias.status_code
         if canonical.status_code == 200:
             assert set(canonical.json()) == set(alias.json()) if isinstance(canonical.json(), dict) else True
