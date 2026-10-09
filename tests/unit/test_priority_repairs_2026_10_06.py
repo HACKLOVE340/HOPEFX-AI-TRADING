@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -42,9 +43,12 @@ def test_startup_starts_the_same_dynamic_registry_the_api_uses(monkeypatch):
 
 
 def _bars(n: int = 50):
+    # Recent, hourly-spaced bars. Epoch-zero timestamps read as stale market data
+    # and the brain defers, which is correct behaviour and not what this test checks.
+    end = time.time()
     return [
         SimpleNamespace(
-            timestamp=float(i),
+            timestamp=end - (n - 1 - i) * 3600.0,
             open=2000.0 + i,
             high=2002.0 + i,
             low=1998.0 + i,
@@ -57,6 +61,18 @@ def _bars(n: int = 50):
 
 def test_live_bridge_preserves_complete_ohlcv_history():
     brain = StrategyBrain(config={"min_strategies_required": 1}, skill_ledger=MagicMock())
+    # generate_signals only hands the market data to analyze_joint when at least
+    # one strategy is registered, so register a placeholder that never signals.
+    placeholder = MagicMock()
+    placeholder.config.name = "bridge_probe"
+    # The brain re-keys a real ComponentWeight from the ledger, so the ledger must
+    # return one rather than a mock.
+    from ml.component_skill import ComponentWeight
+
+    brain.skill_ledger.weight_for.side_effect = lambda strategy: ComponentWeight(
+        name="bridge_probe", weight=1.0, passed=True, reason="test placeholder"
+    )
+    brain.register_strategy(placeholder)
     captured = {}
 
     def inspect_data(data):
