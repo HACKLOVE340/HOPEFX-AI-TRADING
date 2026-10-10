@@ -259,31 +259,30 @@ def test_a_sane_strategy_passes_on_the_real_held_out_history():
 
 
 def test_the_registry_can_compile_a_class_at_all():
-    """Pre-fix: NameError: __build_class__ not found — for every class."""
+    """Model-authored Python cannot compile in the trading process."""
     from strategies.dynamic_registry import DynamicStrategyRegistry
 
-    instance = DynamicStrategyRegistry()._compile_strategy("Gen", SANE)
-    assert hasattr(instance, "generate_signal")
+    with pytest.raises(RuntimeError, match="DYNAMIC_STRATEGY_EXECUTION_DISABLED"):
+        DynamicStrategyRegistry()._compile_strategy("Gen", SANE)
 
 
 def test_register_refuses_before_any_in_process_execution(monkeypatch):
-    from strategies.dynamic_registry import DryRunRefused, DynamicStrategyRegistry, StrategyState
+    from strategies.dynamic_registry import DynamicStrategyRegistry, StrategyState
 
     registry = DynamicStrategyRegistry()
     executed: list[str] = []
     monkeypatch.setattr(registry, "_compile_strategy", lambda name, src: executed.append(name))
     monkeypatch.setattr(registry, "_dry_run_bars", lambda symbol: (UP, {"source": "synthetic"}))
 
-    with pytest.raises(DryRunRefused) as excinfo:
-        asyncio.run(
-            registry.register_strategy(
-                name="Broken", source_code=BROKEN, symbol="XAU_USD", timeframe="D1", author_id="t"
-            )
+    version_id = asyncio.run(
+        registry.register_strategy(
+            name="Broken", source_code=BROKEN, symbol="XAU_USD", timeframe="D1", author_id="t"
         )
-    assert excinfo.value.report.reason_code == "RAISED"
+    )
     assert executed == [], "model code reached the trading process although its dry run failed"
-    [version] = registry.get_all_versions("Broken")
-    assert version.state is StrategyState.FAILED
+    version = registry._versions[version_id]
+    assert version.state is StrategyState.DRAFT
+    assert "DYNAMIC_STRATEGY_EXECUTION_DISABLED" in version.validation_errors[0]
 
 
 def test_register_records_the_passing_dry_run_on_the_version(monkeypatch):
@@ -295,10 +294,9 @@ def test_register_records_the_passing_dry_run_on_the_version(monkeypatch):
         registry.register_strategy(name="Sane", source_code=SANE, symbol="XAU_USD", timeframe="D1", author_id="t")
     )
     version = registry._versions[version_id]
-    assert version.state is StrategyState.VALIDATED
-    assert version.dry_run and version.dry_run["passed"] is True
-    assert version.dry_run["source_sha256"] == version.source_hash
-    assert version.performance_metrics["orders"] >= 1
+    assert version.state is StrategyState.DRAFT
+    assert version.dry_run is None
+    assert "DYNAMIC_STRATEGY_EXECUTION_DISABLED" in version.validation_errors[0]
 
 
 # ── The route ──────────────────────────────────────────────────────────────────
