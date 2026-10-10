@@ -127,7 +127,12 @@ WHITELIST: frozenset[str] = frozenset(
         "/api/auth/forgot-password",  # user has no token (forgot it)
         "/api/auth/reset-password",  # uses emailed reset token, not JWT
         "/api/auth/resend-verification",  # user may not be logged in yet
-        "/api/auth/activate-free-tier",  # called immediately after registration
+        # "/api/auth/activate-free-tier" was here until 2026-10-10. It is gone
+        # because the route now takes the account from the access token: it
+        # creates subscriptions AND attributes affiliate referrals, so leaving
+        # it public meant any anonymous caller could grant a subscription to
+        # any user id. Registration issues a token and Register.tsx stores it
+        # before calling, so requiring auth costs the signup flow nothing.
         # ── Health / readiness probes (called by load-balancers, no auth) ───
         "/api/health",
         "/api/health/",
@@ -152,8 +157,9 @@ WHITELIST: frozenset[str] = frozenset(
         # ── Public pricing / billing info (landing page, no session needed) ──
         "/api/pricing/estimate",
         "/api/v1/pricing/estimate",
-        "/api/billing/auth/activate-free-tier",
-        "/api/v1/billing/auth/activate-free-tier",
+        # The two billing aliases of activate-free-tier were here too. That
+        # route already required Depends(get_current_user); whitelisting it
+        # only meant this file could not notice if someone removed it.
         # ── Mobile auth (own JWT stack, public by design) ─────────────────────
         "/mobile/api/v2/auth/register",
         "/mobile/api/v2/auth/login",
@@ -166,7 +172,6 @@ WHITELIST: frozenset[str] = frozenset(
         "/api/v1/auth/forgot-password",
         "/api/v1/auth/reset-password",
         "/api/v1/auth/resend-verification",
-        "/api/v1/auth/activate-free-tier",
         "/api/v1/auth/2fa/setup",
         # ── GraphQL (Strawberry) — in-band JWT auth via resolver context ──────
         # Strawberry GraphQL cannot use FastAPI Depends() at the route level.
