@@ -1,5 +1,5 @@
 {
-  "active_version": "xgb_horizon5_v3",
+  "active_version": null,
   "schema_version": 1,
   "versions": {
     "advanced_oos_v1": {
@@ -196,7 +196,7 @@
       "sharpe": 1.52,
       "sharpe_gate_passed": true,
       "sharpe_se": 0.0327,
-      "state": "active",
+      "state": "quarantined",
       "symbol": "GC=F",
       "years": 50
     }

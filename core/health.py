@@ -217,6 +217,30 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
                 content={"ready": False, "reason": "initializing"},
             )
 
+        # A green readiness response must never coexist with a contaminated,
+        # missing, or otherwise unproven active model. No fallback artifact may
+        # hide this refusal.
+        try:
+            from ml.model_eligibility import active_model_eligibility
+
+            model_status = active_model_eligibility("XAU_USD")
+            if not model_status.allowed:
+                return _JSONResponse(
+                    status_code=503,
+                    content={
+                        "ready": False,
+                        "reason": "no_eligible_model",
+                        "code": model_status.code,
+                        "detail": model_status.reason,
+                    },
+                )
+        except Exception as _model_exc:
+            logger.warning("Readiness: model eligibility probe failed: %s", _model_exc)
+            return _JSONResponse(
+                status_code=503,
+                content={"ready": False, "reason": "model_eligibility_unavailable"},
+            )
+
         # 2. Database reachable?
         if app_state.db_engine:
             try:

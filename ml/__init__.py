@@ -465,6 +465,28 @@ def _load_from_registry() -> "tuple[_Any | None, str]":
             _ml_logger.warning("_load_from_registry: active model file not found: %s", pkl_file)
             return None, ""
 
+        # Registry selection is not eligibility. Refuse contaminated or
+        # otherwise unproven active artifacts before loading bytes; callers
+        # must not silently substitute a different model after this refusal.
+        try:
+            from ml.model_eligibility import active_model_eligibility
+
+            eligibility = active_model_eligibility(
+                str(entry.get("symbol") or "XAU_USD"),
+                expected_path=pkl_file,
+            )
+            if not eligibility.allowed:
+                _ml_logger.critical(
+                    "_load_from_registry: active model %s is ineligible: %s (%s)",
+                    active,
+                    eligibility.code,
+                    eligibility.reason,
+                )
+                return None, ""
+        except Exception as exc:
+            _ml_logger.critical("_load_from_registry: eligibility check failed: %s", exc)
+            return None, ""
+
         loaded = load_artifact(pkl_file)
         if not loaded.ok:
             # This used to be `if model is None: return None, ""` — the same
@@ -690,6 +712,24 @@ def _load_models() -> None:
         except Exception as _meta_exc:
             _ml_logger.debug("Registry metadata log failed: %s", _meta_exc)
         return
+
+    # An explicit empty active pointer is a governance refusal, not permission
+    # to load a packaged/stale fallback. Keep serving unavailable until an
+    # owner-approved eligible artifact is registered and promoted.
+    _registry_path = _saved("registry.json")
+    if _registry_path.exists():
+        try:
+            _registry_data = _json.loads(_registry_path.read_text())
+            if not _registry_data.get("active_version"):
+                _ml_logger.critical(
+                    "No eligible active model is registered; refusing all model fallbacks"
+                )
+                _model_version = ""
+                return
+        except Exception as exc:
+            _ml_logger.critical("Could not verify model registry state: %s", exc)
+            _model_version = ""
+            return
 
     # ── Priority 2: advanced OOS model (hardcoded fallback path) ─────────────
     _advanced_oos = _try_load(_saved("advanced_oos.pkl"))
