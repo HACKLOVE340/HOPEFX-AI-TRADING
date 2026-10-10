@@ -744,3 +744,10 @@ kind = "runtime_guard"
 runs = "execution/fix_router.py:FIXRouter.start"
 evidence = "tests/unit/test_fix_router_has_a_risk_gate.py"
 injected = "Set PAPER_TRADING=true, spy on _init_fix, and start the router with an inert local paper broker and event listeners. Require no _init_fix call, no adapter, and fix_available=false. The startup assertion failed against the original implementation."
+
+[[gate]]
+id = "fix_router_ambiguous_submission_no_duplicate"
+kind = "runtime_guard"
+runs = "execution/fix_adapter.py:FIXAdapter.send_order; execution/fix_router.py:FIXRouter._route; FIXRouter._latch_unknown_fix_outcome"
+evidence = "tests/unit/test_fix_router_ambiguous_outcome.py"
+injected = "Allow a FIX send attempt but withhold ExecutionReport; require a typed unknown outcome, no OANDA REST retry, client-order-ID reporting, router latch, and refusal of the next order. Prove that no-session refusal and a parsed zero-fill rejection retain the safe fallback. Nonzero, negative, NaN and infinite rejection quantities and failed breach publication must never reach REST. The initial timeout regression failed against the original code because it submitted OANDA after a possible FIX send. The latch is process-local; durable intent and restart reconciliation remain unproven."

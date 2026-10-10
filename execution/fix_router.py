@@ -31,6 +31,7 @@ import asyncio
 import logging
 import os
 import time
+import uuid
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
@@ -41,6 +42,9 @@ from execution.fix_adapter import (
     FIXAdapter,
     FIXExecType,
     FIXFillReport,
+    FIXOrderNotSent,
+    FIXOrderOutcomeUnknown,
+    FIXOrderRejected,
     FIXOrder,
     FIXOrdType,
     FIXSide,
@@ -193,6 +197,8 @@ class FIXRouter:
         self._fill_count: int = 0
         self._reject_count: int = 0
         self._paper_refused_count: int = 0
+        self._fix_outcome_unknown_count: int = 0
+        self._unknown_fix_order_ids: set[str] = set()
 
         if _PAPER_MODE:
             self._paper_broker = self._init_paper_broker()
@@ -335,7 +341,13 @@ class FIXRouter:
             if not self._running:
                 break
             reason = msg.get("reason", "")
-            if reason in ("kill_switch_active", "kill_event", "kill_switch", "paper_route_failure"):
+            if reason in (
+                "kill_switch_active",
+                "kill_event",
+                "kill_switch",
+                "paper_route_failure",
+                "fix_order_outcome_unknown",
+            ):
                 self._halted = True
                 logger.critical("FIXRouter: HALTED by breach event — reason=%s", reason)
 
@@ -368,6 +380,48 @@ class FIXRouter:
         except Exception as exc:
             logger.error(
                 "FIXRouter: paper refusal alert was not delivered (error_type=%s); router remains halted.",
+                type(exc).__name__,
+            )
+
+    async def _latch_unknown_fix_outcome(
+        self,
+        cl_ord_id: str,
+        symbol: str,
+        direction: str,
+        units: float,
+        error_type: str,
+    ) -> None:
+        """Block new entries and publish the venue identity for manual reconciliation."""
+        self._fix_outcome_unknown_count += 1
+        self._unknown_fix_order_ids.add(cl_ord_id)
+        self._halted = True
+        logger.critical(
+            "FIXRouter: outcome UNKNOWN cl_ord_id=%s symbol=%s direction=%s units=%.4f; "
+            "no REST retry; router halted pending venue reconciliation.",
+            cl_ord_id,
+            symbol,
+            direction,
+            units,
+        )
+        try:
+            await bus.publish_breach(
+                {
+                    "reason": "fix_order_outcome_unknown",
+                    "order_seq": self._order_count,
+                    "client_order_id": cl_ord_id,
+                    "symbol": symbol,
+                    "direction": direction,
+                    "units": units,
+                    "error_type": error_type,
+                    "error": "FIX order may have been accepted; automatic fallback disabled",
+                    "timestamp": datetime.now(UTC).isoformat(),
+                }
+            )
+        except Exception as exc:
+            logger.error(
+                "FIXRouter: unresolved-order breach alert was not delivered "
+                "(cl_ord_id=%s error_type=%s); router remains halted.",
+                cl_ord_id,
                 type(exc).__name__,
             )
 
@@ -435,10 +489,34 @@ class FIXRouter:
                     fill = await self._send_fix(symbol, direction, units, order_request)
                     await self._on_fill(fill)
                     return
-                except (TimeoutError, RuntimeError, ConnectionError) as exc:
+                except FIXOrderOutcomeUnknown as exc:
+                    await self._latch_unknown_fix_outcome(
+                        exc.cl_ord_id,
+                        symbol,
+                        direction,
+                        units,
+                        type(exc).__name__,
+                    )
+                    return
+                except FIXOrderRejected as exc:
+                    if exc.cum_qty != 0.0:
+                        await self._latch_unknown_fix_outcome(
+                            exc.cl_ord_id,
+                            symbol,
+                            direction,
+                            units,
+                            "FIXOrderRejectedAfterPartialFill",
+                        )
+                        return
                     logger.warning(
-                        "FIXRouter: FIX send failed (%s) — falling back to OANDA REST.",
-                        exc,
+                        "FIXRouter: FIX explicitly rejected order with zero fills "
+                        "(cl_ord_id=%s) — using OANDA REST fallback.",
+                        exc.cl_ord_id,
+                    )
+                except FIXOrderNotSent as exc:
+                    logger.warning(
+                        "FIXRouter: FIX order was not sent (cl_ord_id=%s) — using OANDA REST fallback.",
+                        exc.cl_ord_id,
                     )
             else:
                 logger.warning("FIXRouter: FIX circuit-breaker OPEN — using OANDA REST fallback.")
@@ -476,17 +554,22 @@ class FIXRouter:
         # Map symbol to FIX instrument format (XAU/USD → XAUUSD)
         fix_symbol = symbol.replace("/", "")
 
+        client_order_id = order_request.get("client_order_id")
+        if not isinstance(client_order_id, str) or not client_order_id.strip():
+            client_order_id = f"hopefx-{uuid.uuid4().hex[:16]}"
+
         fix_order = FIXOrder(
             symbol=fix_symbol,
             side=side,
             quantity=units,
             ord_type=FIXOrdType.MARKET,
+            cl_ord_id=client_order_id,
         )
 
         t0 = time.monotonic()
 
         if self._adapter is None:
-            raise RuntimeError("FIXRouter._send_fix: FIXAdapter not initialised")
+            raise FIXOrderNotSent(fix_order.cl_ord_id, "FIXAdapter not initialised")
         # FIXAdapter.send_order is async-compatible (returns a coroutine or future)
         report: FIXFillReport = await self._adapter.send_order(fix_order)
 
@@ -642,4 +725,6 @@ class FIXRouter:
             "paper_mode": _PAPER_MODE,
             "paper_broker_ready": self._paper_broker is not None,
             "paper_refused_count": self._paper_refused_count,
+            "fix_outcome_unknown_count": self._fix_outcome_unknown_count,
+            "unknown_fix_order_ids": sorted(self._unknown_fix_order_ids),
         }

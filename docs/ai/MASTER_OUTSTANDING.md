@@ -33,8 +33,9 @@ paper-only policy: an absent paper broker or any paper-send exception is termina
 latches the current router halted, and attempts a breach notification. Notification
 failure is logged without enabling FIX or OANDA REST. Fake FIX and OANDA routes
 were configured in the order regression so their non-use is measured, and a
-separate startup test proves paper mode never calls `_init_fix`. Non-paper mode
-retains its explicit FIX-first/OANDA REST route.
+separate startup test proves paper mode never calls `_init_fix`. The non-paper
+branch inside `FIXRouter` retains its explicit FIX-first/OANDA REST route; this
+does not by itself certify that the live application starts this router.
 
 Fail-first proof: three injected refusal cases failed against the original code
 because OANDA REST was called; a separate startup assertion failed because paper
@@ -43,11 +44,42 @@ the repository's pytest configuration. The evidence is registered in
 `docs/GATE_EVIDENCE.toml`. This latch is process-local: this change does not prove
 shared durable halt state, restart recovery, or coordination with an independent
 router process when breach publication is unavailable. It closes only the
-paper-to-live fallback finding; ambiguous FIX outcomes, durable order-intent
-journaling, risk-state publication, and the VPS runner/network remain open.
+paper-to-live fallback finding; durable/restart handling for ambiguous FIX
+outcomes, durable order-intent journaling, risk-state publication, and the VPS
+runner/network remain open.
 
 All route calls in these tests use local fakes; no live broker, external order,
 secret, or deployment was used.
+
+## FIX ambiguous-submission immediate retry guard — 2026-10-10 (partial)
+
+`FIXAdapter.send_order` now distinguishes a known pre-send refusal, a parsed
+zero-fill venue rejection, and an outcome that may have reached the venue.
+`FIXRouter._route` keeps REST fallback for a proven non-send or confirmed
+zero-fill rejection, but a timeout/exception after the send path starts—or a
+rejection with nonzero/invalid fill quantities—latches the current router,
+reports the ClOrdID, and refuses replacement orders. Alert delivery failure
+does not clear that local latch. The caller's `client_order_id` is passed through
+to FIX; a generated ID is used only when the request has none.
+
+The failing-first timeout injection reached the sender and demonstrated the
+original OANDA retry; the no-session positive control still used REST. The
+focused FIX adapter/router/execution suites pass **333 tests, 1 skipped** under
+the repository pytest configuration. The pre-commit-selected coverage is **97%**
+for `fix_adapter.py` and **90%** for `fix_router.py`; the router's prior debt
+entry is retained below as a resolved historical note. Evidence is registered in
+`docs/GATE_EVIDENCE.toml`.
+
+This is **not durable reconciliation**: `FIXRouter` does not write a fail-closed
+intent before submission, and its unresolved-ID set/latch is process-local. The
+separate `TradeExecutor` journal is best-effort and is not wired into this route;
+`PositionManager` reports unresolved intents but does not provide a shared
+cross-venue retry block. Restart recovery and broker-order reconciliation remain
+open. Runtime scope is also bounded: `run.py` starts `PaperRunner` for paper mode
+(which constructs `FIXRouter` while paper mode blocks live FIX), and starts
+`HopeFXEngine` in live mode. This change does not establish that the live AI
+order path uses `FIXRouter`; that routing boundary needs a separate reviewed
+implementation decision. All tests used local fakes only.
 
 ## Broker order-status capability gap — 2026-10-07
 
@@ -2094,7 +2126,7 @@ is the baseline, new violations block, and the baseline may only fall.
 | Stale references in living documents | 41 | `scripts/docs_freshness.py` |
 | Live capabilities with no production caller | 37 flagged of 154 | `scripts/capability_callers.py` |
 | Contested document subjects | 3 | named in `docs/REGISTRY.toml` |
-| Modules with recorded coverage debt | 215 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
+| Modules with recorded coverage debt | 214 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
 
 **The 223 is not 223 untested modules.** Every entry was recorded because
 measurement returned `None`, and until §E20 measurement returned `None` for
