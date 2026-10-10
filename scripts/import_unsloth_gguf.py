@@ -54,16 +54,45 @@ def import_model(gguf: Path, name: str, *, ollama: str | None = None) -> None:
         )
 
 
+def parse_model_spec(spec: str) -> tuple[str, Path]:
+    """Parse NAME=PATH without treating a path as a command or option."""
+    name, separator, path = spec.partition("=")
+    if not separator or not path or not MODEL_NAME.fullmatch(name):
+        raise ValueError("--model needs NAME=/path/to/export.gguf")
+    return name, Path(path)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("gguf", type=Path, help="existing GGUF exported by Unsloth")
-    parser.add_argument("--name", required=True, help="local Ollama model name")
+    parser.add_argument("gguf", nargs="?", type=Path, help="one existing GGUF exported by Unsloth")
+    parser.add_argument("--name", help="local Ollama name for the positional GGUF")
+    parser.add_argument(
+        "--model", action="append", default=[], metavar="NAME=GGUF",
+        help="import several models by repeating this option",
+    )
     args = parser.parse_args()
     try:
-        import_model(args.gguf, args.name)
+        if args.model:
+            if args.gguf is not None or args.name is not None:
+                parser.error("use repeated --model options or a single GGUF with --name")
+            models = [parse_model_spec(spec) for spec in args.model]
+        elif args.gguf is not None and args.name:
+            models = [(args.name, args.gguf)]
+        else:
+            parser.error("provide GGUF --name NAME, or one or more --model NAME=GGUF options")
+        if len({name for name, _ in models}) != len(models):
+            raise ValueError("each model name must be unique in a batch")
+        # Validate the entire batch before registering the first model.
+        for name, gguf in models:
+            if not MODEL_NAME.fullmatch(name):
+                raise ValueError(f"invalid model name: {name!r}")
+            modelfile_for(gguf)
+        for name, gguf in models:
+            import_model(gguf, name)
+            print(f"Imported {name}.")
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Import failed: {exc}\n")
-    print(f"Imported {args.name}. Set OLLAMA_MODEL={args.name} for HOPEFX chat.")
+    print("Select one text model with OLLAMA_MODEL or in AI Core; verify it through /api/chat/status.")
     return 0
 
 
