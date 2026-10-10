@@ -854,3 +854,10 @@ kind = "runtime_guard"
 runs = "core/signal_engine.py:_model_score_was_measured;core/signal_engine.py:_predict_advanced"
 evidence = "tests/unit/test_unmeasured_ml_score_is_not_blended.py"
 injected = "Delete the guard block from _predict_advanced and three tests fail: an unmeasured 0.5 runs through all four blends and comes out as 0.9, a strong long, from a model that was refused. The proof needed the whole block removed rather than bypassed — an earlier attempt used `elif` and the guard still evaluated, so the tests passed either way and proved nothing until that was caught. Control tests keep the repair honest: a predictor that scored is still blended, and a model that genuinely predicted 0.5 is still treated as measured. Safety findings 2.1, 2.2 and 2.3."
+
+[[gate]]
+id = "live_feature_builder_serves_ret_1"
+kind = "runtime_guard"
+runs = "ml/features_extended.py:build_inference_features"
+evidence = "tests/unit/test_live_builder_serves_ret_1.py"
+injected = "Drop ret_1 from the builder and a model trained through ml/pipeline.py is unservable — the scorer refuses and the model is never scored, so it may as well not exist. Control tests keep the repair honest: a model that does not ask for ret_1 never sees the column (X is reindexed to the model's contract), a missing required feature is still refused rather than zero-filled, and the scored ret_1 is the real return rather than a fill. Safety finding 2.4."
