@@ -808,11 +808,11 @@ const Dashboard: React.FC = () => {
       actions={
           <Link
             to="/trade"
-            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500
+            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus
                        focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
             style={{
-              background: '#1d4ed8', border: '1px solid #3b82f6', borderRadius: 8,
-              color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 700,
+              background: 'var(--accent)', border: '1px solid var(--accent-edge)', borderRadius: 8,
+              color: 'var(--on-accent)', fontSize: 'var(--fs-body)', fontWeight: 700,
               minHeight: 44, padding: '0 18px', cursor: 'pointer',
               textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6,
             }}
