@@ -847,3 +847,10 @@ kind = "runtime_guard"
 runs = "data/real_time_price_engine.py:RealTimePriceEngine._validate_ohlcv_list"
 evidence = "tests/unit/test_price_engine_ohlcv_validation_fails_closed.py"
 injected = "Restore `except Exception: return bars` and the unchecked input comes straight back — the same list object, no bad bar required, only a validator that cannot run. Control tests keep the repair honest: valid bars still pass through when validation works, and an empty list stays empty. Safety finding 2.5b."
+
+[[gate]]
+id = "unmeasured_ml_score_is_not_blended"
+kind = "runtime_guard"
+runs = "core/signal_engine.py:_model_score_was_measured;core/signal_engine.py:_predict_advanced"
+evidence = "tests/unit/test_unmeasured_ml_score_is_not_blended.py"
+injected = "Delete the guard block from _predict_advanced and three tests fail: an unmeasured 0.5 runs through all four blends and comes out as 0.9, a strong long, from a model that was refused. The proof needed the whole block removed rather than bypassed — an earlier attempt used `elif` and the guard still evaluated, so the tests passed either way and proved nothing until that was caught. Control tests keep the repair honest: a predictor that scored is still blended, and a model that genuinely predicted 0.5 is still treated as measured. Safety findings 2.1, 2.2 and 2.3."

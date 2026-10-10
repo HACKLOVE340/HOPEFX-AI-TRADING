@@ -879,6 +879,40 @@ def _apply_lstm_signal_blend(
     return prob
 
 
+def _model_score_was_measured(predictor: Any) -> bool:
+    """True only when the predictor actually ran the model.
+
+    ``AdvancedModelPredictor.predict_proba`` returns 0.5 for two very
+    different outcomes, and the return value cannot tell them apart:
+
+    * the model ran and genuinely predicted a neutral coin-flip, or
+    * the model never ran at all — the active artifact is ineligible
+      (``LEAKAGE_CONTAMINATED`` and the rest of `ml/model_eligibility.py`),
+      the file is missing, there were too few bars, or the feature build
+      produced nothing.
+
+    Both come back as the float 0.5. Only the first is a measurement.
+
+    The distinction decides whether the number may be blended.
+    ``_apply_online_blend`` and ``_apply_deep_ensemble_blend`` move the
+    probability off 0.5 using models of their own, so an unmeasured 0.5
+    fed into them emerges as a *direction* the primary model never
+    predicted — the platform would be trading on a number whose actual
+    meaning is "we do not know". The online learner is worse than a
+    one-off error: it trains on confirmed fills, so an unmeasured input
+    is not merely wrong once, it is absorbed into the next round of
+    learning.
+
+    ``last_scored_features`` is the predictor's own record of the last
+    call — cleared at the top of ``predict_proba`` and set only on the
+    path where the model was applied — so ``None`` means the call did not
+    score. An attribute we cannot find is treated as unmeasured, not as
+    measured: the question here is whether we may trade on the number,
+    and the answer to that is no unless we can prove otherwise.
+    """
+    return getattr(predictor, "last_scored_features", None) is not None
+
+
 def _predict_advanced(
     adv_predictor: Any,
     data: dict[str, Any],
@@ -936,6 +970,21 @@ def _predict_advanced(
     ):
         logger.warning("_predict_advanced: no usable model score for %s", symbol)
         return 0.5, "none"
+
+    if not _model_score_was_measured(adv_predictor):
+        # Unmeasured is not neutral. A 0.5 that means "this model was refused"
+        # must not be blended, for the reasons in the helper's docstring: the
+        # blends would turn it into a direction, and the online learner would
+        # learn from it. Returning the neutral pair here is the same shape
+        # every other "there is no model" path in this file already uses, so a
+        # caller cannot mistake it for a score.
+        logger.warning(
+            "_predict_advanced: %s returned neutral without scoring — "
+            "not blending an unmeasured probability",
+            symbol,
+        )
+        return 0.5, "none"
+
     prob = _apply_anomaly_weighting(prob, model_df, symbol)
     prob = _apply_online_blend(prob, model_df, symbol)
     prob = _apply_deep_ensemble_blend(prob, model_df, symbol)
