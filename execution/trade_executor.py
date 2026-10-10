@@ -546,6 +546,11 @@ class TradeExecutor:
                     symbol,
                     _notify_exc,
                 )
+                mark_unknown = getattr(self.risk_manager, "mark_position_state_unknown", None)
+                if callable(mark_unknown):
+                    mark_unknown(
+                        f"risk bookkeeping failed after confirmed fill {order_ref}: {_notify_exc}"
+                    )
 
             # A market order that only partially filled leaves an unfilled
             # remainder that is NOT resubmitted here. Surface it explicitly so

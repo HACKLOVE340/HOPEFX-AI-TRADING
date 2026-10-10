@@ -631,6 +631,12 @@ class RiskManager:
         # Mutable open-positions list (tests append dicts to rm.open_positions).
         self._open_positions_list: list[Any] = []
 
+        # A confirmed fill whose risk bookkeeping could not be published leaves
+        # exposure unknown. This latch is independent from the ordinary
+        # drawdown halt: operator resume must not clear reconciliation work.
+        self._position_state_unknown: bool = False
+        self._position_state_reason: str = ""
+
         # Lock protecting all mutable state: open_positions, equity, P&L, halt.
         # Must be acquired for any read-modify-write on _state or _halt.
         self._state_lock: threading.Lock = threading.Lock()
@@ -920,6 +926,37 @@ class RiskManager:
             self._state.open_positions += 1
             count = self._state.open_positions
         logger.info("Position opened for %s — open_positions=%d", symbol, count)
+
+    def mark_position_state_unknown(self, reason: str) -> None:
+        """Block new entries until broker positions are authoritatively reconciled."""
+        reason = str(reason).strip() or "risk position state is unavailable"
+        with self._state_lock:
+            self._position_state_unknown = True
+            self._position_state_reason = reason
+        logger.critical("RiskManager: POSITION STATE UNKNOWN — reason=%s", reason)
+        self._persist_halt_state()
+
+    def position_state_unknown(self) -> tuple[bool, str]:
+        """Return the exposure-state latch and its refusal reason."""
+        with self._state_lock:
+            return self._position_state_unknown, self._position_state_reason
+
+    def clear_position_state_unknown(self, reconciled_positions: list[Any]) -> None:
+        """Apply an authoritative broker snapshot and release the entry block."""
+        if not isinstance(reconciled_positions, list):
+            raise ValueError("authoritative position reconciliation must be a list")
+        with self._state_lock:
+            self._open_positions_list = list(reconciled_positions)
+            # The reconciled list is authoritative; avoid double counting it
+            # through the legacy notification counter.
+            self._state.open_positions = 0
+            self._position_state_unknown = False
+            self._position_state_reason = ""
+        self._persist_halt_state()
+        logger.warning(
+            "RiskManager: position state reconciled — open_positions=%d",
+            len(reconciled_positions),
+        )
 
     def notify_position_closed(self, symbol: str) -> None:
         """Called when a position is closed."""
@@ -1767,6 +1804,8 @@ class RiskManager:
                         "halt": self._halt,
                         "halted": self._halt,  # alias for test compatibility
                         "reason": self._halt_reason,
+                        "position_state_unknown": self._position_state_unknown,
+                        "position_state_reason": self._position_state_reason,
                         "persisted_at": datetime.now(UTC).isoformat(),
                     },
                     indent=2,
@@ -1793,12 +1832,28 @@ class RiskManager:
                     self._halt_state_file,
                     self._halt_reason,
                 )
+            if data.get("position_state_unknown"):
+                self._position_state_unknown = True
+                self._position_state_reason = data.get(
+                    "position_state_reason",
+                    "restored from halt_state_file",
+                )
+                logger.critical(
+                    "RiskManager: position state UNKNOWN restored from %s — reason=%s",
+                    self._halt_state_file,
+                    self._position_state_reason,
+                )
         except Exception as exc:
             logger.warning("RiskManager: could not restore halt state: %s", exc)
 
     def _clear_halt_state(self) -> None:
         """Remove the halt-state file after a successful resume."""
         if self._halt_state_file is None:
+            return
+        if self._position_state_unknown:
+            # Resuming ordinary drawdown trading must not erase an unresolved
+            # exposure latch that has to survive a process restart.
+            self._persist_halt_state()
             return
         try:
             if self._halt_state_file.exists():
