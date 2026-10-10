@@ -126,6 +126,27 @@ ollama list
 ollama run hopefx-assistant:trial "Explain the difference between paper and live trading."
 ```
 
+To import several exports at once, repeat `--model NAME=GGUF`:
+
+```bash
+python scripts/import_unsloth_gguf.py \\
+  --model hopefx-assistant:trial=/path/to/assistant.gguf \\
+  --model hopefx-research:trial=/path/to/research.gguf
+```
+
+For ordinary Ollama library models, use `ollama pull <model-id>` and list the
+chosen identifiers in `LOCAL_MODEL_NAMES` (comma-separated) only when you
+want startup to pull/warm them. Check disk, RAM and the local-model tier first;
+listing many models does not make simultaneous inference free. There is no
+fixed HOPEFX model-count limit in this import command. The operator chooses
+which available model answers each AI role in AI Core. A community model
+labelled "uncensored" is treated like any other local model: the gateway's
+permissions, guardrails, risk controls and audit remain in force.
+
+Google Antigravity is a coding-agent development platform, not an Ollama
+model identifier. It needs a separate tool integration and cannot be imported
+with `ollama pull` or this GGUF command.
+
 The import checks the GGUF header and invokes `ollama create` with fixed argv;
 no shell is involved. It does not change the active model. To opt in for chat,
 set `OLLAMA_MODEL=hopefx-assistant:trial` in the server's private `.env`, keep
