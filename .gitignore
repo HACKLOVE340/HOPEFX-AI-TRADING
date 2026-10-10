@@ -164,6 +164,7 @@ tutorials/generated/*.png
 backtest/results/
 data/paper_trading_gate.json
 data/oanda_paper_start.json
+data/oanda_paper_stamp.json
 data/heal_manifest.json
 data/rollback_history.json
 data/regulatory_dlq/
