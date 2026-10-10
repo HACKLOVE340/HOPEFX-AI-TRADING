@@ -26,6 +26,50 @@ from invariants.constitution import (
 )
 
 
+# ── capability readiness ───────────────────────────────────────────────────────
+def verify_capability_readiness_vector(vector: dict[str, Any]) -> list[Violation]:
+    """A capability readiness claim must remain a vector, never one success boolean.
+
+    Unknown is valid and important: an unmeasured production caller is not a
+    failure, but it is also not proof of readiness. The predicate checks the
+    shape and vocabulary so callers cannot collapse independent dimensions.
+    """
+
+    required = {"declared_state", "implementation", "production_reachability"}
+    missing = sorted(required - set(vector))
+    if missing:
+        return [
+            _v(
+                "No Silent Failure",
+                CRITICAL,
+                f"capability readiness vector missing dimension(s): {missing}",
+                missing=missing,
+            )
+        ]
+
+    if vector.get("declared_state") not in {"live", "staged", "planned"}:
+        return [
+            _v(
+                "No Silent Failure",
+                CRITICAL,
+                f"capability readiness has invalid declared_state {vector.get('declared_state')!r}",
+            )
+        ]
+
+    allowed = {"pass", "fail", "unknown", "not_applicable"}
+    for dimension in ("implementation", "production_reachability"):
+        value = vector.get(dimension)
+        if value not in allowed:
+            return [
+                _v(
+                    "No Silent Failure",
+                    CRITICAL,
+                    f"capability readiness dimension {dimension!r} has invalid value {value!r}",
+                )
+            ]
+    return []
+
+
 # ── model integrity & governance ────────────────────────────────────────────────
 def verify_model_approved(model_hash: str, approved_hash: str, approved: bool = True) -> list[Violation]:
     """Only an approved, integrity-checked model may run (No Unverified AI Decision)."""
@@ -144,6 +188,36 @@ def verify_tool_allowed(tool: str, allowed_tools: set[str]) -> list[Violation]:
     if tool not in allowed_tools:
         return [_v("No Unapproved AI Action", CONSTITUTIONAL, f"agent invoked unauthorized tool '{tool}'")]
     return []
+
+
+def verify_agent_action_approved(
+    action: str,
+    approval_required: set[str],
+    approved_by: Any,
+) -> list[Violation]:
+    """An action on the approval-required list must carry a named human approver.
+
+    The AI Core's central promise is that every department can *recommend* and
+    nothing places a trade, deploys code, rotates a credential or changes a
+    setting without passing through the superadmin approval queue. This is that
+    promise as a predicate, so the queue is a gate rather than a convention.
+
+    ``approved_by`` must be a non-empty string. A blank one is the shape a
+    missing field takes after a round trip through JSON, and it must not read as
+    a human. Membership decides applicability: an action outside
+    ``approval_required`` needs no approver.
+    """
+    if action not in approval_required:
+        return []
+    if isinstance(approved_by, str) and approved_by.strip():
+        return []
+    return [
+        _v(
+            "No Unapproved AI Action",
+            CONSTITUTIONAL,
+            f"agent action '{action}' requires approval and carries no approver",
+        )
+    ]
 
 
 def verify_reasoning_depth(depth: int, limit: int) -> list[Violation]:

@@ -6,12 +6,12 @@
 
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
-import { Activity, AlertCircle, CheckCircle2, Loader2, Eye, EyeOff, ArrowLeft } from 'lucide-react';
+import { Activity, AlertCircle, ArrowLeft, Check, CheckCircle2, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { authApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 
 /** The zero-score entry, named so the fallback is not itself an index access. */
-const NO_STRENGTH = { score: 0, label: '', color: '#334155' };
+const NO_STRENGTH = { score: 0, label: '', color: 'var(--border-strong)' };
 
 function measureStrength(pw: string): { score: number; label: string; color: string } {
   if (!pw) return { score: 0, label: '', color: '#334155' };
@@ -26,7 +26,7 @@ function measureStrength(pw: string): { score: number; label: string; color: str
     NO_STRENGTH,
     { score: 1, label: 'Weak',   color: '#ef4444' },
     { score: 2, label: 'Fair',   color: '#f59e0b' },
-    { score: 3, label: 'Good',   color: '#3b82f6' },
+    { score: 3, label: 'Good',   color: 'var(--link)' },
     { score: 4, label: 'Strong', color: '#22c55e' },
   ];
   // Clamp rather than index blind: an out-of-range score reports the
@@ -61,12 +61,12 @@ const ResetPassword: React.FC = () => {
       <div style={s.page}>
         <div style={s.card}>
           <Link to="/" style={s.logoLink}>
-            <div style={s.logoIcon}><Activity size={14} color="#3b82f6" /></div>
-            <span style={s.logo}>HOPE<span style={{ color: '#3b82f6' }}>FX</span></span>
+            <div style={s.logoIcon}><Activity size={14} color='var(--link)' /></div>
+            <span style={s.logo}>HOPE<span style={{ color: 'var(--link)' }}>FX</span></span>
           </Link>
           <div style={{ textAlign: 'center', padding: '8px 0' }}>
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
-              <AlertCircle size={32} color="#f87171" />
+              <AlertCircle size={32} color="var(--loss)" />
             </div>
             <h2 style={s.heading}>Invalid reset link</h2>
             <p style={s.subtext}>
@@ -106,7 +106,7 @@ const ResetPassword: React.FC = () => {
 
   const inputStyle = (field: string): React.CSSProperties => ({
     ...s.input,
-    border:    `1px solid ${focusField === field ? '#3b82f6' : '#334155'}`,
+    border:    `1px solid ${focusField === field ? 'var(--link)' : '#334155'}`,
     boxShadow: focusField === field ? '0 0 0 3px rgba(59,130,246,0.15)' : 'none',
   });
 
@@ -114,14 +114,14 @@ const ResetPassword: React.FC = () => {
     <div style={s.page}>
       <div style={s.card}>
         <Link to="/" style={s.logoLink}>
-          <div style={s.logoIcon}><Activity size={14} color="#3b82f6" /></div>
-          <span style={s.logo}>HOPE<span style={{ color: '#3b82f6' }}>FX</span></span>
+          <div style={s.logoIcon}><Activity size={14} color='var(--link)' /></div>
+          <span style={s.logo}>HOPE<span style={{ color: 'var(--link)' }}>FX</span></span>
         </Link>
 
         {success ? (
           <div style={{ textAlign: 'center', padding: '8px 0' }}>
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
-              <CheckCircle2 size={32} color="#22c55e" />
+              <CheckCircle2 size={32} color="var(--gain)" />
             </div>
             <h2 style={s.heading}>Password updated</h2>
             <p style={s.subtext}>
@@ -140,9 +140,9 @@ const ResetPassword: React.FC = () => {
             <form onSubmit={handleSubmit} style={s.form} noValidate>
               {/* New password */}
               <div style={s.field}>
-                <label style={s.label} htmlFor="password">New password</label>
+                <label id="password-label" style={s.label} htmlFor="password">New password</label>
                 <div style={{ position: 'relative' }}>
-                  <input
+                  <input aria-labelledby="password-label"
                     id="password"
                     type={showPass ? 'text' : 'password'}
                     value={password}
@@ -155,7 +155,7 @@ const ResetPassword: React.FC = () => {
                   />
                   <button type="button" onClick={() => setShowPass(v => !v)} style={s.eyeBtn} tabIndex={-1}
                     aria-label={showPass ? 'Hide password' : 'Show password'}>
-                    {showPass ? <EyeOff size={16} color="#64748b" /> : <Eye size={16} color="#64748b" />}
+                    {showPass ? <EyeOff size={16} color="var(--text-muted)" /> : <Eye size={16} color="var(--text-muted)" />}
                   </button>
                 </div>
                 {/* Strength bar */}
@@ -165,21 +165,21 @@ const ResetPassword: React.FC = () => {
                       {[1,2,3,4].map(i => (
                         <div key={i} style={{
                           flex: 1, height: 3, borderRadius: 2,
-                          background: i <= strength.score ? strength.color : '#1e293b',
+                          background: i <= strength.score ? strength.color : 'var(--raised)',
                           transition: 'background 0.2s',
                         }} />
                       ))}
                     </div>
-                    {strength.label && <span style={{ fontSize: 11, color: strength.color, fontWeight: 600 }}>{strength.label}</span>}
+                    {strength.label && <span style={{ fontSize: 'var(--fs-label)', color: strength.color, fontWeight: 600 }}>{strength.label}</span>}
                   </div>
                 )}
               </div>
 
               {/* Confirm */}
               <div style={s.field}>
-                <label style={s.label} htmlFor="confirm">Confirm new password</label>
+                <label id="confirm-label" style={s.label} htmlFor="confirm">Confirm new password</label>
                 <div style={{ position: 'relative' }}>
-                  <input
+                  <input aria-labelledby="confirm-label"
                     id="confirm"
                     type={showConf ? 'text' : 'password'}
                     value={confirm}
@@ -194,7 +194,7 @@ const ResetPassword: React.FC = () => {
                           ? 'rgba(248,113,113,0.5)'
                           : confirm && confirm === password
                             ? 'rgba(34,197,94,0.5)'
-                            : focusField === 'confirm' ? '#3b82f6' : '#334155'
+                            : focusField === 'confirm' ? 'var(--link)' : 'var(--border-strong)'
                       }`,
                     }}
                     placeholder="Repeat password"
@@ -202,11 +202,11 @@ const ResetPassword: React.FC = () => {
                   />
                   <button type="button" onClick={() => setShowConf(v => !v)} style={s.eyeBtn} tabIndex={-1}
                     aria-label={showConf ? 'Hide password' : 'Show password'}>
-                    {showConf ? <EyeOff size={16} color="#64748b" /> : <Eye size={16} color="#64748b" />}
+                    {showConf ? <EyeOff size={16} color="var(--text-muted)" /> : <Eye size={16} color="var(--text-muted)" />}
                   </button>
                 </div>
                 {confirm && confirm === password && (
-                  <span style={{ fontSize: 11, color: '#22c55e', marginTop: 4 }}>✓ Passwords match</span>
+                  <span style={{ fontSize: 'var(--fs-label)', color: 'var(--gain)', marginTop: 4 }}><Check size={12} aria-hidden style={{ verticalAlign: '-1px' }} /> Passwords match</span>
                 )}
               </div>
 
@@ -241,11 +241,11 @@ const ResetPassword: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   page: {
     minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-    background: 'radial-gradient(ellipse at 50% 0%,rgba(59,130,246,0.06) 0%,#0f172a 60%)',
+    background: 'radial-gradient(ellipse at 50% 0%,rgba(59,130,246,0.06) 0%,var(--surface) 60%)',
     padding: 'clamp(12px, 4vw, 24px)',
   },
   card: {
-    background: '#1e293b', border: '1px solid #334155', borderRadius: 16,
+    background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 16,
     padding: 'clamp(20px, 6vw, 40px) clamp(16px, 5vw, 36px)',
     width: '100%', maxWidth: 420,
     boxShadow: '0 20px 60px rgba(0,0,0,0.5)',
@@ -256,16 +256,16 @@ const s: Record<string, React.CSSProperties> = {
     background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.3)',
     display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
-  logo:    { fontSize: 24, fontWeight: 800, color: '#f8fafc', letterSpacing: -0.5 },
-  heading: { fontSize: 20, fontWeight: 700, color: '#f1f5f9', textAlign: 'center', margin: '0 0 8px' },
-  subtext: { fontSize: 13, color: '#64748b', textAlign: 'center', lineHeight: 1.6, margin: '0 0 24px' },
+  logo:    { fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 },
+  heading: { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', textAlign: 'center', margin: '0 0 8px' },
+  subtext: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textAlign: 'center', lineHeight: 1.6, margin: '0 0 24px' },
   form:    { display: 'flex', flexDirection: 'column', gap: 16 },
   field:   { display: 'flex', flexDirection: 'column' },
-  label:   { fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 6 },
+  label:   { fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 6 },
   input: {
-    background: '#0f172a', border: '1px solid #334155', borderRadius: 8,
-    padding: '12px 14px', fontSize: 16, /* prevents iOS zoom */
-    color: '#f8fafc', outline: 'none',
+    background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8,
+    padding: '12px 14px', fontSize: 'var(--fs-value)', /* prevents iOS zoom */
+    color: 'var(--text-strong)', outline: 'none',
     transition: 'border-color 0.15s,box-shadow 0.15s', width: '100%', boxSizing: 'border-box',
     WebkitAppearance: 'none',
   },
@@ -279,18 +279,18 @@ const s: Record<string, React.CSSProperties> = {
   error: {
     display: 'flex', alignItems: 'flex-start', gap: 8,
     background: 'rgba(248,113,113,0.08)', border: '1px solid rgba(248,113,113,0.25)',
-    borderRadius: 8, padding: '10px 14px', fontSize: 13, color: '#f87171', lineHeight: 1.5,
+    borderRadius: 8, padding: '10px 14px', fontSize: 'var(--fs-body)', color: 'var(--loss)', lineHeight: 1.5,
   },
   btn: {
     background: 'linear-gradient(135deg,#3b82f6 0%,#2563eb 100%)',
     color: '#fff', border: 'none', borderRadius: 8, padding: '14px',
-    fontSize: 15, fontWeight: 700, cursor: 'pointer',
+    fontSize: 'var(--fs-value)', fontWeight: 700, cursor: 'pointer',
     minHeight: 48, width: '100%',
     display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
     transition: 'opacity 0.15s', textDecoration: 'none', touchAction: 'manipulation',
   },
   footer:   { display: 'flex', justifyContent: 'center', marginTop: 20 },
-  backLink: { display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13, color: '#64748b', textDecoration: 'none', minHeight: 44 },
+  backLink: { display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textDecoration: 'none', minHeight: 44 },
 };
 
 export default ResetPassword;

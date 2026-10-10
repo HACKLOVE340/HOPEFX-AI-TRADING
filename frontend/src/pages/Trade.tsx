@@ -19,23 +19,23 @@
  *   DELETE /api/trading/positions
  */
 
+import { PageShell } from '../components/system/PageShell';
 import React, { useEffect, useCallback, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocation, Link } from 'react-router-dom';
+import { useLocation, Link, useSearchParams } from 'react-router-dom';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
 import { useFlashHighlight } from '../hooks/useFlashHighlight';
-import { PageHeader } from '../components';
 import { CrossLinkBar } from '../components/CrossLinkBar';
-import { useStore, selectWsStatus, useHasHydrated, selectIsAuth, selectSignals, selectRiskSnapshot } from '../store';
+import { useStore, selectWsStatus, useHasHydrated, selectIsAuth, selectSignals, selectRiskSnapshot, selectFeedLive } from '../store';
 
 const TRADE_CROSS_LINKS = [
-  { label: 'Trading Terminal', href: '/terminal',       icon: '🖥️', color: '#3b82f6' },
-  { label: 'Dashboard',        href: '/dashboard',      icon: '📊', color: '#60a5fa' },
-  { label: 'Watchlist',        href: '/watchlist',      icon: '👁',  color: '#34d399' },
-  { label: 'Risk Calculator',  href: '/risk-calculator',icon: '🛡',  color: '#f59e0b' },
-  { label: 'Trade Journal',    href: '/journal',        icon: '📓', color: '#a78bfa' },
-  { label: 'Copy Trading',     href: '/copy-trading',   icon: '🔁', color: '#f97316' },
+  { label: 'Trading Terminal', href: '/terminal',       icon: Monitor, color: 'var(--link)' },
+  { label: 'Dashboard',        href: '/dashboard',      icon: BarChart3, color: 'var(--focus)' },
+  { label: 'Watchlist',        href: '/watchlist',      icon: Eye,  color: '#34d399' },
+  { label: 'Risk Calculator',  href: '/risk-calculator',icon: Shield,  color: '#f59e0b' },
+  { label: 'Trade Journal',    href: '/journal',        icon: NotebookPen, color: 'var(--ai-model)' },
+  { label: 'Copy Trading',     href: '/copy-trading',   icon: Repeat, color: '#f97316' },
 ];
 import { usePositions, useAccount } from '../hooks/useOrchestratorData';
 import { tradingApi } from '../hooks/useApi';
@@ -43,9 +43,9 @@ import { OrderEntryForm } from '../components/panels/OrderEntryForm';
 import { PositionsTable } from '../components/panels/PositionsTable';
 import { Sparkline } from '../components/ui/Sparkline';
 import { PanelSkeleton } from '../components/ui/Skeleton';
-import { cn, fmtPrice, fmtPnl, fmtDateTime, extractApiError, fmtMarginLevel, marginLevelIsSafe, sameSymbol } from '../lib/utils';
+import { cn, fmtPrice, fmtPnl, fmtDateTime, extractApiError, fmtMarginLevel, marginLevelIsSafe, sameSymbol, describeCloseAll, positionSide } from '../lib/utils';
 import type { PriceTick } from '../types';
-
+import { AlertTriangle, BarChart3, Briefcase, CandlestickChart, Eye, Monitor, NotebookPen, Repeat, Shield, X } from 'lucide-react';
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 // Tradable universe — mirrors the 6-char pairs in config/multi_source_feed.yaml
@@ -97,8 +97,8 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
         'hover-lift flex flex-col gap-1.5 px-3 py-2.5 rounded-lg border text-left transition-all',
         'min-w-[148px] flex-shrink-0',
         selected
-          ? 'bg-[#1e3a5f] border-[#3b82f6] shadow-[0_0_0_1px_#3b82f6]'
-          : 'bg-[#0d1421] border-[#1e2d3d] hover:border-[#334155]',
+          ? 'bg-accent-soft border-accent shadow-[0_0_0_1px_#3b82f6]'
+          : 'bg-[var(--surface)] border-[var(--border)] hover:border-[var(--border-strong)]',
       )}
     >
       {/* Symbol + change badge */}
@@ -108,7 +108,7 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
           <span
             className={cn(
               'text-[10px] font-semibold px-1.5 py-0.5 rounded',
-              isUp ? 'bg-[#00e676]/10 text-[#00e676]' : 'bg-[#ff1744]/10 text-[#ff1744]',
+              isUp ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]',
             )}
           >
             {isUp ? '+' : ''}{change.toFixed(2)}%
@@ -130,11 +130,11 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
         <div className="flex gap-3 text-[10px] tabular-nums">
           <div className="flex flex-col gap-0.5">
             <span className="text-[8px] text-slate-600 uppercase">Bid</span>
-            <span className="text-[#ff3b5c] font-semibold">{fmtPrice(tick.bid)}</span>
+            <span className="text-loss font-semibold">{fmtPrice(tick.bid)}</span>
           </div>
           <div className="flex flex-col gap-0.5">
             <span className="text-[8px] text-slate-600 uppercase">Ask</span>
-            <span className="text-[#00e676] font-semibold">{fmtPrice(tick.ask)}</span>
+            <span className="text-[var(--bull)] font-semibold">{fmtPrice(tick.ask)}</span>
           </div>
           <div className="flex flex-col gap-0.5">
             <span className="text-[8px] text-slate-600 uppercase">Sprd</span>
@@ -156,16 +156,18 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
 
 const BrokerStatusBanner: React.FC = () => {
   const account  = useStore((s) => s.account);
-  const wsStatus = useStore(selectWsStatus);
+  // F10-01: `selectFeedLive`, not `wsStatus`. A stalled socket stays
+  // 'connected', so this banner was suppressed during the outage it describes.
+  const feedLive = useStore(selectFeedLive);
 
-  // Only show when we have no account data AND WS is not connected
+  // Only show when we have no account data AND the feed is not delivering
   // (avoids flash during normal load)
-  if (account || wsStatus === 'connected') return null;
+  if (account || feedLive) return null;
 
   return (
-    <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#ffb800]/10 border border-[#ffb800]/30 text-[11px]">
-      <span className="text-[#ffb800] font-bold">⚠</span>
-      <span className="text-[#ffb800] font-semibold">
+    <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-warn border border-warn text-[11px]">
+      <span className="text-warn font-bold"><AlertTriangle size="1em" aria-hidden /></span>
+      <span className="text-warn font-semibold">
         Paper trading broker is initialising — orders will be accepted once ready.
         The account bar will populate automatically.
       </span>
@@ -178,6 +180,10 @@ const BrokerStatusBanner: React.FC = () => {
 const AccountBar: React.FC = () => {
   const { data: account } = useAccount();
   const wsStatus = useStore(selectWsStatus);
+  // F10-01: "live" must describe the feed, not the socket — the same defect
+  // fixed in Dashboard's WsBadge, surviving here because this page is a
+  // near-duplicate of it and nobody knew the badge existed three times.
+  const feedLive = useStore(selectFeedLive);
 
   if (!account) return null;
 
@@ -188,7 +194,7 @@ const AccountBar: React.FC = () => {
   const pnl        = account.total_pnl   ?? 0;
 
   return (
-    <div className="grid grid-cols-2 xs:grid-cols-3 sm:flex sm:flex-wrap gap-x-4 gap-y-2 px-3 sm:px-4 py-2.5 rounded-lg bg-[#0d1421] border border-[#1e2d3d] text-[11px]">
+    <div className="grid grid-cols-2 xs:grid-cols-3 sm:flex sm:flex-wrap gap-x-4 gap-y-2 px-3 sm:px-4 py-2.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-[11px]">
       {[
         { label: 'Balance',      value: `$${balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,    color: 'text-slate-200' },
         { label: 'Equity',       value: `$${equity.toLocaleString('en-US',  { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,    color: 'text-slate-200' },
@@ -196,14 +202,14 @@ const AccountBar: React.FC = () => {
         {
           label: 'Unrealized P&L',
           value: `${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}`,
-          color: pnl >= 0 ? 'text-[#00e676]' : 'text-[#ff1744]',
+          color: pnl >= 0 ? 'text-[var(--bull)]' : 'text-[var(--bear)]',
         },
         {
           label: 'Margin Level',
-          value: fmtMarginLevel(account.margin_level),
+          value: fmtMarginLevel(account.margin_level, account.margin_used),
           color:
-            marginLevelIsSafe(account.margin_level) ? 'text-[#00e676]' :
-            (account.margin_level ?? 300) > 100 ? 'text-[#ffb800]' : 'text-[#ff1744]',
+            marginLevelIsSafe(account.margin_level) ? 'text-[var(--bull)]' :
+            (account.margin_level ?? 300) > 100 ? 'text-warn' : 'text-[var(--bear)]',
         },
       ].map(({ label, value, color }) => (
         <div key={label} className="flex flex-col gap-0.5">
@@ -216,11 +222,13 @@ const AccountBar: React.FC = () => {
         <span
           className={cn(
             'w-1.5 h-1.5 rounded-full',
-            wsStatus === 'connected'  ? 'bg-[#00e676] animate-pulse' : 'bg-[#ffb800]',
+            feedLive ? 'bg-[var(--bull)] animate-pulse' : 'bg-warn',
           )}
         />
         <span className="text-[10px] text-slate-500 capitalize">
-          {wsStatus === 'connected' ? 'live' : wsStatus === 'connecting' ? 'connecting…' : 'REST fallback'}
+          {feedLive ? 'live'
+            : wsStatus === 'connected' ? 'stalled'
+            : wsStatus === 'connecting' ? 'connecting…' : 'REST fallback'}
         </span>
       </div>
     </div>
@@ -230,11 +238,12 @@ const AccountBar: React.FC = () => {
 // ── Trade history table ────────────────────────────────────────────────────────
 
 function TradeHistoryTab() {
+  const userId   = useStore((s) => s.user?.id);
   const isAuth   = useStore(selectIsAuth);
   const hydrated = useHasHydrated();
 
   const { data, isLoading, isError } = useQuery<ClosedTrade[]>({
-    queryKey: ['recent-trades-tab'],
+    queryKey: ['recent-trades-tab', userId],
     queryFn: async () => {
       const r   = await tradingApi.trades({ limit: 30 });
       const raw = r.data as ClosedTrade[] | { trades?: ClosedTrade[] };
@@ -246,7 +255,7 @@ function TradeHistoryTab() {
   });
 
   if (isLoading) return <div className="p-4"><PanelSkeleton rows={5} /></div>;
-  if (isError)   return <div className="p-4 text-[11px] text-[#ff1744]">Failed to load trade history</div>;
+  if (isError)   return <div className="p-4 text-[11px] text-[var(--bear)]">Failed to load trade history</div>;
   if (!data?.length) return (
     <div className="flex items-center justify-center h-20 text-slate-600 text-[12px]">
       No closed trades yet
@@ -257,7 +266,7 @@ function TradeHistoryTab() {
     <div className="overflow-x-auto">
       <table className="w-full text-[11px]">
         <thead>
-          <tr className="border-b border-[#1e2d3d]">
+          <tr className="border-b border-[var(--border)]">
             {['Symbol','Side','Size','Entry','Exit','P&L','Opened','Closed','Duration'].map((h) => (
               <th
                 key={h}
@@ -270,15 +279,15 @@ function TradeHistoryTab() {
         </thead>
         <tbody>
           {data.map((t) => {
-            const isLong = t.side === 'long' || t.side === 'buy';
+            const isLong = positionSide(t) === 'long';  // F5-02
             const pnlPos = t.realized_pnl >= 0;
             return (
-              <tr key={t.id} className="border-b border-[#0d1421] hover:bg-[#1e2d3d]/30 transition-colors">
+              <tr key={t.id} className="border-b border-[var(--surface)] hover:bg-[var(--border)]/30 transition-colors">
                 <td className="px-3 py-2 font-semibold text-slate-200 whitespace-nowrap">{t.symbol}</td>
                 <td className="px-3 py-2">
                   <span className={cn(
                     'px-1.5 py-0.5 rounded text-[10px] font-bold uppercase',
-                    isLong ? 'bg-[#00e676]/10 text-[#00e676]' : 'bg-[#ff1744]/10 text-[#ff1744]',
+                    isLong ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]',
                   )}>
                     {isLong ? '▲ Long' : '▼ Short'}
                   </span>
@@ -287,7 +296,7 @@ function TradeHistoryTab() {
                 <td className="px-3 py-2 tabular-nums text-slate-300">{fmtPrice(t.entry_price)}</td>
                 <td className="px-3 py-2 tabular-nums text-slate-300">{fmtPrice(t.exit_price)}</td>
                 <td className="px-3 py-2">
-                  <span className={cn('font-semibold tabular-nums', pnlPos ? 'text-[#00e676]' : 'text-[#ff1744]')}>
+                  <span className={cn('font-semibold tabular-nums', pnlPos ? 'text-[var(--bull)]' : 'text-[var(--bear)]')}>
                     {fmtPnl(t.realized_pnl)}
                   </span>
                 </td>
@@ -327,26 +336,26 @@ const AISignalPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
         const isLong = sig.direction === 'long';
         const conf   = (sig.confidence ?? 0) * 100;
         return (
-          <div key={sig.id} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-[#0a0f1a] border border-[#1e2d3d]">
+          <div key={sig.id} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-[#0a0f1a] border border-[var(--border)]">
             <span className={cn(
               'text-[10px] font-bold px-2 py-0.5 rounded uppercase',
-              isLong ? 'bg-[#00e676]/10 text-[#00e676]' : 'bg-[#ff1744]/10 text-[#ff1744]',
+              isLong ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]',
             )}>
               {isLong ? '▲ Long' : '▼ Short'}
             </span>
             <div className="flex flex-col gap-0.5 flex-1 min-w-0">
               <div className="flex gap-3 text-[10px] tabular-nums">
                 <span className="text-slate-500">Entry <span className="text-slate-300">{fmtPrice(sig.entry_price)}</span></span>
-                <span className="text-[#ff3b5c]">SL {fmtPrice(sig.stop_loss)}</span>
-                <span className="text-[#00e676]">TP {fmtPrice(sig.take_profit)}</span>
+                <span className="text-loss">SL {fmtPrice(sig.stop_loss)}</span>
+                <span className="text-[var(--bull)]">TP {fmtPrice(sig.take_profit)}</span>
               </div>
               <div className="flex items-center gap-2">
-                <div className="flex-1 h-1 rounded bg-[#1e2d3d]">
+                <div className="flex-1 h-1 rounded bg-[var(--border)]">
                   <div
                     className="h-1 rounded transition-all"
                     style={{
                       width: `${conf}%`,
-                      background: conf >= 75 ? '#00e676' : conf >= 55 ? '#ffb800' : '#ff1744',
+                      background: conf >= 75 ? 'var(--bull)' : conf >= 55 ? 'var(--warn)' : 'var(--bear)',
                     }}
                   />
                 </div>
@@ -371,15 +380,15 @@ const RiskBar: React.FC = () => {
     { label: 'Daily Loss', value: risk.daily_loss_pct != null ? `${risk.daily_loss_pct.toFixed(2)}%` : '—', warn: (risk.daily_loss_pct ?? 0) > 3 },
     { label: 'Max DD',     value: risk.max_drawdown_pct != null ? `${risk.max_drawdown_pct.toFixed(2)}%` : '—', warn: (risk.max_drawdown_pct ?? 0) > 8 },
     { label: 'Open Risk',  value: risk.open_risk_pct != null ? `${risk.open_risk_pct.toFixed(2)}%` : '—', warn: (risk.open_risk_pct ?? 0) > 5 },
-    { label: 'Kill Switch', value: risk.kill_switch_active ? '🔴 ACTIVE' : '🟢 Off', warn: !!risk.kill_switch_active },
+    { label: 'Kill Switch', value: risk.kill_switch_active ? 'ACTIVE' : 'Off', warn: !!risk.kill_switch_active },
   ];
 
   return (
-    <div className="grid grid-cols-2 xs:grid-cols-3 sm:flex sm:flex-wrap gap-x-4 gap-y-2 px-3 sm:px-4 py-2 rounded-lg bg-[#0d1421] border border-[#1e2d3d] text-[11px]">
+    <div className="grid grid-cols-2 xs:grid-cols-3 sm:flex sm:flex-wrap gap-x-4 gap-y-2 px-3 sm:px-4 py-2 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-[11px]">
       {items.map(({ label, value, warn }) => (
         <div key={label} className="flex flex-col gap-0.5">
           <span className="text-[9px] uppercase tracking-wider text-slate-500">{label}</span>
-          <span className={cn('font-semibold tabular-nums', warn ? 'text-[#ff1744]' : 'text-slate-300')}>{value}</span>
+          <span className={cn('font-semibold tabular-nums', warn ? 'text-[var(--bear)]' : 'text-slate-300')}>{value}</span>
         </div>
       ))}
     </div>
@@ -399,8 +408,8 @@ function BottomSection() {
   ];
 
   return (
-    <div className="bg-[#0d1421] border border-[#1e2d3d] rounded-lg overflow-hidden">
-      <div className="flex items-center gap-1 px-3 py-2 border-b border-[#1e2d3d]">
+    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg overflow-hidden">
+      <div className="flex items-center gap-1 px-3 py-2 border-b border-[var(--border)]">
         {tabs.map(({ id, label }) => (
           <button
             key={id}
@@ -408,8 +417,8 @@ function BottomSection() {
             className={cn(
               'px-3 py-1 rounded text-[11px] font-semibold border transition-colors',
               tab === id
-                ? 'bg-[#1e3a5f] border-[#3b82f6] text-[#60a5fa]'
-                : 'bg-transparent border-[#1e2d3d] text-slate-500 hover:border-[#334155]',
+                ? 'bg-accent-soft border-accent text-[var(--link)]'
+                : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[var(--border-strong)]',
             )}
           >
             {label}
@@ -427,7 +436,7 @@ function BottomSection() {
 // ── Keyboard shortcut hint bar ────────────────────────────────────────────────
 
 const KeyboardHints: React.FC = () => (
-  <div className="flex flex-wrap gap-3 px-3 py-1.5 rounded bg-[#0a0f1a] border border-[#1e2d3d] text-[10px] text-slate-600">
+  <div className="flex flex-wrap gap-3 px-3 py-1.5 rounded bg-[#0a0f1a] border border-[var(--border)] text-[10px] text-slate-600">
     {[
       // Digits select from SYMBOLS, of which only the first nine are reachable
       // by a single keypress — the hint said 1–6 while twelve are listed.
@@ -441,7 +450,7 @@ const KeyboardHints: React.FC = () => (
       ['Cmd+K', 'Command palette'],
     ].map(([key, desc]) => (
       <span key={key} className="flex items-center gap-1">
-        <kbd className="px-1.5 py-0.5 rounded bg-[#1e2d3d] text-slate-400 font-mono text-[9px]">{key}</kbd>
+        <kbd className="px-1.5 py-0.5 rounded bg-[var(--border)] text-slate-400 font-mono text-[9px]">{key}</kbd>
         <span>{desc}</span>
       </span>
     ))}
@@ -457,10 +466,24 @@ const Trade: React.FC = () => {
     entry_price?: number; stop_loss?: number; take_profit?: number; quantity?: number;
   } } | null)?.signal;
 
-  const [selectedSymbol, setSelectedSymbol] = useState(signalState?.symbol ?? 'XAU/USD');
+  const [searchParams] = useSearchParams();
+  const urlSymbol = (searchParams.get('symbol') || '').toUpperCase().replace('_', '/');
+  const [selectedSymbol, setSelectedSymbol] = useState(
+    SYMBOLS.includes(urlSymbol) ? urlSymbol : (signalState?.symbol ?? 'XAU/USD'),
+  );
+
+  // Deep link (price-ticker drill-down): arriving with ?symbol= while already
+  // mounted must still switch the instrument. ?side= (order-book level pick)
+  // pre-selects the side the way the B/S keys do — it never places an order.
+  useEffect(() => {
+    if (SYMBOLS.includes(urlSymbol)) setSelectedSymbol(urlSymbol);
+    const urlSide = (searchParams.get('side') || '').toLowerCase();
+    if (urlSide === 'buy' || urlSide === 'sell') setPendingSide(urlSide);
+  }, [urlSymbol, searchParams]);
   const [closingAll, setClosingAll]         = useState(false);
   const [pendingSide, setPendingSide]       = useState<'buy' | 'sell' | null>(null);
   const prices      = useStore((s) => s.prices);
+  const positions   = useStore((s) => s.positions);
   const allHistory  = useStore((s) => s.priceHistory);
   const qc          = useQueryClient();
   const confirm     = useConfirm();
@@ -469,9 +492,13 @@ const Trade: React.FC = () => {
   usePositions();
 
   const handleCloseAll = useCallback(async () => {
+    // State the magnitude, not the category. "Every open position" is
+    // something a trader cannot check before agreeing to it — they are not told
+    // how many, which symbols, or what P&L they are about to realise. Shared
+    // with PositionsTable so the two confirmations cannot drift (S10-03).
     const ok = await confirm({
       title:        'Close all positions?',
-      description:  'This will market-close every open position immediately. This cannot be undone.',
+      description:  describeCloseAll(positions),
       confirmLabel: 'Close All',
       variant:      'danger',
     });
@@ -480,13 +507,17 @@ const Trade: React.FC = () => {
     try {
       await tradingApi.closeAllPositions();
       await qc.invalidateQueries({ queryKey: ['positions'] });
+      void qc.invalidateQueries({ queryKey: ['account'] });
+      void qc.invalidateQueries({ queryKey: ['trades'] });
+      void qc.invalidateQueries({ queryKey: ['recent-trades-tab'] });
+      void qc.invalidateQueries({ queryKey: ['performance'] });
       toast.success('All positions closed.');
     } catch (e: unknown) {
       toast.error(extractApiError(e, 'Failed to close positions.'));
     } finally {
       setClosingAll(false);
     }
-  }, [confirm, qc, toast]);
+  }, [confirm, positions, qc, toast]);
 
   // ── Keyboard shortcuts ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -517,49 +548,50 @@ const Trade: React.FC = () => {
   }, []);
 
   return (
-    <div className="page-content gap-3 sm:gap-4 fade-in">
-
-      <PageHeader
-        title="Trade"
-        icon="💹"
-        subtitle="Real-time execution — market, limit and stop orders"
-        breadcrumbs={[
+    <PageShell
+      title="Trade"
+      icon={CandlestickChart}
+      subtitle="Real-time execution — market, limit and stop orders"
+      breadcrumbs={[
           { label: 'Dashboard', href: '/dashboard' },
           { label: 'Trade' },
         ]}
-        actions={
+      actions={
           <div className="flex flex-wrap items-center gap-1.5">
             <Link
               to="/watchlist"
-              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[#0c1a2e] border border-[#1e3a5f] text-[#38bdf8] hover:bg-[#1e3a5f]/40 transition-colors min-h-[36px]"
+              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[#0c1a2e] border border-accent-soft text-[var(--focus)] hover:bg-[#1e3a5f]/40 transition-colors min-h-[36px]"
               style={{ textDecoration: 'none' }}
             >
-              👁 <span className="hidden xs:inline ml-1">Watchlist</span>
+              <Eye size="1em" aria-hidden /> <span className="hidden xs:inline ml-1">Watchlist</span>
             </Link>
             <Link
               to="/portfolio"
-              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[#1e1b4b] border border-[#4338ca] text-[#a78bfa] hover:bg-[#4338ca]/20 transition-colors min-h-[36px]"
+              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[#1e1b4b] border border-[#4338ca] text-[var(--ai-model)] hover:bg-[#4338ca]/20 transition-colors min-h-[36px]"
               style={{ textDecoration: 'none' }}
             >
-              💼 <span className="hidden xs:inline ml-1">Portfolio</span>
+              <Briefcase size="1em" aria-hidden /> <span className="hidden xs:inline ml-1">Portfolio</span>
             </Link>
             <Link
               to="/risk-calculator"
-              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[#1e293b] border border-[#334155] text-[#94a3b8] hover:bg-[#334155]/40 transition-colors min-h-[36px]"
+              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[var(--raised)] border border-[var(--border-strong)] text-[var(--text-dim)] hover:bg-[var(--border-strong)]/40 transition-colors min-h-[36px]"
               style={{ textDecoration: 'none' }}
             >
-              🛡 <span className="hidden xs:inline ml-1">Risk Calc</span>
+              <Shield size="1em" aria-hidden /> <span className="hidden xs:inline ml-1">Risk Calc</span>
             </Link>
             <button
               onClick={handleCloseAll}
               disabled={closingAll}
-              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-bold bg-[#ff1744]/10 border border-[#ff1744]/30 text-[#ff1744] hover:bg-[#ff1744]/20 transition-colors disabled:opacity-50 min-h-[36px]"
+              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-bold bg-[var(--bear)]/10 border border-[var(--bear)]/30 text-[var(--bear)] hover:bg-[var(--bear)]/20 transition-colors disabled:opacity-50 min-h-[36px]"
             >
-              {closingAll ? 'Closing…' : '✕ Close All'}
+              {closingAll ? 'Closing…' : <><X size="1em" aria-hidden="true" /> Close All</>}
             </button>
           </div>
         }
-      />
+      width="standard"
+    >
+
+
 
       {/* Broker readiness banner — shown only when broker is still starting */}
       <BrokerStatusBanner />
@@ -574,8 +606,8 @@ const Trade: React.FC = () => {
       <KeyboardHints />
 
       {/* Symbol selector strip — numbers 1-6 select via keyboard */}
-      <div className="stagger flex gap-2 overflow-x-auto pb-1 scrollbar-thin scrollbar-thumb-[#1e2d3d]">
-        {SYMBOLS.map((sym, i) => (
+      <div className="stagger flex gap-2 overflow-x-auto pb-1 scrollbar-thin scrollbar-thumb-[var(--border)]">
+        {SYMBOLS.map((sym, _i) => (
           <SymbolCard
             key={sym}
             symbol={sym}
@@ -602,11 +634,13 @@ const Trade: React.FC = () => {
           onOrderPlaced={() => {
             setPendingSide(null);
             void qc.invalidateQueries({ queryKey: ['positions'] });
+            void qc.invalidateQueries({ queryKey: ['account'] });
+            void qc.invalidateQueries({ queryKey: ['performance'] });
           }}
         />
         <div className="flex flex-col gap-4">
           <PositionsTable symbol={selectedSymbol} />
-          <div className="bg-[#0d1421] border border-[#1e2d3d] rounded-lg p-3">
+          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg p-3">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
               AI Signals — {selectedSymbol}
             </div>
@@ -619,7 +653,7 @@ const Trade: React.FC = () => {
       <BottomSection />
 
       <CrossLinkBar links={TRADE_CROSS_LINKS} title="Related" style={{ marginTop: 24 }} />
-    </div>
+    </PageShell>
   );
 };
 

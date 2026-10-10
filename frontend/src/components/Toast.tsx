@@ -16,7 +16,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useVoice } from '../hooks/useVoice';
 import { useVoiceAlerts } from '../lib/voicePrefs';
-
+import { AlertTriangle, Check, Info, X } from 'lucide-react';
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export type ToastVariant = 'success' | 'error' | 'warning' | 'info';
@@ -63,11 +63,11 @@ export function useToast(): ToastContextValue {
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
-const VARIANT_STYLES: Record<ToastVariant, { bg: string; border: string; icon: string; color: string }> = {
-  success: { bg: '#052e16', border: '#166534', icon: '✓', color: '#4ade80' },
-  error:   { bg: '#450a0a', border: '#7f1d1d', icon: '✕', color: '#f87171' },
-  warning: { bg: '#431407', border: '#92400e', icon: '⚠', color: '#fb923c' },
-  info:    { bg: '#0c1a2e', border: '#1d4ed8', icon: 'ℹ', color: '#60a5fa' },
+const VARIANT_STYLES: Record<ToastVariant, { bg: string; border: string; icon: React.ReactNode; color: string }> = {
+  success: { bg: 'var(--gain)', border: '#166534', icon: <Check size={16} aria-hidden />, color: 'var(--gain)' },
+  error:   { bg: 'var(--loss)', border: 'var(--loss)', icon: <X size={16} aria-hidden />, color: 'var(--loss)' },
+  warning: { bg: '#431407', border: 'var(--warn)', icon: <AlertTriangle size={16} aria-hidden />, color: '#fb923c' },
+  info:    { bg: '#0c1a2e', border: 'var(--accent)', icon: <Info size={16} aria-hidden />, color: 'var(--link)' },
 };
 
 // ── Single toast item ─────────────────────────────────────────────────────────
@@ -117,14 +117,14 @@ const ToastCard: React.FC<{ item: ToastItem; onRemove: (id: string) => void }> =
         width: 22, height: 22, borderRadius: '50%', flexShrink: 0,
         background: `${cfg.color}22`, border: `1px solid ${cfg.border}`,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontSize: 11, fontWeight: 900, color: cfg.color, marginTop: 1,
+        fontSize: 'var(--fs-label)', fontWeight: 900, color: cfg.color, marginTop: 1,
       }}>
         {cfg.icon}
       </div>
 
       {/* Message */}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13, color: '#f1f5f9', lineHeight: 1.45, wordBreak: 'break-word' }}>
+        <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-strong)', lineHeight: 1.45, wordBreak: 'break-word' }}>
           {item.message}
         </div>
         {item.action && (
@@ -132,7 +132,7 @@ const ToastCard: React.FC<{ item: ToastItem; onRemove: (id: string) => void }> =
             onClick={() => { item.action!.onClick(); dismiss(); }}
             style={{
               marginTop: 6, background: 'transparent', border: 'none',
-              color: cfg.color, fontSize: 12, fontWeight: 700, cursor: 'pointer',
+              color: cfg.color, fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer',
               padding: 0, textDecoration: 'underline',
             }}
           >
@@ -146,8 +146,8 @@ const ToastCard: React.FC<{ item: ToastItem; onRemove: (id: string) => void }> =
         onClick={dismiss}
         aria-label="Dismiss"
         style={{
-          background: 'transparent', border: 'none', color: '#475569',
-          cursor: 'pointer', fontSize: 14, padding: '0 2px', flexShrink: 0,
+          background: 'transparent', border: 'none', color: 'var(--text-faint)',
+          cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '0 2px', flexShrink: 0,
           lineHeight: 1, marginTop: 1,
         }}
         onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = '#94a3b8'; }}
@@ -162,11 +162,21 @@ const ToastCard: React.FC<{ item: ToastItem; onRemove: (id: string) => void }> =
 // ── Container ─────────────────────────────────────────────────────────────────
 
 export const ToastContainer: React.FC = () => {
+  // Both hooks unconditionally, before any early return.
+  //
+  // This read `useContext(ToastContext)`, returned null if it was absent, and
+  // only then called `useContext(ToastListContext)`. React identifies hooks by
+  // call order, so the hook count changed between renders — 1 when the toast
+  // context was missing, 2 once it appeared — and React throws "Rendered more
+  // hooks than during the previous render." Reachable whenever the provider
+  // mounts after this component, or its value starts undefined.
+  //
+  // Found by eslint react-hooks/rules-of-hooks; nothing else in this project
+  // was positioned to see it.
   const ctx = useContext(ToastContext);
-  if (!ctx) return null;
-  // Access internal toasts via a separate internal context
   const toasts = useContext(ToastListContext);
-  if (!toasts) return null;
+
+  if (!ctx || !toasts) return null;
 
   return (
     <div

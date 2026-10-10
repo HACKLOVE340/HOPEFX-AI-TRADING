@@ -12,12 +12,14 @@
  *           GET    /api/alerts/history/triggers
  */
 
+import { PageShell } from '../components/system/PageShell';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../hooks/useApi';
-import { useStore, selectTriggeredAlerts } from '../store';
+import { useStore, selectTriggeredAlerts, selectFeedLive } from '../store';
+import { LiveFeedNotice } from '../components/ui/LiveFeedNotice';
 import { extractApiError, toSlashSymbol } from '../lib/utils';
-
+import { AlertTriangle, Bell, Eye, Pause, Trash2, X, Zap } from 'lucide-react';
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 interface AlertCondition {
@@ -61,11 +63,11 @@ const CONDITION_LABELS: Record<string, string> = {
 };
 
 const STATUS_COLOR: Record<string, string> = {
-  active:    '#4ade80',
-  triggered: '#f97316',
-  paused:    '#94a3b8',
-  expired:   '#475569',
-  cancelled: '#475569',
+  active:    'var(--gain)',
+  triggered: 'var(--warn)',
+  paused:    'var(--text-dim)',
+  expired:   'var(--text-muted)',
+  cancelled: 'var(--text-muted)',
 };
 
 const SYMBOLS   = ['XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'BTCUSD', 'ETHUSD'];
@@ -82,6 +84,10 @@ const PriceAlerts: React.FC = () => {
   const [tab, setTab]             = useState<'active' | 'history' | 'live'>('active');
   // Live triggered alerts from WebSocket store
   const wsTriggered = useStore(selectTriggeredAlerts);
+  // …and whether that socket is actually delivering. Without this the page
+  // renders identically whether alerts are being watched for or not, which is
+  // the one thing it exists to tell you (F1-02).
+  const feedLive = useStore(selectFeedLive);
   const [showForm, setShowForm]   = useState(false);
   const [saving, setSaving]       = useState(false);
   const [error, setError]         = useState('');
@@ -174,16 +180,14 @@ const PriceAlerts: React.FC = () => {
   };
 
   return (
-    <div className="page-content">
-      <div style={s.header}>
-        <div>
-          <h1 style={s.title}>Price Alerts</h1>
-          <p style={s.subtitle}>Get notified via Discord, Telegram, or email when price conditions are met.</p>
-        </div>
-        <button onClick={() => setShowForm(!showForm)} style={s.createBtn}>
-          {showForm ? '✕ Cancel' : '+ Create Alert'}
-        </button>
-      </div>
+    <PageShell
+      width="wide" title="Price Alerts"
+      subtitle="Get notified via Discord, Telegram, or email when price conditions are met."
+      actions={<><button onClick={() => setShowForm(!showForm)} style={s.createBtn}>
+          {showForm ? <><X size="1em" aria-hidden="true" /> Cancel</> : '+ Create Alert'}
+        </button></>}
+    >
+
 
       {/* Create form */}
       {showForm && (
@@ -193,8 +197,8 @@ const PriceAlerts: React.FC = () => {
 
           <div style={s.formGrid}>
             <div>
-              <label style={s.label}>Alert Name</label>
-              <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
+              <label id="pricealerts-alert-name-label" htmlFor="pricealerts-alert-name" style={s.label}>Alert Name</label>
+              <input id="pricealerts-alert-name" aria-labelledby="pricealerts-alert-name-label" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
                 placeholder="e.g. Gold breaks 2100" style={s.input} />
             </div>
             <div>
@@ -210,8 +214,8 @@ const PriceAlerts: React.FC = () => {
               </select>
             </div>
             <div>
-              <label style={s.label}>Price / Level</label>
-              <input type="number" value={form.threshold} onChange={(e) => setForm({ ...form, threshold: e.target.value })}
+              <label id="pricealerts-price-level-label" htmlFor="pricealerts-price-level" style={s.label}>Price / Level</label>
+              <input id="pricealerts-price-level" aria-labelledby="pricealerts-price-level-label" type="number" value={form.threshold} onChange={(e) => setForm({ ...form, threshold: e.target.value })}
                 placeholder="e.g. 2100.00" style={s.input} />
             </div>
           </div>
@@ -242,6 +246,10 @@ const PriceAlerts: React.FC = () => {
         </div>
       )}
 
+      {/* A dead socket means no alert will reach this screen, whatever the
+          list below says about being active (F1-02). */}
+      <LiveFeedNotice live={feedLive} what="alert triggers" className="mb-3" />
+
       {/* Load / action errors */}
       {loadErr && <div style={s.errorBox}>{loadErr}</div>}
       {actionErr && <div style={{ ...s.errorBox, marginBottom: 12 }}>{actionErr}</div>}
@@ -253,7 +261,7 @@ const PriceAlerts: React.FC = () => {
         </button>
         <button onClick={() => setTab('live')} style={{ ...s.tab, ...(tab === 'live' ? s.tabActive : {}) }}>
           Live Triggers {wsTriggered.length > 0 && (
-            <span style={{ marginLeft: 6, background: '#f97316', color: '#fff', borderRadius: 10, fontSize: 10, padding: '1px 6px', fontWeight: 700 }}>
+            <span style={{ marginLeft: 6, background: 'var(--warn)', color: '#fff', borderRadius: 10, fontSize: 'var(--fs-micro)', padding: '1px 6px', fontWeight: 700 }}>
               {wsTriggered.length}
             </span>
           )}
@@ -268,42 +276,42 @@ const PriceAlerts: React.FC = () => {
         loading ? <div style={s.empty}>Loading…</div> :
         alerts.length === 0 ? (
           <div style={{ ...s.empty, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-            <div style={{ fontSize: 36 }}>🔔</div>
-            <div style={{ fontSize: 15, fontWeight: 600, color: '#94a3b8' }}>No alerts yet</div>
-            <div style={{ fontSize: 13, color: '#64748b' }}>Use the form above to create your first price alert.</div>
+            <div style={{ fontSize: 36 }}><Bell size="1em" aria-hidden /></div>
+            <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-dim)' }}>No alerts yet</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Use the form above to create your first price alert.</div>
             <button onClick={() => navigate('/watchlist')}
-              style={{ padding: '7px 18px', background: 'rgba(251,191,36,0.15)', border: '1px solid rgba(251,191,36,0.4)', borderRadius: 8, color: '#fbbf24', fontSize: 13, fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
-              👁 Watchlist
+              style={{ padding: '7px 18px', background: 'rgba(251,191,36,0.15)', border: '1px solid rgba(251,191,36,0.4)', borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
+              <Eye size="1em" aria-hidden /> Watchlist
             </button>
           </div>
         ) :
         alerts.map((alert) => (
           <div key={alert.id} style={s.alertRow}>
-            <div style={{ ...s.statusDot, background: STATUS_COLOR[alert.status] ?? '#475569' }} />
+            <div style={{ ...s.statusDot, background: STATUS_COLOR[alert.status] ?? 'var(--text-muted)' }} />
             <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 600, color: '#f1f5f9', fontSize: 14 }}>{alert.name}</div>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+              <div style={{ fontWeight: 600, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{alert.name}</div>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
                 {alert.symbol} · {(alert.conditions ?? []).map((c) => `${CONDITION_LABELS[c.type] ?? c.type} ${c.threshold}`).join(', ')}
                 {(alert.notification_channels?.length ?? 0) > 0 && <>{' · '}{alert.notification_channels!.join(', ')}</>}
               </div>
             </div>
-            <div style={{ fontSize: 12, color: '#475569', marginRight: 12 }}>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginRight: 12 }}>
               Triggered {alert.trigger_count}×
             </div>
             <button
               onClick={() => navigate('/trade', { state: { signal: { symbol: toSlashSymbol(alert.symbol) } } })}
-              style={{ background: 'rgba(96,165,250,0.12)', border: '1px solid rgba(96,165,250,0.35)', borderRadius: 5, color: '#60a5fa', fontSize: 11, fontWeight: 700, padding: '4px 10px', cursor: 'pointer', marginRight: 6 }}
+              style={{ background: 'rgba(96,165,250,0.12)', border: '1px solid rgba(96,165,250,0.35)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '4px 10px', cursor: 'pointer', marginRight: 6 }}
               title={`Trade ${alert.symbol}`}
             >
-              ⚡ Trade
+              <Zap size="1em" aria-hidden /> Trade
             </button>
             <button onClick={() => handleToggle(alert)} style={s.iconBtn}
               title={alert.status === 'paused' ? 'Resume' : 'Pause'}>
-              {alert.status === 'paused' ? '▶' : '⏸'}
+              {alert.status === 'paused' ? '▶' : <Pause size="1em" aria-hidden="true" />}
             </button>
             <button onClick={() => handleDelete(alert.id)}
-              style={{ ...s.iconBtn, color: '#f87171' }} title="Delete">
-              🗑
+              style={{ ...s.iconBtn, color: 'var(--loss)' }} title="Delete">
+              <Trash2 size="1em" aria-hidden />
             </button>
           </div>
         ))
@@ -312,23 +320,35 @@ const PriceAlerts: React.FC = () => {
       {/* Live WS triggers */}
       {tab === 'live' && (
         wsTriggered.length === 0
-          ? <div style={s.empty}>No live triggers yet. Alerts fire here in real-time via WebSocket.</div>
+          ? (
+            // Empty vs unknown, the S10-01 distinction. "No live triggers yet"
+            // is a statement about the market; with the socket down it is a
+            // statement about the socket, and the two read identically.
+            feedLive
+              ? <div style={s.empty}>No live triggers yet. Alerts fire here in real-time via WebSocket.</div>
+              : (
+                <div style={{ ...s.empty, color: 'var(--warn)' }} role="status" aria-live="polite">
+                  <AlertTriangle size="1em" aria-hidden /> Live trigger feed is not connected. Alerts may have fired
+                  without appearing here — check the Trigger History tab.
+                </div>
+              )
+          )
           : wsTriggered.map((t) => (
-            <div key={t.id} style={{ ...s.historyRow, background: '#1e293b', borderRadius: 8, padding: '10px 14px', marginBottom: 6 }}>
-              <span style={{ color: '#f97316', fontSize: 16 }}>⚡</span>
+            <div key={t.id} style={{ ...s.historyRow, background: 'var(--raised)', borderRadius: 8, padding: '10px 14px', marginBottom: 6 }}>
+              <span style={{ color: 'var(--warn)', fontSize: 'var(--fs-value)'}}><Zap size="1em" aria-hidden /></span>
               <div style={{ flex: 1 }}>
-                <span style={{ fontWeight: 600, color: '#f1f5f9', fontSize: 13 }}>{t.symbol}</span>
-                <span style={{ color: '#64748b', fontSize: 12, marginLeft: 8 }}>{t.condition}</span>
-                {t.message && <span style={{ color: '#94a3b8', fontSize: 12, marginLeft: 8 }}>{t.message}</span>}
+                <span style={{ fontWeight: 600, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{t.symbol}</span>
+                <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', marginLeft: 8 }}>{t.condition}</span>
+                {t.message && <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', marginLeft: 8 }}>{t.message}</span>}
               </div>
-              <span style={{ fontSize: 12, color: '#475569' }}>
+              <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
                 {new Date(t.triggered_at).toLocaleString()}
               </span>
               <button
                 onClick={() => navigate('/trade', { state: { signal: { symbol: toSlashSymbol(t.symbol) } } })}
-                style={{ background: 'rgba(249,115,22,0.15)', border: '1px solid rgba(249,115,22,0.4)', borderRadius: 5, color: '#f97316', fontSize: 11, fontWeight: 800, padding: '4px 10px', cursor: 'pointer', marginLeft: 8 }}
+                style={{ background: 'rgba(249,115,22,0.15)', border: '1px solid rgba(249,115,22,0.4)', borderRadius: 5, color: 'var(--warn)', fontSize: 'var(--fs-label)', fontWeight: 800, padding: '4px 10px', cursor: 'pointer', marginLeft: 8 }}
               >
-                ⚡ Trade Now
+                <Zap size="1em" aria-hidden /> Trade Now
               </button>
             </div>
           ))
@@ -339,20 +359,20 @@ const PriceAlerts: React.FC = () => {
         history.length === 0 ? <div style={s.empty}>No triggers yet.</div> :
         history.slice(0, 50).map((t, i) => (
           <div key={i} style={s.historyRow}>
-            <span style={{ color: '#f97316', fontSize: 13 }}>⚡</span>
+            <span style={{ color: 'var(--warn)', fontSize: 'var(--fs-body)'}}><Zap size="1em" aria-hidden /></span>
             <div style={{ flex: 1 }}>
-              <span style={{ fontWeight: 600, color: '#f1f5f9', fontSize: 13 }}>{t.alert_name}</span>
-              <span style={{ color: '#64748b', fontSize: 12, marginLeft: 8 }}>
+              <span style={{ fontWeight: 600, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{t.alert_name}</span>
+              <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', marginLeft: 8 }}>
                 {t.symbol} @ {t.trigger_value}
               </span>
             </div>
-            <span style={{ fontSize: 12, color: '#475569' }}>
+            <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
               {new Date(t.triggered_at).toLocaleString()}
             </span>
           </div>
         ))
       )}
-    </div>
+    </PageShell>
   );
 };
 
@@ -361,28 +381,28 @@ const PriceAlerts: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   page:             { padding: 24, maxWidth: 900, margin: '0 auto' },
   header:           { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
-  title:            { fontSize: 24, fontWeight: 700, color: '#f1f5f9', margin: '0 0 6px' },
-  subtitle:         { fontSize: 14, color: '#64748b', margin: 0 },
-  createBtn:        { background: '#3b82f6', border: 'none', borderRadius: 8, color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', padding: '10px 18px' },
-  card:             { background: '#1e293b', border: '1px solid #334155', borderRadius: 12, padding: 24, marginBottom: 20 },
-  cardTitle:        { fontSize: 18, fontWeight: 700, color: '#f1f5f9', margin: '0 0 16px' },
+  title:            { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
+  subtitle:         { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
+  createBtn:        { background: 'var(--link)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 18px' },
+  card:             { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24, marginBottom: 20 },
+  cardTitle:        { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 16px' },
   formGrid:         { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 },
-  label:            { display: 'block', fontSize: 13, color: '#94a3b8', marginBottom: 6, fontWeight: 500 },
-  input:            { width: '100%', background: '#0f172a', border: '1px solid #334155', borderRadius: 8, color: '#f1f5f9', padding: '8px 12px', fontSize: 14, boxSizing: 'border-box' },
-  select:           { width: '100%', background: '#0f172a', border: '1px solid #334155', borderRadius: 8, color: '#f1f5f9', padding: '8px 12px', fontSize: 14 },
+  label:            { display: 'block', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 6, fontWeight: 500 },
+  input:            { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)', boxSizing: 'border-box' },
+  select:           { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)'},
   channelRow:       { display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' },
-  channelBtn:       { background: '#0f172a', border: '1px solid #334155', borderRadius: 6, color: '#64748b', cursor: 'pointer', padding: '6px 14px', fontSize: 13 },
-  channelBtnActive: { background: '#1e3a5f', border: '1px solid #3b82f6', color: '#60a5fa' },
-  saveBtn:          { background: '#059669', border: 'none', borderRadius: 8, color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', padding: '10px 24px', marginTop: 8 },
+  channelBtn:       { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', cursor: 'pointer', padding: '6px 14px', fontSize: 'var(--fs-body)'},
+  channelBtnActive: { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
+  saveBtn:          { background: 'var(--gain)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 24px', marginTop: 8 },
   tabs:             { display: 'flex', gap: 8, marginBottom: 16 },
-  tab:              { background: '#1e293b', border: '1px solid #334155', borderRadius: 8, color: '#64748b', cursor: 'pointer', padding: '8px 16px', fontSize: 13 },
-  tabActive:        { background: '#1e3a5f', border: '1px solid #3b82f6', color: '#60a5fa' },
-  alertRow:         { display: 'flex', alignItems: 'center', gap: 12, background: '#1e293b', border: '1px solid #334155', borderRadius: 8, padding: '12px 16px', marginBottom: 8 },
+  tab:              { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', padding: '8px 16px', fontSize: 'var(--fs-body)'},
+  tabActive:        { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
+  alertRow:         { display: 'flex', alignItems: 'center', gap: 12, background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '12px 16px', marginBottom: 8 },
   statusDot:        { width: 8, height: 8, borderRadius: '50%', flexShrink: 0 },
-  iconBtn:          { background: 'transparent', border: 'none', color: '#64748b', fontSize: 16, cursor: 'pointer', padding: '4px 6px' },
-  historyRow:       { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderBottom: '1px solid #1e293b' },
-  errorBox:         { background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, padding: '10px 14px', color: '#f87171', fontSize: 14, marginBottom: 16 },
-  empty:            { textAlign: 'center', color: '#475569', padding: 40 },
+  iconBtn:          { background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: 'var(--fs-value)', cursor: 'pointer', padding: '4px 6px' },
+  historyRow:       { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderBottom: '1px solid var(--border)' },
+  errorBox:         { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
+  empty:            { textAlign: 'center', color: 'var(--text-faint)', padding: 40 },
 };
 
 export default PriceAlerts;

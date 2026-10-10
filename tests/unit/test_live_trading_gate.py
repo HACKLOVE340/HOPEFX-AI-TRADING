@@ -57,6 +57,11 @@ def _all_pass_gate(tmp_path: Path) -> LiveTradingGate:
     gate._check_paper_clock = lambda: (True, "Paper clock complete: 35.0 days elapsed")
     gate._check_oos_accuracy = lambda: (True, "OOS accuracy 0.65 (p=0.01, n=300)")
     gate._check_sharpe_gate = lambda: (True, "Sharpe gate passed: N=700 trades, SE=0.07")
+    gate._check_model_evidence = lambda: (True, "verified")
+    # The live model check reads the committed artifact, which is correctly
+    # LEAKAGE_CONTAMINATED. Model eligibility has its own tests; here it is stubbed
+    # so the aggregate-logic tests run against an otherwise all-pass gate.
+    gate._check_model_eligibility = lambda: (True, "eligible")
     gate._check_feature_flag = lambda: (True, "FEATURE_LIVE_TRADING=true")
     return gate
 
@@ -101,7 +106,7 @@ class TestCheckKillSwitch:
         ks = MagicMock()
         ks.is_active.return_value = False
         ks.reason = ""
-        with patch("core.live_trading_gate.KillSwitch", return_value=ks):
+        with patch("core.live_trading_gate.kill_switch", ks):
             passed, msg = gate._check_kill_switch()
         assert passed is True
         assert "inactive" in msg.lower()
@@ -111,7 +116,7 @@ class TestCheckKillSwitch:
         ks = MagicMock()
         ks.is_active.return_value = True
         ks.reason = "drawdown exceeded"
-        with patch("core.live_trading_gate.KillSwitch", return_value=ks):
+        with patch("core.live_trading_gate.kill_switch", ks):
             passed, msg = gate._check_kill_switch()
         assert passed is False
         assert "ACTIVE" in msg
@@ -361,6 +366,14 @@ class TestCheckFeatureFlag:
 
 
 class TestCheckMaster:
+    def test_green_summary_blocks_on_unverified_active_model(self, tmp_path):
+        gate = _all_pass_gate(tmp_path)
+        gate._check_model_evidence = lambda: (False, "model SHA does not match")
+        result = gate.check()
+        assert result.allowed is False
+        assert result.checks["model_evidence"]["passed"] is False
+        assert "model_evidence" in result.reason
+
     def test_all_pass_returns_allowed(self, tmp_path):
         gate = _all_pass_gate(tmp_path)
         result = gate.check()
@@ -389,9 +402,11 @@ class TestCheckMaster:
         gate = _all_pass_gate(tmp_path)
         gate._check_paper_clock = lambda: (False, "clock incomplete")
         result = gate.check()
-        # All six checks must appear in result.checks (config_consistency,
-        # kill_switch, paper_clock, oos_accuracy, sharpe_gate, feature_flag).
-        assert len(result.checks) == 6
+        # The evidence check is independent of summary Sharpe metrics.
+        # 9 checks as of 2026-10-09 (was 7 before the active-model and
+        # realized-trade evidence checks were added). The count is the point:
+        # a check that silently stops running changes it.
+        assert len(result.checks) == 9
 
     def test_check_exception_handled_gracefully(self, tmp_path):
         gate = _all_pass_gate(tmp_path)

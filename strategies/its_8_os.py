@@ -48,6 +48,8 @@ logger = logging.getLogger(__name__)
 
 
 class ITS8OSStrategy(BaseStrategy):
+    input_contract = "history_dict"
+
     """
     ICT 8 Optimal Setups Strategy.
 

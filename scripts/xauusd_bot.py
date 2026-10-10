@@ -283,9 +283,9 @@ class XAUUSDBot:
 
         logger.info("Total Trades: %s", self.stats['trades'])
         logger.info("Wins: %s | Losses: %s", self.stats['wins'], self.stats['losses'])
-        logger.info("Win Rate: %s%", win_rate)
+        logger.info("Win Rate: %s%%", win_rate)
         logger.info("Total P&L: $%s", self.stats['total_pnl'])
-        logger.info("Max Drawdown: %s%", self.stats['max_drawdown']*100)
+        logger.info("Max Drawdown: %s%%", self.stats['max_drawdown']*100)
         logger.info("Final Equity: $%s", self.broker.equity)
 
         # Save results

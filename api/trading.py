@@ -19,6 +19,7 @@ import csv
 import io
 import json as _json
 import logging
+import math
 import os
 import time
 from datetime import datetime, timezone
@@ -28,9 +29,17 @@ UTC = timezone.utc
 from pathlib import Path as _Path
 from typing import Any
 
-from core.account_metrics import margin_level, margin_level as _margin_level
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+# Imported only under the underscored alias. It used to be imported under both
+# names, and `get_account` assigns `margin_level` locally, which silently turned
+# every bare read in that function into an unbound local — a guaranteed 500 on
+# the paper branch. Keeping one name means the shadow cannot be reintroduced by
+# accident, and ruff's F811 now catches it if anyone tries.
+from core.account_metrics import margin_level as _margin_level
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import StreamingResponse
+
+from core import idempotency as _idem
 from pydantic import BaseModel, Field, field_validator
 
 from api.auth import (
@@ -49,7 +58,7 @@ router = APIRouter(prefix="/api/trading", tags=["Trading"])
 # Kill switch guard
 # Imported lazily so the trading router can be loaded without app.py being
 # fully initialised (e.g. in tests).  The live instance is the module-level
-# `kill_switch` object created in app.py; tests can inject a replacement via
+# `kill_switch` singleton re-exported by app.py; tests can inject a replacement via
 # the `_set_kill_switch` helper below.
 # ---------------------------------------------------------------------------
 _kill_switch_instance = None
@@ -62,24 +71,34 @@ def _set_kill_switch(ks) -> None:
 
 
 def _get_kill_switch():
-    """Return the active KillSwitch, falling back to the app.py singleton."""
+    """Return the authoritative running singleton without importing the app."""
     global _kill_switch_instance
     if _kill_switch_instance is not None:
         return _kill_switch_instance
     try:
-        from app import kill_switch as _app_ks
+        from kill_switch import kill_switch as switch
 
-        _kill_switch_instance = _app_ks
-        return _kill_switch_instance
-    except Exception:  # nosec B110 — app not yet initialised; kill switch checks disabled
-        logger.debug("Kill switch singleton unavailable — kill switch checks disabled")
+        _kill_switch_instance = switch
+        return switch
+    except Exception as exc:
+        logger.error("Kill switch singleton unavailable — orders must be refused: %s", exc)
         return None
 
 
 def _check_kill_switch() -> None:
-    """Raise HTTP 503 immediately if the kill switch is active."""
+    """Refuse orders when the kill switch is active or cannot be read."""
     ks = _get_kill_switch()
-    if ks is not None and ks.is_active():
+    try:
+        if ks is None:
+            raise RuntimeError("kill switch unavailable")
+        active = ks.is_active()
+    except Exception as exc:
+        logger.error("Kill switch check unavailable — blocking order: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Trading halted — kill switch check unavailable",
+        ) from exc
+    if active:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Trading halted — kill switch active: {ks.reason}",
@@ -104,8 +123,12 @@ def _check_trading_paused() -> None:
             )
     except HTTPException:
         raise
-    except Exception:  # nosec B110 — config store unavailable; do not hard-block on a read error
-        logger.debug("Engine pause check skipped — config store unavailable")
+    except Exception as exc:  # nosec B110 — an unavailable pause store is unsafe to treat as unpaused
+        logger.error("Trading pause check unavailable — blocking order: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Trading halted — pause state unavailable",
+        ) from exc
 
 
 # ---------------------------------------------------------------------------
@@ -121,8 +144,7 @@ def _check_trading_paused() -> None:
 #      with HOPEFX_CI=1 (n_estimators=20, fast CI build), live orders are
 #      blocked until the model is retrained with HOPEFX_CI=0 on full data.
 #
-# Both gates are bypassed when BROKER_TYPE=paper (paper trading is always
-# allowed) or APP_ENV=test so the test suite is not affected.
+# Paper broker orders are exempt. APP_ENV=test does not exempt a real broker.
 # ---------------------------------------------------------------------------
 _OOS_META_PATH = _Path(__file__).parent.parent / "ml" / "saved_models" / "advanced_oos_meta.json"
 _deployment_gate_cache: dict = {}  # {path_mtime: result} — avoids re-reading on every order
@@ -143,34 +165,42 @@ def _read_oos_meta() -> dict:
         return {}
 
 
-def _check_live_deployment_gates() -> None:
+def _check_live_deployment_gates(*, force_live: bool = False) -> None:
     """
     Block live orders until both deployment gates pass.
 
-    Skipped entirely for paper trading (BROKER_TYPE=paper) and test
-    environments (APP_ENV=test) so neither paper trading nor the test
-    suite is affected.
+    Paper broker orders are exempt unless the resolved account is a real
+    broker (force_live=True). APP_ENV=test never exempts a real broker.
     """
     broker_type = os.getenv("BROKER_TYPE", "paper").lower()
-    app_env = os.getenv("APP_ENV", "").lower()
-
-    # Paper trading and test environments are always allowed through.
-    if broker_type == "paper" or app_env == "test":
+    if broker_type == "paper" and not force_live:
         return
 
     meta = _read_oos_meta()
 
     # Gate 1 — Sharpe gate
     sharpe_gate = meta.get("sharpe_gate", {})
-    if not sharpe_gate.get("gate_passed", False):
-        n = sharpe_gate.get("n_trades", 0)
+    n = sharpe_gate.get("n_trades")
+    se = sharpe_gate.get("se")
+    # A flag alone is not measured trade evidence. OOS classification bars
+    # (meta['oos_n']) cannot satisfy a trade-count requirement.
+    try:
+        n_measured = int(n) if n is not None else None
+        se_measured = float(se) if se is not None else None
+        measured = n_measured is not None and se_measured is not None
+        passed = (
+            measured and bool(sharpe_gate.get("gate_passed", False)) and n_measured >= 600 and 0 <= se_measured <= 0.10
+        )
+    except (ValueError, TypeError, OverflowError):
+        measured = passed = False
+    if not passed:
         target = sharpe_gate.get("target_n", 600)
-        se = sharpe_gate.get("se", "unknown")
+        status_detail = f"have {n}, SE={se}" if measured else "trade count or SE unmeasured"
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
                 f"Live trading blocked — Sharpe gate not cleared. "
-                f"Need ≥{target} OOS trades (have {n}), SE={se}. "
+                f"Need ≥{target} OOS trades ({status_detail}). "
                 "Run multi-symbol forward test and retrain before going live."
             ),
         )
@@ -184,6 +214,22 @@ def _check_live_deployment_gates() -> None:
                 "(n_estimators=20, fast CI build). Retrain with HOPEFX_CI=0 "
                 "on full 50-year data before deploying to live."
             ),
+        )
+
+    # Claims in JSON do not prove a deployable model. Re-check active registry,
+    # serving pointer, artifact digest and its complete realized trade evidence
+    # on every real-broker order. Verification errors are hard blocks.
+    try:
+        from ml.verify_model import verify
+
+        failures = verify()
+    except Exception as exc:
+        logger.warning("Live model verification unavailable: %s", exc)
+        failures = [f"model verification unavailable: {exc}"]
+    if failures:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Live trading blocked — model evidence: " + "; ".join(failures),
         )
 
 
@@ -365,12 +411,18 @@ class PositionResponse(BaseModel):
 
 
 class OrderResponse(BaseModel):
-    """Response returned after a successful order fill."""
+    """Broker acknowledgement, with measured fills only when confirmed."""
 
     status: str
     order_id: str
+    reason: str | None = None
     filled_price: float | None = None
     filled_quantity: float | None = None
+    # True only when a requested stop_loss/take_profit was actually placed with
+    # the broker. Clients that collected a stop from a user MUST check this —
+    # a filled order with stop_loss_placed=False is an UNPROTECTED position.
+    # Null when no bracket was requested. See F151.
+    stop_loss_placed: bool | None = None
 
 
 class ClosePositionResponse(BaseModel):
@@ -416,21 +468,57 @@ def set_state(state) -> None:
 # ---------------------------------------------------------------------------
 
 
-async def _broker_call(method_name: str, *args, **kwargs):
-    """
-    Call a broker method whether it is sync or async.
-    PaperTradingBroker uses sync methods; OANDA uses async.
-    This wrapper handles both transparently.
-    """
-    import asyncio
+async def _call_on(broker: Any, method_name: str, *args, **kwargs):
+    """Use the repository's one sync/async broker-call boundary."""
+    from execution.broker_call import call_broker
 
-    broker = app_state.broker
-    method = getattr(broker, method_name)
-    if asyncio.iscoroutinefunction(method):
-        return await method(*args, **kwargs)
-    # Sync method — run in executor to avoid blocking the event loop
-    loop = asyncio.get_running_loop()
-    return await loop.run_in_executor(None, lambda: method(*args, **kwargs))
+    if broker is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Broker not initialised",
+        )
+    return await call_broker(getattr(broker, method_name), *args, **kwargs)
+
+
+async def _broker_call(method_name: str, *args, **kwargs):
+    """Call a method on the **shared** process-wide broker.
+
+    This is the deployment's own account — the autonomous engine's book. It is
+    NOT any particular user's, so it must not back a request handler; use
+    :func:`_user_broker_call` there. See ``core/account_registry.py`` and
+    backlog T-01 for why: the shared engine nets every user's fills into one
+    position per symbol.
+    """
+    return await _call_on(app_state.broker, method_name, *args, **kwargs)
+
+
+async def _resolve_account(user_id: str):
+    """The account the request acts on, per ``core.account_registry``."""
+    from core.account_registry import get_account_registry
+
+    return await get_account_registry().resolve(user_id)
+
+
+async def _user_broker_call(user_id: str, method_name: str, *args, **kwargs):
+    """Call a broker method on *user_id*'s own account.
+
+    Every request handler that touches positions, orders or balances goes
+    through here. On a paper deployment this is an account belonging to that
+    user alone; on a live single-account venue the registry hands back the
+    shared broker and says so, and the deployment is genuinely single-account —
+    ``GET /api/trading/account`` reports that in ``isolated`` so the caller is
+    not misled about whose money it is looking at.
+    """
+    resolution = await _resolve_account(user_id)
+    if method_name == "place_market_order":
+        from brokers.paper_trading import PaperTradingBroker
+
+        # The configured broker can say 'paper' while account resolution falls
+        # back to a shared live broker. Check the effective object at the last
+        # boundary before submission; an unknown adapter is treated as live.
+        if not isinstance(resolution.broker, PaperTradingBroker):
+            _check_live_deployment_gates(force_live=True)
+    return await _call_on(resolution.broker, method_name, *args, **kwargs)
 
 
 # ---------------------------------------------------------------------------
@@ -446,14 +534,19 @@ async def _broker_call(method_name: str, *args, **kwargs):
 # ---------------------------------------------------------------------------
 
 
-async def _validate_order(order: "OrderRequest") -> None:
+async def _validate_order(order: "OrderRequest", user_id: str) -> None:
     """
     Validate broker availability and prop-firm rules before touching risk.
+
+    The prop-firm rules are evaluated against *this user's* account. Read from
+    the shared engine they were checked against the deployment's combined book,
+    so one user's drawdown could block another user's order — or, worse, let one
+    through because somebody else's profit was covering the breach.
 
     Raises HTTP 503 if the broker is not ready.
     Raises HTTP 403 if prop-firm rules are violated.
     """
-    if not app_state or not app_state.broker:
+    if not app_state or (not app_state.broker and not (await _resolve_account(user_id)).isolated):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
@@ -465,7 +558,7 @@ async def _validate_order(order: "OrderRequest") -> None:
     try:
         from brokers.prop_firms.guard import check_prop_firm_rules
 
-        account_info = await _broker_call("get_account_info")
+        account_info = await _user_broker_call(user_id, "get_account_info")
         check_prop_firm_rules(account_info)
     except HTTPException:
         raise
@@ -484,8 +577,8 @@ async def _validate_order(order: "OrderRequest") -> None:
 def _order_reference_price(symbol: str) -> float:
     """Best-effort current price for pre-trade notional sizing.
 
-    Returns 0.0 when no price is available (caller skips the notional gate
-    rather than blocking all trading on a transient price-feed gap).
+    Returns 0.0 when no price is available; the caller refuses an order whose
+    notional cannot be measured.
     """
     try:
         pe = getattr(app_state, "price_engine", None)
@@ -517,8 +610,25 @@ async def _run_standard_risk_check(order: "OrderRequest", user_id: str) -> None:
     Raises HTTP 503 when the check itself fails (fail-safe: block the order).
     """
     try:
-        account_info = await _broker_call("get_account_info")
-        positions = await _broker_call("get_positions")
+        account_info = await _user_broker_call(user_id, "get_account_info")
+        positions = await _user_broker_call(user_id, "get_positions")
+        resolution = await _resolve_account(user_id)
+        risk_manager = app_state.risk_manager
+        from copy import deepcopy
+        from risk.manager import RiskManager
+
+        if resolution.isolated and isinstance(risk_manager, RiskManager):
+            if risk_manager._halt:
+                raise HTTPException(status_code=403, detail=f"Risk check failed: {risk_manager._halt_reason}")
+            broker = resolution.broker
+            personal_risk = getattr(broker, "_personal_risk_manager", None)
+            if personal_risk is None:
+                personal_risk = RiskManager(
+                    config=deepcopy(risk_manager._config), initial_balance=broker.initial_balance
+                )
+                broker._personal_risk_manager = personal_risk
+            personal_risk._config = deepcopy(risk_manager._config)
+            risk_manager = personal_risk
         positions_dicts = [
             {
                 "symbol": p.symbol,
@@ -527,7 +637,7 @@ async def _run_standard_risk_check(order: "OrderRequest", user_id: str) -> None:
             }
             for p in positions
         ]
-        assessment = app_state.risk_manager.assess_risk(account_info, positions_dicts)
+        assessment = risk_manager.assess_risk(account_info, positions_dicts)
         if not assessment.can_trade:
             reason = getattr(assessment, "reason", None) or getattr(assessment, "messages", ["risk_check_failed"])
             reason_str = "; ".join(reason) if isinstance(reason, list) else str(reason)
@@ -543,9 +653,11 @@ async def _run_standard_risk_check(order: "OrderRequest", user_id: str) -> None:
         # (equity * max_position_size_pct), open-position count, daily-loss and
         # drawdown caps via RiskManager.can_open_position().
         ref_price = _order_reference_price(order.symbol)
-        if ref_price > 0:
+        if resolution.isolated and hasattr(resolution.broker, "get_market_price"):
+            ref_price = float(await _call_on(resolution.broker, "get_market_price", order.symbol))
+        if math.isfinite(ref_price) and ref_price > 0:
             notional = abs(order.quantity) * ref_price
-            ok, size_reason = app_state.risk_manager.can_open_position(notional)
+            ok, size_reason = risk_manager.can_open_position(notional)
             if not ok:
                 logger.warning(
                     "Order blocked by position-size gate: user=%s symbol=%s notional=%.2f reason=%s",
@@ -559,9 +671,9 @@ async def _run_standard_risk_check(order: "OrderRequest", user_id: str) -> None:
                     detail=f"Risk check failed: {size_reason}",
                 ) from None
         else:
-            logger.warning(
-                "Position-size gate skipped — no reference price for %s (other gates still apply)",
-                order.symbol,
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Reference price unavailable — position risk cannot be verified",
             )
     except HTTPException:
         raise
@@ -607,7 +719,10 @@ async def _apply_risk_checks(order: "OrderRequest", user_id: str) -> None:
     the standard risk check passes.
     """
     if not (hasattr(app_state, "risk_manager") and app_state.risk_manager is not None):
-        return
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Risk manager unavailable — order rejected for safety",
+        )
     await _run_standard_risk_check(order, user_id)
     await _run_cvar_gate(user_id)
 
@@ -630,25 +745,43 @@ def _log_compliance(order: "OrderRequest", user_id: str) -> None:
         logger.error("Compliance log error: %s", comp_exc)
 
 
-async def _route_to_broker(order: "OrderRequest") -> Any:
+async def _route_to_broker(order: "OrderRequest", user_id: str) -> Any:
     """
     Submit the order to the broker and return the fill result.
 
     Raises HTTP 400 on broker rejection or unexpected error.
     """
+    if order.order_type != "market":
+        raise HTTPException(
+            status_code=422,
+            detail="This order route supports market orders only; use the advanced-order route for pending orders.",
+        )
     try:
         kwargs: dict[str, Any] = {}
         if order.stop_loss is not None:
             kwargs["stop_loss"] = order.stop_loss
         if order.take_profit is not None:
             kwargs["take_profit"] = order.take_profit
-        result = await _broker_call(
+        result = await _user_broker_call(
+            user_id,
             "place_market_order",
             symbol=order.symbol,
             side=order.side,
             quantity=order.quantity,
             **kwargs,
         )
+        # A stop the broker never received must not be reported as accepted.
+        # brokers/base.py cannot attach brackets at market entry for adapters
+        # without bracket support, so it flags the discard here rather than
+        # letting the caller believe the position is protected. See F151.
+        if getattr(result, "brackets_requested", False) and not getattr(result, "brackets_applied", True):
+            logger.error(
+                "Order %s filled but its stop_loss/take_profit was NOT placed with the "
+                "broker — position is UNPROTECTED (symbol=%s user=%s)",
+                getattr(result, "order_id", "?"),
+                order.symbol,
+                user_id,
+            )
         return result
     except HTTPException:
         raise
@@ -661,12 +794,23 @@ async def _route_to_broker(order: "OrderRequest") -> Any:
         except Exception as _exc:
             logger.debug("Suppressed exception: %s", _exc)
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Order submission failed — check server logs"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Order submission failed — check server logs",
         ) from None
 
 
-async def _broadcast_fill_ws(order: "OrderRequest", result: Any) -> None:
-    """Broadcast the fill over WebSocket. Best-effort — logs on failure."""
+async def _broadcast_fill_ws(order: "OrderRequest", result: Any, user_id: str) -> None:
+    """Send the fill to the trader who placed it. Best-effort — logs on failure.
+
+    This used ``broadcast("trades", …)``, so every fill — symbol, side, size and
+    price — went to every subscriber of the trades channel. That is the reported
+    behaviour in its most direct form: place an order and everyone else sees it
+    appear. Fills go to their owner now.
+
+    The legacy ``app_state.ws_manager`` fallback broadcast too and has no
+    per-user send, so it is used only when there is genuinely no ws_live manager
+    to route through, and it is logged when it happens.
+    """
     trade_msg = {
         "type": "trade_fill",
         "data": {
@@ -681,18 +825,20 @@ async def _broadcast_fill_ws(order: "OrderRequest", result: Any) -> None:
     try:
         from api.ws_live import get_live_manager as _get_live_mgr
 
-        await _get_live_mgr().broadcast("trades", trade_msg)
+        await _get_live_mgr().send_to_user(user_id, "trades", trade_msg)
         return
     except Exception as exc:
-        logger.debug("ws_live broadcast failed, trying ws_manager: %s", exc)
+        logger.debug("ws_live send_to_user failed, trying ws_manager: %s", exc)
 
-    # Fallback: legacy WebSocketManager on app_state (websockets-based).
+    # Fallback: legacy WebSocketManager on app_state (websockets-based). It has
+    # no per-user delivery, so the fill is dropped rather than shown to everyone.
     if not (hasattr(app_state, "ws_manager") and app_state.ws_manager is not None):
         return
-    try:
-        await app_state.ws_manager.broadcast(trade_msg)
-    except Exception as exc:
-        logger.warning("WebSocket broadcast failed: %s", exc)
+    logger.warning(
+        "Fill notification for user=%s not delivered: ws_live unavailable and the "
+        "legacy ws_manager cannot address a single user.",
+        user_id,
+    )
 
 
 def _send_fill_push(order: "OrderRequest", result: Any, user_id: str) -> None:
@@ -798,60 +944,103 @@ async def _record_fill(
       5. Paper-trading gate + online learner feedback
     """
 
-    # Normalise result: brokers return either an Order object or a fill dict.
-    def _get(attr: str, dict_key: str | None = None) -> Any:
-        """Get attribute from Order object or key from fill dict."""
-        if hasattr(result, attr):
-            return getattr(result, attr)
-        if isinstance(result, dict):
-            return result.get(dict_key or attr)
+    # Requested quantity and an order acknowledgement cannot establish a fill.
+    # Broker objects and dicts must carry explicit executed quantities/prices.
+    def _get(*names: str) -> Any:
+        for name in names:
+            value = result.get(name) if isinstance(result, dict) else getattr(result, name, None)
+            if value is not None:
+                return value
         return None
 
-    order_id = _get("id", "order_id") or "unknown"
-    fill_price = _get("average_fill_price", "fill_price") or 0.0
-    filled_qty = _get("filled_quantity", "quantity") or order.quantity
-
-    # Reject if broker signalled a failure status in the result.
-    # Order.status is an OrderStatus enum; normalise to lowercase string so
-    # the comparison works regardless of whether the broker returns an enum
-    # value (e.g. OrderStatus.REJECTED) or a plain string (e.g. "rejected").
+    raw_id = _get("id", "order_id")
+    order_id = str(raw_id) if raw_id is not None else "unknown"
     raw_status = _get("status")
-    result_status_str = (raw_status.value if hasattr(raw_status, "value") else str(raw_status or "")).lower()
-    if result_status_str in ("rejected", "error", "cancelled"):
-        # Prefer rejected_reason attribute (Order dataclass), then generic reason.
-        reason = _get("rejected_reason") or _get("reason") or result_status_str
-        logger.error(
-            "Order rejected by broker: user=%s symbol=%s side=%s status=%s reason=%s",
-            user_id,
-            order.symbol,
-            order.side,
-            result_status_str,
-            reason,
-        )
+    result_status = str(getattr(raw_status, "value", raw_status) or "").lower()
+    if result_status in ("rejected", "error", "cancelled"):
+        reason = _get("rejected_reason", "reason") or result_status
+        logger.error("Order rejected by broker: user=%s order=%s status=%s", user_id, order_id, result_status)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Order rejected: {reason}",
         )
 
+    raw_quantity = _get("filled_quantity")
+    if (
+        raw_id
+        and result_status in ("pending", "open", "accepted", "new", "submitted")
+        and (raw_quantity is None or raw_quantity == 0)
+    ):
+        return {
+            "status": result_status,
+            "order_id": order_id,
+            "filled_price": None,
+            "filled_quantity": 0.0,
+            "stop_loss_placed": None,
+        }
+
+    def _positive_number(value: Any) -> float | None:
+        if isinstance(value, bool):
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return number if math.isfinite(number) and number > 0 else None
+
+    filled_qty = _positive_number(raw_quantity)
+    fill_price = _positive_number(_get("average_fill_price", "average_price", "fill_price"))
+    if (
+        result_status not in ("filled", "partial", "partially_filled", "partial_fill")
+        or not raw_id
+        or filled_qty is None
+        or fill_price is None
+        or filled_qty > order.quantity
+    ):
+        logger.error("Broker fill unverified: user=%s order=%s status=%s", user_id, order_id, result_status)
+        return {
+            "status": "uncertain",
+            "order_id": order_id,
+            "reason": "Broker fill unverified; reconcile this order before retrying",
+            "filled_price": None,
+            "filled_quantity": None,
+            "stop_loss_placed": None,
+        }
+
+    from types import SimpleNamespace
+
+    # Every fill consumer gets actual execution values, including dict results
+    # and partial fills; none may send the requested size as the filled size.
+    executed_order = order.model_copy(update={"quantity": filled_qty})
+    executed_result = SimpleNamespace(
+        id=order_id,
+        average_fill_price=fill_price,
+        filled_quantity=filled_qty,
+        pnl=_get("pnl"),
+        commission=_get("commission"),
+    )
     logger.info(
-        "Order placed: user=%s symbol=%s side=%s qty=%s order_id=%s",
+        "Order filled: user=%s symbol=%s side=%s qty=%s order_id=%s",
         user_id,
         order.symbol,
         order.side,
-        order.quantity,
+        filled_qty,
         order_id,
     )
-    await _broadcast_fill_ws(order, result)
-    _send_fill_push(order, result, user_id)
-    _send_fill_email(order, result, user_id)
-    _increment_fill_metrics(order)
-    _notify_paper_gate_and_online_learner(order, result)
+    await _broadcast_fill_ws(executed_order, executed_result, user_id)
+    _send_fill_push(executed_order, executed_result, user_id)
+    _send_fill_email(executed_order, executed_result, user_id)
+    _increment_fill_metrics(executed_order)
+    _notify_paper_gate_and_online_learner(executed_order, executed_result)
 
+    brackets_requested = bool(_get("brackets_requested"))
+    sl_placed = bool(_get("brackets_applied")) if brackets_requested else None
     return {
-        "status": "success",
+        "status": ("success" if result_status == "filled" and filled_qty == order.quantity else "partial"),
         "order_id": order_id,
         "filled_price": fill_price,
         "filled_quantity": filled_qty,
+        "stop_loss_placed": sl_placed,
     }
 
 
@@ -906,20 +1095,32 @@ def _check_subscription_gate(user_id: str, role: str = "user") -> None:
     "/orders",
     status_code=status.HTTP_201_CREATED,
     response_model=OrderResponse,
-    summary="Place a market/limit/stop order",
+    summary="Place a market order",
 )
 @router.post(
     "/order",
     status_code=status.HTTP_201_CREATED,
     response_model=OrderResponse,
-    summary="Place a market/limit/stop order (legacy singular alias)",
+    summary="Place a market order (legacy singular alias)",
     include_in_schema=False,
 )
 async def place_order(
     order: OrderRequest,
+    response: Response,
     user: TokenPayload = Depends(require_kyc),
     _role: TokenPayload = Depends(require_role("trader")),
     _rl: None = Depends(_order_rate_limit_dep),
+    idempotency_key: str | None = Header(
+        None,
+        alias="Idempotency-Key",
+        max_length=200,
+        description=(
+            "Optional. Send a unique value per intended order and this endpoint "
+            "will place it at most once, returning the original response if the "
+            "request is retried. Strongly recommended for any client that retries "
+            "on timeout."
+        ),
+    ),
 ):
     """
     Place a new order.
@@ -941,11 +1142,51 @@ async def place_order(
     _check_trading_paused()  # soft halt set by superadmin /engine/pause
     _check_live_deployment_gates()  # Sharpe gate + CI model guard
     # Rate limit enforced via Depends(_order_rate_limit_dep) above.
-    await _validate_order(order)
-    await _apply_risk_checks(order, user.sub)
-    _log_compliance(order, user.sub)
-    result = await _route_to_broker(order)
-    return await _record_fill(order, result, user.sub)
+
+    # ── Idempotency ───────────────────────────────────────────────────────────
+    # Claimed before any side effect, so a retry cannot slip past the checks and
+    # reach the broker a second time. This guards client→API, which nothing
+    # covered.
+    #
+    # This block used to add that "UNIQUE(client_order_id) from migration
+    # b2c3d4e5f6a7 guards the engine→broker hop". It does not — see the column
+    # comment in database/models.py: no production writer sets it, so the
+    # constraint never fires. That hop is guarded by the write-ahead intent
+    # journal in execution/trade_executor.py::_journal_intent (S7-02). Naming a
+    # control that does not run is worse than recording the gap, because it
+    # closes the question.
+    body = order.model_dump()
+    if idempotency_key:
+        try:
+            replayed = _idem.begin(user.sub, idempotency_key, body)
+        except _idem.IdempotencyKeyReused as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from None
+        except _idem.IdempotencyConflict as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from None
+        if replayed is not None:
+            # The order already exists. Return the original response rather than
+            # placing a second one.
+            response.headers["Idempotency-Replayed"] = "true"
+            logger.info("order replay served from idempotency store for user %s", user.sub)
+            return replayed
+
+    try:
+        await _validate_order(order, user.sub)
+        await _apply_risk_checks(order, user.sub)
+        _log_compliance(order, user.sub)
+        result = await _route_to_broker(order, user.sub)
+        placed = await _record_fill(order, result, user.sub)
+    except Exception:
+        # Release rather than cache the failure: a rejected order (risk gate,
+        # broker error) must remain retryable with the same key, otherwise the
+        # client is locked out of ever placing it.
+        if idempotency_key:
+            _idem.release(user.sub, idempotency_key)
+        raise
+
+    if idempotency_key:
+        _idem.complete(user.sub, idempotency_key, body, jsonable_encoder(placed))
+    return placed
 
 
 @router.get("/orders", summary="List open and recent orders")
@@ -970,31 +1211,46 @@ async def get_orders(
     """
     orders: list[dict] = []
 
-    # 1. Live orders from broker
-    broker = getattr(app_state, "broker", None) if app_state else None
+    # 1. Live orders from this user's own account.
+    #
+    # This read used app_state.broker directly and applied no ownership filter
+    # of any kind, so every authenticated user saw every other user's live
+    # orders — symbol, side, size and price. It was the least protected of the
+    # trading reads: /positions at least filtered, this did not.
+    #
+    # On a live single-account venue the orders belong to the deployment rather
+    # than to the caller, and the broker cannot attribute them, so they are not
+    # shown at all; the DB fallback below returns the caller's own filled orders.
+    resolution = await _resolve_account(user.sub)
+    broker = resolution.broker if resolution.isolated else None
     if broker is not None:
         try:
             raw_orders = []
             if hasattr(broker, "get_orders"):
-                raw_orders = broker.get_orders() or []
+                raw_orders = await _call_on(broker, "get_orders") or []
             elif hasattr(broker, "get_open_orders"):
-                raw_orders = broker.get_open_orders() or []
+                raw_orders = await _call_on(broker, "get_open_orders") or []
 
             for o in raw_orders:
                 o_dict = o.__dict__ if hasattr(o, "__dict__") else (o if isinstance(o, dict) else {})
-                order_status = str(o_dict.get("status", "open")).lower()
+                raw_status = o_dict.get("status", "open")
+                order_status = str(getattr(raw_status, "value", raw_status)).lower()
                 if status_filter and order_status != status_filter.lower():
                     continue
                 orders.append(
                     {
                         "order_id": str(o_dict.get("order_id") or o_dict.get("id", "")),
                         "symbol": str(o_dict.get("symbol", "")),
-                        "side": str(o_dict.get("side", "")),
-                        "order_type": str(o_dict.get("order_type") or o_dict.get("type", "market")),
+                        "side": str(getattr(o_dict.get("side"), "value", o_dict.get("side", ""))),
+                        "order_type": str(getattr(o_dict.get("type"), "value", o_dict.get("order_type") or "market")),
                         "quantity": float(o_dict.get("quantity") or o_dict.get("units", 0)),
-                        "price": float(o_dict.get("price") or o_dict.get("limit_price") or 0),
+                        "price": float(
+                            o_dict.get("average_price") or o_dict.get("price") or o_dict.get("limit_price") or 0
+                        ),
                         "status": order_status,
-                        "created_at": str(o_dict.get("created_at") or o_dict.get("time", "")),
+                        "created_at": str(
+                            o_dict.get("timestamp") or o_dict.get("created_at") or o_dict.get("time", "")
+                        ),
                         "filled_at": str(o_dict.get("filled_at") or o_dict.get("fill_time") or ""),
                     }
                 )
@@ -1024,7 +1280,13 @@ async def get_orders(
             )
 
     page = orders[offset : offset + limit]
-    return {"orders": page, "count": len(page), "total": len(orders), "offset": offset, "limit": limit}
+    return {
+        "orders": page,
+        "count": len(page),
+        "total": len(orders),
+        "offset": offset,
+        "limit": limit,
+    }
 
 
 @router.get("/history", summary="Trade history (alias for /trades)")
@@ -1063,12 +1325,12 @@ async def get_balance(user: TokenPayload = Depends(get_current_user)):
     daily_pnl, currency.
     """
     broker = getattr(app_state, "broker", None) if app_state else None
-    if broker is None:
+    if broker is None and not (await _resolve_account(user.sub)).isolated:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Broker not available",
         )
-    raw = await _broker_call("get_account_info")
+    raw = await _user_broker_call(user.sub, "get_account_info")
 
     def _f(obj, *keys, default=0.0):
         for k in keys:
@@ -1103,23 +1365,25 @@ async def get_balance(user: TokenPayload = Depends(get_current_user)):
     }
 
 
-def _owned_position_ids(user: TokenPayload) -> set[str] | None:
-    """IDs of the open positions belonging to *user*, or None for operators.
+def _owned_position_ids(user: TokenPayload) -> set[str]:
+    """IDs of the open positions belonging to *user*.
 
-    Returning None means "no filtering" and is reserved for admin/superadmin,
-    who are expected to see the whole book.
+    Used **only** when the caller's account is not isolated — i.e. on a live
+    single-account venue, where one real account is shared by the deployment and
+    the broker cannot tell two users apart. On a paper deployment each user has
+    their own broker (``core.account_registry``), so its ``get_positions()``
+    already returns their rows and only theirs; filtering on top of that would
+    hide a user's own positions, because paper position ids are symbols and do
+    not match the database row ids.
 
-    app_state.broker is a single process-wide paper engine shared by every
-    logged-in user, so its get_positions() returns EVERYONE's positions. Without
-    this filter each user saw every other user's open trades — sizes, entries
-    and P&L — on their own screen.
+    Fail closed: a broker position with no owning DB row is hidden rather than
+    shown to everyone.
 
-    Fail closed: a broker position with no owning DB row is hidden from ordinary
-    users rather than shown to all of them. Unowned rows are logged so the gap
-    is visible instead of silently swallowing a user's own position.
+    Operators are not exempt. This used to return ``None`` — meaning *apply no
+    filter* — for admin and superadmin, which is why a superadmin saw, and was
+    seen in, the whole book. Whole-book access now lives on the operator
+    endpoints, which name the account explicitly and are audited.
     """
-    if user.role in ("admin", "superadmin"):
-        return None
     if app_state is None or getattr(app_state, "db_session_factory", None) is None:
         # No database to establish ownership. Showing the shared book to an
         # ordinary user would leak other traders' activity, so show nothing.
@@ -1148,30 +1412,36 @@ def _owned_position_ids(user: TokenPayload) -> set[str] | None:
 async def get_positions(
     user: TokenPayload = Depends(get_current_user),
 ):
-    """Get the authenticated user's open positions.
+    """Get the authenticated user's open positions — theirs and only theirs.
 
-    Operators (admin/superadmin) see the whole book; everyone else sees only
-    the positions they own — see _owned_position_ids for why that filter is
-    necessary and why it fails closed.
+    Every role, including admin and superadmin, sees its own account here. The
+    whole book is available on the operator endpoints, which say so and are
+    audited.
 
     Returns an empty list when the broker is not yet initialised so the
     frontend positions table renders cleanly during cold-start.
     """
-    if not app_state or not app_state.broker:
+    if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
         return []
 
-    positions = await _broker_call("get_positions")
+    resolution = await _resolve_account(user.sub)
+    positions = await _call_on(resolution.broker, "get_positions")
 
-    owned = _owned_position_ids(user)
-    if owned is not None:
+    if not resolution.isolated:
+        # Live single-account venue: one real account behind every user, so the
+        # broker cannot separate them and database ownership is the only
+        # attribution available. Fails closed — an unattributable position is
+        # hidden rather than shown to everyone.
+        owned = _owned_position_ids(user)
         total = len(positions)
         positions = [p for p in positions if str(getattr(p, "id", "")) in owned]
         if total != len(positions):
             logger.debug(
-                "Positions filtered by ownership: user=%s visible=%d hidden=%d",
+                "Positions filtered by ownership: user=%s visible=%d hidden=%d (%s)",
                 user.sub,
                 len(positions),
                 total - len(positions),
+                resolution.reason,
             )
 
     result = []
@@ -1215,43 +1485,23 @@ async def close_position(
     user: TokenPayload = Depends(require_role("trader")),
 ):
     """Close a specific position. Requires: role >= 'trader'."""
-    if not app_state or not app_state.broker:
+    if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Broker not initialised — cannot close position. The paper trading engine starts automatically on server startup.",
         )
 
-    # Ownership check: verify the position belongs to the requesting user.
-    # Positions opened via the DB-backed path carry user_id; broker-native
-    # positions (no DB row) fall through and are allowed for role >= trader.
-    if app_state.db_session_factory is not None:
-        try:
-            from database.models import Position as _Pos
+    resolution = await _resolve_account(user.sub)
+    # An isolated paper broker physically holds only this caller's positions.
+    # A shared venue requires positive database attribution; missing rows or
+    # failed queries are not permission to close another trader's position.
+    if not resolution.isolated and position_id not in _owned_position_ids(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Position ownership could not be verified for this user",
+        )
 
-            with app_state.db_session_factory() as _db:
-                _pos_row = _db.query(_Pos).filter(_Pos.id == position_id).first()
-                if (
-                    _pos_row is not None
-                    and _pos_row.user_id
-                    and _pos_row.user_id != user.sub
-                    and user.role not in ("admin", "superadmin")
-                ):
-                    logger.warning(
-                        "IDOR blocked: user=%s tried to close position=%s owned by user=%s",
-                        user.sub,
-                        position_id,
-                        _pos_row.user_id,
-                    )
-                    raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail="You do not own this position",
-                    )
-        except HTTPException:
-            raise
-        except Exception as _idor_exc:
-            logger.debug("Ownership check skipped (non-fatal): %s", _idor_exc)
-
-    success = await _broker_call("close_position", position_id)
+    success = await _user_broker_call(user.sub, "close_position", position_id)
     if not success:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1296,7 +1546,7 @@ async def close_position(
                 _loop = _asyncio.get_running_loop()
                 _loop.create_task(_orch.event_bus.publish(_event))
             except RuntimeError:  # nosec B110 — no running loop in sync context; publish is non-fatal
-                pass
+                logger.debug("POSITION_CLOSED event not published: no running event loop")
     except Exception as _pc_exc:
         logger.debug("POSITION_CLOSED event publish skipped: %s", _pc_exc)
 
@@ -1325,23 +1575,27 @@ async def close_all_positions(
     user: TokenPayload = Depends(require_role("trader")),
 ):
     """Close all open positions. Requires: role >= 'trader'."""
-    if not app_state or not app_state.broker:
+    if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Broker not initialised — cannot close positions. The paper trading engine starts automatically on server startup.",
         )
 
-    owned = _owned_position_ids(user)
-    if owned is None:
-        # Operator: close-all genuinely means the whole book.
-        closed = await _broker_call("close_all_positions")
-        logger.info("All positions closed by operator: user=%s count=%s", user.sub, closed)
-        return {"status": "success", "closed_positions": closed}
+    resolution = await _resolve_account(user.sub)
 
-    # Ordinary user: close only their own. app_state.broker is a single
-    # process-wide paper engine, so the broker's own close_all_positions()
-    # would liquidate every other trader's book as well — a destructive
-    # cross-user action reachable from the "Close All" button.
+    if resolution.isolated:
+        # The account holds this user's positions and nobody else's, so
+        # close-all means exactly what it says and cannot reach another book.
+        closed = await _call_on(resolution.broker, "close_all_positions")
+        count = len(closed) if isinstance(closed, list) else closed
+        logger.info("All own positions closed: user=%s count=%s", user.sub, count)
+        return {"status": "success", "closed_positions": count}
+
+    # Live single-account venue: the broker's own close_all_positions() would
+    # liquidate every other trader's book as well — a destructive cross-user
+    # action reachable from the "Close All" button — so close only the positions
+    # attributable to this user.
+    owned = _owned_position_ids(user)
     if not owned:
         return {"status": "success", "closed_positions": 0}
 
@@ -1349,7 +1603,7 @@ async def close_all_positions(
     failed: list[str] = []
     for pos_id in owned:
         try:
-            if await _broker_call("close_position", pos_id):
+            if await _user_broker_call(user.sub, "close_position", pos_id):
                 closed += 1
             else:
                 failed.append(pos_id)
@@ -1357,7 +1611,12 @@ async def close_all_positions(
             failed.append(pos_id)
             logger.warning("close_all: could not close position=%s for user=%s: %s", pos_id, user.sub, exc)
     if failed:
-        logger.warning("close_all partially completed: user=%s closed=%d failed=%d", user.sub, closed, len(failed))
+        logger.warning(
+            "close_all partially completed: user=%s closed=%d failed=%d",
+            user.sub,
+            closed,
+            len(failed),
+        )
     logger.info("Own positions closed: user=%s count=%d", user.sub, closed)
     return {"status": "success", "closed_positions": closed}
 
@@ -1378,13 +1637,16 @@ async def modify_position(
 ):
     """Modify SL/TP/trailing-stop on an open position. Requires: role >= 'trader'."""
     _check_kill_switch()
-    if not app_state or not app_state.broker:
+    if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Broker not initialised.",
         )
 
-    broker = app_state.broker
+    resolution = await _resolve_account(user.sub)
+    broker = resolution.broker
+    if not resolution.isolated:
+        raise HTTPException(status_code=403, detail="This operation requires an isolated user account")
     modify_fn = getattr(broker, "modify_position", None)
     if modify_fn is None:
         raise HTTPException(
@@ -1394,15 +1656,9 @@ async def modify_position(
 
     try:
         result = await asyncio.wait_for(
-            asyncio.coroutine(modify_fn)(
-                position_id,
-                stop_loss=req.stop_loss,
-                take_profit=req.take_profit,
-                trailing_stop=req.trailing_stop,
-            )
-            if asyncio.iscoroutinefunction(modify_fn)
-            else asyncio.to_thread(
-                modify_fn,
+            _call_on(
+                broker,
+                "modify_position",
                 position_id,
                 stop_loss=req.stop_loss,
                 take_profit=req.take_profit,
@@ -1412,6 +1668,10 @@ async def modify_position(
         )
     except TimeoutError:
         raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail="Broker timeout.") from None
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Position not found in your account.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         logger.exception("modify_position failed: %s", exc)
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Broker operation failed.") from exc
@@ -1438,13 +1698,16 @@ async def partial_close_position(
 ):
     """Close a portion of an open position. Requires: role >= 'trader'."""
     _check_kill_switch()
-    if not app_state or not app_state.broker:
+    if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Broker not initialised.",
         )
 
-    broker = app_state.broker
+    resolution = await _resolve_account(user.sub)
+    broker = resolution.broker
+    if not resolution.isolated:
+        raise HTTPException(status_code=403, detail="This operation requires an isolated user account")
     partial_fn = getattr(broker, "partial_close_position", None)
     if partial_fn is None:
         # Fallback: close full position if broker doesn't support partial close
@@ -1455,13 +1718,15 @@ async def partial_close_position(
 
     try:
         result = await asyncio.wait_for(
-            asyncio.to_thread(partial_fn, position_id, req.quantity)
-            if not asyncio.iscoroutinefunction(partial_fn)
-            else partial_fn(position_id, req.quantity),
+            _call_on(broker, "partial_close_position", position_id, req.quantity),
             timeout=10.0,
         )
     except TimeoutError:
         raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail="Broker timeout.") from None
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Position not found in your account.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         logger.exception("partial_close_position failed: %s", exc)
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Broker operation failed.") from exc
@@ -1485,14 +1750,14 @@ async def hedge_position(
 ):
     """Place an equal-and-opposite order to hedge an open position. Requires: role >= 'trader'."""
     _check_kill_switch()
-    if not app_state or not app_state.broker:
+    if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Broker not initialised.",
         )
 
     # Fetch the position to mirror
-    positions = await _broker_call("get_positions")
+    positions = await _user_broker_call(user.sub, "get_positions")
     target = next((p for p in positions if str(p.id) == position_id), None)
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Position not found.") from None
@@ -1508,7 +1773,7 @@ async def hedge_position(
         quantity=hedge_qty,
         order_type="market",
     )
-    result = await _route_to_broker(hedge_order)
+    result = await _route_to_broker(hedge_order, user.sub)
     logger.info(
         "Hedge placed: user=%s position_id=%s hedge_side=%s qty=%s",
         user.sub,
@@ -1534,13 +1799,16 @@ async def cancel_order(
 ):
     """Cancel a pending order. Requires: role >= 'trader'."""
     _check_kill_switch()
-    if not app_state or not app_state.broker:
+    if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Broker not initialised.",
         )
 
-    broker = app_state.broker
+    resolution = await _resolve_account(user.sub)
+    broker = resolution.broker
+    if not resolution.isolated:
+        raise HTTPException(status_code=403, detail="This operation requires an isolated user account")
     cancel_fn = getattr(broker, "cancel_order", None)
     if cancel_fn is None:
         raise HTTPException(
@@ -1550,9 +1818,11 @@ async def cancel_order(
 
     try:
         result = await asyncio.wait_for(
-            asyncio.to_thread(cancel_fn, order_id)
-            if not asyncio.iscoroutinefunction(cancel_fn)
-            else cancel_fn(order_id),
+            (
+                asyncio.to_thread(cancel_fn, order_id)
+                if not asyncio.iscoroutinefunction(cancel_fn)
+                else cancel_fn(order_id)
+            ),
             timeout=10.0,
         )
     except TimeoutError:
@@ -1576,13 +1846,16 @@ async def modify_order(
 ):
     """Modify a pending order. Requires: role >= 'trader'."""
     _check_kill_switch()
-    if not app_state or not app_state.broker:
+    if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Broker not initialised.",
         )
 
-    broker = app_state.broker
+    resolution = await _resolve_account(user.sub)
+    broker = resolution.broker
+    if not resolution.isolated:
+        raise HTTPException(status_code=403, detail="This operation requires an isolated user account")
     modify_fn = getattr(broker, "modify_order", None)
     if modify_fn is None:
         raise HTTPException(
@@ -1593,9 +1866,11 @@ async def modify_order(
     kwargs = {k: v for k, v in req.model_dump().items() if v is not None}
     try:
         result = await asyncio.wait_for(
-            asyncio.to_thread(modify_fn, order_id, **kwargs)
-            if not asyncio.iscoroutinefunction(modify_fn)
-            else modify_fn(order_id, **kwargs),
+            (
+                asyncio.to_thread(modify_fn, order_id, **kwargs)
+                if not asyncio.iscoroutinefunction(modify_fn)
+                else modify_fn(order_id, **kwargs)
+            ),
             timeout=10.0,
         )
     except TimeoutError:
@@ -1664,9 +1939,11 @@ async def get_order_book_depth(
         if depth_fn is not None:
             try:
                 book = await asyncio.wait_for(
-                    asyncio.to_thread(depth_fn, symbol, levels)
-                    if not asyncio.iscoroutinefunction(depth_fn)
-                    else depth_fn(symbol, levels),
+                    (
+                        asyncio.to_thread(depth_fn, symbol, levels)
+                        if not asyncio.iscoroutinefunction(depth_fn)
+                        else depth_fn(symbol, levels)
+                    ),
                     timeout=5.0,
                 )
                 if book and getattr(book, "bids", None) and getattr(book, "asks", None):
@@ -2010,25 +2287,53 @@ async def get_account(
     """
     Return a complete AccountMetrics payload for the authenticated user.
 
-    Fields returned (all required by the frontend AccountMetrics type):
+    Fields returned:
       balance, equity, margin_used, margin_free, margin_level,
       daily_pnl, daily_pnl_pct, total_pnl, win_rate, sharpe_ratio,
       sortino_ratio, max_drawdown, open_trades, open_risk_pct,
       cvar_95, kill_switch, unrealized_pnl, currency, account_id
+
+    **win_rate, sharpe_ratio, sortino_ratio and max_drawdown are nullable.**
+    Each is a statistic over closed trades, and AccountMetrics documents every
+    one of them as absent until there are enough of those to compute it — a
+    decision recorded under audit #37. `null` means "not measurable yet", and
+    is not the same claim as 0.
+
+    This docstring previously said every field was "required by the frontend
+    AccountMetrics type". That was the opposite of what the type says, and the
+    code matched the docstring: a new account was sent win_rate 0.0 and
+    sharpe_ratio 0.0, which the Dashboard rendered as a 0.0% win rate in red
+    and a 0.00 Sharpe in red, while the same absence of trades made
+    max_drawdown 0.0 and painted it green. Three statistics, one cause, two
+    failures and a success — none of them measuring anything.
+
+    win_rate and max_drawdown are percentages 0-100 on both paths.
     """
     import math as _math
+
+    from analytics.ratios import downside_deviation as _downside_deviation
     import os as _os
 
     # ── Broker account info ───────────────────────────────────────────────────
-    if not app_state or not app_state.broker:
+    if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
         # Paper mode: seed balance from env, enrich with real DB trade stats
         starting = float(_os.getenv("PAPER_STARTING_BALANCE", "100000"))
 
-        # Pull real trade stats from DB even in paper mode
-        _win_rate = 0.0
-        _sharpe = 0.0
-        _sortino = 0.0
-        _max_dd = 0.0
+        # Pull real trade stats from DB even in paper mode.
+        #
+        # These four start as None, not 0.0. Every one of them is a statistic
+        # over closed trades, and AccountMetrics documents each as absent until
+        # there are enough of those to compute it. Sending 0.0 instead makes a
+        # claim the server cannot support, and the Dashboard's own `has()`
+        # helper exists to render an em-dash for exactly this case — its
+        # comment reads "a fabricated zero Sharpe reads as a real, terrible
+        # Sharpe". It was doing that correctly against a payload that never
+        # gave it the chance.
+        _win_rate: float | None = None
+        _sharpe: float | None = None
+        _sortino: float | None = None
+        _max_dd: float | None = None
+        _dd_peak = 0.0
         _total_pnl = 0.0
         _open_trades = 0
         _open_risk_pct = 0.0
@@ -2068,7 +2373,7 @@ async def get_account(
                     _balance = round(starting + _total_pnl, 2)
                     wins = [p for p in pnls if p > 0]
                     # win_rate as percentage 0-100 (consistent with live-broker path)
-                    _win_rate = round(len(wins) / len(pnls) * 100, 2) if pnls else 0.0
+                    _win_rate = round(len(wins) / len(pnls) * 100, 2) if pnls else None
 
                     # Equity curve for drawdown + Sharpe
                     eq_vals: list[float] = []
@@ -2081,9 +2386,9 @@ async def get_account(
                     for v in eq_vals:
                         peak = max(peak, v)
                         dd = (peak - v) / peak if peak > 0 else 0.0
-                        _max_dd = max(_max_dd, dd)
+                        _dd_peak = max(_dd_peak, dd)
                     # max_drawdown as percentage 0-100 (consistent with live-broker path)
-                    _max_dd = round(_max_dd * 100, 2)
+                    _max_dd = round(_dd_peak * 100, 2) if pnls else None
 
                     if len(pnls) >= 10:
                         rets = [pnls[i] / eq_vals[i - 1] if eq_vals[i - 1] > 0 else 0.0 for i in range(1, len(pnls))]
@@ -2091,12 +2396,15 @@ async def get_account(
                             mean_r = sum(rets) / len(rets)
                             var_r = sum((r - mean_r) ** 2 for r in rets) / len(rets)
                             std_r = _math.sqrt(var_r) if var_r > 0 else 0.0
-                            _sharpe = round((mean_r / std_r) * _math.sqrt(252), 3) if std_r > 0 else 0.0
-                            neg_rets = [r for r in rets if r < 0]
-                            if neg_rets:
-                                down_var = sum(r**2 for r in neg_rets) / len(neg_rets)
-                                down_std = _math.sqrt(down_var)
-                                _sortino = round((mean_r / down_std) * _math.sqrt(252), 3) if down_std > 0 else 0.0
+                            _sharpe = round((mean_r / std_r) * _math.sqrt(252), 3) if std_r > 0 else None
+                            # Downside deviation divides the summed shortfall by
+                            # ALL periods, not just the losing ones — dividing by
+                            # len(neg_rets) is a different statistic and read
+                            # ~30% high on the negatively skewed shape strategies
+                            # produce (F120). Shared with every other Sortino in
+                            # the repository via analytics.ratios.
+                            down_std = _downside_deviation(rets)
+                            _sortino = round((mean_r / down_std) * _math.sqrt(252), 3) if down_std > 0 else None
                             sorted_rets = sorted(rets)
                             cutoff = max(1, int(len(sorted_rets) * 0.05))
                             _cvar_95 = round(abs(sum(sorted_rets[:cutoff]) / cutoff), 6)
@@ -2128,7 +2436,7 @@ async def get_account(
         _margin_used = 0.0
         _MARGIN_RATE = 0.02  # 2% paper margin requirement (matches PaperTradingBroker)
         try:
-            _bpos = await _broker_call("get_positions")
+            _bpos = await _user_broker_call(user.sub, "get_positions")
             if _bpos:
                 _open_trades = len(_bpos)
                 _unrealized = round(sum(float(getattr(p, "unrealized_pnl", 0) or 0.0) for p in _bpos), 2)
@@ -2161,7 +2469,18 @@ async def get_account(
             "equity": _equity,
             "margin_used": _margin_used,
             "margin_free": round(max(_equity - _margin_used, 0.0), 2),
-            "margin_level": margin_level(_equity, _margin_used),
+            # `_margin_level`, not `margin_level`. Both names are imported at the
+            # top of this module for the same function, but further down this
+            # same function `margin_level` is *assigned* (twice, in the live
+            # branch). An assignment anywhere in a function makes the name local
+            # for the whole function, so reading it here — before those lines
+            # run, and on a path where they never run — raised
+            #     UnboundLocalError: cannot access local variable 'margin_level'
+            # This is the paper branch, which is the branch that executes in the
+            # current deployment: GET /api/trading/account returned 500 for
+            # every user, every time. It is what the diagnostics suite reported
+            # as "route_health: 1 route(s) returning 5xx errors".
+            "margin_level": _margin_level(_equity, _margin_used),
             "daily_pnl": _daily_pnl,
             "daily_pnl_pct": _daily_pnl_pct,
             "total_pnl": _total_pnl,
@@ -2177,7 +2496,7 @@ async def get_account(
             "currency": "USD",
         }
 
-    raw = await _broker_call("get_account_info")
+    raw = await _user_broker_call(user.sub, "get_account_info")
 
     def _f(obj, *keys, default=0.0):
         for k in keys:
@@ -2206,10 +2525,13 @@ async def get_account(
     daily_pnl_pct = round((daily_pnl / balance * 100) if balance > 0 else 0.0, 4)
 
     # ── Trade statistics from DB ──────────────────────────────────────────────
-    win_rate = 0.0
-    sharpe_ratio = 0.0
-    sortino_ratio = 0.0
-    max_drawdown = 0.0
+    # None until there are closed trades to compute them from — see the paper
+    # branch above for why these four are not 0.0.
+    win_rate: float | None = None
+    sharpe_ratio: float | None = None
+    sortino_ratio: float | None = None
+    max_drawdown: float | None = None
+    _dd_peak_live = 0.0
     total_pnl = 0.0
     open_trades = 0
     open_risk_pct = 0.0
@@ -2242,7 +2564,7 @@ async def get_account(
                 pnls = [float(t.realized_pnl or 0.0) for t in closed]
                 total_pnl = round(sum(pnls), 2)
                 wins = [p for p in pnls if p > 0]
-                win_rate = round(len(wins) / len(pnls) * 100, 2) if pnls else 0.0
+                win_rate = round(len(wins) / len(pnls) * 100, 2) if pnls else None
 
                 # Equity curve for drawdown + Sharpe
                 starting = float(_os.getenv("PAPER_STARTING_BALANCE", "100000"))
@@ -2257,8 +2579,8 @@ async def get_account(
                 for v in eq_vals:
                     peak = max(peak, v)
                     dd = (peak - v) / peak if peak > 0 else 0.0
-                    max_drawdown = max(max_drawdown, dd)
-                max_drawdown = round(max_drawdown * 100, 2)  # as %
+                    _dd_peak_live = max(_dd_peak_live, dd)
+                max_drawdown = round(_dd_peak_live * 100, 2) if pnls else None  # as %
 
                 # Sharpe (annualised, daily returns)
                 if len(pnls) >= 10:
@@ -2267,14 +2589,15 @@ async def get_account(
                         mean_r = sum(rets) / len(rets)
                         var_r = sum((r - mean_r) ** 2 for r in rets) / len(rets)
                         std_r = _math.sqrt(var_r) if var_r > 0 else 0.0
-                        sharpe_ratio = round((mean_r / std_r) * _math.sqrt(252), 3) if std_r > 0 else 0.0
+                        sharpe_ratio = round((mean_r / std_r) * _math.sqrt(252), 3) if std_r > 0 else None
 
-                        # Sortino (downside deviation only)
-                        neg_rets = [r for r in rets if r < 0]
-                        if neg_rets:
-                            down_var = sum(r**2 for r in neg_rets) / len(neg_rets)
-                            down_std = _math.sqrt(down_var)
-                            sortino_ratio = round((mean_r / down_std) * _math.sqrt(252), 3) if down_std > 0 else 0.0
+                        # Sortino: RMS shortfall below zero over ALL periods.
+                        # Dividing by len(neg_rets) instead is a different
+                        # statistic and read ~30% high on negatively skewed
+                        # returns (F120); shared now via analytics.ratios so the
+                        # dashboard and the backtester cannot disagree.
+                        down_std = _downside_deviation(rets)
+                        sortino_ratio = round((mean_r / down_std) * _math.sqrt(252), 3) if down_std > 0 else None
 
                         # CVaR 95% (average of worst 5% returns)
                         sorted_rets = sorted(rets)
@@ -2298,7 +2621,7 @@ async def get_account(
     # summary reports 0 open trades / $0 margin while positions are actually
     # open. Use get_positions() so /account always agrees with /positions.
     try:
-        _bpos = await _broker_call("get_positions")
+        _bpos = await _user_broker_call(user.sub, "get_positions")
         if _bpos:
             _MARGIN_RATE = 0.02  # matches PaperTradingBroker paper margin
             open_trades = len(_bpos)
@@ -2315,6 +2638,17 @@ async def get_account(
             open_risk_pct = round((_bnotional / equity * 100) if equity > 0 else 0.0, 2)
     except Exception as _exc:
         logger.debug("Broker position reconciliation (live branch) failed: %s", _exc)
+
+    resolution = await _resolve_account(user.sub)
+    if resolution.isolated and hasattr(resolution.broker, "get_closed_trades"):
+        paper = resolution.broker
+        history = paper.get_closed_trades()
+        total_pnl = round(balance - paper.initial_balance + unrealized, 2)
+        today = datetime.now(UTC).date()
+        daily_pnl = sum(t.realized_pnl for t in history if t.exit_time.date() == today)
+        daily_pnl_pct = round(daily_pnl / paper.initial_balance * 100, 4) if paper.initial_balance > 0 else 0.0
+        win_rate = round(sum(t.realized_pnl > 0 for t in history) / len(history) * 100, 2) if history else None
+        open_trades = len(paper.positions)
 
     # ── Kill switch state — use the injected helper so tests can override ─────
     kill_switch_active = False
@@ -2344,6 +2678,11 @@ async def get_account(
         "cvar_95": cvar_95,
         "kill_switch": kill_switch_active,
         "currency": _s(raw, "currency", "base_currency", default="USD"),
+        # Whether these figures are this user's alone. False means the
+        # deployment is on a live single-account venue where one real account
+        # sits behind every user, so the balance shown is the deployment's. The
+        # caller is told rather than left to assume.
+        "isolated": (await _resolve_account(user.sub)).isolated,
     }
 
 
@@ -2483,6 +2822,57 @@ async def get_prices(
     # All paths exhausted — return empty dict (not 503) so the frontend
     # REST poll doesn't hang and can show the no_live_feed banner instead.
     return {}
+
+
+# Timeframes `_load_gold_history_csv` can actually serve. Kept beside it so the
+# two cannot drift: a list that promised a timeframe the loader refuses would
+# send the operator to a second failure.
+_CSV_FALLBACK_TIMEFRAMES: tuple[str, ...] = ("1d", "1w")
+
+
+def _servable_fallback_timeframes(symbol: str) -> tuple[str, ...]:
+    """Timeframes this deployment can serve for *symbol* with no live feed.
+
+    Only the bundled gold history qualifies — it is the one source that needs
+    neither the price engine nor the network. Everything else depends on a feed
+    that is either up or is not, and claiming otherwise would be a promise the
+    next request breaks.
+    """
+    return _CSV_FALLBACK_TIMEFRAMES if symbol.upper() == "XAUUSD" else ()
+
+
+def _ohlcv_unavailable_detail(symbol: str, timeframe: str) -> dict:
+    """The 503 body, naming what WOULD work.
+
+    The refusal itself was already honest: it declines to fabricate bars and
+    names the feed to configure. What it did not say is that another timeframe
+    is sitting right there.
+
+    That matters most on `/ai-chart-dashboard`, which renders six panels at 1h.
+    Measured 2026-09-15, five of those six symbols have a working yfinance
+    ticker and one does not — XAUUSD, the instrument this platform trades,
+    whose ticker is deliberately empty because Yahoo delisted the contract. So
+    the gold panel is the one that fails, it is first in the grid, and an
+    operator reading "no data" concludes the instrument is broken rather than
+    the timeframe.
+    """
+    available = _servable_fallback_timeframes(symbol)
+    message = (
+        f"No real OHLCV data available for {symbol} {timeframe}. "
+        "The price engine and all fallback feeds are currently unavailable. "
+        "Configure a live data feed (GOLDAPI_IO_KEY, OANDA_API_KEY, etc.)."
+    )
+    if available:
+        message += " Bundled history can still serve " + ", ".join(available) + " for this symbol without any feed."
+    return {
+        "error": "ohlcv_unavailable",
+        "message": message,
+        "symbol": symbol,
+        "timeframe": timeframe,
+        # Machine-readable so a chart can offer the switch rather than making
+        # the operator parse a sentence.
+        "available_timeframes": list(available),
+    }
 
 
 def _load_gold_history_csv(timeframe: str, limit: int) -> list[dict]:
@@ -2669,12 +3059,22 @@ async def get_ohlcv(
             # yfinance only provides 1h data for up to 730 days but fetching that
             # much is slow — cap at 60d which gives ~1440 bars (enough for any chart).
             _TF_MAP = {
+                # Periods are the maximum each interval supports at the source.
+                # 1h and 4h were pinned to "60d" with the note "~1440 bars —
+                # fast, plenty of history". It is not plenty: 60 days of hourly
+                # candles is what the deployed chart showed on the 1h tab —
+                # roughly Jul→Aug — and there was no way to scroll further back
+                # because the data had never been fetched. Yahoo serves 1h out
+                # to 730 days, so two years were available and unused.
+                #
+                # 1m/5m/15m/30m stay where they are: those are Yahoo's own hard
+                # limits, not ours.
                 "1m": ("1m", "7d"),
                 "5m": ("5m", "60d"),
                 "15m": ("15m", "60d"),
                 "30m": ("30m", "60d"),
-                "1h": ("1h", "60d"),  # ~1440 bars — fast, plenty of history
-                "4h": ("1h", "60d"),  # fetch 1h then resample → 4h
+                "1h": ("1h", "730d"),  # Yahoo's maximum for hourly (~2 years)
+                "4h": ("1h", "730d"),  # fetch 1h then resample → 4h
                 "1d": ("1d", "max"),  # full daily history (gold back to ~2000)
                 "1w": ("1wk", "max"),  # full weekly history
             }
@@ -2748,16 +3148,7 @@ async def get_ohlcv(
     )
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail={
-            "error": "ohlcv_unavailable",
-            "message": (
-                f"No real OHLCV data available for {symbol} {timeframe}. "
-                "The price engine and all fallback feeds are currently unavailable. "
-                "Configure a live data feed (GOLDAPI_IO_KEY, OANDA_API_KEY, etc.)."
-            ),
-            "symbol": symbol,
-            "timeframe": timeframe,
-        },
+        detail=_ohlcv_unavailable_detail(symbol, timeframe),
     )
 
 
@@ -2831,9 +3222,11 @@ async def get_brain_state(
                 "status": system_state,
                 "active_strategies": active_strategies,
                 "confidence": confidence,
-                "updated_at": datetime.fromtimestamp(raw.get("timestamp", 0), tz=UTC).isoformat()
-                if raw.get("timestamp")
-                else datetime.now(UTC).isoformat(),
+                "updated_at": (
+                    datetime.fromtimestamp(raw.get("timestamp", 0), tz=UTC).isoformat()
+                    if raw.get("timestamp")
+                    else datetime.now(UTC).isoformat()
+                ),
             }
         except Exception as _exc:
             logger.debug("brain state serialisation failed: %s", _exc)
@@ -2958,26 +3351,119 @@ _TRADE_CSV_FIELDS = [
 ]
 
 
+def _trade_identity(t) -> str:
+    """Stable identity for dedupe — ``trade_id`` when present, else the row id."""
+    return str(getattr(t, "trade_id", None) or getattr(t, "id", "") or "")
+
+
+def _trade_sort_key(t) -> float:
+    """``entry_time`` as a comparable UTC timestamp; a missing time sorts oldest.
+
+    Broker trades carry timezone-aware datetimes and DB rows naive ones (SQLite
+    has no tz), so both are normalised to a POSIX timestamp before comparing —
+    a bare ``sorted`` would raise ``TypeError`` on the mixed pair.
+    """
+    import datetime as _dt
+
+    et = getattr(t, "entry_time", None)
+    if et is None:
+        return float("-inf")
+    try:
+        if getattr(et, "tzinfo", None) is None:
+            et = et.replace(tzinfo=_dt.UTC)
+        return et.timestamp()
+    except Exception:  # nosec B110
+        return float("-inf")
+
+
+def _normalise_symbol_filter(symbol: str | None) -> str | None:
+    """Canonicalise a symbol filter (``xau/usd`` → ``XAUUSD``), or None."""
+    if not symbol:
+        return None
+    try:
+        from utils.symbol import canonical as _canonical
+
+        return _canonical(symbol.strip())
+    except Exception:
+        return symbol.strip().upper().replace("/", "").replace("_", "").replace("-", "")
+
+
+def _merge_trade_sources(
+    session_trades: list,
+    db_trades: list,
+    symbol: str | None,
+    limit: int,
+    offset: int,
+) -> list:
+    """Merge the broker's session-local closed trades with the durable ledger.
+
+    The paper broker keeps closed trades in a session-local list; the
+    ``trades`` table is the ledger that survives a restart. One must not
+    shadow the other: rows are deduplicated by identity (the session object
+    wins, it is the one the broker just executed), sorted newest-first, and
+    only then paginated — slicing either source alone would drop rows the
+    other source holds inside the window.
+    """
+    merged: dict[str, object] = {}
+    for t in db_trades:
+        tid = _trade_identity(t)
+        if tid:
+            merged[tid] = t
+    for t in session_trades:  # session object wins on collision
+        tid = _trade_identity(t)
+        if tid:
+            merged[tid] = t
+    rows = list(merged.values())
+    sym = _normalise_symbol_filter(symbol)
+    if sym:
+        rows = [t for t in rows if _normalise_symbol_filter(getattr(t, "symbol", "") or "") == sym]
+    rows.sort(key=_trade_sort_key, reverse=True)
+    return rows[offset : offset + limit]
+
+
 async def _query_trades(user_id: str, symbol: str | None, limit: int, offset: int) -> list:
-    """Fetch trades from DB for the given user via TradeRepository."""
+    """Fetch the user's trades from BOTH the live broker session and the DB.
+
+    An isolated (per-user paper) account used to return ONLY the broker's
+    session-local list, so every restart wiped the visible history even
+    though the ledger row was safely committed. Both sources are now read and
+    merged; the symbol filter applies on both paths.
+    """
+    resolution = await _resolve_account(user_id)
+
+    session_trades: list = []
+    if resolution.isolated and hasattr(resolution.broker, "get_closed_trades"):
+        try:
+            raw = await _call_on(resolution.broker, "get_closed_trades")
+            session_trades = list(raw or [])
+        except Exception as exc:
+            logger.warning("Session trade history unavailable: %s", exc)
+
+    db_trades: list = []
     try:
         from database.async_connection import _default_pool as _async_pool
         from database.repositories.trade_repository import TradeRepository as _TradeRepo
 
         if _async_pool is None:
             raise RuntimeError("Async DB pool not initialised")
+        # Fetch enough rows to paginate AFTER the merge — the two sources
+        # interleave by entry_time, so a pre-merge slice can skip rows.
+        fetch = min(max(offset + limit, limit), 5000)
         async with _async_pool.session() as _db:
             # Repository is stateless — pass session as first positional arg.
             repo = _TradeRepo()
-            trades = await repo.get_by_user(
-                _db,
-                user_id=user_id,
-                limit=limit,
+            db_trades = list(
+                await repo.get_by_user(
+                    _db,
+                    user_id=user_id,
+                    symbol=_normalise_symbol_filter(symbol),
+                    limit=fetch,
+                )
             )
-            return list(trades)
     except Exception as exc:
         logger.warning("Trade history DB query failed: %s", exc)
-        return []
+
+    return _merge_trade_sources(session_trades, db_trades, symbol, limit, offset)
 
 
 def _trade_to_dict(t) -> dict:
@@ -3337,63 +3823,73 @@ def _register_risk_performance_routes(r: Any) -> None:
             }
         except Exception as exc:
             logger.debug("risk-metrics fallback: %s", exc)
-            return {"daily_pnl": 0.0, "max_drawdown": 0.0, "open_positions": 0, "margin_used": 0.0, "risk_score": 0.0}
+            return {
+                "daily_pnl": 0.0,
+                "max_drawdown": 0.0,
+                "open_positions": 0,
+                "margin_used": 0.0,
+                "risk_score": 0.0,
+            }
 
     @r.get("/performance/summary")
-    def get_performance_summary(user: TokenPayload = Depends(get_current_user)):
-        try:
-            broker = getattr(app_state, "broker", None)
-            equity_history = broker.get_equity_history() if (broker and hasattr(broker, "get_equity_history")) else []
-            if not equity_history:
-                raise ValueError("no history")
-            values = [v for _, v in equity_history]
-            initial = values[0]
-            final = values[-1]
-            total_return = ((final - initial) / initial * 100) if initial > 0 else 0.0
+    async def get_performance_summary(user: TokenPayload = Depends(get_current_user)):
+        """Authenticated account metrics, backed by visible personal trades."""
+        from api.performance import _personal_equity_and_trades
 
-            # Max drawdown
-            peak, max_dd = initial, 0.0
-            for v in values:
-                peak = max(peak, v)
-                dd = (peak - v) / peak if peak > 0 else 0.0
-                max_dd = max(max_dd, dd)
-
-            # Sharpe from point-to-point returns
-            returns = [(values[i] - values[i - 1]) / values[i - 1] for i in range(1, len(values)) if values[i - 1] > 0]
-            sharpe = 0.0
-            if len(returns) >= 2:
-                mean_r = sum(returns) / len(returns)
-                var = sum((r - mean_r) ** 2 for r in returns) / len(returns)
-                std_r = _math.sqrt(var) if var > 0 else 0.0
-                if std_r > 0:
-                    sharpe = round((mean_r / std_r) * _math.sqrt(252), 3)
-
-            win_rate = sum(1 for r in returns if r > 0) / len(returns) if returns else 0.0
-
-            # Period in days
-            ts_list = [t for t, _ in equity_history]
-            period_days = max(1, round((ts_list[-1] - ts_list[0]) / 86400)) if len(ts_list) >= 2 else 1
-
+        points, trades = await _personal_equity_and_trades(user.sub)
+        if not points:
             return {
-                "total_return": round(total_return, 4),
-                "sharpe_ratio": sharpe,
-                "max_drawdown": round(max_dd * 100, 3),
-                "win_rate": round(win_rate * 100, 2),
-                "total_trades": len(returns),
-                "period_days": period_days,
-                "total_strategies": len(_strategy_store),
-            }
-        except Exception as exc:
-            logger.debug("performance/summary fallback: %s", exc)
-            return {
-                "total_return": 0.0,
-                "sharpe_ratio": 0.0,
-                "max_drawdown": 0.0,
-                "win_rate": 0.0,
                 "total_trades": 0,
-                "period_days": 30,
-                "total_strategies": len(_strategy_store),
+                "total_return_pct": None,
+                "win_rate": None,
+                "sharpe_ratio": None,
+                "sortino_ratio": None,
+                "max_drawdown_pct": None,
+                "profit_factor": None,
+                "avg_trade_pnl": None,
+                "best_trade": None,
+                "worst_trade": None,
+                "cvar_95": None,
+                "period_days": None,
+                "total_strategies": 0,
             }
+
+        pnls = [float(t.realized_pnl) for t in trades]
+        starting = points[0].equity
+        gains = sum(p for p in pnls if p > 0)
+        losses = -sum(p for p in pnls if p < 0)
+        returns = [p / starting for p in pnls] if starting > 0 else []
+        sharpe = sortino = cvar = None
+        if len(returns) >= 10:
+            mean = sum(returns) / len(returns)
+            variance = sum((r - mean) ** 2 for r in returns) / len(returns)
+            std = _math.sqrt(variance)
+            sharpe = round(mean / std * _math.sqrt(252), 3) if std > 0 else None
+            from analytics.ratios import downside_deviation
+
+            downside = downside_deviation(returns)
+            sortino = round(mean / downside * _math.sqrt(252), 3) if downside > 0 else None
+        if len(returns) >= 20:
+            worst = sorted(returns)[: max(1, int(len(returns) * 0.05))]
+            cvar = round(abs(sum(worst) / len(worst)), 6)
+        return {
+            "total_return_pct": (round((points[-1].equity - starting) / starting * 100, 4) if starting > 0 else None),
+            "sharpe_ratio": sharpe,
+            "sortino_ratio": sortino,
+            "max_drawdown_pct": round(abs(min(p.drawdown for p in points)) * 100, 3),
+            "win_rate": round(sum(p > 0 for p in pnls) / len(pnls) * 100, 2) if pnls else None,
+            "profit_factor": round(gains / losses, 3) if losses > 0 else None,
+            "total_trades": len(trades),
+            "avg_trade_pnl": round(sum(pnls) / len(pnls), 2) if pnls else None,
+            "best_trade": max(pnls) if pnls else None,
+            "worst_trade": min(pnls) if pnls else None,
+            "cvar_95": cvar,
+            "period_days": max(
+                1,
+                (datetime.fromisoformat(points[-1].timestamp) - datetime.fromisoformat(points[0].timestamp)).days,
+            ),
+            "total_strategies": len({t.strategy for t in trades}),
+        }
 
     @r.get("/performance/{strategy_id}")
     def get_strategy_performance(strategy_id: str, user: TokenPayload = Depends(get_current_user)):
@@ -3436,19 +3932,32 @@ except Exception:  # nosec B110 — strategy sub-router registration failure is 
 async def get_risk_alias(user: TokenPayload = Depends(get_current_user)):
     """
     Fast risk metrics snapshot — returns immediately from in-memory broker state.
-    No blocking I/O. Falls back to zeros when broker is not yet initialised.
+    No blocking I/O.
+
+    ``available`` says whether these are measurements. Until 2026-10-02 a failed
+    read (or no broker) returned all zeros, byte-identical to a flat account
+    with no positions, and a real balance of 0.0 was reported as 100,000
+    (``x or 100_000.0`` treats zero as missing). The AI assistant's
+    ``risk_status`` tool reads this route, so whatever it says is repeated to a
+    user as fact. The zero fields are kept on the unavailable path so nothing
+    that renders them breaks; ``available: false`` and ``reason`` say they are
+    not readings.
     """
 
     try:
         broker = getattr(app_state, "broker", None)
         if broker is None:
-            raise AttributeError("no broker")
+            raise LookupError("no broker is connected")
 
         # Use account info (always fast — in-memory for paper broker)
         _acct_coro = broker.get_account_info()
         account = await _acct_coro if asyncio.iscoroutine(_acct_coro) else _acct_coro
-        balance = float(getattr(account, "balance", 100_000.0) or 100_000.0)
-        equity = float(getattr(account, "equity", balance) or balance)
+        raw_balance = getattr(account, "balance", None)
+        if raw_balance is None:
+            raise LookupError("the broker account reports no balance")
+        balance = float(raw_balance)
+        raw_equity = getattr(account, "equity", None)
+        equity = balance if raw_equity is None else float(raw_equity)
         margin_used = float(getattr(account, "margin_used", 0.0) or 0.0)
         daily_pnl = float(getattr(account, "daily_pnl", 0.0) or 0.0)
         open_risk_pct = (margin_used / equity * 100) if equity > 0 else 0.0
@@ -3488,10 +3997,20 @@ async def get_risk_alias(user: TokenPayload = Depends(get_current_user)):
             "risk_score": min(100.0, round(max_dd * 100 * 2 + open_count * 5, 1)),
             "balance": round(balance, 2),
             "equity": round(equity, 2),
+            "available": True,
         }
     except Exception as exc:
-        logger.debug("GET /trading/risk fallback: %s", exc)
+        if isinstance(exc, LookupError):
+            # An API-only deployment has no broker by design; this route is
+            # polled, so that case is not a warning.
+            logger.debug("GET /trading/risk unavailable: %s", exc)
+            reason = str(exc)
+        else:
+            logger.warning("GET /trading/risk: risk snapshot could not be read (%s)", type(exc).__name__)
+            reason = f"risk snapshot unavailable ({type(exc).__name__})"
         return {
+            "available": False,
+            "reason": reason,
             "daily_pnl": 0.0,
             "daily_pnl_pct": 0.0,
             "max_drawdown": 0.0,
@@ -3510,240 +4029,78 @@ async def get_risk_alias(user: TokenPayload = Depends(get_current_user)):
 # response: id, timestamp, context, regime, summary, keyDrivers, etc.
 
 
+_AI_ANALYSIS_RATE = {}  # user_id → [monotonic timestamps]
+_AI_ANALYSIS_MAX_PER_MIN = int(os.getenv("AI_ANALYSIS_RATE_PER_MIN", "30"))
+
+
+def _ai_analysis_rate_limit(user_id: str) -> None:
+    """Bound chart-click analyses per user per minute.
+
+    Each analysis loads 200 bars and runs a model. The endpoint previously had
+    no limit at all — only ``get_current_user`` — while the order endpoints next
+    to it carry ``_order_rate_limit_dep``. A user dragging across a chart could
+    issue one uncached 25-second-timeout fetch per click into the shared
+    executor pool.
+    """
+    import time as _t
+
+    now = _t.monotonic()
+    hits = [t for t in _AI_ANALYSIS_RATE.get(user_id, []) if now - t < 60.0]
+    if len(hits) >= _AI_ANALYSIS_MAX_PER_MIN:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Chart analysis is limited to {_AI_ANALYSIS_MAX_PER_MIN} requests per minute.",
+        )
+    hits.append(now)
+    _AI_ANALYSIS_RATE[user_id] = hits
+
+
 @router.post("/ai-analysis", response_model=None, summary="AI chart-click analysis")
 async def get_ai_analysis(context: dict, user: TokenPayload = Depends(get_current_user)):
     """
     Accept a ChartClickContext payload and return an AIAnalysis object.
 
-    Fetches real OHLCV via yfinance for regime detection and ATR calculation.
-    Falls back gracefully when the ML stack is unavailable.
+    Delegates to ``analysis.chart_analysis``: OHLCV from the platform price
+    engine, a real ``InferenceEngine`` prediction with calibrated confidence and
+    model version, feature importances from the loaded model, and the data
+    quality and drift gates surfaced as warnings.
+
+    This handler used to hold 230 lines of hand-rolled indicator maths and no ML
+    at all. See ``analysis/chart_analysis.py`` for what was wrong with it.
     """
-    import uuid as _uuid
-    import time as _time
+    from analysis.chart_analysis import ChartClickContext, analyze
 
-    symbol: str = context.get("symbol", "XAUUSD")
-    # Normalise XAU/USD, XAU_USD → XAUUSD
-    symbol_norm = symbol.replace("/", "").replace("%2F", "").replace("_", "").upper()
-    price: float = float(context.get("price", 0.0))
-    timeframe: str = context.get("timeframe", "1h")
-    timestamp: int = int(context.get("timestamp", _time.time() * 1000))
+    _ai_analysis_rate_limit(user.sub)
 
-    # ── Fetch real OHLCV via yfinance for analysis ────────────────────────────
-    _YF_MAP = {
-        "XAUUSD": "GC=F",
-        "XAGUSD": "SI=F",
-        "EURUSD": "EURUSD=X",
-        "GBPUSD": "GBPUSD=X",
-        "USDJPY": "JPY=X",
-        "USDCHF": "CHF=X",
-        "AUDUSD": "AUDUSD=X",
-        "BTCUSD": "BTC-USD",
-        "ETHUSD": "ETH-USD",
-        "US500": "ES=F",
-        "NAS100": "NQ=F",
-        "USOIL": "CL=F",
-    }
-    _TF_MAP = {
-        "1m": ("1m", "7d"),
-        "5m": ("5m", "60d"),
-        "15m": ("15m", "60d"),
-        "1h": ("1h", "60d"),
-        "4h": ("1h", "60d"),
-        "1d": ("1d", "1y"),
-    }
-    ticker_sym = _YF_MAP.get(symbol_norm, symbol_norm)
-    interval, period = _TF_MAP.get(timeframe, ("1h", "60d"))
-
-    ohlcv_bars: list[dict] = []
-    try:
-        import yfinance as _yf
-
-        loop = asyncio.get_running_loop()
-
-        def _fetch():
-            t = _yf.Ticker(ticker_sym)
-            df = t.history(period=period, interval=interval, auto_adjust=True)
-            if df.empty:
-                return []
-            df = df.tail(100)
-            return [
-                {
-                    "open": float(r["Open"]),
-                    "high": float(r["High"]),
-                    "low": float(r["Low"]),
-                    "close": float(r["Close"]),
-                    "volume": float(r.get("Volume", 0)),
-                }
-                for _, r in df.iterrows()
-            ]
-
-        ohlcv_bars = await asyncio.wait_for(loop.run_in_executor(None, _fetch), timeout=25.0)
-    except TimeoutError:
-        logger.warning("ai-analysis: yfinance fetch timed out for %s — using price-only fallback", symbol_norm)
-    except Exception as exc:
-        logger.warning("ai-analysis: yfinance fetch failed for %s: %s", symbol_norm, exc)
-
-    # Use last close as price if not provided
-    if price <= 0 and ohlcv_bars:
-        price = ohlcv_bars[-1]["close"]
-
-    # ── ATR (14-period) ───────────────────────────────────────────────────────
-    atr_estimate = price * 0.005  # 0.5% fallback
-    if len(ohlcv_bars) >= 14:
-        trs = []
-        for i in range(1, min(15, len(ohlcv_bars))):
-            h = ohlcv_bars[-i]["high"]
-            l = ohlcv_bars[-i]["low"]
-            pc = ohlcv_bars[-i - 1]["close"] if i + 1 <= len(ohlcv_bars) else l
-            trs.append(max(h - l, abs(h - pc), abs(l - pc)))
-        if trs:
-            atr_estimate = sum(trs) / len(trs)
-
-    # ── Regime detection from OHLCV ───────────────────────────────────────────
-    regime = "ranging"
-    regime_confidence = 0.5
-    volatility = "medium"
-    trend = "neutral"
-
-    if len(ohlcv_bars) >= 20:
-        closes = [b["close"] for b in ohlcv_bars]
-        # EMA-based trend
-        ema20 = closes[-1]
-        for c in reversed(closes[-20:]):
-            ema20 = ema20 * 0.9 + c * 0.1
-        ema50 = closes[-1]
-        for c in reversed(closes[-min(50, len(closes)) :]):
-            ema50 = ema50 * 0.96 + c * 0.04
-
-        price_vs_ema20 = (closes[-1] - ema20) / ema20 if ema20 > 0 else 0
-        ema_spread = (ema20 - ema50) / ema50 if ema50 > 0 else 0
-
-        # Volatility: ATR as % of price
-        atr_pct = atr_estimate / price if price > 0 else 0
-        if atr_pct > 0.015:
-            volatility = "high"
-        elif atr_pct < 0.005:
-            volatility = "low"
-
-        # Regime classification
-        if abs(ema_spread) > 0.005 and abs(price_vs_ema20) > 0.003:
-            if ema_spread > 0:
-                regime = "trending_up"
-                trend = "bullish"
-                regime_confidence = min(0.85, 0.5 + abs(ema_spread) * 20)
-            else:
-                regime = "trending_down"
-                trend = "bearish"
-                regime_confidence = min(0.85, 0.5 + abs(ema_spread) * 20)
-        else:
-            regime = "ranging"
-            trend = "neutral"
-            regime_confidence = 0.6
-
-    # ── Signal / recommended action ───────────────────────────────────────────
-    recommended_action = "hold"
-    action_confidence = 0.5
-    key_drivers: list[str] = []
-    warnings: list[str] = []
-
-    if ohlcv_bars:
-        closes = [b["close"] for b in ohlcv_bars]
-        # RSI (14)
-        gains, losses = [], []
-        for i in range(1, min(15, len(closes))):
-            d = closes[-i] - closes[-i - 1]
-            (gains if d > 0 else losses).append(abs(d))
-        avg_gain = sum(gains) / 14 if gains else 0
-        avg_loss = sum(losses) / 14 if losses else 0.001
-        rsi = 100 - (100 / (1 + avg_gain / avg_loss))
-
-        if rsi < 35:
-            recommended_action = "buy"
-            action_confidence = round(0.5 + (35 - rsi) / 70, 3)
-            key_drivers.append(f"RSI oversold ({rsi:.1f})")
-        elif rsi > 65:
-            recommended_action = "sell"
-            action_confidence = round(0.5 + (rsi - 65) / 70, 3)
-            key_drivers.append(f"RSI overbought ({rsi:.1f})")
-        else:
-            key_drivers.append(f"RSI neutral ({rsi:.1f})")
-
-        if regime in ("trending_up",):
-            key_drivers.append("Uptrend confirmed by EMA alignment")
-            if recommended_action == "hold":
-                recommended_action = "buy"
-                action_confidence = 0.6
-        elif regime in ("trending_down",):
-            key_drivers.append("Downtrend confirmed by EMA alignment")
-            if recommended_action == "hold":
-                recommended_action = "sell"
-                action_confidence = 0.6
-
-        key_drivers.append(f"ATR: {atr_estimate:.4f} ({atr_estimate / price * 100:.2f}% of price)")
-        key_drivers.append(f"Volatility: {volatility}")
-
-        if volatility == "high":
-            warnings.append("High volatility — widen stops")
-
-    summary = (
-        f"{symbol} is in a {regime.replace('_', ' ')} regime "
-        f"({regime_confidence * 100:.0f}% confidence). "
-        f"Trend: {trend}. "
-        f"Recommended: {recommended_action.upper()} at {price:.4f}."
-    )
-
-    # Map buy/sell/hold → long/short/neutral for frontend AIResult.direction
-    _dir_map = {"buy": "long", "sell": "short", "hold": "neutral"}
-    direction = _dir_map.get(recommended_action, "neutral")
-
-    sl = round(price - atr_estimate * 1.5, 5)
-    tp = round(price + atr_estimate * 2.5, 5)
-    if direction == "short":
-        sl = round(price + atr_estimate * 1.5, 5)
-        tp = round(price - atr_estimate * 2.5, 5)
-
-    return {
-        "id": str(_uuid.uuid4()),
-        "timestamp": timestamp,
-        "context": context,
-        # Fields expected by AIResult interface
-        "direction": direction,
-        "confidence": round(min(action_confidence, 0.95), 3),
-        "reasoning": summary,
-        "regime": regime,
-        "stop_loss": sl,
-        "take_profit": tp,
-        "entry_zone": [round(price - atr_estimate * 0.3, 5), round(price + atr_estimate * 0.3, 5)],
-        "key_levels": [
-            round(price - atr_estimate * 2, 5),
-            round(price - atr_estimate, 5),
-            round(price + atr_estimate, 5),
-            round(price + atr_estimate * 2, 5),
-        ],
-        # Extended fields
-        "regimeConfidence": round(regime_confidence, 3),
-        "volatility": volatility,
-        "trend": trend,
-        "summary": summary,
-        "keyDrivers": key_drivers,
-        "riskAssessment": f"ATR({len(ohlcv_bars)}): {atr_estimate:.4f} | SL: {sl:.4f} | TP: {tp:.4f}",
-        "recommendedAction": recommended_action,
-        "actionConfidence": round(min(action_confidence, 0.95), 3),
-        "priceTargets": {
-            "bull": round(price + atr_estimate * 2, 5),
-            "bear": round(price - atr_estimate * 2, 5),
-            "base": round(price + atr_estimate * (1 if direction == "long" else -1), 5),
-            "stop_loss": sl,
-            "take_profit": tp,
-        },
-        "timeHorizon": "4H–1D",
-        "warnings": warnings,
-        "data_source": "yfinance" if ohlcv_bars else "fallback",
-        "bars_analyzed": len(ohlcv_bars),
-    }
+    ctx = ChartClickContext.model_validate(context)
+    return await analyze(ctx, app_state)
 
 
 # ── Regime status endpoint ────────────────────────────────────────────────────
+
+
+def _ema(values: list[float], alpha: float) -> float:
+    """Exponential moving average over *values*, oldest first.
+
+    Seeded on the oldest value and folded forward, so the newest bar carries the
+    full ``alpha`` and each earlier one decays by ``1 - alpha``.
+
+    This was written as ``ema = closes[-1]`` followed by
+    ``for c in reversed(window)``, which walks newest -> oldest. In that
+    recurrence the value folded in LAST carries the full coefficient, so the
+    weighting was inverted end to end and the oldest bar in a 20-bar window
+    weighed 7.4x the newest (0.10000 against 0.01351). The regime badge's
+    classification still came out right — the EMA still sat below price in an
+    uptrend — but it lagged far more than a 20-period EMA should, and the
+    confidence figure shown to the trader was derived from a spread that was not
+    the spread between a 20- and a 50-period EMA (F125).
+    """
+    if not values:
+        return 0.0
+    ema = values[0]
+    for value in values[1:]:
+        ema = ema * (1 - alpha) + value * alpha
+    return ema
 
 
 @router.get("/regime", response_model=None, summary="Current market regime and active strategy")
@@ -3775,12 +4132,16 @@ async def get_regime_status(
         "NAS100": "NQ=F",
     }
     ticker_sym = _YF_MAP.get(symbol_norm, "GC=F")
+    app_env = os.getenv("APP_ENV", os.getenv("ENVIRONMENT", "")).lower()
+    allow_remote_market_fetch = app_env not in {"ci", "test", "testing"}
 
     closes: list[float] = []
     highs: list[float] = []
     lows: list[float] = []
 
     try:
+        if not allow_remote_market_fetch:
+            raise RuntimeError("remote market-data fetch disabled in CI/test environment")
         import yfinance as _yf
 
         loop = asyncio.get_running_loop()
@@ -3812,12 +4173,8 @@ async def get_regime_status(
 
     if len(closes) >= 20:
         # EMA 20 and EMA 50
-        ema20 = closes[-1]
-        for c in reversed(closes[-20:]):
-            ema20 = ema20 * 0.9 + c * 0.1
-        ema50 = closes[-1]
-        for c in reversed(closes[-min(50, len(closes)) :]):
-            ema50 = ema50 * 0.96 + c * 0.04
+        ema20 = _ema(closes[-20:], 0.1)
+        ema50 = _ema(closes[-min(50, len(closes)) :], 0.04)
 
         ema_spread = (ema20 - ema50) / ema50 if ema50 > 0 else 0
         price_vs_ema20 = (closes[-1] - ema20) / ema20 if ema20 > 0 else 0
@@ -3980,15 +4337,218 @@ def _ohlcv_to_df(ohlcv_list: list):
         return None
 
 
+def _bars_are_usable(bars) -> bool:
+    """True when `bars` carry enough varying closes to be worth analysing.
+
+    Mirrors the guardrail `/ohlcv` applies to price-engine output: at least two
+    bars, with some movement between them. A flat run is the paper engine's
+    placeholder, and handing it to the pattern/level detectors yields
+    confident-looking output derived from data that says nothing — so it is
+    treated as a miss, letting the yfinance/CSV fallbacks take their turn.
+
+    Accepts both the attribute-style bars the price engine yields and the
+    dict-style bars the fallbacks build. Bars with no readable close are
+    unusable too: `_ohlcv_to_df` consumers index `df["close"]` directly.
+    """
+    if not bars or len(bars) < 2:
+        return False
+    closes: list[float] = []
+    for bar in bars:
+        value = bar.get("close") if isinstance(bar, dict) else getattr(bar, "close", None)
+        try:
+            closes.append(float(value))  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return False
+    return max(closes) - min(closes) > 0.0
+
+
+# Total wall-clock budget for one _get_ohlcv_for_symbol call, shared across
+# every fallback leg.
+#
+# The legs used to carry independent 25s and 20s timeouts, which sum to 45s. That
+# is a genuine hazard on its own: one request could pin a worker for 45 seconds
+# while upstreams were degraded, and 45s is also exactly the runtime invariant
+# checker's HTTP_TIMEOUT.
+#
+# Note what this does NOT claim. Bounding the fetch did not stop
+# /api/trading/patterns timing out in CI — it still does, so that probe has a
+# cause upstream of this function that is still being tracked down. What this
+# does guarantee is that the fetch itself can no longer be the one responsible:
+# each leg gets whatever is left of the budget, and a leg is skipped outright
+# once nothing is left, so the total is bounded however many sources are tried.
+#
+# The bundled gold CSV at the end of the chain is local, but it only answers
+# daily/weekly timeframes (_load_gold_history_csv returns [] for intraday), so
+# it is not a universal backstop — on a 1h request the chain really can come
+# back empty.
+
+
+def _ohlcv_budget_from_env(raw: str | None, default: float = 20.0) -> float:
+    """Parse OHLCV_FETCH_BUDGET_S, falling back rather than killing the import.
+
+    This is evaluated at module import, so a bare ``float(os.getenv(...))`` turns
+    a typo'd env var into a ValueError that stops ``api.trading`` — and therefore
+    every trading route — from loading at all. A misconfigured tuning knob must
+    not be able to take the API down, so an unusable value logs and falls back.
+    Non-positive values are rejected too: a zero or negative budget would skip
+    every leg and silently return no data.
+    """
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        logger.warning("OHLCV_FETCH_BUDGET_S=%r is not a number — using %.0fs", raw, default)
+        return default
+    if value <= 0:
+        logger.warning("OHLCV_FETCH_BUDGET_S=%r must be > 0 — using %.0fs", raw, default)
+        return default
+    return value
+
+
+# The literal default is passed inline as well as being the function's
+# fallback: Gate B reads os.getenv() calls statically and treats a var with
+# no inline default as one the compose file is required to forward.
+_OHLCV_TOTAL_BUDGET_S = _ohlcv_budget_from_env(os.getenv("OHLCV_FETCH_BUDGET_S", "20"))
+_OHLCV_ENGINE_TIMEOUT_S = 25.0
+_OHLCV_YFINANCE_TIMEOUT_S = 20.0
+# Below this there is no point starting a network leg — it cannot finish, and
+# trying only delays the local fallback.
+_OHLCV_MIN_LEG_S = 1.0
+
+
+def _ohlcv_leg_timeout(deadline: float, leg_cap: float) -> float | None:
+    """Seconds this leg may use, or None when the shared budget is spent.
+
+    None means "skip this leg": fall through to the next source rather than
+    starting a request there is no time left to finish.
+    """
+    remaining = deadline - time.monotonic()
+    if remaining < _OHLCV_MIN_LEG_S:
+        return None
+    return min(leg_cap, remaining)
+
+
 async def _get_ohlcv_for_symbol(symbol: str, timeframe: str = "1h", limit: int = 200) -> list:
-    """Fetch OHLCV bars from the price engine for a given symbol."""
+    """Fetch OHLCV bars for a symbol: price engine, then yfinance, then gold CSV.
+
+    Used by /patterns and /levels. This previously asked the price engine and
+    nothing else, returning [] on any miss — so both endpoints reported "no
+    patterns" / "no levels" whenever the engine simply had no data for that
+    symbol, which is a very different statement. /ohlcv already had the full
+    fallback chain; these two never used it.
+
+    Note the symbol form. Callers arrive via `_normalise_symbol` (OANDA style,
+    `XAU_USD`) while `_yf_ticker_map` is keyed on the compact form used in
+    config/multi_source_feed.yaml (`XAUUSD`), so the ticker lookup is done on
+    the compact spelling. Passing the OANDA form straight through would miss
+    every entry and silently disable the fallback again.
+
+    The price-engine call carries the same usability check `/ohlcv` applies, so
+    placeholder bars do not suppress the fallbacks.
+
+    Every leg draws from one shared `_OHLCV_TOTAL_BUDGET_S` deadline, so the
+    whole call is bounded no matter how many sources it has to try.
+    """
+    deadline = time.monotonic() + _OHLCV_TOTAL_BUDGET_S
     try:
         from core.app_state import app_state
 
-        if app_state and app_state.price_engine:
-            return await app_state.price_engine.get_ohlcv(symbol, timeframe, limit)
+        leg = _ohlcv_leg_timeout(deadline, _OHLCV_ENGINE_TIMEOUT_S)
+        if app_state and app_state.price_engine and leg is not None:
+            engine_get = app_state.price_engine.get_ohlcv
+            if asyncio.iscoroutinefunction(engine_get):
+                bars = await asyncio.wait_for(engine_get(symbol, timeframe, limit), timeout=leg)
+            else:
+                # A *synchronous* get_ohlcv cannot be passed to wait_for: calling
+                # it runs the blocking work inline on the event loop first — for
+                # however long it takes, with the timeout doing nothing — and
+                # wait_for then raises TypeError on the returned list, so the
+                # result is discarded and the price engine is silently skipped.
+                # data_layer.orchestrator.get_ohlcv is exactly this shape, so the
+                # bug is one swapped engine away. Run it off-loop and bounded.
+                _loop = asyncio.get_running_loop()
+                bars = await asyncio.wait_for(
+                    _loop.run_in_executor(None, engine_get, symbol, timeframe, limit),
+                    timeout=leg,
+                )
+            if _bars_are_usable(bars):
+                return bars
+            logger.debug(
+                "Price engine returned %d unusable bar(s) for %s — trying yfinance",
+                len(bars or []),
+                symbol,
+            )
+    except TimeoutError:
+        logger.warning("Price engine OHLCV timed out for %s — falling back to yfinance", symbol)
     except Exception as exc:
         logger.debug("Price engine OHLCV fetch failed for %s: %s", symbol, exc)
+
+    compact = symbol.replace("/", "").replace("_", "").upper()
+
+    # yfinance — same ticker table and "" == no Yahoo source convention as /ohlcv.
+    ticker_sym = _yf_ticker_map().get(compact, compact)
+    yf_leg = _ohlcv_leg_timeout(deadline, _OHLCV_YFINANCE_TIMEOUT_S)
+    if ticker_sym and yf_leg is None:
+        logger.debug("OHLCV budget spent before yfinance for %s — using local sources only", compact)
+    if ticker_sym and yf_leg is not None:
+        try:
+            import yfinance as _yf
+
+            interval, period = {
+                "1m": ("1m", "7d"),
+                "5m": ("5m", "60d"),
+                "15m": ("15m", "60d"),
+                "30m": ("30m", "60d"),
+                "1h": ("1h", "60d"),
+                "4h": ("1h", "60d"),
+                "1d": ("1d", "max"),
+                "1w": ("1wk", "max"),
+            }.get(timeframe, ("1h", "60d"))
+
+            def _fetch() -> list:
+                df = _yf.Ticker(ticker_sym).history(period=period, interval=interval, auto_adjust=True)
+                if df.empty:
+                    return []
+                if timeframe == "4h":
+                    df = (
+                        df.resample("4h")
+                        .agg(
+                            {
+                                "Open": "first",
+                                "High": "max",
+                                "Low": "min",
+                                "Close": "last",
+                                "Volume": "sum",
+                            }
+                        )
+                        .dropna(subset=["Open", "Close"])
+                    )
+                return [
+                    {
+                        "timestamp": int(ts.timestamp()),
+                        "open": round(float(row["Open"]), 5),
+                        "high": round(float(row["High"]), 5),
+                        "low": round(float(row["Low"]), 5),
+                        "close": round(float(row["Close"]), 5),
+                        "volume": round(float(row.get("Volume", 0)), 2),
+                    }
+                    for ts, row in df.tail(limit).iterrows()
+                ]
+
+            loop = asyncio.get_running_loop()
+            bars = await asyncio.wait_for(loop.run_in_executor(None, _fetch), timeout=yf_leg)
+            if bars:
+                return bars
+        except Exception as exc:
+            logger.debug("yfinance OHLCV fallback failed for %s: %s", compact, exc)
+
+    # Bundled deep-history gold CSV — the last real source, as in /ohlcv.
+    if compact == "XAUUSD":
+        csv_bars = _load_gold_history_csv(timeframe, limit)
+        if csv_bars:
+            return csv_bars
+
     return []
 
 
@@ -4181,7 +4741,23 @@ async def get_chart_patterns(
     engines, each with entry/target/stop price levels.
     """
     norm = _normalise_symbol(symbol)
+    # The runtime invariant checker reports this endpoint as "timed out" at its
+    # 45s HTTP_TIMEOUT, and bounding the fetch did not stop it — so log how long
+    # the fetch actually took. Without this the next failure is as opaque as the
+    # last one.
+    _t0 = time.perf_counter()
     ohlcv = await _get_ohlcv_for_symbol(norm, timeframe, limit)
+    _fetch_s = time.perf_counter() - _t0
+    if _fetch_s > 5.0:
+        logger.warning(
+            "/patterns OHLCV fetch took %.1fs for %s %s (limit=%s, budget=%.0fs) — %d bars",
+            _fetch_s,
+            norm,
+            timeframe,
+            limit,
+            _OHLCV_TOTAL_BUDGET_S,
+            len(ohlcv or []),
+        )
     df = _ohlcv_to_df(ohlcv)
 
     if df is None or df.empty:
@@ -4302,7 +4878,14 @@ async def get_chart_patterns(
         # Extend the region; adopt the stronger detection's confidence + levels.
         host["end_index"] = max(host["end_index"], cand["end_index"])
         if cand["confidence"] > host["confidence"]:
-            for _k in ("confidence", "entry_price", "target_price", "stop_loss", "description", "source"):
+            for _k in (
+                "confidence",
+                "entry_price",
+                "target_price",
+                "stop_loss",
+                "description",
+                "source",
+            ):
                 host[_k] = cand[_k]
 
     merged.sort(key=lambda d: d["confidence"], reverse=True)
@@ -4317,19 +4900,15 @@ async def get_equity_curve_alias(
     """
     Return equity curve data points for the given number of days.
 
-    Delegates to /api/performance/equity-curve — this alias exists so the
-    chart-bot frontend can use a consistent /api/trading/* base path.
+    Returns the authenticated account curve for the chart-bot frontend.
     """
     try:
-        # The canonical handler is api.performance.equity_curve(_user=...); it
-        # returns the full curve (no days arg). Call it directly with our user.
-        from api.performance import equity_curve as _equity_curve
+        from api.performance import account_equity_curve
 
-        return await _equity_curve(_user=user)
+        return await account_equity_curve(user=user)
     except Exception as exc:
         logger.warning("equity-curve alias failed: %s", exc)
-        # Return empty curve rather than 503 so the chart renders without crashing
-        return {"data": [], "days": days}
+        raise HTTPException(status_code=503, detail="Account equity curve unavailable") from exc
 
 
 @router.get("/microstructure", response_model=None, summary="Market microstructure snapshot")
@@ -4348,7 +4927,8 @@ async def get_microstructure_alias(
         norm = _normalise_symbol(symbol)
         snap = await get_microstructure_snapshot(norm)
         return snap
-    except Exception:  # nosec B110 — data-layer microstructure unavailable; build from tick data below  # noqa: S110
+    except Exception:  # nosec B110  # noqa: S110
+        # Data-layer microstructure unavailable; build from tick data below.
         pass
 
     # Fallback: build from price engine tick data

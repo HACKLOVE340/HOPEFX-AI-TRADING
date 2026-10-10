@@ -15,9 +15,11 @@ Extracted from app.py to keep the application entry point under 300 lines.
 from __future__ import annotations
 
 import logging
+import json as _json
 import os
 import sys
 import uuid
+import re
 from typing import ClassVar
 
 from fastapi import FastAPI
@@ -25,6 +27,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
+from core.request_correlation import request_id
 
 logger = logging.getLogger(__name__)
 
@@ -57,14 +60,32 @@ def _build_csp(allowed_origins: list[str]) -> str:
     # doesn't need it.  Keep unsafe-inline for styles (Tailwind + LWC inline styles).
     script_src = "'self'" if _is_production() else "'self' 'unsafe-inline'"
 
+    # Swagger UI fetches swagger-ui-bundle.js and swagger-ui.css from jsDelivr,
+    # and neither script-src nor style-src admitted it, so /docs rendered blank
+    # everywhere it exists — the failure visible only in the browser console
+    # (F200).
+    #
+    # Allowed exactly where the page is mounted, and nowhere else. `app.py` and
+    # `api/server.py` both set `docs_url=None if APP_ENV == "production"`, so
+    # production has no /docs to serve and gains nothing from the CDN;
+    # production's `script-src 'self'` is deliberately left untouched and is
+    # guarded by a test.
+    #
+    # Vendoring swagger-ui-dist is the usual answer and is the wrong trade here:
+    # `static/` is gitignored, so it would mean committing ~1.5 MB of vendor
+    # JavaScript to serve a page that does not exist in the environment the CSP
+    # is protecting. Development already permits 'unsafe-inline'; a pinned CDN
+    # is not the weakest link there.
+    docs_cdn = "" if _is_production() else " https://cdn.jsdelivr.net"
+
     # Production adds upgrade-insecure-requests to force HTTPS sub-resources
     upgrade = "upgrade-insecure-requests; " if _is_production() else ""
 
     return (
         f"{upgrade}"
         f"default-src 'self'; "
-        f"script-src {script_src}; "
-        f"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        f"script-src {script_src}{docs_cdn}; "
+        f"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com{docs_cdn}; "
         # QR code images for 2FA setup (api.qrserver.com), data URIs for LWC charts,
         # and OpenStreetMap tiles for the Security Operations attack map.
         f"img-src 'self' data: blob: https://api.qrserver.com https://*.tile.openstreetmap.org; "
@@ -83,6 +104,85 @@ def _build_csp(allowed_origins: list[str]) -> str:
         f"base-uri 'self'; "
         f"form-action 'self';"
     )
+
+
+# ── Response compression ──────────────────────────────────────────────────────
+
+
+def setup_compression(app: FastAPI) -> None:
+    """Gzip responses above a size floor.
+
+    The SPA ships ~2.8 MB of JavaScript across its chunks, the largest single
+    one being ~415 kB. Uncompressed that is the dominant cost of a cold page
+    load, and nothing was compressing it:
+
+    - The app itself had no compression middleware at all. Starlette's
+      `StaticFiles` does not gzip.
+    - docker-compose publishes the app on `8000:8000`, so anyone hitting the
+      host directly bypasses nginx entirely and gets the raw bytes.
+    - Even through nginx, `gzip_types` listed `application/javascript` but not
+      `text/javascript`, which is what nginx's own mime.types has mapped `.js`
+      to since 1.21.1. The JS chunks were falling outside the type list.
+
+    Registered ahead of the other middleware so it wraps their responses too.
+    The 1 kB floor skips payloads where the compression round-trip costs more
+    than it saves; small JSON API responses are unaffected either way.
+    """
+    from starlette.middleware.gzip import GZipMiddleware
+
+    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
+    logger.info("Response compression enabled (gzip, min 1 kB)")
+
+
+# ── Bearer header normalization ───────────────────────────────────────────────
+
+
+class BearerNormalizationMiddleware:
+    """Restore ``Authorization: Bearer`` from the ``X-Access-Token`` header.
+
+    The React SPA sends its access token both on the standard Authorization
+    header and on the custom X-Access-Token header. Some proxy chains (the
+    sandboxed preview edge in particular) strip the standard header, and
+    endpoints guarded by a bare ``fastapi.security.HTTPBearer`` have no
+    fallback — they 401'd even though the client had a perfectly valid token
+    in flight, and the SPA's retry-then-logout cascade bounced the user back
+    to /login a few seconds after a successful sign-in.
+
+    Copying the custom header into Authorization at the ASGI scope level means
+    every downstream security dependency sees a canonical bearer request,
+    without each endpoint having to know about the fallback header.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            headers = list(scope.get("headers") or [])
+            xat = None
+            has_auth = False
+            for key, value in headers:
+                if key == b"x-access-token":
+                    xat = value
+                elif key == b"authorization":
+                    has_auth = True
+            if xat and not has_auth:
+                token = xat.decode("latin-1").strip()
+                if token:
+                    headers.append((b"authorization", ("Bearer " + token).encode("latin-1")))
+                    scope = dict(scope, headers=headers)
+        await self.app(scope, receive, send)
+
+
+def setup_bearer_normalization(app: FastAPI) -> None:
+    """Register :class:`BearerNormalizationMiddleware`.
+
+    Registered after (i.e. outside) CSRF and the paywall so those layers also
+    observe the restored Authorization header; CORS stays outermost so
+    preflight is still handled first.
+    """
+    app.add_middleware(BearerNormalizationMiddleware)
+    logger.info("Bearer normalization enabled (X-Access-Token -> Authorization)")
 
 
 # ── CORS ──────────────────────────────────────────────────────────────────────
@@ -185,10 +285,10 @@ def setup_security_headers(app: FastAPI) -> None:
         "Referrer-Policy": "strict-origin-when-cross-origin",
         # Disable unused browser features and hardware APIs
         "Permissions-Policy": (
-            "geolocation=(), microphone=(), camera=(), payment=(), "
+            "geolocation=(), microphone=(self), camera=(self), payment=(), "
             "autoplay=(), fullscreen=(self), gyroscope=(), magnetometer=(), "
             "accelerometer=(), ambient-light-sensor=(), battery=(), "
-            "display-capture=(), document-domain=(), encrypted-media=(), "
+            "display-capture=(self), document-domain=(), encrypted-media=(), "
             "execution-while-not-rendered=(), execution-while-out-of-viewport=(), "
             "publickey-credentials-get=(), screen-wake-lock=(), serial=(), "
             "sync-xhr=(), usb=(), xr-spatial-tracking=()"
@@ -208,9 +308,13 @@ def setup_security_headers(app: FastAPI) -> None:
 
         async def dispatch(self, request: _Req, call_next):
             # Generate or propagate a request ID for distributed tracing
-            req_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
-
-            response = await call_next(request)
+            supplied = request.headers.get("X-Request-ID", "")
+            req_id = supplied if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", supplied) else str(uuid.uuid4())
+            token = request_id.set(req_id)
+            try:
+                response = await call_next(request)
+            finally:
+                request_id.reset(token)
 
             for header, value in self._headers.items():
                 response.headers[header] = value
@@ -245,6 +349,261 @@ def setup_metrics_middleware(app: FastAPI) -> None:
         logger.info("Prometheus metrics middleware registered")
     except Exception as exc:
         logger.warning("Metrics middleware not available: %s", exc)
+
+
+# ── Request body size cap ─────────────────────────────────────────────────────
+
+# nginx sets `client_max_body_size 10M`, which is the right place for this — but
+# it is the *only* place it was set, and nginx is not always in the path.
+# docker-compose publishes the app on `8000:8000`, so anyone reaching the host
+# directly bypasses nginx entirely; setup_compression() in this same file already
+# documents that exact bypass as the reason it compresses in-app rather than
+# relying on nginx's gzip. The same reasoning applies to body size: without an
+# app-level cap, a direct caller can post a body of any size and the worker will
+# buffer it (pre-launch finding Q-03).
+_MAX_BODY_BYTES: int = int(os.getenv("MAX_REQUEST_BODY_BYTES", str(10 * 1024 * 1024)))
+
+# Uploads legitimately carry the largest bodies in the product. These already
+# enforce their own per-route caps (avatars 2 MiB, journal screenshots 10 MiB,
+# KYC documents), so the global limit only needs to not undercut them.
+_BODY_LIMIT_EXEMPT_PREFIXES: tuple[str, ...] = (
+    "/api/kyc/",
+    "/api/profiles/me/avatar",
+    "/api/journal/trades/",
+    "/api/voice/stt",
+)
+
+
+class BodySizeLimitMiddleware:
+    """Reject oversized request bodies with 413 without ever buffering them.
+
+    Checks Content-Length when present, which is the cheap path and covers
+    ordinary clients. A chunked request omits it, so bytes are counted as the
+    handler pulls them and the connection is answered 413 the moment the cap is
+    crossed — otherwise the header check is trivially skipped by sending
+    `Transfer-Encoding: chunked`.
+
+    Pure ASGI, deliberately. As a `BaseHTTPMiddleware` this drained
+    `request.stream()` and reassigned `request._receive` to replay the body,
+    with a comment claiming that is "the documented way". It is not: Starlette
+    binds its own wrapped receive before `dispatch` runs and short-circuits on
+    `_stream_consumed`, so the reassignment was ignored and **every chunked
+    request reached its handler with a zero-byte body**. Silent data loss, and
+    invisible because the size cap itself still worked. Wrapping `receive` keeps
+    the metering without ever taking the body away from the route.
+    """
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path = scope.get("path", "")
+        if path.startswith(_BODY_LIMIT_EXEMPT_PREFIXES):
+            await self.app(scope, receive, send)
+            return
+
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+        declared = headers.get("content-length")
+        if declared is not None:
+            try:
+                if int(declared) > _MAX_BODY_BYTES:
+                    await _send_413(send)
+                    return
+            except ValueError:
+                await _send_json(send, 400, {"detail": "Invalid Content-Length header"})
+                return
+
+        received = 0
+        too_large = False
+
+        async def metered_receive() -> dict:
+            nonlocal received, too_large
+            message = await receive()
+            if message.get("type") == "http.request":
+                received += len(message.get("body", b"") or b"")
+                if received > _MAX_BODY_BYTES:
+                    too_large = True
+                    # End the stream rather than handing the route a partial
+                    # body it would parse as a malformed request.
+                    return {"type": "http.request", "body": b"", "more_body": False}
+            return message
+
+        route_response_started = False
+        replaced_with_413 = False
+
+        async def guarded_send(message) -> None:
+            nonlocal route_response_started, replaced_with_413
+            if replaced_with_413:
+                # Already answered 413; drop whatever the route still emits.
+                return
+            if too_large and not route_response_started:
+                # The route read past the cap before writing anything, so its
+                # reply can still be replaced.
+                replaced_with_413 = True
+                await _send_413(send)
+                return
+            if message.get("type") == "http.response.start":
+                route_response_started = True
+            await send(message)
+
+        await self.app(scope, metered_receive, guarded_send)
+
+
+async def _send_json(send, status: int, payload: dict) -> None:
+    body = _json.dumps(payload).encode()
+    await send(
+        {
+            "type": "http.response.start",
+            "status": status,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(body)).encode()),
+            ],
+        }
+    )
+    await send({"type": "http.response.body", "body": body})
+
+
+async def _send_413(send) -> None:
+    await _send_json(send, 413, {"detail": f"Request body exceeds {_MAX_BODY_BYTES} bytes"})
+
+
+def setup_body_size_limit(app: FastAPI) -> None:
+    """Install the app-level request body cap (MAX_REQUEST_BODY_BYTES)."""
+    if os.getenv("BODY_SIZE_LIMIT_ENABLED", "true").lower() in ("false", "0", "no"):
+        logger.warning("Request body size limit DISABLED via BODY_SIZE_LIMIT_ENABLED")
+        return
+    app.add_middleware(BodySizeLimitMiddleware)
+    logger.info("Request body size limit registered (%d bytes)", _MAX_BODY_BYTES)
+
+
+# ── Default API rate limit ────────────────────────────────────────────────────
+
+# rate_limiting_configuration.GLOBAL_DEFAULT_RATE has always documented itself as
+# "applied to every endpoint that has no explicit decorator", and
+# api/platform.py::setup_rate_limiting() builds a slowapi Limiter and stores it
+# on app.state. But nothing ever consumed either one: there is not a single
+# @limiter.limit() decorator in the codebase, so the Limiter only ever installed
+# its 429 exception handler. The endpoints that do enforce a limit each brought
+# their own — auth/router.py has a per-IP limiter on login/register/reset,
+# api/payments.py uses rate_limit_dependency(WITHDRAWAL_RATE), and the WS
+# handshakes use rate_limiting.websocket_limiter. Everything else — every ML
+# inference route, every backtest submission, every LLM-backed endpoint — was
+# unmetered. This middleware supplies the documented default so an endpoint has
+# to opt *out* rather than remember to opt in.
+
+# Paths that must not be metered by the default limit.
+_RL_EXEMPT_PREFIXES: tuple[str, ...] = (
+    # Liveness/readiness probes: an orchestrator polls these far faster than any
+    # human, and a 429 to Kubernetes reads as an unhealthy pod.
+    "/health",
+    "/api/health",
+    "/metrics",
+    # WebSocket upgrades carry their own per-IP handshake limiter.
+    "/ws",
+    # Provider webhooks retry in bursts after an outage and are authenticated by
+    # HMAC signature, not by session. Throttling them drops real payment and
+    # KYC events; the signature check is what protects these.
+    "/api/billing/webhook",
+    "/api/monetization/webhook",
+    "/api/payments/webhook",
+    "/api/email/webhook",
+    "/api/kyc/webhooks",
+)
+
+
+class DefaultRateLimitMiddleware(BaseHTTPMiddleware):
+    """Apply GLOBAL_DEFAULT_RATE to every request not covered by a tighter limit.
+
+    Keyed per bearer token when the caller presents one, else per client IP.
+    Keying solely on IP would put an entire office behind one NAT address into a
+    single bucket, which is a denial of service against paying users rather than
+    protection from anyone; keying on the token gives each session its own
+    allowance and still leaves anonymous traffic metered per address.
+
+    Backed by the same Redis sliding window as rate_limiting/advanced.py, so the
+    limit holds across replicas. When Redis is unreachable that module falls back
+    to an in-process counter, which is per-worker — degraded but not open.
+
+    Fails open on an unexpected internal error: a bug in the limiter must not be
+    able to take the whole API down. A limiter that 500s every request is a worse
+    outage than one that briefly stops counting, and the exemption is logged.
+    """
+
+    def __init__(self, app, rate: str | None = None) -> None:
+        super().__init__(app)
+        from rate_limiting_configuration import GLOBAL_DEFAULT_RATE
+
+        self._rate_str = rate or GLOBAL_DEFAULT_RATE
+        from rate_limiting.advanced import _parse_rate
+
+        self._limit, self._window = _parse_rate(self._rate_str)
+
+    def _key(self, request: Request) -> str:
+        auth = request.headers.get("authorization", "")
+        if auth.startswith("Bearer "):
+            import hashlib
+
+            token = auth[7:].strip()
+            if token:
+                # Hash rather than store the token: this key reaches Redis, and a
+                # raw JWT sitting in a rate-limit key is a credential at rest.
+                return "default:tok:" + hashlib.sha256(token.encode()).hexdigest()[:32]
+        from rate_limiting.websocket_limiter import get_client_ip
+
+        # get_client_ip() reads .client and .headers, which Request and WebSocket
+        # both expose, so the trusted-proxy handling is shared rather than
+        # reimplemented (and X-Forwarded-For is honoured only behind a proxy in
+        # TRUSTED_PROXY_IPS — otherwise any client could forge its own key).
+        return "default:ip:" + get_client_ip(request)
+
+    async def dispatch(self, request: Request, call_next):
+        path = request.url.path
+        if request.method == "OPTIONS" or path.startswith(_RL_EXEMPT_PREFIXES):
+            return await call_next(request)
+
+        try:
+            from rate_limiting.advanced import _redis_is_allowed
+
+            allowed = await _redis_is_allowed(self._key(request), self._limit, self._window)
+        except Exception as exc:
+            logger.warning("Default rate limiter errored (%s) — allowing request", exc)
+            return await call_next(request)
+
+        if not allowed:
+            logger.info("Default rate limit exceeded: %s %s", request.method, path)
+            return JSONResponse(
+                status_code=429,
+                content={"detail": f"Rate limit exceeded ({self._rate_str})"},
+                headers={"Retry-After": str(self._window)},
+            )
+        return await call_next(request)
+
+
+def setup_default_rate_limit(app: FastAPI) -> None:
+    """Install the default per-caller rate limit.
+
+    Set RATE_LIMIT_DEFAULT_ENABLED=false to disable, and RATE_GLOBAL_DEFAULT to
+    retune it (both read at startup). Load tests that deliberately exceed the
+    limit are the reason the escape hatch exists.
+    """
+    if os.getenv("RATE_LIMIT_DEFAULT_ENABLED", "true").lower() in ("false", "0", "no"):
+        logger.warning(
+            "Default API rate limiting DISABLED via RATE_LIMIT_DEFAULT_ENABLED — "
+            "endpoints without their own limiter are unmetered.",
+        )
+        return
+    try:
+        app.add_middleware(DefaultRateLimitMiddleware)
+        from rate_limiting_configuration import GLOBAL_DEFAULT_RATE
+
+        logger.info("Default API rate limit registered (%s per caller)", GLOBAL_DEFAULT_RATE)
+    except Exception as exc:
+        logger.error("Could not register default rate limit middleware: %s", exc)
 
 
 # ── Entry point ───────────────────────────────────────────────────────────────
@@ -297,10 +656,12 @@ class CSRFMiddleware(BaseHTTPMiddleware):
       1. The ``hopefx_csrf`` cookie is present.
       2. The ``X-CSRF-Token`` request header matches the cookie value.
 
-    The token is issued by GET /api/auth/csrf-token and stored as a
-    SameSite=Strict cookie.  JavaScript reads the cookie and echoes it
-    back as a header — cross-origin requests cannot do this because
-    SameSite=Strict prevents the cookie from being sent cross-origin.
+    The token is issued by GET /api/auth/csrf-token and stored as a cookie
+    whose SameSite comes from ``auth.router._cookie_flags`` (Lax by default,
+    None behind HTTPS).  JavaScript reads the cookie and echoes it back as a
+    header.  The header echo is what stops cross-origin requests — a
+    cross-site page cannot read the cookie to echo it — so the defence does
+    not depend on SameSite being Strict.
 
     Set CSRF_PROTECTION=false to disable in dev/test environments.
 
@@ -330,6 +691,17 @@ class CSRFMiddleware(BaseHTTPMiddleware):
         # for all external requests.
         client_ip = request.client.host if request.client else ""
         if client_ip in self._LOOPBACK_ADDRS and request.headers.get(self._INTERNAL_HEADER) == "1":
+            return await call_next(request)
+
+        # Token-header bypass: CSRF is an attack on AMBIENT cookie credentials.
+        # A request that authenticates with an explicit token header cannot be
+        # forged cross-site (browsers refuse custom headers without a CORS
+        # preflight, which the origin allowlist rejects), so the double-submit
+        # check adds nothing. It is also impossible to satisfy in contexts that
+        # block third-party cookies entirely (cross-site iframes on WebKit/iOS),
+        # where the hopefx_csrf cookie can never be stored.
+        _auth_hdr = request.headers.get("authorization", "")
+        if (_auth_hdr.lower().startswith("bearer ") and len(_auth_hdr) > 7) or request.headers.get("x-access-token"):
             return await call_next(request)
 
         cookie_token = request.cookies.get(_CSRF_COOKIE, "")
@@ -380,10 +752,23 @@ def setup_csrf_middleware(app: FastAPI) -> None:
 
 
 # ── Startup health gate ───────────────────────────────────────────────────────
-# Returns 503 for data-dependent API endpoints until app_state.initialized
-# is True.  Health, auth, CSRF, docs, and static assets are always allowed
-# through so the frontend can render and users can log in while the trading
-# engine is still warming up.
+# Returns 503 for data-dependent endpoints until app_state.initialized is True.
+# Health, auth, CSRF, docs, static assets AND the SPA's own document routes are
+# allowed through so the frontend can render and users can log in while the
+# trading engine is still warming up.
+#
+# That last clause was the intent from the start and was not delivered: /static
+# was allowed but "/", "/login" and "/dashboard" were not, so a browser
+# navigating during startup got {"detail": "Server is starting up..."} AS ITS
+# PAGE and never reached the HTML that loads /static/*. Measured cold against
+# the real server on 2026-09-19: 50 seconds of it, because startup waits on
+# three FRED retries — while the message says "a few seconds".
+# SubscriptionPaywallMiddleware below had already written the rule down:
+# "Gating them would return raw JSON to a browser navigation."
+#
+# Ownership is DERIVED from the route table (core.page_routes.server_namespaces),
+# not from a second hand-maintained prefix list — that list is F199, and the
+# catch-all stopped keeping one in F198.
 
 # Paths that are always allowed regardless of startup state.
 _STARTUP_GATE_ALWAYS_ALLOW: tuple[str, ...] = (
@@ -409,6 +794,31 @@ _STARTUP_GATE_ALWAYS_ALLOW: tuple[str, ...] = (
 )
 
 
+#: Never handed to the SPA, whatever the route table says. Namespaces are
+#: derived, and a control that reads an EMPTY table answers "nothing is
+#: claimed" and passes everything — it cannot fail. This is the floor under it.
+_STARTUP_GATE_FLOOR: tuple[str, ...] = ("/api", "/api/")
+
+
+def _server_claims_path(app, path: str) -> bool:
+    """True when a server route owns *path* — so the startup gate should hold it.
+
+    False means no registered route is under this path, i.e. it is a SPA
+    document navigation and the shell should be served. Fails CLOSED: if
+    ownership cannot be derived, the path is treated as the server's and the
+    503 stands, which is the behaviour this function replaced.
+    """
+    if path in _STARTUP_GATE_FLOOR or path.startswith("/api/"):
+        return True
+    try:
+        from core.page_routes import server_namespaces
+
+        namespaces = server_namespaces(app)
+    except Exception:  # nosec B110 — cannot prove the SPA owns it, so gate it
+        return True
+    return any(path == ns or path.startswith(ns + "/") for ns in namespaces)
+
+
 class StartupGateMiddleware(BaseHTTPMiddleware):
     """Block data-dependent endpoints with 503 until startup completes.
 
@@ -432,23 +842,33 @@ class StartupGateMiddleware(BaseHTTPMiddleware):
         app_state = getattr(request.app.state, "app_state", None)
         initialized = getattr(app_state, "initialized", False) if app_state else False
 
-        if not initialized:
-            return JSONResponse(
-                status_code=503,
-                content={
-                    "detail": "Server is starting up. Please retry in a few seconds.",
-                    "status": "starting",
-                },
-                headers={"Retry-After": "5"},
-            )
+        if initialized:
+            return await call_next(request)
 
-        return await call_next(request)
+        # Uninitialized. A path no server route claims is a browser navigating
+        # to a page: serve the SPA shell, which carries no data of its own. The
+        # gate is not weakened — every /api/... call the shell then makes is
+        # still refused below, so nothing answers with uninitialized data.
+        if not _server_claims_path(request.app, path):
+            return await call_next(request)
+
+        return JSONResponse(
+            status_code=503,
+            content={
+                "detail": "Server is starting up. Please retry in a few seconds.",
+                "status": "starting",
+            },
+            headers={"Retry-After": "5"},
+        )
 
 
 def setup_startup_gate(app: FastAPI) -> None:
     """Add the startup health gate middleware."""
     app.add_middleware(StartupGateMiddleware)
-    logger.info("StartupGateMiddleware registered — data endpoints return 503 until initialized")
+    logger.info(
+        "StartupGateMiddleware registered — server-owned paths return 503 until "
+        "initialized; SPA document routes serve the shell"
+    )
 
 
 # ── Paywall ───────────────────────────────────────────────────────────────────
@@ -510,7 +930,10 @@ class SubscriptionPaywallMiddleware(BaseHTTPMiddleware):
         # Resolve the caller. An unauthenticated request is not the paywall's
         # problem — let the route's own auth dependency return 401.
         token = request.headers.get("authorization", "")
-        token = token[7:] if token.lower().startswith("bearer ") else request.cookies.get("hopefx_access_token", "")
+        if token.lower().startswith("bearer "):
+            token = token[7:]
+        else:
+            token = request.headers.get("x-access-token") or request.cookies.get("hopefx_access_token", "")
         if not token:
             return await call_next(request)
         try:
@@ -570,11 +993,21 @@ def register_all(app: FastAPI) -> None:
     Order matters — Starlette applies middleware in reverse registration order
     (last registered = outermost = first to process the request).
     We want:
-      startup_gate → CSRF → metrics → security headers → CORS (outermost)
+      startup_gate → CSRF → rate limit → metrics → security headers → gzip → CORS (outermost)
     """
     setup_startup_gate(app)  # innermost — gate before CSRF so 503 beats 403
     setup_paywall(app)  # after the startup gate: "still booting" beats "pay up"
     setup_csrf_middleware(app)
+    # Outside CSRF so a flood is rejected before any per-request work, but inside
+    # the security-header and CORS layers so a 429 still carries both.
+    setup_default_rate_limit(app)
+    # Outside the rate limiter: an oversized body should be refused on the header
+    # alone, without first spending a token from the caller's rate-limit budget.
+    setup_body_size_limit(app)
     setup_metrics_middleware(app)
     setup_security_headers(app)
+    # Outside the security-header middleware so it compresses the final body,
+    # but inside CORS so preflight responses are not needlessly wrapped.
+    setup_compression(app)
+    setup_bearer_normalization(app)
     setup_cors(app)  # outermost — handles preflight first

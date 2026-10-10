@@ -47,6 +47,7 @@ except ImportError:
     _scipy_stats = None  # type: ignore[assignment]
     SCIPY_AVAILABLE = False
 
+from backtesting.strategy_adapter import StrategyAdapterError
 from backtesting.transaction_costs import OvernightSwapModel, TransactionCostModel, get_swap_model, get_tc_model
 
 logger = logging.getLogger(__name__)
@@ -60,6 +61,9 @@ class BacktestConfig:
     end_date: datetime
     symbols: list[str]
     initial_capital: float = 100000.0
+    # Explicit bar timeframe. The engine must never silently treat daily CSV
+    # bars as hourly data (or vice versa).
+    timeframe: str = "1h"
     # Primary instrument ticker — used for cost model lookups.
     # Accepts any alias: "XAUUSD", "GC=F", "XAU/USD", "EURUSD", etc.
     ticker: str = "XAUUSD"
@@ -90,6 +94,13 @@ class BacktestConfig:
     risk_per_trade: float = 0.01  # 1% of equity per trade
     # Minimum R:R ratio to accept a trade (0 = no filter).
     min_rr_ratio: float = 1.5
+    # Scale every material execution cost consistently for stress testing.
+    # 1.0 = baseline, 2.0/3.0 = doubled/tripled commission, slippage, and financing.
+    cost_multiplier: float = 1.0
+
+    def __post_init__(self) -> None:
+        if self.cost_multiplier <= 0 or not np.isfinite(self.cost_multiplier):
+            raise ValueError("cost_multiplier must be a finite positive number")
 
 
 @dataclass
@@ -186,6 +197,30 @@ class HistoricalDataLoader:
                             },
                         )
 
+                        if df is not None and not df.empty:
+                            df = self._validate_and_clean(df, symbol)
+                            self._cache[cache_key] = df
+                            return df
+
+            # Committed XAUUSD history is DAILY. Use it only for an explicitly
+            # daily request; never substitute it for an intraday timeframe.
+            normalised_symbol = "".join(ch for ch in symbol.upper() if ch.isalnum())
+            if normalised_symbol == "XAUUSD" and timeframe.lower() in {"1d", "d", "daily"}:
+                csv_path = Path(__file__).resolve().parent.parent / "data" / "XAUUSD_40Y.csv"
+                if csv_path.exists():
+                    df = pd.read_csv(csv_path)
+                    date_col = "Date" if "Date" in df.columns else "timestamp"
+                    if date_col not in df.columns:
+                        raise ValueError(f"{csv_path} has no Date/timestamp column")
+                    df["timestamp"] = pd.to_datetime(df[date_col], utc=True, errors="coerce")
+                    df = df.dropna(subset=["timestamp"])
+                    start_ts = pd.Timestamp(start)
+                    end_ts = pd.Timestamp(end)
+                    start_ts = start_ts.tz_localize("UTC") if start_ts.tzinfo is None else start_ts.tz_convert("UTC")
+                    end_ts = end_ts.tz_localize("UTC") if end_ts.tzinfo is None else end_ts.tz_convert("UTC")
+                    df = df[(df["timestamp"] >= start_ts) & (df["timestamp"] <= end_ts)].copy()
+                    if not df.empty:
+                        df.columns = [str(c).lower() for c in df.columns]
                         df = self._validate_and_clean(df, symbol)
                         self._cache[cache_key] = df
                         return df
@@ -286,7 +321,7 @@ class SimulatedBroker:
                 qty = pos.get("quantity", 0.0)
                 if qty == 0 or price == 0:
                     continue
-                side = "long" if qty > 0 else "short"
+                side = str(pos.get("side", "long"))
                 ticker = symbol if symbol else self._ticker
 
                 if self._use_unified:
@@ -294,16 +329,19 @@ class SimulatedBroker:
                     # Distribute evenly across bars_per_day bars so the total
                     # per calendar day equals exactly one nightly charge.
                     lots = abs(qty) / 100.0  # 100 oz per standard lot for gold
-                    cost_per_bar = abs(
-                        self._swap.cost_usd_per_night(ticker, lots=lots, side=side, weekday=weekday)
-                    ) / max(self._bars_per_day, 1.0)
+                    cost_per_bar = (
+                        abs(self._swap.cost_usd_per_night(ticker, lots=lots, side=side, weekday=weekday))
+                        / max(self._bars_per_day, 1.0)
+                        * self.config.cost_multiplier
+                    )
                 else:
                     # Legacy: annualised rate on notional
                     notional = abs(qty * price)
-                    cost_per_bar = notional * self._overnight_rate_per_bar
+                    cost_per_bar = notional * self._overnight_rate_per_bar * self.config.cost_multiplier
 
                 self.cash -= cost_per_bar
                 self.total_overnight_cost += cost_per_bar
+                pos["overnight_cost"] = float(pos.get("overnight_cost", 0.0)) + cost_per_bar
 
         # Record equity
         equity = self.get_equity()
@@ -317,8 +355,11 @@ class SimulatedBroker:
         )
 
     def get_equity(self) -> float:
-        """Calculate total equity"""
-        positions_value = sum(pos["quantity"] * pos["current_price"] for pos in self.positions.values())
+        """Calculate mark-to-market equity for long and short inventory."""
+        positions_value = 0.0
+        for pos in self.positions.values():
+            market_value = float(pos["quantity"]) * float(pos["current_price"])
+            positions_value += market_value if pos.get("side") == "long" else -market_value
         return self.cash + positions_value
 
     def place_market_order(
@@ -330,78 +371,111 @@ class SimulatedBroker:
         bar_high: float = 0.0,
         bar_low: float = 0.0,
     ) -> dict:
-        """Simulate market order execution"""
-        # Apply slippage (variable model uses bar range)
+        """Simulate a market order with accounting-correct long/short lifecycle."""
+        if side not in {"buy", "sell"}:
+            return {"success": False, "error": f"Unsupported side: {side!r}"}
+        if not np.isfinite(quantity) or quantity <= 0:
+            return {"success": False, "error": "Quantity must be finite and positive"}
+        if not np.isfinite(current_price) or current_price <= 0:
+            return {"success": False, "error": "Price must be finite and positive"}
+
         slippage = self._calculate_slippage(current_price, bar_high, bar_low)
-
         fill_price = current_price * (1 + slippage) if side == "buy" else current_price * (1 - slippage)
+        notional = quantity * fill_price
 
-        # Calculate cost — unified TransactionCostModel (bps of notional)
-        # or legacy flat commission depending on config.use_unified_costs.
-        cost = quantity * fill_price
         if self._use_unified:
-            # Half the round-trip cost on entry, half on exit (symmetric).
             rt_frac = self._tc.round_trip_cost_frac(self._ticker)
-            commission = cost * rt_frac / 2.0
+            commission = notional * rt_frac / 2.0 * self.config.cost_multiplier
         else:
-            commission = self.config.commission_per_trade
+            commission = self.config.commission_per_trade * self.config.cost_multiplier
 
-        # Check funds
-        if side == "buy" and cost + commission > self.cash:
+        pos = self.positions.get(symbol)
+        closes_long = bool(pos and pos.get("side") == "long" and side == "sell")
+        closes_short = bool(pos and pos.get("side") == "short" and side == "buy")
+
+        # Reversals must be explicit. Silently using the excess quantity to open
+        # the opposite side corrupts cost attribution and strategy intent.
+        if (closes_long or closes_short) and quantity > float(pos["quantity"]) + 1e-12:
+            return {
+                "success": False,
+                "error": "Order quantity exceeds open position; close first, then submit a separate reversal",
+            }
+
+        if closes_long or closes_short:
+            open_qty = float(pos["quantity"])
+            close_fraction = quantity / open_qty
+            entry_commission = float(pos.get("entry_commission", 0.0)) * close_fraction
+            financing = float(pos.get("overnight_cost", 0.0)) * close_fraction
+
+            if closes_long:
+                self.cash += notional - commission
+                realized_pnl = (fill_price - float(pos["avg_price"])) * quantity
+            else:
+                # A short sale credited cash when opened; buying it back removes
+                # the repurchase notional from cash.
+                self.cash -= notional + commission
+                realized_pnl = (float(pos["avg_price"]) - fill_price) * quantity
+
+            self._record_trade(
+                symbol=symbol,
+                action="close",
+                quantity=quantity,
+                entry_price=float(pos["avg_price"]),
+                exit_price=fill_price,
+                pnl=realized_pnl,
+                entry_commission=entry_commission,
+                exit_commission=commission,
+                financing=financing,
+            )
+
+            remaining = open_qty - quantity
+            if remaining <= 1e-12:
+                del self.positions[symbol]
+            else:
+                pos["quantity"] = remaining
+                pos["entry_commission"] = max(0.0, float(pos.get("entry_commission", 0.0)) - entry_commission)
+                pos["overnight_cost"] = max(0.0, float(pos.get("overnight_cost", 0.0)) - financing)
+
+            return {
+                "success": True,
+                "fill_price": fill_price,
+                "quantity": quantity,
+                "commission": commission,
+            }
+
+        # Opening or adding to inventory.
+        opening_long = side == "buy"
+        opening_short = side == "sell"
+        if opening_short and not self.config.allow_short:
+            return {"success": False, "error": "Short selling disabled"}
+        if opening_long and notional + commission > self.cash:
             return {"success": False, "error": "Insufficient funds"}
 
-        # Execute
-        if side == "buy":
-            self.cash -= cost + commission
+        expected_side = "long" if opening_long else "short"
+        if pos and pos.get("side") != expected_side:
+            return {"success": False, "error": "Position side mismatch"}
 
-            if symbol in self.positions:
-                # Add to existing position
-                pos = self.positions[symbol]
-                total_qty = pos["quantity"] + quantity
-                avg_price = (pos["avg_price"] * pos["quantity"] + fill_price * quantity) / total_qty
-                pos["quantity"] = total_qty
-                pos["avg_price"] = avg_price
-            else:
-                # New position
-                self.positions[symbol] = {
-                    "quantity": quantity,
-                    "avg_price": fill_price,
-                    "current_price": current_price,
-                    "side": "long",
-                }
+        if opening_long:
+            self.cash -= notional + commission
         else:
-            # Sell
-            self.cash += cost - commission
+            self.cash += notional - commission
 
-            if symbol in self.positions:
-                pos = self.positions[symbol]
-                if pos["quantity"] <= quantity:
-                    # Close position
-                    realized_pnl = (fill_price - pos["avg_price"]) * pos["quantity"]
-                    if pos["side"] == "short":
-                        realized_pnl = -realized_pnl
-
-                    self._record_trade(
-                        symbol,
-                        "close",
-                        pos["quantity"],
-                        pos["avg_price"],
-                        fill_price,
-                        realized_pnl,
-                        commission,
-                    )
-                    del self.positions[symbol]
-                else:
-                    # Partial close
-                    pos["quantity"] -= quantity
-            else:
-                # Short sell
-                self.positions[symbol] = {
-                    "quantity": quantity,
-                    "avg_price": fill_price,
-                    "current_price": current_price,
-                    "side": "short",
-                }
+        if pos:
+            old_qty = float(pos["quantity"])
+            total_qty = old_qty + quantity
+            pos["avg_price"] = (float(pos["avg_price"]) * old_qty + fill_price * quantity) / total_qty
+            pos["quantity"] = total_qty
+            pos["current_price"] = current_price
+            pos["entry_commission"] = float(pos.get("entry_commission", 0.0)) + commission
+        else:
+            self.positions[symbol] = {
+                "quantity": quantity,
+                "avg_price": fill_price,
+                "current_price": current_price,
+                "side": expected_side,
+                "entry_commission": commission,
+                "overnight_cost": 0.0,
+            }
 
         return {
             "success": True,
@@ -463,7 +537,7 @@ class SimulatedBroker:
                     spread_bps=spread_bps,
                     price=price,
                 )
-                return impact.total_impact_bps / 10_000
+                return impact.total_impact_bps / 10_000 * self.config.cost_multiplier
             except ImportError:
                 logger.warning("execution.market_impact not available — falling back to variable model")
                 # Fall through to variable model
@@ -472,7 +546,7 @@ class SimulatedBroker:
             # Gold pip = $0.10; forex pip = $0.0001.
             # Detect gold by price > $100 (gold trades ~$1500–$3000).
             pip = 0.10 if price > 100 else 0.0001
-            return (self.config.slippage_pips * pip) / price
+            return (self.config.slippage_pips * pip) / price * self.config.cost_multiplier
 
         if self.config.slippage_model in ("variable", "almgren_chriss"):
             # Base spread: 0.015% (~$0.30 at $2000 gold) — realistic for gold CFD.
@@ -486,7 +560,7 @@ class SimulatedBroker:
                 multiplier = max(0.5, min(3.0, multiplier))
             else:
                 multiplier = 1.0
-            return base_slippage * multiplier * 0.5  # half-spread model
+            return base_slippage * multiplier * 0.5 * self.config.cost_multiplier  # half-spread model
 
         raise ValueError(
             f"Unknown slippage_model {self.config.slippage_model!r}. "
@@ -501,9 +575,13 @@ class SimulatedBroker:
         entry_price: float,
         exit_price: float,
         pnl: float,
-        commission: float,
-    ):
-        """Record completed trade"""
+        entry_commission: float,
+        exit_commission: float,
+        financing: float,
+    ) -> None:
+        """Record a completed trade with the complete attributable cash costs."""
+        commission = entry_commission + exit_commission
+        total_costs = commission + financing
         self.trades.append(
             {
                 "timestamp": self.current_time.isoformat() if self.current_time else None,
@@ -513,8 +591,13 @@ class SimulatedBroker:
                 "entry_price": entry_price,
                 "exit_price": exit_price,
                 "pnl": pnl,
+                "entry_commission": entry_commission,
+                "exit_commission": exit_commission,
                 "commission": commission,
-                "net_pnl": pnl - commission,
+                "financing": financing,
+                # Slippage is already embedded in entry/exit fill prices.
+                "total_costs": total_costs,
+                "net_pnl": pnl - total_costs,
             }
         )
 
@@ -536,6 +619,11 @@ class BacktestEngine:
     - Walk-forward analysis ready
     """
 
+    #: Which look-ahead defence was in force for the most recent run.
+    #: "not_run" until `run()` sets it — an unmeasured value is absent, never
+    #: best-case, so a report that has not run must not read as protected.
+    lookahead_protection: str = "not_run"
+
     def __init__(self, config: BacktestConfig):
         self.config = config
         self.data_loader = HistoricalDataLoader()
@@ -545,6 +633,12 @@ class BacktestEngine:
 
         # Event log
         self.events: list[dict] = []
+
+        # Errors raised by strategies during the simulation loop. These used to
+        # be logged and dropped, so a run in which every bar raised produced a
+        # flat equity curve and a 0.00% return — reported as a result rather
+        # than a failure. Callers can read this back after run().
+        self.strategy_errors: list[str] = []
 
     def add_strategy(self, strategy: Any):
         """Add strategy to backtest"""
@@ -559,10 +653,25 @@ class BacktestEngine:
         """
         logger.info("Starting backtest: %s to %s", self.config.start_date, self.config.end_date)
 
+        # A backtest with no strategy attached is a misconfiguration, not a
+        # 0.00% return. api/advanced_trading.py built the config, never called
+        # add_strategy(), and reported the empty result as the performance of a
+        # named strategy — both arms of every A/B test were this.
+        if not self.strategies:
+            raise ValueError(
+                "No strategies added to the backtest. Call add_strategy() before run() — "
+                "an empty run is a configuration error, not a flat result."
+            )
+
         # Load data for all symbols
         all_data: dict[str, pd.DataFrame] = {}
         for symbol in self.config.symbols:
-            df = await self.data_loader.load_data(symbol, "1h", self.config.start_date, self.config.end_date)
+            df = await self.data_loader.load_data(
+                symbol,
+                self.config.timeframe,
+                self.config.start_date,
+                self.config.end_date,
+            )
             if df is not None:
                 all_data[symbol] = df
                 logger.info("Loaded %s bars for %s", len(df), symbol)
@@ -580,21 +689,46 @@ class BacktestEngine:
             except Exception as _ve:
                 logger.warning("Backtest pre-run validation warning for %s: %s", sym, _ve)
 
-        # Initialise the BacktestBarGuard to catch any strategy that tries to
-        # peek at future bars during the simulation loop.
+        # Look-ahead protection.
+        #
+        # This block used to construct a BacktestBarGuard, log "BacktestBarGuard
+        # active", and never reference it again — a control that existed, read
+        # correctly, and never ran (F176). Worse, the loop below then handed the
+        # strategy `all_data`: every symbol's COMPLETE frame, future bars
+        # included. Measured before this change, a strategy over 120 bars read a
+        # not-yet-happened bar on 119 of them and nothing objected.
+        #
+        # The real protection is now structural: the strategy is handed a view
+        # sliced to `timestamp`, so there is no future to read. The guard is
+        # kept as the second line — it refuses a reach past the cursor if a
+        # strategy gets hold of the raw frame some other way.
+        #
+        # `lookahead_protection` records which line was actually in force, and
+        # the failure path logs at WARNING rather than DEBUG: a backtest that
+        # ran unpoliced must not look identical to one that did not.
+        self.lookahead_protection = "point_in_time"
         _bar_guard = None
         try:
             from risk.lookahead_guard import BacktestBarGuard
 
-            # Build a flat list of (timestamp, symbol) pairs for the guard
             _all_ts = sorted({ts for df in all_data.values() for ts in df.get("timestamp", df.index)})
             _bar_guard = BacktestBarGuard(_all_ts)
-            logger.debug("BacktestBarGuard active: %d timestamps", len(_all_ts))
+            self.lookahead_protection = "point_in_time+guard"
+            logger.info("Look-ahead protection: point-in-time slicing + BacktestBarGuard (%d bars)", len(_all_ts))
         except Exception as _bg_exc:
-            logger.debug("BacktestBarGuard unavailable: %s", _bg_exc)
+            logger.warning(
+                "BacktestBarGuard could not be built (%s) — this run is protected by point-in-time slicing only",
+                _bg_exc,
+            )
 
         # Combine timestamps
         all_timestamps = sorted({ts for df in all_data.values() for ts in df["timestamp"]})
+
+        # Per-symbol timestamp arrays, so each bar's cut point is a binary
+        # search rather than a full-frame boolean mask. The mask form was
+        # O(bars x rows) per symbol; searchsorted plus an `.iloc` view makes the
+        # point-in-time slice cheap enough that there is no reason to skip it.
+        _sym_stamps = {sym: df["timestamp"].to_numpy() for sym, df in all_data.items()}
 
         total_steps = len(all_timestamps)
 
@@ -602,20 +736,27 @@ class BacktestEngine:
         for i, timestamp in enumerate(all_timestamps):
             self.broker.update_time(timestamp)
 
-            # Build current price snapshot and bar data for variable slippage
+            # Build the point-in-time view: every symbol's history up to and
+            # including this bar, and nothing after it. This is what the
+            # strategy sees, so a strategy CANNOT read a future bar rather than
+            # being trusted not to.
+            visible: dict[str, pd.DataFrame] = {}
             current_prices: dict[str, float] = {}
             current_bars: dict[str, dict] = {}
             for symbol, df in all_data.items():
-                mask = df["timestamp"] <= timestamp
-                if mask.any():
-                    row = df[mask].iloc[-1]
-                    current_prices[symbol] = float(row["close"])
-                    current_bars[symbol] = {
-                        "high": float(row.get("high", row["close"])),
-                        "low": float(row.get("low", row["close"])),
-                        "open": float(row.get("open", row["close"])),
-                        "close": float(row["close"]),
-                    }
+                cut = int(np.searchsorted(_sym_stamps[symbol], timestamp, side="right"))
+                if cut <= 0:
+                    continue
+                view = df.iloc[:cut]
+                visible[symbol] = view
+                row = view.iloc[-1]
+                current_prices[symbol] = float(row["close"])
+                current_bars[symbol] = {
+                    "high": float(row.get("high", row["close"])),
+                    "low": float(row.get("low", row["close"])),
+                    "open": float(row.get("open", row["close"])),
+                    "close": float(row["close"]),
+                }
 
             # Update broker prices
             self.broker.update_prices(current_prices)
@@ -623,13 +764,21 @@ class BacktestEngine:
             # Generate signals from strategies
             for strategy in self.strategies:
                 try:
-                    signals = strategy.generate_signals(timestamp=timestamp, prices=current_prices, data=all_data)
+                    # `visible`, not `all_data`. Passing the full frame here is
+                    # what let a strategy read tomorrow's close.
+                    signals = strategy.generate_signals(timestamp=timestamp, prices=current_prices, data=visible)
 
                     for signal in signals:
                         self._process_signal(signal, timestamp, current_prices, current_bars)
 
+                except StrategyAdapterError:
+                    raise
                 except Exception as e:
                     logger.error("Strategy error at %s: %s", timestamp, e)
+                    # Kept, not just logged. A run where this fired on every bar
+                    # used to be indistinguishable from a strategy that chose
+                    # not to trade.
+                    self.strategy_errors.append(f"{timestamp}: {type(e).__name__}: {e}")
 
             # Progress callback
             if progress_callback and i % 100 == 0:
@@ -739,7 +888,19 @@ class BacktestEngine:
                     return
 
         # ── Position sizing ───────────────────────────────────────────────────
-        quantity = self._kelly_position_size(signal, current_price)
+        # An exit closes what is actually open. Kelly sizing computes an *entry*
+        # quantity from current equity, so using it to close would part-close a
+        # position by an unrelated amount and leave a residual the strategy
+        # never asked to hold.
+        if signal.get("exit"):
+            open_position = self.broker.positions.get(symbol)
+            if not open_position:
+                return
+            quantity = float(open_position["quantity"])
+            if quantity <= 0:
+                return
+        else:
+            quantity = self._kelly_position_size(signal, current_price)
 
         # ── Bar high/low for variable slippage ────────────────────────────────
         bar_high = bar_low = 0.0
@@ -907,6 +1068,40 @@ class BacktestEngine:
     # Main results calculation
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _downside_deviation(returns, target: float = 0.0) -> float:
+        """Root-mean-square shortfall below *target*, over ALL periods.
+
+        Retained under its original name because this is where F120 was fixed
+        and callers reference it, but the definition now lives in
+        ``analytics.ratios`` so the five other modules that compute a Sortino
+        share it rather than each keeping their own. See that module for why
+        ``returns[returns < 0].std()`` is not a biased Sortino but a different
+        statistic.
+        """
+        from analytics.ratios import downside_deviation
+
+        return downside_deviation(returns, target=target)
+
+    def _annualised_return(self, total_return: float, n_bars: int) -> float:
+        """Annualise a total return over *n_bars* bars.
+
+        The exponent is 252 / (trading days elapsed). ``n_bars`` is a BAR count
+        and the engine runs on hourly bars, so dividing by ``bars_per_day`` is
+        what turns one into the other. Omitting it — as this line did — reported
+        a year that doubled capital as +2.93% and made Calmar meaningless
+        (F119). The same function divides by ``bars_per_day`` correctly for the
+        Sharpe annualisation and the average hold time; this was the one place
+        it was left out.
+        """
+        days = n_bars / max(float(self.config.bars_per_day), 1e-9)
+        return (1 + total_return) ** (252.0 / max(days, 1e-9)) - 1
+
+    @staticmethod
+    def _calmar(annual_return: float, max_drawdown: float) -> float:
+        """Annualised return over maximum drawdown; 0.0 when there is no drawdown."""
+        return float(annual_return / max_drawdown) if max_drawdown > 0 else 0.0
+
     def _calculate_results(self) -> BacktestResult:
         """Calculate performance metrics including all Area 1 additions."""
         trades = self.broker.trades
@@ -985,14 +1180,13 @@ class BacktestEngine:
         # ── Sortino (bar-level — acceptable for downside deviation) ───
         sortino = 0.0
         if len(bar_returns) > 0:
-            downside = bar_returns[bar_returns < 0]
-            downside_std = float(np.std(downside)) if len(downside) > 0 else 0.0
-            if downside_std > 0:
-                sortino = float(np.mean(bar_returns) / downside_std * ann_factor)
+            downside_dev = self._downside_deviation(bar_returns)
+            if downside_dev > 0:
+                sortino = float(np.mean(bar_returns) / downside_dev * ann_factor)
 
         # ── Calmar ────────────────────────────────────────────────────
-        annual_return = (1 + total_return) ** (252.0 / max(len(equity_values), 1)) - 1
-        calmar = float(annual_return / max_drawdown) if max_drawdown > 0 else 0.0
+        annual_return = self._annualised_return(total_return, len(equity_values))
+        calmar = self._calmar(annual_return, max_drawdown)
 
         # ── Omega ─────────────────────────────────────────────────────
         threshold = 0.0
@@ -1117,6 +1311,17 @@ class BacktestEngine:
                     else "Not statistically robust — use OOS accuracy as credible number."
                 )
             ),
+            "cost_multiplier": self.config.cost_multiplier,
+            "total_commission": float(sum(t.get("commission", 0.0) for t in trades)),
+            "total_financing": float(sum(t.get("financing", 0.0) for t in trades)),
+            "total_attributed_costs": float(sum(t.get("total_costs", 0.0) for t in trades)),
+            "open_positions_at_end": len(self.broker.positions),
+            "cost_attribution_complete": bool(
+                self.config.use_unified_costs and self.config.slippage_model != "none" and not self.broker.positions
+            ),
+            "mark_to_market_drawdown": True,
+            "lookahead_protection": self.lookahead_protection,
+            "strategy_error_count": len(self.strategy_errors),
             **{f"mc_{k}": v for k, v in mc.items()},
         }
 

@@ -8,11 +8,43 @@ Covers AdvancedPredictor, _SGDAdapter, integrity check, predict branches.
 
 from __future__ import annotations
 
+import hashlib
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pandas as pd
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def _eligible_model_verdict(monkeypatch):
+    """These tests exercise predict()'s scoring paths, not the eligibility gate.
+
+    The fake model has no integrity evidence, so the real gate would refuse every
+    call before the path under test. The gate has its own tests; this only supplies
+    an eligible verdict.
+    """
+    from types import SimpleNamespace
+
+    from ml import model_eligibility
+
+    verdict = SimpleNamespace(allowed=True, code="ELIGIBLE", reason="test fixture eligible", model="test")
+    monkeypatch.setattr(model_eligibility, "active_model_eligibility", lambda *a, **k: verdict)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_by_provenance(monkeypatch):
+    """Hold the staleness gate open: these tests cover the branches after it.
+
+    Their model paths live under tmp_path with no registry record. The gate
+    now reads the sha256-bound training time and fails closed on a file with
+    none (it read the file's mtime, which a just-written file passes). It is
+    tested in test_prediction_components_use_right_inputs.py.
+    """
+    from ml.advanced_predictor import AdvancedPredictor
+
+    monkeypatch.setattr(AdvancedPredictor, "_is_stale", lambda self: False)
 
 
 def _ohlcv(n: int = 150) -> pd.DataFrame:
@@ -127,7 +159,7 @@ class TestAdvancedPredictorLoad:
         result = p._load()
         assert result is False  # joblib.load fails on b"fake"
 
-    def test_load_succeeds_with_valid_model(self, tmp_path):
+    def test_load_succeeds_with_valid_model(self, tmp_path, monkeypatch):
         from sklearn.linear_model import LogisticRegression
         import joblib
 
@@ -136,6 +168,15 @@ class TestAdvancedPredictorLoad:
         clf.fit(np.random.randn(20, 5), [0, 1] * 10)
         joblib.dump(clf, model_path)
 
+        registry = MagicMock()
+        registry.active_version.return_value = {
+            "name": "model_v1",
+            "file": str(model_path),
+            "sha256": hashlib.sha256(model_path.read_bytes()).hexdigest(),
+            "trained_at": datetime.now(timezone.utc).isoformat(),
+        }
+        registry.list_versions.return_value = {"model_v1": registry.active_version.return_value}
+        monkeypatch.setattr("ml.model_registry.get_registry", lambda: registry)
         p = self._make(tmp_path)
         result = p._load()
         assert result is True
@@ -153,16 +194,17 @@ class TestIntegrityCheck:
         result = p._verify_integrity()
         assert result is False
 
-    def test_returns_true_when_no_digest_on_record(self, tmp_path):
+    def test_returns_false_when_no_digest_on_record(self, tmp_path):
         model_path = tmp_path / "model.pkl"
         model_path.write_bytes(b"data")
         from ml.advanced_predictor import AdvancedPredictor
 
         p = AdvancedPredictor(model_path=model_path)
-        # No registry → no digest → warn+allow
+        # A missing registry must refuse a pickle before deserializing it.
         with patch.dict("sys.modules", {"ml.model_registry": None}):
             result = p._verify_integrity()
-        assert result is True
+        assert result is False
+        assert p._integrity_ok is False
 
     def test_returns_false_on_sha256_mismatch(self, tmp_path):
         model_path = tmp_path / "model.pkl"
@@ -216,10 +258,52 @@ class TestIntegrityCheck:
         assert result is True
 
 
+class TestModelProvenanceGate:
+    # The old staleness tests here mocked `ml.model_registry.get_registry`
+    # directly, which `_is_stale()` no longer consults: it now delegates to
+    # `ml.inference_engine._model_training_time`, the sha256-bound, fail-closed
+    # source every other staleness gate reads (see ml/advanced_predictor.py's
+    # `_is_stale` docstring and the MODEL-AGE-IS-MTIME note in CLAUDE.md). That
+    # real behavior — touch-cannot-refresh, oldest-timestamp-wins, reload on a
+    # changed digest, a missing or unreadable artifact, an unknown or future
+    # training time — is covered against the real implementation in
+    # tests/unit/test_prediction_components_use_right_inputs.py.
+
+    def test_unknown_artifact_refuses_deserialization(self, tmp_path, monkeypatch):
+        from ml.advanced_predictor import AdvancedPredictor
+
+        artifact = tmp_path / "model.pkl"
+        artifact.write_bytes(b"pickle attacker input")
+        registry = MagicMock()
+        registry.active_version.return_value = None
+        registry.list_versions.return_value = {}
+        monkeypatch.setattr("ml.model_registry.get_registry", lambda: registry)
+        predictor = AdvancedPredictor(model_path=artifact)
+        with patch("joblib.load") as deserialize:
+            assert predictor._load() is False
+        deserialize.assert_not_called()
+
+
 # ── AdvancedPredictor — predict ───────────────────────────────────────────────
 
 
 class TestAdvancedPredictorPredict:
+    @pytest.fixture(autouse=True)
+    def registered_mock_artifact(self, tmp_path, monkeypatch):
+        """Exercise prediction branches with a genuinely fresh, registered artifact."""
+        artifact = tmp_path / "model.pkl"
+        artifact.write_bytes(b"mocked model provenance fixture")
+        entry = {
+            "name": "mocked-predictor",
+            "file": str(artifact),
+            "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+            "trained_at": datetime.now(timezone.utc).isoformat(),
+        }
+        registry = MagicMock()
+        registry.active_version.return_value = entry
+        registry.list_versions.return_value = {entry["name"]: entry}
+        monkeypatch.setattr("ml.model_registry.get_registry", lambda: registry)
+
     def _loaded_predictor(self, tmp_path):
         """Return a predictor with a mocked loaded model."""
         from ml.advanced_predictor import AdvancedPredictor

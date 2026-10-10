@@ -152,6 +152,112 @@ class OrderLifecycleManager:
         self._transition(order, OrderStatus.CREATED)
         return order
 
+    def record_execution_fill(
+        self,
+        *,
+        order_id: str,
+        symbol: str,
+        side: str,
+        quantity: Decimal,
+        filled_quantity: Decimal,
+        fill_price: Decimal,
+        status: str,
+        order_type: str = "MARKET",
+        price: Decimal | None = None,
+        strategy_id: str = "unknown",
+        request_id: str = "",
+    ) -> Order:
+        """Observe a cumulative confirmed fill; never submit or run order callbacks.
+
+        Submission gates belong to the execution that already happened. This
+        records its measured result, including overfills, even if trading is now
+        halted. Caller supplies cumulative quantity and average price, not a
+        delta. Broker/order namespace must be scoped to this OMS instance.
+        """
+        if not isinstance(order_id, str) or not order_id.strip():
+            raise ValueError("Confirmed execution requires a broker order id")
+        if not isinstance(symbol, str) or not symbol.strip() or side not in ("BUY", "SELL"):
+            raise ValueError("Confirmed execution requires symbol and canonical side")
+        if status not in ("FILLED", "PARTIAL"):
+            raise ValueError("Execution observation requires a confirmed fill status")
+        if order_type not in ("MARKET", "LIMIT", "STOP"):
+            raise ValueError("Unknown executed order type")
+        for value in (quantity, filled_quantity, fill_price):
+            if not isinstance(value, Decimal) or not value.is_finite() or value <= 0:
+                raise ValueError("Execution measurements must be finite positive Decimals")
+        if price is not None and (not isinstance(price, Decimal) or not price.is_finite() or price <= 0):
+            raise ValueError("Requested price must be finite and positive")
+
+        order = self.orders.get(order_id)
+        if order is not None:
+            if (
+                not order.metadata.get("recorded_execution")
+                or (order.symbol, order.side, order.quantity, order.order_type, order.price)
+                != (symbol, side, quantity, order_type, price)
+                or order.metadata.get("execution_request_id") != request_id
+                or order.strategy_id != strategy_id
+            ):
+                raise ValueError("Conflicting execution identity requires reconciliation")
+            if order.metadata.get("observed_status") == "FILLED" and status != "FILLED":
+                raise ValueError("Terminal execution status regressed; reconciliation required")
+            if filled_quantity < order.filled_quantity:
+                raise ValueError("Execution quantity regressed; reconcile before recording")
+            if filled_quantity == order.filled_quantity:
+                if fill_price != order.avg_fill_price:
+                    raise ValueError("Conflicting fill price requires reconciliation")
+                if status == order.metadata.get("observed_status"):
+                    return order  # Duplicate cumulative observation has no side effects.
+            previous_status = order.status.name
+        else:
+            order = Order(
+                id=order_id,
+                symbol=symbol,
+                side=side,
+                quantity=quantity,
+                order_type=order_type,
+                price=price,
+                strategy_id=strategy_id,
+                metadata={"recorded_execution": True, "execution_request_id": request_id},
+            )
+            previous_status = None
+
+        order.filled_quantity = filled_quantity
+        order.avg_fill_price = fill_price
+        order.status = (
+            OrderStatus.FILLED if status == "FILLED" or filled_quantity >= quantity else OrderStatus.PARTIALLY_FILLED
+        )
+        order.updated_at = datetime.now(UTC)
+        order.metadata["observed_status"] = status
+        if (status == "FILLED" and filled_quantity != quantity) or (
+            status == "PARTIAL" and filled_quantity >= quantity
+        ):
+            order.metadata["reconciliation_required"] = True
+            logger.error("Execution status/quantity mismatch for order %s; reconcile", order_id)
+        if filled_quantity > quantity:
+            order.metadata["overfill_quantity"] = str(filled_quantity - quantity)
+            logger.error("Recorded measured overfill for order %s; reconciliation required", order_id)
+        self.orders[order_id] = order
+        if order.status == OrderStatus.FILLED:
+            self.active_orders.discard(order_id)
+        else:
+            self.active_orders.add(order_id)
+        self.order_history.append(
+            {
+                "timestamp": order.updated_at.isoformat(),
+                "order_id": order_id,
+                "from_status": previous_status,
+                "to_status": order.status.name,
+                "context": {
+                    "source": "confirmed_execution",
+                    "filled_quantity": str(filled_quantity),
+                    "average_price": str(fill_price),
+                    "request_id": request_id,
+                    "observed_status": status,
+                },
+            }
+        )
+        return order
+
     def submit_order(self, order_id: str) -> bool:
         """Submit order to market.
 
@@ -193,7 +299,7 @@ class OrderLifecycleManager:
         # ── Order-authorization gate (feature-flagged, fail-safe) ────────────
         # No order may reach a broker without proof it passed the risk gate
         # (risk_approval_token) and a linked decision id.  MONITOR logs; ENFORCE
-        # refuses the order.  The facade never raises into this path.
+        # refuses the order. A check that raises blocks submission in any mode.
         try:
             from invariants.enforcement import enforce_order_authorization
 
@@ -205,13 +311,18 @@ class OrderLifecycleManager:
                     _auth.reason,
                 )
                 return False
-        except Exception as _auth_exc:  # never let the gate itself crash submission
-            logger.error("OMS.submit_order: authorization check raised %s (order %s)", _auth_exc, order_id)
+        except Exception as _auth_exc:
+            logger.error(
+                "OMS.submit_order: authorization check raised %s — blocking order %s",
+                type(_auth_exc).__name__,
+                order_id,
+            )
+            return False
 
         # ── Human-approval gate (four-eyes for large notionals; fail-safe) ────
         # Orders at/above RISK_HUMAN_APPROVAL_NOTIONAL_USD must carry a named
         # approver. Disabled by default (threshold 0); MONITOR logs, ENFORCE
-        # (kind "human_approval") refuses. Never raises into submission.
+        # (kind "human_approval") refuses. A check that raises also refuses.
         try:
             from invariants.enforcement import enforce_human_approval
 
@@ -223,8 +334,13 @@ class OrderLifecycleManager:
                     _appr.reason,
                 )
                 return False
-        except Exception as _appr_exc:  # never let the gate itself crash submission
-            logger.error("OMS.submit_order: human-approval check raised %s (order %s)", _appr_exc, order_id)
+        except Exception as _appr_exc:
+            logger.error(
+                "OMS.submit_order: human-approval check raised %s — blocking order %s",
+                type(_appr_exc).__name__,
+                order_id,
+            )
+            return False
 
         success = self._transition(order, OrderStatus.PENDING_NEW)
         if success:
@@ -301,6 +417,9 @@ class OrderLifecycleManager:
             logger.warning("OMS fill_order: fill_price=%s <= 0 for order %s — ignoring", fill_price, order_id)
             return False
         order = self.orders.get(order_id)
+        if order is not None and order.metadata.get("recorded_execution"):
+            logger.warning("Observed execution %s requires cumulative broker evidence", order_id)
+            return False
         if not order or not order.can_fill(fill_qty, fill_price):
             return False
 
@@ -334,8 +453,8 @@ class OrderLifecycleManager:
     def cancel_order(self, order_id: str) -> bool:
         """Request order cancellation"""
         order = self.orders.get(order_id)
-        if not order or not order.is_active:
-            return False
+        if not order or not order.is_active or order.metadata.get("recorded_execution"):
+            return False  # Observed orders require confirmed canonical cancellation.
 
         return self._transition(order, OrderStatus.PENDING_CANCEL)
 
@@ -344,6 +463,8 @@ class OrderLifecycleManager:
         now = datetime.now(UTC)
         for order_id in list(self.active_orders):
             order = self.orders[order_id]
+            if order.metadata.get("recorded_execution"):
+                continue  # Local time is not evidence of broker expiry.
             if order.expires_at and now > order.expires_at:
                 self._transition(order, OrderStatus.EXPIRED)
                 self.active_orders.discard(order_id)

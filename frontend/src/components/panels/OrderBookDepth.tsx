@@ -14,6 +14,7 @@
  */
 
 import React, { useMemo } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useStore } from '../../store';
 import { Panel } from '../ui/Panel';
 import { fmtPrice, cn } from '../../lib/utils';
@@ -27,18 +28,25 @@ interface DepthRowProps {
   maxSize:  number;
   side:     'bid' | 'ask';
   isBest?:  boolean;
+  /** A depth level is a price somebody might trade — clicking opens the ticket. */
+  onPick?:  (price: number, side: 'bid' | 'ask') => void;
 }
 
-function DepthRow({ price, size, maxSize, side, isBest }: DepthRowProps) {
+function DepthRow({ price, size, maxSize, side, isBest, onPick }: DepthRowProps) {
   const pct   = maxSize > 0 ? (size / maxSize) * 100 : 0;
-  const color = side === 'bid' ? '#00e676' : '#ff1744';
+  const color = side === 'bid' ? 'var(--bull)' : 'var(--bear)';
   const bgColor = side === 'bid' ? 'rgba(0,230,118,0.08)' : 'rgba(255,23,68,0.08)';
 
   return (
-    <div
+    <button
+      type="button"
+      onClick={onPick ? () => onPick(price, side) : undefined}
+      aria-label={onPick ? `Open the trade ticket near ${fmtPrice(price)} on the ${side} side` : undefined}
+      title={onPick ? 'Trade near this level' : undefined}
       className={cn(
-        'relative flex items-center justify-between px-3 py-0.5 text-[10px] font-mono tabular-nums',
-        isBest && 'bg-[#1e2d3d]/40',
+        'relative flex items-center justify-between px-3 py-0.5 text-[10px] font-mono tabular-nums w-full bg-transparent border-0 font-[inherit]',
+        onPick && 'cursor-pointer',
+        isBest && 'bg-[var(--border)]/40',
       )}
     >
       {/* Background fill bar */}
@@ -62,7 +70,7 @@ function DepthRow({ price, size, maxSize, side, isBest }: DepthRowProps) {
           <span className="relative z-10" style={{ color }}>{fmtPrice(price)}</span>
         </>
       )}
-    </div>
+    </button>
   );
 }
 
@@ -74,14 +82,14 @@ function DepthImbalanceBar({ imbalance }: { imbalance: number }) {
   const askPct  = 100 - bidPct;
 
   return (
-    <div className="flex items-center gap-2 px-3 py-2 border-t border-[#1e2d3d]">
+    <div className="flex items-center gap-2 px-3 py-2 border-t border-[var(--border)]">
       <span className="text-[9px] text-slate-600 uppercase tracking-wider w-16 shrink-0">Depth Imbal</span>
       <div className="flex-1 flex h-1.5 rounded-full overflow-hidden">
-        <div className="h-full bg-[#00e676] transition-all duration-300" style={{ width: `${bidPct}%` }} />
-        <div className="h-full bg-[#ff1744] transition-all duration-300" style={{ width: `${askPct}%` }} />
+        <div className="h-full bg-[var(--bull)] transition-all duration-300" style={{ width: `${bidPct}%` }} />
+        <div className="h-full bg-[var(--bear)] transition-all duration-300" style={{ width: `${askPct}%` }} />
       </div>
-      <span className="text-[9px] font-mono text-[#00e676] w-8 text-right">{bidPct.toFixed(0)}%</span>
-      <span className="text-[9px] font-mono text-[#ff1744] w-8 text-right">{askPct.toFixed(0)}%</span>
+      <span className="text-[9px] font-mono text-[var(--bull)] w-8 text-right">{bidPct.toFixed(0)}%</span>
+      <span className="text-[9px] font-mono text-[var(--bear)] w-8 text-right">{askPct.toFixed(0)}%</span>
     </div>
   );
 }
@@ -119,6 +127,9 @@ function buildLevels(
 export function OrderBookDepth() {
   const micro = useStore((s) => s.microstructure);
   const tick  = useStore((s) => s.prices['XAU/USD'] as PriceTick | undefined);
+  const navigate = useNavigate();
+  const pick = (price: number, side: 'bid' | 'ask') =>
+    navigate(`/trade?symbol=XAU%2FUSD&side=${side === 'bid' ? 'buy' : 'sell'}`);
 
   // Explicit parentheses: ?? has lower precedence than ?: so without them
   // `tick?.mid ?? micro ? ... : 0` would parse as `(tick?.mid ?? micro) ? ... : 0`.
@@ -153,17 +164,17 @@ export function OrderBookDepth() {
       ) : (
         <div className="flex flex-col h-full">
           {/* Disclaimer — not a real L2 book */}
-          <div className="px-3 py-1 bg-[#0d1421] border-b border-[#1e2d3d]">
+          <div className="px-3 py-1 bg-[var(--surface)] border-b border-[var(--border)]">
             <span className="text-[9px] text-slate-600 italic">
               Estimated from microstructure — not real L2 resting orders
             </span>
           </div>
           {/* Column headers */}
-          <div className="flex items-center justify-between px-3 py-1.5 border-b border-[#1e2d3d]">
-            <span className="text-[9px] text-[#00e676] uppercase tracking-wider">Price (Bid)</span>
+          <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
+            <span className="text-[9px] text-[var(--bull)] uppercase tracking-wider">Price (Bid)</span>
             <span className="text-[9px] text-slate-600 uppercase tracking-wider">Size</span>
             <span className="text-[9px] text-slate-600 uppercase tracking-wider">Size</span>
-            <span className="text-[9px] text-[#ff1744] uppercase tracking-wider">Price (Ask)</span>
+            <span className="text-[9px] text-[var(--bear)] uppercase tracking-wider">Price (Ask)</span>
           </div>
 
           {/* Asks (reversed — best ask at bottom) */}
@@ -181,6 +192,7 @@ export function OrderBookDepth() {
                     maxSize={maxSize}
                     side="ask"
                     isBest={i === 0}
+                    onPick={pick}
                   />
                 </div>
               </div>
@@ -188,17 +200,17 @@ export function OrderBookDepth() {
           </div>
 
           {/* Mid price spread row */}
-          <div className="flex items-center justify-between px-3 py-1.5 bg-[#111827] border-y border-[#1e2d3d]">
-            <span className="font-mono tabular-nums text-sm font-bold text-[#00d4ff]">
+          <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--raised)] border-y border-[var(--border)]">
+            <span className="font-mono tabular-nums text-sm font-bold text-[var(--accent)]">
               {fmtPrice(bid)}
             </span>
             <div className="flex flex-col items-center">
               <span className="text-[9px] text-slate-600 uppercase tracking-wider">Spread</span>
-              <span className="font-mono tabular-nums text-[10px] text-[#ffb800]">
+              <span className="font-mono tabular-nums text-[10px] text-warn">
                 {(spread * 100).toFixed(1)} pts
               </span>
             </div>
-            <span className="font-mono tabular-nums text-sm font-bold text-[#00d4ff]">
+            <span className="font-mono tabular-nums text-sm font-bold text-[var(--accent)]">
               {fmtPrice(ask)}
             </span>
           </div>
@@ -214,6 +226,7 @@ export function OrderBookDepth() {
                     maxSize={maxSize}
                     side="bid"
                     isBest={i === 0}
+                    onPick={pick}
                   />
                 </div>
                 <div className="w-1/2">
@@ -225,6 +238,14 @@ export function OrderBookDepth() {
 
           {/* Depth imbalance */}
           <DepthImbalanceBar imbalance={imbalance} />
+          <div className="px-card py-row border-t border-[var(--border)] flex items-center gap-s4">
+            <Link to="/trade?symbol=XAU%2FUSD" className="text-label font-semibold text-[var(--link)] no-underline">
+              Trade XAU/USD →
+            </Link>
+            <Link to="/docs" className="text-label text-slate-500 no-underline hover:text-[var(--link)]">
+              How this depth is estimated
+            </Link>
+          </div>
         </div>
       )}
     </Panel>

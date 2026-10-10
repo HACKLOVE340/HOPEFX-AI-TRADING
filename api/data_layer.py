@@ -73,16 +73,27 @@ async def get_latest_tick(
     orch = _get_orchestrator()
     tick = orch.get_latest_tick(symbol)
     if tick is None:
-        # Try to get a price from yfinance as a fallback for dev environments
+        # Try to get a price from yfinance as a fallback for dev environments.
+        #
+        # XAU_USD/XAUUSD are deliberately excluded: Yahoo has no spot gold
+        # ticker (delisted, verified 2026-07-26), and GC=F is gold FUTURES —
+        # a different instrument with a real, varying basis to spot. Every
+        # field below ("source", "quality", "confidence") describes
+        # freshness/reliability, none discloses an instrument swap, so
+        # substituting GC=F here would silently mislabel a futures price as
+        # this platform's primary spot symbol. CLAUDE.md: "Do not put a
+        # yfinance ticker back" — refuse instead, matching the chart
+        # endpoint's existing 503 behaviour for the same instrument.
         fallback_price: float | None = None
-        try:
-            import yfinance as _yf
+        if symbol not in ("XAU_USD", "XAUUSD"):
+            try:
+                import yfinance as _yf
 
-            _ticker = _yf.Ticker("GC=F" if symbol in ("XAU_USD", "XAUUSD") else symbol)
-            _info = _ticker.fast_info
-            fallback_price = float(_info.last_price) if hasattr(_info, "last_price") and _info.last_price else None
-        except Exception:  # nosec B110  # noqa: S110
-            pass
+                _ticker = _yf.Ticker(symbol)
+                _info = _ticker.fast_info
+                fallback_price = float(_info.last_price) if hasattr(_info, "last_price") and _info.last_price else None
+            except Exception:  # nosec B110  # noqa: S110
+                pass
 
         if fallback_price is not None:
             return {
@@ -99,10 +110,16 @@ async def get_latest_tick(
                 "available": True,
                 "note": "Live feed not started — using yfinance fallback price",
             }
+        note = "Live feed not started. Start the orchestrator or configure GOLDAPI_KEY."
+        if symbol in ("XAU_USD", "XAUUSD"):
+            note += (
+                " Yahoo Finance has no spot XAU/USD ticker (GC=F is gold futures, "
+                "not spot), so no yfinance fallback is used for gold."
+            )
         return {
             "symbol": symbol,
             "available": False,
-            "note": "Live feed not started. Start the orchestrator or configure GOLDAPI_KEY.",
+            "note": note,
             "timestamp": datetime.now(UTC).isoformat(),
         }
     return {
@@ -316,6 +333,73 @@ async def get_feed_health(user: TokenPayload = Depends(get_current_user)) -> dic
     except Exception as exc:
         logger.error("Data layer endpoint error: %s", exc)
         raise HTTPException(status_code=503, detail="Data unavailable — check server logs") from None
+
+
+@router.get("/feed-status")
+async def get_feed_status(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
+    """Whether the price feed can be believed right now, and what is held.
+
+    One number every surface can agree on. The frontend audit found 59 of 62
+    data-wired pages showing no staleness signal at all, so a price that had
+    stopped updating looked identical to one that was current; this is the
+    source of truth those pages should read.
+
+    Distinguishes three states rather than a boolean, because they call for
+    different behaviour:
+
+      healthy  — a recent tick and at least one live provider
+      degraded — the last tick is older than the staleness threshold, or its
+                 timestamp is in the future (clock skew); still serving, but
+                 nothing here should be called live
+      outage   — no provider is answering, OR no tick has ever arrived. A fresh
+                 cached tick with every provider dead is an outage that has not
+                 surfaced yet, and reporting it as healthy is how an operator
+                 learns about an outage from a customer.
+
+    `age_s` is null when no tick has ever been seen — never 0.0, which would
+    read as perfectly fresh.
+
+    `deferred` reports work that arrived while the feed was down. It is held
+    for re-decision, never replayed: an intent formed against a pre-outage
+    price is not valid after it.
+    """
+    try:
+        # Via the public surface, not `data_layer.outage` directly — the three
+        # sanctioned names are orchestrator/tick_store/feeds.* (CLAUDE.md, and
+        # scripts/ci/gate_g_import_discipline.py, which caught the original).
+        from data_layer.orchestrator import get_feed_outage_status
+
+        status = get_feed_outage_status()
+    except Exception as exc:
+        # A status endpoint that 200s with an optimistic body when it cannot
+        # read the real state is worse than one that fails: the caller would
+        # believe the feed is fine on exactly the evidence that something is
+        # not.
+        logger.error("Feed status unavailable: %s", exc, exc_info=True)
+        raise HTTPException(status_code=503, detail="Feed status unavailable — check server logs") from None
+
+    # Feed provenance: when the engine is running on its simulated feed, the
+    # prices are model-generated — the UI must badge them as SIMULATED rather
+    # than live, the same honesty rule the tick rows and engine status follow.
+    try:
+        from core.app_state import app_state
+
+        pe = getattr(app_state, "price_engine", None)
+        if pe is not None and hasattr(pe, "get_status"):
+            eng = pe.get_status()
+            simulated = bool(eng.get("simulated_active"))
+            status["simulated_feed_active"] = simulated
+            status["price_feed_mode"] = eng.get("feed_mode")
+            status["price_source"] = (
+                "simulated"
+                if simulated
+                else ("live" if (eng.get("primary_active") or eng.get("fallback_active")) else "none")
+            )
+            status["last_real_tick_age_s"] = eng.get("last_real_tick_age_s")
+            status["last_sim_tick_age_s"] = eng.get("last_sim_tick_age_s")
+    except Exception as exc:
+        logger.debug("feed-status provenance enrichment failed: %s", exc)
+    return status
 
 
 @router.get("/ml-features")

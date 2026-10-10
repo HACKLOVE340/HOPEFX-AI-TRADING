@@ -4,12 +4,13 @@
  * kill switch status, and data quality score from the orchestrator.
  */
 
-import React, { memo, useMemo } from 'react';
+import React, { memo } from 'react';
 import { useChartBotStore } from '../store/chart-bot-store';
 import { useRiskMetrics } from '../hooks/useChartData';
 import { COLORS } from '../utils/design-tokens';
 import { formatPnl, formatPct, riskColor, clamp } from '../utils/formatters';
 import type { RiskMetrics } from '../types';
+import { AlertTriangle } from 'lucide-react';
 
 // ─── Risk Score Ring ──────────────────────────────────────────────────────────
 
@@ -66,7 +67,7 @@ const KillSwitchBanner = memo(({ active, reason }: { active: boolean; reason: st
     <div style={{ ...rh.ksBanner, ...rh.ksActive }}>
       <span style={rhDynamic.ksDot(COLORS.loss.strong)} />
       <div>
-        <div style={{ ...rh.ksText, color: COLORS.loss.strong }}>⚠ KILL SWITCH ACTIVE — TRADING HALTED</div>
+        <div style={{ ...rh.ksText, color: COLORS.loss.strong }}><AlertTriangle size={12} aria-hidden style={{ verticalAlign: '-1px' }} /> KILL SWITCH ACTIVE — TRADING HALTED</div>
         {reason && <div style={rh.ksReason}>{reason}</div>}
       </div>
     </div>
@@ -96,7 +97,7 @@ const MetricRow = memo(({
         </div>
       )}
       <span style={{ ...rh.metricValue, color: color ?? COLORS.text.primary }}>
-        {warning && <span style={{ color: COLORS.neon.amber, marginRight: 4 }}>⚠</span>}
+        {warning && <AlertTriangle size={11} aria-hidden style={{ color: COLORS.neon.amber, marginRight: 4 }} />}
         {value}
       </span>
     </div>
@@ -157,7 +158,7 @@ const DailyLossMeter = memo(({ used, limit }: { used: number; limit: number }) =
     <div style={rh.dlMeter}>
       <div style={rh.dlHeader}>
         <span style={rh.metricLabel}>DAILY LOSS LIMIT</span>
-        <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 10, color }}>
+        <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color }}>
           {formatPnl(used)} / {formatPnl(limit)} ({pct.toFixed(1)}%)
         </span>
       </div>
@@ -283,12 +284,12 @@ const rh: Record<string, React.CSSProperties> = {
   },
   title: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 10, fontWeight: 700,
+    fontSize: 'var(--fs-micro)', fontWeight: 700,
     color: COLORS.text.muted, letterSpacing: '0.12em',
   },
   riskBadge: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 9, fontWeight: 700,
+    fontSize: 'var(--fs-micro)', fontWeight: 700,
     padding: '2px 7px', borderRadius: 4, letterSpacing: '0.06em',
   },
   body: { padding: '10px 12px', display: 'flex', flexDirection: 'column' as const, gap: 10 },
@@ -306,8 +307,8 @@ const rh: Record<string, React.CSSProperties> = {
     border: `1px solid ${COLORS.loss.base}66`,
     animation: 'pulse 2s infinite',
   },
-  ksText: { fontFamily: '"JetBrains Mono", monospace', fontSize: 9, fontWeight: 700, letterSpacing: '0.06em' },
-  ksReason: { fontFamily: '"Inter", sans-serif', fontSize: 10, color: COLORS.text.secondary, marginTop: 2 },
+  ksText: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '0.06em' },
+  ksReason: { fontFamily: '"Inter", sans-serif', fontSize: 'var(--fs-micro)', color: COLORS.text.secondary, marginTop: 2 },
 
   topSection: { display: 'flex', alignItems: 'center', gap: 12 },
   ringWrapper: { display: 'flex', flexDirection: 'column' as const, alignItems: 'center', gap: 2, flexShrink: 0 },
@@ -316,7 +317,7 @@ const rh: Record<string, React.CSSProperties> = {
   cvarGrid: { flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 },
   cvarCell: { borderRadius: 5, padding: '6px 8px', display: 'flex', flexDirection: 'column' as const, gap: 2 },
   cvarLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 8, color: COLORS.text.muted, letterSpacing: '0.06em' },
-  cvarValue: { fontFamily: '"JetBrains Mono", monospace', fontSize: 11, fontWeight: 700 },
+  cvarValue: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-label)', fontWeight: 700 },
 
   dlMeter: { display: 'flex', flexDirection: 'column' as const, gap: 5 },
   dlHeader: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' },
@@ -326,19 +327,19 @@ const rh: Record<string, React.CSSProperties> = {
 
   metricsSection: { display: 'flex', flexDirection: 'column' as const, gap: 7 },
   metricRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  metricLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 9, color: COLORS.text.muted, letterSpacing: '0.06em', flexShrink: 0 },
+  metricLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.text.muted, letterSpacing: '0.06em', flexShrink: 0 },
   metricRight: { display: 'flex', alignItems: 'center', gap: 8, flex: 1, justifyContent: 'flex-end' as const },
   metricBarBg: { width: 60, height: 3, background: COLORS.bg.elevated, borderRadius: 2, overflow: 'hidden' },
   metricBarFill: { height: '100%', borderRadius: 2, transition: 'width 400ms ease' },
-  metricValue: { fontFamily: '"JetBrains Mono", monospace', fontSize: 10, fontWeight: 700, minWidth: 80, textAlign: 'right' as const },
+  metricValue: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', fontWeight: 700, minWidth: 80, textAlign: 'right' as const },
 
   dqRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 6, borderTop: `1px solid ${COLORS.bg.border}` },
   dqRight: { display: 'flex', alignItems: 'center', gap: 8 },
   dqBarBg: { width: 60, height: 3, background: COLORS.bg.elevated, borderRadius: 2, overflow: 'hidden' },
   dqBarFill: { height: '100%', borderRadius: 2, transition: 'width 400ms ease' },
-  dqLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 9, fontWeight: 700 },
+  dqLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', fontWeight: 700 },
 
-  noData: { fontFamily: '"JetBrains Mono", monospace', fontSize: 10, color: COLORS.text.muted, padding: '20px', textAlign: 'center' as const },
+  noData: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.text.muted, padding: '20px', textAlign: 'center' as const },
 };
 
 export default memo(RiskHeatmap);

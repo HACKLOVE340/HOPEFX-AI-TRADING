@@ -13,11 +13,14 @@
  *   professional+: api-keys, trading
  */
 
+import { NotebookPen, Search, SlidersHorizontal } from 'lucide-react';
+import { PageShell } from '../components/system/PageShell';
 import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useStore, selectUser } from '../store';
 import { isAdmin, isSuperAdmin, planRank } from '../lib/subscription';
 import type { SettingsTab } from './settings/types';
+import { Accessibility, AlertTriangle, Banknote, BarChart3, Bell, Brain, ClipboardList, CreditCard, FileLock2, Files, Flag, Globe, Hammer, HeartPulse, KeyRound, Landmark, Lock, Microscope, MoveHorizontal, Palette, Plug, Radiation, Scale, Scroll, Settings as SettingsIcon, Shield, ShieldCheck, Stethoscope, Tag, TrafficCone, TrendingUp, User, Users, Wrench, Zap } from 'lucide-react';
 
 // ── User-facing sections ──────────────────────────────────────────────────────
 const ProfileSection           = lazy(() => import('./settings/ProfileSection'));
@@ -61,13 +64,14 @@ const SASystemHealthSection    = lazy(() => import('./superadmin/SystemHealthSec
 const SAAutoHealingSection     = lazy(() => import('./superadmin/AutoHealingSection'));
 const PlatformConfigSection    = lazy(() => import('./settings/PlatformConfiguration'));
 const SystemReliabilitySection = lazy(() => import('./superadmin/SystemReliabilitySection'));
+const ProfessionalControlPlane = lazy(() => import('./settings/ProfessionalControlPlane'));
 
 // ── Tab definitions ───────────────────────────────────────────────────────────
 
 interface TabDef {
   id: SettingsTab;
   label: string;
-  icon: string;
+  icon: React.ReactNode;
   adminOnly?: boolean;
   superAdminOnly?: boolean;
   danger?: boolean;
@@ -94,95 +98,114 @@ const TAB_GROUPS: TabGroup[] = [
   {
     label: 'Account',
     tabs: [
-      { id: 'profile',       label: 'Profile',        icon: '👤', keywords: 'name username avatar bio timezone language' },
-      { id: 'security',      label: 'Security',       icon: '🔒', keywords: '2fa two-factor mfa password sessions devices login' },
-      { id: 'billing',       label: 'Billing',        icon: '💳', keywords: 'card payment invoice subscription plan upgrade receipt' },
-      { id: 'api-keys',      label: 'API Keys',       icon: '🔑', minPlan: 'professional', keywords: 'token secret credentials developer' },
+      { id: 'profile',       label: 'Profile',        icon: <User size={16} aria-hidden />, keywords: 'name username avatar bio timezone language' },
+      { id: 'security',      label: 'Security',       icon: <Lock size={16} aria-hidden />, keywords: '2fa two-factor mfa password sessions devices login' },
+      { id: 'billing',       label: 'Billing',        icon: <CreditCard size={16} aria-hidden />, keywords: 'card payment invoice subscription plan upgrade receipt' },
+      { id: 'api-keys',      label: 'API Keys',       icon: <KeyRound size={16} aria-hidden />, minPlan: 'professional', keywords: 'token secret credentials developer' },
     ],
   },
   {
     label: 'Trading',
     tabs: [
-      { id: 'broker',        label: 'Broker',         icon: '🏦', keywords: 'oanda alpaca paper account connection live' },
-      { id: 'trading',       label: 'Trading',        icon: '📈', minPlan: 'professional', keywords: 'risk drawdown lot leverage kill switch limits' },
-      { id: 'integrations',  label: 'Integrations',   icon: '🔌', minPlan: 'starter', keywords: 'webhook tradingview mt4 mt5 ctrader zapier sheets' },
+      { id: 'broker',        label: 'Broker',         icon: <Landmark size={16} aria-hidden />, keywords: 'oanda alpaca paper account connection live' },
+      { id: 'trading',       label: 'Trading',        icon: <TrendingUp size={16} aria-hidden />, minPlan: 'professional', keywords: 'risk drawdown lot leverage kill switch limits' },
+      { id: 'integrations',  label: 'Integrations',   icon: <Plug size={16} aria-hidden />, minPlan: 'starter', keywords: 'webhook tradingview mt4 mt5 ctrader zapier sheets' },
     ],
   },
   {
     label: 'Preferences',
     tabs: [
-      { id: 'appearance',    label: 'Appearance',     icon: '🎨', keywords: 'theme dark light colour color font display' },
-      { id: 'notifications', label: 'Notifications',  icon: '🔔', keywords: 'alerts email discord slack telegram webhook' },
-      { id: 'accessibility', label: 'Accessibility',  icon: '♿', keywords: 'contrast motion screen reader colour blind text size' },
-      { id: 'privacy',       label: 'Privacy & Data', icon: '🔏', keywords: 'gdpr export delete consent sharing leaderboard retention' },
+      { id: 'appearance',    label: 'Appearance',     icon: <Palette size={16} aria-hidden />, keywords: 'theme dark light colour color font display' },
+      { id: 'notifications', label: 'Notifications',  icon: <Bell size={16} aria-hidden />, keywords: 'alerts email discord slack telegram webhook' },
+      { id: 'accessibility', label: 'Accessibility',  icon: <Accessibility size={16} aria-hidden />, keywords: 'contrast motion screen reader colour blind text size' },
+      { id: 'privacy',       label: 'Privacy & Data', icon: <FileLock2 size={16} aria-hidden />, keywords: 'gdpr export delete consent sharing leaderboard retention' },
+    ],
+  },
+  {
+    label: 'Professional Operations',
+    tabs: [
+      { id: 'control-overview', label: 'Readiness', icon: '◈', adminOnly: true, keywords: 'startup health degraded status' },
+      { id: 'control-brain', label: 'Core Brain', icon: '◎', adminOnly: true, keywords: 'brain policy approval' },
+      { id: 'control-models', label: 'Models', icon: '⌁', adminOnly: true, keywords: 'model routing fallback provider' },
+      { id: 'control-agents', label: 'Agents', icon: '◇', adminOnly: true, keywords: 'agents teams schedules' },
+      { id: 'control-connectors', label: 'Connectors', icon: <MoveHorizontal size={16} aria-hidden />, adminOnly: true, keywords: 'plugins tools integrations' },
+      { id: 'control-sandbox', label: 'Sandbox', icon: '□', adminOnly: true, keywords: 'sandbox sessions limits network' },
+      { id: 'control-startup', label: 'Startup', icon: '↻', adminOnly: true, keywords: 'lifecycle boot restart' },
+      { id: 'control-audit', label: 'Config Audit', icon: '≡', adminOnly: true, keywords: 'audit versions revision rollback' },
+      { id: 'safe-supervisor', label: 'Supervisor', icon: '◎', adminOnly: true, keywords: 'multi agent orchestration delegation' },
+      { id: 'safe-agents', label: 'Specialist Agents', icon: '◇', adminOnly: true, keywords: 'agents teams capabilities' },
+      { id: 'safe-models', label: 'Model Router', icon: '⌁', adminOnly: true, keywords: 'models fallback routing costs' },
+      { id: 'safe-integrations', label: 'External Access', icon: <MoveHorizontal size={16} aria-hidden />, adminOnly: true, keywords: 'api tokens connectors vault scopes' },
+      { id: 'safe-repairs', label: 'Repairs & Upgrades', icon: <SettingsIcon size={16} aria-hidden />, adminOnly: true, keywords: 'diagnostics repair upgrade rollback approval' },
+      { id: 'safe-chat', label: 'Operator Chat', icon: '◌', adminOnly: true, keywords: 'chat voice tools citations' },
     ],
   },
   {
     label: 'Administration',
     tabs: [
-      { id: 'system',        label: 'System',         icon: '⚙️',  adminOnly: true },
-      { id: 'performance',   label: 'Performance',    icon: '📊',  adminOnly: true },
-      { id: 'admin',         label: 'Admin Settings', icon: '🔧',  adminOnly: true },
+      { id: 'system',        label: 'System',         icon: <SettingsIcon size={16} aria-hidden />,  adminOnly: true },
+      { id: 'performance',   label: 'Performance',    icon: <BarChart3 size={16} aria-hidden />,  adminOnly: true },
+      { id: 'admin',         label: 'Admin Settings', icon: <Wrench size={16} aria-hidden />,  adminOnly: true },
     ],
   },
   {
     label: 'SA — Overview',
     tabs: [
-      { id: 'sa-overview',       label: 'Overview',         icon: '📊',  superAdminOnly: true },
+      { id: 'sa-overview',       label: 'Overview',         icon: <BarChart3 size={16} aria-hidden />,  superAdminOnly: true },
     ],
   },
   {
     label: 'SA — Users & Access',
     tabs: [
-      { id: 'sa-users',          label: 'Users',            icon: '👥',  superAdminOnly: true },
-      { id: 'sa-feature-flags',  label: 'Feature Flags',    icon: '🚩',  superAdminOnly: true },
-      { id: 'sa-audit-trail',    label: 'Audit Trail',      icon: '📜',  superAdminOnly: true },
-      { id: 'sa-logs',           label: 'Logs',             icon: '📋',  superAdminOnly: true },
+      { id: 'sa-users',          label: 'Users',            icon: <Users size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'sa-feature-flags',  label: 'Feature Flags',    icon: <Flag size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'sa-audit-trail',    label: 'Audit Trail',      icon: <Scroll size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'sa-logs',           label: 'Logs',             icon: <ClipboardList size={16} aria-hidden />,  superAdminOnly: true },
     ],
   },
   {
     label: 'SA — Platform',
     tabs: [
-      { id: 'sa-platform',       label: 'Platform',         icon: '🌐',  superAdminOnly: true },
-      { id: 'platform-config',   label: 'Platform Config',  icon: '🛠️',  superAdminOnly: true },
-      { id: 'sa-rate-limiting',  label: 'Rate Limiting',    icon: '🚦',  superAdminOnly: true },
-      { id: 'sa-alerting',       label: 'Alerting',         icon: '🔔',  superAdminOnly: true },
-      { id: 'sa-whitelabel',     label: 'White Label',      icon: '🏷️',  superAdminOnly: true },
-      { id: 'sa-reporting',      label: 'Reporting',        icon: '📑',  superAdminOnly: true },
+      { id: 'sa-platform',       label: 'Platform',         icon: <Globe size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'platform-config',   label: 'Platform Config',  icon: <Hammer size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'sa-rate-limiting',  label: 'Rate Limiting',    icon: <TrafficCone size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'sa-alerting',       label: 'Alerting',         icon: <Bell size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'sa-whitelabel',     label: 'White Label',      icon: <Tag size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'sa-reporting',      label: 'Reporting',        icon: <Files size={16} aria-hidden />,  superAdminOnly: true },
     ],
   },
   {
     label: 'SA — Trading Engine',
     tabs: [
-      { id: 'sa-trading-engine', label: 'Trading Engine',   icon: '⚡',  superAdminOnly: true },
-      { id: 'sa-ml-ai',          label: 'ML / AI',          icon: '🧠',  superAdminOnly: true },
-      { id: 'sa-risk',           label: 'Risk Management',  icon: '⚖️',  superAdminOnly: true },
-      { id: 'sa-broker-mgmt',    label: 'Broker Mgmt',      icon: '🏦',  superAdminOnly: true },
-      { id: 'sa-nuclear',        label: 'Nuclear Controls', icon: '☢️',  superAdminOnly: true },
+      { id: 'sa-trading-engine', label: 'Trading Engine',   icon: <Zap size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'sa-ml-ai',          label: 'ML / AI',          icon: <Brain size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'sa-risk',           label: 'Risk Management',  icon: <Scale size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'sa-broker-mgmt',    label: 'Broker Mgmt',      icon: <Landmark size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'sa-nuclear',        label: 'Nuclear Controls', icon: <Radiation size={16} aria-hidden />,  superAdminOnly: true },
     ],
   },
   {
     label: 'SA — Finance & Compliance',
     tabs: [
-      { id: 'sa-financial',      label: 'Financial',        icon: '💰',  superAdminOnly: true },
-      { id: 'sa-compliance',     label: 'Compliance',       icon: '📋',  superAdminOnly: true },
-      { id: 'sa-gdpr',           label: 'GDPR / Privacy',   icon: '🔏',  superAdminOnly: true },
+      { id: 'sa-financial',      label: 'Financial',        icon: <Banknote size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'sa-compliance',     label: 'Compliance',       icon: <ClipboardList size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'sa-gdpr',           label: 'GDPR / Privacy',   icon: <FileLock2 size={16} aria-hidden />,  superAdminOnly: true },
     ],
   },
   {
     label: 'SA — Security & Infra',
     tabs: [
-      { id: 'sa-security',       label: 'Security',         icon: '🛡️',  superAdminOnly: true },
-      { id: 'sa-security-infra', label: 'Security Infra',   icon: '🔐',  superAdminOnly: true },
-      { id: 'sa-auto-healing',   label: 'Auto-Healing',     icon: '🩺',  superAdminOnly: true },
-      { id: 'sa-system-health',  label: 'System Health',    icon: '💓',  superAdminOnly: true },
-      { id: 'sa-reliability',    label: 'Reliability',      icon: '🔬',  superAdminOnly: true },
+      { id: 'sa-security',       label: 'Security',         icon: <Shield size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'sa-security-infra', label: 'Security Infra',   icon: <ShieldCheck size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'sa-auto-healing',   label: 'Auto-Healing',     icon: <Stethoscope size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'sa-system-health',  label: 'System Health',    icon: <HeartPulse size={16} aria-hidden />,  superAdminOnly: true },
+      { id: 'sa-reliability',    label: 'Reliability',      icon: <Microscope size={16} aria-hidden />,  superAdminOnly: true },
     ],
   },
   {
     label: 'Danger Zone',
     tabs: [
-      { id: 'danger',        label: 'Danger Zone',    icon: '⚠️',  danger: true },
+      { id: 'danger',        label: 'Danger Zone',    icon: <AlertTriangle size={16} aria-hidden />,  danger: true },
     ],
   },
 ];
@@ -190,10 +213,10 @@ const TAB_GROUPS: TabGroup[] = [
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const SectionFallback: React.FC = () => (
-  <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#64748b', padding: '32px 0' }}>
+  <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: '32px 0' }}>
     <div style={{
-      width: 20, height: 20, border: '2px solid #334155',
-      borderTopColor: '#3b82f6', borderRadius: '50%',
+      width: 20, height: 20, border: '2px solid var(--border-strong)',
+      borderTopColor: 'var(--link)', borderRadius: '50%',
       animation: 'spin 0.7s linear infinite',
     }} />
     Loading…
@@ -203,19 +226,19 @@ const SectionFallback: React.FC = () => (
 const UpgradeNotice: React.FC<{ requiredPlan: string }> = ({ requiredPlan }) => (
   <div style={{
     padding: '48px 32px', textAlign: 'center',
-    background: '#0f172a', border: '1px solid #1e293b', borderRadius: 14,
+    background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14,
   }}>
-    <div style={{ fontSize: 40, marginBottom: 16 }}>🔒</div>
-    <div style={{ fontSize: 18, fontWeight: 700, color: '#f1f5f9', marginBottom: 8 }}>
+    <div style={{ fontSize: 40, marginBottom: 16 }}><Lock size="1em" aria-hidden /></div>
+    <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 8 }}>
       {requiredPlan.charAt(0).toUpperCase() + requiredPlan.slice(1)} Plan Required
     </div>
-    <div style={{ fontSize: 14, color: '#64748b', maxWidth: 360, margin: '0 auto 20px' }}>
+    <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', maxWidth: 360, margin: '0 auto 20px' }}>
       Upgrade your subscription to unlock this feature.
     </div>
     <Link to="/pricing" style={{
       display: 'inline-block', padding: '10px 24px',
-      background: '#3b82f6', color: '#fff', borderRadius: 8,
-      fontWeight: 600, fontSize: 14, textDecoration: 'none',
+      background: 'var(--link)', color: '#fff', borderRadius: 8,
+      fontWeight: 600, fontSize: 'var(--fs-body)', textDecoration: 'none',
     }}>
       View Plans
     </Link>
@@ -286,6 +309,11 @@ const Settings: React.FC = () => {
       case 'notifications':     return <NotificationsSection />;
       case 'accessibility':     return <AccessibilitySection />;
       case 'privacy':           return <PrivacySection />;
+      // Professional operations
+      case 'control-overview': case 'control-brain': case 'control-models': case 'control-agents':
+      case 'control-connectors': case 'control-sandbox': case 'control-startup': case 'control-audit':
+      case 'safe-supervisor': case 'safe-agents': case 'safe-models': case 'safe-integrations': case 'safe-repairs': case 'safe-chat':
+        return admin ? <ProfessionalControlPlane tab={activeTab} /> : null;
       // Administration
       case 'system':            return admin      ? <SystemSection />          : null;
       case 'performance':       return admin      ? <PerformanceSection />     : null;
@@ -333,57 +361,58 @@ const Settings: React.FC = () => {
         @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
       `}</style>
 
-      <div className="page-content">
-        <div style={S.header}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
-            <h1 style={S.heading}>Settings</h1>
-            <div style={{ display: 'flex', gap: 8 }}>
+      <PageShell
+        title="Settings"
+        icon={SlidersHorizontal}
+        width="wide"
+        /* Everything the hand-rolled header carried keeps its place: the title,
+           the three shortcuts, the sentence under it, and the super-admin
+           badge. The only change is that they now sit in the same frame as the
+           other fifty pages, and the page gains the derived "Where to next"
+           footer it had no way to grow on its own. */
+        subtitle="Manage your account, trading preferences, integrations, and platform configuration."
+        badge={superAdmin ? <span style={S.saBadge}>SUPER ADMIN — Full Platform Control</span> : undefined}
+        actions={(
+          <div style={{ display: 'flex', gap: 8 }}>
               <button onClick={() => navigate('/trade')}
-                style={{ padding: '6px 14px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: '#60a5fa', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                ⚡ Trade
+                style={{ padding: '6px 14px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+                <Zap size="1em" aria-hidden /> Trade
               </button>
               <button onClick={() => navigate('/journal')}
-                style={{ padding: '6px 14px', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.35)', borderRadius: 7, color: '#10b981', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                📓 Journal
+                style={{ padding: '6px 14px', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+                <NotebookPen size="1em" aria-hidden /> Journal
               </button>
               <button onClick={() => navigate('/wallet')}
-                style={{ padding: '6px 14px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 7, color: '#f59e0b', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                💰 Wallet
+                style={{ padding: '6px 14px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+                <Banknote size="1em" aria-hidden /> Wallet
               </button>
-            </div>
           </div>
-          <p style={S.subheading}>
-            Manage your account, trading preferences, integrations, and platform configuration.
-            {superAdmin && (
-              <span style={S.saBadge}>SUPER ADMIN — Full Platform Control</span>
-            )}
-          </p>
-        </div>
-
+        )}
+      >
         <div style={S.layout}>
           <nav style={S.sidebar}>
             {/* Search box */}
-            <div style={{ padding: '0 0 12px', position: 'sticky', top: 0, background: '#0f172a', zIndex: 1 }}>
+            <div style={{ padding: '0 0 12px', position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 1 }}>
               <div style={{
                 display: 'flex', alignItems: 'center', gap: 6,
-                background: '#1e293b', border: '1px solid #334155',
+                background: 'var(--raised)', border: '1px solid var(--border-strong)',
                 borderRadius: 8, padding: '7px 10px',
               }}>
-                <span style={{ fontSize: 12, color: '#475569', flexShrink: 0 }}>🔍</span>
-                <input
+                <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', flexShrink: 0 }}><Search size="1em" aria-hidden /></span>
+                <input aria-label="Search settings"
                   type="text"
                   placeholder="Search settings…"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   style={{
                     background: 'transparent', border: 'none', outline: 'none',
-                    color: '#e2e8f0', fontSize: 13, width: '100%', fontFamily: 'inherit',
+                    color: 'var(--text)', fontSize: 'var(--fs-body)', width: '100%', fontFamily: 'inherit',
                   }}
                 />
                 {search && (
                   <button onClick={() => setSearch('')} style={{
                     background: 'transparent', border: 'none', cursor: 'pointer',
-                    color: '#64748b', fontSize: 16, padding: 0, lineHeight: 1,
+                    color: 'var(--text-muted)', fontSize: 'var(--fs-value)', padding: 0, lineHeight: 1,
                   }}>×</button>
                 )}
               </div>
@@ -395,27 +424,27 @@ const Settings: React.FC = () => {
                 <div style={S.groupLabel}>Quick Access</div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '2px 0 8px' }}>
                   {[
-                    { id: 'profile' as SettingsTab,        label: '👤 Profile' },
-                    { id: 'security' as SettingsTab,       label: '🔒 Security' },
-                    { id: 'broker' as SettingsTab,         label: '🏦 Broker' },
-                    { id: 'notifications' as SettingsTab,  label: '🔔 Alerts' },
-                    { id: 'billing' as SettingsTab,        label: '💳 Billing' },
-                    { id: 'danger' as SettingsTab,         label: '⚠️ Danger' },
-                  ].map(({ id, label }) => (
+                    { id: 'profile' as SettingsTab,        icon: User,          label: 'Profile' },
+                    { id: 'security' as SettingsTab,       icon: Lock,          label: 'Security' },
+                    { id: 'broker' as SettingsTab,         icon: Landmark,      label: 'Broker' },
+                    { id: 'notifications' as SettingsTab,  icon: Bell,          label: 'Alerts' },
+                    { id: 'billing' as SettingsTab,        icon: CreditCard,    label: 'Billing' },
+                    { id: 'danger' as SettingsTab,         icon: AlertTriangle, label: 'Danger' },
+                  ].map(({ id, icon: Icon, label }) => (
                     <button
                       key={id}
                       onClick={() => selectTab(id)}
                       style={{
                         padding: '4px 10px',
                         background: activeTab === id ? 'rgba(59,130,246,0.15)' : 'rgba(255,255,255,0.04)',
-                        border: `1px solid ${activeTab === id ? '#3b82f6' : '#1e293b'}`,
+                        border: `1px solid ${activeTab === id ? 'var(--link)' : 'var(--raised)'}`,
                         borderRadius: 6,
-                        color: activeTab === id ? '#60a5fa' : '#64748b',
-                        fontSize: 11, cursor: 'pointer', fontFamily: 'inherit',
+                        color: activeTab === id ? 'var(--link)' : 'var(--text-muted)',
+                        fontSize: 'var(--fs-label)', cursor: 'pointer', fontFamily: 'inherit',
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {label}
+                      <Icon size="1em" aria-hidden /> {label}
                     </button>
                   ))}
                 </div>
@@ -448,9 +477,9 @@ const Settings: React.FC = () => {
                       ? userPlanRank < planRank(tab.minPlan)
                       : false;
 
-                    const activeColor   = isDanger || isSA ? '#fca5a5' : '#60a5fa';
+                    const activeColor   = isDanger || isSA ? '#fca5a5' : 'var(--focus)';
                     const inactiveColor = locked ? '#475569' : (isDanger || isSA ? '#f87171' : '#94a3b8');
-                    const borderColor   = isDanger || isSA ? '#ef4444' : '#3b82f6';
+                    const borderColor   = isDanger || isSA ? '#ef4444' : 'var(--link)';
 
                     return (
                       <button
@@ -458,7 +487,7 @@ const Settings: React.FC = () => {
                         onClick={() => selectTab(tab.id)}
                         style={{
                           ...S.tabBtn,
-                          background: active ? '#1e293b' : 'transparent',
+                          background: active ? 'var(--raised)' : 'transparent',
                           color: active ? activeColor : inactiveColor,
                           borderLeft: active ? `3px solid ${borderColor}` : '3px solid transparent',
                           fontWeight: active ? 600 : 400,
@@ -467,7 +496,7 @@ const Settings: React.FC = () => {
                       >
                         <span style={S.tabIcon}>{tab.icon}</span>
                         <span style={{ flex: 1 }}>{tab.label}</span>
-                        {locked && <span style={{ fontSize: 10, color: '#475569' }}>🔒</span>}
+                        {locked && <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}><Lock size="1em" aria-hidden /></span>}
                         {isSA && <span style={S.saBadgeSmall}>SA</span>}
                         {tab.adminOnly && !isSA && <span style={S.adminBadge}>ADM</span>}
                       </button>
@@ -486,42 +515,42 @@ const Settings: React.FC = () => {
             </Suspense>
           </main>
         </div>
-      </div>
+      </PageShell>
     </>
   );
 };
 
 const S: Record<string, React.CSSProperties> = {
   page: {
-    minHeight: '100vh', background: '#0f172a', color: '#f1f5f9',
+    minHeight: '100vh', background: 'var(--surface)', color: 'var(--text-strong)',
     fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
     padding: '32px 24px', boxSizing: 'border-box',
   },
   header:    { maxWidth: 1400, margin: '0 auto 28px' },
-  heading:   { fontSize: 28, fontWeight: 800, color: '#f8fafc', margin: 0, letterSpacing: '-0.02em' },
-  subheading: { fontSize: 14, color: '#64748b', marginTop: 6, marginBottom: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  saBadge:   { fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 4, background: '#450a0a', color: '#fca5a5', border: '1px solid #dc2626' },
+  heading:   { fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)', margin: 0, letterSpacing: '-0.02em' },
+  subheading: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 6, marginBottom: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  saBadge:   { fontSize: 'var(--fs-label)', fontWeight: 700, padding: '2px 8px', borderRadius: 4, background: 'var(--loss)', color: 'var(--loss)', border: '1px solid var(--loss)' },
   layout:    { maxWidth: 1400, margin: '0 auto', display: 'flex', gap: 28, alignItems: 'flex-start' },
   sidebar: {
-    width: 230, flexShrink: 0, background: '#0f172a', borderRadius: 12,
-    border: '1px solid #1e293b', padding: '10px 0',
+    width: 230, flexShrink: 0, background: 'var(--surface)', borderRadius: 12,
+    border: '1px solid var(--border)', padding: '10px 0',
     position: 'sticky' as const, top: 24,
     maxHeight: 'calc(100vh - 48px)', overflowY: 'auto' as const,
   },
   groupLabel: {
-    fontSize: 10, fontWeight: 700, color: '#334155',
+    fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--text-faint)',
     textTransform: 'uppercase' as const, letterSpacing: '0.08em',
     padding: '8px 16px 3px',
   },
   tabBtn: {
     display: 'flex', alignItems: 'center', gap: 8, width: '100%',
     padding: '7px 14px', border: 'none', borderLeft: '3px solid transparent',
-    background: 'transparent', cursor: 'pointer', fontSize: 12,
+    background: 'transparent', cursor: 'pointer', fontSize: 'var(--fs-body)',
     textAlign: 'left' as const, transition: 'background 0.15s, color 0.15s', borderRadius: 0,
   },
-  tabIcon:     { fontSize: 13, flexShrink: 0, width: 16, textAlign: 'center' as const },
-  adminBadge:  { fontSize: 9, fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: '#1e3a5f', color: '#60a5fa', border: '1px solid #1e3a5f' },
-  saBadgeSmall: { fontSize: 9, fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: '#450a0a', color: '#fca5a5', border: '1px solid #dc2626' },
+  tabIcon:     { fontSize: 'var(--fs-body)', flexShrink: 0, width: 16, textAlign: 'center' as const },
+  adminBadge:  { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: 'var(--accent-soft)', color: 'var(--link)', border: '1px solid #1e3a5f' },
+  saBadgeSmall: { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: 'var(--loss)', color: 'var(--loss)', border: '1px solid var(--loss)' },
   content:     { flex: 1, minWidth: 0 },
 };
 

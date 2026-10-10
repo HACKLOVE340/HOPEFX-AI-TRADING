@@ -32,8 +32,10 @@ echo ""
 # ── 1. Python version ─────────────────────────────────────────────────────────
 # Dockerfile uses python:3.12-slim. Require 3.12+ in production to match.
 echo "[ 1/9 ] Python version"
-PY_MAJOR=$(python3 -c "import sys; print(sys.version_info.major)")
-PY_MINOR=$(python3 -c "import sys; print(sys.version_info.minor)")
+# `|| echo 0` so a missing/broken python3 reaches the fail() below with a
+# message, instead of exiting the shell silently at the assignment.
+PY_MAJOR=$(python3 -c "import sys; print(sys.version_info.major)" 2>/dev/null || echo 0)
+PY_MINOR=$(python3 -c "import sys; print(sys.version_info.minor)" 2>/dev/null || echo 0)
 if [ "${PY_MAJOR}" -lt 3 ] || { [ "${PY_MAJOR}" -eq 3 ] && [ "${PY_MINOR}" -lt 12 ]; }; then
     fail "Python 3.12+ required (found $(python3 --version)). The Docker image uses python:3.12-slim."
 fi
@@ -106,7 +108,15 @@ ok "Core dependencies available (uvicorn + aiohttp confirmed)"
 
 # ── 5. Database connectivity + migrations ────────────────────────────────────
 echo "[ 5/9 ] Database"
-DB_CHECK=$(python3 - <<'PYEOF'
+DB_ERR_FILE="$(mktemp)"
+# `set -e` plus `VAR=$(cmd)` exits the shell AT THE ASSIGNMENT when cmd fails,
+# so everything below — the error text, the diagnosis, `fail`'s own message —
+# was unreachable. The container died with its last line being
+# "[ 5/9 ] Database" and nothing after it, for every possible database problem.
+#
+# `|| DB_RC=$?` takes the assignment out of errexit's scope and keeps the status.
+DB_RC=0
+DB_CHECK=$(python3 - 2>"${DB_ERR_FILE}" <<'PYEOF'
 import sys, os
 try:
     from sqlalchemy import create_engine, text
@@ -123,15 +133,102 @@ except Exception as e:
     print(f"error: {e}", file=sys.stderr)
     sys.exit(1)
 PYEOF
-)
-if [ "${DB_CHECK}" != "ok" ]; then
+) || DB_RC=$?
+if [ "${DB_CHECK}" != "ok" ] || [ "${DB_RC}" -ne 0 ]; then
+    cat "${DB_ERR_FILE}" >&2
+    # "password authentication failed" almost never means DATABASE_URL is wrong.
+    # Postgres writes its password into the data directory on FIRST init only;
+    # after that, changing POSTGRES_PASSWORD in the environment has no effect on
+    # the running database. A deploy that failed for some other reason, was
+    # given corrected secrets, and restarted therefore hits this: the app
+    # presents the new password to a volume that still holds the old one.
+    #
+    # The old message ("Check DATABASE_URL") pointed at the one thing that was
+    # correct, which is worse than no advice.
+    if grep -qi "password authentication failed" "${DB_ERR_FILE}" 2>/dev/null; then
+        DB_USER_HINT="${POSTGRES_USER:-hopefx}"
+        rm -f "${DB_ERR_FILE}"
+        echo "" >&2
+        echo "  Postgres rejected the password — DATABASE_URL is almost certainly fine." >&2
+        echo "" >&2
+        echo "  Postgres only applies POSTGRES_PASSWORD when it initialises an EMPTY" >&2
+        echo "  data volume. If the volume already exists from an earlier deploy, it" >&2
+        echo "  still holds the password it was created with, and changing the" >&2
+        echo "  environment afterwards does not update it." >&2
+        echo "" >&2
+        echo "  Fresh install, no data to keep — recreate the volume:" >&2
+        echo "      docker compose down" >&2
+        echo "      docker volume ls | grep postgres" >&2
+        echo "      docker volume rm <project>_postgres_data" >&2
+        echo "      docker compose up -d" >&2
+        echo "" >&2
+        echo "  Keeping existing data — change the password in place instead:" >&2
+        echo "      docker compose exec postgres psql -U ${DB_USER_HINT} -d ${POSTGRES_DB:-hopefx} \\" >&2
+        echo "        -c \"ALTER USER ${DB_USER_HINT} WITH PASSWORD '<value of POSTGRES_PASSWORD>';\"" >&2
+        echo "" >&2
+        echo "  Note that 'docker compose ps' can show postgres as healthy here:" >&2
+        echo "  its pg_isready healthcheck tests that the server answers, not that" >&2
+        echo "  the credentials work." >&2
+        echo "" >&2
+        fail "Database password rejected — see above."
+    fi
+    rm -f "${DB_ERR_FILE}"
     fail "Database connection failed. Check DATABASE_URL."
 fi
+rm -f "${DB_ERR_FILE}"
 ok "Database reachable"
 
 if [ "${SKIP_MIGRATIONS:-false}" != "true" ]; then
     echo "       Running Alembic migrations…"
-    python3 -m alembic upgrade head || fail "Alembic migration failed"
+
+    # Bounded three ways, because this step had no limit of any kind and the
+    # container runs `preflight.sh && python app.py` — so a migration that
+    # blocks forever is indistinguishable from a hung deploy: the last line of
+    # output stays "[ 5/9 ] Database", nothing listens on 8000, and the only
+    # external symptom is the healthcheck failing.
+    #
+    # lock_timeout is the one that matters. A migration waiting on a lock waits
+    # indefinitely by default, and a container stopped part-way through one
+    # leaves a Postgres backend holding locks, so the next attempt blocks on the
+    # previous attempt's debris — which sustains itself across restarts.
+    #
+    # statement_timeout bounds a single slow statement; MIGRATION_TIMEOUT bounds
+    # the whole run in case it stalls somewhere libpq's timeouts do not reach.
+    # All three are overridable: a genuinely long data migration should be given
+    # room deliberately rather than by removing the limits.
+    MIGRATION_LOCK_TIMEOUT="${MIGRATION_LOCK_TIMEOUT:-30s}"
+    MIGRATION_STATEMENT_TIMEOUT="${MIGRATION_STATEMENT_TIMEOUT:-300s}"
+    MIGRATION_TIMEOUT="${MIGRATION_TIMEOUT:-900}"
+
+    MIGRATION_RC=0
+    PGOPTIONS="-c lock_timeout=${MIGRATION_LOCK_TIMEOUT} -c statement_timeout=${MIGRATION_STATEMENT_TIMEOUT}" \
+        timeout "${MIGRATION_TIMEOUT}" python3 -m alembic upgrade head || MIGRATION_RC=$?
+
+    if [ "${MIGRATION_RC}" -eq 124 ]; then
+        echo "" >&2
+        echo "  Migrations did not finish within ${MIGRATION_TIMEOUT}s and were stopped." >&2
+        echo "" >&2
+        echo "  Usually this means another session holds a lock on a table being" >&2
+        echo "  migrated — most often a previous app container that was stopped" >&2
+        echo "  part-way through this same step. Its backend can outlive the" >&2
+        echo "  container and keep the lock, so every later attempt blocks on it." >&2
+        echo "" >&2
+        echo "  Show what is holding things up:" >&2
+        echo "      docker compose exec postgres psql -U ${POSTGRES_USER:-hopefx} -d ${POSTGRES_DB:-hopefx} -c \\" >&2
+        echo "        \"SELECT pid, state, wait_event_type, wait_event, left(query,60) AS query\\" >&2
+        echo "           FROM pg_stat_activity WHERE datname = current_database();\"" >&2
+        echo "" >&2
+        echo "  Clearing it is usually just a restart of the database, which drops" >&2
+        echo "  every backend and with them every stale lock:" >&2
+        echo "      docker compose restart postgres" >&2
+        echo "" >&2
+        echo "  A migration that legitimately needs longer:" >&2
+        echo "      MIGRATION_TIMEOUT=3600 docker compose up -d" >&2
+        echo "" >&2
+        fail "Alembic migration timed out after ${MIGRATION_TIMEOUT}s — see above."
+    elif [ "${MIGRATION_RC}" -ne 0 ]; then
+        fail "Alembic migration failed"
+    fi
     ok "Migrations up to date"
 else
     warn "SKIP_MIGRATIONS=true — skipping alembic upgrade"
@@ -139,6 +236,12 @@ fi
 
 # ── 6. Redis connectivity ─────────────────────────────────────────────────────
 echo "[ 6/9 ] Redis"
+# Same errexit trap as the database check above, and here it silently defeated
+# a documented policy: the branch below deliberately warns instead of failing
+# because Redis is optional, but the shell exited at this assignment first, so
+# an unreachable Redis killed the container anyway — the exact behaviour the
+# comment says was removed.
+REDIS_RC=0
 REDIS_CHECK=$(python3 - <<'PYEOF'
 import sys, os
 try:
@@ -151,8 +254,8 @@ except Exception as e:
     print(f"error: {e}", file=sys.stderr)
     sys.exit(1)
 PYEOF
-)
-if [ "${REDIS_CHECK}" != "ok" ]; then
+) || REDIS_RC=$?
+if [ "${REDIS_CHECK}" != "ok" ] || [ "${REDIS_RC}" -ne 0 ]; then
     # Redis is OPTIONAL: the app degrades gracefully to an in-memory / ring-buffer
     # fallback when Redis is unavailable. A failed check must NOT crash-loop the
     # container (previously `fail` → exit 1). Warn instead and continue.
@@ -212,6 +315,18 @@ fi
 echo "[ 9/9 ] Smoke tests"
 if [ "${SKIP_TESTS:-false}" = "true" ]; then
     warn "SKIP_TESTS=true — skipping pytest"
+elif ! python3 -c "import pytest, pytest_asyncio, pytest_timeout" >/dev/null 2>&1; then
+    # pytest, pytest-asyncio and pytest-timeout are declared in
+    # requirements-ci.txt / requirements-dev.txt only — the production image
+    # installs requirements.txt, so the test toolchain is deliberately absent.
+    #
+    # This step used to run pytest regardless. tests/fixtures/db.py imports
+    # pytest_asyncio at module scope as a registered plugin, so collection
+    # aborted before a single test ran, `fail` exited 1, and because the
+    # container runs `preflight.sh && python app.py` the `&&` short-circuited
+    # and the app never started. A test toolchain that is absent by design is
+    # a property of the image, not a reason to refuse to boot.
+    warn "test toolchain not installed — skipping smoke tests (expected in the production image)"
 else
     python3 -m pytest tests/ -q --tb=short \
         -m "not slow and not integration" \

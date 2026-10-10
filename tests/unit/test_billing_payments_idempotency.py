@@ -362,10 +362,16 @@ class TestFiatReferenceUniqueness:
     @pytest.mark.asyncio
     async def test_two_deposits_produce_different_references(self):
         """Two concurrent deposit requests must produce different references."""
+        from types import SimpleNamespace
+
         from api.payments import FiatDepositRequest, _fiat_deposit_impl
 
-        r1 = await _fiat_deposit_impl(FiatDepositRequest(amount=100.0, method="bank_transfer"))
-        r2 = await _fiat_deposit_impl(FiatDepositRequest(amount=100.0, method="bank_transfer"))
+        # `user` is required since WALLET-DEAD. The SAME user here, deliberately:
+        # two deposits by one person must still get distinct references, which is
+        # what this test is about.
+        user = SimpleNamespace(sub="user-reference-uniqueness")
+        r1 = await _fiat_deposit_impl(FiatDepositRequest(amount=100.0, method="bank_transfer"), user)
+        r2 = await _fiat_deposit_impl(FiatDepositRequest(amount=100.0, method="bank_transfer"), user)
 
         ref1 = r1.get("reference") or r1.get("instructions", {}).get("reference")
         ref2 = r2.get("reference") or r2.get("instructions", {}).get("reference")
@@ -386,10 +392,14 @@ class TestFiatReferenceUniqueness:
             ids.append(p["payment_id"])
 
         mock_rates = {"BTC": 50000.0}
+        from api.payments import IssuedAddress
 
         with (
             patch("api.payments._save_payment", _save),
-            patch("api.payments._generate_address", return_value="bc1qtest"),
+            patch(
+                "api.payments._derive_deposit_address",
+                side_effect=lambda *a: IssuedAddress("bc1qtest", len(ids), f"m/84'/0'/0'/0/{len(ids)}"),
+            ),
             patch("payments.crypto.rate_feed.get_rates", AsyncMock(return_value=mock_rates)),
         ):
             from api.payments import AddressRequest, generate_deposit_address

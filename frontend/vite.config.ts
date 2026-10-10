@@ -83,7 +83,14 @@ export default defineConfig({
     host: '0.0.0.0',
     // Restrict to localhost and explicit tunnel hostnames; allowedHosts:true
     // opens DNS rebinding attack surface so we enumerate allowed hosts instead.
-    allowedHosts: ['localhost', '127.0.0.1', '.gitpod.io', '.ona.io', '.preview.app.github.dev', '.gitpod.dev', 'all'],
+    allowedHosts: ['localhost', '127.0.0.1', '.gitpod.io', '.ona.io', '.preview.app.github.dev', '.gitpod.dev',
+      // 'all' is inert here: this option takes `true` or hostnames, so a bare
+      // 'all' matches no host. Left in place rather than removed, and named here
+      // so nobody reads it as "everything is allowed".
+      'all',
+      // The sandbox preview serves the dev server under *.e2b.app, so the same
+      // enumeration rule applies: name the host we use, do not open the door.
+      '.e2b.app', '.manus.computer'],
     proxy: {
       // Forward all /api/* requests to the FastAPI backend
       '/api': {

@@ -75,7 +75,22 @@ except ImportError:  # pydantic not installed (e.g. minimal test env)
 # --------------------------------------------------------------------------- #
 # Default path for the manual file flag                                        #
 # --------------------------------------------------------------------------- #
-_DEFAULT_FLAG_FILE = Path(__file__).parent / "kill_switch.flag"
+# Overridable, because the default resolves inside the image layer
+# (/app/kill_switch.flag) and every shipped Kubernetes deployment runs with
+# `readOnlyRootFilesystem: true`. There the write raises OSError, so the file
+# layer of a five-layer control never worked at all — and nothing in the
+# repository could move it, since `flag_file=` was set only by a test script
+# (F139). Point this at a persistent volume in production; the manifests do.
+_FLAG_FILE_ENV = "KILL_SWITCH_FLAG_FILE"
+
+
+def _default_flag_file() -> Path:
+    """Resolved per call, so the environment can be set before construction."""
+    override = os.environ.get(_FLAG_FILE_ENV, "").strip()
+    return Path(override) if override else Path(__file__).parent / "kill_switch.flag"
+
+
+_DEFAULT_FLAG_FILE = _default_flag_file()
 
 
 class KillSwitch:
@@ -103,7 +118,7 @@ class KillSwitch:
         event_bus=None,
         deactivation_token: str | None = None,
     ) -> None:
-        self._flag_file: Path = flag_file or _DEFAULT_FLAG_FILE
+        self._flag_file: Path = flag_file or _default_flag_file()
         # JSON state file sits next to the flag file and survives restarts.
         self._state_file: Path = self._flag_file.with_suffix(".state.json")
         self._poll_interval: float = poll_interval_sec
@@ -118,6 +133,11 @@ class KillSwitch:
         self._active: bool = False
         self._reason: str = ""
         self._activated_at: datetime | None = None
+        # None = no activation attempted yet. False = this pod halted but could
+        # not write the Redis latch, so other pods were never told (split-brain).
+        # Surfaced through status() because a log line is too easy to miss for
+        # the one control whose job is to stop everything, everywhere.
+        self._latch_broadcast_ok: bool | None = None
 
         self._callbacks: list[Callable[[str], None]] = []
         self._running: bool = False
@@ -144,6 +164,16 @@ class KillSwitch:
     def activate(self, reason: str = "manual activation") -> None:
         """Activate the kill switch immediately."""
         self._activate_internal(reason)
+
+    async def activate_async(self, reason: str = "manual activation") -> bool:
+        """Halt locally now, then await broker cancellation before returning.
+
+        ``False`` means broker cancellation was unavailable or failed; the
+        local halt and its persistent latches remain active in that case.
+        """
+        if not self._activate_internal(reason, cancel_broker=False):
+            return False
+        return await self._broker_cancel_all_async(reason)
 
     def deactivate(self, token: str | None = None) -> None:
         """
@@ -275,11 +305,7 @@ class KillSwitch:
 
         # Wire up legacy in-process event-bus subscription (kept for backward compat)
         if self._event_bus is not None:
-            try:
-                self._event_bus.subscribe("KILL_SWITCH", self.on_bus_event)
-                logger.info("Kill switch subscribed to event bus KILL_SWITCH events")
-            except Exception as exc:
-                logger.warning("Could not subscribe to event bus: %s", exc)
+            self._subscribe_legacy_event_bus(self._event_bus)
 
         # Start Redis breach subscription for cross-pod kill propagation
         self._redis_sub_task = asyncio.create_task(self._redis_breach_listener(), name="kill_switch_redis_sub")
@@ -330,9 +356,58 @@ class KillSwitch:
                         "Kill switch: Redis distributed latch detected at startup — activating. Reason: %s",
                         reason,
                     )
-                    self._activate_internal(f"[redis-latch] {reason}")
+                    await self.activate_async(f"[redis-latch] {reason}")
         except Exception as exc:
             logger.debug("Kill switch: Redis latch check failed (non-fatal): %s", exc)
+
+    def _resolve_active_broker(self):
+        """
+        Resolve the live broker object, or None when nothing is connected.
+
+        Resolution order:
+          1. ``execution.engine.get_active_broker()``
+          2. ``execution.smart_router.get_router()._primary_broker``
+          3. ``core.app_state.app_state.broker``
+
+        Steps 1 and 2 are forward compatibility: neither module exposes that
+        accessor today, so both raise ImportError and fall through. Step 3 is
+        what actually resolves, because ComponentRegistry publishes the broker
+        onto the app_state singleton at startup.
+
+        This lives in one place deliberately. Both callers used to inline the
+        chain, and the copies drifted: ``check_broker_cod`` kept step 3 while
+        ``_broker_cancel_all`` stopped at step 2, which meant the kill switch
+        could never find a broker to cancel against and silently skipped the
+        mass cancel on every activation. One resolver cannot drift from itself.
+
+        Best-effort by contract: this never raises.
+        """
+        try:
+            from execution.engine import get_active_broker
+
+            broker = get_active_broker()
+            if broker is not None:
+                return broker
+        except Exception:  # nosec B110 — execution engine may not expose an accessor  # noqa: S110
+            pass
+
+        try:
+            from execution.smart_router import get_router
+
+            router = get_router()
+            if router is not None:
+                broker = getattr(router, "_primary_broker", None) or getattr(router, "broker", None)
+                if broker is not None:
+                    return broker
+        except Exception:  # nosec B110 — smart router may not expose an accessor  # noqa: S110
+            pass
+
+        try:
+            from core.app_state import app_state as _app_state
+
+            return getattr(_app_state, "broker", None)
+        except Exception:  # nosec B110 — app state may not be importable in isolation
+            return None
 
     async def _check_broker_cod(self) -> None:
         """
@@ -367,32 +442,7 @@ class KillSwitch:
 
         The check is best-effort: failure never prevents startup.
         """
-        broker = None
-
-        try:
-            from execution.engine import get_active_broker
-
-            broker = get_active_broker()
-        except Exception:  # nosec B110  # noqa: S110
-            pass
-
-        if broker is None:
-            try:
-                from execution.smart_router import get_router
-
-                router = get_router()
-                if router is not None:
-                    broker = getattr(router, "_primary_broker", None) or getattr(router, "broker", None)
-            except Exception:  # nosec B110  # noqa: S110
-                pass
-
-        if broker is None:
-            try:
-                from core.app_state import app_state as _app_state
-
-                broker = getattr(_app_state, "broker", None)
-            except Exception:  # nosec B110  # noqa: S110
-                pass
+        broker = self._resolve_active_broker()
 
         if broker is None:
             logger.debug("KillSwitch.check_broker_cod: no active broker yet — CoD check deferred")
@@ -432,14 +482,39 @@ class KillSwitch:
         indefinitely after an intended manual reset.
         """
         _LATCH_TTL = 7 * 24 * 3600  # 7 days
+        # Failure to write this latch is the definition of split-brain: this pod
+        # has stopped trading and no other pod has been told to. S2-01 recorded
+        # exactly that outcome as CRITICAL, reached by a different route (two
+        # KillSwitch instances). A latch that cannot be written reaches the same
+        # place, so it is neither logged quietly nor described as "non-fatal".
+        #
+        # It still does not raise: the local halt has already succeeded, and
+        # throwing here would unwind the one stop that did work.
         try:
             r = self._get_latch_redis()
-            if r is not None:
-                r.set(self._REDIS_LATCH_KEY, "true", ex=_LATCH_TTL)
-                r.set(self._REDIS_REASON_KEY, reason, ex=_LATCH_TTL)
-                logger.info("Kill switch: Redis distributed latch written (TTL=%ds)", _LATCH_TTL)
+            if r is None:
+                # _get_latch_redis() swallows every exception and returns None,
+                # so this branch used to write nothing and log nothing at all —
+                # the quietest possible failure for the loudest possible control.
+                self._latch_broadcast_ok = False
+                logger.critical(
+                    "KILL SWITCH NOT BROADCAST — no Redis client available. This pod has "
+                    "halted, but other pods have NOT been told to and may still be trading. "
+                    "Halt them manually and check REDIS_URL / REDIS_PASSWORD.",
+                )
+                return
+            r.set(self._REDIS_LATCH_KEY, "true", ex=_LATCH_TTL)
+            r.set(self._REDIS_REASON_KEY, reason, ex=_LATCH_TTL)
+            self._latch_broadcast_ok = True
+            logger.info("Kill switch: Redis distributed latch written (TTL=%ds)", _LATCH_TTL)
         except Exception as exc:
-            logger.warning("Kill switch: could not write Redis latch (non-fatal): %s", exc)
+            self._latch_broadcast_ok = False
+            logger.critical(
+                "KILL SWITCH NOT BROADCAST — writing the Redis latch failed (%s). This pod "
+                "has halted, but other pods have NOT been told to and may still be trading. "
+                "Halt them manually and check Redis connectivity.",
+                exc,
+            )
 
     def _clear_redis_latch(self) -> None:
         """Remove the Redis kill-switch latch on deactivation."""
@@ -480,9 +555,13 @@ class KillSwitch:
             password = os.getenv("REDIS_PASSWORD", "") or None
 
             # Inject REDIS_PASSWORD when not already embedded in the URL.
-            if password and "@" not in redis_url.split("://", 1)[-1]:
-                scheme, rest = redis_url.split("://", 1)
-                redis_url = f"{scheme}://:{password}@{rest}"
+            # Shared helper: the inline version raised ValueError on an empty or
+            # schemeless REDIS_URL. On the kill switch, whose Redis latch is what
+            # survives a restart, that turned a config typo into an exception in
+            # the one component that has to work when things are going wrong.
+            from cache.redis_client import inject_redis_password
+
+            redis_url = inject_redis_password(redis_url, password)
 
             # socket_connect_timeout prevents indefinite blocking when Redis is down.
             return _redis_lib.from_url(
@@ -515,16 +594,21 @@ class KillSwitch:
             "state_file": str(self._state_file),
             "state_file_exists": self._state_file.exists(),
             "deactivation_token_configured": bool(self._deactivation_token),
+            # None until an activation has been attempted; False means this pod
+            # halted without being able to tell the others. A log line alone is
+            # not enough for that — an operator looking at kill-switch status
+            # needs to see that the halt was local-only.
+            "latch_broadcast_ok": self._latch_broadcast_ok,
         }
 
     # ---------------------------------------------------------------------- #
     # Internal helpers                                                         #
     # ---------------------------------------------------------------------- #
 
-    def _activate_internal(self, reason: str) -> None:
+    def _activate_internal(self, reason: str, *, cancel_broker: bool = True) -> bool:
         """Core activation logic (idempotent)."""
         if self._active:
-            return  # already active – avoid duplicate log spam
+            return False  # already active – avoid duplicate log spam
         self._active = True
         self._reason = reason
         self._activated_at = datetime.now(UTC)
@@ -552,11 +636,24 @@ class KillSwitch:
         if self._event_bus is not None:
             self._publish_event(reason)
 
-        # Write the flag file so that sibling processes can also detect it
+        # Write the flag file so that sibling processes can also detect it.
+        # A failure here does not stop the activation — the in-memory layer has
+        # already halted this process — but it does mean one of the five
+        # independent layers is gone, and cross-process detection with it. That
+        # is an operator event on the control of last resort, not the WARNING
+        # it used to be (F139).
         try:
+            self._flag_file.parent.mkdir(parents=True, exist_ok=True)
             self._flag_file.write_text(f"activated_at={self._activated_at.isoformat()}\nreason={reason}\n")
         except OSError as exc:
-            logger.warning("Could not write kill switch flag file: %s", exc)
+            logger.error(
+                "KILL SWITCH FLAG FILE NOT WRITTEN (%s): %s. This process is halted, but sibling "
+                "processes cannot detect the halt through the file layer. Set %s to a writable "
+                "volume.",
+                self._flag_file,
+                exc,
+                _FLAG_FILE_ENV,
+            )
 
         # Persist state to JSON so the next process restart can restore it.
         self._persist_state()
@@ -590,90 +687,88 @@ class KillSwitch:
         # the kill switch from activating. Each broker connector implements
         # its own mass-cancel (IBKR: reqGlobalCancel, OANDA: bulk position
         # close, MT5: iterate positions/orders).
-        self._broker_cancel_all(reason)
+        if cancel_broker:
+            self._broker_cancel_all(reason)
+        return True
 
     def _broker_cancel_all(self, reason: str) -> None:
-        """
-        Best-effort broker-level mass cancel on kill switch activation.
-
-        Resolves the active broker from the module registry and calls
-        cancel_all_orders(). Async brokers (OANDA, MT5) are dispatched
-        via asyncio. Failure is logged but never prevents the kill switch
-        from activating — the flag is already set before this is called.
-        """
+        """Dispatch from synchronous callers without blocking their event loop."""
         try:
-            # Try to get the active broker from the execution engine registry
-            broker = None
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            # Preserve the direct synchronous broker call. Running a sync
+            # broker through asyncio.to_thread() under a temporary loop can
+            # stall that loop's executor shutdown after cancellation returns.
             try:
-                from execution.engine import get_active_broker
+                import inspect
 
-                broker = get_active_broker()
-            except Exception:  # nosec B110 — execution engine may not be initialised; try fallback  # noqa: S110
-                pass
+                broker = self._resolve_active_broker()
+                if broker is None:
+                    logger.warning("KillSwitch._broker_cancel_all: no active broker found — skipping broker cancel")
+                    return
+                broker_name = getattr(broker, "name", type(broker).__name__)
+                logger.warning("KillSwitch._broker_cancel_all: calling cancel_all_orders on %s", broker_name)
+                cancel_fn = getattr(broker, "cancel_all_orders", None)
+                if cancel_fn is None:
+                    logger.warning("KillSwitch._broker_cancel_all: %s has no cancel_all_orders method", broker_name)
+                    return
+                result = (
+                    asyncio.run(asyncio.wait_for(cancel_fn(), timeout=10))
+                    if inspect.iscoroutinefunction(cancel_fn)
+                    else cancel_fn()
+                )
+                if inspect.isawaitable(result):
+                    result = asyncio.run(asyncio.wait_for(result, timeout=10))
+                if result is False:
+                    logger.error("KillSwitch._broker_cancel_all: cancel_all_orders on %s returned false", broker_name)
+                else:
+                    logger.warning("KillSwitch._broker_cancel_all: cancel_all_orders completed on %s", broker_name)
+            except Exception as exc:
+                logger.error("KillSwitch._broker_cancel_all: broker cancellation failed: %s", exc)
+            return
 
-            # Fallback: try the smart router's primary broker
-            if broker is None:
-                try:
-                    from execution.smart_router import get_router
+        # A synchronous caller already on the loop cannot await broker I/O.
+        # Preserve the immediate local halt, retain the task until completion,
+        # and say explicitly that cancellation was not confirmed at return.
+        task = loop.create_task(self._broker_cancel_all_async(reason))
+        if not hasattr(self, "_broker_cancel_tasks"):
+            self._broker_cancel_tasks: set[asyncio.Task[bool]] = set()
+        self._broker_cancel_tasks.add(task)
+        task.add_done_callback(self._broker_cancel_tasks.discard)
+        logger.error("KillSwitch._broker_cancel_all: broker cancellation pending; use activate_async to await it")
 
-                    router = get_router()
-                    if router is not None:
-                        broker = getattr(router, "_primary_broker", None) or getattr(router, "broker", None)
-                except Exception:  # nosec B110 — smart router may not be initialised; logged below  # noqa: S110
-                    pass
+    async def _broker_cancel_all_async(self, reason: str) -> bool:
+        """Attempt broker mass cancel, await completion, and report confirmation."""
+        import inspect
 
+        try:
+            broker = self._resolve_active_broker()
             if broker is None:
                 logger.warning("KillSwitch._broker_cancel_all: no active broker found — skipping broker cancel")
-                return
-
+                return False
             broker_name = getattr(broker, "name", type(broker).__name__)
             logger.warning("KillSwitch._broker_cancel_all: calling cancel_all_orders on %s", broker_name)
-
             cancel_fn = getattr(broker, "cancel_all_orders", None)
             if cancel_fn is None:
                 logger.warning("KillSwitch._broker_cancel_all: %s has no cancel_all_orders method", broker_name)
-                return
-
-            import asyncio
-            import inspect
-
+                return False
             if inspect.iscoroutinefunction(cancel_fn):
-                # Async broker (OANDA, MT5) — must wait for completion; fire-and-forget
-                # is unsafe because orders may remain open if the task is GC-collected.
-                try:
-                    loop = asyncio.get_running_loop()
-                    # Block synchronously up to 10s so kill switch activation is confirmed
-                    future = asyncio.run_coroutine_threadsafe(cancel_fn(), loop)
-                    try:
-                        future.result(timeout=10)
-                    except Exception as _cancel_exc:
-                        logger.error(
-                            "KillSwitch._broker_cancel_all: cancel_all_orders on %s failed: %s",
-                            broker_name,
-                            _cancel_exc,
-                        )
-                    else:
-                        logger.warning(
-                            "KillSwitch._broker_cancel_all: async cancel_all_orders completed on %s", broker_name
-                        )
-                except RuntimeError:
-                    # No running loop — run synchronously in a new loop
-                    asyncio.run(cancel_fn())
-                    logger.warning(
-                        "KillSwitch._broker_cancel_all: async cancel_all_orders completed on %s", broker_name
-                    )
+                result = await asyncio.wait_for(cancel_fn(), timeout=10)
             else:
-                # Sync broker (IBKR)
-                ok = cancel_fn()
-                logger.warning(
-                    "KillSwitch._broker_cancel_all: cancel_all_orders on %s returned %s",
-                    broker_name,
-                    ok,
-                )
-
+                # Some legacy brokers expose synchronous cancellation. Keep
+                # their established direct-call behavior; only native async
+                # cancellation can be cooperatively timed out by wait_for.
+                result = cancel_fn()
+                if inspect.isawaitable(result):
+                    result = await asyncio.wait_for(result, timeout=10)
+            if result is False:
+                logger.error("KillSwitch._broker_cancel_all: cancel_all_orders on %s returned false", broker_name)
+                return False
+            logger.warning("KillSwitch._broker_cancel_all: cancel_all_orders completed on %s", broker_name)
+            return True
         except Exception as exc:
-            # Never let broker cancel failure prevent the kill switch from activating
-            logger.error("KillSwitch._broker_cancel_all: unexpected error: %s", exc)
+            logger.error("KillSwitch._broker_cancel_all: broker cancellation failed: %s", exc)
+            return False
 
     def _persist_state(self) -> None:
         """
@@ -944,7 +1039,7 @@ class KillSwitch:
                         )
                         # activate() is idempotent; it will not re-publish since
                         # we are already in the activated state from the remote pod.
-                        self._activate_internal(f"[remote] {reason}")
+                        await self.activate_async(f"[remote] {reason}")
                 except Exception as exc:
                     logger.warning("Kill switch: error processing breach message: %s", exc)
         except asyncio.CancelledError:
@@ -1028,7 +1123,7 @@ class KillSwitch:
                         "Kill switch K8s watcher: ConfigMap flag set — activating. Reason: %s",
                         reason,
                     )
-                    self._activate_internal(f"[k8s-configmap] {reason}")
+                    await self.activate_async(f"[k8s-configmap] {reason}")
 
             except asyncio.CancelledError:
                 return
@@ -1116,18 +1211,43 @@ class KillSwitch:
         """
         Attach an event-bus instance after construction.
 
-        Subscribes the kill switch to incoming KILL_SWITCH events so that
-        activation signals published by other components are honoured.
+        Callback-based legacy buses receive a KILL_SWITCH subscription.
+        The Redis stream bus is attached for publishing; its incoming breach
+        events are consumed by ``_redis_breach_listener`` after ``start()``.
 
         Args:
-            event_bus: Event bus instance (must expose ``subscribe`` and
-                       ``publish`` methods).
+            event_bus: Legacy callback bus or Redis stream bus.
         """
         self._event_bus = event_bus
+        self._subscribe_legacy_event_bus(event_bus)
+
+    def _subscribe_legacy_event_bus(self, event_bus) -> bool:
+        """Register a callback only when the bus actually accepts callbacks.
+
+        The Redis bus's ``subscribe(*channels)`` is an async stream. Calling
+        it with a handler returns an inert iterator, so it never registered
+        the kill switch despite earlier success logs. Redis reception is
+        handled separately by ``_redis_breach_listener``.
+        """
+        import inspect
+
+        subscribe = getattr(event_bus, "subscribe", None)
+        if inspect.isasyncgenfunction(subscribe) or inspect.iscoroutinefunction(subscribe):
+            logger.info("Kill switch Redis stream bus attached; dedicated Redis breach listener handles reception")
+            return False
+        if not callable(subscribe):
+            logger.warning("Kill switch event bus has no callback subscription method")
+            return False
+        if getattr(self, "_legacy_subscribed_bus", None) is event_bus:
+            return True
         try:
-            event_bus.subscribe("KILL_SWITCH", self.on_bus_event)
+            subscribe("KILL_SWITCH", self.on_bus_event)
+            self._legacy_subscribed_bus = event_bus
+            logger.info("Kill switch subscribed to legacy event bus KILL_SWITCH events")
+            return True
         except Exception as exc:
-            logger.warning("Could not subscribe kill switch to event bus: %s", exc)
+            logger.warning("Could not subscribe kill switch to legacy event bus: %s", exc)
+            return False
 
     def on_bus_event(self, event) -> None:
         """Handle incoming KILL_SWITCH events from the event bus (public API)."""
@@ -1154,11 +1274,11 @@ class KillSwitch:
                                 break
                     except OSError:
                         reason = "flag file detected"
-                    self._activate_internal(f"[file] {reason}")
+                    await self.activate_async(f"[file] {reason}")
 
                 # Env-var check (supports runtime injection)
                 if os.environ.get("HOPEFX_KILL_SWITCH", "0") == "1" and not self._active:
-                    self._activate_internal("[env] HOPEFX_KILL_SWITCH=1")
+                    await self.activate_async("[env] HOPEFX_KILL_SWITCH=1")
 
             except Exception as exc:
                 logger.error("Kill switch poll error: %s", exc)
@@ -1278,7 +1398,7 @@ def create_kill_switch_router(ks: KillSwitch):
             return {"status": "already_active", "reason": ks.reason}
 
         reason = f"[api:{user_id}] {req.reason}"
-        ks.activate(reason)
+        broker_cancel_confirmed = await ks.activate_async(reason)
         logger.critical(
             "AUDIT: Kill switch ACTIVATED via API | user=%s | ip=%s | reason=%r",
             user_id,
@@ -1287,6 +1407,7 @@ def create_kill_switch_router(ks: KillSwitch):
         )
         return {
             "status": "activated",
+            "broker_cancel_confirmed": broker_cancel_confirmed,
             "reason": ks.reason,
             "activated_at": ks.activated_at.isoformat() if ks.activated_at else None,
         }
@@ -1339,6 +1460,11 @@ def create_kill_switch_router(ks: KillSwitch):
 # trigger_nuclear_mode() is an async wrapper so callers can await it uniformly.
 
 kill_switch = KillSwitch()
+
+
+def get_kill_switch() -> KillSwitch:
+    """Return the authoritative process-local switch used by all consumers."""
+    return kill_switch
 
 
 async def trigger_nuclear_mode(reason: str = "RL nuclear supervisor triggered") -> None:

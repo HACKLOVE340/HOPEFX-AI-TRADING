@@ -16,8 +16,11 @@
  *   - Admin: flush records
  */
 
-import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
+import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react'
+import { tokenColor } from '../lib/tokenColor';
 import { useNavigate } from 'react-router-dom';
+import { RelatedPages } from '../components';
+import { AlertTriangle, BarChart3, BookOpen, CheckCircle2, ClipboardList, LineChart, Repeat, Target, TrendingDown, TrendingUp, Trophy, Zap } from 'lucide-react';
 import { api as sharedApi } from '../hooks/useApi';
 import {
   useQuery,
@@ -27,7 +30,7 @@ import {
 import { createChart, AreaSeries, LineSeries } from 'lightweight-charts';
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import { MetricCard } from '../components/MetricCard';
-import { PageHeader } from '../components/PageHeader';
+import { PageShell } from '../components/system/PageShell';
 import { useStore, selectUser } from '../store';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -133,30 +136,30 @@ const QK = {
 // ── Colour helpers ────────────────────────────────────────────────────────────
 
 function slippageColor(bps: number): string {
-  if (bps > 10) return '#ef4444';
-  if (bps > 5)  return '#f97316';
-  if (bps > 2)  return '#facc15';
-  if (bps < 0)  return '#4ade80';
-  return '#94a3b8';
+  if (bps > 10) return tokenColor('--loss');
+  if (bps > 5)  return tokenColor('--warn');
+  if (bps > 2)  return tokenColor('--warn');
+  if (bps < 0)  return tokenColor('--gain');
+  return tokenColor('--text-dim');
 }
 
 const SESSION_COLOURS: Record<string, string> = {
-  london:    '#3b82f6',
+  london:    tokenColor('--link'),
   new_york:  '#8b5cf6',
-  asia:      '#f59e0b',
-  off_hours: '#64748b',
+  asia:      tokenColor('--warn'),
+  off_hours: tokenColor('--text-muted'),
 };
 
 function sessionDot(session: string): React.CSSProperties {
   return {
     width: 8, height: 8, borderRadius: '50%',
-    background: SESSION_COLOURS[session] ?? '#64748b',
+    background: SESSION_COLOURS[session] ?? tokenColor('--text-muted'),
     flexShrink: 0, display: 'inline-block',
   };
 }
 
 function sessionChip(session: string): React.CSSProperties {
-  const c = SESSION_COLOURS[session] ?? '#64748b';
+  const c = SESSION_COLOURS[session] ?? tokenColor('--text-muted');
   return {
     background: c + '22', border: `1px solid ${c}`, borderRadius: 10,
     color: c, fontSize: 10, fontWeight: 700, padding: '2px 7px',
@@ -221,22 +224,22 @@ const SlippageTrendChart: React.FC<{ points: TrendPoint[] }> = ({ points }) => {
   useEffect(() => {
     if (!containerRef.current) return;
     const chart = createChart(containerRef.current, {
-      layout:    { background: { color: '#0f172a' }, textColor: '#64748b' },
-      grid:      { vertLines: { color: '#1e293b' }, horzLines: { color: '#1e293b' } },
-      rightPriceScale: { borderColor: '#1e293b' },
-      timeScale: { borderColor: '#1e293b', timeVisible: true, secondsVisible: false },
+      layout:    { background: { color: tokenColor('--sunken') }, textColor: tokenColor('--text-muted') },
+      grid:      { vertLines: { color: tokenColor('--raised') }, horzLines: { color: tokenColor('--raised') } },
+      rightPriceScale: { borderColor: tokenColor('--raised') },
+      timeScale: { borderColor: tokenColor('--raised'), timeVisible: true, secondsVisible: false },
       height: 140,
       width:  containerRef.current.clientWidth,
     });
     const series = chart.addSeries(AreaSeries, {
-      lineColor:    '#f97316',
+      lineColor:    tokenColor('--warn'),
       topColor:     'rgba(249,115,22,0.35)',
       bottomColor:  'rgba(249,115,22,0)',
       lineWidth:    2,
       priceFormat:  { type: 'price', precision: 2 },
     });
     // Reference line at 5 bps
-    series.createPriceLine({ price: 5, color: '#ef4444', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '5 bps' });
+    series.createPriceLine({ price: 5, color: tokenColor('--loss'), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '5 bps' });
     chartApiRef.current = chart;
     seriesRef.current   = series;
     const ro = new ResizeObserver(() => {
@@ -255,7 +258,7 @@ const SlippageTrendChart: React.FC<{ points: TrendPoint[] }> = ({ points }) => {
       chartApiRef.current = null;
       seriesRef.current   = null;
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!seriesRef.current || !points.length) return;
@@ -279,20 +282,20 @@ const LatencyTrendChart: React.FC<{ points: TrendPoint[] }> = ({ points }) => {
   useEffect(() => {
     if (!containerRef.current) return;
     const chart = createChart(containerRef.current, {
-      layout:    { background: { color: '#0f172a' }, textColor: '#64748b' },
-      grid:      { vertLines: { color: '#1e293b' }, horzLines: { color: '#1e293b' } },
-      rightPriceScale: { borderColor: '#1e293b' },
-      timeScale: { borderColor: '#1e293b', timeVisible: true, secondsVisible: false },
+      layout:    { background: { color: tokenColor('--sunken') }, textColor: tokenColor('--text-muted') },
+      grid:      { vertLines: { color: tokenColor('--raised') }, horzLines: { color: tokenColor('--raised') } },
+      rightPriceScale: { borderColor: tokenColor('--raised') },
+      timeScale: { borderColor: tokenColor('--raised'), timeVisible: true, secondsVisible: false },
       height: 140,
       width:  containerRef.current.clientWidth,
     });
     const series = chart.addSeries(LineSeries, {
-      color:    '#3b82f6',
+      color:    tokenColor('--link'),
       lineWidth: 2,
       priceFormat: { type: 'price', precision: 1 },
     });
     // Reference line at 100 ms
-    series.createPriceLine({ price: 100, color: '#facc15', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '100ms' });
+    series.createPriceLine({ price: 100, color: tokenColor('--warn'), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '100ms' });
     chartApiRef.current = chart;
     seriesRef.current   = series;
     const ro = new ResizeObserver(() => {
@@ -311,7 +314,7 @@ const LatencyTrendChart: React.FC<{ points: TrendPoint[] }> = ({ points }) => {
       chartApiRef.current = null;
       seriesRef.current   = null;
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!seriesRef.current || !points.length) return;
@@ -425,18 +428,17 @@ const TCADashboard: React.FC = () => {
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <div className="page-content">
-      <PageHeader
+    <PageShell width="wide"
         title="Transaction Cost Analysis"
         subtitle="Signal-price vs fill-price slippage across all brokers and sessions"
         actions={
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            {loading && <span style={{ color: '#64748b', fontSize: 11 }}>Updating…</span>}
+            {loading && <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)'}}>Updating…</span>}
             <button
               onClick={() => navigate('/pnl')}
-              style={{ ...pg.btn, background: 'rgba(139,92,246,0.1)', borderColor: 'rgba(139,92,246,0.3)', color: '#a78bfa' }}
+              style={{ ...pg.btn, background: 'rgba(139,92,246,0.1)', borderColor: 'rgba(139,92,246,0.3)', color: 'var(--ai-model)' }}
             >
-              💹 View P&L Impact
+              <TrendingUp size="1em" aria-hidden /> View P&L Impact
             </button>
             <button style={pg.btn} onClick={refresh} disabled={loading}>Refresh</button>
             <button style={pg.btnCsv} onClick={() => exportCSV(filteredRecords)} disabled={filteredRecords.length === 0}>
@@ -447,7 +449,7 @@ const TCADashboard: React.FC = () => {
             )}
             {isAdmin && flushConfirm && (
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                <span style={{ color: '#f87171', fontSize: 11 }}>Confirm flush?</span>
+                <span style={{ color: 'var(--loss)', fontSize: 'var(--fs-label)'}}>Confirm flush?</span>
                 <button
                   style={{ ...pg.btnDanger, opacity: flushMutation.isPending ? 0.6 : 1 }}
                   onClick={() => flushMutation.mutate()}
@@ -460,15 +462,15 @@ const TCADashboard: React.FC = () => {
             )}
           </div>
         }
-      />
+    >
 
       {/* Alert banner */}
       {alerts.length > 0 && (
         <div style={pg.alertBanner}>
           <span style={{ fontWeight: 700 }}>
-            ⚠ {alerts.length} broker{alerts.length > 1 ? 's' : ''} above slippage threshold
+            <AlertTriangle size="1em" aria-hidden /> {alerts.length} broker{alerts.length > 1 ? 's' : ''} above slippage threshold
           </span>
-          <span style={{ fontSize: 12, color: '#fca5a5' }}>
+          <span style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
             {alerts.map(a => a.broker).join(', ')}
           </span>
         </div>
@@ -484,22 +486,22 @@ const TCADashboard: React.FC = () => {
       <div style={pg.kpiGrid}>
         <MetricCard label="Mean Slippage"    value={`${meanSlippage.toFixed(2)} bps`}
           delta={meanSlippage > 5 ? 'Above 5 bps' : 'Within threshold'}
-          deltaPositive={meanSlippage <= 5} icon="📉" loading={loading} />
+          deltaPositive={meanSlippage <= 5} icon={<TrendingDown size={14} strokeWidth={2} aria-hidden />} loading={loading} />
         <MetricCard label="P95 Slippage"     value={`${p95Slippage.toFixed(2)} bps`}
-          icon="📊" loading={loading} />
+          icon={<BarChart3 size={14} strokeWidth={2} aria-hidden />} loading={loading} />
         <MetricCard label="Adverse Fill Rate" value={`${(adverseRate * 100).toFixed(1)}%`}
           delta={adverseRate > 0.6 ? 'High' : 'Normal'}
-          deltaPositive={adverseRate <= 0.6} icon="🎯" loading={loading} />
+          deltaPositive={adverseRate <= 0.6} icon={<Target size={14} strokeWidth={2} aria-hidden />} loading={loading} />
         <MetricCard label="Price Improvement" value={`${(improvRate * 100).toFixed(1)}%`}
           delta={improvRate > 0.2 ? 'Good' : undefined}
-          deltaPositive={improvRate > 0.2} icon="✅" loading={loading} />
+          deltaPositive={improvRate > 0.2} icon={<CheckCircle2 size={14} strokeWidth={2} aria-hidden />} loading={loading} />
         <MetricCard label="Mean Latency"     value={`${meanLatency.toFixed(1)} ms`}
           delta={meanLatency > 100 ? '>100ms' : '<100ms'}
-          deltaPositive={meanLatency <= 100} icon="⚡" loading={loading} />
+          deltaPositive={meanLatency <= 100} icon={<Zap size={14} strokeWidth={2} aria-hidden />} loading={loading} />
         <MetricCard label="Signal→Fill"      value={`${meanS2F.toFixed(1)} ms`}
-          icon="🔁" loading={loading} />
+          icon={<Repeat size={14} strokeWidth={2} aria-hidden />} loading={loading} />
         <MetricCard label="Total Trades"     value={totalTrades.toLocaleString()}
-          icon="📋" loading={loading} />
+          icon={<ClipboardList size={14} strokeWidth={2} aria-hidden />} loading={loading} />
       </div>
 
       {/* Trend charts */}
@@ -519,7 +521,7 @@ const TCADashboard: React.FC = () => {
           <div style={pg.panel}>
             <div style={pg.panelHdr}>
               <span style={pg.panelTitle}>Latency Trend (last {trendPoints.length} fills)</span>
-              <span style={{ ...pg.badge, color: meanLatency > 100 ? '#f97316' : '#4ade80' }}>
+              <span style={{ ...pg.badge, color: meanLatency > 100 ? 'var(--warn)' : 'var(--gain)' }}>
                 avg {meanLatency.toFixed(1)} ms
               </span>
             </div>
@@ -563,7 +565,7 @@ const TCADashboard: React.FC = () => {
                       </td>
                       <td style={pg.tdNum}>{r.p99_slippage_bps.toFixed(2)}</td>
                       <td style={pg.tdNum}>{(r.adverse_fill_rate * 100).toFixed(1)}%</td>
-                      <td style={{ ...pg.tdNum, color: r.mean_latency_ms > 100 ? '#f97316' : '#94a3b8' }}>
+                      <td style={{ ...pg.tdNum, color: r.mean_latency_ms > 100 ? 'var(--warn)' : 'var(--text-dim)' }}>
                         {r.mean_latency_ms.toFixed(1)}
                       </td>
                       <td style={pg.tdNum}>${r.total_slippage_usd.toFixed(2)}</td>
@@ -593,16 +595,16 @@ const TCADashboard: React.FC = () => {
                 <div key={session} style={pg.sessionRow}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span style={sessionDot(session)} />
-                    <span style={{ color: '#f1f5f9', fontSize: 13, fontWeight: 600, textTransform: 'capitalize' }}>
+                    <span style={{ color: 'var(--text-strong)', fontSize: 'var(--fs-body)', fontWeight: 600, textTransform: 'capitalize' }}>
                       {session.replace('_', ' ')}
                     </span>
-                    <span style={{ color: '#64748b', fontSize: 11 }}>{s.n_trades} trades</span>
+                    <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)'}}>{s.n_trades} trades</span>
                   </div>
                   <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-                    <span style={{ color: slippageColor(s.mean_slippage_bps), fontSize: 13, fontWeight: 600 }}>
+                    <span style={{ color: slippageColor(s.mean_slippage_bps), fontSize: 'var(--fs-body)', fontWeight: 600 }}>
                       {Number.isFinite(s.mean_slippage_bps) ? s.mean_slippage_bps.toFixed(2) : '—'} bps
                     </span>
-                    <span style={{ color: '#94a3b8', fontSize: 12 }}>
+                    <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)'}}>
                       {Number.isFinite(s.adverse_rate) ? (s.adverse_rate * 100).toFixed(0) : '—'}% adverse
                     </span>
                   </div>
@@ -613,9 +615,9 @@ const TCADashboard: React.FC = () => {
 
           {alerts.length > 0 && (
             <>
-              <div style={{ ...pg.panelHdr, borderTop: '1px solid var(--border, #334155)', marginTop: 8 }}>
+              <div style={{ ...pg.panelHdr, borderTop: '1px solid var(--border, var(--border-strong))', marginTop: 8 }}>
                 <span style={pg.panelTitle}>Active Alerts</span>
-                <span style={{ ...pg.badge, background: '#ef444422', color: '#f87171' }}>
+                <span style={{ ...pg.badge, background: '#ef444422', color: 'var(--loss)' }}>
                   {alerts.length}
                 </span>
               </div>
@@ -623,16 +625,16 @@ const TCADashboard: React.FC = () => {
                 <div key={i} style={pg.alertRow}>
                   <div>
                     <span style={pg.brokerBadge}>{a.broker}</span>
-                    {a.symbol && <span style={{ color: '#94a3b8', fontSize: 11, marginLeft: 6 }}>{a.symbol}</span>}
-                    <div style={{ color: '#64748b', fontSize: 10, marginTop: 2 }}>
+                    {a.symbol && <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', marginLeft: 6 }}>{a.symbol}</span>}
+                    <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', marginTop: 2 }}>
                       {new Date(a.generated_at).toLocaleTimeString()} · {a.n_trades} trades
                     </div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
-                    <div style={{ color: '#f87171', fontSize: 13, fontWeight: 700 }}>
+                    <div style={{ color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700 }}>
                       {a.mean_slippage_bps.toFixed(2)} bps
                     </div>
-                    <div style={{ color: '#64748b', fontSize: 11 }}>
+                    <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)'}}>
                       threshold: {a.threshold_bps} bps
                     </div>
                   </div>
@@ -665,7 +667,7 @@ const TCADashboard: React.FC = () => {
             {/* Pagination */}
             <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
               <button style={pg.pageBtn} onClick={() => setRecordsPage(p => Math.max(0, p - 1))} disabled={recordsPage === 0}>‹</button>
-              <span style={{ color: '#94a3b8', fontSize: 12, padding: '0 4px' }}>
+              <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', padding: '0 4px' }}>
                 {recordsPage + 1}/{totalPages}
               </span>
               <button style={pg.pageBtn} onClick={() => setRecordsPage(p => Math.min(totalPages - 1, p + 1))} disabled={recordsPage >= totalPages - 1}>›</button>
@@ -675,19 +677,19 @@ const TCADashboard: React.FC = () => {
 
         {filteredRecords.length === 0 ? (
           <div style={{ ...pg.empty, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-            <div style={{ fontSize: 36 }}>📊</div>
-            <div style={{ fontSize: 15, fontWeight: 600, color: '#94a3b8' }}>
+            <div style={{ fontSize: 36 }}><BarChart3 size="1em" aria-hidden /></div>
+            <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-dim)' }}>
               {records.length === 0 ? 'No fill records yet' : 'No records match the current filters'}
             </div>
-            <div style={{ fontSize: 13, color: '#64748b', textAlign: 'center', maxWidth: 360 }}>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textAlign: 'center', maxWidth: 360 }}>
               {records.length === 0
                 ? 'Trades will appear here once the execution engine records fills.'
                 : 'Try clearing your filters to see all records.'}
             </div>
             {records.length === 0 && (
               <button onClick={() => navigate('/trade')}
-                style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: '#60a5fa', fontSize: 13, fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
-                ⚡ Start Trading
+                style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
+                <Zap size="1em" aria-hidden /> Start Trading
               </button>
             )}
           </div>
@@ -705,15 +707,15 @@ const TCADashboard: React.FC = () => {
                 {pagedRecords.map((r, i) => (
                   <tr key={r.request_id} style={i % 2 === 0 ? pg.rowEven : pg.rowOdd}>
                     <td style={pg.td}>
-                      <span style={{ color: '#94a3b8', fontSize: 11 }}>
+                      <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)'}}>
                         {new Date(r.fill_time).toLocaleTimeString()}
                       </span>
                     </td>
                     <td style={pg.td}>
-                      <span style={{ color: '#f1f5f9', fontFamily: 'monospace', fontSize: 12 }}>{r.symbol}</span>
+                      <span style={{ color: 'var(--text-strong)', fontFamily: 'monospace', fontSize: 'var(--fs-body)'}}>{r.symbol}</span>
                     </td>
                     <td style={pg.td}>
-                      <span style={{ color: r.side === 'BUY' ? '#4ade80' : '#f87171', fontSize: 12, fontWeight: 700 }}>
+                      <span style={{ color: r.side === 'BUY' ? 'var(--gain)' : 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700 }}>
                         {r.side}
                       </span>
                     </td>
@@ -723,14 +725,14 @@ const TCADashboard: React.FC = () => {
                       {r.slippage_bps.toFixed(2)}
                     </td>
                     <td style={pg.tdNum}>${r.slippage_usd.toFixed(2)}</td>
-                    <td style={{ ...pg.tdNum, color: r.latency_ms > 100 ? '#f97316' : '#94a3b8' }}>
+                    <td style={{ ...pg.tdNum, color: r.latency_ms > 100 ? 'var(--warn)' : 'var(--text-dim)' }}>
                       {r.latency_ms.toFixed(1)}
                     </td>
                     <td style={pg.tdNum}>{r.signal_to_fill_ms.toFixed(1)}</td>
                     <td style={pg.td}><span style={pg.brokerBadge}>{r.broker}</span></td>
                     <td style={pg.td}><span style={sessionChip(r.session)}>{r.session}</span></td>
                     <td style={pg.td}>
-                      <span style={{ color: '#64748b', fontSize: 10, fontFamily: 'monospace' }}>
+                      <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', fontFamily: 'monospace' }}>
                         {r.model_version}
                       </span>
                     </td>
@@ -741,7 +743,15 @@ const TCADashboard: React.FC = () => {
           </div>
         )}
       </div>
-    </div>
+      <RelatedPages
+        links={[
+          { to: '/pnl',        label: 'P&L breakdown', hint: 'What the fills produced',          icon: LineChart },
+          { to: '/trade',      label: 'Trading ticket', hint: 'Place the next order',            icon: Zap },
+          { to: '/journal',    label: 'Trade journal',  hint: 'Notes against each fill',         icon: BookOpen },
+          { to: '/performance', label: 'Performance',   hint: 'Cost impact on returns',          icon: Trophy },
+        ]}
+      />
+    </PageShell>
   );
 };
 
@@ -753,20 +763,20 @@ const pg: Record<string, React.CSSProperties> = {
     padding: '20px 24px', maxWidth: 1600, margin: '0 auto',
   },
   btn: {
-    background: '#1e293b', border: '1px solid #334155', borderRadius: 6,
-    color: '#94a3b8', cursor: 'pointer', fontSize: 12, padding: '6px 14px',
+    background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 6,
+    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
   },
   btnCsv: {
     background: '#0f2a1a', border: '1px solid #166534', borderRadius: 6,
-    color: '#4ade80', cursor: 'pointer', fontSize: 12, padding: '6px 14px',
+    color: tokenColor('--gain'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
   },
   btnDanger: {
     background: '#2d0a0a', border: '1px solid #7f1d1d', borderRadius: 6,
-    color: '#f87171', cursor: 'pointer', fontSize: 12, padding: '6px 14px',
+    color: tokenColor('--loss'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
   },
   alertBanner: {
     alignItems: 'center', background: '#ef444422', border: '1px solid #ef4444',
-    borderRadius: 8, color: '#fca5a5', display: 'flex', gap: 12,
+    borderRadius: 8, color: tokenColor('--loss'), display: 'flex', gap: 12,
     justifyContent: 'space-between', padding: '10px 16px',
   },
   errorBanner: {
@@ -793,10 +803,10 @@ const pg: Record<string, React.CSSProperties> = {
   },
   panelTitle: { color: 'var(--text, #f1f5f9)', fontSize: 13, fontWeight: 700 },
   badge: {
-    background: '#334155', borderRadius: 10, color: '#94a3b8',
+    background: tokenColor('--border-strong'), borderRadius: 10, color: tokenColor('--text-dim'),
     fontSize: 11, fontWeight: 700, padding: '2px 8px',
   },
-  empty: { color: '#64748b', fontSize: 12, padding: '24px 16px', textAlign: 'center' },
+  empty: { color: tokenColor('--text-muted'), fontSize: 12, padding: '24px 16px', textAlign: 'center' },
   sessionRow: {
     alignItems: 'center', borderBottom: '1px solid #0f172a',
     display: 'flex', justifyContent: 'space-between', padding: '10px 16px',
@@ -807,7 +817,7 @@ const pg: Record<string, React.CSSProperties> = {
   },
   table: { borderCollapse: 'collapse', fontSize: 12, width: '100%' },
   th: {
-    background: '#0f172a', color: '#64748b', fontSize: 10, fontWeight: 700,
+    background: tokenColor('--sunken'), color: tokenColor('--text-muted'), fontSize: 10, fontWeight: 700,
     letterSpacing: 0.5, padding: '8px 12px', textAlign: 'left',
     textTransform: 'uppercase', whiteSpace: 'nowrap',
   },
@@ -824,19 +834,19 @@ const pg: Record<string, React.CSSProperties> = {
   },
   alertPill: {
     background: '#ef444422', border: '1px solid #ef4444', borderRadius: 10,
-    color: '#f87171', fontSize: 10, fontWeight: 700, padding: '2px 8px',
+    color: tokenColor('--loss'), fontSize: 10, fontWeight: 700, padding: '2px 8px',
   },
   okPill: {
     background: '#16a34a22', border: '1px solid #16a34a', borderRadius: 10,
-    color: '#4ade80', fontSize: 10, fontWeight: 700, padding: '2px 8px',
+    color: tokenColor('--gain'), fontSize: 10, fontWeight: 700, padding: '2px 8px',
   },
   select: {
-    background: '#0f172a', border: '1px solid #334155', borderRadius: 6,
-    color: '#94a3b8', cursor: 'pointer', fontSize: 12, padding: '4px 8px',
+    background: tokenColor('--sunken'), border: '1px solid #334155', borderRadius: 6,
+    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 12, padding: '4px 8px',
   },
   pageBtn: {
-    background: '#1e293b', border: '1px solid #334155', borderRadius: 4,
-    color: '#94a3b8', cursor: 'pointer', fontSize: 14, lineHeight: 1,
+    background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 4,
+    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 14, lineHeight: 1,
     padding: '2px 8px',
   },
 };

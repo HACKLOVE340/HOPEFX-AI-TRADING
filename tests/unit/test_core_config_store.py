@@ -101,12 +101,12 @@ def test_set_returns_false_when_no_db():
 # ── set — Redis only (DB unavailable) ────────────────────────────────────────
 
 
-def test_set_writes_to_redis_even_when_db_fails():
+def test_set_does_not_publish_uncommitted_value_when_db_fails():
     cs, r = _store_with_redis()
     cs._db_session = lambda: None  # DB unavailable
-    cs.set("cfg", {"v": 42})
-    # Redis.set should have been called
-    r.set.assert_called()
+    assert cs.set("cfg", {"v": 42}) is False
+    r.set.assert_not_called()
+    r.publish.assert_not_called()
 
 
 # ── set — Redis error is non-fatal ───────────────────────────────────────────
@@ -197,6 +197,59 @@ def test_get_warms_redis_from_db():
     result = cs.get("some_key")
     assert result == {"warmed": True}
     r.set.assert_called_once()
+
+
+def test_db_writes_update_existing_record_and_close_session():
+    cs = ConfigStore()
+    session = MagicMock()
+    record = MagicMock(value_json='{"old":true}')
+    session.query.return_value.filter.return_value.first.return_value = record
+    cs._db_session = lambda: session
+    assert cs._db_set("risk", {"new": 1}, changed_by="operator") is True
+    assert record.value_json == '{"new": 1}'
+    assert record.changed_by == "operator"
+    session.add.assert_not_called()
+    session.commit.assert_called_once_with()
+    session.close.assert_called_once_with()
+
+
+def test_db_write_rolls_back_on_commit_failure_and_never_publishes():
+    cs, redis = _store_with_redis()
+    session = MagicMock()
+    session.query.return_value.filter.return_value.first.return_value = None
+    session.commit.side_effect = RuntimeError("database rejected write")
+    cs._db_session = lambda: session
+    assert cs.set("risk", {"limit": 2}) is False
+    session.add.assert_called_once()
+    session.rollback.assert_called_once_with()
+    session.close.assert_called_once_with()
+    redis.set.assert_not_called()
+    redis.publish.assert_not_called()
+
+
+def test_db_get_returns_record_value_and_closes_session():
+    cs = ConfigStore()
+    session = MagicMock()
+    session.query.return_value.filter.return_value.first.return_value.value_json = '{"limit": 3}'
+    cs._db_session = lambda: session
+    cs._redis = lambda: None
+    assert cs.get("risk") == {"limit": 3}
+    session.close.assert_called_once_with()
+
+
+def test_db_delete_commits_or_rolls_back_and_closes():
+    cs = ConfigStore()
+    session = MagicMock()
+    cs._db_session = lambda: session
+    assert cs._db_delete("risk") is True
+    session.query.return_value.filter.return_value.delete.assert_called_once_with()
+    session.commit.assert_called_once_with()
+    session.close.assert_called_once_with()
+    session.reset_mock()
+    session.commit.side_effect = RuntimeError("database down")
+    assert cs._db_delete("risk") is False
+    session.rollback.assert_called_once_with()
+    session.close.assert_called_once_with()
 
 
 # ── Module-level singleton ────────────────────────────────────────────────────

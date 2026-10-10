@@ -9,6 +9,7 @@
  * Unauthenticated visitors are sent to /login.
  */
 
+import { BarChart3, Notebook, Radio, Shield, Zap } from 'lucide-react';
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useStore, selectIsAuth } from '../store';
@@ -39,8 +40,8 @@ const NotFound: React.FC = () => {
         justifyContent: 'center',
         flex:           1,
         minHeight:      0,
-        background:     'var(--bg, #0a0f1a)',
-        color:          'var(--text, #f1f5f9)',
+        background:     'var(--bg, var(--bg))',
+        color:          'var(--text, var(--text-strong))',
         fontFamily:     'Inter, system-ui, -apple-system, sans-serif',
         padding:        '2rem',
         textAlign:      'center',
@@ -65,17 +66,17 @@ const NotFound: React.FC = () => {
 
       {/* Heading */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-        <h1 style={{ fontSize: '1.5rem', fontWeight: 700, margin: 0, color: '#f1f5f9' }}>
+        <h1 style={{ fontSize: '1.5rem', fontWeight: 700, margin: 0, color: 'var(--text-strong)' }}>
           Page not found
         </h1>
-        <p style={{ fontSize: '0.875rem', color: '#64748b', margin: 0 }}>
+        <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', margin: 0 }}>
           <code
             style={{
-              background:   '#1e2d3d',
+              background:   'var(--border)',
               borderRadius: '4px',
               padding:      '2px 6px',
               fontSize:     '0.8rem',
-              color:        '#94a3b8',
+              color:        'var(--text-dim)',
             }}
           >
             {location.pathname}
@@ -89,7 +90,7 @@ const NotFound: React.FC = () => {
         <button
           onClick={() => navigate(destination, { replace: true })}
           style={{
-            background:   '#3b82f6',
+            background:   'var(--link)',
             border:       'none',
             borderRadius: '8px',
             color:        '#fff',
@@ -99,8 +100,8 @@ const NotFound: React.FC = () => {
             padding:      '10px 20px',
             transition:   'background 0.15s',
           }}
-          onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = '#2563eb'; }}
-          onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = '#3b82f6'; }}
+          onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'var(--accent)'; }}
+          onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'var(--link)'; }}
         >
           {btnLabel}
         </button>
@@ -109,9 +110,9 @@ const NotFound: React.FC = () => {
           onClick={() => navigate(-1)}
           style={{
             background:   'transparent',
-            border:       '1px solid #334155',
+            border:       '1px solid var(--border-strong)',
             borderRadius: '8px',
-            color:        '#94a3b8',
+            color:        'var(--text-dim)',
             cursor:       'pointer',
             fontSize:     '0.875rem',
             fontWeight:   600,
@@ -137,27 +138,27 @@ const NotFound: React.FC = () => {
       {isAuth && (
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center', marginTop: '0.5rem' }}>
           {[
-            { label: '⚡ Trade',       path: '/trade'      },
-            { label: '📡 Signals',     path: '/signals'    },
-            { label: '📓 Journal',     path: '/journal'    },
-            { label: '📊 Performance', path: '/performance'},
-            { label: '🛡 Risk Calc',   path: '/risk-calculator' },
-          ].map(({ label, path }) => (
+            { icon: Zap,        label: 'Trade',       path: '/trade'      },
+            { icon: Radio,      label: 'Signals',     path: '/signals'    },
+            { icon: Notebook,   label: 'Journal',     path: '/journal'    },
+            { icon: BarChart3,  label: 'Performance', path: '/performance'},
+            { icon: Shield,     label: 'Risk Calc',   path: '/risk-calculator' },
+          ].map(({ icon: Icon, label, path }) => (
             <button
               key={path}
               onClick={() => navigate(path)}
               style={{
                 background:   'rgba(59,130,246,0.08)',
-                border:       '1px solid #1e2d3d',
+                border:       '1px solid var(--border)',
                 borderRadius: '6px',
-                color:        '#64748b',
+                color:        'var(--text-muted)',
                 cursor:       'pointer',
                 fontSize:     '0.75rem',
                 fontWeight:   600,
                 padding:      '6px 12px',
               }}
             >
-              {label}
+              <Icon size="1em" aria-hidden /> {label}
             </button>
           ))}
         </div>

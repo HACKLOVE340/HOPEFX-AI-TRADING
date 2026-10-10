@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 from datetime import datetime, timezone
 
@@ -63,7 +64,7 @@ class OandaPaperClock:
     def __init__(self, stamp_path: Path | None = None) -> None:
         self._stamp_path = stamp_path or _STAMP_PATH
         self._stamp_path.parent.mkdir(parents=True, exist_ok=True)
-        # Sharpe progress tracker — updated on every confirmed fill
+        # Sharpe progress tracker — updated on measured realised outcomes
         self._sharpe_tracker = self._init_sharpe_tracker()
 
     def _init_sharpe_tracker(self) -> Any:
@@ -199,6 +200,14 @@ class OandaPaperClock:
         The SharpeProgressTracker status dict, or an empty dict if the
         tracker is unavailable.
         """
+        if isinstance(trade_return, bool):
+            raise ValueError("trade return must be a finite measurement")
+        try:
+            trade_return = float(trade_return)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("trade return must be a finite measurement") from exc
+        if not math.isfinite(trade_return):
+            raise ValueError("trade return must be a finite measurement")
         if self._sharpe_tracker is None:
             return {}
 

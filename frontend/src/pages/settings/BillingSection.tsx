@@ -6,7 +6,7 @@ import type { BillingInfo } from './types';
 import { Card, SectionHeader, Button, StatusBadge, Divider } from './ui';
 import { extractApiError } from '../../lib/utils';
 import { ErrorBanner } from '../../components/ErrorBanner';
-
+import { Check, CreditCard } from 'lucide-react';
 interface Transaction {
   id: string;
   amount: number;
@@ -48,12 +48,12 @@ function formatPrice(usdMonthly: number): string {
 }
 
 const PLAN_COLORS: Record<string, string> = {
-  free:         '#475569',
-  starter:      '#3b82f6',
-  professional: '#8b5cf6',
-  pro:          '#8b5cf6',  // legacy alias
-  enterprise:   '#06b6d4',
-  elite:        '#f59e0b',
+  free:         'var(--text-muted)',
+  starter:      'var(--link)',
+  professional: 'var(--accent)',
+  pro:          'var(--accent)',  // legacy alias
+  enterprise:   'var(--link)',
+  elite:        'var(--warn)',
 };
 
 const BillingSection: React.FC = () => {
@@ -110,16 +110,16 @@ const BillingSection: React.FC = () => {
       .catch((err: unknown) => console.warn('[Settings/Billing] plans:', err));
   }, [loadBilling, loadTransactions]);
 
-  const planColor = billing ? (PLAN_COLORS[billing.plan?.toLowerCase()] ?? '#3b82f6') : '#3b82f6';
+  const planColor = billing ? (PLAN_COLORS[billing.plan?.toLowerCase()] ?? 'var(--link)') : 'var(--link)';
 
   return (
     <div>
-      <SectionHeader icon="💳" title="Billing & Subscription" description="Your current plan, usage, and payment history." />
+      <SectionHeader icon={<CreditCard size={18} aria-hidden />} title="Billing & Subscription" description="Your current plan, usage, and payment history." />
 
       {/* Current plan */}
       <Card>
         {loading ? (
-          <div style={{ color: '#64748b', fontSize: 13 }}>Loading subscription…</div>
+          <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>Loading subscription…</div>
         ) : billingErr ? (
           <div>
             <ErrorBanner message={`${billingErr}. If you have an active plan it is unaffected — this is a display problem.`} />
@@ -133,7 +133,7 @@ const BillingSection: React.FC = () => {
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
                   <span style={{
-                    fontSize: 22, fontWeight: 800, color: planColor,
+                    fontSize: 'var(--fs-head)', fontWeight: 800, color: planColor,
                     textTransform: 'uppercase', letterSpacing: '0.05em',
                   }}>
                     {billing.plan}
@@ -144,14 +144,14 @@ const BillingSection: React.FC = () => {
                   />
                 </div>
                 {billing.renewal_date && (
-                  <div style={{ fontSize: 13, color: '#64748b' }}>
+                  <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
                     Renews {new Date(billing.renewal_date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
                   </div>
                 )}
               </div>
               <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 12, color: '#64748b', marginBottom: 4 }}>Wallet balance</div>
-                <div style={{ fontSize: 20, fontWeight: 700, color: '#22c55e', fontFamily: 'JetBrains Mono, monospace' }}>
+                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 4 }}>Wallet balance</div>
+                <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--gain)', fontFamily: 'JetBrains Mono, monospace' }}>
                   {billing.currency} {billing.balance?.toLocaleString(undefined, { minimumFractionDigits: 2 }) ?? '0.00'}
                 </div>
               </div>
@@ -162,8 +162,8 @@ const BillingSection: React.FC = () => {
                 <Divider />
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
                   {billing.features.map((f) => (
-                    <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#94a3b8' }}>
-                      <span style={{ color: '#22c55e', fontSize: 12 }}>✓</span> {f}
+                    <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
+                      <Check size="1em" aria-hidden style={{ color: 'var(--gain)', verticalAlign: '-2px' }} /> {f}
                     </div>
                   ))}
                 </div>
@@ -181,11 +181,11 @@ const BillingSection: React.FC = () => {
             </div>
           </>
         ) : (
-          <div style={{ color: '#64748b', fontSize: 13 }}>
+          <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
             No subscription found.{' '}
             <button
               onClick={() => navigate('/checkout')}
-              style={{ background: 'none', border: 'none', color: '#3b82f6', cursor: 'pointer', fontSize: 13, padding: 0 }}
+              style={{ background: 'none', border: 'none', color: 'var(--link)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: 0 }}
             >
               Choose a plan →
             </button>
@@ -195,31 +195,31 @@ const BillingSection: React.FC = () => {
 
       {/* Plan comparison */}
       <Card>
-        <h3 style={{ fontSize: 15, fontWeight: 700, color: '#e2e8f0', marginTop: 0, marginBottom: 16 }}>Available plans</h3>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 16 }}>Available plans</h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(120px,1fr))', gap: 10 }}>
           {plans.map(({ id, name, price, features, highlight }) => (
             <div key={id} style={{
               padding: '14px', borderRadius: 10,
-              border: `1px solid ${highlight ? '#3b82f6' : '#334155'}`,
-              background: highlight ? '#0c1a2e' : '#0f172a',
+              border: `1px solid ${highlight ? 'var(--link)' : 'var(--border-strong)'}`,
+              background: highlight ? '#0c1a2e' : 'var(--surface)',
               position: 'relative',
             }}>
               {highlight && (
                 <div style={{
                   position: 'absolute', top: -10, left: '50%', transform: 'translateX(-50%)',
-                  background: '#3b82f6', color: '#fff', fontSize: 10, fontWeight: 700,
+                  background: 'var(--link)', color: '#fff', fontSize: 'var(--fs-micro)', fontWeight: 700,
                   padding: '2px 8px', borderRadius: 10, whiteSpace: 'nowrap',
                 }}>
                   MOST POPULAR
                 </div>
               )}
-              <div style={{ fontSize: 14, fontWeight: 700, color: '#f1f5f9', marginBottom: 4 }}>{name}</div>
-              <div style={{ fontSize: 18, fontWeight: 800, color: PLAN_COLORS[id] ?? '#94a3b8', marginBottom: 10 }}>
-                {price}<span style={{ fontSize: 11, fontWeight: 400, color: '#64748b' }}>/mo</span>
+              <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 4 }}>{name}</div>
+              <div style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: PLAN_COLORS[id] ?? 'var(--text-dim)', marginBottom: 10 }}>
+                {price}<span style={{ fontSize: 'var(--fs-label)', fontWeight: 400, color: 'var(--text-muted)' }}>/mo</span>
               </div>
               {features.map((f) => (
-                <div key={f} style={{ fontSize: 11, color: '#94a3b8', marginBottom: 3, display: 'flex', gap: 5 }}>
-                  <span style={{ color: '#22c55e' }}>✓</span> {f}
+                <div key={f} style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', marginBottom: 3, display: 'flex', gap: 5 }}>
+                  <Check size="1em" aria-hidden style={{ color: 'var(--gain)', verticalAlign: '-2px' }} /> {f}
                 </div>
               ))}
               <Button
@@ -237,11 +237,11 @@ const BillingSection: React.FC = () => {
 
       {/* Transaction history */}
       <Card>
-        <h3 style={{ fontSize: 15, fontWeight: 700, color: '#e2e8f0', marginTop: 0, marginBottom: 16 }}>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 16 }}>
           Transaction history
         </h3>
         {txLoading ? (
-          <div style={{ color: '#64748b', fontSize: 13 }}>Loading transactions…</div>
+          <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>Loading transactions…</div>
         ) : txErr ? (
           <div>
             <ErrorBanner message={txErr} />
@@ -250,21 +250,21 @@ const BillingSection: React.FC = () => {
             </div>
           </div>
         ) : transactions.length === 0 ? (
-          <div style={{ color: '#64748b', fontSize: 13 }}>No transactions yet.</div>
+          <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>No transactions yet.</div>
         ) : (
           transactions.map((tx) => (
             <div key={tx.id} style={{
               display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-              padding: '12px 0', borderBottom: '1px solid #1e293b',
+              padding: '12px 0', borderBottom: '1px solid var(--border)',
             }}>
               <div>
-                <div style={{ fontSize: 14, color: '#e2e8f0', fontWeight: 500 }}>{tx.description}</div>
-                <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 500 }}>{tx.description}</div>
+                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
                   {new Date(tx.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
                 </div>
               </div>
               <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: tx.amount >= 0 ? '#22c55e' : '#f87171', fontFamily: 'JetBrains Mono, monospace' }}>
+                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: tx.amount >= 0 ? 'var(--gain)' : 'var(--loss)', fontFamily: 'JetBrains Mono, monospace' }}>
                   {tx.amount >= 0 ? '+' : ''}{tx.currency} {Math.abs(tx.amount).toFixed(2)}
                 </div>
                 <StatusBadge

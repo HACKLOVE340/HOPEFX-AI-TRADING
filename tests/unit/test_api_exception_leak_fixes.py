@@ -23,6 +23,7 @@ Covered endpoints / files:
 from __future__ import annotations
 
 import os
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -68,6 +69,19 @@ class TestTradingBrokerErrorsNotLeaked:
 
         with (
             patch.object(trading_mod, "app_state", mock_state),
+            # These handlers act on the account `core.account_registry` resolves
+            # for the caller, not on the process-wide `app_state.broker` — that is
+            # the point of `_user_broker_call`. Patching only `app_state` left the
+            # injected error unreachable: the broker method was called ZERO times
+            # and the assertions below failed on whatever the resolution path
+            # returned instead (404/200/501), which is a test that cannot see the
+            # defect it names. The error is injected into the broker the handler
+            # actually calls, and every assertion is unchanged.
+            patch.object(
+                trading_mod,
+                "_resolve_account",
+                AsyncMock(return_value=SimpleNamespace(broker=mock_broker, isolated=True)),
+            ),
             patch.object(trading_mod, "_check_kill_switch", return_value=None),
         ):
             resp = client.patch(
@@ -89,6 +103,19 @@ class TestTradingBrokerErrorsNotLeaked:
 
         with (
             patch.object(trading_mod, "app_state", mock_state),
+            # These handlers act on the account `core.account_registry` resolves
+            # for the caller, not on the process-wide `app_state.broker` — that is
+            # the point of `_user_broker_call`. Patching only `app_state` left the
+            # injected error unreachable: the broker method was called ZERO times
+            # and the assertions below failed on whatever the resolution path
+            # returned instead (404/200/501), which is a test that cannot see the
+            # defect it names. The error is injected into the broker the handler
+            # actually calls, and every assertion is unchanged.
+            patch.object(
+                trading_mod,
+                "_resolve_account",
+                AsyncMock(return_value=SimpleNamespace(broker=mock_broker, isolated=True)),
+            ),
             patch.object(trading_mod, "_check_kill_switch", return_value=None),
         ):
             resp = client.delete("/api/trading/orders/ord-001")
@@ -107,6 +134,19 @@ class TestTradingBrokerErrorsNotLeaked:
 
         with (
             patch.object(trading_mod, "app_state", mock_state),
+            # These handlers act on the account `core.account_registry` resolves
+            # for the caller, not on the process-wide `app_state.broker` — that is
+            # the point of `_user_broker_call`. Patching only `app_state` left the
+            # injected error unreachable: the broker method was called ZERO times
+            # and the assertions below failed on whatever the resolution path
+            # returned instead (404/200/501), which is a test that cannot see the
+            # defect it names. The error is injected into the broker the handler
+            # actually calls, and every assertion is unchanged.
+            patch.object(
+                trading_mod,
+                "_resolve_account",
+                AsyncMock(return_value=SimpleNamespace(broker=mock_broker, isolated=True)),
+            ),
             patch.object(trading_mod, "_check_kill_switch", return_value=None),
         ):
             resp = client.patch(
@@ -128,6 +168,19 @@ class TestTradingBrokerErrorsNotLeaked:
 
         with (
             patch.object(trading_mod, "app_state", mock_state),
+            # These handlers act on the account `core.account_registry` resolves
+            # for the caller, not on the process-wide `app_state.broker` — that is
+            # the point of `_user_broker_call`. Patching only `app_state` left the
+            # injected error unreachable: the broker method was called ZERO times
+            # and the assertions below failed on whatever the resolution path
+            # returned instead (404/200/501), which is a test that cannot see the
+            # defect it names. The error is injected into the broker the handler
+            # actually calls, and every assertion is unchanged.
+            patch.object(
+                trading_mod,
+                "_resolve_account",
+                AsyncMock(return_value=SimpleNamespace(broker=mock_broker, isolated=True)),
+            ),
             patch.object(trading_mod, "_check_kill_switch", return_value=None),
         ):
             resp = client.post(
@@ -391,11 +444,24 @@ class TestSuperadminUsersErrorsNotLeaked:
 class TestSuperadminMlAiErrorsNotLeaked:
     @pytest.fixture()
     def client(self) -> TestClient:
-        from api.superadmin.ml_ai import router as ml_router, _require_superadmin
+        """A client authorised past *both* gates, so the error path is reachable.
+
+        ``/ml/deploy`` and ``/ml/rollback`` moved from ``_require_superadmin``
+        to ``require_superadmin_2fa`` when step-up auth was added to the
+        model-mutating endpoints. Overriding only the first left these tests
+        getting 403 and asserting a leak check that never ran — the same shape
+        as the defects this file exists to catch. Both are overridden here so
+        the request reaches the handler and the scrubbing is actually
+        exercised; the 2FA gate itself is proven separately by
+        ``tests/unit/test_superadmin.py::test_deploy_model_403_without_2fa``
+        and ``::test_rollback_model_403_without_2fa``.
+        """
+        from api.superadmin.ml_ai import router as ml_router, _require_superadmin, require_superadmin_2fa
 
         app = FastAPI()
         _user = TokenPayload(sub="superadmin-001", role="superadmin")
         app.dependency_overrides[_require_superadmin] = lambda: _user
+        app.dependency_overrides[require_superadmin_2fa] = lambda: _user
         app.include_router(ml_router)
         return TestClient(app, raise_server_exceptions=False)
 

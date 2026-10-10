@@ -1,9 +1,10 @@
 # Live Trading Gate — 30-Day Paper Trade Requirement
 
-!!! warning "This is the only gap that cannot be closed by writing code"
-    Every other item in the platform is built and deployed. This one requires
-    **30 calendar days** of the application running against a real OANDA practice
-    account. No amount of code can substitute for that time.
+!!! warning "This is one required gate, not the only readiness check"
+    A live-trading decision also depends on successful model retraining,
+    reviewed model promotion, broker reconciliation, restart recovery, and
+    end-to-end execution tests. The 30-day paper-trading period is required,
+    but it cannot substitute for those technical and operational controls.
 
 ---
 
@@ -11,11 +12,15 @@
 
 `scripts/enable_live_trading.py` will refuse to activate live execution until:
 
-1. Paper trading has been running for **≥ 30 days** (checked via log timestamps)
-2. **Zero execution errors** appear in paper trading logs
+1. Paper trading has run for **≥ 30 days** of logged evidence (measured from the
+   application's own logs — see Step 4)
+2. **Zero execution errors** appear in those logs
 3. OANDA credentials are set and pass live validation
-4. Risk limits (`MAX_POSITION_SIZE_PCT`, `MAX_DRAWDOWN_PCT`, `DAILY_LOSS_LIMIT_PCT`) are configured
+4. Risk limits (`RISK_MAX_POSITION_SIZE_PCT`, `RISK_MAX_DRAWDOWN_PCT`) are configured
 5. You **type a confirmation phrase** — the script will not proceed silently
+
+If none of the application's log files exists, checks 1 and 2 **fail**. A missing
+log is not a clean log: this gate treats absent evidence as unproven.
 
 This is intentional. Deploying an algorithmic trading system to a live account
 without a validated paper trading period is how accounts get blown up.
@@ -67,14 +72,21 @@ If any check fails, see [DEBUGGING.md](DEBUGGING.md) for OANDA-specific troubles
 ## Step 4 — Start paper trading
 
 ```bash
-python main.py
+# Unified paper-trading entry point; keep the broker explicit.
+python run.py --broker oanda --mode paper
 ```
 
-The application logs a `paper_trading_started_at` timestamp on first run.
-`enable_live_trading.py` reads this timestamp to enforce the 30-day gate.
+On startup the application writes `logs/hopefx_all.log` (every record),
+`logs/hopefx.log`, `logs/hopefx_errors.log`, and `logs/hopefx_events.jsonl`
+(WARNING and above, as JSON). `enable_live_trading.py` measures the span between
+the earliest and the latest line in those logs and counts `ERROR`/`CRITICAL`
+entries in them. There is no separate start-timestamp file to maintain.
 
-**Leave it running.** The 30-day clock only counts days the process is actually
-running and logging trades. Gaps in uptime extend the clock.
+**Leave it running.** The measured span starts at your first logged line, so
+gaps in uptime do not reset it — they lengthen the wall-clock time before the
+requirement is met. The gate also prints how many distinct days carry activity,
+so you can see whether "40 days" means 40 days of trading or 40 days with one
+line at each end.
 
 ---
 
@@ -86,22 +98,27 @@ Check progress at any time:
 python scripts/enable_live_trading.py --check-only
 ```
 
-Example output at day 12:
+At day 12 the two log-derived checks read:
 
 ```
-Live trading prerequisites
-========================================
-✓ OANDA credentials valid
-✓ Risk limits configured
-✓ Zero execution errors in logs
-✗ Paper trading duration: 12 days (need 30)
-
-18 days remaining. Re-run after 2025-02-14.
+  ✗ Paper trading ≥ 30 days
+      12 day(s) spanned by logged evidence, 12 day(s) with activity — need 18 more. No ERROR/CRITICAL entries in hopefx_all.log (1840 line(s) scanned)
+  ✓ Zero execution errors in paper trading logs
+      No ERROR/CRITICAL entries in hopefx_all.log (1840 line(s) scanned)
 ```
+
+The script exits non-zero while any check fails, so this is safe to run in CI or
+a pre-launch script.
 
 ---
 
-## Step 6 — Enable live trading (after 30 days)
+## Step 6 — Request live trading review (after all gates pass)
+
+Thirty days of clean paper trading is only one prerequisite. Before any live
+activation, confirm current model-promotion evidence, broker reconciliation,
+restart recovery, execution and kill-switch tests, security/CI status,
+conservative risk limits, and an explicit operator review. Do not enable live
+trading by only changing environment variables.
 
 Once all checks pass:
 
@@ -111,11 +128,10 @@ python scripts/enable_live_trading.py
 
 The script will:
 
-1. Re-run all prerequisite checks
-2. Print a summary of paper trading performance
-3. Ask you to type: **`I understand the risks and want to enable live trading`**
-4. Set `FEATURE_LIVE_TRADING=true` in `.env`
-5. Restart the application in live mode
+1. Re-run all prerequisite checks and exit non-zero if any of them fails
+2. Ask you to type: **`I understand this uses real money`**
+3. Set `FEATURE_LIVE_TRADING=true` in `.env`
+4. Print the next steps — it does **not** restart the application for you
 
 !!! danger "Real money"
     After this step, the application will place real orders on your OANDA live
@@ -127,10 +143,14 @@ The script will:
 
 | Parameter | Conservative | Moderate |
 |---|---|---|
-| `MAX_POSITION_SIZE_PCT` | 1% | 2% |
-| `MAX_DRAWDOWN_PCT` | 5% | 10% |
-| `DAILY_LOSS_LIMIT_PCT` | 2% | 5% |
+| `RISK_MAX_POSITION_SIZE_PCT` | `0.01` | `0.02` |
+| `RISK_MAX_DRAWDOWN_PCT` | `0.05` | `0.10` |
+| `RISK_MAX_DAILY_LOSS_PCT` | `0.02` | `0.05` |
 | `MAX_OPEN_POSITIONS` | 2 | 5 |
+
+**These are fractions, not percentages** — `0.05` is 5%, and `RISK_MAX_DRAWDOWN_PCT=5`
+would ask for a 500% drawdown. `risk/drawdown_tracker.py` documents the unit as
+"a fraction, not dollars" and `.env.example` ships `0.05` / `0.10` / `0.05`.
 
 Start conservative. You can always increase limits after observing live behaviour.
 
@@ -144,18 +164,25 @@ Start conservative. You can always increase limits after observing live behaviou
 python scripts/enable_live_trading.py --force
 ```
 
-`--force` bypasses the duration check. Use only in development environments
-with a practice account — never on a live account.
+`--force` bypasses the duration check only; it does not replace model,
+reconciliation, recovery, security, risk, or operator gates. Use only in
+development environments with a practice account — never on a live account.
 
 **What counts as an "execution error"?**
 
-Any log line at `ERROR` level from `execution/`, `brokers/`, or `brain/` modules.
-Review `logs/trading.log` before enabling live trading.
+Any `ERROR` or `CRITICAL` entry in the log the gate reads: `logs/hopefx_all.log`
+when it exists, otherwise the next of `hopefx.log`, `hopefx_events.jsonl`,
+`hopefx_errors.log`. Rotated generations (`hopefx_all.log.1`) count too. A line
+that merely contains the word "ERROR" inside its message is not counted; a line
+containing "execution failed" is, at any level. The check names the file it read
+and how many lines it scanned, so a thin log is visible rather than reassuring.
 
 **Does the 30-day clock reset if I restart the app?**
 
-No. The clock is based on the earliest `paper_trading_started_at` timestamp in
-the logs, not continuous uptime. Restarts are fine.
+No. The span runs from the earliest line in the logs to the latest, not from
+continuous uptime, so restarts are fine. The gate also reports how many distinct
+days carry evidence, which is the figure to watch: a 40-day span containing two
+lines is not 40 days of paper trading.
 
 **What if I want to run paper trading indefinitely?**
 

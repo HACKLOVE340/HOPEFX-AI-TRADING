@@ -20,13 +20,18 @@ Usage
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import threading
 from collections import deque
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+from ml.model_paths import find_model_file
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +42,14 @@ _MIN_REFERENCE_SAMPLES = 100
 _MIN_WINDOW_SAMPLES = 30
 _DRIFT_P_THRESHOLD = 0.05
 _WINDOW_SIZE = 200
+_SHARED_REPORT_KEY = "hopefx:ml:prediction-drift:report"
+_SHARED_REPORT_TTL_S = max(3600, int(os.getenv("ML_PREDICTION_DRIFT_REPORT_TTL_S", "604800")))
+_REFERENCE_META_ALIASES = {
+    # AdvancedModelPredictor reports this serving version while the measured
+    # held-out probabilities live beside the exact advanced_oos artifact.
+    "advanced_oos_v1": "advanced_oos_meta.json",
+    "advanced_oos_v2": "advanced_oos_meta.json",
+}
 
 _MONITORED_MODELS = [
     "advanced_oos",
@@ -69,14 +82,19 @@ class ModelDriftTracker:
         self._lock = threading.Lock()
 
     def set_reference(self, data: list[float] | np.ndarray) -> None:
-        """Set baseline distribution from historical OOS predictions."""
+        """Set a measured baseline distribution of historical probabilities."""
+        reference = np.asarray(data, dtype=float)
+        if reference.ndim != 1 or reference.size == 0:
+            raise ValueError("prediction-drift reference must be a non-empty 1-D array")
+        if not np.all(np.isfinite(reference)) or np.any((reference < 0.0) | (reference > 1.0)):
+            raise ValueError("prediction-drift reference must contain only finite probabilities in [0, 1]")
         with self._lock:
-            self._reference = np.asarray(data, dtype=float)
+            self._reference = reference
         logger.info(
-            "DriftTracker[%s]: reference set, n=%d mean=%.3f",
+            "DriftTracker[%s]: measured reference set, n=%d mean=%.3f",
             self.model_name,
-            len(self._reference),
-            float(self._reference.mean()),
+            len(reference),
+            float(reference.mean()),
         )
 
     def record(self, probability: float) -> bool:
@@ -114,12 +132,15 @@ class ModelDriftTracker:
             "checked_at": self._last_check_ts,
         }
 
-        # Run KS test if we have enough samples
+        # Run KS test if we have enough measured samples.
         if n_window >= _MIN_WINDOW_SAMPLES and n_ref >= _MIN_REFERENCE_SAMPLES:
             ks_result = self._evaluate()
             if ks_result:
                 report.update(ks_result)
-                report["status"] = "drift_detected" if ks_result.get("drifted") else "stable"
+                if ks_result.get("drifted") is None:
+                    report["status"] = "evaluation_unavailable"
+                else:
+                    report["status"] = "drift_detected" if ks_result["drifted"] else "stable"
         elif n_ref < _MIN_REFERENCE_SAMPLES:
             report["status"] = "reference_insufficient"
         elif n_window < _MIN_WINDOW_SAMPLES:
@@ -138,19 +159,37 @@ class ModelDriftTracker:
             from scipy.stats import ks_2samp
 
             stat, p_value = ks_2samp(self._reference, window_arr)
-        except Exception:
-            # Fallback: simple mean shift test
-            ref_mean = float(np.mean(self._reference))
-            win_mean = float(np.mean(window_arr))
-            ref_std = float(np.std(self._reference)) + 1e-9
-            stat = abs(win_mean - ref_mean) / ref_std
-            p_value = 0.01 if stat > 2.0 else 0.5
+        except Exception as exc:
+            # Do not manufacture a p-value or relabel a heuristic as a KS test.
+            # Missing/broken statistical tooling means this comparison is unmeasured.
+            ts = datetime.now(UTC).isoformat()
+            self._last_check_ts = ts
+            logger.warning(
+                "DriftDetector[%s]: KS evaluation unavailable: %s",
+                self.model_name,
+                exc,
+            )
+            return {
+                "method": "ks_2samp",
+                "ks_statistic": None,
+                "p_value": None,
+                "drifted": None,
+                "checked_at": ts,
+                "evaluation_error": "ks_unavailable",
+            }
 
-        drifted = p_value < _DRIFT_P_THRESHOLD
+        # bool(), not a bare comparison: scipy returns numpy scalars, so
+        # `p_value < threshold` is a numpy.bool_. That value is put straight
+        # into the payload GET /api/ml/drift returns, and neither json.dumps
+        # nor FastAPI's jsonable_encoder can serialise it -- so the endpoint
+        # 500s from the moment the KS test actually runs, which is exactly
+        # when it has something to say.
+        drifted = bool(p_value < _DRIFT_P_THRESHOLD)
         ts = datetime.now(UTC).isoformat()
         self._last_check_ts = ts
 
         result = {
+            "method": "ks_2samp",
             "ks_statistic": round(float(stat), 4),
             "p_value": round(float(p_value), 4),
             "drifted": drifted,
@@ -179,10 +218,15 @@ class DriftDetectorService:
     reference distributions from OOS predictions stored in model meta files.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, saved_model_dir: Path | None = None) -> None:
         self._trackers: dict[str, ModelDriftTracker] = {}
         self._lock = threading.Lock()
         self._initialised = False
+        self._last_observation_at: str | None = None
+        self._last_observed_model: str | None = None
+        # Tests/research can inject an isolated directory. Production uses the
+        # canonical configured-first, packaged-fallback model path resolver.
+        self._saved_model_dir = saved_model_dir
 
     def _ensure_initialised(self) -> None:
         if self._initialised:
@@ -196,36 +240,70 @@ class DriftDetectorService:
                 self._load_reference(model, tracker)
             self._initialised = True
 
-    def _load_reference(self, model: str, tracker: ModelDriftTracker) -> None:
-        """Try to initialise reference distribution from saved model metadata."""
-        import json
-        from pathlib import Path
+    def _reference_meta_path(self, model: str) -> Path | None:
+        """Resolve only a measured sidecar that is valid for this serving model."""
+        filenames = [f"{model}_meta.json"]
+        alias = _REFERENCE_META_ALIASES.get(model)
+        if alias and alias not in filenames:
+            filenames.append(alias)
 
-        meta_path = Path("ml/saved_models") / f"{model}_meta.json"
-        if not meta_path.exists():
-            # Generate reference from uniform near-0.5 (neutral prior)
-            rng = np.random.default_rng(seed=hash(model) % (2**32))
-            ref = rng.normal(0.5, 0.08, 200)
-            ref = np.clip(ref, 0.0, 1.0)
-            tracker.set_reference(ref.tolist())
+        for filename in filenames:
+            if self._saved_model_dir is not None:
+                candidate = self._saved_model_dir / filename
+                if candidate.exists():
+                    return candidate
+            else:
+                candidate = find_model_file(filename)
+                if candidate is not None:
+                    return candidate
+        return None
+
+    def _load_reference(self, model: str, tracker: ModelDriftTracker) -> None:
+        """Load measured OOS probabilities; absence remains explicitly unmeasured."""
+        meta_path = self._reference_meta_path(model)
+        if meta_path is None:
+            logger.warning(
+                "DriftDetector[%s]: no measured OOS probability reference is available",
+                model,
+            )
             return
+
         try:
             with open(meta_path, encoding="utf-8") as f:
                 meta = json.load(f)
-            # Look for OOS probability distributions in meta
-            probs = meta.get("oos_probabilities") or meta.get("val_probabilities", [])
-            if len(probs) >= _MIN_REFERENCE_SAMPLES:
-                tracker.set_reference(probs)
+            probs = meta.get("oos_probabilities") or meta.get("val_probabilities") or []
+            if len(probs) < _MIN_REFERENCE_SAMPLES:
+                logger.warning(
+                    "DriftDetector[%s]: probability reference has %d samples; need at least %d",
+                    model,
+                    len(probs),
+                    _MIN_REFERENCE_SAMPLES,
+                )
+                return
+            tracker.set_reference(probs)
         except Exception as exc:
-            logger.debug("DriftDetector: could not load reference for %s: %s", model, exc)
+            logger.warning("DriftDetector[%s]: measured reference could not be loaded: %s", model, exc)
 
     def record_prediction(self, model: str, probability: float) -> None:
-        """Record a live prediction for drift monitoring."""
+        """Record one real live probability; invalid values are not evidence."""
+        try:
+            measured = float(probability)
+        except (TypeError, ValueError):
+            logger.warning("DriftDetector[%s]: ignored non-numeric probability %r", model, probability)
+            return
+        if not np.isfinite(measured) or not 0.0 <= measured <= 1.0:
+            logger.warning("DriftDetector[%s]: ignored invalid probability %r", model, probability)
+            return
         self._ensure_initialised()
         with self._lock:
-            if model not in self._trackers:
-                self._trackers[model] = ModelDriftTracker(model)
-        self._trackers[model].record(probability)
+            tracker = self._trackers.get(model)
+            if tracker is None:
+                tracker = ModelDriftTracker(model)
+                self._trackers[model] = tracker
+                self._load_reference(model, tracker)
+        tracker.record(measured)
+        self._last_observation_at = datetime.now(UTC).isoformat()
+        self._last_observed_model = model
 
     def get_drift_report(self, model: str) -> dict[str, Any]:
         """Get drift report for a single model."""
@@ -244,6 +322,7 @@ class DriftDetectorService:
         self._ensure_initialised()
         reports = []
         drift_count = 0
+        state_counts: dict[str, int] = {}
 
         with self._lock:
             tracker_items = list(self._trackers.items())
@@ -251,14 +330,35 @@ class DriftDetectorService:
         for _model, tracker in tracker_items:
             report = tracker.get_report()
             reports.append(report)
-            if report.get("drifted") or report.get("status") == "drift_detected":
+            status = str(report.get("status") or "unmeasured")
+            state_counts[status] = state_counts.get(status, 0) + 1
+            if status == "drift_detected":
                 drift_count += 1
 
+        if drift_count:
+            overall_status = "drift_detected"
+        elif state_counts.get("evaluation_unavailable"):
+            overall_status = "evaluation_unavailable"
+        elif state_counts.get("reference_insufficient"):
+            overall_status = "reference_insufficient"
+        elif state_counts.get("warming_up"):
+            overall_status = "warming_up"
+        elif reports and state_counts.get("stable") == len(reports):
+            overall_status = "stable"
+        else:
+            overall_status = "unmeasured"
+
+        measured_count = state_counts.get("stable", 0) + state_counts.get("drift_detected", 0)
         return {
             "drift_reports": reports,
             "total": len(reports),
             "models_drifted": drift_count,
-            "overall_status": "drift_detected" if drift_count > 0 else "stable",
+            "models_measured": measured_count,
+            "models_unmeasured": len(reports) - measured_count,
+            "status_counts": state_counts,
+            "overall_status": overall_status,
+            "last_observation_at": self._last_observation_at,
+            "last_observed_model": self._last_observed_model,
             "last_checked": datetime.now(UTC).isoformat(),
         }
 
@@ -269,6 +369,88 @@ class DriftDetectorService:
             if model not in self._trackers:
                 self._trackers[model] = ModelDriftTracker(model)
         self._trackers[model].set_reference(data)
+
+
+async def persist_shared_drift_report(redis_client: Any, report: dict[str, Any]) -> dict[str, Any] | None:
+    """Publish the evidence leader's report for every API worker to read."""
+    if redis_client is None:
+        return None
+    payload = dict(report)
+    payload.update(
+        {
+            "scope": "deployment_shared",
+            "shared_state_available": True,
+            "shared_at": datetime.now(UTC).isoformat(),
+        }
+    )
+    try:
+        await redis_client.set(
+            _SHARED_REPORT_KEY,
+            json.dumps(payload, separators=(",", ":")),
+            ex=_SHARED_REPORT_TTL_S,
+        )
+    except Exception as exc:
+        logger.warning("Prediction-drift shared report could not be persisted: %s", exc)
+        return None
+    return payload
+
+
+async def record_deployment_prediction(
+    model: str,
+    probability: float,
+    *,
+    redis_client: Any = None,
+) -> dict[str, Any]:
+    """Record one deduplicated scored probability and publish its deployment report.
+
+    The caller is responsible for deployment-wide sample deduplication. Production
+    uses the continuous-learning evidence leader, which admits at most one sample
+    per symbol/timeframe/market bar before calling this function.
+    """
+    detector = get_drift_detector()
+    detector.record_prediction(model, probability)
+    local = detector.get_all_drift()
+    shared = await persist_shared_drift_report(redis_client, local)
+    if shared is not None:
+        return shared
+    return {
+        **local,
+        "scope": "process_local",
+        "shared_state_available": False,
+    }
+
+
+async def get_deployment_drift_report() -> dict[str, Any]:
+    """Return the deployment-shared report, never pretending local state is global."""
+    redis_client = None
+    try:
+        from cache.redis_client import get_redis
+
+        redis_client = await get_redis()
+        if redis_client is not None:
+            raw = await redis_client.get(_SHARED_REPORT_KEY)
+            if raw:
+                decoded = json.loads(raw)
+                if isinstance(decoded, dict):
+                    return decoded
+    except Exception as exc:
+        logger.warning("Prediction-drift shared report could not be read: %s", exc)
+
+    local = get_drift_detector().get_all_drift()
+    payload = {
+        **local,
+        "scope": "process_local",
+        "shared_state_available": False,
+    }
+    distributed_required = os.getenv("APP_ENV", "development").strip().lower() == "production"
+    try:
+        distributed_required = distributed_required or int(os.getenv("WEB_CONCURRENCY", "1")) > 1
+    except ValueError:
+        distributed_required = True
+    if distributed_required:
+        payload["local_overall_status"] = local["overall_status"]
+        payload["overall_status"] = "shared_state_unavailable"
+    return payload
 
 
 # ── Singleton ─────────────────────────────────────────────────────────────────

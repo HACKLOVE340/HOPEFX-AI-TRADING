@@ -148,7 +148,7 @@ Accent colour: `#26a69a` (teal). Include the HOPEFX logo top-left.
 ```
 
 ### Screen Recording Plan
-- Open the GitHub repository page — show README badges (CI green, Python 3.10–3.12)
+- Open the GitHub repository page — show README badges (CI green, Python 3.11–3.12)
 - Show the architecture diagram from `docs/index.md`
 - Show the Swagger UI at `http://localhost:8000/docs`
 - Show a live signal response from `/api/signals/latest`
@@ -240,9 +240,8 @@ Show the packages installing. Explain what each major package does:
 
 **[8:00–13:00] Environment configuration**
 ```bash
-cp .env.example .env
-# Open .env in editor
-python -c "import secrets; print(secrets.token_hex(32))"
+python scripts/bootstrap_dev.py   # writes .env with every secret generated (docs/LOCAL_DEVELOPMENT.md)
+# Open .env in an editor to see what was generated
 ```
 Show setting `SECURITY_JWT_SECRET`, `CONFIG_ENCRYPTION_KEY`, `HOPEFX_KILL_SWITCH_TOKEN`.
 Explain why these are required (startup validator will exit if missing).
@@ -870,7 +869,7 @@ curl -X POST http://localhost:8000/api/trading/emergency-stop \
 # Check kill switch status
 curl http://localhost:8000/api/risk/status
 ```
-Kill switch state persists to `risk/halt_state.json` — survives restarts.
+Kill switch state persists to `kill_switch.state.json` — survives restarts.
 
 **[40:00–50:00] VaR and CVaR**
 ```bash
@@ -919,8 +918,7 @@ Walk through each check: Python version, env vars, kill switch, ML model, Alembi
 # On your VPS
 git clone https://github.com/HACKLOVE340/HOPEFX-AI-TRADING.git
 cd HOPEFX-AI-TRADING
-cp .env.example .env
-# Edit .env with production values
+python3 scripts/bootstrap_env.py --domain your-domain.com   # writes .env with every secret generated (DEPLOYMENT.md)
 docker compose up -d
 docker compose logs -f app
 curl http://localhost:8000/health

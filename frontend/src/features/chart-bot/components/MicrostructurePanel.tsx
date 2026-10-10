@@ -4,11 +4,11 @@
  * trade pressure gauge, VWAP/TWAP, and market impact display.
  */
 
-import React, { useMemo, memo, useEffect, useRef } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
 import { useChartBotStore } from '../store/chart-bot-store';
 import { useMicrostructure } from '../hooks/useChartData';
 import { COLORS } from '../utils/design-tokens';
-import { formatPrice, formatSpread, clamp, normalise } from '../utils/formatters';
+import { formatPrice, formatSpread, clamp } from '../utils/formatters';
 import type { VolumeDeltaBar } from '../types';
 
 // ─── Spread Gauge ─────────────────────────────────────────────────────────────
@@ -65,10 +65,10 @@ const OFIBar = memo(({ imbalance }: { imbalance: number }) => {
         <div style={{ ...s.ofiSell, width: `${sellPct}%` }} />
       </div>
       <div style={s.ofiLegend}>
-        <span style={{ color: COLORS.profit.base, fontFamily: '"JetBrains Mono", monospace', fontSize: 10 }}>
+        <span style={{ color: COLORS.profit.base, fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)'}}>
           BUY {buyPct.toFixed(1)}%
         </span>
-        <span style={{ color: COLORS.loss.base, fontFamily: '"JetBrains Mono", monospace', fontSize: 10 }}>
+        <span style={{ color: COLORS.loss.base, fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)'}}>
           SELL {sellPct.toFixed(1)}%
         </span>
       </div>
@@ -81,7 +81,6 @@ OFIBar.displayName = 'OFIBar';
 
 const TradePressureGauge = memo(({ pressure }: { pressure: number }) => {
   // pressure: 0–100
-  const angle = (pressure / 100) * 180 - 90; // -90 to +90 degrees
   const color = pressure > 70 ? COLORS.profit.base
               : pressure < 30 ? COLORS.loss.base
               : COLORS.neon.gold;
@@ -119,7 +118,7 @@ const TradePressureGauge = memo(({ pressure }: { pressure: number }) => {
           {pressure.toFixed(0)}
         </text>
       </svg>
-      <div style={{ textAlign: 'center', fontFamily: '"JetBrains Mono", monospace', fontSize: 9, color: COLORS.text.muted, letterSpacing: '0.08em' }}>
+      <div style={{ textAlign: 'center', fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.text.muted, letterSpacing: '0.08em' }}>
         {pressure > 70 ? 'BULLISH' : pressure < 30 ? 'BEARISH' : 'NEUTRAL'}
       </div>
     </div>
@@ -173,7 +172,7 @@ const VolumeDeltaHeatmap = memo(({ bars }: { bars: VolumeDeltaBar[] }) => {
           <span style={s.gaugeTitle}>CUM Δ</span>
           <span style={{
             fontFamily: '"JetBrains Mono", monospace',
-            fontSize: 12,
+            fontSize: 'var(--fs-body)',
             fontWeight: 700,
             color: latestCumDelta >= 0 ? COLORS.profit.base : COLORS.loss.base,
           }}>
@@ -195,19 +194,19 @@ const VWAPRow = memo(({ vwap, twap, mid }: { vwap: number; twap: number; mid: nu
     <div style={s.vwapCard}>
       <div style={s.vwapRow}>
         <span style={s.gaugeTitle}>VWAP</span>
-        <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12, fontWeight: 700, color: COLORS.neon.cyan }}>
+        <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-body)', fontWeight: 700, color: COLORS.neon.cyan }}>
           {formatPrice(vwap)}
         </span>
-        <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 10, color: vwapDiff >= 0 ? COLORS.profit.base : COLORS.loss.base }}>
+        <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: vwapDiff >= 0 ? COLORS.profit.base : COLORS.loss.base }}>
           {vwapDiff >= 0 ? '+' : ''}{formatPrice(vwapDiff)}
         </span>
       </div>
       <div style={s.vwapRow}>
         <span style={s.gaugeTitle}>TWAP</span>
-        <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 12, fontWeight: 700, color: COLORS.neon.purple }}>
+        <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-body)', fontWeight: 700, color: COLORS.neon.purple }}>
           {formatPrice(twap)}
         </span>
-        <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 10, color: twapDiff >= 0 ? COLORS.profit.base : COLORS.loss.base }}>
+        <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: twapDiff >= 0 ? COLORS.profit.base : COLORS.loss.base }}>
           {twapDiff >= 0 ? '+' : ''}{formatPrice(twapDiff)}
         </span>
       </div>
@@ -242,9 +241,9 @@ const MicrostructurePanel: React.FC = () => {
       <div style={s.header}>
         <span style={s.title}>MICROSTRUCTURE</span>
         <div style={s.tickDir}>
-          {micro?.tickDirection === 'up'   && <span style={{ color: COLORS.profit.base, fontSize: 14 }}>▲</span>}
-          {micro?.tickDirection === 'down' && <span style={{ color: COLORS.loss.base,   fontSize: 14 }}>▼</span>}
-          {micro?.tickDirection === 'flat' && <span style={{ color: COLORS.text.muted,  fontSize: 14 }}>—</span>}
+          {micro?.tickDirection === 'up'   && <span style={{ color: COLORS.profit.base, fontSize: 'var(--fs-body)'}}>▲</span>}
+          {micro?.tickDirection === 'down' && <span style={{ color: COLORS.loss.base,   fontSize: 'var(--fs-body)'}}>▼</span>}
+          {micro?.tickDirection === 'flat' && <span style={{ color: COLORS.text.muted,  fontSize: 'var(--fs-body)'}}>—</span>}
           <span style={s.tickLabel}>{micro?.tickDirection?.toUpperCase() ?? '—'}</span>
         </div>
       </div>
@@ -281,7 +280,7 @@ const MicrostructurePanel: React.FC = () => {
         {micro && (
           <div style={{ gridColumn: '1 / -1', ...s.impactRow }}>
             <span style={s.gaugeTitle}>MARKET IMPACT</span>
-            <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 11, color: COLORS.neon.amber }}>
+            <span style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-label)', color: COLORS.neon.amber }}>
               {(micro.marketImpact * 100).toFixed(3)}%
             </span>
           </div>
@@ -309,7 +308,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   title: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 10,
+    fontSize: 'var(--fs-micro)',
     fontWeight: 700,
     color: COLORS.text.muted,
     letterSpacing: '0.12em',
@@ -321,7 +320,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   tickLabel: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 10,
+    fontSize: 'var(--fs-micro)',
     color: COLORS.text.muted,
     letterSpacing: '0.08em',
   },
@@ -337,7 +336,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   gaugeTitle: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 9,
+    fontSize: 'var(--fs-micro)',
     color: COLORS.text.muted,
     letterSpacing: '0.1em',
     textTransform: 'uppercase' as const,
@@ -346,13 +345,13 @@ const s: Record<string, React.CSSProperties> = {
   },
   gaugeValue: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 16,
+    fontSize: 'var(--fs-value)',
     fontWeight: 700,
     letterSpacing: '-0.01em',
   },
   gaugePct: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 10,
+    fontSize: 'var(--fs-micro)',
     color: COLORS.text.muted,
     marginTop: 2,
   },
@@ -362,7 +361,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   ofiLabel: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 11,
+    fontSize: 'var(--fs-label)',
     fontWeight: 700,
     letterSpacing: '0.08em',
     marginBottom: 6,
@@ -431,7 +430,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   noData: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 10,
+    fontSize: 'var(--fs-micro)',
     color: COLORS.text.muted,
     padding: '12px 0',
     textAlign: 'center' as const,

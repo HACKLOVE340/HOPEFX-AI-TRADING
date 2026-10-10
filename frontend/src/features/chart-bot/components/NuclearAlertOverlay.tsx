@@ -9,10 +9,11 @@
  * - "Protected view" lock when nuclear_mode active
  */
 
-import React, { memo, useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect } from 'react';
 import { useNuclearStore } from '../store/nuclear-store';
 import { severityColor, actionColor } from '../types/nuclear';
 import type { NuclearAlertMessage } from '../types/nuclear';
+import { BarChart3, Lock, Radiation, X } from 'lucide-react';
 
 // ─── Inject keyframes once ────────────────────────────────────────────────────
 
@@ -92,7 +93,7 @@ const AlertPanel = memo(({ alert, onDismiss, isNuclearMode }: AlertPanelProps) =
       <div style={s.alertHeader}>
         <div style={s.alertHeaderLeft}>
           <span className="nuclear-alert-blink" style={{ ...s.alertIcon, color }}>
-            ☢️
+            <Radiation size="1em" aria-hidden />
           </span>
           <div>
             <div style={{ ...s.alertTitle, color }}>
@@ -104,7 +105,7 @@ const AlertPanel = memo(({ alert, onDismiss, isNuclearMode }: AlertPanelProps) =
           </div>
         </div>
         {!isNuclearMode && (
-          <button style={s.dismissBtn} onClick={onDismiss}>✕</button>
+          <button style={s.dismissBtn} onClick={onDismiss} aria-label="Dismiss alert"><X size="1em" aria-hidden /></button>
         )}
       </div>
 
@@ -117,7 +118,7 @@ const AlertPanel = memo(({ alert, onDismiss, isNuclearMode }: AlertPanelProps) =
       {/* Historical analog */}
       {alert.historical_analog && (
         <div style={s.analogBox}>
-          <div style={s.analogLabel}>📊 HISTORICAL ANALOG</div>
+          <div style={s.analogLabel}><BarChart3 size="1em" aria-hidden /> HISTORICAL ANALOG</div>
           <div style={s.analogText}>{alert.historical_analog}</div>
         </div>
       )}
@@ -125,7 +126,7 @@ const AlertPanel = memo(({ alert, onDismiss, isNuclearMode }: AlertPanelProps) =
       {/* Nuclear mode lock notice */}
       {isNuclearMode && (
         <div style={s.lockNotice}>
-          <span style={s.lockIcon}>🔒</span>
+          <span style={s.lockIcon}><Lock size="1em" aria-hidden /></span>
           <span style={s.lockText}>
             PROTECTED VIEW ACTIVE — All trading halted. Manual resume required via /api/nuclear/resume
           </span>
@@ -220,16 +221,16 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 32, flexShrink: 0,
   },
   alertTitle: {
-    fontSize: 18, fontWeight: 900, letterSpacing: 1,
+    fontSize: 'var(--fs-title)', fontWeight: 900, letterSpacing: 1,
     fontFamily: 'monospace',
   },
   alertSubtitle: {
-    fontSize: 12, fontWeight: 700, letterSpacing: 1.5, marginTop: 2,
+    fontSize: 'var(--fs-body)', fontWeight: 700, letterSpacing: 1.5, marginTop: 2,
     fontFamily: 'monospace',
   },
   dismissBtn: {
-    background: 'transparent', border: '1px solid #334155',
-    borderRadius: 4, color: '#64748b', fontSize: 14,
+    background: 'transparent', border: '1px solid var(--border-strong)',
+    borderRadius: 4, color: 'var(--text-muted)', fontSize: 'var(--fs-body)',
     cursor: 'pointer', padding: '4px 8px', flexShrink: 0,
   },
   explanationBox: {
@@ -238,10 +239,10 @@ const s: Record<string, React.CSSProperties> = {
     borderRadius: 6, padding: '10px 14px',
   },
   explanationLabel: {
-    fontSize: 9, color: '#475569', letterSpacing: 2, fontWeight: 700, marginBottom: 6,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 6,
   },
   explanationText: {
-    fontSize: 13, color: '#e2e8f0', lineHeight: 1.6,
+    fontSize: 'var(--fs-body)', color: 'var(--text)', lineHeight: 1.6,
   },
   analogBox: {
     background: 'rgba(251,191,36,0.06)',
@@ -249,10 +250,10 @@ const s: Record<string, React.CSSProperties> = {
     borderRadius: 6, padding: '10px 14px',
   },
   analogLabel: {
-    fontSize: 9, color: '#fbbf24', letterSpacing: 2, fontWeight: 700, marginBottom: 6,
+    fontSize: 'var(--fs-micro)', color: 'var(--warn)', letterSpacing: 2, fontWeight: 700, marginBottom: 6,
   },
   analogText: {
-    fontSize: 12, color: '#cbd5e1', lineHeight: 1.6,
+    fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.6,
   },
   lockNotice: {
     display: 'flex', alignItems: 'center', gap: 8,
@@ -260,12 +261,12 @@ const s: Record<string, React.CSSProperties> = {
     border: '1px solid rgba(255,0,51,0.3)',
     borderRadius: 6, padding: '8px 12px',
   },
-  lockIcon: { fontSize: 16 },
+  lockIcon: { fontSize: 'var(--fs-value)'},
   lockText: {
-    fontSize: 11, color: '#fca5a5', fontFamily: 'monospace', lineHeight: 1.5,
+    fontSize: 'var(--fs-label)', color: 'var(--loss)', fontFamily: 'monospace', lineHeight: 1.5,
   },
   countdownTrack: {
-    height: 3, background: '#1a2e4a', borderRadius: 2, overflow: 'hidden',
+    height: 3, background: 'var(--raised)', borderRadius: 2, overflow: 'hidden',
   },
   countdownFill: {
     height: '100%', borderRadius: 2,

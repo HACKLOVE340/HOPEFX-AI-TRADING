@@ -20,6 +20,7 @@ Features:
 """
 
 import logging
+import os
 from collections import deque
 from datetime import datetime, timezone
 
@@ -27,8 +28,10 @@ UTC = timezone.utc
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 from .base import BaseStrategy, Signal, SignalType, StrategyStatus
+from .strategy_execution_boundary import ExecutionScope
 
 logger = logging.getLogger(__name__)
 
@@ -44,14 +47,27 @@ class StrategyBrain:
     - Risk-adjusted position sizing recommendations
     """
 
-    def __init__(self, config: dict[str, Any] | None = None):
+    def __init__(self, config: dict[str, Any] | None = None, skill_ledger: Any | None = None):
         """
         Initialize Strategy Brain.
 
         Args:
             config: Brain configuration
+            skill_ledger: A :class:`ml.component_skill.SkillLedger`; defaults to
+                the committed ledger. Every strategy's vote is weighted by its
+                measured out-of-sample skill over the base rate — 0 until it
+                passes the promotion rule. There is no other weighting: the
+                win-rate prior (every strategy starting at 50%, floored at 0.1)
+                it replaced was a weight by fiat.
         """
         self.config = config or {}
+        if skill_ledger is None:
+            from ml.component_skill import default_ledger
+
+            skill_ledger = default_ledger()
+        self.skill_ledger = skill_ledger
+        #: Per-strategy ComponentWeight (skill-weighted brains only).
+        self.skill_weights: dict[str, Any] = {}
 
         # Brain parameters
         self.min_strategies_required = self.config.get("min_strategies_required", 2)
@@ -127,6 +143,158 @@ class StrategyBrain:
             self._recalculate_weights()
             logger.info("Strategy Brain: Unregistered %s", strategy_name)
 
+    def _signal_from_strategy(
+        self,
+        strategy: BaseStrategy,
+        data: dict[str, Any],
+    ) -> Signal | None:
+        """Get one strategy view without inventing missing market structure.
+
+        When the signal engine supplies the original OHLCV bar history, prefer
+        each strategy's DataFrame path.  Five registered strategies were
+        previously driven through `on_bar(dict)` even though their signal logic
+        expects a DataFrame, producing attribute errors or silent None results.
+
+        If full bars are unavailable, preserve the legacy dict contract and let
+        the strategy's own `on_bar` decide whether it can operate.
+        """
+        bars = data.get("bars")
+        if isinstance(bars, list) and bars:
+            # Stateful one-bar strategies (currently MovingAverageCrossover)
+            # must see exactly one chronological bar per live cycle.  Their
+            # analyze() method owns the rolling history and generate_signal()
+            # consumes that analysis; handing the full DataFrame directly to
+            # generate_signal() bypasses the contract.
+            if getattr(strategy, "input_contract", None) == "bar_dict":
+                latest = dict(bars[-1])
+                latest.setdefault("symbol", data.get("symbol", strategy.config.symbol))
+                latest.setdefault("regime", data.get("regime"))
+                latest.setdefault("timestamp", data.get("timestamp"))
+                return strategy.on_bar(latest)
+
+            # Some strategies (currently SMC/ICT and ITS8OS) deliberately
+            # analyse a history dictionary whose "prices" member is the
+            # original OHLCV bar list.  Do not coerce that contract into a
+            # DataFrame: their analysis logic needs per-bar high/low/open
+            # fields and session timestamps.
+            if getattr(strategy, "input_contract", None) == "history_dict":
+                history = dict(data)
+                history["prices"] = [dict(bar) for bar in bars]
+                analysis = strategy.analyze(history)
+                raw_signal = strategy.generate_signal(analysis)
+                if raw_signal is None:
+                    return None
+                if not isinstance(raw_signal, Signal):
+                    logger.warning(
+                        "%s history_dict generate_signal returned unsupported type %s",
+                        strategy.config.name,
+                        type(raw_signal).__name__,
+                    )
+                    return None
+                if not np.isfinite(float(raw_signal.price)) or float(raw_signal.price) <= 0.0:
+                    logger.error(
+                        "%s history_dict strategy returned invalid price %r — refusing signal",
+                        strategy.config.name,
+                        raw_signal.price,
+                    )
+                    return None
+                return raw_signal
+
+            if getattr(strategy, "input_contract", None) == "candles_history":
+                history = dict(data)
+                history["candles"] = [dict(bar) for bar in bars]
+                raw_signal = strategy.generate_signal(strategy.analyze(history))
+                if raw_signal is None:
+                    return None
+                if isinstance(raw_signal, Signal):
+                    return raw_signal
+                if not isinstance(raw_signal, dict):
+                    return None
+                direction = raw_signal.get("type", raw_signal.get("signal_type"))
+                text = str(getattr(direction, "value", direction) or "").upper()
+                if text in {"BUY", "LONG", "STRONG_BUY"}:
+                    signal_type = SignalType.BUY
+                elif text in {"SELL", "SHORT", "STRONG_SELL"}:
+                    signal_type = SignalType.SELL
+                else:
+                    return None
+                try:
+                    price = float(raw_signal.get("entry_price", raw_signal.get("price", bars[-1]["close"])))
+                    confidence = float(raw_signal.get("confidence", 0.0))
+                except (TypeError, ValueError):
+                    return None
+                if not np.isfinite(price) or price <= 0.0 or not np.isfinite(confidence) or confidence < 0.0:
+                    return None
+                return Signal(
+                    signal_type=signal_type,
+                    symbol=strategy.config.symbol,
+                    price=price,
+                    timestamp=datetime.now(UTC),
+                    confidence=min(confidence, 1.0),
+                    metadata=dict(raw_signal.get("metadata") or {}),
+                )
+
+            frame = pd.DataFrame(bars)
+            frame.columns = [str(column).lower() for column in frame.columns]
+            required = {"open", "high", "low", "close"}
+            if required.issubset(frame.columns):
+                raw = strategy.generate_signal(frame)
+                if raw is None:
+                    return None
+                if isinstance(raw, Signal):
+                    return raw
+                if not isinstance(raw, dict):
+                    logger.warning(
+                        "%s.generate_signal returned unsupported type %s",
+                        strategy.config.name,
+                        type(raw).__name__,
+                    )
+                    return None
+
+                direction = raw.get("type", raw.get("signal_type"))
+                text = str(getattr(direction, "value", direction) or "").upper()
+                if text in {"BUY", "LONG", "STRONG_BUY"}:
+                    signal_type = SignalType.BUY
+                elif text in {"SELL", "SHORT", "STRONG_SELL"}:
+                    signal_type = SignalType.SELL
+                else:
+                    return None
+
+                try:
+                    confidence = float(raw.get("confidence", 0.0))
+                except (TypeError, ValueError):
+                    return None
+                if not np.isfinite(confidence) or confidence < 0.0:
+                    return None
+                confidence = min(confidence, 1.0)
+
+                price_raw = raw.get(
+                    "entry_price",
+                    raw.get("price", frame["close"].iloc[-1]),
+                )
+                try:
+                    price = float(price_raw)
+                except (TypeError, ValueError):
+                    return None
+                if not np.isfinite(price) or price <= 0.0:
+                    return None
+
+                metadata = dict(raw.get("metadata") or {})
+                for key in ("reason", "stop_loss", "take_profit", "indicators"):
+                    if key in raw and key not in metadata:
+                        metadata[key] = raw[key]
+
+                return Signal(
+                    signal_type=signal_type,
+                    symbol=strategy.config.symbol,
+                    price=price,
+                    timestamp=datetime.now(UTC),
+                    confidence=confidence,
+                    metadata=metadata,
+                )
+
+        return strategy.on_bar(data)
+
     def analyze_joint(self, data: dict[str, Any]) -> dict[str, Any]:
         """
         Perform joint analysis using all registered strategies.
@@ -148,12 +316,16 @@ class StrategyBrain:
                     continue
 
                 try:
-                    # Get signal from strategy
-                    signal = strategy.on_bar(data)
+                    # Prefer the full OHLCV DataFrame contract when real bar
+                    # history is present; fall back to on_bar(dict) only when
+                    # that is genuinely all the caller supplied.
+                    signal = self._signal_from_strategy(strategy, data)
                     if signal:
                         strategy_signals[name] = signal
                 except Exception as e:
                     logger.error("Error getting signal from %s: %s", name, e)
+
+            skill = self._skill_aggregate(strategy_signals)
 
             # If not enough strategies provided signals, return neutral
             if len(strategy_signals) < self.min_strategies_required:
@@ -162,10 +334,12 @@ class StrategyBrain:
                     "consensus_reached": False,
                     "reason": f"Insufficient strategies ({len(strategy_signals)} < {self.min_strategies_required})",
                     "signal": None,
+                    "skill": skill,
                 }
 
             # Analyze signals for consensus
             consensus_result = self._calculate_consensus(strategy_signals, data)
+            consensus_result["skill"] = skill
 
             if consensus_result["consensus_reached"]:
                 self.stats["consensus_reached"] += 1
@@ -265,9 +439,13 @@ class StrategyBrain:
             total_confidence = total_buy_confidence + total_sell_confidence
 
             if total_confidence == 0:
+                if buy_signals or sell_signals:
+                    reason = "No strategy that voted has measured out-of-sample skill over the base rate"
+                else:
+                    reason = "No directional signals"
                 return {
                     "consensus_reached": False,
-                    "reason": "No directional signals",
+                    "reason": reason,
                     "signal": None,
                 }
 
@@ -407,33 +585,38 @@ class StrategyBrain:
             "Updated performance for %s: Win rate: %s, PnL: $%s", strategy_name, perf["win_rate"], perf["total_pnl"]
         )
 
+    def _skill_aggregate(self, strategy_signals: dict[str, Signal]) -> dict[str, Any]:
+        """Skill-weighted P(up) over the strategies that voted, with every weight and reason."""
+        from ml.component_skill import aggregate, signal_to_probability
+
+        votes = {name: signal_to_probability(strategy_signals.get(name)) for name in self.strategies}
+        return aggregate(votes, self.skill_weights)
+
     def _recalculate_weights(self):
-        """Recalculate strategy weights based on performance"""
+        """Strategy weights = measured out-of-sample skill over the base rate.
+
+        Each weight comes from the skill ledger, bound to the strategy's source
+        file: 0.0 until the strategy passes ``ml.oos_skill``'s promotion rule,
+        never normalised up from zero and never floored. This used to combine a
+        win rate that STARTED at 0.5 with P&L, floor every member at 0.1 and
+        normalise — so a strategy with no measured skill always carried a vote,
+        and on a window where gold rose on most days a raw win rate rewards
+        nothing (docs/audit/2026-09-25-prediction-component-audit.md,
+        docs/audit/2026-09-25-direction-research-2.md). ``strategy_performance``
+        is still tracked and reported; it no longer sets a weight.
+        """
         if not self.strategies:
+            self.skill_weights = {}
+            self.strategy_weights = {}
             return
 
-        # Calculate weights based on win rate and PnL
-        total_performance = 0.0
-        strategy_scores = {}
+        from dataclasses import replace
 
-        for name in self.strategies:
-            if name in self.strategy_performance:
-                perf = self.strategy_performance[name]
-                # Combine win rate and normalized PnL for score
-                score = perf["win_rate"] * 0.7 + min(perf["total_pnl"] / 1000, 1.0) * 0.3
-            else:
-                score = 0.5  # Default score for new strategies
-
-            strategy_scores[name] = max(score, 0.1)  # Minimum weight of 0.1
-            total_performance += strategy_scores[name]
-
-        # Normalize weights
-        if total_performance > 0:
-            self.strategy_weights = {name: score / total_performance for name, score in strategy_scores.items()}
-        else:
-            # Equal weights if no performance data
-            equal_weight = 1.0 / len(self.strategies)
-            self.strategy_weights = dict.fromkeys(self.strategies.keys(), equal_weight)
+        self.skill_weights = {
+            name: replace(self.skill_ledger.weight_for(strategy), name=name)
+            for name, strategy in self.strategies.items()
+        }
+        self.strategy_weights = {name: cw.weight for name, cw in self.skill_weights.items()}
 
     def get_statistics(self) -> dict[str, Any]:
         """
@@ -457,6 +640,14 @@ class StrategyBrain:
             "registered_strategies": len(self.strategies),
             "strategy_weights": self.strategy_weights.copy(),
             "strategy_performance": self.strategy_performance.copy(),
+            # Skill-weighted brains: each strategy's weight, whether it passed
+            # the base-rate rule and why — what a dashboard shows beside it.
+            "skill_weighted": True,
+            "skill_ledger": getattr(self.skill_ledger, "source", None),
+            "skill_weights": [
+                {"component": name, **{k: v for k, v in cw.to_dict().items() if k != "name"}}
+                for name, cw in sorted(self.skill_weights.items())
+            ],
         }
 
     def get_strategy_correlations(self) -> dict[str, dict[str, float]]:
@@ -502,7 +693,15 @@ class StrategyBrain:
         """
         import inspect
 
-        if not self.strategies:
+        try:
+            from strategies.dynamic_registry import get_dynamic_registry
+
+            dynamic_versions = get_dynamic_registry().get_active_strategies()
+        except Exception as exc:
+            logger.warning("Strategy Brain: dynamic registry unavailable: %s", exc)
+            dynamic_versions = {}
+
+        if not self.strategies and not dynamic_versions:
             return []
 
         result_signals: list[dict] = []
@@ -511,15 +710,34 @@ class StrategyBrain:
             try:
                 current_price = 0.0
                 ohlcv: list = []
+                bars: list[dict[str, Any]] = []
 
                 if price_engine is not None:
                     try:
                         raw = price_engine.get_ohlcv(symbol, "1h", limit=50)
                         if inspect.iscoroutine(raw):
                             raw = await raw
-                        ohlcv = raw or []
-                        if ohlcv:
-                            current_price = float(ohlcv[-1].close)
+                        ohlcv = list(raw or [])
+
+                        # Normalize the feed boundary once. Price engines return
+                        # either dicts or OHLCV dataclasses; strategy contracts
+                        # must never depend on which provider supplied the bars.
+                        for item in ohlcv:
+                            if isinstance(item, dict):
+                                bar = dict(item)
+                            elif hasattr(item, "to_dict") and callable(item.to_dict):
+                                bar = dict(item.to_dict())
+                            else:
+                                bar = {
+                                    key: getattr(item, key)
+                                    for key in ("timestamp", "open", "high", "low", "close", "volume")
+                                    if hasattr(item, key)
+                                }
+                            if "close" in bar:
+                                bars.append(bar)
+
+                        if bars:
+                            current_price = float(bars[-1]["close"])
                     except Exception:  # nosec B110  # noqa: S110
                         pass
 
@@ -538,34 +756,67 @@ class StrategyBrain:
                 data = {
                     "symbol": symbol,
                     "price": current_price,
-                    "prices": ohlcv,
+                    # Legacy indicator strategies consume a close series.
+                    "prices": [float(bar["close"]) for bar in bars],
+                    # Structure-aware strategies consume the complete OHLCV
+                    # history.  This is the contract _signal_from_strategy()
+                    # already knows how to route for SMC/ICT and ITS8OS.
+                    "bars": bars,
                     "regime": regime_str,
                     "timestamp": __import__("time").time(),
                 }
 
-                consensus = self.analyze_joint(data)
+                if self.strategies:
+                    consensus = self.analyze_joint(data)
+                    if consensus.get("consensus_reached") and consensus.get("consensus_signal"):
+                        sig = consensus["consensus_signal"]
+                        action = "buy" if sig.signal_type is SignalType.BUY else "sell"
+                        meta = sig.metadata or {}
+                        agreeing = meta.get("agreeing_strategies") or ["strategy_brain"]
+                        result_signals.append(
+                            {
+                                "action": action,
+                                "symbol": symbol,
+                                "size": float(meta.get("size", 0.01)),
+                                "confidence": float(sig.confidence),
+                                "price": float(sig.price),
+                                "entry_price": float(sig.price),
+                                "strategy": agreeing[0] if agreeing else "strategy_brain",
+                                "regime": regime_str,
+                            }
+                        )
 
-                if consensus.get("consensus_reached") and consensus.get("consensus_signal"):
-                    sig = consensus["consensus_signal"]
-                    action = (
-                        "buy"
-                        if sig.signal_type == __import__("strategies.base", fromlist=["SignalType"]).SignalType.BUY
-                        else "sell"
-                    )
-                    meta = sig.metadata or {}
-                    agreeing = meta.get("agreeing_strategies") or ["strategy_brain"]
-                    result_signals.append(
-                        {
-                            "action": action,
-                            "symbol": symbol,
-                            "size": float(meta.get("size", 0.01)),
-                            "confidence": float(sig.confidence),
-                            "price": float(sig.price),
-                            "entry_price": float(sig.price),
-                            "strategy": agreeing[0] if agreeing else "strategy_brain",
-                            "regime": regime_str,
-                        }
-                    )
+                if os.getenv("BROKER_TYPE", "paper").strip().lower() == "paper":
+                    symbol_key = "".join(ch for ch in str(symbol).upper() if ch.isalnum())
+                    for version in dynamic_versions.values():
+                        if getattr(version, "activation_scope", None) is not ExecutionScope.PAPER:
+                            continue
+                        version_symbol = "".join(
+                            ch for ch in str(getattr(version, "symbol", "")).upper() if ch.isalnum()
+                        )
+                        if version_symbol and version_symbol != symbol_key:
+                            continue
+                        strategy = getattr(version, "instance", None)
+                        if strategy is None or getattr(strategy, "status", None) is not StrategyStatus.RUNNING:
+                            continue
+                        sig = self._signal_from_strategy(strategy, data)
+                        if sig is None:
+                            continue
+                        meta = sig.metadata or {}
+                        result_signals.append(
+                            {
+                                "action": "buy" if sig.signal_type is SignalType.BUY else "sell",
+                                "symbol": symbol,
+                                "size": float(meta.get("size", 0.01)),
+                                "confidence": float(sig.confidence),
+                                "price": float(sig.price),
+                                "entry_price": float(sig.price),
+                                "strategy": f"dynamic::{version.name}",
+                                "dynamic_version_id": version.version_id,
+                                "paper_experiment": True,
+                                "regime": regime_str,
+                            }
+                        )
 
             except Exception as e:
                 logger.error("generate_signals error for %s: %s", symbol, e)

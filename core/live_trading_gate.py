@@ -13,8 +13,9 @@ Gate checks (all must pass)
 1. Kill-switch       — KillSwitch.is_active() must be False
 2. Paper clock       — 30-day OANDA paper run must be complete
 3. OOS accuracy      — advanced_oos_meta.json accuracy >= 0.60, p-value < 0.05
-4. Sharpe SE         — N >= 600 trades OR multi_symbol_report.json gate_passed
-5. Feature flag      — FEATURE_LIVE_TRADING=true must be set
+4. Sharpe SE         — verified N >= 600 realized, cost-adjusted trades
+5. Model evidence    — active artifact, serving pointer and trades reconcile
+6. Feature flag      — FEATURE_LIVE_TRADING=true must be set
 
 Any failing check blocks the order and fires a Sentry alert.
 All checks degrade gracefully — if a component is unavailable the gate
@@ -62,13 +63,13 @@ logger = logging.getLogger(__name__)
 ROOT = Path(__file__).parent.parent
 
 # ── Module-level lazy imports (patchable in tests) ────────────────────────────
-# KillSwitch and get_clock are imported at module level so unit tests can
-# patch ``core.live_trading_gate.KillSwitch`` and
+# kill_switch and get_clock are imported at module level so unit tests can
+# patch ``core.live_trading_gate.kill_switch`` and
 # ``core.live_trading_gate.get_clock`` without entering the method body.
 try:
-    from kill_switch import KillSwitch
+    from kill_switch import kill_switch
 except Exception:  # pragma: no cover
-    KillSwitch = None  # type: ignore[assignment,misc]
+    kill_switch = None  # type: ignore[assignment]
 
 try:
     from brokers.oanda_paper_clock import get_clock
@@ -101,25 +102,47 @@ def validate_trading_mode_config() -> tuple[bool, list[str]]:
     live = os.getenv("FEATURE_LIVE_TRADING", "false").lower() == "true"
     broker = os.getenv("BROKER_TYPE", "paper").lower()
     app_env = os.getenv("APP_ENV", os.getenv("ENVIRONMENT", "development")).lower()
-    oanda_practice = os.getenv("OANDA_PRACTICE", "true").lower() == "true"
+    practice_raw = os.getenv("OANDA_PRACTICE", "").strip().lower()
+    environment_raw = os.getenv("OANDA_ENVIRONMENT", "").strip().lower()
+    trading_mode = os.getenv("TRADING_MODE", "").strip().lower()
 
     blocking: list[str] = []
     advisory: list[str] = []
+
+    if practice_raw and practice_raw not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
+        blocking.append(f"OANDA_PRACTICE={practice_raw!r} is not a recognised boolean")
+    if environment_raw and environment_raw not in {"practice", "live"}:
+        blocking.append(f"OANDA_ENVIRONMENT={environment_raw!r} must be 'practice' or 'live'")
+
+    practice_from_bool = practice_raw in {"true", "1", "yes", "on"} if practice_raw else True
+    venue_from_bool = "practice" if practice_from_bool else "live"
+    venue = environment_raw or venue_from_bool
+
+    if practice_raw and environment_raw and venue_from_bool != environment_raw:
+        blocking.append(
+            f"OANDA_PRACTICE={practice_raw!r} and OANDA_ENVIRONMENT={environment_raw!r} name different venues"
+        )
 
     # Dangerous / incoherent for live routing → block.
     if live and broker in ("paper", ""):
         blocking.append("FEATURE_LIVE_TRADING=true but BROKER_TYPE=paper — live intent with a paper broker")
     if live and app_env not in ("production", "prod", "live"):
         blocking.append(f"FEATURE_LIVE_TRADING=true while APP_ENV={app_env!r} (expected 'production')")
+    if live and trading_mode != "live":
+        blocking.append(
+            f"FEATURE_LIVE_TRADING=true but TRADING_MODE={trading_mode or 'unset'!r}; both controls must explicitly say live"
+        )
+    if live and broker == "oanda" and venue != "live":
+        blocking.append("FEATURE_LIVE_TRADING=true with BROKER_TYPE=oanda but the resolved OANDA venue is not live")
 
     # Safe but worth surfacing loudly → advisory.
-    if not live and broker == "oanda" and not oanda_practice:
+    if not live and broker == "oanda" and venue == "live":
         advisory.append(
-            "NOTE: BROKER_TYPE=oanda + OANDA_PRACTICE=false (real-money account) is staged while "
-            "FEATURE_LIVE_TRADING is off — a real-money broker is one flag away from live"
+            "NOTE: OANDA is configured for the real-money venue while FEATURE_LIVE_TRADING is off — "
+            "the broker is staged one explicit live switch away from capital"
         )
-    if live and broker == "oanda" and oanda_practice:
-        advisory.append("NOTE: live flag on but OANDA_PRACTICE=true — orders route to the OANDA demo account")
+    if not live and trading_mode == "live":
+        advisory.append("NOTE: TRADING_MODE=live while FEATURE_LIVE_TRADING=false — the master gate remains closed")
 
     return (len(blocking) == 0), (blocking + advisory)
 
@@ -162,12 +185,12 @@ class LiveTradingGate:
             if "kill_switch" in sys.modules and sys.modules["kill_switch"] is None:
                 return False, "Kill-switch module unavailable"
 
-            # Use the module-level name so ``patch("core.live_trading_gate.KillSwitch")``
-            # overrides work in tests.
-            _ks_cls = KillSwitch
-            if _ks_cls is None:
+            # Read the running singleton, including its memory-only halt.
+            # A fresh instance only restores disk state; failed propagation
+            # must never turn an active emergency stop into an approval.
+            ks = kill_switch
+            if ks is None:
                 return False, "Kill-switch module unavailable"
-            ks = _ks_cls()
             if ks.is_active():
                 return False, f"Kill-switch is ACTIVE: {ks.reason}"
             return True, "Kill-switch inactive"
@@ -251,7 +274,7 @@ class LiveTradingGate:
           1. backtest/results/multi_symbol_report.json  (live backtest output)
           2. advanced_oos_meta.json sharpe_gate_authoritative  (pre-computed, authoritative)
           3. advanced_oos_meta.json multi_symbol_backtest_extended  (7-symbol extended run)
-          4. advanced_oos_meta.json sharpe_gate  (OOS bar count, last resort)
+          4. advanced_oos_meta.json sharpe_gate  (measured OOS trades only)
 
         The 3-symbol multi_symbol_backtest block (N=628, SE=0.121) is intentionally
         NOT used — it did not satisfy the SE<=0.10 requirement and its
@@ -279,15 +302,19 @@ class LiveTradingGate:
                         "contains no 'pooled' metrics. "
                         "Re-run: python backtest/multi_symbol_backtest.py --years 10"
                     )
-                n_total = int(pooled.get("n_total_trades", 0))
+                n_total = pooled.get("n_total_trades")
                 gate_passed = bool(pooled.get("sharpe_gate_passed", False))
-                se = float(pooled.get("pooled_sharpe_se", 999.0))
-                sharpe = float(pooled.get("pooled_sharpe", 0.0))
-                if not gate_passed:
+                se = pooled.get("pooled_sharpe_se")
+                sharpe = pooled.get("pooled_sharpe")
+                if n_total is None or se is None:
+                    return False, "Sharpe gate BLOCKED: trade count or Sharpe SE unmeasured."
+                n_total = int(n_total)
+                se = float(se)
+                if not gate_passed or n_total < _MIN_TRADES or not (0 <= se <= 0.10):
                     try:
                         from monitoring.sentry_config import capture_sharpe_gate_alert
 
-                        capture_sharpe_gate_alert(n_trades=n_total, sharpe=sharpe, se=se)
+                        capture_sharpe_gate_alert(n_trades=n_total, sharpe=float(sharpe or 0.0), se=se)
                     except Exception as _exc:
                         logger.debug("Suppressed exception: %s", _exc)
                     return False, (
@@ -309,31 +336,45 @@ class LiveTradingGate:
                 auth = meta.get("sharpe_gate_authoritative")
                 if auth and isinstance(auth, dict):
                     gate_passed = bool(auth.get("gate_passed", False))
-                    n = int(auth.get("pooled_n_trades", 0))
-                    se = float(auth.get("pooled_sharpe_se", 999.0))
+                    n = auth.get("pooled_n_trades")
+                    se = auth.get("pooled_sharpe_se")
                     msg = auth.get("message", "")
-                    if gate_passed:
+                    if n is None or se is None:
+                        return False, "Sharpe gate BLOCKED (authoritative): trade count or SE unmeasured."
+                    n, se = int(n), float(se)
+                    if gate_passed and n >= _MIN_TRADES and 0 <= se <= 0.10:
                         return True, f"Sharpe gate passed (authoritative): N={n}, SE={se:.3f}. {msg}"
-                    return False, f"Sharpe gate BLOCKED (authoritative): {msg}"
+                    return False, f"Sharpe gate BLOCKED (authoritative): N={n}, SE={se:.3f}. {msg}"
 
                 # 3. Extended 7-symbol backtest block
                 mse = meta.get("multi_symbol_backtest_extended", {})
                 if mse and isinstance(mse, dict):
                     gate_passed = bool(mse.get("sharpe_gate_passed", False))
-                    n = int(mse.get("pooled_n_trades", 0))
-                    se = float(mse.get("pooled_sharpe_se", 999.0))
-                    if gate_passed and se <= 0.10:
+                    n = mse.get("pooled_n_trades")
+                    se = mse.get("pooled_sharpe_se")
+                    if n is None or se is None:
+                        return False, "Sharpe gate BLOCKED (extended backtest): trade count or SE unmeasured."
+                    n, se = int(n), float(se)
+                    if gate_passed and n >= _MIN_TRADES and 0 <= se <= 0.10:
                         return True, (f"Sharpe gate passed (extended backtest): N={n}, SE={se:.3f}")
-                    return False, (f"Sharpe gate BLOCKED (extended backtest): N={n}, SE={se:.3f}. Need SE<=0.10.")
-
-                # 4. OOS bar count from primary sharpe_gate block
-                sg = meta.get("sharpe_gate", {})
-                n = int(sg.get("n_trades", meta.get("oos_n", 0)))
-                gate_passed = bool(sg.get("gate_passed", False))
-                se = float(sg.get("se", 999.0))
-                if not gate_passed:
                     return False, (
-                        f"Sharpe gate BLOCKED: N={n} OOS bars, SE={se:.3f}. "
+                        f"Sharpe gate BLOCKED (extended backtest): N={n}, SE={se:.3f}. Need N>={_MIN_TRADES}, SE<=0.10."
+                    )
+
+                # 4. Only measured trade evidence from the primary Sharpe gate.
+                sg = meta.get("sharpe_gate", {})
+                n = sg.get("n_trades")
+                gate_passed = bool(sg.get("gate_passed", False))
+                se = sg.get("se")
+                if n is None or se is None:
+                    return (
+                        False,
+                        "Sharpe gate BLOCKED: OOS trade count or Sharpe SE unmeasured. Run multi-symbol backtest.",
+                    )
+                n, se = int(n), float(se)
+                if not gate_passed or n < _MIN_TRADES or not (0 <= se <= 0.10):
+                    return False, (
+                        f"Sharpe gate BLOCKED: N={n} OOS trades, SE={se:.3f}. "
                         f"Need N>={_MIN_TRADES} trades. Run multi-symbol backtest."
                     )
                 return True, f"Sharpe gate passed via OOS meta: N={n}, SE={se:.3f}"
@@ -359,6 +400,38 @@ class LiveTradingGate:
         blocking = [i for i in issues if not i.startswith("NOTE:")]
         return False, "Trading-mode config inconsistent: " + "; ".join(blocking)
 
+    def _check_model_eligibility(self) -> tuple[bool, str]:
+        """Every symbol allowed to auto-trade must match the active model's evidence contract."""
+        try:
+            from ml.model_eligibility import active_model_eligibility
+
+            symbols = [
+                symbol.strip() for symbol in os.getenv("SIGNAL_ENGINE_SYMBOLS", "XAUUSD").split(",") if symbol.strip()
+            ]
+            if not symbols:
+                return False, "No live signal symbols are configured"
+            failures: list[str] = []
+            for symbol in symbols:
+                result = active_model_eligibility(symbol)
+                if not result.allowed:
+                    failures.append(f"{symbol}: {result.code} — {result.reason}")
+            if failures:
+                return False, "Live model eligibility BLOCKED: " + "; ".join(failures)
+            return True, "Active model is eligible for all configured live symbols"
+        except Exception as exc:
+            return False, f"Live model eligibility unavailable: {exc}"
+
+    def _check_venue_evidence(self) -> tuple[bool, str]:
+        """Real-money OANDA requires practice evidence bound to these adapter bytes."""
+        if os.getenv("BROKER_TYPE", "paper").strip().lower() != "oanda":
+            return True, "OANDA venue evidence not applicable to selected broker"
+        try:
+            from core.venue_evidence import check_oanda_practice_evidence
+
+            return check_oanda_practice_evidence()
+        except Exception as exc:
+            return False, f"OANDA practice venue evidence unavailable: {exc}"
+
     def _check_feature_flag(self) -> tuple[bool, str]:
         """Check 5: FEATURE_LIVE_TRADING=true must be set."""
         # Re-read env at check time (allows runtime toggle)
@@ -368,6 +441,24 @@ class LiveTradingGate:
                 "FEATURE_LIVE_TRADING is not set to 'true'. Set this env var only after all other gates pass."
             )
         return True, "FEATURE_LIVE_TRADING=true"
+
+    def _check_model_evidence(self) -> tuple[bool, str]:
+        """Check the deployed model and its realized trade evidence as one unit.
+
+        A report's claimed Sharpe or trade count cannot authorize live orders.
+        The verifier reads the active registry, serving pointer and digest-bound
+        cost-adjusted trade rows each time the gate is checked.
+        """
+        try:
+            from ml.verify_model import verify
+
+            failures = verify()
+            if failures:
+                return False, "Model evidence BLOCKED: " + "; ".join(failures)
+            return True, "Active model and realized trade evidence verified"
+        except Exception as exc:
+            logger.warning("Live model evidence verification unavailable: %s", exc)
+            return False, f"Model evidence unavailable: {exc}"
 
     # ── Master check ──────────────────────────────────────────────────────────
 
@@ -383,8 +474,11 @@ class LiveTradingGate:
             ("config_consistency", self._check_config_consistency),
             ("kill_switch", self._check_kill_switch),
             ("paper_clock", self._check_paper_clock),
+            ("model_eligibility", self._check_model_eligibility),
             ("oos_accuracy", self._check_oos_accuracy),
             ("sharpe_gate", self._check_sharpe_gate),
+            ("model_evidence", self._check_model_evidence),
+            ("venue_evidence", self._check_venue_evidence),
             ("feature_flag", self._check_feature_flag),
         ]
 

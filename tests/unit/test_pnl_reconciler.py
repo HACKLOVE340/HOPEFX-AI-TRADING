@@ -33,6 +33,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+# A0 fix #1: promote() also requires skill over the base rate of the candidate's
+# own OOS window (ml/oos_skill.py). A fixture that must reach promotion records
+# a baseline below its accuracy and an AUC lower bound above 0.5.
+_BEATS_BASE_RATE = {"oos_majority_baseline_accuracy": 0.55, "oos_auc_ci_low": 0.56}
+_SERVING_PROVENANCE = {"symbol": "XAU_USD", "timeframe_s": 86400, "target_horizon_bars": 5}
+
+
+# Promotion now requires a recent training-data end date (A0 Task 1).
+_FRESH_DATA_END = __import__("datetime").date.today().isoformat()
+
 UTC = timezone.utc
 
 
@@ -294,29 +304,38 @@ class TestReconcile:
 
 
 class TestCollectLedgerPnl:
+    """The ledger reads the PositionManager singleton.
+
+    These tests used to patch ``sys.modules["core.app_state"]`` with a
+    MagicMock and set ``get_position_manager.return_value``. There is no
+    ``get_position_manager`` in ``core.app_state`` — a MagicMock answers any
+    attribute, so the mock manufactured the function the source was importing
+    and the suite proved nothing about the real import. Against the real
+    module the import raised, the handler returned ``(0.0, 0)``, and realized
+    P&L reconciled as zero forever. See docs/HARDENING_BACKLOG.md S-40.
+
+    They now patch the real singleton, ``execution.position_manager``.
+    """
+
     def test_returns_zero_when_position_manager_absent(self, tmp_path):
         r = _make_reconciler(tmp_path)
-        with patch("ml.pnl_reconciler.PnLReconciler._collect_ledger_pnl", wraps=r._collect_ledger_pnl):
-            # Patch app_state to raise ImportError
-            with patch.dict("sys.modules", {"core.app_state": None}):
-                pnl, n = r._collect_ledger_pnl()
+        with patch.dict("sys.modules", {"execution.position_manager": None}):
+            pnl, n = r._collect_ledger_pnl()
         assert pnl == 0.0
         assert n == 0
 
-    def test_returns_zero_when_get_position_manager_raises(self, tmp_path):
+    def test_returns_zero_when_the_import_raises(self, tmp_path):
         r = _make_reconciler(tmp_path)
-        mock_app_state = MagicMock()
-        mock_app_state.get_position_manager.side_effect = RuntimeError("not init")
-        with patch.dict("sys.modules", {"core.app_state": mock_app_state}):
+        broken = MagicMock()
+        type(broken).position_manager = property(lambda _: (_ for _ in ()).throw(RuntimeError("not init")))
+        with patch.dict("sys.modules", {"execution.position_manager": broken}):
             pnl, n = r._collect_ledger_pnl()
         assert pnl == 0.0
         assert n == 0
 
     def test_returns_zero_when_position_manager_is_none(self, tmp_path):
         r = _make_reconciler(tmp_path)
-        mock_app_state = MagicMock()
-        mock_app_state.get_position_manager.return_value = None
-        with patch.dict("sys.modules", {"core.app_state": mock_app_state}):
+        with patch("execution.position_manager.position_manager", None):
             pnl, n = r._collect_ledger_pnl()
         assert pnl == 0.0
         assert n == 0
@@ -334,14 +353,26 @@ class TestCollectLedgerPnl:
         pm = MagicMock()
         pm._history = [close1, close2, close3]
 
-        mock_app_state = MagicMock()
-        mock_app_state.get_position_manager.return_value = pm
-
-        with patch.dict("sys.modules", {"core.app_state": mock_app_state}):
+        with patch("execution.position_manager.position_manager", pm):
             pnl, n = r._collect_ledger_pnl()
 
         assert pnl == pytest.approx(14.3)
         assert n == 3
+
+    def test_reads_the_real_singleton_not_an_invented_accessor(self, tmp_path):
+        """Regression: the source must import a name that exists.
+
+        Fails if _collect_ledger_pnl goes back to core.app_state — that module
+        has no position-manager accessor, so the import would raise and the
+        method would silently report zero realized P&L.
+        """
+        import inspect
+
+        from ml.pnl_reconciler import PnLReconciler
+
+        source = inspect.getsource(PnLReconciler._collect_ledger_pnl)
+        assert "execution.position_manager" in source
+        assert "get_position_manager" not in source
 
 
 # ── _collect_broker_pnl ───────────────────────────────────────────────────────
@@ -496,6 +527,9 @@ class TestModelRegistryPnLGate:
         return p
 
     def _register_good(self, registry, artifact, name="v1"):
+        from tests.unit.model_trade_fixture import bind_trades
+
+        bind_trades(registry._path, artifact)
         return registry.register(
             name=name,
             file_path=artifact,
@@ -503,6 +537,11 @@ class TestModelRegistryPnLGate:
             oos_auc=0.72,
             oos_p_value=0.001,
             sharpe_gate_passed=True,
+            n_trades=700,
+            sharpe=1.5,
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
 
     def test_promote_blocked_when_pnl_gate_fails(self, registry, artifact):
@@ -531,7 +570,7 @@ class TestModelRegistryPnLGate:
         ):
             entry = registry.promote("v1")
 
-        assert entry["state"] == "production"
+        assert entry["state"] == "active"  # A0: was "production"; see STATE_ACTIVE
 
     def test_promote_pnl_gate_checked_after_stat_gate(self, registry, artifact):
         """P&L gate must not be called when the statistical gate already fails."""
@@ -541,6 +580,9 @@ class TestModelRegistryPnLGate:
             oos_accuracy=0.40,  # below threshold — stat gate fails first
             oos_p_value=0.001,
             sharpe_gate_passed=True,
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
 
         pnl_check = MagicMock(return_value=(True, "ok"))

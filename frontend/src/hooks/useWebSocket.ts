@@ -8,10 +8,12 @@
  */
 
 import { useEffect, useRef, useCallback } from 'react';
+import { AI_NOTICE_EVENT } from '../components/ai/proactiveNotices';
 import { useStore } from '../store';
 import { tradingApi } from './useApi';
+import { getWsBase } from '../lib/utils';
 import type { PriceTick, Position, Signal, AccountMetrics, MicrostructureSnapshot } from '../types';
-import type { EquitySnapshot, RiskSnapshot, VolumeDeltaBar, WsNewsItem, SystemAlert } from '../store';
+import type { EquitySnapshot, RiskSnapshot, VolumeDeltaBar, WsNewsItem, SystemAlert, AiJobUpdate } from '../store';
 
 // Module-level map: symbol → last known mid price, used to compute change_pct
 // when the server sends 0 or omits the field.
@@ -35,11 +37,11 @@ function _setLastMid(symbol: string, mid: number): void {
 export const _setLastMid_testOnly = _setLastMid;
 export const _lastMid_testOnly    = _lastMid;
 
-const _envWsUrl = import.meta.env.VITE_WS_URL as string | undefined;
-const WS_URL: string = _envWsUrl ?? (() => {
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${window.location.host}/ws/live`;
-})();
+// VITE_WS_URL is an origin, not a complete socket URL — `.env.example`
+// documents it as `wss://api.YOUR_DOMAIN`. Using it verbatim (the previous
+// `_envWsUrl ?? ...`) dropped the `/ws/live` path whenever it was set, and
+// resolved an empty value to '' rather than falling back. Both via getWsBase.
+const WS_URL: string = `${getWsBase()}/ws/live`;
 
 const HEARTBEAT_INTERVAL_MS  = 30_000;
 const INITIAL_RECONNECT_MS   = 1_000;
@@ -51,6 +53,16 @@ const MAX_RECONNECT_MS       = 30_000;
 const MAX_RECONNECT_ATTEMPTS = 15;
 // Poll REST prices when WS is not connected so the UI shows live-ish data.
 const REST_POLL_INTERVAL_MS  = 5_000;
+// How long without ANY server message before the feed is treated as stale.
+// The socket can stay OPEN while the server sends nothing — a stalled
+// broadcast loop, a frozen upstream — in which case wsStatus remains
+// 'connected' and onclose never fires. Without this the UI rendered the last
+// price it received indefinitely under a green indicator, with no age shown
+// anywhere. Two missed heartbeats is the threshold.
+// See docs/HARDENING_BACKLOG.md S9-01 / S10-05.
+const FEED_STALE_AFTER_MS    = HEARTBEAT_INTERVAL_MS * 2;
+// How often to re-evaluate that condition.
+const FEED_STALE_CHECK_MS    = 5_000;
 
 interface WsMessage {
   type:
@@ -80,7 +92,11 @@ interface WsMessage {
     | 'news_item'
     // System events (nuclear halt, circuit breaker)
     | 'system_event'
-    | 'nuclear_halt';
+    | 'nuclear_halt'
+    // AI generations, pushed while they run (private `ai_jobs` channel)
+    | 'ai_job_update'
+    // The assistant speaking first about risk (private `alerts` channel)
+    | 'ai_notice';
   data?:          unknown;
   auth_required?: boolean;
   code?:          string;
@@ -96,6 +112,7 @@ export function useWebSocket(enabled = true) {
   const reconnectAttempts = useRef(0);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const heartbeatTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const staleTimer     = useRef<ReturnType<typeof setInterval> | null>(null);
   const restPollTimer  = useRef<ReturnType<typeof setInterval> | null>(null);
   const unmounted      = useRef(false);
   const authedRef      = useRef(false);
@@ -118,8 +135,12 @@ export function useWebSocket(enabled = true) {
       upsertPosition, removePosition, addSignal, setAccount,
       setMicrostructure, setVolumeDelta, setSentiment,
       setRiskSnapshot, setEquitySnapshot, addNewsItem, setSystemAlert,
-      setNoLiveFeed,
+      setNoLiveFeed, markDataReceived, upsertAiJob,
     } = getState();
+
+    // Any parsed server message is evidence the feed is alive. Recorded before
+    // the switch so it covers every message type, including ones added later.
+    markDataReceived();
 
     switch (msg.type) {
       case 'connected':
@@ -130,14 +151,18 @@ export function useWebSocket(enabled = true) {
             let token = getState().token;
             if (!token) {
               try {
+                // Cookie-blocked embeds never carry the refresh cookie —
+                // send the in-memory refresh token in the body as well.
+                const storedRefresh = getState().refreshToken;
                 const res = await fetch('/api/auth/refresh', {
                   method: 'POST',
                   credentials: 'include',
                   headers: { 'Content-Type': 'application/json' },
-                  body: '{}',
+                  body: JSON.stringify(storedRefresh ? { refresh_token: storedRefresh } : {}),
                 });
                 if (res.ok) {
-                  const data = await res.json() as { access_token?: string; user?: import('../types').User };
+                  const data = await res.json() as { access_token?: string; refresh_token?: string; user?: import('../types').User };
+                  if (data.refresh_token) getState().setRefreshToken(data.refresh_token);
                   if (data.access_token) {
                     // Refresh response may not include user — use persisted user from store.
                     const existingUser = getState().user;
@@ -161,7 +186,12 @@ export function useWebSocket(enabled = true) {
           wsRef.current?.send(JSON.stringify({
             type: 'subscribe',
             channels: ['prices', 'positions', 'signals', 'account', 'alerts',
-                       'microstructure', 'volume_delta', 'sentiment', 'risk', 'equity', 'news', 'system'],
+                       'microstructure', 'volume_delta', 'sentiment', 'risk', 'equity', 'news', 'system',
+                       // `ai_jobs` is a PRIVATE channel: the server refuses to
+                       // deliver it on the implicit "no subscription = all
+                       // channels" path, so it has to be asked for by name here
+                       // or nothing arrives and the workbench polls forever.
+                       'ai_jobs'],
           }));
         }
         break;
@@ -177,7 +207,9 @@ export function useWebSocket(enabled = true) {
         wsRef.current?.send(JSON.stringify({
           type: 'subscribe',
           channels: ['prices', 'positions', 'signals', 'account', 'alerts',
-                     'microstructure', 'volume_delta', 'sentiment', 'risk', 'equity', 'news', 'system'],
+                     'microstructure', 'volume_delta', 'sentiment', 'risk', 'equity', 'news', 'system',
+                     // Private channel — see the note on the other subscribe.
+                     'ai_jobs'],
         }));
         break;
 
@@ -273,6 +305,23 @@ export function useWebSocket(enabled = true) {
         break;
       }
 
+      case 'ai_notice':
+        // The assistant raised something unprompted (a risk threshold). Any
+        // open chat listens for this and refetches its notices; the socket
+        // hook does not hold chat state.
+        window.dispatchEvent(new CustomEvent(AI_NOTICE_EVENT, { detail: msg.data }));
+        break;
+
+      case 'ai_job_update': {
+        // A generation said something while it was running. The workbench also
+        // polls, so this is an improvement in latency rather than the only way
+        // the panel ever learns anything — which is why a malformed frame is
+        // dropped silently instead of surfaced.
+        const job = msg.data as AiJobUpdate | undefined;
+        if (job && typeof job.id === 'string') upsertAiJob(job);
+        break;
+      }
+
       // ── server acknowledgements ───────────────────────────────────────────
 
       case 'subscribed':
@@ -312,6 +361,28 @@ export function useWebSocket(enabled = true) {
       }
     }, HEARTBEAT_INTERVAL_MS);
   }, []);
+
+  /**
+   * Watchdog: flip `feedStale` when nothing has arrived for
+   * FEED_STALE_AFTER_MS.
+   *
+   * This is the consumer that was missing. `lastHeartbeat` was written to the
+   * store on every heartbeat and read nowhere outside test files — no
+   * component, selector or interval ever compared it against `Date.now()`. The
+   * `noLiveFeed` banner is not a substitute: it only fires when the *server*
+   * volunteers that condition, which a stalled server cannot do.
+   * See docs/HARDENING_BACKLOG.md S9-01.
+   */
+  const startFeedWatchdog = useCallback(() => {
+    if (staleTimer.current) clearInterval(staleTimer.current);
+    staleTimer.current = setInterval(() => {
+      const { lastDataAt, feedStale, setFeedStale, wsStatus } = getState();
+      if (wsStatus !== 'connected') return;   // disconnection is already surfaced
+      if (lastDataAt == null) return;         // nothing received yet
+      const stale = Date.now() - lastDataAt > FEED_STALE_AFTER_MS;
+      if (stale !== feedStale) setFeedStale(stale);
+    }, FEED_STALE_CHECK_MS);
+  }, [getState]);
 
   /**
    * Normalise a symbol key from the REST /trading/prices response to the
@@ -402,6 +473,7 @@ export function useWebSocket(enabled = true) {
       reconnectAttempts.current = 0; // connected — reset the attempt counter
       stopRestPoll(); // WS is up — stop REST polling
       startHeartbeat(ws);
+      startFeedWatchdog();
     };
 
     ws.onmessage = (event) => handleMessage(event.data as string);
@@ -415,6 +487,7 @@ export function useWebSocket(enabled = true) {
 
     ws.onclose = () => {
       if (heartbeatTimer.current) clearInterval(heartbeatTimer.current);
+      if (staleTimer.current) clearInterval(staleTimer.current);
       if (unmounted.current) return;
       getState().setWsStatus('disconnected');
       authedRef.current = false;
@@ -436,7 +509,7 @@ export function useWebSocket(enabled = true) {
       // rather than the stale closure captured when this WebSocket was created.
       reconnectTimer.current = setTimeout(() => connectRef.current(), jitter);
     };
-  }, [handleMessage, getState, startHeartbeat, startRestPoll, stopRestPoll]);
+  }, [handleMessage, getState, startHeartbeat, startFeedWatchdog, startRestPoll, stopRestPoll]);
 
   // Keep connectRef current so onclose setTimeout always calls the latest version.
   useEffect(() => {
@@ -465,6 +538,7 @@ export function useWebSocket(enabled = true) {
       window.removeEventListener('online', onOnline);
       if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
       if (heartbeatTimer.current) clearInterval(heartbeatTimer.current);
+      if (staleTimer.current) clearInterval(staleTimer.current);
       stopRestPoll();
       wsRef.current?.close();
     };

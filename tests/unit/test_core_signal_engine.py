@@ -202,7 +202,12 @@ def test_apply_online_blend_with_store():
     mock_store = MagicMock()
     mock_store.is_ready = True
     mock_store.blend.return_value = 0.70
-    with patch.object(se, "_get_online_learner_store", return_value=mock_store):
+    with (
+        patch.object(se, "_get_online_learner_store", return_value=mock_store),
+        # Skill gate held open: this tests the blend arithmetic; the gate
+        # itself is tested in test_component_skill_weighting.py.
+        patch.object(se, "_store_has_skill", return_value=True),
+    ):
         result = se._apply_online_blend(0.65, MagicMock(), "XAUUSD")
     assert result == 0.70
 
@@ -237,7 +242,12 @@ def test_apply_deep_ensemble_blend_with_store():
     mock_store = MagicMock()
     mock_store.is_active = True
     mock_store.blend.return_value = 0.75
-    with patch.object(se, "_get_deep_ensemble_store", return_value=mock_store):
+    with (
+        patch.object(se, "_get_deep_ensemble_store", return_value=mock_store),
+        # Skill gate held open: this tests the blend arithmetic; the gate
+        # itself is tested in test_component_skill_weighting.py.
+        patch.object(se, "_store_has_skill", return_value=True),
+    ):
         result = se._apply_deep_ensemble_blend(0.65, MagicMock(), "XAUUSD")
     assert result == 0.75
 
@@ -341,6 +351,8 @@ def test_get_signal_engine_status_has_all_keys():
 
 def test_predict_advanced_with_mock_predictor():
     """With a mock predictor, returns its predict_proba result."""
+    import pandas as pd
+
     data = {
         "close": 1920.0,
         "open": 1900.0,
@@ -349,9 +361,21 @@ def test_predict_advanced_with_mock_predictor():
         "volume": 5000,
         "closes": [1900.0 + i for i in range(50)],
     }
+    data["bars"] = [
+        {
+            "open": 1900.0,
+            "high": 1930.0,
+            "low": 1890.0,
+            "close": 1920.0,
+            "volume": 5000.0,
+            "timestamp": timestamp.isoformat(),
+        }
+        for timestamp in pd.date_range("2025-01-01", periods=120, freq="D", tz="UTC")
+    ]
     mock_pred = MagicMock()
     mock_pred.predict_proba.return_value = 0.72
     mock_pred.version = "v2"
+    mock_pred.last_scored_features = pd.DataFrame({"scored": [1.0]})
     with patch.object(se, "_apply_anomaly_weighting", return_value=0.72):
         with patch.object(se, "_apply_online_blend", return_value=0.72):
             with patch.object(se, "_apply_deep_ensemble_blend", return_value=0.72):
@@ -363,22 +387,12 @@ def test_predict_advanced_with_mock_predictor():
 
 
 def test_compute_ml_probability_handles_advanced_predictor_exception():
-    """Exception in _predict_advanced → _compute_ml_probability returns base_confidence."""
-    data = {
-        "close": 1920.0,
-        "open": 1900.0,
-        "high": 1930.0,
-        "low": 1890.0,
-        "volume": 5000,
-        "closes": [1900.0] * 10,
-    }
-    mock_pred = MagicMock()
-    mock_pred.is_available = True
+    """Inference failure is abstention, never a strategy-confidence model substitute."""
+    data = {"bars": [{"open": 1900.0, "high": 1930.0, "low": 1890.0, "close": 1920.0, "volume": 5000.0}] * 120}
     with patch.object(se, "_ML_AVAILABLE", True):
-        with patch("core.signal_engine.get_advanced_predictor", return_value=mock_pred):
-            with patch.object(se, "_predict_advanced", side_effect=RuntimeError("model error")):
-                result = se._compute_ml_probability(data, "XAUUSD", 0.55)
-    assert result == (0.55, "none")
+        with patch("ml.inference_engine.get_inference_engine", side_effect=RuntimeError("model error")):
+            result = se._compute_ml_probability(data, "XAUUSD", 0.55)
+    assert result == (0.5, "none")
 
 
 # ── _predict_basic ────────────────────────────────────────────────────────────
@@ -439,58 +453,54 @@ def test_predict_basic_no_predict_method():
 
 
 def test_compute_ml_probability_no_ml():
-    """When ML unavailable, returns base_confidence."""
+    """When ML is unavailable, no model probability is fabricated from brain confidence."""
     with patch.object(se, "_ML_AVAILABLE", False):
         result = se._compute_ml_probability({"close": 1920.0}, "XAUUSD", 0.55)
-    assert result == (0.55, "none")
+    assert result == (0.5, "none")
 
 
 def test_compute_ml_probability_no_model():
-    """When no model loaded, returns base_confidence."""
+    """An inference abstention does not become a base-confidence probability."""
+    gateway = MagicMock()
+    gateway.predict.return_value = {"fallback": True, "reason": "no_model", "model_version": "fallback"}
+    data = {"bars": [{"open": 1900.0, "high": 1930.0, "low": 1890.0, "close": 1920.0, "volume": 5000.0}] * 120}
     with patch.object(se, "_ML_AVAILABLE", True):
-        with patch("core.signal_engine.get_advanced_predictor", return_value=None):
-            with patch("core.signal_engine.get_active_model", return_value=None):
-                result = se._compute_ml_probability({"close": 1920.0}, "XAUUSD", 0.55)
-    assert result == (0.55, "none")
+        with patch("ml.inference_engine.get_inference_engine", return_value=gateway):
+            result = se._compute_ml_probability(data, "XAUUSD", 0.55)
+    gateway.predict.assert_called_once()
+    assert result == (0.5, "none")
 
 
-def test_compute_ml_probability_uses_advanced_predictor():
-    """When advanced predictor is available, uses it."""
-    mock_pred = MagicMock()
-    mock_pred.is_available = True
-    data = {
-        "close": 1920.0,
-        "open": 1900.0,
-        "high": 1930.0,
-        "low": 1890.0,
-        "volume": 5000,
-        "closes": [1900.0] * 10,
+def test_compute_ml_probability_uses_quality_gated_gateway():
+    """A measured score is served only with the gateway's passing quality evidence."""
+    gateway = MagicMock()
+    gateway.predict.return_value = {
+        "fallback": False,
+        "probability": 0.72,
+        "model_version": "v2",
+        "evidence": {"model_quality_passed": True},
     }
+    data = {"bars": [{"open": 1900.0, "high": 1930.0, "low": 1890.0, "close": 1920.0, "volume": 5000.0}] * 120}
     with patch.object(se, "_ML_AVAILABLE", True):
-        with patch("core.signal_engine.get_advanced_predictor", return_value=mock_pred):
-            with patch.object(se, "_predict_advanced", return_value=(0.72, "v2")):
-                result = se._compute_ml_probability(data, "XAUUSD", 0.5)
+        with patch("ml.inference_engine.get_inference_engine", return_value=gateway):
+            result = se._compute_ml_probability(data, "XAUUSD", 0.5)
     assert result == (0.72, "v2")
 
 
-def test_compute_ml_probability_uses_basic_model():
-    """Falls back to basic model when advanced predictor unavailable."""
-    mock_model = MagicMock()
-    data = {
-        "close": 1920.0,
-        "open": 1900.0,
-        "high": 1930.0,
-        "low": 1890.0,
-        "volume": 5000,
-        "prices": [1900.0] * 5,
+def test_compute_ml_probability_rejects_failed_quality_evidence():
+    """A raw result without a passing quality snapshot cannot reach the signal path."""
+    gateway = MagicMock()
+    gateway.predict.return_value = {
+        "fallback": False,
+        "probability": 0.95,
+        "model_version": "v1",
+        "evidence": {"model_quality_passed": False},
     }
+    data = {"bars": [{"open": 1900.0, "high": 1930.0, "low": 1890.0, "close": 1920.0, "volume": 5000.0}] * 120}
     with patch.object(se, "_ML_AVAILABLE", True):
-        with patch("core.signal_engine.get_advanced_predictor", return_value=None):
-            with patch("core.signal_engine.get_active_model", return_value=mock_model):
-                with patch("core.signal_engine.get_model_version", return_value="v1"):
-                    with patch.object(se, "_predict_basic", return_value=(0.65, "v1")):
-                        result = se._compute_ml_probability(data, "XAUUSD", 0.5)
-    assert result == (0.65, "v1")
+        with patch("ml.inference_engine.get_inference_engine", return_value=gateway):
+            result = se._compute_ml_probability(data, "XAUUSD", 0.5)
+    assert result == (0.5, "none")
 
 
 # ── _compute_signal ───────────────────────────────────────────────────────────

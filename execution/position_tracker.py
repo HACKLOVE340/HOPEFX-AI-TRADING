@@ -97,13 +97,25 @@ class PositionTracker:
         position_id: str,
         exit_price: float,
         commission: float = 0,
+        *,
+        expected: tuple[Position, str, str, float, float] | None = None,
     ) -> Position | None:
-        """Close position"""
+        """Close a position, optionally requiring its measured exposure under the lock."""
         async with self._lock:
             if position_id not in self.positions:
                 return None
 
             pos = self.positions[position_id]
+            if expected is not None:
+                original, symbol, side, quantity, entry_price = expected
+                if (
+                    pos is not original
+                    or pos.symbol != symbol
+                    or pos.side != side
+                    or pos.quantity != quantity
+                    or pos.entry_price != entry_price
+                ):
+                    return None
             pos.current_price = exit_price
 
             # Calculate realized P&L

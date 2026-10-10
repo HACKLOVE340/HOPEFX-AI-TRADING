@@ -34,12 +34,73 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 
 from api.auth import TokenPayload, get_current_user
+
+# ── F4-01b (final): the narrow wallet gate ───────────────────────────────────
+#
+# This router was deliberately left ungated in the first pass, and the reason
+# still holds for most of it: **billing is how a user upgrades.** Gating
+# /plans, /subscription, /stripe/*, /payments/* or /payment-methods behind a paid
+# plan would lock a free user out of the page that sells them the plan.
+#
+# Two groups are not that, and are gated:
+#
+#   /elite/*                 elite    — dedicated account manager contact,
+#                                       support tickets and custom-dev requests.
+#                                       Each says "(Elite)" in its own summary
+#                                       and was reachable by any authenticated
+#                                       free-tier account.
+#   /balance, /transactions  starter  — the `wallet` feature the UI advertises
+#                                       at starter and gated in React only.
+#
+# Everything else stays open on purpose. The omissions here are decisions.
+from monetization.subscription import require_plan
 from monetization.activation import UnknownPlanError, activate_paid_plan, resolve_plan_price_usd
 
 logger = logging.getLogger(__name__)
 
 # All routes are mounted under /api/billing — no /api/ prefix in path strings.
 router = APIRouter(prefix="/api/billing", tags=["Billing"])
+
+
+# ── Payment configuration gate ────────────────────────────────────────────────
+
+
+def payments_configured() -> bool:
+    """Whether a payment provider is actually usable.
+
+    Read-only account views do not need one. ``/balance`` reads the broker's
+    account, and ``/transactions`` documents that it "returns an empty list when
+    no payment provider is configured" — both are built to work on a deployment
+    that has not set up payments yet.
+    """
+    return bool(
+        os.getenv("STRIPE_SECRET_KEY") or os.getenv("FLUTTERWAVE_SECRET_KEY") or os.getenv("CRYPTO_WEBHOOK_SECRET")
+    )
+
+
+def require_payments_configured() -> None:
+    """Guard for endpoints that move money. Returns 503, not 404.
+
+    The distinction matters. This router used to be hidden entirely behind
+    ``FEATURE_BILLING_SUBSCRIPTION``, so with billing off every one of its 31
+    endpoints 404'd — including ``/balance`` and ``/transactions``, which the
+    Wallet page calls unconditionally. A 404 tells the client the feature does
+    not exist; the truth is that it exists and is not configured yet, which is a
+    503. The platform's own diagnostics flagged the same thing from the other
+    side: "route_families CRITICAL — 1 endpoint family are not registered. Every
+    page under a missing prefix will 404."
+    """
+    if not payments_configured():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Payments are not configured on this deployment. Set STRIPE_SECRET_KEY "
+                "(and STRIPE_WEBHOOK_SECRET in production) or FLUTTERWAVE_SECRET_KEY to "
+                "enable payment processing. Account balance and transaction history do "
+                "not require this."
+            ),
+        )
+
 
 # ── Lazy imports (graceful if packages missing) ───────────────────────────────
 
@@ -257,6 +318,130 @@ def _tier_features(tier: str) -> list:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Confirmed deposits credit the fiat wallet ledger — ADR 0021
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _already_credited(wallet_manager, user_id: str, reference: str) -> bool:
+    """Has this external payment already moved money for this user?
+
+    Queried against the SAME session factory the ledger writes through, so the
+    answer is about the rows that would actually collide.
+
+    This is the normal path, NOT the guarantee, and that split was measured
+    rather than assumed. With this check removed, a replayed event still writes
+    exactly one row: `uq_wallet_txn_user_reference` refuses the second insert,
+    `_persist_transaction` returns False, and `_apply_movement` rolls the
+    balance back. The database is what makes a replay — and the race between two
+    concurrent deliveries, which this check cannot see — safe.
+
+    What the check buys is an honest answer. Without it a routine Stripe retry
+    reports "Ledger write failed; movement refused" and logs an IntegrityError
+    traceback at ERROR, which reads like a broken ledger rather than a duplicate
+    delivery. Operators who learn to ignore that message will ignore it on the
+    day it means something.
+
+    When there is no database at all — the in-memory mode tests and paper
+    trading use — fall back to the process's own history, which is the only
+    record there is. That fallback has no constraint behind it, so it is best
+    effort by construction; in-memory mode moves no real money.
+    """
+    factory = getattr(wallet_manager, "session_factory", None)
+    if factory is None:
+        history = wallet_manager.get_transaction_history(user_id, limit=500)
+        return any(row.get("reference") == reference for row in history)
+
+    from database.models import WalletTransaction
+
+    with factory() as session:
+        return session.query(WalletTransaction).filter_by(user_id=user_id, reference=reference).first() is not None
+
+
+def _credit_confirmed_deposit(data: dict) -> dict:
+    """Credit the depositor's wallet for a CONFIRMED Stripe payment.
+
+    Called on `payment_intent.succeeded` — the point at which money has actually
+    been received. Creating a PaymentIntent moves nothing, so crediting there
+    would invent funds.
+
+    Returns a result rather than raising, so one failing credit cannot discard
+    the rest of the webhook's work. `retryable` says whether re-delivery could
+    succeed: a missing ledger is a server problem and will pass later, while a
+    payment that names no user will never become attributable by being sent
+    again.
+    """
+    from decimal import Decimal
+
+    from core.app_state import app_state
+
+    pi_id = str(data.get("id") or "")
+    metadata = data.get("metadata") or {}
+    user_id = str(metadata.get("user_id") or "").strip()
+
+    if not user_id:
+        # Fail closed on attribution: never guess whose money this is. The
+        # Stripe customer id is not a user_id here, and mapping it by email or
+        # by "the only recent deposit of that amount" is how money lands in the
+        # wrong account.
+        logger.error(
+            "Confirmed payment %s carries no user_id in its metadata — NOT credited, "
+            "and it cannot be attributed later from this payload alone. "
+            "Deposits set this in api/payments.py::_fiat_deposit_impl.",
+            pi_id,
+        )
+        return {"credited": False, "retryable": False, "reason": "unattributable: no user_id in metadata"}
+
+    wallet_manager = getattr(app_state, "wallet_manager", None)
+    if wallet_manager is None:
+        logger.critical(
+            "Confirmed payment %s for user %s could NOT be credited: no wallet ledger is wired. "
+            "The money was taken and is unrecorded until this delivery is retried.",
+            pi_id,
+            user_id,
+        )
+        return {"credited": False, "retryable": True, "reason": "wallet ledger unavailable"}
+
+    # The provider's own id is the deduplicating key. `transaction_id` is unique
+    # but generated per call, so it identifies the WRITE, not the PAYMENT.
+    reference = f"stripe:{pi_id}"
+
+    try:
+        if _already_credited(wallet_manager, user_id, reference):
+            logger.info("Payment %s was already credited to user %s — replay ignored", pi_id, user_id)
+            return {"credited": False, "already_applied": True, "reason": "already credited"}
+    except Exception:
+        # A failed lookup must not become a second credit. The constraint would
+        # refuse the duplicate write anyway, but proceeding on an unknown answer
+        # is the wrong default on a money path.
+        logger.exception("Could not determine whether payment %s was already credited", pi_id)
+        return {"credited": False, "retryable": True, "reason": "duplicate check failed"}
+
+    # Stripe amounts are INTEGER CENTS. Divide a Decimal by 100 — never
+    # `Decimal(cents / 100)`, which inherits the float's binary error, and never
+    # `float(cents) / 100`, which `_validate_amount` would then reject or, worse,
+    # accept with a sub-cent residue.
+    try:
+        amount = Decimal(int(data.get("amount") or 0)) / Decimal(100)
+    except (TypeError, ValueError, ArithmeticError):
+        logger.error("Confirmed payment %s has an unusable amount %r", pi_id, data.get("amount"))
+        return {"credited": False, "retryable": False, "reason": "unusable amount"}
+
+    ok, message, _txn = wallet_manager.credit_wallet(
+        user_id=user_id,
+        amount=amount,
+        transaction_type="deposit",
+        method="stripe",
+        reference=reference,
+    )
+    if not ok:
+        logger.error("Crediting confirmed payment %s for user %s was refused: %s", pi_id, user_id, message)
+        return {"credited": False, "retryable": True, "reason": message}
+
+    logger.info("Credited %s to user %s for confirmed payment %s", amount, user_id, pi_id)
+    return {"credited": True, "amount": str(amount), "reference": reference}
+
+
 @router.post("/webhook/stripe", include_in_schema=True)
 async def stripe_webhook(request: Request):
     """
@@ -294,6 +479,31 @@ async def stripe_webhook(request: Request):
 
     result = client.handle_webhook_event(event)
 
+    # A confirmed payment credits the depositor's wallet — ADR 0021.
+    #
+    # Done here rather than inside `handle_webhook_event` so the Stripe client
+    # stays a Stripe client and does not grow knowledge of this platform's
+    # ledger. It runs AFTER signature verification, never on an unverified body.
+    if event.get("type") == "payment_intent.succeeded":
+        credit = _credit_confirmed_deposit(event.get("data", {}).get("object", {}) or {})
+        if credit.get("retryable"):
+            # Tell Stripe to deliver again. The money has been taken and is not
+            # yet recorded, so acknowledging this delivery would lose it
+            # silently — at-least-once delivery is the only thing that recovers
+            # it. The credit path is idempotent, so a redelivery that arrives
+            # after the problem clears cannot double-credit.
+            logger.critical(
+                "Stripe webhook %s: the deposit could not be credited (%s) — returning 503 so it is redelivered",
+                event.get("id", "<no id>"),
+                credit.get("reason"),
+            )
+            raise HTTPException(
+                status_code=503,
+                detail="Deposit ledger temporarily unavailable; please redeliver this event",
+            )
+        if isinstance(result, dict):
+            result = {**result, "wallet_credit": credit}
+
     # Also forward to legacy subscription manager for backward compat
     try:
         mgr = _get_subscription_manager()
@@ -309,7 +519,7 @@ async def stripe_webhook(request: Request):
     return {"received": True}
 
 
-@router.get("/stripe/config")
+@router.get("/stripe/config", dependencies=[Depends(require_payments_configured)])
 async def stripe_config():
     """
     Return safe Stripe configuration for the frontend (no secret keys).
@@ -332,7 +542,7 @@ class CreatePaymentIntentRequest(BaseModel):
     idempotency_key: str | None = None
 
 
-@router.post("/stripe/payment-intent")
+@router.post("/stripe/payment-intent", dependencies=[Depends(require_payments_configured)])
 async def create_payment_intent(
     body: CreatePaymentIntentRequest,
     request: Request,
@@ -455,11 +665,33 @@ async def activate_free_tier(
     - Tracks referral if ref_code is present
     - Returns tier info shown in the post-signup banner
     """
+    return await grant_free_trial(user.sub, body.ref_code)
+
+
+async def grant_free_trial(user_id: str, ref_code: str | None = None) -> dict:
+    """Grant the new-user Starter trial to *user_id* and attribute *ref_code*.
+
+    Plain coroutine, no FastAPI dependencies, because two routers need it:
+    `/api/billing/auth/activate-free-tier` and `/api/auth/activate-free-tier`.
+    They used to be separate implementations, and they disagreed — STARTER
+    trial here, a bare FREE tier there — so which product a new account got
+    depended on which URL the client happened to call.
+
+    The reason they were separate is worth recording: `auth/router.py` tried to
+    delegate by calling this router's handler directly, and a FastAPI handler
+    only resolves `Depends(...)` when FastAPI dispatches it. Called by hand,
+    `user` stayed a `Depends` object and `user.sub` raised `AttributeError`, so
+    that delegation failed on every request and the caller's fallback ran
+    instead. The failure was silent because the fallback caught everything.
+
+    Sharing one function is what stops the two routes drifting again, and it
+    is also what makes the grant testable without a FastAPI app.
+    """
     from monetization.subscription import SubscriptionStatus, SubscriptionTier
 
     mgr = _get_subscription_manager()
 
-    existing = mgr.get_user_subscription(user.sub)
+    existing = mgr.get_user_subscription(user_id)
     if existing:
         tier_val = existing.tier.value if hasattr(existing.tier, "value") else str(existing.tier)
         return {
@@ -472,7 +704,7 @@ async def activate_free_tier(
     # Create a STARTER trial — gives access to journal, performance, alerts, wallet
     # without requiring a credit card.  Reverts to FREE after _TRIAL_DAYS.
     sub = mgr.create_subscription(
-        user.sub,
+        user_id,
         SubscriptionTier.STARTER,
         duration_days=_TRIAL_DAYS,
     )
@@ -488,12 +720,12 @@ async def activate_free_tier(
     # genuinely expire needs a real subscriptions table.
     sub.status = SubscriptionStatus.TRIAL
 
-    if body.ref_code:
+    if ref_code:
         try:
             aff_mgr = _get_affiliate_manager()
             aff_mgr.create_referral(
-                affiliate_code=body.ref_code,
-                referred_user_id=user.sub,
+                affiliate_code=ref_code,
+                referred_user_id=user_id,
             )
         except Exception as exc:
             logger.debug("Referral tracking skipped: %s", exc)
@@ -534,7 +766,10 @@ class FlutterwaveVerifyBody(BaseModel):
     plan: str = Field("professional", description="Plan purchased")
 
 
-@router.post("/payments/flutterwave/init")
+@router.post(
+    "/payments/flutterwave/init",
+    dependencies=[Depends(get_current_user), Depends(require_payments_configured)],
+)
 async def flutterwave_init(
     body: FlutterwaveInitBody,
     user: TokenPayload = Depends(get_current_user),
@@ -582,7 +817,10 @@ async def flutterwave_init(
         raise HTTPException(status_code=500, detail="Payment init failed — check server logs") from exc
 
 
-@router.post("/payments/flutterwave/verify")
+@router.post(
+    "/payments/flutterwave/verify",
+    dependencies=[Depends(get_current_user), Depends(require_payments_configured)],
+)
 async def flutterwave_verify(
     body: FlutterwaveVerifyBody,
     user: TokenPayload = Depends(get_current_user),
@@ -657,7 +895,7 @@ async def flutterwave_verify(
         raise HTTPException(status_code=500, detail="Verification failed — check server logs") from exc
 
 
-@router.get("/payments/flutterwave/status")
+@router.get("/payments/flutterwave/status", dependencies=[Depends(require_payments_configured)])
 async def flutterwave_status():
     """Return whether Flutterwave is configured."""
     key = os.getenv("FLUTTERWAVE_SECRET_KEY", "")
@@ -673,18 +911,63 @@ async def flutterwave_status():
 
 
 @router.get("/balance")
-async def get_balance(user: TokenPayload = Depends(get_current_user)):
+async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
     """
-    Return the authenticated user's wallet balance.
+    Return the balance this platform can show, and say where it came from.
 
-    Reads from the subscription manager's payment records when available;
-    falls back to the paper-trading account balance from the trading engine.
+    Two sources answer this, and NEITHER is the wallet ledger: the **broker**
+    account, then the subscription manager's `wallet_balance`, which overwrites
+    it when present. Meanwhile ADR 0021 makes `wallet_transactions` the ledger a
+    withdrawal is refused against. So the number a user is shown and the number
+    a withdrawal is checked against come from different places.
+
+    This function does not decide which is authoritative — that is
+    reconciliation, and it is the owner's call (`BALANCE-SOURCE-SPLIT`). It
+    makes the disagreement visible instead of hiding it, and reports the ledger
+    alongside so the two can be compared at all.
+
+    The docstring here used to say the subscription manager was read "when
+    available" and the broker was the fallback. The code does the opposite, and
+    has since it was written.
+
+    `balance_known` exists because a failed lookup used to be indistinguishable
+    from an empty account: both sources were wrapped in
+    `except Exception: logger.debug(...)`, DEBUG is off in production, and a user
+    whose broker call timed out was shown `0.00` in a response byte-identical to
+    a real zero.
     """
+    from decimal import ROUND_HALF_UP, Decimal
+
+    def _account_field(account, name: str) -> float:
+        """Read a field from a broker account that may be an object OR a mapping.
+
+        This was `getattr(account, name, 0) or account.get(name, 0)`, and the
+        `or` conflated "the attribute is missing" with "the attribute is ZERO".
+        A broker reporting a genuine zero balance fell through to the mapping
+        branch, and an object-style account has no `.get`, so it raised
+        AttributeError — into an `except` that logged at DEBUG. A real zero
+        balance crashed the lookup and nobody could see why.
+        """
+        value = getattr(account, name, None)
+        if value is None and hasattr(account, "get"):
+            value = account.get(name, 0)
+        return float(value if value is not None else 0)
+
+    def _cents(value) -> float:
+        """Quantize to cents, HALF_UP.
+
+        `round(x, 2)` is banker's rounding: `round(2.675, 2)` is 2.67. On a
+        displayed balance that is a cent, always in the same direction.
+        """
+        return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
     balance = 0.0
     frozen = 0.0
     pending = 0.0
+    source: str | None = None
+    failures: list[str] = []
 
-    # Try trading account balance first (most accurate for paper accounts)
+    # The broker account first — most accurate for paper accounts.
     try:
         from core.app_state import app_state
 
@@ -694,26 +977,61 @@ async def get_balance(user: TokenPayload = Depends(get_current_user)):
 
             account = await asyncio.wait_for(broker.get_account(), timeout=3.0)
             if account:
-                balance = float(getattr(account, "balance", 0) or account.get("balance", 0))
-                margin_used = float(getattr(account, "margin_used", 0) or account.get("margin_used", 0))
-                frozen = margin_used
+                balance = _account_field(account, "balance")
+                frozen = _account_field(account, "margin_used")
+                source = "broker"
+        else:
+            failures.append("broker: not configured")
     except Exception as exc:
-        logger.debug("Broker balance unavailable: %s", exc)
+        # WARNING, not DEBUG. This is the difference between an operator seeing
+        # why a user was shown zero and an operator seeing nothing at all.
+        logger.warning("Balance: broker lookup failed for user=%s: %s", user.sub, exc)
+        failures.append(f"broker: {exc}")
 
-    # Try subscription manager for payment-based balance
+    # The subscription manager OVERWRITES the broker when it has a figure.
     try:
         mgr = _get_subscription_manager()
         sub = mgr.get_user_subscription(user.sub)
         if sub and hasattr(sub, "wallet_balance"):
             balance = float(sub.wallet_balance)
-    except Exception as _exc:
-        logger.debug("Suppressed exception: %s", _exc)
+            source = "subscription_manager"
+    except Exception as exc:
+        logger.warning("Balance: subscription lookup failed for user=%s: %s", user.sub, exc)
+        failures.append(f"subscription_manager: {exc}")
 
+    # The ledger a withdrawal is actually refused against, reported alongside so
+    # the split is measurable rather than merely documented. `None` means "no
+    # wallet", which is not the same as a wallet holding nothing.
+    ledger_balance: float | None = None
+    try:
+        from core.app_state import app_state as _app_state
+
+        wallet_manager = getattr(_app_state, "wallet_manager", None)
+        if wallet_manager is not None and wallet_manager.get_wallet(user.sub) is not None:
+            ledger_balance = _cents(wallet_manager.get_balance(user.sub)["total_balance"])
+    except Exception as exc:
+        logger.warning("Balance: wallet ledger lookup failed for user=%s: %s", user.sub, exc)
+        failures.append(f"wallet_ledger: {exc}")
+
+    if source is None:
+        logger.warning(
+            "Balance: no source could answer for user=%s (%s) — reporting balance_known=false "
+            "rather than a zero that looks like an empty account",
+            user.sub,
+            "; ".join(failures) or "no reason recorded",
+        )
+
+    shown = _cents(balance)
     return {
-        "balance": round(balance, 2),
-        "frozen": round(frozen, 2),
-        "pending": round(pending, 2),
+        "balance": shown,
+        "frozen": _cents(frozen),
+        "pending": _cents(pending),
         "currency": "USD",
+        # Everything below is additive. Existing callers keep reading `balance`.
+        "balance_known": source is not None,
+        "source": source,
+        "ledger_balance": ledger_balance,
+        "sources_agree": None if (ledger_balance is None or source is None) else ledger_balance == shown,
     }
 
 
@@ -1101,7 +1419,7 @@ async def detach_payment_method(
 async def get_transactions(
     limit: int = 50,
     offset: int = 0,
-    user: TokenPayload = Depends(get_current_user),
+    user: TokenPayload = Depends(require_plan("starter")),
 ):
     """
     Return the authenticated user's transaction history.
@@ -1235,7 +1553,7 @@ _DEFAULT_ACCOUNT_MANAGER = {
 
 
 @router.get("/elite/account-manager", summary="Get dedicated account manager contact (Elite)")
-async def get_account_manager(user: TokenPayload = Depends(get_current_user)):
+async def get_account_manager(user: TokenPayload = Depends(require_plan("elite"))):
     """
     Return the dedicated account manager details for the authenticated Elite user.
 
@@ -1258,7 +1576,7 @@ class SupportTicketRequest(BaseModel):
 @router.post("/elite/support/ticket", summary="Submit a dedicated support ticket (Elite)")
 async def create_support_ticket(
     body: SupportTicketRequest,
-    user: TokenPayload = Depends(get_current_user),
+    user: TokenPayload = Depends(require_plan("elite")),
 ):
     """
     Create a dedicated support ticket for an Elite subscriber.
@@ -1308,7 +1626,7 @@ async def create_support_ticket(
 async def list_support_tickets(
     limit: int = 50,
     offset: int = 0,
-    user: TokenPayload = Depends(get_current_user),
+    user: TokenPayload = Depends(require_plan("elite")),
 ):
     """
     Return all support tickets submitted by the authenticated Elite user.
@@ -1340,7 +1658,7 @@ async def list_support_tickets(
 )
 async def get_ticket_timeline(
     ticket_id: str,
-    user: TokenPayload = Depends(get_current_user),
+    user: TokenPayload = Depends(require_plan("elite")),
 ):
     """
     Return the event timeline for a specific Elite support ticket.
@@ -1411,7 +1729,7 @@ class CustomDevRequest(BaseModel):
 @router.post("/elite/custom-dev/request", summary="Submit a custom development request (Elite)")
 async def submit_custom_dev_request(
     body: CustomDevRequest,
-    user: TokenPayload = Depends(get_current_user),
+    user: TokenPayload = Depends(require_plan("elite")),
 ):
     """
     Submit a bespoke development request (strategy, indicator, integration, etc.)
@@ -1459,7 +1777,7 @@ async def submit_custom_dev_request(
 async def list_custom_dev_requests(
     limit: int = 50,
     offset: int = 0,
-    user: TokenPayload = Depends(get_current_user),
+    user: TokenPayload = Depends(require_plan("elite")),
 ):
     """
     Return all custom development requests submitted by the authenticated Elite user.
@@ -1516,7 +1834,12 @@ async def resume_subscription(user: TokenPayload = Depends(get_current_user)):
 @router.post("/subscription/change", summary="Change subscription plan")
 async def change_subscription_plan(body: dict, user: TokenPayload = Depends(get_current_user)):
     plan = body.get("plan", "")
-    valid_plans = {"free", "starter", "professional", "enterprise", "elite"}
+    # Derived, not transcribed. The other hand-written copy of this set — in
+    # api/superadmin/users.py — had drifted and was missing "elite", so the same
+    # plan was valid here and rejected there.
+    from monetization.pricing import SubscriptionTier
+
+    valid_plans = {t.value for t in SubscriptionTier}
     if plan not in valid_plans:
         raise HTTPException(status_code=400, detail=f"Invalid plan. Must be one of: {', '.join(sorted(valid_plans))}")
     try:
@@ -1588,7 +1911,11 @@ async def get_invoice(invoice_id: str, user: TokenPayload = Depends(get_current_
 # frontend cryptoCheckoutApi can use a single /billing prefix.
 
 
-@router.get("/crypto/rates", summary="Live crypto exchange rates for checkout")
+@router.get(
+    "/crypto/rates",
+    summary="Live crypto exchange rates for checkout",
+    dependencies=[Depends(require_payments_configured)],
+)
 async def crypto_rates(user: TokenPayload = Depends(get_current_user)):
     """Return live BTC/ETH/USDT rates in USD for the crypto checkout flow."""
     try:
@@ -1621,7 +1948,9 @@ async def crypto_rates(user: TokenPayload = Depends(get_current_user)):
         }
 
 
-@router.post("/crypto/order", summary="Create a crypto payment order")
+@router.post(
+    "/crypto/order", summary="Create a crypto payment order", dependencies=[Depends(require_payments_configured)]
+)
 async def create_crypto_order(
     payload: dict,
     user: TokenPayload = Depends(get_current_user),
@@ -1637,35 +1966,131 @@ async def create_crypto_order(
         raise HTTPException(status_code=400, detail="Unsupported currency") from None
 
     order_id = str(_uuid.uuid4())
-    # Delegate to payments router for address generation
+    # Delegate to payments router for address generation.
+    #
+    # This used to end with::
+    #
+    #     except Exception:
+    #         address = f"hopefx_{currency.lower()}_{user.sub[:8]}"
+    #
+    # so a failure to derive an address produced the string
+    # "hopefx_btc_a1b2c3d4", returned with HTTP 200 and rendered in the UI as a
+    # deposit address beside a QR code. It was not a hypothetical branch:
+    # BitcoinClient was calling a hdwallet API that has not existed since v3,
+    # which requirements.txt has pinned throughout, so *every* BTC deposit
+    # request took it (F267).
+    #
+    # There is no fallback value for a deposit address. Anything returned here
+    # is somewhere a user sends money that cannot be retrieved, so the only
+    # honest failure is to not return one.
+    #
+    # The address comes from the ONE issuing path both checkout routes share
+    # (``api/payments.py::_derive_deposit_address`` ->
+    # ``payments.crypto.address_generator.issue_deposit_address``), and the
+    # derivation index and path are recorded on the order below. This route
+    # used to receive the address string alone, so no order it issued could be
+    # attributed or swept without re-deriving every index (§A11 item (d)).
+    # "mainnet" keeps USDT on TRC-20, as it always was here.
     try:
-        from api.payments import _generate_address
+        from api.payments import _derive_deposit_address
 
-        address = _generate_address(currency, user.sub, "mainnet")
-    except Exception:
-        address = f"hopefx_{currency.lower()}_{user.sub[:8]}"
+        issued = _derive_deposit_address(currency, user.sub, "mainnet")
+    except Exception as exc:
+        logger.error("Deposit address generation failed for %s/%s: %s", currency, user.sub, exc)
+        raise HTTPException(
+            status_code=503,
+            detail=f"{currency} deposit addresses are temporarily unavailable. No funds should be sent.",
+        ) from exc
+
+    # Same refusal as the payments route: an address whose derivation is not
+    # known cannot be reconciled to this order or swept, so it is not issued.
+    if issued.derivation_index is None or not issued.derivation_path:
+        logger.error(
+            "%s address for %s came back without its derivation index/path. Refusing to issue it.",
+            currency,
+            user.sub,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail=f"{currency} deposit addresses are temporarily unavailable. No funds should be sent.",
+        )
 
     order = {
         "order_id": order_id,
         "user_id": user.sub,
         "currency": currency,
         "amount_usd": amount_usd,
-        "address": address,
+        "address": issued.address,
+        "derivation_index": issued.derivation_index,
+        "derivation_path": issued.derivation_path,
         "status": "pending",
         "created_at": datetime.now(UTC).isoformat(),
         "expires_at": None,
     }
-    try:
-        from api.db_store import db_set, db_get
 
+    # Fail closed, mirroring api/payments.py::generate_deposit_address (§A11
+    # item 1). This used to be::
+    #
+    #     try:
+    #         db_set(...)
+    #         db_set(...)
+    #     except Exception:
+    #         pass
+    #
+    # but db_set() never raises — it swallows every exception internally and
+    # returns False on failure. That False was discarded, so a save that failed
+    # (DB unavailable, insert error) still returned 200 with the address and
+    # amount, for an order GET /crypto/order/{order_id} can never find.
+    #
+    # The address was issued above via _derive_deposit_address (the same helper
+    # payments.py uses). For every currency it durably advances the shared HD
+    # derivation index; that index is NOT rolled back here, for the same
+    # reason it isn't there: rolling back could re-issue an index a concurrent
+    # request has since taken. The address is simply never returned.
+    from api.db_store import db_get, db_set
+
+    try:
         orders = db_get(f"crypto_orders:{user.sub}") or []
         orders.append(order)
-        db_set(f"crypto_orders:{user.sub}", orders)
-        db_set(f"crypto_order:{order_id}", order)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
+    except (TypeError, AttributeError) as exc:
+        # A corrupted stored value (not a list) — the only way this block can
+        # raise; db_get/db_set themselves catch and return None/False.
+        logger.error(
+            "Crypto order %s NOT persisted — crypto_orders:%s is not a list (%s). Refusing to issue it.",
+            order_id,
+            user.sub,
+            exc,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Order could not be recorded, so no deposit address was issued. Do not send funds; please try again shortly.",
+        ) from exc
 
-    return order
+    list_saved = db_set(f"crypto_orders:{user.sub}", orders)
+    order_saved = db_set(f"crypto_order:{order_id}", order)
+
+    if not (list_saved and order_saved):
+        logger.error(
+            "Crypto order %s NOT persisted — db_set returned False (list_saved=%s, order_saved=%s). Refusing to issue it.",
+            order_id,
+            list_saved,
+            order_saved,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Order could not be recorded, so no deposit address was issued. Do not send funds; please try again shortly.",
+        )
+
+    return _public_crypto_order(order)
+
+
+# Recorded for reconciliation and the sweep, not shown to the payer -- the same
+# split POST /api/payments/crypto/address makes (its AddressResponse omits them).
+_CRYPTO_ORDER_PRIVATE_FIELDS = frozenset({"derivation_index", "derivation_path"})
+
+
+def _public_crypto_order(order: dict) -> dict:
+    return {k: v for k, v in order.items() if k not in _CRYPTO_ORDER_PRIVATE_FIELDS}
 
 
 @router.get("/crypto/order/{order_id}", summary="Get crypto order status")
@@ -1677,7 +2102,7 @@ async def get_crypto_order(order_id: str, user: TokenPayload = Depends(get_curre
         order = db_get(f"crypto_order:{order_id}")
         if not order or order.get("user_id") != user.sub:
             raise HTTPException(status_code=404, detail="Order not found") from None
-        return order
+        return _public_crypto_order(order)
     except HTTPException:
         raise
     except Exception:

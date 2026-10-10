@@ -1,0 +1,451 @@
+# Measured top-level Python package boundaries; see docs/architecture/package-ownership.md.
+# New packages and edges require a reviewed register change. Domain labels are
+# architectural stewards; an individual maintainer assignment is still open.
+
+[package.ai]
+domain = "intelligence"
+status = "canonical"
+tier = "core"
+imports = ["api", "backtesting", "cache", "config", "core", "database", "invariants", "ml", "news", "redis", "resilience", "risk", "security"]
+forbidden_importers = []
+
+[package.analysis]
+domain = "trading"
+status = "canonical"
+tier = "supporting"
+imports = ["api", "cache", "data", "ml", "nuclear"]
+forbidden_importers = []
+
+[package.analytics]
+domain = "trading"
+status = "canonical"
+tier = "supporting"
+imports = []
+forbidden_importers = []
+
+[package.api]
+domain = "product"
+status = "canonical"
+tier = "core"
+imports = ["ai", "analysis", "analytics", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "charting", "compliance", "config", "core", "data", "data_feed", "data_layer", "database", "execution", "explainability", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "portfolio", "rate_limiting", "redis", "reports", "research", "resilience", "risk", "security", "social", "strategies", "support", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
+forbidden_importers = []
+
+[package.audit]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = ["compliance"]
+forbidden_importers = []
+
+[package.auth]
+domain = "platform"
+status = "canonical"
+tier = "core"
+imports = ["api", "core", "database", "monetization", "redis"]
+forbidden_importers = []
+
+[package.backtest]
+domain = "trading"
+status = "shim"
+tier = "supporting"
+imports = ["backtesting"]
+forbidden_importers = ["api"]
+
+[package.backtesting]
+domain = "trading"
+status = "canonical"
+tier = "core"
+imports = ["analytics", "api", "brokers", "data_layer", "database", "execution", "ml", "redis", "risk", "strategies", "utils"]
+forbidden_importers = []
+
+[package.brain]
+domain = "intelligence"
+status = "canonical"
+tier = "supporting"
+imports = ["ai", "api", "config", "core", "ml", "news", "notifications", "research", "risk", "strategies"]
+forbidden_importers = []
+
+[package.brokers]
+domain = "trading"
+status = "canonical"
+tier = "core"
+imports = ["cache", "config", "core", "database", "execution", "market_data", "ml", "redis", "research", "resilience", "utils"]
+forbidden_importers = []
+
+[package.cache]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = ["redis", "resilience", "utils"]
+forbidden_importers = []
+
+[package.chaos]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = ["execution"]
+forbidden_importers = []
+
+[package.charting]
+domain = "product"
+status = "canonical"
+tier = "supporting"
+imports = ["auth", "brain", "data_layer", "news", "rate_limiting", "risk"]
+forbidden_importers = []
+
+[package.compliance]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = ["core", "database", "utils"]
+forbidden_importers = []
+
+[package.config]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = ["ai", "core"]
+forbidden_importers = []
+
+[package.core]
+domain = "platform"
+status = "canonical"
+tier = "core"
+imports = ["ai", "analysis", "api", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "compliance", "config", "data", "data_feed", "data_layer", "database", "events", "execution", "explainability", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "payments", "portfolio", "rate_limiting", "redis", "replay", "research", "resilience", "risk", "security", "social", "strategies", "teams", "tracing", "transparency", "utils", "whitelabel"]
+forbidden_importers = []
+
+[package.dashboard]
+domain = "product"
+status = "canonical"
+tier = "supporting"
+imports = []
+forbidden_importers = []
+
+[package.data]
+domain = "trading"
+status = "canonical"
+tier = "supporting"
+imports = ["config", "core", "data_layer", "database", "ml", "rate_limiting", "redis", "risk"]
+forbidden_importers = []
+
+[package.data_feed]
+domain = "trading"
+status = "canonical"
+tier = "supporting"
+imports = ["cache", "redis", "utils"]
+forbidden_importers = []
+
+[package.data_layer]
+domain = "trading"
+status = "canonical"
+tier = "core"
+imports = ["api", "brokers", "cache", "core", "execution", "ml", "news", "redis", "risk", "utils"]
+forbidden_importers = []
+
+[package.database]
+domain = "platform"
+status = "canonical"
+tier = "core"
+imports = ["core", "resilience", "utils"]
+forbidden_importers = []
+
+[package.deployment]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = []
+forbidden_importers = []
+
+[package.events]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = ["database"]
+forbidden_importers = []
+
+[package.execution]
+domain = "trading"
+status = "canonical"
+tier = "core"
+imports = ["api", "brokers", "cache", "config", "core", "data_layer", "infrastructure", "invariants", "market_data", "ml", "notifications", "research", "resilience", "risk", "shadow", "social"]
+forbidden_importers = []
+
+[package.explainability]
+domain = "intelligence"
+status = "canonical"
+tier = "supporting"
+imports = ["api", "ml"]
+forbidden_importers = []
+
+[package.features]
+domain = "trading"
+status = "canonical"
+tier = "supporting"
+imports = ["config"]
+forbidden_importers = []
+
+[package.forensics]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = ["invariants"]
+forbidden_importers = []
+
+[package.health]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = []
+forbidden_importers = []
+
+[package.infrastructure]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = ["api", "cache", "core", "database", "ml", "risk", "security"]
+forbidden_importers = []
+
+[package.invariants]
+domain = "platform"
+status = "canonical"
+tier = "core"
+imports = ["risk"]
+forbidden_importers = []
+
+[package.market_data]
+domain = "trading"
+status = "canonical"
+tier = "supporting"
+imports = ["redis", "utils"]
+forbidden_importers = []
+
+[package.ml]
+domain = "trading"
+status = "canonical"
+tier = "core"
+# `cache` is allowed here because this package already reaches Redis another way:
+# ml/live_inference.py:118 and ml/sharpe_circuit_breaker.py:184 import the raw driver,
+# which the register permits. cache.get_redis is the ONLY entry point that enforces
+# TLS in production (cache/redis_client.py::_enforce_tls refuses a plaintext redis://
+# URL, because credentials travel in clear over one), so forbidding the facade while
+# permitting the driver inverted the rule. Reviewed decision, 2026-10-08 — see
+# docs/architecture/package-ownership.md for the reasoning and the alternative.
+imports = ["api", "brokers", "cache", "core", "data", "data_feed", "data_layer", "database", "execution", "market_data", "monitoring", "notifications", "redis", "research", "resilience", "risk"]
+forbidden_importers = []
+
+[package.mobile]
+domain = "product"
+status = "canonical"
+tier = "supporting"
+imports = ["auth", "core", "rate_limiting", "redis"]
+forbidden_importers = []
+
+[package.monetization]
+domain = "commerce"
+status = "canonical"
+tier = "supporting"
+imports = ["ai", "api", "core", "database", "notifications"]
+forbidden_importers = []
+
+[package.monitoring]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = ["ml"]
+forbidden_importers = []
+
+[package.news]
+domain = "trading"
+status = "canonical"
+tier = "supporting"
+imports = ["brain", "data_layer"]
+forbidden_importers = []
+
+[package.nocode]
+domain = "product"
+status = "canonical"
+tier = "supporting"
+imports = ["api", "backtesting", "ml"]
+forbidden_importers = []
+
+[package.notifications]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = ["api", "database", "monitoring"]
+forbidden_importers = []
+
+[package.nuclear]
+domain = "trading"
+status = "canonical"
+tier = "supporting"
+imports = ["redis"]
+forbidden_importers = []
+
+[package.payments]
+domain = "commerce"
+status = "canonical"
+tier = "core"
+imports = ["compliance", "core", "database", "invariants", "utils"]
+forbidden_importers = []
+
+[package.portfolio]
+domain = "trading"
+status = "canonical"
+tier = "supporting"
+imports = ["api", "auth", "ml"]
+forbidden_importers = []
+
+[package.rate_limiting]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = ["redis", "utils"]
+forbidden_importers = []
+
+[package.redis]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = []
+forbidden_importers = []
+
+[package.replay]
+domain = "trading"
+status = "canonical"
+tier = "supporting"
+imports = ["api"]
+forbidden_importers = []
+
+[package.reports]
+domain = "product"
+status = "canonical"
+tier = "supporting"
+imports = ["analytics", "core"]
+forbidden_importers = []
+
+[package.research]
+domain = "trading"
+status = "canonical"
+tier = "supporting"
+imports = ["ai", "api", "data"]
+forbidden_importers = []
+
+[package.resilience]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = ["config", "core", "redis", "security"]
+forbidden_importers = []
+
+[package.risk]
+domain = "trading"
+status = "canonical"
+tier = "core"
+imports = ["ai", "analytics", "core", "data_layer", "execution", "invariants", "notifications", "redis"]
+forbidden_importers = []
+
+[package.scripts]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = ["ai", "api", "auth", "backtesting", "brain", "brokers", "cache", "compliance", "config", "core", "data", "data_layer", "database", "execution", "forensics", "invariants", "ml", "redis", "research", "risk", "security", "strategies", "tutorials", "whitelabel"]
+forbidden_importers = []
+
+[package.security]
+domain = "platform"
+status = "canonical"
+tier = "core"
+imports = ["ai", "api", "auth", "cache", "core", "data_feed", "database", "ml", "redis"]
+forbidden_importers = []
+
+[package.shadow]
+domain = "trading"
+status = "canonical"
+tier = "supporting"
+imports = []
+forbidden_importers = []
+
+[package.social]
+domain = "product"
+status = "canonical"
+tier = "supporting"
+imports = ["cache"]
+forbidden_importers = []
+
+[package.strategies]
+domain = "trading"
+status = "canonical"
+tier = "core"
+imports = ["core", "ml", "security"]
+forbidden_importers = []
+
+[package.strategy]
+domain = "trading"
+status = "canonical"
+tier = "supporting"
+imports = ["core"]
+forbidden_importers = []
+
+[package.support]
+domain = "product"
+status = "canonical"
+tier = "supporting"
+imports = ["ai", "database"]
+forbidden_importers = []
+
+[package.teams]
+domain = "product"
+status = "canonical"
+tier = "supporting"
+imports = ["api"]
+forbidden_importers = []
+
+[package.tests]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = ["ai", "analysis", "analytics", "api", "auth", "backtest", "backtesting", "brain", "brokers", "cache", "charting", "compliance", "config", "core", "dashboard", "data", "data_feed", "data_layer", "database", "deployment", "execution", "explainability", "forensics", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "portfolio", "rate_limiting", "redis", "replay", "reports", "research", "resilience", "risk", "scripts", "security", "shadow", "social", "strategies", "strategy", "support", "teams", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
+forbidden_importers = []
+
+[package.tracing]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = []
+forbidden_importers = []
+
+[package.transparency]
+domain = "product"
+status = "canonical"
+tier = "supporting"
+imports = ["api"]
+forbidden_importers = []
+
+[package.tutorials]
+domain = "product"
+status = "canonical"
+tier = "supporting"
+imports = ["api"]
+forbidden_importers = []
+
+[package.utils]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = ["analytics", "backtesting", "brokers", "cache", "charting", "config", "core", "database", "ml", "mobile", "monetization", "news", "notifications", "payments", "risk", "social", "strategies"]
+forbidden_importers = []
+
+[package.visualization]
+domain = "product"
+status = "canonical"
+tier = "supporting"
+imports = ["rate_limiting"]
+forbidden_importers = []
+
+[package.whitelabel]
+domain = "product"
+status = "canonical"
+tier = "supporting"
+imports = ["cache", "redis", "utils"]
+forbidden_importers = []

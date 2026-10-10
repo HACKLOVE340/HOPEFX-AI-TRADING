@@ -13,9 +13,10 @@ import { COLORS } from '../utils/design-tokens';
 import { extractApiError } from '../../../lib/utils';
 import {
   formatPrice, formatDateTime, formatConfidence, confidenceLabel,
-  regimeLabel, regimeColor, confidenceColor,
+  regimeLabel, regimeColor,
 } from '../utils/formatters';
 import type { AIAnalysis, ChartClickContext } from '../types';
+import { AlertTriangle, X } from 'lucide-react';
 
 // ─── Typing animation hook ────────────────────────────────────────────────────
 
@@ -123,11 +124,43 @@ TargetItem.displayName = 'TargetItem';
 
 // ─── Analysis Panel ───────────────────────────────────────────────────────────
 
+// ─── Provenance strip ─────────────────────────────────────────────────────────
+
+const Provenance = memo(({ analysis }: { analysis: AIAnalysis }) => {
+  const degraded = analysis.degraded === true;
+  const bars = analysis.barsAnalyzed;
+  const model = analysis.modelAvailable ? (analysis.modelVersion ?? 'model') : 'no model';
+  return (
+    <div style={{ ...ab.provenance, ...(degraded ? ab.provenanceDegraded : null) }}>
+      <span style={ab.provItem}>{degraded ? <><AlertTriangle size="1em" aria-hidden="true" /> DEGRADED</> : '● LIVE'}</span>
+      <span style={ab.provItem}>model: {model}</span>
+      {bars !== undefined && <span style={ab.provItem}>bars: {bars}</span>}
+      {analysis.dataSource && <span style={ab.provItem}>src: {analysis.dataSource}</span>}
+    </div>
+  );
+});
+Provenance.displayName = 'Provenance';
+
+// ─── Analysis Panel ───────────────────────────────────────────────────────────
+
 const AnalysisPanel = memo(({ analysis }: { analysis: AIAnalysis }) => {
   const summary = useTypewriter(analysis.summary, 14);
 
+  // Server-supplied model importances win; the nearest signal's own features
+  // are the fallback so an older cached payload still renders something real.
+  const featureBars = React.useMemo(() => {
+    const src = analysis.features?.length
+      ? analysis.features
+      : (analysis.context.nearestSignal?.features ?? []);
+    return [...src].sort((a, b) => b.importance - a.importance).slice(0, 6);
+  }, [analysis.features, analysis.context.nearestSignal]);
+
   return (
     <div style={ab.analysisPanel}>
+      {/* Where this answer came from — shown before the answer itself, so a
+          placeholder can never be mistaken for a read of the market. */}
+      <Provenance analysis={analysis} />
+
       {/* Regime + Action row */}
       <div style={ab.topRow}>
         <RegimeBadge regime={analysis.regime} confidence={analysis.regimeConfidence} />
@@ -155,20 +188,25 @@ const AnalysisPanel = memo(({ analysis }: { analysis: AIAnalysis }) => {
         </div>
       )}
 
-      {/* Feature importance */}
-      {analysis.context.nearestSignal?.features?.length ? (
+      {/* Feature importance — from the model that produced this verdict.
+          Falls back to the nearest ML signal's own features when the server
+          did not supply any. Previously this read only
+          `context.nearestSignal.features`, which is part of the REQUEST and was
+          hard-coded null at the only place a click context is built, so the
+          section could never render. */}
+      {featureBars.length > 0 && (
         <div style={ab.section}>
-          <span style={ab.sectionLabel}>ML FEATURE IMPORTANCE</span>
+          <span style={ab.sectionLabel}>ML FEATURE IMPORTANCE · {analysis.modelVersion ?? 'model'}</span>
           <div style={{ marginTop: 6 }}>
-            {analysis.context.nearestSignal.features
-              .sort((a, b) => b.importance - a.importance)
-              .slice(0, 6)
-              .map((f) => (
-                <FeatureBar key={f.name} name={f.name} importance={f.importance} direction={f.direction} />
-              ))}
+            {featureBars.map((f) => (
+              <FeatureBar key={f.name} name={f.name} importance={f.importance} direction={f.direction} />
+            ))}
           </div>
+          <span style={ab.featureNote}>
+            Global model importance — which inputs this model relies on overall, not attribution for this call.
+          </span>
         </div>
-      ) : null}
+      )}
 
       {/* Price targets */}
       <div style={ab.section}>
@@ -187,7 +225,7 @@ const AnalysisPanel = memo(({ analysis }: { analysis: AIAnalysis }) => {
         <div style={ab.warningsBox}>
           {analysis.warnings.map((w, i) => (
             <div key={i} style={ab.warning}>
-              <span style={ab.warnIcon}>⚠</span>
+              <span style={ab.warnIcon}><AlertTriangle size="1em" aria-hidden /></span>
               {w}
             </div>
           ))}
@@ -300,7 +338,7 @@ const AIChartBot: React.FC = () => {
           <AnalysisLoading context={context} />
         ) : error ? (
           <div style={ab.errorBox}>
-            <span style={ab.errorIcon}>✕</span>
+            <span style={ab.errorIcon}><X size="1em" aria-hidden /></span>
             <span style={ab.errorText}>{error}</span>
             <button onClick={handleClear} style={ab.retryBtn}>RETRY</button>
           </div>
@@ -354,7 +392,7 @@ const ab: Record<string, React.CSSProperties> = {
   },
   title: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 10, fontWeight: 700,
+    fontSize: 'var(--fs-micro)', fontWeight: 700,
     color: COLORS.neon.purple,
     letterSpacing: '0.12em',
   },
@@ -373,7 +411,7 @@ const ab: Record<string, React.CSSProperties> = {
     color: COLORS.text.muted,
     cursor: 'pointer',
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 9, padding: '3px 8px',
+    fontSize: 'var(--fs-micro)', padding: '3px 8px',
     letterSpacing: '0.06em',
   },
   content: { flex: 1, overflowY: 'auto' },
@@ -383,14 +421,14 @@ const ab: Record<string, React.CSSProperties> = {
     display: 'flex', alignItems: 'center', gap: 6,
     padding: '5px 10px', borderRadius: 6,
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 10, fontWeight: 700, letterSpacing: '0.06em',
+    fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '0.06em',
   },
-  regimeConf: { fontFamily: '"JetBrains Mono", monospace', fontSize: 9, marginLeft: 4 },
+  regimeConf: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', marginLeft: 4 },
   actionBadge: {
     display: 'flex', alignItems: 'center', gap: 8,
     padding: '5px 10px', borderRadius: 6, flex: 1,
   },
-  actionText: { fontFamily: '"JetBrains Mono", monospace', fontSize: 13, fontWeight: 900, letterSpacing: '0.08em' },
+  actionText: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-body)', fontWeight: 900, letterSpacing: '0.08em' },
   confBar: { flex: 1, height: 4, background: COLORS.bg.elevated, borderRadius: 2, overflow: 'hidden' },
   confFill: { height: '100%', borderRadius: 2, transition: 'width 600ms ease' },
   confLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 8, letterSpacing: '0.06em', flexShrink: 0 },
@@ -406,7 +444,7 @@ const ab: Record<string, React.CSSProperties> = {
   },
   summaryText: {
     fontFamily: '"Inter", sans-serif',
-    fontSize: 12, color: COLORS.text.primary,
+    fontSize: 'var(--fs-body)', color: COLORS.text.primary,
     lineHeight: 1.6, margin: 0,
   },
   cursor: { color: COLORS.neon.purple, animation: 'blink 1s step-end infinite' },
@@ -419,41 +457,59 @@ const ab: Record<string, React.CSSProperties> = {
   driverList: { margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4 },
   driverItem: {
     display: 'flex', alignItems: 'flex-start', gap: 6,
-    fontFamily: '"Inter", sans-serif', fontSize: 11,
+    fontFamily: '"Inter", sans-serif', fontSize: 'var(--fs-label)',
     color: COLORS.text.secondary, lineHeight: 1.4,
   },
   driverDot: { width: 4, height: 4, borderRadius: '50%', background: COLORS.neon.cyan, marginTop: 5, flexShrink: 0 },
+  provenance: {
+    display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center',
+    padding: '4px 8px', borderRadius: 4,
+    background: COLORS.bg.elevated,
+    border: `1px solid ${COLORS.bg.divider}`,
+  },
+  provenanceDegraded: {
+    background: `${COLORS.neon.amber}0d`,
+    border: `1px solid ${COLORS.neon.amber}44`,
+  },
+  provItem: {
+    fontFamily: '"JetBrains Mono", monospace',
+    fontSize: 8, color: COLORS.text.muted, letterSpacing: '0.06em',
+  },
+  featureNote: {
+    fontFamily: '"Inter", sans-serif', fontSize: 'var(--fs-micro)',
+    color: COLORS.text.muted, lineHeight: 1.4, marginTop: 4, display: 'block',
+  },
   featureRow: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 },
-  featureName: { fontFamily: '"JetBrains Mono", monospace', fontSize: 9, color: COLORS.text.muted, width: 100, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  featureName: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.text.muted, width: 100, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   featureBarBg: { flex: 1, height: 4, background: COLORS.bg.elevated, borderRadius: 2, overflow: 'hidden' },
   featureBarFill: { height: '100%', borderRadius: 2, transition: 'width 400ms ease' },
-  featureImportance: { fontFamily: '"JetBrains Mono", monospace', fontSize: 9, fontWeight: 700, width: 28, textAlign: 'right' },
+  featureImportance: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', fontWeight: 700, width: 28, textAlign: 'right' },
   targetsGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginTop: 6 },
   targetItem: { borderRadius: 6, padding: '8px 10px', background: COLORS.bg.elevated, display: 'flex', flexDirection: 'column', gap: 3 },
   targetLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 8, fontWeight: 700, letterSpacing: '0.1em' },
-  targetPrice: { fontFamily: '"JetBrains Mono", monospace', fontSize: 12, fontWeight: 700 },
-  targetDiff:  { fontFamily: '"JetBrains Mono", monospace', fontSize: 9 },
+  targetPrice: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-body)', fontWeight: 700 },
+  targetDiff:  { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)'},
   riskBox: {
     background: COLORS.risk.bg,
     border: `1px solid ${COLORS.loss.border}`,
     borderRadius: 6, padding: '8px 12px',
   },
-  riskText: { fontFamily: '"Inter", sans-serif', fontSize: 11, color: COLORS.text.secondary, lineHeight: 1.5, margin: '4px 0 0' },
+  riskText: { fontFamily: '"Inter", sans-serif', fontSize: 'var(--fs-label)', color: COLORS.text.secondary, lineHeight: 1.5, margin: '4px 0 0' },
   warningsBox: { display: 'flex', flexDirection: 'column', gap: 4 },
   warning: {
     display: 'flex', alignItems: 'flex-start', gap: 6,
-    fontFamily: '"Inter", sans-serif', fontSize: 10,
+    fontFamily: '"Inter", sans-serif', fontSize: 'var(--fs-micro)',
     color: COLORS.neon.amber, lineHeight: 1.4,
     background: `${COLORS.neon.amber}0d`,
     border: `1px solid ${COLORS.neon.amber}33`,
     borderRadius: 4, padding: '5px 8px',
   },
-  warnIcon: { flexShrink: 0, fontSize: 10 },
+  warnIcon: { flexShrink: 0, fontSize: 'var(--fs-micro)'},
   timestamp: { fontFamily: '"JetBrains Mono", monospace', fontSize: 8, color: COLORS.text.muted, letterSpacing: '0.06em', textAlign: 'right' },
   clickPrompt: { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '32px 20px', gap: 12, textAlign: 'center' },
   promptIcon: { opacity: 0.7 },
-  promptTitle: { fontFamily: '"JetBrains Mono", monospace', fontSize: 12, color: COLORS.text.secondary, margin: 0, letterSpacing: '0.04em' },
-  promptSub: { fontFamily: '"Inter", sans-serif', fontSize: 11, color: COLORS.text.muted, margin: 0, lineHeight: 1.6, maxWidth: 260 },
+  promptTitle: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-body)', color: COLORS.text.secondary, margin: 0, letterSpacing: '0.04em' },
+  promptSub: { fontFamily: '"Inter", sans-serif', fontSize: 'var(--fs-label)', color: COLORS.text.muted, margin: 0, lineHeight: 1.6, maxWidth: 260 },
   loadingPanel: { padding: '16px 14px', display: 'flex', flexDirection: 'column', gap: 10 },
   loadingHeader: { display: 'flex', alignItems: 'center', gap: 8 },
   loadingSpinner: {
@@ -462,23 +518,23 @@ const ab: Record<string, React.CSSProperties> = {
     borderTopColor: COLORS.neon.purple,
     animation: 'spin 0.8s linear infinite',
   },
-  loadingTitle: { fontFamily: '"JetBrains Mono", monospace', fontSize: 10, color: COLORS.neon.purple, letterSpacing: '0.1em' },
+  loadingTitle: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.neon.purple, letterSpacing: '0.1em' },
   loadingPrice: { display: 'flex', gap: 10, alignItems: 'center' },
-  loadingLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 9, color: COLORS.text.muted, letterSpacing: '0.08em', width: 40 },
-  loadingVal: { fontFamily: '"JetBrains Mono", monospace', fontSize: 12, color: COLORS.text.primary, fontWeight: 700 },
+  loadingLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.text.muted, letterSpacing: '0.08em', width: 40 },
+  loadingVal: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-body)', color: COLORS.text.primary, fontWeight: 700 },
   loadingSteps: { display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 },
   loadingStep: { display: 'flex', alignItems: 'center', gap: 8 },
   loadingStepDot: { width: 4, height: 4, borderRadius: '50%', background: COLORS.neon.purple, opacity: 0.6 },
-  loadingStepText: { fontFamily: '"JetBrains Mono", monospace', fontSize: 10, color: COLORS.text.muted },
+  loadingStepText: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.text.muted },
   errorBox: { padding: '16px 14px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 },
-  errorIcon: { fontSize: 20, color: COLORS.loss.base },
-  errorText: { fontFamily: '"Inter", sans-serif', fontSize: 11, color: COLORS.text.secondary, textAlign: 'center' },
+  errorIcon: { fontSize: 'var(--fs-head)', color: COLORS.loss.base },
+  errorText: { fontFamily: '"Inter", sans-serif', fontSize: 'var(--fs-label)', color: COLORS.text.secondary, textAlign: 'center' },
   retryBtn: {
     background: COLORS.bg.elevated,
     border: `1px solid ${COLORS.bg.divider}`,
     borderRadius: 4, color: COLORS.text.secondary,
     cursor: 'pointer', fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 10, padding: '5px 12px', letterSpacing: '0.06em',
+    fontSize: 'var(--fs-micro)', padding: '5px 12px', letterSpacing: '0.06em',
   },
 };
 

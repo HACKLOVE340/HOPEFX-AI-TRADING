@@ -8,7 +8,7 @@ import { Card, SectionHeader, Field, Input, Button, StatusBadge } from './ui';
 import { extractApiError } from '../../lib/utils';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { useStore, selectUser } from '../../store';
-
+import { CheckCircle2, ClipboardList, KeyRound, XCircle } from 'lucide-react';
 const ApiKeysSection: React.FC = () => {
   const confirm = useConfirm();
   const toast   = useToast();
@@ -103,20 +103,20 @@ const ApiKeysSection: React.FC = () => {
 
   return (
     <div>
-      <SectionHeader icon="🔑" title="API Keys" description="Generate keys to access HOPEFX programmatically. Keys are shown once — store them securely." />
+      <SectionHeader icon={<KeyRound size={18} aria-hidden />} title="API Keys" description="Generate keys to access HOPEFX programmatically. Keys are shown once — store them securely." />
 
       {/* Revealed key banner */}
       {revealedKey && (
         <div style={{
-          padding: '16px 20px', background: '#052e16', border: '1px solid #166534',
+          padding: '16px 20px', background: 'var(--gain)', border: '1px solid #166534',
           borderRadius: 12, marginBottom: 20,
         }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#22c55e', marginBottom: 8 }}>
-            ✅ API key created — copy it now. It will not be shown again.
+          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--gain)', marginBottom: 8 }}>
+            <CheckCircle2 size="1em" aria-hidden /> API key created — copy it now. It will not be shown again.
           </div>
           <div style={{
-            fontFamily: 'JetBrains Mono, monospace', fontSize: 13, color: '#f1f5f9',
-            background: '#0f172a', padding: '10px 14px', borderRadius: 8,
+            fontFamily: 'JetBrains Mono, monospace', fontSize: 'var(--fs-body)', color: 'var(--text-strong)',
+            background: 'var(--surface)', padding: '10px 14px', borderRadius: 8,
             wordBreak: 'break-all', letterSpacing: '0.02em',
           }}>
             {revealedKey.api_key}
@@ -127,13 +127,13 @@ const ApiKeysSection: React.FC = () => {
               size="sm"
               onClick={() => navigator.clipboard.writeText(revealedKey.api_key)}
             >
-              📋 Copy
+              <ClipboardList size="1em" aria-hidden /> Copy
             </Button>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setRevealedKey(null)}
-              style={{ color: '#64748b' }}
+              style={{ color: 'var(--text-muted)' }}
             >
               Dismiss
             </Button>
@@ -143,7 +143,7 @@ const ApiKeysSection: React.FC = () => {
 
       {/* Create new key */}
       <Card>
-        <h3 style={{ fontSize: 15, fontWeight: 700, color: '#e2e8f0', marginTop: 0, marginBottom: 16 }}>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 16 }}>
           Create new key
         </h3>
         <Field label="Key name" description="A label to identify this key (e.g. 'My trading bot').">
@@ -161,11 +161,11 @@ const ApiKeysSection: React.FC = () => {
                 key={scope}
                 onClick={() => toggleScope(scope)}
                 style={{
-                  padding: '6px 14px', borderRadius: 20, fontSize: 13, fontWeight: 600,
+                  padding: '6px 14px', borderRadius: 20, fontSize: 'var(--fs-body)', fontWeight: 600,
                   cursor: 'pointer', transition: 'all 0.15s',
-                  background: newKeyScopes.includes(scope) ? '#1e3a5f' : '#0f172a',
-                  border: `1px solid ${newKeyScopes.includes(scope) ? '#3b82f6' : '#334155'}`,
-                  color: newKeyScopes.includes(scope) ? '#60a5fa' : '#64748b',
+                  background: newKeyScopes.includes(scope) ? 'var(--accent-soft)' : 'var(--surface)',
+                  border: `1px solid ${newKeyScopes.includes(scope) ? 'var(--link)' : 'var(--border-strong)'}`,
+                  color: newKeyScopes.includes(scope) ? 'var(--link)' : 'var(--text-muted)',
                 }}
               >
                 {scope}
@@ -173,7 +173,7 @@ const ApiKeysSection: React.FC = () => {
             ))}
           </div>
         </Field>
-        {createError && <div style={{ fontSize: 13, color: '#f87171', marginBottom: 10 }}>❌ {createError}</div>}
+        {createError && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: 10 }}><XCircle size="1em" aria-hidden /> {createError}</div>}
         <Button
           onClick={handleCreate}
           loading={creating}
@@ -185,30 +185,30 @@ const ApiKeysSection: React.FC = () => {
 
       {/* Existing keys */}
       <Card>
-        <h3 style={{ fontSize: 15, fontWeight: 700, color: '#e2e8f0', marginTop: 0, marginBottom: 16 }}>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 16 }}>
           Active keys
         </h3>
         {loading ? (
-          <div style={{ color: '#64748b', fontSize: 13 }}>Loading keys…</div>
+          <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>Loading keys…</div>
         ) : loadError ? (
           <ErrorBanner message={`${loadError} This is not the same as having none — do not assume no keys are live.`} />
         ) : keys.length === 0 ? (
-          <div style={{ color: '#64748b', fontSize: 13 }}>No API keys yet.</div>
+          <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>No API keys yet.</div>
         ) : (
           keys.map((key) => (
             <div key={key.key_id} style={{
               display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
-              padding: '14px 0', borderBottom: '1px solid #1e293b',
+              padding: '14px 0', borderBottom: '1px solid var(--border)',
             }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  <span style={{ fontSize: 14, fontWeight: 600, color: '#e2e8f0' }}>{key.name}</span>
+                  <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>{key.name}</span>
                   <StatusBadge status="info" label={key.scopes.join(', ')} />
                 </div>
-                <div style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 12, color: '#64748b', marginBottom: 2 }}>
+                <div style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 2 }}>
                   {key.key_prefix}
                 </div>
-                <div style={{ fontSize: 11, color: '#475569' }}>
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>
                   Created {new Date(key.created_at).toLocaleDateString()}
                   {key.last_used && ` · Last used ${new Date(key.last_used).toLocaleDateString()}`}
                 </div>

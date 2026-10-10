@@ -295,15 +295,14 @@ class TestBrokerCancelAll:
         flag = tmp_path / "ks.flag"
         return KillSwitch(flag_file=flag, deactivation_token="tok")
 
-    def test_no_broker_found_logs_warning(self, tmp_path):
+    def test_no_broker_found_logs_warning(self, tmp_path, caplog):
         """When no broker is registered, _broker_cancel_all logs a warning and returns."""
         ks = self._make_ks(tmp_path)
-        with (
-            patch("kill_switch.KillSwitch._broker_cancel_all") as mock_cancel,
-        ):
-            mock_cancel.return_value = None
-            ks.activate("test-no-broker")
-        mock_cancel.assert_called_once_with("test-no-broker")
+        with patch.object(ks, "_resolve_active_broker", return_value=None) as resolve:
+            with caplog.at_level("WARNING", logger="kill_switch"):
+                ks._broker_cancel_all("test-no-broker")
+        resolve.assert_called_once_with()
+        assert "no active broker found" in caplog.text
 
     def test_broker_cancel_all_called_on_activate(self, tmp_path):
         """activate() must call _broker_cancel_all after setting the flag."""
@@ -316,11 +315,44 @@ class TestBrokerCancelAll:
         mock_cancel.assert_called_once_with("drawdown")
         assert ks.is_active()
 
-    def test_broker_cancel_all_no_engine_no_router(self, tmp_path):
-        """When both engine and router imports fail, logs warning and returns."""
+    def test_broker_cancel_all_resolves_through_app_state(self, tmp_path, monkeypatch):
+        """The production resolution path — the one that actually works.
+
+        Every other test in this class manufactures
+        ``execution.engine.get_active_broker`` with ``create=True``. That symbol
+        does not exist: ``execution/engine.py`` defines ``ExecutionEngine`` and
+        no module-level accessor. So those tests exercise step 1 of
+        ``_resolve_active_broker``, which can never resolve in production, and
+        would pass identically whether or not the kill switch could reach a
+        broker at all. That is how S-38 stayed green while the kill switch
+        silently skipped the broker cancel on every activation.
+
+        Step 3, ``core.app_state.app_state.broker``, is the one that resolves,
+        because ComponentRegistry publishes the broker there at startup. It is
+        covered in detail in test_kill_switch_broker_cancel_resolution.py; this
+        case keeps the load suite honest about which path it is proving.
+        """
+        from core.app_state import app_state
+
         ks = self._make_ks(tmp_path)
+        mock_broker = MagicMock()
+        mock_broker.cancel_all_orders.return_value = True
+        mock_broker.name = "AppStateBroker"
+        monkeypatch.setattr(app_state, "broker", mock_broker, raising=False)
+
+        ks._broker_cancel_all("app-state-path")
+
+        mock_broker.cancel_all_orders.assert_called_once()
+
+    def test_broker_cancel_all_no_engine_no_router(self, tmp_path, monkeypatch):
+        """When every resolution step fails, logs warning and returns."""
+        from core.app_state import app_state
+
+        ks = self._make_ks(tmp_path)
+        # app_state is step 3 and must be cleared too, or this asserts nothing.
+        monkeypatch.setattr(app_state, "broker", None, raising=False)
         with patch.dict("sys.modules", {"execution.engine": None, "execution.smart_router": None}):
-            # Should not raise — both imports fail, broker is None
+            # Should not raise — every step fails, broker is None
             ks._broker_cancel_all("test")
 
     def test_broker_cancel_all_sync_broker(self, tmp_path):
@@ -383,30 +415,29 @@ class TestBrokerCancelAll:
         ks._broker_cancel_all("test-async-no-loop")
         assert called, "async cancel_all_orders was not called"
 
-    def test_broker_cancel_all_broker_raises(self, tmp_path):
+    def test_broker_cancel_all_broker_raises(self, tmp_path, caplog):
         """Exception in cancel_all_orders is caught and logged — never propagates."""
         ks = self._make_ks(tmp_path)
         mock_broker = MagicMock()
         mock_broker.cancel_all_orders.side_effect = RuntimeError("broker exploded")
         mock_broker.name = "BrokenBroker"
 
-        import execution.engine as eng
+        with patch.object(ks, "_resolve_active_broker", return_value=mock_broker):
+            with caplog.at_level("ERROR", logger="kill_switch"):
+                ks._broker_cancel_all("test-broker-raises")
+        mock_broker.cancel_all_orders.assert_called_once_with()
+        assert "broker exploded" in caplog.text
 
-        eng.get_active_broker = lambda: mock_broker
-        # Must not raise
-        ks._broker_cancel_all("test-broker-raises")
-
-    def test_broker_cancel_all_no_cancel_method(self, tmp_path):
+    def test_broker_cancel_all_no_cancel_method(self, tmp_path, caplog):
         """Broker without cancel_all_orders logs warning and returns cleanly."""
         ks = self._make_ks(tmp_path)
         mock_broker = MagicMock(spec=[])  # no cancel_all_orders attribute
         mock_broker.name = "NoCancelBroker"
 
-        import execution.engine as eng
-
-        eng.get_active_broker = lambda: mock_broker
-        # Must not raise
-        ks._broker_cancel_all("test-no-method")
+        with patch.object(ks, "_resolve_active_broker", return_value=mock_broker):
+            with caplog.at_level("WARNING", logger="kill_switch"):
+                ks._broker_cancel_all("test-no-method")
+        assert "has no cancel_all_orders method" in caplog.text
 
     def test_broker_cancel_all_via_router_fallback(self, tmp_path):
         """Falls back to smart router's broker when engine has no active broker."""

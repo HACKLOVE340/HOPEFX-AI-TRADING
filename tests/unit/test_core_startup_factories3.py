@@ -77,8 +77,8 @@ async def test_init_model_registry_import_error(monkeypatch):
     s = _mock_state()
     with patch.dict("sys.modules", {"ml.model_registry": None}):
         result = await sf.init_model_registry(s)
-    # Import error in dev is non-fatal — returns True
-    assert result is True
+    # Import error in dev is non-fatal, but there is no registry instance to expose.
+    assert result is None
 
 
 @pytest.mark.asyncio
@@ -89,11 +89,11 @@ async def test_init_model_registry_no_active_version(monkeypatch):
     mock_reg = MagicMock()
     mock_reg._load.return_value = {"versions": {"v1": {}}, "active_version": None}
     mock_reg.verify_active.return_value = (True, "ok")
-    mock_module = MagicMock(ModelRegistry=MagicMock(return_value=mock_reg))
+    mock_module = MagicMock(get_registry=MagicMock(return_value=mock_reg))
 
     with patch.dict("sys.modules", {"ml.model_registry": mock_module}):
         result = await sf.init_model_registry(s)
-    assert result is True
+    assert result is mock_reg
 
 
 @pytest.mark.asyncio
@@ -104,11 +104,11 @@ async def test_init_model_registry_integrity_ok(monkeypatch):
     mock_reg = MagicMock()
     mock_reg._load.return_value = {"versions": {"v1": {}}, "active_version": "v1"}
     mock_reg.verify_active.return_value = (True, "SHA-256 OK")
-    mock_module = MagicMock(ModelRegistry=MagicMock(return_value=mock_reg))
+    mock_module = MagicMock(get_registry=MagicMock(return_value=mock_reg))
 
     with patch.dict("sys.modules", {"ml.model_registry": mock_module}):
         result = await sf.init_model_registry(s)
-    assert result is True
+    assert result is mock_reg
 
 
 @pytest.mark.asyncio
@@ -119,12 +119,12 @@ async def test_init_model_registry_integrity_fail_dev(monkeypatch):
     mock_reg = MagicMock()
     mock_reg._load.return_value = {"versions": {"v1": {}}, "active_version": "v1"}
     mock_reg.verify_active.return_value = (False, "hash mismatch")
-    mock_module = MagicMock(ModelRegistry=MagicMock(return_value=mock_reg))
+    mock_module = MagicMock(get_registry=MagicMock(return_value=mock_reg))
 
     with patch.dict("sys.modules", {"ml.model_registry": mock_module}):
         result = await sf.init_model_registry(s)
-    # In dev, integrity failure is non-fatal — returns True
-    assert result is True
+    # In dev, integrity failure is non-fatal but the inspected registry remains visible.
+    assert result is mock_reg
 
 
 # ── init_config ───────────────────────────────────────────────────────────────

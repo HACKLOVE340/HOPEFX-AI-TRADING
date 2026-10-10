@@ -1,5 +1,8 @@
 # Deploying HOPEFX to a VPS (auto-deploy from GitHub `main`)
 
+> Part of the deployment guide set routed from [`DEPLOYMENT.md`](../DEPLOYMENT.md),
+> which is authoritative where the two differ. This page covers push-to-deploy.
+
 This sets up **push-to-deploy**: every push to `main` SSHes into your VPS, pulls
 the latest code, and runs `docker compose build && up` with a health check.
 
@@ -64,15 +67,13 @@ git clone https://github.com/HACKLOVE340/HOPEFX-AI-TRADING.git
 cd HOPEFX-AI-TRADING
 
 # --- 1d. Create the production .env (NEVER committed) ---
-cp .env.example .env
-nano .env
-#   Set at minimum:
-#     APP_ENV=production
-#     DATABASE_URL=postgresql+asyncpg://hopefx:<db-pass>@postgres:5432/hopefx
-#     REDIS_URL=redis://redis:6379/0
-#     ALLOWED_ORIGINS=https://your-domain.com
-#     JWT_SECRET / secret keys  (generate strong random values)
-#     (optional) FINNHUB_API_KEY, TWELVE_API_KEY, etc.
+python3 scripts/bootstrap_env.py --domain your-domain.com
+#   Generates every secret and keeps the three copies of the database password
+#   (POSTGRES_PASSWORD, DB_PASSWORD, DATABASE_URL) and the two of the Redis
+#   password in agreement. Do NOT copy .env.example to .env: its CHANGE_ME
+#   placeholders fail startup validation, and the Redis URL it shows has no
+#   password, which docker-compose.yml's Redis rejects.
+#   Afterwards add optional keys (FINNHUB_API_KEY, ANTHROPIC_API_KEY, ...).
 ```
 
 > The DB/Redis hostnames are the **compose service names** (`postgres`, `redis`),

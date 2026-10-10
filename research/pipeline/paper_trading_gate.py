@@ -163,13 +163,13 @@ class PaperTradingGate:
 
     # ── Fill tracking ─────────────────────────────────────────────────────────
 
-    def record_fill(self, pnl: float = 0.0) -> int:
+    def record_fill(self, pnl: float | None = None) -> int:
         """
         Record a confirmed paper trading fill.
 
         Parameters
         ----------
-        pnl : Profit/loss of the fill in account currency.
+        pnl : Measured profit/loss in account currency, or None when unmeasured.
 
         Returns
         -------
@@ -179,7 +179,7 @@ class PaperTradingGate:
         self._state.setdefault("fills", []).append(
             {
                 "ts": datetime.now(UTC).isoformat(),
-                "pnl": float(pnl),
+                "pnl": float(pnl) if pnl is not None else None,
             }
         )
         # Keep only last 1000 fills in memory to bound file size

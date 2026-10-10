@@ -15,31 +15,150 @@ const config: Config = {
     },
     extend: {
       colors: {
-        // Terminal palette
-        terminal: {
-          bg:       '#080c14',
-          surface:  '#0d1421',
-          raised:   '#111827',
-          border:   '#1e2d3d',
-          muted:    '#1a2535',
+        // ── Obsidian & Gold stock-palette remap ────────────────────────────
+        // main-line pages are written against Tailwind's default palette
+        // (blue-600 buttons, slate-900 panels, emerald gains…). The approved
+        // identity is Obsidian & Gold, so the default ramps are re-aimed at
+        // the token values instead of re-editing ~100 components. Same hue
+        // ROLE, different paint: blues/golds for actions, the obsidian ramp
+        // for neutrals, gain/loss/warn for state.
+        slate: {
+          50: '#f4f2ee', 100: '#e8e6e1', 200: '#d5d3cd', 300: '#b3b1ab',
+          400: '#8a8d93', 500: '#7a8087', 600: '#565b62', 700: '#343a43',
+          800: '#1a1e24', 900: '#14171b', 950: '#0e1013',
         },
-        // Neon accents
+        gray: {
+          50: '#f4f2ee', 100: '#e8e6e1', 200: '#d5d3cd', 300: '#b3b1ab',
+          400: '#8a8d93', 500: '#7a8087', 600: '#565b62', 700: '#343a43',
+          800: '#1a1e24', 900: '#14171b', 950: '#0e1013',
+        },
+        zinc: {
+          50: '#f4f2ee', 100: '#e8e6e1', 200: '#d5d3cd', 300: '#b3b1ab',
+          400: '#8a8d93', 500: '#7a8087', 600: '#565b62', 700: '#343a43',
+          800: '#1a1e24', 900: '#14171b', 950: '#0e1013',
+        },
+        neutral: {
+          50: '#f4f2ee', 100: '#e8e6e1', 200: '#d5d3cd', 300: '#b3b1ab',
+          400: '#8a8d93', 500: '#7a8087', 600: '#565b62', 700: '#343a43',
+          800: '#1a1e24', 900: '#14171b', 950: '#0e1013',
+        },
+        stone: {
+          50: '#f4f2ee', 100: '#e8e6e1', 200: '#d5d3cd', 300: '#b3b1ab',
+          400: '#8a8d93', 500: '#7a8087', 600: '#565b62', 700: '#343a43',
+          800: '#1a1e24', 900: '#14171b', 950: '#0e1013',
+        },
+        blue: {
+          50: '#faf5e8', 100: '#f3e8cf', 200: '#ecd9ae', 300: '#e3c584',
+          400: '#d9be8c', 500: '#c9a96a', 600: '#8a6d2f', 700: '#6b5524',
+          800: '#57492e', 900: '#3f3521', 950: '#262013',
+        },
+        sky: {
+          50: '#faf5e8', 100: '#f3e8cf', 200: '#ecd9ae', 300: '#e3c584',
+          400: '#d9be8c', 500: '#c9a96a', 600: '#8a6d2f', 700: '#6b5524',
+          800: '#57492e', 900: '#3f3521', 950: '#262013',
+        },
+        cyan: {
+          50: '#faf5e8', 100: '#f3e8cf', 200: '#ecd9ae', 300: '#e3c584',
+          400: '#d9be8c', 500: '#c9a96a', 600: '#8a6d2f', 700: '#6b5524',
+          800: '#57492e', 900: '#3f3521', 950: '#262013',
+        },
+        indigo: {
+          50: '#faf5e8', 100: '#f3e8cf', 200: '#ecd9ae', 300: '#e3c584',
+          400: '#d9be8c', 500: '#c9a96a', 600: '#8a6d2f', 700: '#6b5524',
+          800: '#57492e', 900: '#3f3521', 950: '#262013',
+        },
+        green: {
+          50: '#edf9f2', 100: '#dbf3e5', 200: '#b5e6cb', 300: '#7fd6a8',
+          400: '#2fbf71', 500: '#27a862', 600: '#1f8b52', 700: '#187244',
+          800: '#125a36', 900: '#0d452a', 950: '#07301d',
+        },
+        emerald: {
+          50: '#edf9f2', 100: '#dbf3e5', 200: '#b5e6cb', 300: '#7fd6a8',
+          400: '#2fbf71', 500: '#27a862', 600: '#1f8b52', 700: '#187244',
+          800: '#125a36', 900: '#0d452a', 950: '#07301d',
+        },
+        teal: {
+          50: '#edf9f2', 100: '#dbf3e5', 200: '#b5e6cb', 300: '#7fd6a8',
+          400: '#2fbf71', 500: '#27a862', 600: '#1f8b52', 700: '#187244',
+          800: '#125a36', 900: '#0d452a', 950: '#07301d',
+        },
+        lime: {
+          50: '#edf9f2', 100: '#dbf3e5', 200: '#b5e6cb', 300: '#7fd6a8',
+          400: '#2fbf71', 500: '#27a862', 600: '#1f8b52', 700: '#187244',
+          800: '#125a36', 900: '#0d452a', 950: '#07301d',
+        },
+        red: {
+          50: '#fdf1f1', 100: '#fbe0e1', 200: '#f8c1c3', 300: '#f2989b',
+          400: '#e5484d', 500: '#d93a3f', 600: '#c02f34', 700: '#a1282c',
+          800: '#832124', 900: '#691b1e', 950: '#451013',
+        },
+        rose: {
+          50: '#fdf1f1', 100: '#fbe0e1', 200: '#f8c1c3', 300: '#f2989b',
+          400: '#e5484d', 500: '#d93a3f', 600: '#c02f34', 700: '#a1282c',
+          800: '#832124', 900: '#691b1e', 950: '#451013',
+        },
+        amber: {
+          50: '#fef8ec', 100: '#fcefda', 200: '#fadfae', 300: '#f8c56b',
+          400: '#f5a524', 500: '#e09114', 600: '#c07c10', 700: '#9a640e',
+          800: '#7c510c', 900: '#63410a', 950: '#3f2a07',
+        },
+        yellow: {
+          50: '#fef8ec', 100: '#fcefda', 200: '#fadfae', 300: '#f8c56b',
+          400: '#f5a524', 500: '#e09114', 600: '#c07c10', 700: '#9a640e',
+          800: '#7c510c', 900: '#63410a', 950: '#3f2a07',
+        },
+        orange: {
+          50: '#fef8ec', 100: '#fcefda', 200: '#fadfae', 300: '#f8c56b',
+          400: '#f5a524', 500: '#e09114', 600: '#c07c10', 700: '#9a640e',
+          800: '#7c510c', 900: '#63410a', 950: '#3f2a07',
+        },
+        purple: {
+          50: '#f6f4fa', 100: '#ece8f5', 200: '#d7d0ea', 300: '#bfb1d8',
+          400: '#a695c4', 500: '#8d7bab', 600: '#71608d', 700: '#5a4d72',
+          800: '#453b58', 900: '#332c42', 950: '#201b2a',
+        },
+        violet: {
+          50: '#f6f4fa', 100: '#ece8f5', 200: '#d7d0ea', 300: '#bfb1d8',
+          400: '#a695c4', 500: '#8d7bab', 600: '#71608d', 700: '#5a4d72',
+          800: '#453b58', 900: '#332c42', 950: '#201b2a',
+        },
+        fuchsia: {
+          50: '#f6f4fa', 100: '#ece8f5', 200: '#d7d0ea', 300: '#bfb1d8',
+          400: '#a695c4', 500: '#8d7bab', 600: '#71608d', 700: '#5a4d72',
+          800: '#453b58', 900: '#332c42', 950: '#201b2a',
+        },
+        pink: {
+          50: '#fdf1f1', 100: '#fbe0e1', 200: '#f8c1c3', 300: '#f2989b',
+          400: '#e5484d', 500: '#d93a3f', 600: '#c02f34', 700: '#a1282c',
+          800: '#832124', 900: '#691b1e', 950: '#451013',
+        },
+        // ── end stock-palette remap ────────────────────────────────────────
+        // Obsidian & Gold — mature graphite terminal palette (2026-10-09 reskin).
+        // Names kept stable so existing class sites restyle in place.
+        terminal: {
+          bg:       '#0e1013',
+          surface:  '#14171b',
+          raised:   '#1a1e24',
+          border:   '#23272e',
+          muted:    '#1d2127',
+        },
+        // Champagne-gold accent family; semantics matured (no neon).
         neon: {
-          blue:   '#00d4ff',
-          green:  '#00ff88',
-          amber:  '#ffb800',
-          red:    '#ff3b5c',
-          purple: '#a855f7',
-          cyan:   '#06b6d4',
+          blue:   '#d9be8c',
+          green:  '#2fbf71',
+          amber:  '#f5a524',
+          red:    '#e5484d',
+          purple: '#a78bfa',
+          cyan:   '#c9a96a',
         },
         // P&L
-        bull:  '#00e676',
-        bear:  '#ff1744',
+        bull:  '#2fbf71',
+        bear:  '#e5484d',
         // Signal confidence
         conf: {
-          high:   '#00e676',
-          medium: '#ffb800',
-          low:    '#ff6b35',
+          high:   '#2fbf71',
+          medium: '#f5a524',
+          low:    '#e5484d',
         },
       },
       fontFamily: {
@@ -80,7 +199,102 @@ const config: Config = {
           to:   { boxShadow: '0 0 12px currentColor, 0 0 24px currentColor' },
         },
       },
+      // ── Semantic scale, 2026-09-14 ────────────────────────────────────
+      //
+      // Every entry below resolves to a token in src/index.css rather than to
+      // a literal, so a class written here follows the theme and the surface.
+      // `bg-surface` is correct in dark, in light, and on an AI page; the
+      // `terminal-*` and `neon-*` groups above are fixed literals and are not
+      // — they are kept because 201 files reference them, and they are the
+      // thing new code should stop reaching for.
+      //
+      // Naming is by ROLE, never by appearance: `text-dim`, not `text-grey`.
+      // Five different greys were doing "muted" before there were names for
+      // the jobs, which is how the pages drifted apart in the first place.
+      textColor: {
+        ink:       'var(--text)',
+        strong:    'var(--text-strong)',
+        dim:       'var(--text-dim)',
+        muted:     'var(--text-muted)',
+        faint:     'var(--text-faint)',
+        accent:    'var(--accent)',
+        'on-accent': 'var(--accent-ink)',
+        link:      'var(--link)',
+        gain:      'var(--gain)',
+        loss:      'var(--loss)',
+        warn:      'var(--warn)',
+        info:      'var(--info)',
+        model:     'var(--ai-model)',
+      },
+      backgroundColor: {
+        // Roles that existed for text and borders but not for fills, so a page
+        // needing a muted divider or a gain-coloured chip had to reach for a
+        // `terminal-*` / `neon-*` literal -- which does not follow the theme.
+        // Added when the landing page was moved onto tokens.
+        edge:      'var(--border)',
+        hairline:  'var(--hairline)',
+        gain:      'var(--gain)',
+        loss:      'var(--loss)',
+        warn:      'var(--warn)',
+        info:      'var(--info)',
+        base:      'var(--bg)',
+        surface:   'var(--surface)',
+        raised:    'var(--raised)',
+        sunken:    'var(--sunken)',
+        hover:     'var(--surface-hover)',
+        accent:    'var(--accent)',
+        'accent-soft': 'var(--accent-soft)',
+        overlay:   'var(--overlay)',
+      },
+      borderColor: {
+        gain:      'var(--gain)',
+        loss:      'var(--loss)',
+        warn:      'var(--warn)',
+        info:      'var(--info)',
+        edge:      'var(--border)',
+        'edge-strong': 'var(--border-strong)',
+        hairline:  'var(--hairline)',
+        accent:    'var(--accent)',
+        focus:     'var(--focus)',
+      },
+      ringColor: {
+        focus:     'var(--focus)',
+        accent:    'var(--accent)',
+      },
+      fontSize: {
+        // The seven-step scale. A page picks a ROLE; it does not pick a number.
+        micro: ['var(--fs-micro)', { lineHeight: 'var(--lh-snug)' }],
+        label: ['var(--fs-label)', { lineHeight: 'var(--lh-snug)', letterSpacing: 'var(--tracking-label)' }],
+        body:  ['var(--fs-body)',  { lineHeight: 'var(--lh-body)' }],
+        value: ['var(--fs-value)', { lineHeight: 'var(--lh-snug)' }],
+        title: ['var(--fs-title)', { lineHeight: 'var(--lh-snug)' }],
+        head:  ['var(--fs-head)',  { lineHeight: 'var(--lh-tight)' }],
+        hero:  ['var(--fs-hero)',  { lineHeight: 'var(--lh-tight)' }],
+        // Display — above hero. For a page title or the one figure the screen
+        // is for, never for sizing an emoji: see index.css.
+        'display-sm': ['var(--fs-display-sm)', { lineHeight: 'var(--lh-tight)' }],
+        display:      ['var(--fs-display)',    { lineHeight: 'var(--lh-tight)' }],
+        'display-lg': ['var(--fs-display-lg)', { lineHeight: 'var(--lh-tight)' }],
+      },
+      borderRadius: {
+        sm2:  'var(--r-sm)',
+        md2:  'var(--r-md)',
+        lg2:  'var(--r-lg)',
+        pill: 'var(--r-pill)',
+      },
+      transitionDuration: {
+        fast: 'var(--dur-fast)',
+        base: 'var(--dur-base)',
+        slow: 'var(--dur-slow)',
+      },
+      transitionTimingFunction: {
+        out:    'var(--ease-out)',
+        smooth: 'var(--ease-in-out)',
+      },
       boxShadow: {
+        e1: 'var(--e-1)',
+        e2: 'var(--e-2)',
+        e3: 'var(--e-3)',
         'terminal': '0 0 0 1px rgba(0,212,255,0.1), 0 4px 24px rgba(0,0,0,0.6)',
         'neon-blue': '0 0 8px rgba(0,212,255,0.4)',
         'neon-green': '0 0 8px rgba(0,255,136,0.4)',
@@ -99,6 +313,16 @@ const config: Config = {
         'grid-terminal': '32px 32px',
       },
       spacing: {
+        // Density scale — pro-max. Tighter than a consumer app on purpose:
+        // this is an instrument, and a trader wants more of the book on
+        // screen rather than more air around less of it.
+        s1: 'var(--sp-1)', s2: 'var(--sp-2)', s3: 'var(--sp-3)', s4: 'var(--sp-4)',
+        s5: 'var(--sp-5)', s6: 'var(--sp-6)', s7: 'var(--sp-7)', s8: 'var(--sp-8)',
+        card: 'var(--pad-card)',
+        row:  'var(--pad-row)',
+        grid: 'var(--gap-grid)',
+        'chip-x': 'var(--pad-chip-x)',
+        'chip-y': 'var(--pad-chip-y)',
         // Safe-area aware spacing tokens
         'safe-top':    'env(safe-area-inset-top,    0px)',
         'safe-right':  'env(safe-area-inset-right,  0px)',

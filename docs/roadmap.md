@@ -1,18 +1,22 @@
 # HOPEFX — Roadmap
 
-> Last updated: 2026-07-14 (v1.17)
+> Status reviewed: 2026-10-07. Milestone implementation checkboxes below are
+> historical; the current model and live-promotion gates are stated here and in
+> [A0](ai/MASTER_OUTSTANDING.md).
 
 ---
 
-## Current Status: Platform Complete — Paper Run Active
+## Current Status: Paper Trading — Promotion and Operations Gated
 
-All platform components are built, wired, and tested. The system is running in
-paper trading mode on OANDA practice. The only remaining gate before live trading
-is completing the paper run and flipping three environment variables.
+The platform is actively maintained in paper-trading mode. Live trading is not
+considered ready solely because the paper run reaches 30 days: model promotion,
+broker reconciliation, restart recovery, execution safety, security scans, and
+operator approval must also pass. Do not enable live trading by only flipping
+environment variables.
 
 | Component | Status |
 |-----------|--------|
-| ML model (`advanced_oos.pkl`) | ✅ 66.4% OOS accuracy, p=0.0000, 176 features, N=1,260 bars |
+| ML model | ⛔ No demonstrated edge on clean OOS validation; live strategy signals off |
 | Stacking ensemble (XGB+LGB+RF+ET) | ✅ Production |
 | Fractal geometry features (Lyapunov, HFD, DFA, ApEn) | ✅ Production |
 | EWC online learning (SGD + daily regime loop) | ✅ Production — enable with `ML_HOURLY_ENABLED=true` |
@@ -48,16 +52,19 @@ is completing the paper run and flipping three environment variables.
 | Docker + Kubernetes + Helm + ArgoCD | ✅ Production |
 | Chaos engineering (7 fault injection scenarios) | ✅ Production |
 | CI/CD (15 GitHub Actions workflows, mypy, bandit, ruff) | ✅ Production |
-| Test suite (2,560+ tests, 70% coverage gate) | ✅ CI green |
+| Test suite (2,560+ tests, 70% coverage gate) | ⚠️ Must be verified by current CI; local environments may lack test dependencies |
 | Dual license (AGPL-3.0 + commercial) | ✅ LICENSE-COMMERCIAL.md + CLA.md |
 
 ---
 
-## Milestone 1 — Statistical Robustness ✅ DONE
+## Milestone 1 — Statistical Robustness ⚠️ MODEL EDGE OPEN
 
-**Result:** Multi-symbol backtest (7 symbols: XAU/USD, BTC/USD, ETH/USD, EUR/USD,
-GBP/USD, Silver, Oil) confirmed N>919 trades. SE≤0.10 gate satisfied. OOS model
-validated: 66.4% accuracy, p=0.0000, N=1,260 bars, 176 features.
+**Historical implementation:** Multi-symbol backtest (7 symbols: XAU/USD,
+BTC/USD, ETH/USD, EUR/USD, GBP/USD, Silver, Oil) recorded N>919 trades and an
+SE≤0.10 gate. Earlier OOS accuracy claims do not establish a current edge:
+the [A0 investigation](audit/2026-09-24-a0-no-edge-investigation.md) found a
+clean retrain with AUC 0.499 OOS and 0.48 walk-forward. The model gate remains
+open despite the implementation checkboxes below.
 
 - [x] Multi-symbol backtest: XAU/USD N=302, BTC/USD N=69, ETH/USD N=257 → pooled N=628
 - [x] Expanded to 7 symbols → pooled N>919, SE≤0.10
@@ -91,11 +98,15 @@ enforced on all trading and ML endpoints, dunning active, marketplace complete.
 
 ---
 
-## Milestone 3 — Live OANDA Run ⏳ NEXT
+## Milestone 3 — Live OANDA Run ⛔ BLOCKED
 
-**Target:** First real-money trade on OANDA live account.
+**Target:** First real-money trade only after a candidate demonstrates edge,
+the paper and OANDA practice paths pass, reconciliation and execution safety
+are proven, and the owner approves promotion. Environment switches alone do
+not make this ready.
 
-Three switches to flip — no code changes required:
+- [ ] Demonstrate edge against the baseline on leakage-safe, purged OOS data
+- [ ] Run OANDA practice credentials through an order/status/reconciliation round trip
 
 - [ ] Complete 30-day paper trading run (gate: `data/oanda_paper_start.json`, started 2026-03-27)
 - [ ] 200+ paper trades logged with zero execution errors
@@ -224,7 +235,7 @@ after their respective paper trading gates are met.
 ## Running the ML Pipeline
 
 ```bash
-# Production model (176 features, 50-year data, 3-year OOS)
+# Research training example; do not promote a model from this command alone
 python ml/train_advanced.py --years 50 --oos-years 3
 
 # Stacking ensemble (XGB + LGB + RF + ET)

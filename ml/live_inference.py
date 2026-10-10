@@ -46,10 +46,50 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-_SAVED = Path(__file__).parent / "saved_models"
+from ml.model_paths import model_dir as _model_dir
+
+_SAVED = _model_dir()
 _MIN_BARS = 100  # minimum bars for reliable feature computation
 _CACHE_TTL = int(os.getenv("FEATURE_CACHE_TTL_SECONDS", "60"))  # 1-minute default
 _CACHE_PREFIX = "hopefx:features:"
+_LOCAL_ENVIRONMENTS = frozenset({"development", "dev", "test", "testing", "local"})
+
+
+def _registry_required() -> bool:
+    """Production-like environments may serve only the registry active artifact."""
+    return os.getenv("APP_ENV", "development").strip().lower() not in _LOCAL_ENVIRONMENTS
+
+
+def _active_registry_identity() -> tuple[Path, str, int | None] | None:
+    """Return the exact active artifact, version, and target horizon."""
+    try:
+        from ml.model_registry import get_registry, resolve_target_horizon_bars
+
+        registry = get_registry()
+        active = registry.active_version()
+        if not active:
+            return None
+        name = str(active.get("name") or "").strip()
+        path = registry.active_path()
+        if not name or path is None:
+            return None
+        return Path(path), name, resolve_target_horizon_bars(active)
+    except Exception as exc:
+        logger.warning("Serving model registry identity unavailable: %s", exc)
+        return None
+
+
+def _frame_timeframe_seconds(frame: pd.DataFrame) -> int | None:
+    """Measure the median serving bar interval without guessing missing timestamps."""
+    if not isinstance(frame.index, pd.DatetimeIndex) or len(frame) < 2:
+        return None
+    try:
+        seconds = float(frame.index.to_series().diff().dropna().median().total_seconds())
+    except Exception:
+        return None
+    if not np.isfinite(seconds) or seconds <= 0:
+        return None
+    return max(1, int(round(seconds)))
 
 
 # ── Feature cache ─────────────────────────────────────────────────────────────
@@ -179,67 +219,133 @@ class AdvancedModelPredictor:
         model_path: Path | None = None,
         min_bars: int = _MIN_BARS,
         cache: _FeatureCache | None = None,
+        model_version: str | None = None,
+        target_horizon_bars: int | None = None,
     ) -> None:
-        self.model_path = model_path or (_SAVED / "advanced_oos.pkl")
+        resolved_version = model_version
+        resolved_horizon = target_horizon_bars
+        if model_path is None:
+            identity = _active_registry_identity()
+            if identity is not None:
+                model_path, resolved_version, resolved_horizon = identity
+            else:
+                from ml.model_paths import find_model_file
+
+                model_path = find_model_file("advanced_oos.pkl") or (_SAVED / "advanced_oos.pkl")
+
+        self.model_path = Path(model_path)
         self.min_bars = min_bars
         self._model: Any | None = None
         self._feature_names: list | None = None
-        self._version = "advanced_oos_v1"
+        self._expected_registry_version = resolved_version
+        self._expected_target_horizon_bars = resolved_horizon
+        self._version = resolved_version or f"unregistered:{self.model_path.stem}"
+        self._target_horizon_bars = resolved_horizon
         self._cache: _FeatureCache = cache or _feature_cache
+        # The exact matrix handed to the model on the last successful scoring
+        # call. The drift guard in ml/inference_engine.py builds its *own*
+        # feature vector, which was never passed to the model — so it monitored
+        # a distribution nothing scored. Recording what the model actually saw
+        # is what lets the guard watch the right thing.
+        # See docs/HARDENING_BACKLOG.md S4-01.
+        self._last_scored_features: pd.DataFrame | None = None
+
+    @property
+    def target_horizon_bars(self) -> int | None:
+        """Exact bars-ahead target for the serving registry version, if proven."""
+        return self._target_horizon_bars
+
+    @property
+    def last_scored_features(self) -> pd.DataFrame | None:
+        """Feature matrix passed to the model on the last scoring call.
+
+        ``None`` when the most recent ``predict_proba`` returned neutral
+        without scoring (model missing, too few bars, feature build failed), so
+        a stale row is never mistaken for the current prediction's features.
+        """
+        return self._last_scored_features
 
     # ── Model loading ─────────────────────────────────────────────────────────
 
     def _verify_model_integrity(self) -> bool:
-        """Verify the model file's SHA-256 against ml/saved_models/registry.json.
+        """Bind serving bytes to the exact active registry version before load.
 
-        Fail CLOSED (return False) only when the resolved path is a
-        registry-tracked artifact whose checksum does not match — that indicates
-        tampering or a corrupt deploy, and joblib.load on a pickle is arbitrary
-        code execution. Untracked paths (dev/test models absent from the
-        registry) and an unreadable registry are allowed with a warning so local
-        workflows are not broken; the genuine tamper case is the only hard block.
+        Production-like environments refuse an unregistered path, an inactive
+        path, an unreadable registry, or a version mismatch. Local development
+        may use isolated fixture/research artifacts, but those keep an explicit
+        unregistered version label.
         """
         try:
-            import json
-            from pathlib import Path
+            from ml.model_registry import get_registry, resolve_target_horizon_bars
 
-            registry_path = Path(__file__).parent / "saved_models" / "registry.json"
-            if not registry_path.exists():
-                return True  # no registry available (dev) — cannot verify, allow
-
-            resolved = Path(self.model_path).resolve()
-            repo_root = Path(__file__).resolve().parents[1]
-            reg = json.loads(registry_path.read_text())
-            tracked: dict[Path, str] = {}
-            for v in reg.get("versions", {}).values():
-                f, s = v.get("file"), v.get("sha256")
-                if f and s:
-                    tracked[(repo_root / f).resolve()] = s
-
-            expected = tracked.get(resolved)
-            if expected is None:
+            registry = get_registry()
+            active = registry.active_version()
+            if not active:
+                if _registry_required():
+                    logger.error("REFUSING to load %s: ModelRegistry has no active version", self.model_path)
+                    return False
                 logger.warning(
-                    "Model %s is not registry-tracked — loading without checksum verification",
-                    resolved.name,
+                    "Model %s has no active registry identity; local environment allows it",
+                    self.model_path,
                 )
                 return True
 
-            from ml.verify_model import _sha256
+            active_name = str(active.get("name") or "").strip()
+            active_path = registry.active_path()
+            active_horizon = resolve_target_horizon_bars(active)
+            if not active_name or active_path is None:
+                if _registry_required():
+                    logger.error("REFUSING to load %s: active registry identity is incomplete", self.model_path)
+                    return False
+                return True
 
-            actual = _sha256(resolved)
-            if actual != expected:
+            if self._expected_registry_version and self._expected_registry_version != active_name:
                 logger.error(
-                    "REFUSING to load %s: SHA-256 mismatch (registry=%s actual=%s) — possible tampering",
-                    resolved.name,
-                    expected[:12],
-                    actual[:12],
+                    "REFUSING to load %s as %s: registry active version is %s",
+                    self.model_path,
+                    self._expected_registry_version,
+                    active_name,
                 )
                 return False
+
+            if self.model_path.resolve() != Path(active_path).resolve():
+                if _registry_required():
+                    logger.error(
+                        "REFUSING inactive/unregistered serving path %s; active path is %s",
+                        self.model_path,
+                        active_path,
+                    )
+                    return False
+                logger.warning(
+                    "Loading local unregistered model %s while registry active is %s",
+                    self.model_path,
+                    active_name,
+                )
+                return True
+
+            ok, reason = registry.verify(active_name)
+            if not ok:
+                logger.error("REFUSING registry active model %s: %s", active_name, reason)
+                return False
+
+            self._expected_registry_version = active_name
+            self._expected_target_horizon_bars = active_horizon
+            self._version = active_name
+            self._target_horizon_bars = active_horizon
             return True
         except Exception as exc:
-            # Infrastructure error (unreadable registry, etc.) — do not crash a
-            # dev environment; the genuine mismatch above already fails closed.
-            logger.warning("Model integrity check could not complete for %s: %s", self.model_path, exc)
+            if _registry_required():
+                logger.error(
+                    "REFUSING to load %s: serving registry verification failed: %s",
+                    self.model_path,
+                    exc,
+                )
+                return False
+            logger.warning(
+                "Model integrity registry unavailable for local artifact %s: %s",
+                self.model_path,
+                exc,
+            )
             return True
 
     def _load(self) -> bool:
@@ -252,7 +358,22 @@ class AdvancedModelPredictor:
             if not self._verify_model_integrity():
                 return False
 
-            payload = joblib.load(self.model_path)
+            # Defence in depth: the registry binds the exact serving version and
+            # SHA; the per-directory checksum manifest independently checks the
+            # artifact baseline before deserialisation.
+            from ml import _verify_checksum
+
+            if not _verify_checksum(self.model_path):
+                # _verify_checksum has already logged CRITICAL with the specifics.
+                logger.error(
+                    "REFUSING to load %s: it failed its integrity check against "
+                    "model_checksums.json. The file is present — this is a refusal, "
+                    "not a missing model.",
+                    self.model_path,
+                )
+                return False
+
+            payload = joblib.load(self.model_path)  # nosec B301 - integrity-checked immediately above
             # advanced_oos.pkl is a sklearn Pipeline (scaler + calibrated XGB)
             self._model = payload
             logger.info("AdvancedModelPredictor loaded: %s", self.model_path.name)
@@ -307,42 +428,16 @@ class AdvancedModelPredictor:
 
         # ── Cache miss — compute features ─────────────────────────────────────
         try:
-            from ml.advanced_features import build_advanced_features
+            # The TRAINING builder (build_extended_features, + data-layer
+            # features when reachable). This built build_advanced_features — the
+            # base 100 — and zero-filled the rest, so 93 of the committed model's
+            # 193 features were 0 on every call (prediction-component audit).
+            from ml.features_extended import build_inference_features
 
-            # build_advanced_features applies filtered target — we don't need
-            # the target for inference, so use use_filtered_target=False and
-            # take the last row of X.
-            X, _ = build_advanced_features(
-                ohlcv,
-                macro_df=macro_df,
-                horizon=1,
-                use_filtered_target=False,
-                min_move_atr=0.0,
-            )
-            if X.empty:
+            X = build_inference_features(ohlcv, macro_df=macro_df)
+            if X is None or X.empty:
                 return None
             result = X.iloc[[-1]]  # last bar only
-
-            # ── Inject data layer features (microstructure + sentiment + macro) ──
-            # These are appended as extra columns. The model fills missing columns
-            # with 0 if it was not trained on them — safe degradation.
-            try:
-                from data_layer.orchestrator import orchestrator
-
-                dl_features = orchestrator.get_ml_features()
-                if dl_features:
-                    dl_row = pd.DataFrame([dl_features], index=result.index)
-                    # Only add columns not already present
-                    new_cols = [c for c in dl_row.columns if c not in result.columns]
-                    if new_cols:
-                        result = pd.concat([result, dl_row[new_cols]], axis=1).fillna(0.0)
-                        logger.debug(
-                            "Data layer injected %d features for %s",
-                            len(new_cols),
-                            symbol,
-                        )
-            except Exception as dl_exc:
-                logger.debug("Data layer feature injection skipped: %s", dl_exc)
 
             self._cache.set(symbol, last_ts, result)
             logger.debug("Feature cache MISS for %s @ %s — computed and cached", symbol, last_ts)
@@ -378,8 +473,44 @@ class AdvancedModelPredictor:
         - Feature building fails
         - The model raises an exception
         """
+        # Clear first: any early return below means we did not score, and the
+        # drift guard must not then check the previous call's vector (S4-01).
+        self._last_scored_features = None
+
+        from ml.model_eligibility import active_model_eligibility
+
+        serving_timeframe_s = _frame_timeframe_seconds(ohlcv)
+        if serving_timeframe_s is None:
+            logger.warning(
+                "AdvancedModelPredictor: refusing %s because serving timeframe cannot be measured",
+                symbol,
+            )
+            return 0.5
+        eligibility = active_model_eligibility(
+            symbol,
+            expected_path=self.model_path,
+            expected_timeframe_s=serving_timeframe_s,
+        )
+        if not eligibility.allowed:
+            logger.warning(
+                "AdvancedModelPredictor: refusing %s for %s (%s): %s",
+                eligibility.model,
+                symbol,
+                eligibility.code,
+                eligibility.reason,
+            )
+            return 0.5
+
         if not self._load():
             return 0.5
+
+        # A0 fix #5: refuse a model trained on feature DEFINITIONS that have
+        # since changed, before any column is built, aligned or zero-filled.
+        # Raised, not turned into 0.5: a neutral probability is blended with the
+        # online learner downstream and can still become a trade.
+        from ml.feature_set import assert_feature_set_compatible
+
+        assert_feature_set_compatible(self._model)
 
         if len(ohlcv) < self.min_bars:
             logger.debug(
@@ -410,44 +541,72 @@ class AdvancedModelPredictor:
                 logger.debug("MTF feature append failed (non-fatal): %s", mtf_exc)
 
         try:
-            # Align feature columns to what the model was trained on.
-            # Missing features (e.g. macro columns when no FRED key is set)
-            # are filled with 0 (neutral/unknown) so the model still runs.
+            # Align feature columns to the exact train-time contract. Missing
+            # required columns are missing evidence, not zeros. Zero-filling
+            # changes the model input distribution and can manufacture a score.
             if hasattr(self._model, "feature_names_in_"):
-                expected = list(self._model.feature_names_in_)
+                expected = [str(name) for name in self._model.feature_names_in_]
             elif hasattr(self._model, "steps") and hasattr(self._model.steps[0][1], "feature_names_in_"):
-                expected = list(self._model.steps[0][1].feature_names_in_)
+                expected = [str(name) for name in self._model.steps[0][1].feature_names_in_]
             else:
                 expected = None
 
             if expected is not None:
                 missing = [c for c in expected if c not in X.columns]
                 if missing:
-                    impute_frac = len(missing) / max(len(expected), 1)
-                    if impute_frac > 0.20:
-                        logger.warning(
-                            "High feature imputation: %d/%d (%.0f%%) columns zeroed for %s — "
-                            "MacroStore or data layer likely unavailable; signal quality degraded",
-                            len(missing),
-                            len(expected),
-                            impute_frac * 100,
-                            symbol,
-                        )
-                    else:
-                        logger.debug(
-                            "Filling %d missing features with 0 for %s",
-                            len(missing),
-                            symbol,
-                        )
-                    for col in missing:
-                        X[col] = 0.0
-                X = X[expected]  # enforce column order
+                    logger.error(
+                        "AdvancedModelPredictor: refusing score for %s because %d/%d required "
+                        "features are absent (examples=%s)",
+                        symbol,
+                        len(missing),
+                        len(expected),
+                        missing[:8],
+                    )
+                    return 0.5
+                X = X[expected]  # exact train-time order
 
-            # Replace any inf/nan that slipped through
-            X = X.replace([np.inf, -np.inf], np.nan).fillna(0.0)
-            proba = self._model.predict_proba(X)
-            prob_up = float(proba[0][1]) if proba.shape[1] > 1 else float(proba[0][0])
-            return float(np.clip(prob_up, 0.0, 1.0))
+            # Non-finite required inputs are also unmeasured. Coercing them to
+            # zero would silently change feature meaning, so refuse the score.
+            numeric_X = X.apply(pd.to_numeric, errors="coerce").replace([np.inf, -np.inf], np.nan)
+            invalid_count = int(numeric_X.isna().sum().sum())
+            if invalid_count:
+                logger.error(
+                    "AdvancedModelPredictor: refusing score for %s because the model input "
+                    "contains %d non-finite/non-numeric values",
+                    symbol,
+                    invalid_count,
+                )
+                return 0.5
+            X = numeric_X
+
+            # Resolve the positive-class column from the fitted estimator's
+            # declared classes. Assuming column 1 is P(1) silently reverses a
+            # valid classifier with classes_ == [1, 0], while accepting a
+            # one-class output invents a probability for an unknown contract.
+            classes = getattr(self._model, "classes_", None)
+            if classes is None and hasattr(self._model, "steps") and self._model.steps:
+                classes = getattr(self._model.steps[-1][1], "classes_", None)
+            labels = np.asarray(classes).tolist() if classes is not None else None
+            if (
+                not isinstance(labels, list)
+                or len(labels) != 2
+                or any(isinstance(label, (bool, np.bool_)) or not isinstance(label, (int, np.integer)) for label in labels)
+                or set(int(label) for label in labels) != {0, 1}
+            ):
+                raise ValueError("model classes_ must declare the exact binary label set {0, 1}")
+
+            proba = np.asarray(self._model.predict_proba(X), dtype=float)
+            if proba.shape != (1, 2):
+                raise ValueError(f"predict_proba returned shape {proba.shape}, expected (1, 2)")
+            positive_index = labels.index(1)
+            prob_up = float(proba[0, positive_index])
+            if not np.isfinite(prob_up) or not 0.0 <= prob_up <= 1.0:
+                raise ValueError("positive-class probability is not finite and within [0, 1]")
+
+            # Publish the exact feature matrix only after a valid score exists.
+            # InferenceEngine treats None as an abstention marker.
+            self._last_scored_features = X.copy()
+            return prob_up
         except Exception as exc:
             logger.warning("Model predict_proba failed: %s", exc)
             return 0.5
@@ -499,11 +658,45 @@ class AdvancedModelPredictor:
 _predictor: AdvancedModelPredictor | None = None
 
 
-def get_advanced_predictor() -> AdvancedModelPredictor:
-    """Return the module-level AdvancedModelPredictor singleton."""
+def _install_advanced_predictor(predictor: AdvancedModelPredictor | None) -> None:
+    """Install a verified hot-reload candidate, or clear a refused singleton."""
     global _predictor
+    _predictor = predictor
+
+
+def get_advanced_predictor() -> AdvancedModelPredictor:
+    """Return a singleton that follows the current registry serving identity."""
+    global _predictor
+    identity = _active_registry_identity()
+
     if _predictor is None:
         _predictor = AdvancedModelPredictor()
+        return _predictor
+
+    if identity is not None:
+        desired_path, desired_version, desired_horizon = identity
+        if (
+            _predictor.version != desired_version
+            or _predictor.model_path.resolve() != desired_path.resolve()
+            or _predictor.target_horizon_bars != desired_horizon
+        ):
+            logger.info(
+                "Serving model identity changed: %s -> %s; replacing lazy predictor",
+                _predictor.version,
+                desired_version,
+            )
+            _predictor = AdvancedModelPredictor(
+                model_path=desired_path,
+                model_version=desired_version,
+                target_horizon_bars=desired_horizon,
+            )
+    elif _registry_required() and not _predictor.version.startswith("unregistered:"):
+        logger.error(
+            "Serving registry identity disappeared; dropping cached predictor %s",
+            _predictor.version,
+        )
+        _predictor = AdvancedModelPredictor()
+
     return _predictor
 
 
@@ -544,7 +737,7 @@ class LiveInferenceLoop:
           "confidence": 0.44,
           "filtered": True | False,
           "filter_reason": "...",
-          "model_version": "advanced_oos_v1",
+          "model_version": "<registry-active-version>",
           "ts": "2025-01-01T12:00:00+00:00",
         }
     """
@@ -569,6 +762,7 @@ class LiveInferenceLoop:
         self._tick_count: int = 0
         self._error_count: int = 0
         self._last_signal: dict[str, Any] | None = None
+        self._last_eligibility_code: str | None = None
         self._lock = threading.Lock()
 
     def add_callback(self, fn: Callable[[dict[str, Any]], None]) -> None:
@@ -643,6 +837,16 @@ class LiveInferenceLoop:
             logger.debug("LiveInferenceLoop._fetch_macro: %s", exc)
             return None
 
+    def _check_model_eligibility(self, ohlcv: pd.DataFrame):
+        """Apply the authoritative gate to the exact frame about to be scored."""
+        from ml.model_eligibility import active_model_eligibility
+
+        return active_model_eligibility(
+            self.symbol,
+            expected_path=getattr(self._predictor, "model_path", None),
+            expected_timeframe_s=_frame_timeframe_seconds(ohlcv),
+        )
+
     def _apply_signal_filter(self, signal: dict[str, Any], ohlcv: pd.DataFrame) -> dict[str, Any]:
         """
         Run SignalFilter gates and annotate the signal dict.
@@ -663,10 +867,14 @@ class LiveInferenceLoop:
             signal["filter_reason"] = result.reason
             signal["filter_gate"] = result.gate
         except Exception as exc:
-            logger.debug("LiveInferenceLoop: signal filter failed: %s", exc)
-            signal["filtered"] = True  # pass-through on filter error
+            # A safety filter that cannot run is not permission to trade.
+            logger.error("LiveInferenceLoop: signal filter unavailable; blocking signal: %s", exc)
+            signal["direction"] = "neutral"
+            signal["probability"] = 0.5
+            signal["confidence"] = 0.0
+            signal["filtered"] = False
             signal["filter_reason"] = "filter_unavailable"
-            signal["filter_gate"] = ""
+            signal["filter_gate"] = "signal_filter"
         return signal
 
     async def _tick(self) -> None:
@@ -682,24 +890,66 @@ class LiveInferenceLoop:
             )
             return
 
-        macro = await self._fetch_macro(ohlcv)
-
         try:
-            signal = self._predictor.predict_signal(
-                ohlcv,
-                macro_df=macro,
-                symbol=self.symbol,
-                threshold_long=self.threshold_long,
-                threshold_short=self.threshold_short,
-            )
+            from ml.daily_aggregator import ensure_daily
+
+            model_ohlcv = ensure_daily(ohlcv, min_bars=self.min_bars)
         except Exception as exc:
-            logger.warning("LiveInferenceLoop: predict_signal failed: %s", exc)
-            self._error_count += 1
+            logger.error("LiveInferenceLoop: timeframe alignment failed for %s: %s", self.symbol, exc)
             return
+        if model_ohlcv is None:
+            logger.warning(
+                "LiveInferenceLoop: refusing %s score because serving timeframe is unproven or insufficient",
+                self.symbol,
+            )
+            return
+
+        macro = await self._fetch_macro(model_ohlcv)
+
+        # Observe promotion/rollback in long-lived loops without process restart.
+        self._predictor = get_advanced_predictor()
+
+        eligibility = self._check_model_eligibility(model_ohlcv)
+        self._last_eligibility_code = eligibility.code
+        if not eligibility.allowed:
+            # Publish a neutral, explicitly blocked status so operators can see
+            # why the loop is idle, but never call the ineligible model.
+            logger.error(
+                "LiveInferenceLoop: model %s is ineligible for %s (%s): %s",
+                eligibility.model or getattr(self._predictor, "version", "unknown"),
+                self.symbol,
+                eligibility.code,
+                eligibility.reason,
+            )
+            signal = {
+                "direction": "neutral",
+                "probability": 0.5,
+                "confidence": 0.0,
+                "model_version": eligibility.model or getattr(self._predictor, "version", "ineligible"),
+                "bars_used": len(ohlcv),
+                "last_close": float(ohlcv["close"].iloc[-1]) if "close" in ohlcv.columns else None,
+                "filtered": False,
+                "filter_reason": eligibility.reason,
+                "filter_gate": "model_eligibility",
+                "eligibility_code": eligibility.code,
+            }
+        else:
+            try:
+                signal = self._predictor.predict_signal(
+                    model_ohlcv,
+                    macro_df=macro,
+                    symbol=self.symbol,
+                    threshold_long=self.threshold_long,
+                    threshold_short=self.threshold_short,
+                )
+            except Exception as exc:
+                logger.warning("LiveInferenceLoop: predict_signal failed: %s", exc)
+                self._error_count += 1
+                return
+            signal = self._apply_signal_filter(signal, model_ohlcv)
 
         signal["symbol"] = self.symbol
         signal["ts"] = datetime.now(UTC).isoformat()
-        signal = self._apply_signal_filter(signal, ohlcv)
 
         with self._lock:
             self._last_signal = signal
@@ -755,5 +1005,6 @@ class LiveInferenceLoop:
                 "tick_count": self._tick_count,
                 "error_count": self._error_count,
                 "interval_seconds": self.interval_seconds,
+                "last_eligibility_code": self._last_eligibility_code,
                 "last_signal": self._last_signal,
             }

@@ -24,12 +24,21 @@ import logging
 import os
 from datetime import datetime, timezone
 
+from core.side import LONG_SPELLINGS, SHORT_SPELLINGS
+
 UTC = timezone.utc
-from typing import ClassVar
 
 logger = logging.getLogger(__name__)
 
 _reconciler_task: asyncio.Task | None = None
+
+# Spellings of a position side that `database.models.Position.side` actually
+# holds. It is a free-text String(10); `database/repositories/position_repository.py`
+# nets quantity for both "long" and "buy", which is the evidence that both are
+# written. Compared case-insensitively — see `_calc_pnl`. The sets are the ones
+# in core/side.py, the repository's single side vocabulary (MASTER_OUTSTANDING §A9).
+_LONG_SIDES = LONG_SPELLINGS
+_SHORT_SIDES = SHORT_SPELLINGS
 
 # How many consecutive mismatches for the same symbol before escalating to ERROR
 _MISMATCH_ALERT_THRESHOLD = 3
@@ -61,6 +70,7 @@ class PositionReconciler:
         self,
         session_factory,
         broker=None,
+        risk_manager=None,
         ws_manager=None,
         alert_engine=None,
         interval_seconds: int = 10,
@@ -69,6 +79,7 @@ class PositionReconciler:
     ):
         self._sf = session_factory
         self._broker = broker
+        self._risk_manager = risk_manager
         self._ws = ws_manager
         self._alert_engine = alert_engine
         self._interval = interval_seconds
@@ -106,22 +117,45 @@ class PositionReconciler:
         except ImportError:
             return
 
-        with self._sf() as session:
-            db_positions = session.query(DBPosition).filter_by(status="open").all()
-
-        if not db_positions:
-            return
-
-        # Fetch broker positions if available
-        broker_positions: ClassVar[dict] = {}
+        # The broker snapshot is the authority for exposure.  A successful
+        # snapshot, including an honest empty list, is the only event allowed
+        # to clear the RiskManager's restart-persistent unknown-state latch.
+        broker_positions: dict = {}
+        broker_snapshot_available = False
         if self._broker and hasattr(self._broker, "get_positions"):
             try:
                 raw = self._broker.get_positions()
                 if asyncio.iscoroutine(raw):
                     raw = await raw
-                broker_positions = {p.get("symbol", p): p for p in (raw or [])}
+                if raw is None:
+                    raise RuntimeError("broker returned no position snapshot")
+                raw_positions = list(raw)
+                for position in raw_positions:
+                    if isinstance(position, dict):  # noqa: SIM108 — audit-critical branch
+                        symbol = position.get("symbol")
+                    else:
+                        symbol = getattr(position, "symbol", None)
+                    if symbol:
+                        broker_positions[str(symbol)] = position
+                broker_snapshot_available = True
+                if self._risk_manager is not None:
+                    self._risk_manager.clear_position_state_unknown(raw_positions)
             except Exception as exc:
                 logger.warning("Could not fetch broker positions: %s", exc)
+                if self._risk_manager is not None:
+                    self._risk_manager.mark_position_state_unknown(
+                        f"authoritative broker position snapshot unavailable: {exc}",
+                    )
+        elif self._risk_manager is not None:
+            self._risk_manager.mark_position_state_unknown(
+                "authoritative broker position source is not configured",
+            )
+
+        with self._sf() as session:
+            db_positions = session.query(DBPosition).filter_by(status="open").all()
+
+        if not db_positions:
+            return
 
         # Fetch latest prices and update unrealized P&L
         updated = 0
@@ -150,7 +184,7 @@ class PositionReconciler:
                     updated += 1
 
             # ── Drift detection ───────────────────────────────────────────────
-            if broker_positions:
+            if broker_snapshot_available:
                 if pos.symbol not in broker_positions:
                     self._mismatches += 1
                     self._consecutive_mismatches[pos.symbol] = self._consecutive_mismatches.get(pos.symbol, 0) + 1
@@ -259,9 +293,9 @@ class PositionReconciler:
                 )
                 logger.critical("RECONCILE_KILL: %s", reason)
                 try:
-                    from kill_switch import KillSwitch
+                    from kill_switch import get_kill_switch
 
-                    KillSwitch().activate(reason)
+                    get_kill_switch().activate(reason)
                 except Exception as ks_exc:
                     logger.error("Could not activate kill switch on reconciliation breach: %s", ks_exc)
         except Exception as exc:
@@ -366,13 +400,16 @@ class PositionReconciler:
         # Notify via alert engine
         if self._alert_engine is not None:
             try:
+                # Positional: send_alert(level, message, data). The previous call
+                # passed title=, which is not a parameter, so every drift alert
+                # raised TypeError into the except below (F248).
                 await self._alert_engine.send_alert(
-                    title="⚠ Position Drift Detected",
-                    message=reason,
-                    level="critical",
+                    "critical",
+                    f"⚠ Position Drift Detected: {reason}",
+                    {"event": "position_drift", "reason": reason},
                 )
             except Exception as ae_exc:
-                logger.warning("Alert engine notification failed: %s", ae_exc)
+                logger.error("Alert engine notification failed: %s", ae_exc)
 
         # Instruct risk manager to halt if available
         try:
@@ -386,24 +423,87 @@ class PositionReconciler:
             logger.warning("Could not halt risk manager: %s", rm_exc)
 
     async def _get_price(self, symbol: str) -> float | None:
-        """Fetch latest price. Uses yfinance with a short timeout."""
-        try:
-            import yfinance as yf
+        """Fetch the latest price from the platform's own market-data feed.
 
-            ticker = yf.Ticker(symbol)
-            hist = ticker.history(period="1d", interval="1m")
-            if not hist.empty:
-                return float(hist["Close"].iloc[-1])
-        except Exception as _exc:
-            logger.debug("Suppressed exception: %s", _exc)
-        return None
+        Reads `data_layer.orchestrator` — the canonical public surface for
+        market data (see CLAUDE.md "Canonical vs. legacy directories") —
+        rather than a third-party feed. `data_layer.orchestrator.orchestrator`
+        is the module-level singleton the rest of the codebase reads.
+
+        Previously this pulled `XAUUSD` from yfinance, which does not quote
+        that symbol (its gold tickers are `GC=F` / `XAUUSD=X`) and failed
+        silently at `logger.debug`. See MASTER_OUTSTANDING A10. Do not add a
+        yfinance ticker for XAUUSD here or anywhere else — CLAUDE.md explains
+        why (Yahoo delisted XAUUSD spot; a previous hand-maintained copy
+        quietly served delisted `GC=F` futures as spot).
+
+        A `None` return means "refuse": the caller (`_reconcile_once`) skips
+        this position for the cycle rather than reconciling against a
+        fabricated price, and that refusal is now logged at ERROR — loud,
+        not swallowed — so a reconciler that cannot price a position leaves
+        a trace instead of a quietly healthy-looking cycle counter.
+        """
+        try:
+            from data_layer.orchestrator import orchestrator
+
+            tick = orchestrator.get_latest_tick(symbol)
+        except Exception as exc:
+            logger.error(
+                "RECONCILE_PRICE_UNAVAILABLE: data_layer.orchestrator raised fetching %s: %s",
+                symbol,
+                exc,
+            )
+            return None
+
+        if tick is None or getattr(tick, "mid", None) is None:
+            logger.error(
+                "RECONCILE_PRICE_UNAVAILABLE: no live price for %s from data_layer.orchestrator "
+                "— this position is skipped for the current reconciliation cycle",
+                symbol,
+            )
+            return None
+
+        return float(tick.mid)
 
     @staticmethod
     def _calc_pnl(pos, current_price: float) -> float:
+        """Unrealized P&L for one open position.
+
+        This compared `pos.side == "buy"` and nothing else.
+        `database.models.Position.side` is a free-text `String(10)` holding more
+        than one spelling — the proof is in this repository, in SQL:
+        `database/repositories/position_repository.py:147` nets open quantity
+        with a case for `"long"` *and* a case for `"buy"`, because both are
+        written. So a long stored as `"long"` fell through to the short branch
+        and was priced with its sign inverted: a 2-unit long at 1900 marked at
+        1950 reconciled as **-$100** instead of +$100.
+
+        That number is not only displayed. `_reconcile_once` writes it back with
+        `db_pos.unrealized_pnl = pnl` and broadcasts it over the WebSocket.
+
+        The alias sets come from `core/side.py`, which `brokers/base.py` and the
+        position repository also read. They are not imported from
+        `brokers/base.py`: that would execute `brokers/__init__.py` — the whole
+        broker package, optional-SDK guards and all — for a string comparison,
+        and invert the core-to-brokers dependency (MASTER_OUTSTANDING A9).
+        """
         qty = pos.quantity or 0.0
         entry = pos.entry_price or 0.0
-        if pos.side == "buy":
+        side = str(pos.side or "").strip().lower()
+
+        if side in _LONG_SIDES:
             return (current_price - entry) * qty
+        if side not in _SHORT_SIDES:
+            # Still returns a number — the caller writes one to the database
+            # either way — but never picks a direction in silence, which is how
+            # "long" stayed inverted without anyone noticing.
+            logger.error(
+                "RECONCILE: position side %r is not a recognised long or short spelling; "
+                "pricing it as a short. Known: %s / %s",
+                pos.side,
+                sorted(_LONG_SIDES),
+                sorted(_SHORT_SIDES),
+            )
         return (entry - current_price) * qty
 
     @property

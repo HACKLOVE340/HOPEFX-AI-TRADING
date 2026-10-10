@@ -13,6 +13,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore, selectUser } from '../store';
 import { isSuperAdmin, isAdmin } from '../lib/subscription';
+import { Zap } from 'lucide-react';
 
 interface Props {
   children: React.ReactNode;
@@ -28,11 +29,11 @@ const SuperAdminGuard: React.FC<Props> = ({ children }) => {
     return (
       <div style={{
         minHeight: '100vh', display: 'flex', alignItems: 'center',
-        justifyContent: 'center', background: '#0f172a',
+        justifyContent: 'center', background: 'var(--surface)',
       }}>
         <div style={{
           width: 32, height: 32, borderRadius: '50%',
-          border: '3px solid #1e293b', borderTopColor: '#3b82f6',
+          border: '3px solid var(--border)', borderTopColor: 'var(--link)',
           animation: 'spin 0.7s linear infinite',
         }} />
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
@@ -47,36 +48,36 @@ const SuperAdminGuard: React.FC<Props> = ({ children }) => {
   return (
     <div style={{
       minHeight: '60vh', display: 'flex', alignItems: 'center',
-      justifyContent: 'center', background: '#0f172a', padding: 40,
+      justifyContent: 'center', background: 'var(--surface)', padding: 40,
     }}>
       <div style={{
         maxWidth: 440, textAlign: 'center',
-        background: '#1e293b', border: '1px solid #7f1d1d',
+        background: 'var(--raised)', border: '1px solid var(--loss)',
         borderRadius: 16, padding: '40px 36px',
       }}>
         <div style={{
           width: 64, height: 64, borderRadius: '50%',
-          background: 'linear-gradient(135deg, #450a0a, #7f1d1d)',
-          border: '2px solid #dc2626',
+          background: 'linear-gradient(135deg, var(--loss), var(--loss))',
+          border: '2px solid var(--loss)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
-          margin: '0 auto 20px', fontSize: 28,
+          margin: '0 auto 20px',
         }}>
-          ⚡
+          <Zap size={26} aria-hidden />
         </div>
         <div style={{
           display: 'inline-flex', alignItems: 'center', gap: 6,
-          background: '#450a0a', border: '1px solid #dc2626',
+          background: 'var(--loss)', border: '1px solid var(--loss)',
           borderRadius: 20, padding: '4px 12px', marginBottom: 16,
         }}>
-          <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#ef4444' }} />
-          <span style={{ fontSize: 11, fontWeight: 700, color: '#fca5a5', letterSpacing: '0.06em' }}>
+          <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--loss)' }} />
+          <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--loss)', letterSpacing: '0.06em' }}>
             SUPERADMIN ONLY
           </span>
         </div>
-        <h2 style={{ fontSize: 20, fontWeight: 700, color: '#f8fafc', margin: '0 0 10px' }}>
+        <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 10px' }}>
           {isAdminUser ? 'Insufficient privilege level' : 'Access denied'}
         </h2>
-        <p style={{ fontSize: 14, color: '#64748b', margin: '0 0 28px', lineHeight: 1.6 }}>
+        <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: '0 0 28px', lineHeight: 1.6 }}>
           {isAdminUser
             ? 'This area requires superadmin privileges. Admin accounts cannot access the master control center.'
             : 'This area is restricted to superadmin accounts only. Your current role does not have permission to view this page.'}
@@ -85,8 +86,8 @@ const SuperAdminGuard: React.FC<Props> = ({ children }) => {
           <button
             onClick={() => navigate('/dashboard')}
             style={{
-              background: '#1e293b', border: '1px solid #334155', borderRadius: 8,
-              color: '#94a3b8', cursor: 'pointer', fontSize: 14, fontWeight: 600,
+              background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8,
+              color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
               padding: '10px 20px',
             }}
           >
@@ -96,8 +97,8 @@ const SuperAdminGuard: React.FC<Props> = ({ children }) => {
             <button
               onClick={() => navigate('/admin')}
               style={{
-                background: '#1e3a5f', border: '1px solid #1e3a5f', borderRadius: 8,
-                color: '#60a5fa', cursor: 'pointer', fontSize: 14, fontWeight: 600,
+                background: 'var(--accent-soft)', border: '1px solid #1e3a5f', borderRadius: 8,
+                color: 'var(--link)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
                 padding: '10px 20px',
               }}
             >

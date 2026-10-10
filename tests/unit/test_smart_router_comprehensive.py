@@ -20,7 +20,7 @@ def _broker_inst(status="filled", order_id="ord_1"):
         "order_id": order_id,
         "status": status,
         "fill_price": 2000.0,
-        "filled_quantity": 1.0,
+        "quantity": 1.0,
         "avg_price": 2000.0,
         "commission": 0.5,
         "latency_ms": 10.0,
@@ -313,13 +313,15 @@ class TestSmartRouterRouteAndExecute:
     async def test_route_fallback_to_second_broker(self):
         r = _router()
         bad = MagicMock()
-        bad.place_order = AsyncMock(side_effect=ConnectionError("timeout"))
+        bad.place_order = AsyncMock(return_value={"status": "rejected", "reason": "margin"})
         r.add_broker("bad", bad)
         r.add_broker("good", _broker_inst(status="filled"))
-        r._states["bad"].ema_latency_ms = 9999.0
-        r._states["good"].ema_latency_ms = 5.0
+        r._states["bad"].ema_latency_ms = 5.0
+        r._states["good"].ema_latency_ms = 9999.0
         result = await r.route_and_execute(_order())
         assert result["status"] == "filled"
+        bad.place_order.assert_awaited_once()
+        r._brokers["good"].place_order.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_route_stores_decision(self):

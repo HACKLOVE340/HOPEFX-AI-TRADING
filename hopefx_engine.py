@@ -34,13 +34,14 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from typing import Any, ClassVar
 import logging
+import math
 import os
 import signal
 import sys
 from collections import deque
 from datetime import datetime, timezone
+from typing import Any, ClassVar
 
 # ── Prometheus metrics ────────────────────────────────────────────────────────
 # Imported from core.metrics so they are registered in the shared Prometheus
@@ -68,6 +69,26 @@ logging.basicConfig(
     datefmt="%H:%M:%S",
 )
 logger = logging.getLogger("hopefx")
+
+
+def _confirmed_execution_fill(report: object) -> bool:
+    """Require a measured, identifiable fill before recording its effects."""
+    if getattr(getattr(report, "status", None), "name", None) not in ("FILLED", "PARTIAL"):
+        return False
+    order_id = getattr(report, "order_id", None)
+    if not isinstance(order_id, str) or not order_id.strip():
+        return False
+    measurements = (
+        getattr(report, "filled_quantity", None),
+        getattr(report, "average_price", None),
+    )
+    try:
+        return all(
+            not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value) and value > 0
+            for value in measurements
+        )
+    except (TypeError, ValueError, OverflowError):
+        return False
 
 
 # ── config helpers ────────────────────────────────────────────────────────────
@@ -185,6 +206,46 @@ def validate_startup_environment() -> list[str]:
 
 
 # ── engine ────────────────────────────────────────────────────────────────────
+
+
+#: Router refusal reasons that mean "no venue was reachable" rather than "this
+#: order is not permitted". Everything else `SmartRouter` refuses is a POLICY
+#: denial and is terminal — see `_router_refusal_is_terminal`.
+#:
+#: Deliberately an allow-list of the transport cases, not a deny-list of the
+#: policy ones. A deny-list means a policy reason added to `smart_router.py`
+#: later is silently treated as a transport gap and overruled, which is exactly
+#: how this defect would come back.
+_ROUTER_TRANSPORT_GAPS: tuple[str, ...] = ("no_brokers_available",)
+
+
+def _router_refusal_is_terminal(reason: object) -> bool:
+    """Is this router refusal a policy denial that the caller must not overrule?
+
+    `SmartRouter.route_and_execute` returns ``status="rejected"`` for two
+    different kinds of thing, and the fallback path in `_execute_decision` used
+    to treat them identically — logging a warning and placing the order
+    directly:
+
+    * **Policy denials**, which must be terminal —
+      ``unauthorized:…`` (``enforce_order_authorization`` refused; the router
+      logs it at CRITICAL as "Router BLOCKED order"), ``spread_too_wide:…``,
+      ``sentiment_blackout:…``, ``macro_impact_blackout:…`` and
+      ``fia_throttle:…`` (the FIA 3.4 regulatory message throttle).
+    * **Transport gaps**, where nothing was transmitted and the pre-route gates
+      already passed to get there — ``no_brokers_available``.
+
+    `all_brokers_failed:…` and `timeout:…` are transport failures but NOT gaps:
+    a broker was reached, so an order may be in flight. They are terminal here
+    too, because sending another is the duplicate fill ROUTER-TO was fixed to
+    prevent. Recovering them needs order-identity reconciliation, not a retry.
+
+    An unknown or missing reason is terminal. Rule 3: fail closed on anything
+    that trades.
+    """
+    if not isinstance(reason, str) or not reason:
+        return True
+    return reason.strip().split(":", 1)[0] not in _ROUTER_TRANSPORT_GAPS
 
 
 class HopeFXEngine:
@@ -422,11 +483,7 @@ class HopeFXEngine:
 
             self._predictor = get_predictor()
             self._brain.inject(ml_predictor=self._predictor)
-            logger.info(
-                "AdvancedPredictor loaded — OOS acc=%.4f  AUC=%.4f",
-                self._predictor.meta.get("oos_accuracy") or 0.0,
-                self._predictor.meta.get("oos_auc") or 0.0,
-            )
+            logger.info("AdvancedPredictor artifact loaded — influence remains gated by verified active-model skill")
         except Exception as exc:
             logger.warning("AdvancedPredictor load failed (will degrade): %s", exc)
 
@@ -494,7 +551,8 @@ class HopeFXEngine:
 
             self._nuclear_agent = get_nuclear_agent(symbol=self.primary_symbol.replace("/", "_"))
             await self._nuclear_agent.start()
-            logger.info("NuclearStrategyAgent started (symbol=%s)", self.primary_symbol)
+            self._brain.inject(cone_provider=self._nuclear_agent)
+            logger.info("NuclearStrategyAgent started and cone evidence injected (symbol=%s)", self.primary_symbol)
         except Exception as exc:
             logger.warning("NuclearStrategyAgent init failed: %s", exc)
             self._nuclear_agent = None
@@ -516,6 +574,16 @@ class HopeFXEngine:
             self._init_mt5()
         else:
             self._init_generic_broker()
+        # The paper connector starts disconnected. Never advertise execution
+        # before its account restore / multi-worker consistency check succeeds.
+        from brokers.paper_trading import PaperTradingBroker
+
+        if (
+            isinstance(self._broker, PaperTradingBroker)
+            and not self._broker.connected
+            and not await self._broker.connect()
+        ):
+            raise RuntimeError("Paper broker connection refused; execution unavailable")
 
     async def _init_oanda(self) -> None:
         """
@@ -642,6 +710,8 @@ class HopeFXEngine:
         the canonical ExecutionEngine path (OTel, TCA, pre-trade gate, SL/TP).
         Falls back to _execute_decision() if ExecutionEngine is unavailable.
         """
+        if not self._execution_binding_is_safe():
+            return
         try:
             # Kill-switch gate (fail closed). The ExecutionEngine path enforces
             # this too, but the fallback to direct broker calls below does not —
@@ -659,6 +729,30 @@ class HopeFXEngine:
                 logger.error(
                     "kill_switch check failed (%s) — dropping nuclear signal (fail-safe)",
                     _ks_err,
+                )
+                return
+
+            # Skill gate. The agent's approval is its own shadow backtest of
+            # the last 30 ticks and 5 bars — not an out-of-sample skill test —
+            # and every approved signal used to be executed. A signal source
+            # acts only once it has measured OOS skill over the base rate
+            # (ml.component_skill, the promotion rule); until then its signal is
+            # recorded and dropped. Fail closed: any error reading the weight
+            # drops the signal too.
+            try:
+                from ml.component_skill import component_weight
+
+                _nuc_skill = component_weight("NuclearStrategyAgent")
+            except Exception as _sk_err:
+                logger.error("Nuclear skill weight unreadable (%s) — dropping signal (fail-safe)", _sk_err)
+                return
+            if _nuc_skill.weight <= 0.0:
+                logger.info(
+                    "NuclearSignal %s %s conf=%.3f NOT executed — no measured skill: %s",
+                    getattr(signal, "direction", "?"),
+                    getattr(signal, "symbol", self.primary_symbol),
+                    float(getattr(signal, "confidence", 0.0) or 0.0),
+                    _nuc_skill.reason,
                 )
                 return
 
@@ -705,14 +799,15 @@ class HopeFXEngine:
                     metadata={"confidence": confidence, "source": "nuclear_agent"},
                 )
                 report = await self._execution_engine.execute(req)
-                if report.success:
+                if _confirmed_execution_fill(report):
                     self._trade_logger.log_fill(
                         symbol=symbol,
                         side=side,
-                        lots=report.filled_quantity or sized.quantity,
+                        lots=report.filled_quantity,
                         requested_price=entry_price,
-                        fill_price=report.average_price or entry_price,
+                        fill_price=report.average_price,
                         broker=self.broker_name,
+                        order_id=report.order_id,
                         notes=f"nuclear|latency={report.latency_ms:.1f}ms",
                     )
                     self._risk_manager.notify_position_opened(symbol)
@@ -724,20 +819,21 @@ class HopeFXEngine:
                             id=report.order_id or str(_uuid.uuid4())[:16],
                             symbol=symbol,
                             side="long" if side == "BUY" else "short",
-                            quantity=report.filled_quantity or sized.quantity,
-                            entry_price=report.average_price or entry_price,
-                            current_price=report.average_price or entry_price,
+                            quantity=report.filled_quantity,
+                            entry_price=report.average_price,
+                            current_price=report.average_price,
                             stop_loss=float(stop_loss) if stop_loss else sized.stop_loss_usd,
                             take_profit=float(take_profit) if take_profit else sized.take_profit_usd,
                         )
                         await self._position_tracker.add_position(pos)
+                    self._record_execution_in_oms(req, report)
                     logger.info(
                         "NuclearSignal executed: fill=%.5f latency=%.1fms",
                         report.average_price,
                         report.latency_ms,
                     )
                 else:
-                    logger.warning("NuclearSignal execution blocked: %s", report.message)
+                    logger.warning("NuclearSignal not filled (%s): %s", report.status.value, report.message)
             else:
                 # Fallback: synthesise a brain-compatible decision and execute directly
                 class _FallbackDecision:
@@ -773,7 +869,7 @@ class HopeFXEngine:
             )
             # Publish breach event so monitoring / alerting picks it up.
             try:
-                from core.event_bus import event_bus as _eb
+                from core.event_bus import bus as _eb
 
                 await _eb.publish_breach(
                     {
@@ -852,6 +948,22 @@ class HopeFXEngine:
     async def _poll_symbol(self, symbol: str) -> None:
         try:
             price_data: Any = None
+            from brokers.paper_trading import PaperTradingBroker
+
+            if isinstance(self._broker, PaperTradingBroker):
+                # The seed table is not feed evidence. Replay only the original
+                # timestamped tick; _on_tick validates its age before marking.
+                tick = self._broker._read_tick(symbol)
+                if tick is None:
+                    return
+                await self._on_tick(
+                    symbol=symbol.replace("_", "/"),
+                    bid=tick.bid,
+                    ask=tick.ask,
+                    mid=tick.mid,
+                    tick_timestamp=tick.timestamp,
+                )
+                return
             if hasattr(self._broker, "get_price"):
                 price_data = self._broker.get_price(symbol)
             elif hasattr(self._broker, "market_prices"):
@@ -877,7 +989,14 @@ class HopeFXEngine:
 
     # ── tick handler ──────────────────────────────────────────────────────────
 
-    async def _on_tick(self, symbol: str, bid: float, ask: float, mid: float) -> None:
+    async def _on_tick(
+        self,
+        symbol: str,
+        bid: float,
+        ask: float,
+        mid: float,
+        tick_timestamp: datetime | None = None,
+    ) -> None:
         """
         Full intelligence pipeline for one tick.
 
@@ -889,16 +1008,41 @@ class HopeFXEngine:
         consensus tick (which has real bid/ask from GoldAPI). This ensures the
         OHLCV window has realistic spread-derived high/low rather than doji bars.
         """
+        import math
+        from types import SimpleNamespace
+
+        if (
+            any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in (bid, ask, mid))
+            or not all(math.isfinite(value) and value > 0 for value in (bid, ask, mid))
+            or not bid <= mid <= ask
+        ):
+            logger.warning("Invalid market tick refused for %s", symbol)
+            return
+
         sym_key = symbol.replace("/", "_")
-
-        # Feed mid-price into rolling correlation calculator for risk checks.
-        if self._risk_manager is not None:
-            with contextlib.suppress(Exception):
-                self._risk_manager.update_correlation_prices(sym_key, mid)
-
-        if sym_key not in self._ohlcv_window:
-            self._ohlcv_window[sym_key] = deque(maxlen=500)
-
+        received_at = datetime.now(timezone.utc)
+        source_timestamp = received_at if tick_timestamp is None else tick_timestamp
+        source_seconds = received_at.timestamp()
+        if tick_timestamp is not None:
+            try:
+                if isinstance(tick_timestamp, bool):
+                    raise TypeError("Boolean timestamp is not a tick time")
+                source_seconds = (
+                    source_timestamp.timestamp() if isinstance(source_timestamp, datetime) else float(source_timestamp)
+                )
+                if not math.isfinite(source_seconds) or source_seconds > received_at.timestamp() + 5:
+                    logger.warning("Invalid source tick time refused for %s", symbol)
+                    return
+            except (TypeError, ValueError, OverflowError):
+                logger.warning("Invalid source timestamp refused for %s", symbol)
+                return
+        if (
+            self.trading_mode == "paper"
+            and self._broker._price_stale_secs > 0
+            and received_at.timestamp() - source_seconds > self._broker._price_stale_secs
+        ):
+            logger.warning("Stale paper source tick refused for %s", symbol)
+            return
         # Enrich with real bid/ask from data layer orchestrator when available.
         # NuclearStreamer delivers bid=ask=mid (no spread). The orchestrator's
         # consensus tick has real bid/ask from GoldAPI — use it to compute a
@@ -907,15 +1051,157 @@ class HopeFXEngine:
         if self._dl_orchestrator:
             try:
                 dl_tick = self._dl_orchestrator.get_latest_tick()
-                if dl_tick and dl_tick.is_valid() and abs(dl_tick.mid - mid) / max(mid, 1.0) < 0.005:
+                dl_stamp = getattr(dl_tick, "timestamp", None)
+                dl_symbol = str(getattr(dl_tick, "symbol", ""))
+                dl_age = (
+                    (received_at - dl_stamp).total_seconds()
+                    if isinstance(dl_stamp, datetime) and dl_stamp.tzinfo is not None
+                    else float("inf")
+                )
+                dl_limit = 120.0
+                if self.trading_mode == "paper" and self._broker._price_stale_secs > 0:
+                    dl_limit = min(dl_limit, self._broker._price_stale_secs)
+                previously_seen = float("-inf")
+                if self.trading_mode == "paper":
+                    previously_seen = max(
+                        (
+                            stamp
+                            for alias, stamp in self._broker._price_timestamps.items()
+                            if alias.replace("/", "").replace("_", "").upper()
+                            == symbol.replace("/", "").replace("_", "").upper()
+                            and alias in self._broker._fed_symbols
+                        ),
+                        default=float("-inf"),
+                    )
+                if (
+                    dl_tick
+                    and dl_tick.is_valid()
+                    and dl_symbol.replace("/", "").replace("_", "").upper()
+                    == symbol.replace("/", "").replace("_", "").upper()
+                    and -5 <= dl_age <= dl_limit
+                    and dl_stamp.timestamp() > previously_seen
+                    and (tick_timestamp is None or dl_stamp.timestamp() >= source_seconds)
+                    and all(math.isfinite(value) and value > 0 for value in (dl_tick.bid, dl_tick.mid, dl_tick.ask))
+                    and dl_tick.bid <= dl_tick.mid <= dl_tick.ask
+                    and abs(dl_tick.mid - mid) / max(mid, 1.0) < 0.005
+                ):
                     # Use orchestrator mid if NuclearStreamer price is within 0.5%
                     # (sanity check — reject if sources diverge significantly)
                     _real_bid = dl_tick.bid
                     _real_ask = dl_tick.ask
                     spread = dl_tick.spread
                     mid = dl_tick.mid
+                    source_timestamp = dl_stamp
             except Exception:  # nosec B110 - intentional fallback to NuclearStreamer price
                 ...  # nosec B110
+
+        if (
+            not all(math.isfinite(value) and value > 0 for value in (_real_bid, _real_ask, mid))
+            or not _real_bid <= mid <= _real_ask
+        ):
+            logger.warning("Invalid enriched quote refused for %s", symbol)
+            return
+
+        # The source tick's timestamp stays attached through polling, so a
+        # stale quote cannot become fresh merely by being polled again.
+        tick = SimpleNamespace(
+            symbol=symbol,
+            bid=_real_bid,
+            ask=_real_ask,
+            mid=mid,
+            timestamp=source_timestamp,
+            source="hopefx_engine",
+        )
+        if self.trading_mode == "paper":
+            from brokers.paper_trading import PaperTradingBroker
+
+            if not isinstance(self._broker, PaperTradingBroker):
+                logger.error("Paper tick refused: canonical broker unavailable")
+                return
+            try:
+                if not self._broker.observe_tick(tick):
+                    logger.warning("Paper tick refused for %s", symbol)
+                    return
+            except (RuntimeError, ValueError, ConnectionError) as exc:
+                logger.error("Paper tick unavailable for %s: %s", symbol, type(exc).__name__)
+                return
+
+        if self.trading_mode == "paper" and self._position_tracker is not None:
+            reconciled_trade_ids: set[str] = set()
+            # Committed broker history can contain a closure made by another
+            # worker. Consume it only for an exact locally tracked opening ID.
+            local_open_ids = {pos.id for pos in self._position_tracker.get_all_positions()}
+            pending_closures = {closed.trade_id: closed for closed in self._broker._last_observed_closures}
+            for closed in self._broker._closed_trades:
+                position_id = getattr(closed, "position_id", None)
+                if isinstance(position_id, str) and position_id in local_open_ids:
+                    pending_closures.setdefault(closed.trade_id, closed)
+            for closed in pending_closures.values():
+                closed_symbol = str(closed.symbol).replace("/", "").replace("_", "").upper()
+                from core.side import normalise_side
+
+                same_symbol = [
+                    pos
+                    for pos in self._position_tracker.get_all_positions()
+                    if pos.symbol.replace("/", "").replace("_", "").upper() == closed_symbol
+                ]
+                candidates = [
+                    pos
+                    for pos in same_symbol
+                    if pos.id == getattr(closed, "position_id", None)
+                    and normalise_side(pos.side) == normalise_side(closed.side)
+                ]
+                exit_quantity = float(closed.exit_quantity)
+                if (
+                    not getattr(closed, "position_id", None)
+                    or len(candidates) != len(same_symbol)
+                    or not candidates
+                    or not math.isclose(sum(pos.quantity for pos in candidates), exit_quantity, rel_tol=1e-9)
+                    or not math.isclose(
+                        sum(pos.entry_price * pos.quantity for pos in candidates) / exit_quantity,
+                        float(closed.entry_price),
+                        rel_tol=1e-9,
+                        abs_tol=1e-8,
+                    )
+                ):
+                    logger.error("Paper closure exposure mismatch for %s; reconciliation required", closed.symbol)
+                    continue
+                candidate_evidence = [(pos, pos.symbol, pos.side, pos.quantity, pos.entry_price) for pos in candidates]
+                closed_positions = []
+                for pos, symbol_at_match, side_at_match, quantity_at_match, entry_at_match in candidate_evidence:
+                    settled = await self._position_tracker.close_position(
+                        pos.id,
+                        float(closed.exit_price),
+                        expected=(pos, symbol_at_match, side_at_match, quantity_at_match, entry_at_match),
+                    )
+                    if settled is None:
+                        logger.error(
+                            "Paper tracker close unavailable for %s; reconciliation required",
+                            closed.trade_id,
+                        )
+                        break
+                    closed_positions.append(settled)
+                if len(closed_positions) != len(candidates):
+                    continue
+                reconciled_trade_ids.add(closed.trade_id)
+                if self._risk_manager is not None:
+                    self._risk_manager.notify_position_closed(closed.symbol)
+            if reconciled_trade_ids:
+                self._broker.acknowledge_observed_closures(reconciled_trade_ids)
+
+        if self._execution_engine is not None:
+            self._execution_engine.update_last_tick(symbol, tick)
+        if self._position_tracker is not None:
+            for alias in dict.fromkeys((symbol, sym_key, sym_key.replace("_", ""))):
+                await self._position_tracker.update_prices(alias, mid)
+
+        # Feed mid-price into rolling correlation calculator for risk checks.
+        if self._risk_manager is not None:
+            with contextlib.suppress(Exception):
+                self._risk_manager.update_correlation_prices(sym_key, mid)
+
+        if sym_key not in self._ohlcv_window:
+            self._ohlcv_window[sym_key] = deque(maxlen=500)
 
         # Build OHLCV bar: use spread to give high/low realistic range.
         # Without spread, every bar is a doji — the ML model gets zero ATR signal.
@@ -1206,6 +1492,57 @@ class HopeFXEngine:
         except Exception as exc:
             logger.debug("_maybe_dispatch_news_event error: %s", exc)
 
+    def _record_execution_in_oms(self, request, report) -> None:
+        """Record execution evidence without a second order submission."""
+        if self._oms is None:
+            return
+        from decimal import Decimal
+
+        try:
+            self._oms.record_execution_fill(
+                order_id=report.order_id,
+                symbol=request.symbol,
+                side=request.side,
+                quantity=Decimal(str(request.quantity)),
+                filled_quantity=Decimal(str(report.filled_quantity)),
+                fill_price=Decimal(str(report.average_price)),
+                status=report.status.name,
+                order_type=request.order_type,
+                price=Decimal(str(request.price)) if request.price is not None else None,
+                strategy_id=request.strategy_id,
+                request_id=request.request_id,
+            )
+        except (ValueError, TypeError, AttributeError) as exc:
+            logger.error(
+                "Confirmed execution %s could not be recorded in OMS; reconciliation required: %s",
+                report.order_id,
+                exc,
+            )
+
+    def _execution_binding_is_safe(self) -> bool:
+        """Paper signals may only reach the same canonical simulated broker."""
+        if self.trading_mode == "live":
+            return True  # Existing live authorization and risk gates still apply.
+        if self.trading_mode != "paper":
+            logger.error("Order refused: unknown trading mode %r", self.trading_mode)
+            return False
+        try:
+            from brokers.paper_trading import PaperTradingBroker
+
+            broker = getattr(self, "_broker", None)
+            executor = getattr(self, "_execution_engine", None)
+            if (
+                executor is not None
+                and isinstance(broker, PaperTradingBroker)
+                and getattr(executor, "_broker", None) is broker
+            ):
+                return True
+        except ImportError as exc:
+            logger.error("Paper execution binding unavailable: %s", type(exc).__name__)
+            return False
+        logger.error("Paper order refused: canonical paper execution binding unavailable")
+        return False
+
     async def _execute_decision(
         self,
         decision,
@@ -1216,13 +1553,17 @@ class HopeFXEngine:
         """
         Execute a brain decision through the canonical ExecutionEngine path.
 
-        Routes through ExecutionEngine (OTel tracing, TCA, 12-check pre-trade
-        gate, SL/TP monitor, Redis state persistence) when available.  Falls
-        back to direct broker calls only if ExecutionEngine failed to start.
+        Routes paper and live through ExecutionEngine (OTel tracing, TCA,
+        pre-trade gate, SL/TP monitor, Redis state persistence). Paper refuses
+        when its canonical simulated broker binding is unavailable. The existing
+        direct broker fallback is restricted to live mode.
 
         When ``sniper_setup`` is provided the order is placed as a LIMIT order
         at the CE level with sniper-derived SL/TP; otherwise MARKET at ``price``.
         """
+        if not self._execution_binding_is_safe():
+            return
+
         import inspect as _inspect
 
         side = "BUY" if decision.action == "long" else "SELL"
@@ -1267,33 +1608,7 @@ class HopeFXEngine:
             )
             quantity = max_qty
 
-        if self.trading_mode != "live":
-            logger.info(
-                "[PAPER] %s %s %s %.4f lots @ %.5f  sl=%.5f tp=%.5f  conf=%.3f  reason=%s",
-                order_type,
-                side,
-                symbol,
-                quantity,
-                exec_price,
-                stop_loss_price,
-                take_profit_price,
-                decision.confidence,
-                decision.reason,
-            )
-            self._trade_logger.log_fill(
-                symbol=symbol,
-                side=side,
-                lots=quantity,
-                requested_price=exec_price,
-                fill_price=price,
-                pnl=0.0,
-                broker=self.broker_name,
-                notes=f"paper|{decision.reason}",
-            )
-            self._risk_manager.notify_position_opened(symbol)
-            return
-
-        # ── Live execution — route through ExecutionEngine (canonical path) ────
+        # ── Measured execution — route through ExecutionEngine ────────────────
         # ExecutionEngine provides: OTel tracing, TCA recording, 12-check
         # pre-trade gate, SL/TP monitor, Redis state persistence, and circuit
         # breaker.  Falls back to direct SmartRouter → broker call only when
@@ -1320,26 +1635,30 @@ class HopeFXEngine:
                         "source": "hopefx_engine",
                     },
                 )
-                # Feed latest tick so ExecutionEngine can enrich price
-                self._execution_engine.update_last_tick(symbol, None)
-
                 report = await self._execution_engine.execute(req)
 
-                if not report.success:
-                    logger.warning(
-                        "ExecutionEngine blocked order: %s — falling back to direct",
-                        report.message,
+                if report.status.name not in ("FILLED", "PARTIAL"):
+                    # A refusal, pending acceptance, or unknown outcome ends this
+                    # attempt. Retrying via another broker bypasses the canonical
+                    # pre-trade gate and can duplicate an in-flight order.
+                    logger.warning("ExecutionEngine order not filled (%s): %s", report.status.value, report.message)
+                    return
+                if not _confirmed_execution_fill(report):
+                    logger.error(
+                        "ExecutionEngine returned an unconfirmed fill for %s — reconcile before retry",
+                        req.request_id,
                     )
-                    # Fall through to direct path below
+                    return
                 else:
-                    fill_price = report.average_price or exec_price
+                    fill_price = report.average_price
                     self._trade_logger.log_fill(
                         symbol=symbol,
                         side=side,
-                        lots=report.filled_quantity or quantity,
+                        lots=report.filled_quantity,
                         requested_price=exec_price,
                         fill_price=fill_price,
                         broker=self.broker_name,
+                        order_id=report.order_id,
                         notes=f"{getattr(decision, 'reason', 'brain')}|latency={report.latency_ms:.1f}ms",
                     )
                     logger.info(
@@ -1347,7 +1666,7 @@ class HopeFXEngine:
                         order_type,
                         side,
                         symbol,
-                        report.filled_quantity or quantity,
+                        report.filled_quantity,
                         fill_price,
                         stop_loss_price or 0.0,
                         take_profit_price or 0.0,
@@ -1364,7 +1683,7 @@ class HopeFXEngine:
                             id=report.order_id or str(_uuid.uuid4())[:16],
                             symbol=symbol,
                             side="long" if side == "BUY" else "short",
-                            quantity=report.filled_quantity or quantity,
+                            quantity=report.filled_quantity,
                             entry_price=fill_price,
                             current_price=fill_price,
                             stop_loss=stop_loss_price,
@@ -1372,21 +1691,12 @@ class HopeFXEngine:
                         )
                         await self._position_tracker.add_position(pos)
 
-                    # Register with OMS for full order lifecycle tracking
-                    if self._oms is not None:
-                        try:
-                            from decimal import Decimal as _D
+                    # Observe the already executed fill; never submit it again.
+                    self._record_execution_in_oms(req, report)
 
-                            _oms_order = self._oms.create_order(
-                                symbol=symbol,
-                                side=side,
-                                order_type=order_type,
-                                quantity=_D(str(quantity)),
-                                price=_D(str(exec_price)) if order_type == "LIMIT" else None,
-                            )
-                            self._oms.submit_order(_oms_order.id)
-                        except Exception as _oms_exc:
-                            logger.warning("OMS create_order failed: %s", _oms_exc)
+                    # Opening simulated fills are not settled model outcomes.
+                    if self.trading_mode == "paper":
+                        return
 
                     # Online learner feedback
                     try:
@@ -1412,7 +1722,18 @@ class HopeFXEngine:
                     return  # ExecutionEngine handled it — done
 
             # ── Fallback path: SmartRouter → direct broker call ───────────────
-            # Used only when ExecutionEngine is unavailable.
+            # Used only when ExecutionEngine was unavailable before this order.
+            # The kill switch must also be enforced here, including if reading
+            # its persisted state fails; this path bypasses ExecutionEngine.
+            try:
+                from kill_switch import KillSwitch
+
+                if KillSwitch().is_active():
+                    logger.critical("Fallback order blocked by kill switch: %s", symbol)
+                    return
+            except Exception as ks_exc:
+                logger.critical("Fallback kill-switch check failed for %s: %s", symbol, ks_exc)
+                return
             # Check for existing opposite position — close first
             if hasattr(self._broker, "get_positions"):
                 _pos_coro = self._broker.get_positions()
@@ -1441,7 +1762,13 @@ class HopeFXEngine:
                 return
 
             from brokers.oanda_stream import OANDAStream
-            from brokers import OrderSide as _OrderSide
+
+            # MUST come from brokers.base — that is the enum OANDAStream
+            # compares against. `brokers.OrderSide` is a *separate* class whose
+            # members ('buy'/'sell') never equal base's ('BUY'/'SELL'), so
+            # importing it here made every BUY fall through to the sell branch
+            # and reach OANDA as negative units. See S13-03.
+            from brokers.base import OrderSide as _OrderSide
 
             if isinstance(self._broker, OANDAStream):
                 order_kwargs: dict = {
@@ -1500,7 +1827,7 @@ class HopeFXEngine:
                     "features": {},
                 }
                 sr_result = await self._smart_router.route_and_execute(sr_request)
-                if sr_result.get("status") not in ("rejected", "error"):
+                if sr_result.get("status") == "filled":
                     result = sr_result
                     _used_smart_router = True
                     logger.info(
@@ -1508,29 +1835,86 @@ class HopeFXEngine:
                         sr_result.get("broker"),
                         sr_result.get("fill_price", price),
                     )
-                else:
-                    logger.warning(
-                        "SmartRouter rejected (%s) — falling back to direct order",
+                elif _router_refusal_is_terminal(sr_result.get("reason")):
+                    # A POLICY denial, not a transport gap. This branch used to
+                    # log a warning and then place the order directly anyway, so
+                    # `enforce_order_authorization` could log "Router BLOCKED
+                    # order" at CRITICAL and the order still reached the broker.
+                    # Five controls were bypassed this way: the authorization
+                    # token check, the spread guard, the news blackout, the
+                    # macro blackout and the FIA 3.4 regulatory throttle.
+                    logger.error(
+                        "SmartRouter REFUSED %s %s (%s) — policy denial is terminal, no order placed",
+                        side,
+                        symbol,
                         sr_result.get("reason"),
                     )
+                    return
+                elif sr_result.get("status") == "rejected" and sr_result.get("reason") == "no_brokers_available":
+                    logger.warning(
+                        "SmartRouter found no venue (%s) — falling back to direct order",
+                        sr_result.get("reason"),
+                    )
+                else:
+                    logger.error("SmartRouter outcome unknown (%s) — reconcile before retry", sr_result)
+                    return
             except Exception as _sr_exc:
-                logger.warning("SmartRouter failed (%s) — direct order", _sr_exc)
+                # An exception can be raised after the order was transmitted, so
+                # the outcome is unknown. Sending another is the duplicate fill
+                # ROUTER-TO exists to prevent; refuse until it is reconciled.
+                logger.error(
+                    "SmartRouter raised mid-route for %s %s (%s) — outcome UNKNOWN, no order placed. "
+                    "Reconcile before retrying.",
+                    side,
+                    symbol,
+                    _sr_exc,
+                )
                 self._smart_router = None
+                return
 
             if not _used_smart_router:
                 _order_coro = self._broker.place_order(**order_kwargs)
                 result = await _order_coro if _inspect.isawaitable(_order_coro) else _order_coro
 
-            if result is not None:
-                if isinstance(result, dict):
-                    fill_price = float(result.get("fill_price", exec_price))
-                else:
-                    fill_price = float(getattr(result, "average_price", exec_price))
+            # Broker acceptance and transport errors are not fills. A missing
+            # response may mean the order is still in flight; never invent a
+            # fill or open a position from the requested price/quantity.
+            if result is None:
+                logger.error("Broker returned no order result for %s — reconcile before retry", symbol)
+                return
+            if isinstance(result, dict):
+                result_status = str(result.get("status", "")).lower()
+                raw_price = result.get("fill_price")
+                raw_quantity = result.get("filled_quantity", quantity if result_status == "filled" else 0)
+            else:
+                status = getattr(result, "status", None)
+                result_status = str(getattr(status, "value", status)).lower()
+                raw_price = getattr(result, "average_price", None)
+                raw_quantity = getattr(result, "filled_quantity", None)
+            if result_status not in ("filled", "partial") or raw_price is None or raw_quantity is None:
+                logger.warning(
+                    "Broker result not a confirmed fill for %s (%s) — reconcile before retry",
+                    symbol,
+                    result_status,
+                )
+                return
+            import math
+
+            fill_price = float(raw_price)
+            filled_quantity = float(raw_quantity)
+            if (
+                not math.isfinite(fill_price)
+                or not math.isfinite(filled_quantity)
+                or fill_price <= 0
+                or filled_quantity <= 0
+            ):
+                logger.error("Broker returned invalid fill details for %s — reconcile before retry", symbol)
+                return
 
             self._trade_logger.log_fill(
                 symbol=symbol,
                 side=side,
-                lots=quantity,
+                lots=filled_quantity,
                 requested_price=exec_price,
                 fill_price=fill_price,
                 broker=self.broker_name,
@@ -1541,7 +1925,7 @@ class HopeFXEngine:
                 order_type,
                 side,
                 symbol,
-                quantity,
+                filled_quantity,
                 fill_price,
                 stop_loss_price or 0.0,
                 take_profit_price or 0.0,
@@ -1557,7 +1941,7 @@ class HopeFXEngine:
                     id=str(_uuid.uuid4())[:16],
                     symbol=symbol,
                     side="long" if side == "BUY" else "short",
-                    quantity=quantity,
+                    quantity=filled_quantity,
                     entry_price=fill_price,
                     current_price=fill_price,
                     stop_loss=stop_loss_price,
@@ -1590,19 +1974,50 @@ class HopeFXEngine:
         except Exception as exc:
             logger.error("Order execution failed: %s", exc)
 
+    @staticmethod
+    def _acct_field(info: object, name: str, default: Any = 0.0) -> Any:
+        """Read *name* off an AccountInfo or a plain dict connector response."""
+        getter = getattr(info, "get", None)
+        if callable(getter):
+            try:
+                value = getter(name, default)
+                if value is not None:
+                    return value
+            except Exception as exc:
+                logger.debug("_acct_field: .get(%s) failed (%s) — trying attribute", name, exc)
+        value = getattr(info, name, default)
+        return default if value is None else value
+
     async def _update_equity(self) -> None:
         try:
             equity = balance = 0.0
             open_pos = 0
+            # `get_account_info` is `async def` on every broker. This used to
+            # call it without awaiting, so `info` was a coroutine and
+            # `info.get(...)` raised AttributeError — swallowed by the handler
+            # below and logged once per cycle at WARNING. Equity therefore never
+            # reached the risk manager, and since RiskManager.update_equity() is
+            # what recomputes drawdown and auto-halts on a breach, the drawdown
+            # circuit breaker could not trip however much the account lost.
+            # Three sibling calls in this file were already guarded; this one
+            # was not. See docs/HARDENING_BACKLOG.md S12-04b.
+            from execution.broker_call import call_broker
+
+            info = None
             if hasattr(self._broker, "get_account_info"):
-                info = self._broker.get_account_info()
-                equity = float(info.get("equity", 0))
-                balance = float(info.get("balance", equity))
-                open_pos = int(info.get("open_positions", 0))
+                info = await call_broker(self._broker.get_account_info)
             elif hasattr(self._broker, "get_account"):
-                info = self._broker.get_account()
-                equity = float(info.get("equity", 0))
-                balance = float(info.get("balance", equity))
+                info = await call_broker(self._broker.get_account)
+
+            if info is not None:
+                equity = float(self._acct_field(info, "equity", 0.0))
+                balance = float(self._acct_field(info, "balance", equity))
+                # AccountInfo calls it positions_count; dict connectors call it
+                # open_positions. AccountInfo.get() is getattr-based, so asking
+                # for the wrong name silently returns the default.
+                open_pos = int(
+                    self._acct_field(info, "open_positions", None) or self._acct_field(info, "positions_count", 0) or 0
+                )
             if equity > 0:
                 self._risk_manager.update_equity(equity)
                 self._trade_logger.log_equity(

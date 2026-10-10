@@ -6,11 +6,14 @@
 # Pipeline
 # --------
 #   1. Feature stability analysis  — drops unstable features before training
-#   2. Full 50-year walk-forward retrain (8-year OOS, 6 folds)
+#   2. Fresh clean-window retrain candidate (6 years, 2-year OOS)
 #   3. Sharpe gate validation      — blocks promotion if N < 600 or gate fails
-#   4. Model integrity check       — ml/verify_model.py
-#   5. Registry update             — bumps active_version in registry.json
-#   6. Artefact commit             — commits model metadata back to branch
+#   4. Model integrity check       — retrain_horizon5.py --verify-only (loads
+#                                    and scores the retrained artifact itself;
+#                                    ml/verify_model.py was removed here and
+#                                    from smoke-validate — see the NOTE below)
+#   5. Candidate readiness gate     — checks this run's freshness, skill and Sharpe evidence
+#   6. Review artifact              — uploads outputs for explicit promotion
 #   7. Failure notification        — opens a GitHub issue on any step failure
 #
 # Secrets required
@@ -30,7 +33,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "smoke = fast CI validate | full = 50Y retrain | feature_analysis = stability only"
+        description: "smoke = fast CI validate | full = fresh clean-window candidate | feature_analysis = stability only"
         required: false
         default: "smoke"
         type: choice
@@ -48,10 +51,10 @@ env:
   PYTHONPATH: .
   PYTHONUNBUFFERED: "1"
 
-# Least-privilege token. The retrain commits model metadata back to the branch
-# (contents: write) and opens a GitHub issue on failure (issues: write).
+# Least-privilege token. Retraining uploads review artifacts only and opens
+# a GitHub issue on failure.
 permissions:
-  contents: write
+  contents: read
   issues: write
 
 jobs:
@@ -112,16 +115,20 @@ jobs:
       contents: read
 
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6.2.0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
         with:
-          python-version: "3.11"
+          # Must match the Dockerfile interpreter (python:3.12-slim). Model
+          # artifacts are pickled here and loaded in production, so training on
+          # a different minor version risks a deserialisation mismatch on the
+          # very artifacts CI checksum-verifies. See HARDENING_BACKLOG S11-01.
+          python-version: "3.12"
 
       - name: Cache pip
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-quarterly-${{ hashFiles('requirements-ci.txt') }}
@@ -158,16 +165,20 @@ jobs:
       contents: read
 
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6.2.0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
         with:
-          python-version: "3.11"
+          # Must match the Dockerfile interpreter (python:3.12-slim). Model
+          # artifacts are pickled here and loaded in production, so training on
+          # a different minor version risks a deserialisation mismatch on the
+          # very artifacts CI checksum-verifies. See HARDENING_BACKLOG S11-01.
+          python-version: "3.12"
 
       - name: Cache pip
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-quarterly-${{ hashFiles('requirements-ci.txt') }}
@@ -179,21 +190,23 @@ jobs:
           pip install -r requirements-ci.txt
 
       - name: Smoke validate retrain pipeline
-        run: python scripts/retrain_horizon5.py --smoke
+        run: python scripts/retrain_horizon5.py --smoke --output-dir "$RETRAIN_SMOKE_DIR"
         env:
           PYTHONPATH: .
+          # runner.temp is available to steps, but not at job env scope.
+          RETRAIN_SMOKE_DIR: ${{ runner.temp }}/retrain-smoke
 
-      - name: Verify model integrity
-        run: python -m ml.verify_model
+      - name: Verify smoke artifact (this run's own output — never the committed model)
+        run: python scripts/retrain_horizon5.py --verify-only --output-dir "$RETRAIN_SMOKE_DIR"
         env:
           PYTHONPATH: .
-          ML_CI_MODE: "true"
+          RETRAIN_SMOKE_DIR: ${{ runner.temp }}/retrain-smoke
 
   # ──────────────────────────────────────────────────────────────────────────
   # Full quarterly retrain — only on schedule or mode=full
   # ──────────────────────────────────────────────────────────────────────────
   full-retrain:
-    name: Full quarterly retrain (50Y, 8Y OOS)
+    name: Full quarterly clean-window candidate (6Y, 2Y OOS)
     runs-on: ubuntu-latest
     needs: [quarter-gate, smoke-validate, feature-stability]
     if: >
@@ -203,21 +216,24 @@ jobs:
     timeout-minutes: 180
 
     permissions:
-      contents: write
+      contents: read
 
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
           fetch-depth: 0
-          persist-credentials: true
+          persist-credentials: false
 
-      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6.2.0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
         with:
-          python-version: "3.11"
+          # Must match the Dockerfile interpreter (python:3.12-slim). Model
+          # artifacts are pickled here and loaded in production, so training on
+          # a different minor version risks a deserialisation mismatch on the
+          # very artifacts CI checksum-verifies. See HARDENING_BACKLOG S11-01.
+          python-version: "3.12"
 
       - name: Cache pip
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-quarterly-full-${{ hashFiles('requirements-ci.txt') }}
@@ -229,56 +245,87 @@ jobs:
           pip install -r requirements-ci.txt
 
       - name: Download feature stability report
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
         with:
           name: feature-stability-${{ github.run_id }}
           path: ml/saved_models/
-        continue-on-error: true  # retrain proceeds even if stability report is missing
 
-      - name: Run quarterly walk-forward retrain (50Y, OOS 8Y)
+      - name: Run quarterly clean-window horizon-5 retrain candidate
         run: |
-          python scripts/retrain_model.py \
-            --advanced \
-            --years 50 \
-            --oos-years 8
+          python scripts/retrain_horizon5.py \
+            --years 6 \
+            --oos-years 2 \
+            --stacking \
+            --cached-csv data/XAUUSD_40Y.csv \
+            --require-fresh-data \
+            --output-dir "$RETRAIN_FULL_DIR"
         env:
           PYTHONPATH: .
-          RETRAIN_YEARS: "50"
-          RETRAIN_OOS_YEARS: "8"
-          RETRAIN_STACKING: "true"
+          RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
 
-      - name: Validate training artefacts
-        run: python scripts/retrain_horizon5.py --verify-only
+      - name: Validate training artefacts (this run's own output)
+        run: python scripts/retrain_horizon5.py --verify-only --output-dir "$RETRAIN_FULL_DIR"
         env:
           PYTHONPATH: .
+          RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
+
+      - name: Candidate promotion-readiness gate
+        run: python scripts/ci/gate_candidate_model.py --candidate-dir "$RETRAIN_FULL_DIR"
+        env:
+          PYTHONPATH: .
+          RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
 
       # NOTE: "Verify model integrity" (ml/verify_model.py) was here and was
       # REMOVED — same reasoning as retrain.yml: it checks advanced_oos.pkl's
       # SHA-256 against the ALREADY-COMMITTED registry.json entry, but the
       # retrain step above unconditionally overwrites advanced_oos.pkl without
       # touching registry.json (promotion is separate/manual), so this was
-      # guaranteed to fail on every quarterly retrain — see issue #184. It
-      # still correctly runs in the smoke-test job above, where the model
-      # files are NOT retrained and should still match the committed registry.
+      # guaranteed to fail on every quarterly retrain — see issue #184.
+      #
+      # It no longer runs in the smoke-validate job above either, for the
+      # opposite reason: --smoke used to skip its own OOS evaluation entirely
+      # (ml/train_advanced.py forced --oos-years to 0), so ml/verify_model.py
+      # was checking the COMMITTED advanced_oos.pkl the smoke run never wrote
+      # — the gate could only ever pass against a file it did not produce.
+      # smoke-validate now passes --output-dir so it never touches
+      # ml/saved_models at all, and "Verify smoke artifact" above
+      # (retrain_horizon5.py --verify-only --output-dir) loads and scores
+      # THAT run's own artifact instead. docs/ai/MASTER_OUTSTANDING.md §A0.
 
-      - name: Gate M — ML edge regression
+      - name: Gate M — general ML pipeline edge regression
         run: python scripts/ci/gate_m_ml_edge.py
         env:
           PYTHONPATH: .
 
       - name: Print OOS metrics summary
+        env:
+          RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
+          PYTHONPATH: .
         run: |
           python - <<'PYEOF'
-          import json, sys
+          import json, os, sys
           from pathlib import Path
 
-          meta_path = Path("ml/saved_models/advanced_oos_meta.json")
-          if not meta_path.exists():
-              print("[WARN] advanced_oos_meta.json not found")
-              sys.exit(0)
+          meta_path = Path(os.environ["RETRAIN_FULL_DIR"]) / "advanced_oos_meta.json"
+          if not meta_path.is_file() or meta_path.stat().st_size == 0:
+              print("[BLOCKED] advanced_oos_meta.json is missing or empty")
+              sys.exit(1)
 
-          meta = json.loads(meta_path.read_text())
-          sg = meta.get("sharpe_gate", {})
+          try:
+              meta = json.loads(meta_path.read_text())
+          except (OSError, json.JSONDecodeError) as exc:
+              print(f"[BLOCKED] invalid model metadata: {exc}")
+              sys.exit(1)
+
+          required = ("oos_accuracy", "oos_n", "feature_count", "sharpe_gate")
+          missing = [key for key in required if key not in meta]
+          if missing:
+              print(f"[BLOCKED] model metadata missing fields: {missing}")
+              sys.exit(1)
+          sg = meta["sharpe_gate"]
+          if not isinstance(sg, dict) or "gate_passed" not in sg:
+              print("[BLOCKED] sharpe_gate metadata is incomplete")
+              sys.exit(1)
 
           print("=" * 60)
           print("QUARTERLY RETRAIN — OOS METRICS SUMMARY")
@@ -301,48 +348,54 @@ jobs:
               print("[BLOCKED] Sharpe gate FAILED — model NOT promoted to active.")
               sys.exit(1)
           PYEOF
-        env:
-          PYTHONPATH: .
-
       - name: Upload training artefacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
         with:
           name: quarterly-retrain-${{ github.run_id }}
           path: |
-            ml/saved_models/advanced_oos.pkl
-            ml/saved_models/advanced_training_report.json
-            ml/saved_models/advanced_oos_meta.json
-            ml/saved_models/registry.json
-            ml/saved_models/feature_stats.json
-            ml/saved_models/feature_importances.json
+            ${{ runner.temp }}/retrain-full/advanced_oos.pkl
+            ${{ runner.temp }}/retrain-full/advanced_training_report.json
+            ${{ runner.temp }}/retrain-full/advanced_oos_meta.json
+            ${{ runner.temp }}/retrain-full/horizon5_meta.json
+            ${{ runner.temp }}/retrain-full/horizon5_training_report.json
+            ${{ runner.temp }}/retrain-full/feature_stats.json
+            ${{ runner.temp }}/retrain-full/feature_importances.json
             ml/saved_models/feature_stability.json
           retention-days: 365
 
-      - name: Commit updated model registry back to branch
+      - name: Validate promotion artifacts
+        env:
+          RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
         run: |
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          QUARTER=$(python3 -c "
-          from datetime import date
-          d = date.today()
-          q = (d.month - 1) // 3 + 1
-          print(f'Q{q}-{d.year}')
-          ")
-          git add \
-            ml/saved_models/registry.json \
-            ml/saved_models/advanced_training_report.json \
-            ml/saved_models/advanced_oos_meta.json \
-            ml/saved_models/feature_stats.json \
-            ml/saved_models/feature_importances.json \
-            ml/saved_models/feature_stability.json || true
-          if git diff --cached --quiet; then
-            echo "No model registry changes to commit."
-          else
-            git commit -m "chore(ml): quarterly retrain ${QUARTER} — $(date -u +'%Y-%m-%d')"
-            git push origin HEAD
+          # Retraining produces reviewable artifacts; it must never publish a
+          # model directly to a source branch. Promotion is a separate reviewed
+          # action after artifact inspection and rollback planning.
+          #
+          # Validate THIS RUN'S candidate outputs. Checking the committed
+          # ml/saved_models reports here can pass while the retrain produced
+          # nothing, which would make this gate decorative.
+          missing=0
+          for f in \
+            "$RETRAIN_FULL_DIR/advanced_oos.pkl" \
+            "$RETRAIN_FULL_DIR/advanced_training_report.json" \
+            "$RETRAIN_FULL_DIR/advanced_oos_meta.json" \
+            "$RETRAIN_FULL_DIR/horizon5_meta.json" \
+            "$RETRAIN_FULL_DIR/horizon5_training_report.json" \
+            "$RETRAIN_FULL_DIR/feature_stats.json" \
+            "$RETRAIN_FULL_DIR/feature_importances.json" \
+            ml/saved_models/feature_stability.json
+          do
+            if [ ! -s "$f" ]; then
+              echo "::error::expected training artifact is missing or empty: $f"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
           fi
+          echo "Artifacts from this run validated and retained for reviewed promotion; no branch push performed."
 
-  # ──────────────────────────────────────────────────────────────────────────
+  # ────────────────────────────────────────────��─────────────────────────────
   # Notify on failure
   # ──────────────────────────────────────────────────────────────────────────
   notify-failure:
@@ -380,7 +433,7 @@ jobs:
               `### Next Steps`,
               `1. Review the workflow logs linked above`,
               `2. Check feature stability report for dropped features`,
-              `3. Verify data availability (yfinance GC=F 50Y)`,
+              `3. Verify the authoritative XAUUSD cache is current and passes the freshness gate`,
               `4. Re-trigger: Actions → Quarterly Walk-Forward Retrain → Run workflow → mode=full`,
               ``,
               `### Auto-close`,

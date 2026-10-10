@@ -42,6 +42,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
+from ai.policy.roles import quorum
 from api.auth import require_role
 
 from api.auth import TokenPayload
@@ -100,13 +101,20 @@ async def _get_redis() -> Any | None:
 
 
 class ApproveFixRequest(BaseModel):
-    endpoint: str = Field(..., description="API endpoint path of the fix to approve")
-    approved_by: str = Field(default="dashboard", description="Identifier of the approver")
+    endpoint: str = Field(..., description="API endpoint path or target file of the fix to approve")
+    proposal_id: str | None = Field(
+        default=None,
+        description="Exact proposal id. Required when more than one pending proposal targets the same endpoint/file.",
+    )
+    # Retained for backward-compatible clients only. Identity is derived from
+    # the authenticated token and this field is never trusted for attribution.
+    approved_by: str = Field(default="dashboard", description="Deprecated; approver identity comes from authentication")
 
 
 class DeclineFixRequest(BaseModel):
     endpoint: str = Field(..., description="API endpoint path of the fix to decline")
-    declined_by: str = Field(default="dashboard", description="Identifier of the decliner")
+    # Retained for backward-compatible clients only; never used as identity.
+    declined_by: str = Field(default="dashboard", description="Deprecated; decliner identity comes from authentication")
     reason: str | None = Field(default=None, description="Optional decline reason")
 
 
@@ -230,52 +238,157 @@ async def approve_fix(
     GitHubPRPublisher.publish(), and archives the result in fixes:approved.
     """
     payload = _require_admin(request)
-    approved_by = body.approved_by or payload.get("sub", "dashboard")
+    approver = str(payload.get("sub") or "").strip()
+    if not approver:
+        raise HTTPException(status_code=401, detail="Authenticated subject is required")
+    approved_by = approver
+    approver_role = payload.get("role", "")
     endpoint = body.endpoint
 
     redis = await _get_redis()
 
-    # Find matching pending record
-    fix_record: dict[str, Any] | None = None
+    # Find matching pending record. File-targeted AI proposals can produce
+    # several findings for the same file in one cycle, so endpoint-only matching
+    # is ambiguous and must not silently approve whichever Redis returns first.
+    matches: list[tuple[dict[str, Any], str]] = []
     if redis:
         raw_list = await redis.lrange("fixes:queue", 0, 199)
         for raw in raw_list:
             try:
                 rec = json.loads(raw)
-                if rec.get("endpoint") == endpoint and rec.get("status") == "pending":
-                    fix_record = rec
-                    await redis.lrem("fixes:queue", 1, raw)
-                    break
             except json.JSONDecodeError:
                 continue
+            if rec.get("status") != "pending":
+                continue
+            if body.proposal_id:
+                if rec.get("id") == body.proposal_id:
+                    matches.append((rec, raw))
+            elif rec.get("endpoint") == endpoint:
+                matches.append((rec, raw))
 
-    if fix_record is None:
+    if not matches:
         raise HTTPException(
             status_code=404,
             detail=f"No pending fix found for endpoint '{endpoint}'",
         )
+    if not body.proposal_id and len(matches) > 1:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"{len(matches)} pending fixes target '{endpoint}'. "
+                "Select the exact proposal_id so the wrong patch cannot be approved."
+            ),
+        )
 
-    # Trigger GitHub PR pipeline
-    pr_result: dict[str, Any] = {"status": "skipped"}
+    fix_record, raw_match = matches[0]
+
+    # ── Approval quorum ───────────────────────────────────────────────────────
+    #
+    # This endpoint required a single `admin`, and it is the gate an AI-authored
+    # code patch actually passes on its way to a pull request. `ai/policy/roles.py`
+    # already declared that a repair needs two distinct approvers, at least one a
+    # superadmin -- and `api/safe_agent_platform.py:decide_approval` enforced
+    # exactly that on a DIFFERENT queue. One admin could approve AI-written code
+    # here on their own while the rule sat one module away.
+    #
+    # The rule now lives in one place and both callers use it.
+    approvals: list[dict[str, Any]] = list(fix_record.get("approvals") or [])
+    already_approved = any(a.get("approver") == approver for a in approvals)
+    if not already_approved:
+        approvals.append(
+            {
+                "approver": approver,
+                "approver_role": approver_role,
+                "decision": "approve",
+                "at": datetime.now(UTC).isoformat(),
+            }
+        )
+        fix_record["approvals"] = approvals
+
+    kind = fix_record.get("kind") or ("repair" if fix_record.get("origin") == "ai" else "manual")
+    verdict = quorum(approvals, kind=kind)
+    if already_approved and not verdict.met:
+        raise HTTPException(
+            status_code=409,
+            detail="This approver has already decided on the fix; a quorum needs distinct people",
+        )
+    if not verdict.met:
+        # Put the record back with the approval recorded on it. Removing it here
+        # and re-adding it on the second approval would lose it if this process
+        # died in between.
+        if redis and raw_match is not None:
+            await redis.lrem("fixes:queue", 1, raw_match)
+            await redis.rpush("fixes:queue", json.dumps(fix_record))
+        logger.info(
+            "fixes router: approval recorded for %s by %s (%s) -- %s",
+            endpoint,
+            approver,
+            approver_role or "unknown role",
+            verdict.reason,
+        )
+        return {
+            "status": "awaiting_approval",
+            "endpoint": endpoint,
+            "reason": verdict.reason,
+            "distinct_approvers": verdict.distinct_approvers,
+            "required": verdict.required,
+            "needs_superadmin": verdict.needs_superadmin,
+            "approvals": approvals,
+        }
+
+    # Trigger GitHub PR pipeline. Keep the proposal pending until a PR
+    # actually exists: quorum approval and delivery are two different facts.
+    pr_result: dict[str, Any] = {"status": "error", "error": "PR publisher did not run"}
     try:
         from security.github_pr_publisher import get_pr_publisher
 
+        ai_full_file = fix_record.get("origin") == "ai" and bool(fix_record.get("file"))
         pr_result = await get_pr_publisher().publish(
             endpoint=endpoint,
             original_code=fix_record.get("original", ""),
             fix_code=fix_record.get("fix", ""),
             approved_by=approved_by,
-            fix_ts=fix_record.get("ts"),
+            fix_ts=fix_record.get("ts") or fix_record.get("proposed_at"),
+            target_file=fix_record.get("file") if ai_full_file else None,
+            replace_entire_file=ai_full_file,
+            expected_base_sha256=fix_record.get("base_sha256") if ai_full_file else None,
         )
     except Exception as exc:
-        logger.error("fixes router: PR publisher error for %s: %s", endpoint, exc)
+        logger.error("fixes router: PR publisher error for %s: %s", endpoint, type(exc).__name__)
         pr_result = {"status": "error", "error": "PR publish failed — check server logs"}
 
-    # Archive approved record
+    pr_created = pr_result.get("status") == "created" and bool(pr_result.get("pr_url"))
+    if not pr_created:
+        # Preserve both approvals and the delivery failure on the pending
+        # record. An existing quorum approver may retry publication without
+        # manufacturing a third approval.
+        fix_record["approvals"] = approvals
+        fix_record["quorum"] = verdict.reason
+        fix_record["pr_status"] = "error"
+        fix_record["pr_error"] = pr_result.get("error") or "PR publisher did not return a created PR"
+        if redis and raw_match is not None:
+            await redis.lrem("fixes:queue", 1, raw_match)
+            await redis.rpush("fixes:queue", json.dumps(fix_record))
+        logger.error("fixes router: approval quorum met but PR was not created for %s", endpoint)
+        return {
+            "status": "approval_complete_pr_failed",
+            "endpoint": endpoint,
+            "reason": "Approval quorum is complete, but no pull request was created; the fix remains pending",
+            "pr_status": "error",
+            "pr_error": fix_record["pr_error"],
+            "approvals": approvals,
+        }
+
+    if redis and raw_match is not None:
+        await redis.lrem("fixes:queue", 1, raw_match)
+
+    # Archive only after a real pull request exists.
     approved_record = {
         **fix_record,
         "status": "approved",
         "approved_by": approved_by,
+        "approvals": approvals,
+        "quorum": verdict.reason,
         "approved_at": datetime.now(UTC).isoformat(),
         "pr_url": pr_result.get("pr_url"),
         "pr_number": pr_result.get("pr_number"),
@@ -319,7 +432,9 @@ async def decline_fix(
     Removes from fixes:queue and archives in fixes:declined.
     """
     payload = _require_admin(request)
-    declined_by = body.declined_by or payload.get("sub", "dashboard")
+    declined_by = str(payload.get("sub") or "").strip()
+    if not declined_by:
+        raise HTTPException(status_code=401, detail="Authenticated subject is required")
     endpoint = body.endpoint
 
     redis = await _get_redis()
@@ -400,4 +515,15 @@ async def push_scan_entry(
             "queue_depth": queue_depth,
         }
 
-    return {"status": "queued_in_memory", "endpoint": body.endpoint}
+    # There is no in-memory scan queue. Claiming "queued_in_memory" here was a
+    # false success: the caller was told the vulnerability entered the healing
+    # pipeline while the record was discarded. This is a state-changing
+    # control path, so unavailable persistence must fail closed.
+    logger.error(
+        "fixes router: scan entry NOT queued for %s — Redis unavailable",
+        body.endpoint,
+    )
+    raise HTTPException(
+        status_code=503,
+        detail="Scan queue unavailable; vulnerability was not recorded",
+    )

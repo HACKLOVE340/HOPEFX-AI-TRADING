@@ -6,6 +6,46 @@
 """
 ml/advanced_ai.py
 =================
+**SUPERSEDED — kept for reference, deliberately not wired into production.**
+
+Every subsystem in this file has a replacement that is more developed and
+already running. Nothing here is called by production code, and
+`tests/unit/test_advanced_ai_is_superseded.py` pins that: it fails if anything
+imports this module, so wiring it in becomes a deliberate decision rather than
+a drift.
+
+| here                       | superseded by                         | which is wired into                   |
+|----------------------------|---------------------------------------|---------------------------------------|
+| `PPORLAgent`, `TradingEnv` | `ml/rl_agent.py`                      | `api/ml.py`, `ml/training_manager.py` |
+| `OnlineRetrainer`          | `ml/online_learner.py`                | `api/online_learner.py`               |
+| `VectorRAGNewsSentiment`   | `ai/departments/news_intelligence.py` | `ai/awareness/watchers.py`            |
+
+`ml/rl_agent.py` also carries `RLMetrics`, `RLAgentTrainer`,
+`walk_forward_eval` and a `get_rl_agent()` accessor. Giving `PPORLAgent` a
+caller beside it would put a second, less developed PPO agent and a second
+online retrainer into a live money-moving system, with no way to tell
+afterwards which one acted. That is why this file is marked rather than wired
+— and marked rather than deleted, so the work is still here to read.
+
+The supersession table above is checked, not just written: the test asserts
+each named replacement exists AND is itself imported by production code. A
+pointer to a module that was later renamed is how a note like this quietly
+becomes false.
+
+## The one thing here with no replacement
+
+`VectorRAGNewsSentiment` is embedding-based (FAISS + sentence-transformers).
+The live sentiment path is the keyword wordmap scorer reached through
+`api/news_feed.py::_get_nuclear_scorer`, so semantic sentiment exists nowhere
+else in this repository. Whether to adopt it is a real question with a real
+cost — those packages carry model weights and resident memory onto the box
+that executes orders — so it is tracked as its own proposal rather than
+settled as a side effect of giving this file a caller.
+
+---
+
+Original description:
+
 Advanced AI ensemble for HOPEFX:
 
   1. PPO RL agent (stable-baselines3) for dynamic position sizing and hedging.
@@ -327,6 +367,33 @@ class PPORLAgent:
         return save_path
 
     def load(self, path: str) -> None:
+        # stable-baselines3 appends `.zip` when it saves, and `save()` above
+        # hands it an extensionless path, so the artifact is resolved the same
+        # way before it is hashed — otherwise the gate would check a file that
+        # is not the one being loaded.
+        # When neither candidate is on disk there is nothing to hash and nothing
+        # to unpickle either, so that case is left exactly as it was and
+        # `PPO.load` reports it.
+        artifact = next(
+            (c for c in (Path(path), Path(f"{path}.zip")) if c.is_file()),
+            None,
+        )
+
+        # Before `PPO.load`, which unpickles the policy out of the zip.
+        from ml import _verify_checksum
+
+        if artifact is not None and not _verify_checksum(artifact):
+            # _verify_checksum has already logged CRITICAL with the specifics.
+            logger.error(
+                "REFUSING to load PPO policy %s: it failed its integrity check.",
+                artifact,
+            )
+            raise ValueError(
+                f"PPO policy '{artifact}' failed its integrity check and was refused. "
+                "It exists — this is not a missing file — and its bytes do not match "
+                "the sha256 recorded in that directory's model_checksums.json.",
+            )
+
         self._model = PPO.load(path)
         logger.info("ppo_agent.loaded path=%s", path)
 
@@ -491,9 +558,22 @@ class VectorRAGNewsSentiment:
         if index_path.exists():
             self._index = faiss.read_index(str(index_path))
         if meta_path.exists():
-            meta = joblib.load(meta_path)
-            self._stored_headlines = meta["headlines"]
-            self._stored_scores = meta["scores"]
+            from ml import _verify_checksum
+
+            if not _verify_checksum(meta_path):
+                # _verify_checksum has already logged CRITICAL with the specifics.
+                # Existence was checked above, so False is REFUSED, not absent.
+                # The headlines stay empty rather than being restored from an
+                # artifact whose bytes do not match their record.
+                logger.error(
+                    "REFUSING the RAG metadata at %s: it failed its integrity check. "
+                    "News sentiment starts empty rather than from unverified state.",
+                    meta_path,
+                )
+            else:
+                meta = joblib.load(meta_path)  # nosec B301 - integrity-checked immediately above
+                self._stored_headlines = meta["headlines"]
+                self._stored_scores = meta["scores"]
         logger.info(
             "rag.loaded directory=%s items=%d",
             directory,

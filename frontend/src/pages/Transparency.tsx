@@ -5,7 +5,14 @@
  *   GET /api/transparency/stats
  *   GET /api/transparency/decisions
  *   GET /api/transparency/audit-log
+ *
+ * Every list on this page extends in-app: a decision opens its full
+ * reasoning plus a hop into the Trade ticket for that instrument; an audit
+ * entry opens its raw detail payload. Nothing here is a dead label.
  */
+import { ScanSearch, ChevronDown, ExternalLink } from 'lucide-react';
+import { PageShell } from '../components/system/PageShell';
+import { Link } from 'react-router-dom';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { transparencyApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
@@ -23,7 +30,20 @@ interface AuditEntry {
 }
 
 const OUTCOME_COLOR: Record<string, string> = {
-  win: '#4ade80', loss: '#f87171', pending: '#fbbf24', skipped: '#64748b',
+  win: 'var(--gain)', loss: 'var(--loss)', pending: 'var(--warn)', skipped: 'var(--text-muted)',
+};
+
+const OUTCOME_FILTERS = ['all', 'win', 'loss', 'skipped'] as const;
+
+const rowBtn: React.CSSProperties = {
+  display: 'block', width: '100%', textAlign: 'left', cursor: 'pointer',
+  background: 'var(--surface)', border: '1px solid transparent', borderRadius: 8,
+  color: 'inherit', font: 'inherit',
+};
+
+const detailGrid: React.CSSProperties = {
+  display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+  gap: 8, marginTop: 8, fontSize: 'var(--fs-body)', color: 'var(--text-dim)',
 };
 
 const Transparency: React.FC = () => {
@@ -32,6 +52,9 @@ const Transparency: React.FC = () => {
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
+  const [filter, setFilter] = useState<(typeof OUTCOME_FILTERS)[number]>('all');
+  const [openDecision, setOpenDecision] = useState<string | null>(null);
+  const [openAudit, setOpenAudit] = useState<number | null>(null);
   const mountedRef = useRef(true);
 
   const load = useCallback(async () => {
@@ -57,77 +80,164 @@ const Transparency: React.FC = () => {
     return () => { mountedRef.current = false; };
   }, [load]);
 
+  const shownDecisions = filter === 'all'
+    ? decisions
+    : decisions.filter((d) => (d.outcome ?? '').toLowerCase() === filter);
+
   const tiles = [
     { label: 'Decisions', value: stats?.total_decisions != null ? String(stats.total_decisions) : '—' },
     { label: 'Win rate', value: Number.isFinite(stats?.win_rate) ? `${(stats!.win_rate as number).toFixed(1)}%` : '—' },
     { label: 'Avg confidence', value: Number.isFinite(stats?.avg_confidence) ? `${((stats!.avg_confidence as number) * ((stats!.avg_confidence as number) <= 1 ? 100 : 1)).toFixed(0)}%` : '—' },
     { label: 'Avg exec', value: Number.isFinite(stats?.avg_execution_ms) ? `${(stats!.avg_execution_ms as number).toFixed(0)}ms` : '—' },
     { label: 'Skip rate', value: Number.isFinite(stats?.skip_rate) ? `${(stats!.skip_rate as number).toFixed(1)}%` : '—' },
+    { label: 'Wins / losses', value: stats?.wins != null || stats?.losses != null ? `${stats?.wins ?? 0} / ${stats?.losses ?? 0}` : '—' },
   ];
 
   return (
-    <div style={{ padding: 20, maxWidth: 1200, margin: '0 auto', color: '#e2e8f0' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-        <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>🔍 Transparency</h1>
-        <button onClick={load} style={{ padding: '6px 14px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: '#60a5fa', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>↻ Refresh</button>
-      </div>
+    <PageShell
+      title="Transparency"
+      subtitle="Decisions the platform made, and the ones it refused."
+      icon={ScanSearch}
+      width="standard"
+      actions={<button onClick={load} style={{ padding: '6px 14px', background: 'var(--accent-soft)', border: '1px solid var(--accent-edge)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>↻ Refresh</button>}
+      related={[
+        { to: '/intelligence', label: 'AI Intelligence', hint: 'The models behind these decisions, and how they score', icon: ScanSearch },
+        { to: '/performance', label: 'Performance', hint: 'What the decided trades actually returned', icon: ScanSearch },
+        { to: '/status', label: 'System Status', hint: 'Platform health while these decisions were made', icon: ScanSearch },
+      ]}
+    >
 
-      {loading && <div style={{ color: '#64748b', padding: 20 }}>Loading decisions…</div>}
+      {loading && <div style={{ color: 'var(--text-muted)', padding: 20 }}>Loading decisions…</div>}
       {!loading && err && (
-        <div style={{ padding: '12px 16px', background: '#2a1215', border: '1px solid #7f1d1d', borderRadius: 8, color: '#fca5a5', marginBottom: 16 }}>{err}</div>
+        <div style={{ padding: '12px 16px', background: '#2a1215', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>{err}</div>
       )}
 
       {!loading && (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 20 }}>
             {tiles.map((t) => (
-              <div key={t.label} style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 10, padding: '14px 16px' }}>
-                <div style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>{t.label}</div>
-                <div style={{ fontSize: 22, fontWeight: 700 }}>{t.value}</div>
+              <div key={t.label} style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' }}>
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>{t.label}</div>
+                <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700 }}>{t.value}</div>
               </div>
             ))}
           </div>
 
-          <h2 style={{ fontSize: 14, fontWeight: 700, color: '#94a3b8', margin: '0 0 10px' }}>Recent Decisions</h2>
-          <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 10, padding: 12, marginBottom: 20 }}>
-            {decisions.length === 0 ? (
-              <div style={{ color: '#64748b', padding: 8 }}>No decisions recorded yet.</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', margin: '0 0 10px' }}>
+            <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: 0, marginRight: 8 }}>Recent Decisions</h2>
+            <div role="group" aria-label="Filter decisions by outcome" style={{ display: 'flex', gap: 6 }}>
+              {OUTCOME_FILTERS.map((f) => (
+                <button
+                  key={f}
+                  onClick={() => setFilter(f)}
+                  aria-pressed={filter === f}
+                  style={{
+                    padding: '3px 10px', borderRadius: 999, cursor: 'pointer',
+                    fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'capitalize',
+                    background: filter === f ? 'var(--accent)' : 'var(--surface)',
+                    color: filter === f ? 'var(--on-accent)' : 'var(--text-dim)',
+                    border: `1px solid ${filter === f ? 'var(--accent-edge)' : 'var(--border-strong)'}`,
+                  }}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12, marginBottom: 20 }}>
+            {shownDecisions.length === 0 ? (
+              <div style={{ color: 'var(--text-muted)', padding: 8 }}>
+                {decisions.length === 0 ? 'No decisions recorded yet.' : 'No decisions with this outcome.'}
+              </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {decisions.map((d, i) => (
-                  <div key={d.trade_id ?? i} style={{ padding: '10px 12px', background: '#0f172a', borderRadius: 8 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                      <span style={{ fontWeight: 700 }}>{d.symbol ?? '—'}</span>
-                      <span style={{ fontSize: 12, color: d.direction === 'short' || d.direction === 'sell' ? '#f87171' : '#4ade80', fontWeight: 600 }}>{(d.direction ?? '').toUpperCase()}</span>
-                      {Number.isFinite(d.confidence) && <span style={{ fontSize: 12, color: '#94a3b8' }}>{(d.confidence! <= 1 ? d.confidence! * 100 : d.confidence!).toFixed(0)}% conf</span>}
-                      {d.outcome && <span style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: OUTCOME_COLOR[d.outcome.toLowerCase()] ?? '#94a3b8' }}>{d.outcome}</span>}
+                {shownDecisions.map((d, i) => {
+                  const id = d.trade_id ?? String(i);
+                  const open = openDecision === id;
+                  const tradeSymbol = (d.symbol ?? '').replace('_', '/');
+                  return (
+                    <div key={id} style={{ ...rowBtn, border: open ? '1px solid var(--accent-edge)' : '1px solid transparent' }}>
+                      <button
+                        onClick={() => setOpenDecision(open ? null : id)}
+                        aria-expanded={open}
+                        style={{ ...rowBtn, background: 'transparent', border: 'none', padding: '10px 12px' }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                          <ChevronDown size={14} aria-hidden style={{ transform: open ? 'rotate(0deg)' : 'rotate(-90deg)', transition: 'transform 120ms', color: 'var(--text-muted)' }} />
+                          <span style={{ fontWeight: 700 }}>{d.symbol ?? '—'}</span>
+                          <span style={{ fontSize: 'var(--fs-body)', color: d.direction === 'short' || d.direction === 'sell' ? 'var(--loss)' : 'var(--gain)', fontWeight: 600 }}>{(d.direction ?? '').toUpperCase()}</span>
+                          {Number.isFinite(d.confidence) && <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>{(d.confidence! <= 1 ? d.confidence! * 100 : d.confidence!).toFixed(0)}% conf</span>}
+                          {d.outcome && <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'uppercase', color: OUTCOME_COLOR[d.outcome.toLowerCase()] ?? 'var(--text-dim)' }}>{d.outcome}</span>}
+                        </div>
+                      </button>
+                      {d.reasoning && (
+                        <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4, padding: '0 12px 0 36px' }}>{d.reasoning}</div>
+                      )}
+                      {open && (
+                        <div style={{ padding: '8px 12px 12px 36px' }}>
+                          <div style={detailGrid}>
+                            <div><span style={{ color: 'var(--text-muted)' }}>Trade</span><br />{d.trade_id ?? '—'}</div>
+                            <div><span style={{ color: 'var(--text-muted)' }}>Confidence</span><br />{Number.isFinite(d.confidence) ? `${(d.confidence! <= 1 ? d.confidence! * 100 : d.confidence!).toFixed(0)}%` : '—'}</div>
+                            <div><span style={{ color: 'var(--text-muted)' }}>Outcome</span><br />{d.outcome ?? '—'}</div>
+                            <div><span style={{ color: 'var(--text-muted)' }}>Decided at</span><br />{d.timestamp ?? '—'}</div>
+                          </div>
+                          {tradeSymbol && (
+                            <Link
+                              to={`/trade?symbol=${encodeURIComponent(tradeSymbol)}`}
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 8, fontSize: 'var(--fs-body)', color: 'var(--link)', fontWeight: 600 }}
+                            >
+                              <ExternalLink size={13} aria-hidden /> Open {tradeSymbol} in the trade ticket
+                            </Link>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    {d.reasoning && <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>{d.reasoning}</div>}
-                    {d.timestamp && <div style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{d.timestamp}</div>}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
 
-          <h2 style={{ fontSize: 14, fontWeight: 700, color: '#94a3b8', margin: '0 0 10px' }}>Audit Log</h2>
-          <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 10, padding: 12 }}>
+          <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Audit Log</h2>
+          <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12 }}>
             {audit.length === 0 ? (
-              <div style={{ color: '#64748b', padding: 8 }}>No audit entries.</div>
+              <div style={{ color: 'var(--text-muted)', padding: 8 }}>No audit entries.</div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                {audit.map((e, i) => (
-                  <div key={i} style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '6px 10px', background: '#0f172a', borderRadius: 6, fontSize: 12 }}>
-                    <span style={{ fontWeight: 600 }}>{e.action_type ?? 'event'}</span>
-                    <span style={{ color: '#475569' }}>{e.timestamp ?? ''}</span>
-                  </div>
-                ))}
+                {audit.map((e, i) => {
+                  const open = openAudit === i;
+                  return (
+                    <div key={i} style={{ background: 'var(--surface)', borderRadius: 6 }}>
+                      <button
+                        onClick={() => setOpenAudit(open ? null : i)}
+                        aria-expanded={open}
+                        style={{ ...rowBtn, background: 'transparent', border: 'none', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '6px 10px', fontSize: 'var(--fs-body)' }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
+                          <ChevronDown size={13} aria-hidden style={{ transform: open ? 'rotate(0deg)' : 'rotate(-90deg)', transition: 'transform 120ms', color: 'var(--text-muted)' }} />
+                          {e.action_type ?? 'event'}
+                        </span>
+                        <span style={{ color: 'var(--text-faint)' }}>{e.timestamp ?? ''}</span>
+                      </button>
+                      {open && (
+                        <div style={{ padding: '0 10px 10px 31px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
+                          <div><span style={{ color: 'var(--text-muted)' }}>Actor:</span> {e.actor ?? 'system'}</div>
+                          {e.details != null && (
+                            <pre style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap', fontFamily: 'inherit', background: 'var(--sunken)', borderRadius: 6, padding: '8px 10px' }}>
+                              {typeof e.details === 'string' ? e.details : JSON.stringify(e.details, null, 2)}
+                            </pre>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
         </>
       )}
-    </div>
+    </PageShell>
   );
 };
 

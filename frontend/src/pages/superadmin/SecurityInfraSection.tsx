@@ -9,7 +9,7 @@ import {
 } from './ui';
 import { extractApiError } from '../../lib/utils';
 import { ActionBanner } from '../../components/ActionBanner';
-
+import { AlertTriangle, Bug, CheckCircle2, ClipboardList, Folder, KeyRound, RefreshCw, Shield, Wrench, XCircle } from 'lucide-react';
 const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
@@ -25,17 +25,35 @@ interface SelfHealerStatus {
 interface AVStatus {
   status: string;
   last_scan: string | null;
-  threats_found: number;
-  files_scanned: number;
-  clamav_available: boolean;
-  yara_rules_loaded: number;
+  threats_found?: number;
+  files_scanned?: number;
+  /** Neither of these was ever sent, so the panel showed "N/A" and the literal
+      word "undefined". security/antivirus.py knows both; the endpoint reports
+      them now. */
+  clamav_available?: boolean;
+  yara_rules_loaded?: number;
+  engines_detail?: string;
 }
 
+/**
+ * GET /superadmin/security-infra/hsm.
+ *
+ * Every field here was optimistic. The endpoint returned `type`, `status`,
+ * `keys_managed`, `fips_compliant` and `provider`; this declared `hsm_type`,
+ * `initialized`, `key_count` and `keys`. TypeScript accepted it because the
+ * response is read untyped, so `hsm.hsm_type.toUpperCase()` threw and took the
+ * whole Sec. Infra section down with it.
+ *
+ * The backend now returns both spellings. The fields stay optional so a shape
+ * mismatch degrades a label instead of crashing a page.
+ */
 interface HSMStatus {
-  hsm_type: string;
-  initialized: boolean;
-  key_count: number;
-  keys: { key_id: string; created_at: string; size_bytes: number; active: boolean }[];
+  hsm_type?: string;
+  type?: string;
+  initialized?: boolean;
+  key_count?: number;
+  keys_managed?: number;
+  keys?: { key_id: string; created_at: string; size_bytes: number; active: boolean }[];
 }
 
 interface InfraLogEntry {
@@ -174,19 +192,19 @@ const SecurityInfraSection: React.FC = () => {
       <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
-        <KpiTile label="Self-Healer" value={healer?.status ?? 'unknown'} icon="🔧" accent={STATUS_COLOR(healer?.status ?? '')} />
-        <KpiTile label="Tracked Files" value={healer?.tracked_files ?? 0} icon="📁" accent="#60a5fa" />
-        <KpiTile label="AV Threats" value={av?.threats_found ?? 0} icon="🦠" accent={av?.threats_found ? '#f87171' : '#22c55e'} />
-        <KpiTile label="HSM Keys" value={hsm?.key_count ?? 0} icon="🔑" accent="#a78bfa" />
+        <KpiTile label="Self-Healer" value={healer?.status ?? 'unknown'} icon={<Wrench size={18} aria-hidden />} accent={STATUS_COLOR(healer?.status ?? '')} />
+        <KpiTile label="Tracked Files" value={healer?.tracked_files ?? 0} icon={<Folder size={18} aria-hidden />} accent='var(--focus)' />
+        <KpiTile label="AV Threats" value={av?.threats_found ?? 0} icon={<Bug size={18} aria-hidden />} accent={av?.threats_found ? '#f87171' : '#22c55e'} />
+        <KpiTile label="HSM Keys" value={hsm?.key_count ?? 0} icon={<KeyRound size={18} aria-hidden />} accent="var(--ai-model)" />
       </div>
 
       <div style={{ display: 'flex', gap: 4, marginBottom: 16, flexWrap: 'wrap' }}>
         {(['healer', 'av', 'hsm', 'log', 'threat'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)} style={{
-            background: tab === t ? '#1e293b' : 'transparent',
-            border: `1px solid ${tab === t ? '#475569' : '#1e293b'}`,
-            borderRadius: 8, color: tab === t ? '#f8fafc' : '#64748b',
-            padding: '7px 14px', fontSize: 13, cursor: 'pointer',
+            background: tab === t ? 'var(--raised)' : 'transparent',
+            border: `1px solid ${tab === t ? 'var(--text-muted)' : 'var(--raised)'}`,
+            borderRadius: 8, color: tab === t ? 'var(--text-strong)' : 'var(--text-muted)',
+            padding: '7px 14px', fontSize: 'var(--fs-body)', cursor: 'pointer',
           }}>
             {{ healer: 'Self-Healer', av: 'Antivirus', hsm: 'HSM Vault', log: 'Infra Log', threat: 'Threat Intel' }[t]}
           </button>
@@ -195,33 +213,33 @@ const SecurityInfraSection: React.FC = () => {
 
       {tab === 'healer' && healer && (
         <>
-          <SectionCard title="File Integrity Monitor" icon="🔧" accent="#22c55e"
+          <SectionCard title="File Integrity Monitor" icon={<Wrench size={18} aria-hidden />} accent="var(--gain)"
             subtitle="SHA-256 hash-chain integrity monitoring with auto-patch and rollback"
             actions={
-              <ActionBtn label="Run Scan Now" onClick={() => triggerScan('integrity')} loading={busy === 'integrity'} accent="#22c55e" size="sm" />
+              <ActionBtn label="Run Scan Now" onClick={() => triggerScan('integrity')} loading={busy === 'integrity'} accent="var(--gain)" size="sm" />
             }>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
               {[
                 { label: 'Status',          value: healer.status,                    color: STATUS_COLOR(healer.status) },
-                { label: 'Tracked Files',   value: healer.tracked_files,             color: '#60a5fa' },
+                { label: 'Tracked Files',   value: healer.tracked_files,             color: 'var(--focus)' },
                 { label: 'Last Scan',       value: fmtDate(healer.last_scan),        color: '#94a3b8' },
-                { label: 'Patches Applied', value: healer.patches_applied,           color: '#a78bfa' },
+                { label: 'Patches Applied', value: healer.patches_applied,           color: 'var(--ai-model)' },
                 { label: 'Quarantined',     value: healer.quarantined?.length ?? 0,  color: healer.quarantined?.length ? '#f87171' : '#22c55e' },
                 { label: 'Violations',      value: healer.violations?.length ?? 0,   color: healer.violations?.length ? '#f87171' : '#22c55e' },
               ].map(item => (
-                <div key={item.label} style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: 8, padding: '12px 14px' }}>
-                  <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{item.label}</div>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: item.color, marginTop: 4 }}>{String(item.value)}</div>
+                <div key={item.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 14px' }}>
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{item.label}</div>
+                  <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: item.color, marginTop: 4 }}>{String(item.value)}</div>
                 </div>
               ))}
             </div>
             {healer.violations?.length > 0 && (
               <div>
-                <div style={{ fontSize: 12, fontWeight: 600, color: '#f87171', marginBottom: 8 }}>⚠️ Integrity Violations</div>
+                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--loss)', marginBottom: 8 }}><AlertTriangle size="1em" aria-hidden /> Integrity Violations</div>
                 {healer.violations.map((v, i) => (
-                  <div key={i} style={{ background: 'rgba(248,113,113,0.05)', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 12px', marginBottom: 6 }}>
-                    <div style={{ fontSize: 12, fontFamily: 'monospace', color: '#f87171' }}>{v.file}</div>
-                    <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>{v.reason} · {fmtDate(v.detected_at)}</div>
+                  <div key={i} style={{ background: 'rgba(248,113,113,0.05)', border: '1px solid var(--loss)', borderRadius: 6, padding: '8px 12px', marginBottom: 6 }}>
+                    <div style={{ fontSize: 'var(--fs-body)', fontFamily: 'monospace', color: 'var(--loss)' }}>{v.file}</div>
+                    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', marginTop: 2 }}>{v.reason} · {fmtDate(v.detected_at)}</div>
                   </div>
                 ))}
               </div>
@@ -231,23 +249,27 @@ const SecurityInfraSection: React.FC = () => {
       )}
 
       {tab === 'av' && av && (
-        <SectionCard title="Antivirus Scanner" icon="🦠" accent="#f97316"
+        <SectionCard title="Antivirus Scanner" icon={<Bug size={18} aria-hidden />} accent="var(--warn)"
           subtitle="YARA rules + ClamAV + entropy analysis + suspicious pattern detection"
           actions={
-            <ActionBtn label="Run Full Scan" onClick={() => triggerScan('av')} loading={busy === 'av'} accent="#f97316" size="sm" />
+            <ActionBtn label="Run Full Scan" onClick={() => triggerScan('av')} loading={busy === 'av'} accent="var(--warn)" size="sm" />
           }>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
             {[
               { label: 'Status',          value: av.status,                                    color: STATUS_COLOR(av.status) },
               { label: 'Last Scan',       value: fmtDate(av.last_scan),                        color: '#94a3b8' },
-              { label: 'Files Scanned',   value: av.files_scanned.toLocaleString(),            color: '#60a5fa' },
-              { label: 'Threats Found',   value: av.threats_found,                             color: av.threats_found ? '#f87171' : '#22c55e' },
+              { label: 'Files Scanned',   value: (av.files_scanned ?? 0).toLocaleString(),     color: 'var(--focus)' },
+              { label: 'Threats Found',   value: av.threats_found ?? 0,                        color: av.threats_found ? '#f87171' : '#22c55e' },
               { label: 'ClamAV',          value: av.clamav_available ? 'Available' : 'N/A',   color: av.clamav_available ? '#22c55e' : '#64748b' },
-              { label: 'YARA Rules',      value: av.yara_rules_loaded,                         color: '#a78bfa' },
+              /* Rendered the literal string "undefined": the API never sent
+                 yara_rules_loaded, and `String(undefined)` is "undefined". It
+                 sends it now; the fallback keeps a missing field readable
+                 rather than turning it into a word the user has to interpret. */
+              { label: 'YARA Rules',      value: av.yara_rules_loaded ?? '—',                   color: 'var(--ai-model)' },
             ].map(item => (
-              <div key={item.label} style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: 8, padding: '12px 14px' }}>
-                <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{item.label}</div>
-                <div style={{ fontSize: 18, fontWeight: 700, color: item.color, marginTop: 4 }}>{String(item.value)}</div>
+              <div key={item.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 14px' }}>
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{item.label}</div>
+                <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: item.color, marginTop: 4 }}>{String(item.value)}</div>
               </div>
             ))}
           </div>
@@ -255,27 +277,33 @@ const SecurityInfraSection: React.FC = () => {
       )}
 
       {tab === 'hsm' && hsm && (
-        <SectionCard title="HSM Vault — Key Management" icon="🔑" accent="#a78bfa"
-          subtitle={`${hsm.hsm_type.toUpperCase()} HSM · ${hsm.initialized ? 'Initialized' : 'Not initialized'}`}>
-          {hsm.keys.length === 0 ? (
-            <div style={{ color: '#475569', fontSize: 13, textAlign: 'center', padding: 24 }}>No keys in vault</div>
+        <SectionCard title="HSM Vault — Key Management" icon={<KeyRound size={18} aria-hidden />} accent="var(--ai-model)"
+          /* `hsm.hsm_type.toUpperCase()` crashed the entire section with
+             "undefined is not an object": the API's field is `type`, not
+             `hsm_type`, and `keys` was never sent at all. The backend now
+             returns both spellings, but an unguarded read is what turned a
+             field-name mismatch into a whole page that would not load — so the
+             optional chaining stays regardless. */
+          subtitle={`${(hsm.hsm_type ?? hsm.type ?? 'unknown').toUpperCase()} HSM · ${hsm.initialized ? 'Initialized' : 'Not initialized'}`}>
+          {(hsm.keys?.length ?? 0) === 0 ? (
+            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 24 }}>No keys in vault</div>
           ) : (
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
               <thead>
                 <tr>
                   {['Key ID', 'Created', 'Size', 'Active', 'Actions'].map(h => (
-                    <th key={h} style={{ textAlign: 'left', padding: '10px 16px', color: '#64748b', fontWeight: 600, borderBottom: '1px solid #1e293b' }}>{h}</th>
+                    <th key={h} style={{ textAlign: 'left', padding: '10px 16px', color: 'var(--text-muted)', fontWeight: 600, borderBottom: '1px solid var(--border)' }}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {hsm.keys.map(k => (
-                  <tr key={k.key_id} className="sa-row" style={{ borderBottom: '1px solid #0f172a' }}>
-                    <td style={{ padding: '10px 16px', fontFamily: 'monospace', fontSize: 12, color: '#a78bfa' }}>{k.key_id}</td>
-                    <td style={{ padding: '10px 16px', color: '#64748b', fontSize: 12 }}>{fmtDate(k.created_at)}</td>
-                    <td style={{ padding: '10px 16px', color: '#94a3b8', fontSize: 12 }}>{k.size_bytes} B</td>
+                {(hsm.keys ?? []).map(k => (
+                  <tr key={k.key_id} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)' }}>
+                    <td style={{ padding: '10px 16px', fontFamily: 'monospace', fontSize: 'var(--fs-body)', color: 'var(--ai-model)' }}>{k.key_id}</td>
+                    <td style={{ padding: '10px 16px', color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>{fmtDate(k.created_at)}</td>
+                    <td style={{ padding: '10px 16px', color: 'var(--text-dim)', fontSize: 'var(--fs-body)'}}>{k.size_bytes} B</td>
                     <td style={{ padding: '10px 16px' }}>
-                      <span style={{ color: k.active ? '#4ade80' : '#f87171', fontSize: 12, fontWeight: 700 }}>
+                      <span style={{ color: k.active ? 'var(--gain)' : 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700 }}>
                         {k.active ? 'Active' : 'Inactive'}
                       </span>
                     </td>
@@ -284,7 +312,7 @@ const SecurityInfraSection: React.FC = () => {
                         label="Rotate"
                         onClick={() => setRotateConfirm(k.key_id)}
                         loading={busy === k.key_id}
-                        accent="#fbbf24"
+                        accent="var(--warn)"
                         size="sm"
                       />
                     </td>
@@ -297,22 +325,22 @@ const SecurityInfraSection: React.FC = () => {
       )}
 
       {tab === 'log' && (
-        <SectionCard title="Security Infrastructure Log" icon="📋" accent="#64748b">
+        <SectionCard title="Security Infrastructure Log" icon={<ClipboardList size={18} aria-hidden />} accent="var(--text-muted)">
           {infraLog.length === 0 ? (
-            <div style={{ color: '#475569', fontSize: 13, textAlign: 'center', padding: 24 }}>No log entries</div>
+            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 24 }}>No log entries</div>
           ) : (
             infraLog.slice(0, 100).map((entry, i) => (
-              <div key={i} style={{ display: 'flex', gap: 12, padding: '8px 0', borderBottom: '1px solid #0f172a', alignItems: 'flex-start' }}>
+              <div key={i} style={{ display: 'flex', gap: 12, padding: '8px 0', borderBottom: '1px solid var(--hairline)', alignItems: 'flex-start' }}>
                 <div style={{
                   width: 8, height: 8, borderRadius: '50%', marginTop: 5, flexShrink: 0,
-                  background: entry.severity === 'critical' ? '#f87171' : entry.severity === 'warning' ? '#fbbf24' : '#4ade80',
+                  background: entry.severity === 'critical' ? 'var(--loss)' : entry.severity === 'warning' ? 'var(--warn)' : 'var(--gain)',
                 }} />
                 <div style={{ flex: 1 }}>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: '#94a3b8' }}>[{entry.component}]</span>
+                  <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-dim)' }}>[{entry.component}]</span>
                   {' '}
-                  <span style={{ fontSize: 12, color: '#cbd5e1' }}>{entry.event}</span>
+                  <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>{entry.event}</span>
                 </div>
-                <div style={{ fontSize: 11, color: '#475569', flexShrink: 0 }}>{fmtDate(entry.timestamp)}</div>
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', flexShrink: 0 }}>{fmtDate(entry.timestamp)}</div>
               </div>
             ))
           )}
@@ -321,7 +349,7 @@ const SecurityInfraSection: React.FC = () => {
 
       {/* ── TAB: Threat Intelligence ── */}
       {tab === 'threat' && (
-        <SectionCard title="Threat Intelligence" icon="🛡️" accent="#ef4444"
+        <SectionCard title="Threat Intelligence" icon={<Shield size={18} aria-hidden />} accent="var(--loss)"
           subtitle="Live IOC feed — blocked IPs, malicious domains, hash signatures"
           actions={<ActionBtn label="Refresh" onClick={() => {
             setThreatLoading(true);
@@ -329,18 +357,18 @@ const SecurityInfraSection: React.FC = () => {
               .then(r => setThreatIntel(r.data.indicators ?? r.data.threats ?? r.data ?? []))
               .catch(() => setThreatIntel([]))
               .finally(() => setThreatLoading(false));
-          }} loading={threatLoading} icon="🔄" size="sm" />}>
+          }} loading={threatLoading} icon={<RefreshCw size={18} aria-hidden />} size="sm" />}>
           {threatLoading ? (
             <LoadingRows rows={4} />
           ) : threatIntel.length === 0 ? (
-            <div style={{ color: '#475569', fontSize: 13, textAlign: 'center', padding: 24 }}>No threat indicators loaded.</div>
+            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 24 }}>No threat indicators loaded.</div>
           ) : (
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
                 <thead>
-                  <tr style={{ borderBottom: '1px solid #1e293b' }}>
+                  <tr style={{ borderBottom: '1px solid var(--border)' }}>
                     {['Type', 'Indicator', 'Severity', 'Source', 'First Seen', 'Last Seen', 'Blocked'].map(h => (
-                      <th key={h} style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>{h}</th>
+                      <th key={h} style={{ padding: '8px 12px', textAlign: 'left', fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -348,19 +376,19 @@ const SecurityInfraSection: React.FC = () => {
                   {threatIntel.map((ti, i) => {
                     const sevColor = ti.severity === 'critical' ? '#f87171' : ti.severity === 'high' ? '#f97316' : ti.severity === 'medium' ? '#fbbf24' : '#94a3b8';
                     return (
-                      <tr key={i} className="sa-row" style={{ borderBottom: '1px solid #0f172a' }}>
+                      <tr key={i} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)' }}>
                         <td style={{ padding: '8px 12px' }}>
-                          <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 3, background: '#1e293b', color: '#60a5fa', textTransform: 'uppercase' }}>{ti.type}</span>
+                          <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '2px 6px', borderRadius: 3, background: 'var(--raised)', color: 'var(--link)', textTransform: 'uppercase' }}>{ti.type}</span>
                         </td>
-                        <td style={{ padding: '8px 12px', fontFamily: 'monospace', fontSize: 12, color: '#f1f5f9', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={ti.value}>{ti.value}</td>
+                        <td style={{ padding: '8px 12px', fontFamily: 'monospace', fontSize: 'var(--fs-body)', color: 'var(--text-strong)', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={ti.value}>{ti.value}</td>
                         <td style={{ padding: '8px 12px' }}>
-                          <span style={{ fontSize: 11, fontWeight: 700, color: sevColor }}>{ti.severity.toUpperCase()}</span>
+                          <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: sevColor }}>{ti.severity.toUpperCase()}</span>
                         </td>
-                        <td style={{ padding: '8px 12px', fontSize: 11, color: '#64748b' }}>{ti.source}</td>
-                        <td style={{ padding: '8px 12px', fontSize: 11, color: '#475569', whiteSpace: 'nowrap' }}>{fmtDate(ti.first_seen)}</td>
-                        <td style={{ padding: '8px 12px', fontSize: 11, color: '#475569', whiteSpace: 'nowrap' }}>{fmtDate(ti.last_seen)}</td>
+                        <td style={{ padding: '8px 12px', fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{ti.source}</td>
+                        <td style={{ padding: '8px 12px', fontSize: 'var(--fs-label)', color: 'var(--text-faint)', whiteSpace: 'nowrap' }}>{fmtDate(ti.first_seen)}</td>
+                        <td style={{ padding: '8px 12px', fontSize: 'var(--fs-label)', color: 'var(--text-faint)', whiteSpace: 'nowrap' }}>{fmtDate(ti.last_seen)}</td>
                         <td style={{ padding: '8px 12px' }}>
-                          <span style={{ fontSize: 11, fontWeight: 700, color: ti.blocked ? '#4ade80' : '#f87171' }}>{ti.blocked ? '✅ Yes' : '❌ No'}</span>
+                          <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: ti.blocked ? 'var(--gain)' : 'var(--loss)' }}>{ti.blocked ? <><CheckCircle2 size="1em" aria-hidden="true" /> Yes</> : <><XCircle size="1em" aria-hidden="true" /> No</>}</span>
                         </td>
                       </tr>
                     );

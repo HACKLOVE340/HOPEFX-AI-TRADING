@@ -27,6 +27,8 @@ GET  /api/portfolio/allocator/registry         — raw edge registry JSON (admin
 
 from __future__ import annotations
 
+import asyncio
+
 import logging
 from datetime import datetime, timezone
 from typing import Any
@@ -72,6 +74,9 @@ class PodRegisterRequest(BaseModel):
         description="Barra factor name → beta mapping",
     )
     description: str = Field("", description="Human-readable description")
+    model_artifact: str = Field("", description="Path to the exact model artifact")
+    model_sha256: str = Field("", pattern=r"^(?:[0-9a-f]{64})?$", description="Artifact SHA-256 digest")
+    trade_evidence_path: str = Field("", description="Full trade evidence JSON bound to the model digest")
 
 
 class PodUpdateRequest(BaseModel):
@@ -226,6 +231,9 @@ async def register_pod(
         oos_se=body.oos_se,
         factor_exposures=body.factor_exposures,
         description=body.description,
+        model_artifact=body.model_artifact,
+        model_sha256=body.model_sha256,
+        trade_evidence_path=body.trade_evidence_path,
     )
     alloc.registry.register(pod)
     logger.info("Pod registered by admin %s: %s", user.sub, body.name)
@@ -341,7 +349,7 @@ async def get_registry(
             "note": "Registry file not yet created — register a pod to initialise it.",
         }
     try:
-        return json.loads(REGISTRY_PATH.read_text())
+        return json.loads(await asyncio.to_thread(REGISTRY_PATH.read_text))
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

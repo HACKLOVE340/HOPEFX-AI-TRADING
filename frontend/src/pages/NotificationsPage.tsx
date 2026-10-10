@@ -9,13 +9,17 @@
  *   WS   /ws/notifications           — real-time push
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Bell, Bot, Check, CreditCard, Lock, Settings, Siren, TrendingUp, Users, Volume1, Volume2, Zap } from 'lucide-react';
+import { PageShell } from '../components/system/PageShell';
 import { useNavigate } from 'react-router-dom';
 import { notificationsApi } from '../hooks/useApi';
 import { useStore } from '../store';
-import { getWsBase, fmtDateTime, extractApiError } from '../lib/utils';
+import { fmtDateTime, extractApiError } from '../lib/utils';
+import { openAuthenticatedWebSocket } from '../lib/ws';
 import { ActionBanner } from '../components/ActionBanner';
 import { useVoice } from '../hooks/useVoice';
 import { useVoiceAlerts } from '../lib/voicePrefs';
+import type { LucideIcon } from 'lucide-react';
 
 interface Notification {
   id: string;
@@ -27,14 +31,16 @@ interface Notification {
   link?: string;
 }
 
-const TYPE_ICON: Record<string, string> = {
-  trade:    '📈',
-  alert:    '🚨',
-  system:   '⚙️',
-  social:   '👥',
-  billing:  '💳',
-  security: '🔒',
-  ai:       '🤖',
+// Components, not characters: a glyph could not take the row's colour and was
+// announced literally beside a label that already names the type.
+const TYPE_ICON: Record<string, LucideIcon> = {
+  trade:    TrendingUp,
+  alert:    Siren,
+  system:   Settings,
+  social:   Users,
+  billing:  CreditCard,
+  security: Lock,
+  ai:       Bot,
 };
 
 const PAGE_SIZE = 20;
@@ -83,7 +89,7 @@ const NotificationsPage: React.FC = () => {
     if (!token) return;
     let ws: WebSocket | null = null;
     try {
-      ws = new WebSocket(`${getWsBase()}/ws/notifications?token=${token}`);
+      ws = openAuthenticatedWebSocket('/ws/notifications', token);
       wsRef.current = ws;
       ws.onmessage = (ev) => {
         try {
@@ -132,19 +138,25 @@ const NotificationsPage: React.FC = () => {
   const unreadCount = items.filter(n => !n.read).length;
 
   return (
-    <div className="page-content">
-      {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-        <div>
-          <h1 style={{ fontSize: 24, fontWeight: 800, color: '#f1f5f9', margin: 0 }}>
-            Notifications {unreadCount > 0 && (
-              <span style={{ fontSize: 14, background: '#3b82f6', color: '#fff', borderRadius: 12, padding: '2px 8px', marginLeft: 8 }}>
-                {unreadCount}
-              </span>
-            )}
-          </h1>
-          <p style={{ fontSize: 13, color: '#64748b', margin: '4px 0 0' }}>Real-time alerts and updates</p>
-        </div>
+    <PageShell
+      title="Notifications"
+      icon={Bell}
+      subtitle="Real-time alerts and updates"
+      width="standard"
+      /* The unread count keeps its place beside the title. It was a span inside
+         the h1 and PageShell has a slot for exactly this; a count that moved
+         into the body would stop answering the question the page is opened to
+         answer. The literal blue and white are gone with it — they were the
+         last two colour literals in this file. */
+      badge={unreadCount > 0 ? (
+        <span style={{
+          fontSize: 'var(--fs-label)', background: 'var(--link)', color: 'var(--bg)',
+          borderRadius: 12, padding: '2px 8px', fontWeight: 700,
+        }}>
+          {unreadCount}
+        </span>
+      ) : undefined}
+      actions={(
         <div style={{ display: 'flex', gap: 8 }}>
           {voice.ttsSupported && (
             <button
@@ -160,45 +172,45 @@ const NotificationsPage: React.FC = () => {
                 padding: '6px 13px',
                 background: voiceAlerts ? 'rgba(96,165,250,0.14)' : 'rgba(100,116,139,0.12)',
                 border: `1px solid ${voiceAlerts ? 'rgba(96,165,250,0.5)' : 'rgba(100,116,139,0.35)'}`,
-                borderRadius: 7, color: voiceAlerts ? '#60a5fa' : '#94a3b8', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                borderRadius: 7, color: voiceAlerts ? 'var(--link)' : 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer',
               }}>
-              {voiceAlerts ? '🔊 Spoken alerts on' : '🔈 Spoken alerts off'}
+              {voiceAlerts ? <><Volume2 size="1em" aria-hidden /> Spoken alerts on</> : <><Volume1 size="1em" aria-hidden /> Spoken alerts off</>}
             </button>
           )}
           <button onClick={() => navigate('/settings')}
-            style={{ padding: '6px 13px', background: 'rgba(100,116,139,0.12)', border: '1px solid rgba(100,116,139,0.35)', borderRadius: 7, color: '#94a3b8', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-            ⚙️ Settings
+            style={{ padding: '6px 13px', background: 'rgba(100,116,139,0.12)', border: '1px solid rgba(100,116,139,0.35)', borderRadius: 7, color: 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            <Settings size="1em" aria-hidden /> Settings
           </button>
           {(['all', 'unread'] as const).map(f => (
             <button key={f} onClick={() => setFilter(f)} style={{
-              background: filter === f ? '#1e3a5f' : '#1e293b',
-              border: `1px solid ${filter === f ? '#3b82f6' : '#334155'}`,
-              borderRadius: 8, color: filter === f ? '#60a5fa' : '#64748b',
-              cursor: 'pointer', fontSize: 13, fontWeight: 600, padding: '6px 14px',
+              background: filter === f ? 'var(--accent-soft)' : 'var(--raised)',
+              border: `1px solid ${filter === f ? 'var(--link)' : 'var(--border-strong)'}`,
+              borderRadius: 8, color: filter === f ? 'var(--link)' : 'var(--text-muted)',
+              cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '6px 14px',
             }}>
               {f === 'all' ? 'All' : `Unread (${unreadCount})`}
             </button>
           ))}
           <button onClick={markAllRead} disabled={markingAll || unreadCount === 0} style={{
-            background: '#1e293b', border: '1px solid #334155', borderRadius: 8,
-            color: '#94a3b8', cursor: 'pointer', fontSize: 13, padding: '6px 14px',
+            background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8,
+            color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 14px',
           }}>
-            {markingAll ? '…' : '✓ Mark all read'}
+            {markingAll ? '…' : <><Check size="1em" aria-hidden /> Mark all read</>}
           </button>
         </div>
-      </div>
-
+      )}
+    >
       <ActionBanner message={err} ok={false} onDismiss={() => setErr('')} />
 
       {/* List */}
       {loading && page === 1 && (
-        <div style={{ textAlign: 'center', color: '#64748b', padding: 48 }}>Loading…</div>
+        <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 48 }}>Loading…</div>
       )}
       {!loading && items.length === 0 && !err && (
-        <div style={{ textAlign: 'center', color: '#475569', padding: 64 }}>
-          <div style={{ fontSize: 40, marginBottom: 12 }}>🔔</div>
-          <div style={{ fontSize: 16, fontWeight: 600, color: '#64748b' }}>No notifications</div>
-          <div style={{ fontSize: 13, color: '#475569', marginTop: 4 }}>You're all caught up!</div>
+        <div style={{ textAlign: 'center', color: 'var(--text-faint)', padding: 64 }}>
+          <div style={{ fontSize: 40, marginBottom: 12 }}><Bell size="1em" aria-hidden /></div>
+          <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-muted)' }}>No notifications</div>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginTop: 4 }}>You're all caught up!</div>
         </div>
       )}
       {items.map(n => (
@@ -206,43 +218,43 @@ const NotificationsPage: React.FC = () => {
           key={n.id}
           onClick={() => { if (!n.read) markRead(n.id); }}
           style={{
-            background: n.read ? '#0d1421' : '#0f1e35',
-            border: `1px solid ${n.read ? '#1e293b' : '#1e3a5f'}`,
+            background: n.read ? 'var(--surface)' : '#0f1e35',
+            border: `1px solid ${n.read ? 'var(--raised)' : 'var(--accent-soft)'}`,
             borderRadius: 10, padding: '14px 16px', marginBottom: 10,
             cursor: n.read ? 'default' : 'pointer',
             display: 'flex', gap: 14, alignItems: 'flex-start',
             transition: 'background 0.2s',
           }}
         >
-          <div style={{ fontSize: 22, flexShrink: 0, marginTop: 2 }}>
-            {TYPE_ICON[n.type] ?? '🔔'}
+          <div style={{ fontSize: 'var(--fs-head)', flexShrink: 0, marginTop: 2 }}>
+            {(() => { const Icon = TYPE_ICON[n.type] ?? Bell; return <Icon size="1em" aria-hidden />; })()}
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-              <div style={{ fontWeight: n.read ? 500 : 700, color: '#f1f5f9', fontSize: 14 }}>{n.title}</div>
+              <div style={{ fontWeight: n.read ? 500 : 700, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{n.title}</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                {!n.read && <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#3b82f6', display: 'inline-block' }} />}
-                <span style={{ fontSize: 11, color: '#64748b' }}>{fmtDateTime(n.created_at)}</span>
+                {!n.read && <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--link)', display: 'inline-block' }} />}
+                <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{fmtDateTime(n.created_at)}</span>
                 <button
                   onClick={e => { e.stopPropagation(); deleteNotif(n.id); }}
-                  style={{ background: 'transparent', border: 'none', color: '#475569', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: 0 }}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text-faint)', cursor: 'pointer', fontSize: 'var(--fs-value)', lineHeight: 1, padding: 0 }}
                   title="Delete"
                 >×</button>
               </div>
             </div>
-            <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 4, lineHeight: 1.5 }}>{n.message}</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.5 }}>{n.message}</div>
             <div style={{ display: 'flex', gap: 8, marginTop: 6, alignItems: 'center' }}>
               {n.link && (
-                <a href={n.link} style={{ fontSize: 12, color: '#3b82f6', display: 'inline-block' }}>
+                <a href={n.link} style={{ fontSize: 'var(--fs-body)', color: 'var(--link)', display: 'inline-block' }}>
                   View details →
                 </a>
               )}
               {(n.type === 'trade' || n.type === 'alert' || n.type === 'ai') && (
                 <button
                   onClick={e => { e.stopPropagation(); navigate('/trade'); }}
-                  style={{ background: 'rgba(96,165,250,0.1)', border: '1px solid rgba(96,165,250,0.3)', borderRadius: 5, color: '#60a5fa', fontSize: 11, fontWeight: 700, padding: '3px 9px', cursor: 'pointer' }}
+                  style={{ background: 'rgba(96,165,250,0.1)', border: '1px solid rgba(96,165,250,0.3)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '3px 9px', cursor: 'pointer' }}
                 >
-                  ⚡ Trade
+                  <Zap size="1em" aria-hidden /> Trade
                 </button>
               )}
             </div>
@@ -255,13 +267,13 @@ const NotificationsPage: React.FC = () => {
           <button
             onClick={() => load(page + 1, filter)}
             disabled={loading}
-            style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8, color: '#94a3b8', cursor: 'pointer', fontSize: 13, padding: '8px 24px' }}
+            style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '8px 24px' }}
           >
             {loading ? 'Loading…' : 'Load more'}
           </button>
         </div>
       )}
-    </div>
+    </PageShell>
   );
 };
 

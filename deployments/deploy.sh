@@ -42,8 +42,9 @@ log "compose: ${COMPOSE[*]} -f $COMPOSE_FILE"
 # ── Pre-flight: a production .env must exist on the server (never committed) ───
 if [ ! -f .env ]; then
   log "ERROR: .env not found in $APP_DIR."
-  log "       Create it once on the server (copy from .env.example / .env.production.example"
-  log "       and set APP_ENV=production, DATABASE_URL, REDIS_URL, ALLOWED_ORIGINS, secrets)."
+  log "       Generate it once on the server -- never copy a template, whose placeholders"
+  log "       startup validation rejects:  python3 scripts/bootstrap_env.py --domain <your-domain>"
+  log "       (or: bash deployments/gen_env.sh <your-domain>). Guide: DEPLOYMENT.md"
   exit 1
 fi
 

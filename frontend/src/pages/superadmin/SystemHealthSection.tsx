@@ -11,20 +11,21 @@ import {
 import type { ServiceStatus, BackupRecord, ScheduledJob } from './types';
 import { asArray, extractApiError } from '../../lib/utils';
 import { ActionBanner } from '../../components/ActionBanner';
-
+import { AlarmClock, Brain, CheckCircle2, Database, KeyRound, Package, Plug, Save, Settings, TrendingUp, Wrench, XCircle, Zap } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
 const fmtDuration = (ms: number) =>
   ms < 1000 ? `${ms}ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)}s` : `${(ms / 60000).toFixed(1)}m`;
 
-const SERVICE_ICONS: Record<string, string> = {
-  database:   '🗄️',
-  redis:      '⚡',
-  broker:     '📈',
-  ml_engine:  '🧠',
-  websocket:  '🔌',
-  celery:     '⚙️',
+const SERVICE_ICONS: Record<string, LucideIcon> = {
+  database:   Database,
+  redis:      Zap,
+  broker:     TrendingUp,
+  ml_engine:  Brain,
+  websocket:  Plug,
+  celery:     Settings,
 };
 
 interface ApiKey {
@@ -145,54 +146,54 @@ const SystemHealthSection: React.FC = () => {
       <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
-        <KpiTile label="Healthy Services" value={`${healthyServices}/${services.length}`} icon="✅" accent={downServices > 0 ? '#f87171' : '#22c55e'} />
-        <KpiTile label="Down Services" value={downServices} icon="❌" accent={downServices > 0 ? '#ef4444' : '#22c55e'} />
-        <KpiTile label="Active Jobs" value={activeJobs} icon="⏰" accent="#60a5fa" />
-        <KpiTile label="Active API Keys" value={activeKeys} icon="🔑" accent="#a78bfa" />
+        <KpiTile label="Healthy Services" value={`${healthyServices}/${services.length}`} icon={<CheckCircle2 size={18} aria-hidden />} accent={downServices > 0 ? '#f87171' : '#22c55e'} />
+        <KpiTile label="Down Services" value={downServices} icon={<XCircle size={18} aria-hidden />} accent={downServices > 0 ? '#ef4444' : '#22c55e'} />
+        <KpiTile label="Active Jobs" value={activeJobs} icon={<AlarmClock size={18} aria-hidden />} accent='var(--focus)' />
+        <KpiTile label="Active API Keys" value={activeKeys} icon={<KeyRound size={18} aria-hidden />} accent="var(--ai-model)" />
       </div>
 
       <div style={{ display: 'flex', gap: 4, marginBottom: 16, flexWrap: 'wrap' }}>
         {(['services', 'backups', 'jobs', 'apikeys'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)} style={{
-            background: tab === t ? '#1e293b' : 'transparent',
-            border: `1px solid ${tab === t ? '#475569' : '#1e293b'}`,
-            borderRadius: 8, color: tab === t ? '#f8fafc' : '#64748b',
-            padding: '7px 14px', fontSize: 13, cursor: 'pointer',
+            background: tab === t ? 'var(--raised)' : 'transparent',
+            border: `1px solid ${tab === t ? 'var(--text-muted)' : 'var(--raised)'}`,
+            borderRadius: 8, color: tab === t ? 'var(--text-strong)' : 'var(--text-muted)',
+            padding: '7px 14px', fontSize: 'var(--fs-body)', cursor: 'pointer',
           }}>
             {{ services: `Services (${services.length})`, backups: `Backups (${backups.length})`, jobs: `Jobs (${jobs.length})`, apikeys: `API Keys (${apiKeys.length})` }[t]}
           </button>
         ))}
-        <ActionBtn label="Refresh" onClick={load} accent="#475569" size="sm" style={{ marginLeft: 'auto' }} />
+        <ActionBtn label="Refresh" onClick={load} accent="var(--text-muted)" size="sm" style={{ marginLeft: 'auto' }} />
       </div>
 
       {tab === 'services' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
           {services.map(svc => (
             <div key={svc.name} style={{
-              background: '#0f172a', border: `1px solid ${svc.status === 'healthy' ? '#16a34a33' : svc.status === 'down' ? '#7f1d1d' : '#334155'}`,
+              background: 'var(--surface)', border: `1px solid ${svc.status === 'healthy' ? '#16a34a33' : svc.status === 'down' ? 'var(--loss)' : 'var(--border-strong)'}`,
               borderRadius: 12, padding: '16px 18px',
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 18 }}>{SERVICE_ICONS[svc.name] ?? '🔧'}</span>
-                  <span style={{ fontWeight: 700, fontSize: 14, textTransform: 'capitalize' }}>{svc.name.replace(/_/g, ' ')}</span>
+                  <span style={{ fontSize: 'var(--fs-title)'}}>{(() => { const I = SERVICE_ICONS[svc.name] ?? Wrench; return <I size="1em" aria-hidden />; })()}</span>
+                  <span style={{ fontWeight: 700, fontSize: 'var(--fs-body)', textTransform: 'capitalize' }}>{svc.name.replace(/_/g, ' ')}</span>
                 </div>
                 <StatusBadge status={svc.status} />
               </div>
-              <div style={{ display: 'flex', gap: 16, fontSize: 12 }}>
+              <div style={{ display: 'flex', gap: 16, fontSize: 'var(--fs-body)'}}>
                 <div>
-                  <div style={{ color: '#475569', marginBottom: 2 }}>Latency</div>
-                  <div style={{ color: svc.latency_ms > 500 ? '#f87171' : svc.latency_ms > 100 ? '#fbbf24' : '#4ade80', fontWeight: 700 }}>
+                  <div style={{ color: 'var(--text-faint)', marginBottom: 2 }}>Latency</div>
+                  <div style={{ color: svc.latency_ms > 500 ? 'var(--loss)' : svc.latency_ms > 100 ? 'var(--warn)' : 'var(--gain)', fontWeight: 700 }}>
                     {svc.latency_ms}ms
                   </div>
                 </div>
                 <div>
-                  <div style={{ color: '#475569', marginBottom: 2 }}>Last Check</div>
-                  <div style={{ color: '#64748b' }}>{fmtDate(svc.last_check)}</div>
+                  <div style={{ color: 'var(--text-faint)', marginBottom: 2 }}>Last Check</div>
+                  <div style={{ color: 'var(--text-muted)' }}>{fmtDate(svc.last_check)}</div>
                 </div>
               </div>
               {svc.error && (
-                <div style={{ marginTop: 8, fontSize: 11, color: '#f87171', background: 'rgba(248,113,113,0.05)', padding: '4px 8px', borderRadius: 4 }}>
+                <div style={{ marginTop: 8, fontSize: 'var(--fs-label)', color: 'var(--loss)', background: 'rgba(248,113,113,0.05)', padding: '4px 8px', borderRadius: 4 }}>
                   {svc.error}
                 </div>
               )}
@@ -203,42 +204,42 @@ const SystemHealthSection: React.FC = () => {
 
       {tab === 'backups' && (
         <>
-          <SectionCard title="Trigger Backup" icon="💾" accent="#22c55e">
+          <SectionCard title="Trigger Backup" icon={<Save size={18} aria-hidden />} accent="var(--gain)">
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
               {(['full', 'incremental', 'snapshot'] as const).map(t => (
                 <button key={t} onClick={() => setBackupType(t)} style={{
-                  background: backupType === t ? '#1e3a5f' : '#0f172a',
-                  border: `1px solid ${backupType === t ? '#3b82f6' : '#334155'}`,
-                  borderRadius: 8, color: backupType === t ? '#60a5fa' : '#64748b',
-                  padding: '7px 16px', fontSize: 13, cursor: 'pointer', textTransform: 'capitalize',
+                  background: backupType === t ? 'var(--accent-soft)' : 'var(--surface)',
+                  border: `1px solid ${backupType === t ? 'var(--link)' : 'var(--border-strong)'}`,
+                  borderRadius: 8, color: backupType === t ? 'var(--link)' : 'var(--text-muted)',
+                  padding: '7px 16px', fontSize: 'var(--fs-body)', cursor: 'pointer', textTransform: 'capitalize',
                 }}>
                   {t}
                 </button>
               ))}
-              <ActionBtn label="Trigger Backup" onClick={triggerBackup} loading={busy === 'backup'} accent="#22c55e" />
+              <ActionBtn label="Trigger Backup" onClick={triggerBackup} loading={busy === 'backup'} accent="var(--gain)" />
             </div>
           </SectionCard>
 
-          <SectionCard title="Backup History" icon="📦" accent="#60a5fa" noPad>
+          <SectionCard title="Backup History" icon={<Package size={18} aria-hidden />} accent='var(--focus)' noPad>
             {backups.length === 0 ? (
-              <EmptyState compact icon="💾" title="No backups found" description="Database and config backups will appear here once scheduled jobs run." />
+              <EmptyState compact icon={Save} title="No backups found" description="Database and config backups will appear here once scheduled jobs run." />
             ) : (
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
                 <thead>
                   <tr>
                     {['Backup ID', 'Type', 'Status', 'Size', 'Created'].map(h => (
-                      <th key={h} style={{ textAlign: 'left', padding: '10px 16px', color: '#64748b', fontWeight: 600, borderBottom: '1px solid #1e293b' }}>{h}</th>
+                      <th key={h} style={{ textAlign: 'left', padding: '10px 16px', color: 'var(--text-muted)', fontWeight: 600, borderBottom: '1px solid var(--border)' }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {backups.map(b => (
-                    <tr key={b.backup_id} className="sa-row" style={{ borderBottom: '1px solid #0f172a' }}>
-                      <td style={{ padding: '10px 16px', fontFamily: 'monospace', fontSize: 11, color: '#60a5fa' }}>{b.backup_id}</td>
-                      <td style={{ padding: '10px 16px', textTransform: 'capitalize', color: '#94a3b8' }}>{b.type}</td>
+                    <tr key={b.backup_id} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)' }}>
+                      <td style={{ padding: '10px 16px', fontFamily: 'monospace', fontSize: 'var(--fs-label)', color: 'var(--link)' }}>{b.backup_id}</td>
+                      <td style={{ padding: '10px 16px', textTransform: 'capitalize', color: 'var(--text-dim)' }}>{b.type}</td>
                       <td style={{ padding: '10px 16px' }}><StatusBadge status={b.status} /></td>
-                      <td style={{ padding: '10px 16px', color: '#94a3b8', fontSize: 12 }}>{b.size_mb.toFixed(1)} MB</td>
-                      <td style={{ padding: '10px 16px', color: '#64748b', fontSize: 12 }}>{fmtDate(b.created_at)}</td>
+                      <td style={{ padding: '10px 16px', color: 'var(--text-dim)', fontSize: 'var(--fs-body)'}}>{b.size_mb.toFixed(1)} MB</td>
+                      <td style={{ padding: '10px 16px', color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>{fmtDate(b.created_at)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -249,34 +250,34 @@ const SystemHealthSection: React.FC = () => {
       )}
 
       {tab === 'jobs' && (
-        <SectionCard title="Scheduled Jobs" icon="⏰" accent="#fbbf24" noPad>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+        <SectionCard title="Scheduled Jobs" icon={<AlarmClock size={18} aria-hidden />} accent="var(--warn)" noPad>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
             <thead>
               <tr>
                 {['Job', 'Schedule', 'Status', 'Last Run', 'Duration', 'Actions'].map(h => (
-                  <th key={h} style={{ textAlign: 'left', padding: '10px 16px', color: '#64748b', fontWeight: 600, borderBottom: '1px solid #1e293b', whiteSpace: 'nowrap' }}>{h}</th>
+                  <th key={h} style={{ textAlign: 'left', padding: '10px 16px', color: 'var(--text-muted)', fontWeight: 600, borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {jobs.map(job => (
-                <tr key={job.job_id} className="sa-row" style={{ borderBottom: '1px solid #0f172a' }}>
+                <tr key={job.job_id} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)' }}>
                   <td style={{ padding: '10px 16px' }}>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>{job.name}</div>
-                    <div style={{ fontSize: 11, color: '#475569', fontFamily: 'monospace' }}>{job.job_id}</div>
+                    <div style={{ fontWeight: 600, fontSize: 'var(--fs-body)'}}>{job.name}</div>
+                    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', fontFamily: 'monospace' }}>{job.job_id}</div>
                   </td>
-                  <td style={{ padding: '10px 16px', fontFamily: 'monospace', fontSize: 11, color: '#a78bfa' }}>{job.schedule}</td>
+                  <td style={{ padding: '10px 16px', fontFamily: 'monospace', fontSize: 'var(--fs-label)', color: 'var(--ai-model)' }}>{job.schedule}</td>
                   <td style={{ padding: '10px 16px' }}><StatusBadge status={job.status} /></td>
-                  <td style={{ padding: '10px 16px', color: '#64748b', fontSize: 12 }}>{fmtDate(job.last_run)}</td>
-                  <td style={{ padding: '10px 16px', color: '#94a3b8', fontSize: 12 }}>
+                  <td style={{ padding: '10px 16px', color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>{fmtDate(job.last_run)}</td>
+                  <td style={{ padding: '10px 16px', color: 'var(--text-dim)', fontSize: 'var(--fs-body)'}}>
                     {job.last_duration_ms ? fmtDuration(job.last_duration_ms) : '—'}
                   </td>
                   <td style={{ padding: '10px 16px' }}>
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <ActionBtn label="Run" onClick={() => jobAction(job.job_id, 'trigger')} loading={busy === job.job_id} accent="#22c55e" size="sm" />
+                      <ActionBtn label="Run" onClick={() => jobAction(job.job_id, 'trigger')} loading={busy === job.job_id} accent="var(--gain)" size="sm" />
                       {job.status === 'active'
-                        ? <ActionBtn label="Pause" onClick={() => jobAction(job.job_id, 'pause')} loading={busy === job.job_id} accent="#fbbf24" size="sm" />
-                        : <ActionBtn label="Resume" onClick={() => jobAction(job.job_id, 'resume')} loading={busy === job.job_id} accent="#60a5fa" size="sm" />
+                        ? <ActionBtn label="Pause" onClick={() => jobAction(job.job_id, 'pause')} loading={busy === job.job_id} accent="var(--warn)" size="sm" />
+                        : <ActionBtn label="Resume" onClick={() => jobAction(job.job_id, 'resume')} loading={busy === job.job_id} accent='var(--focus)' size="sm" />
                       }
                     </div>
                   </td>
@@ -288,32 +289,32 @@ const SystemHealthSection: React.FC = () => {
       )}
 
       {tab === 'apikeys' && (
-        <SectionCard title="API Key Audit" icon="🔑" accent="#a78bfa" noPad
+        <SectionCard title="API Key Audit" icon={<KeyRound size={18} aria-hidden />} accent="var(--ai-model)" noPad
           subtitle="Cross-user API key inventory — revoke compromised keys immediately">
           {apiKeys.length === 0 ? (
-            <EmptyState compact icon="🔑" title="No API keys found" description="Platform API keys will appear here once created." />
+            <EmptyState compact icon={KeyRound} title="No API keys found" description="Platform API keys will appear here once created." />
           ) : (
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
               <thead>
                 <tr>
                   {['Key', 'User', 'Scopes', 'Created', 'Last Used', 'Active', 'Actions'].map(h => (
-                    <th key={h} style={{ textAlign: 'left', padding: '10px 16px', color: '#64748b', fontWeight: 600, borderBottom: '1px solid #1e293b', whiteSpace: 'nowrap' }}>{h}</th>
+                    <th key={h} style={{ textAlign: 'left', padding: '10px 16px', color: 'var(--text-muted)', fontWeight: 600, borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {apiKeys.map(k => (
-                  <tr key={k.key_id} className="sa-row" style={{ borderBottom: '1px solid #0f172a' }}>
+                  <tr key={k.key_id} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)' }}>
                     <td style={{ padding: '10px 16px' }}>
-                      <div style={{ fontFamily: 'monospace', fontSize: 12, color: '#a78bfa' }}>{k.prefix}…</div>
-                      <div style={{ fontSize: 11, color: '#475569' }}>{k.name}</div>
+                      <div style={{ fontFamily: 'monospace', fontSize: 'var(--fs-body)', color: 'var(--ai-model)' }}>{k.prefix}…</div>
+                      <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>{k.name}</div>
                     </td>
-                    <td style={{ padding: '10px 16px', fontSize: 12, color: '#94a3b8', fontFamily: 'monospace' }}>{k.user_id.slice(0, 12)}…</td>
-                    <td style={{ padding: '10px 16px', fontSize: 11, color: '#64748b' }}>{k.scopes?.join(', ') || 'all'}</td>
-                    <td style={{ padding: '10px 16px', fontSize: 12, color: '#64748b' }}>{fmtDate(k.created_at)}</td>
-                    <td style={{ padding: '10px 16px', fontSize: 12, color: k.last_used ? '#94a3b8' : '#334155' }}>{fmtDate(k.last_used)}</td>
+                    <td style={{ padding: '10px 16px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontFamily: 'monospace' }}>{k.user_id.slice(0, 12)}…</td>
+                    <td style={{ padding: '10px 16px', fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{k.scopes?.join(', ') || 'all'}</td>
+                    <td style={{ padding: '10px 16px', fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>{fmtDate(k.created_at)}</td>
+                    <td style={{ padding: '10px 16px', fontSize: 'var(--fs-body)', color: k.last_used ? 'var(--text-dim)' : 'var(--text-faint)' }}>{fmtDate(k.last_used)}</td>
                     <td style={{ padding: '10px 16px' }}>
-                      <span style={{ color: k.active ? '#4ade80' : '#f87171', fontSize: 12, fontWeight: 700 }}>
+                      <span style={{ color: k.active ? 'var(--gain)' : 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700 }}>
                         {k.active ? 'Active' : 'Revoked'}
                       </span>
                     </td>
@@ -323,7 +324,7 @@ const SystemHealthSection: React.FC = () => {
                           label="Revoke"
                           onClick={() => setRevokeConfirm(k.key_id)}
                           loading={busy === k.key_id}
-                          accent="#f87171"
+                          accent="var(--loss)"
                           size="sm"
                         />
                       )}

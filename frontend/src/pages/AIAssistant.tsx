@@ -1,11 +1,20 @@
 /**
- * AI Assistant — full-page conversational trading assistant.
+ * AI Assistant — full-page general-purpose AI Core conversation surface.
  *
- * Wraps the shared <AIChat> core (POST /api/chat). Works with Claude/OpenAI
- * when a key is configured, and with the built-in offline assistant otherwise.
+ * Wraps the shared <AIChat> core (POST /api/chat). The answering model is the
+ * gateway chain configured on AI Core — a hosted vendor or a local Ollama
+ * model, with fall-through — and <ModelRouteBadge> shows which, measured.
+ * Images can be attached; with no model able to answer, the platform's own
+ * reference answers and says so.
  */
+import { PageShell } from '../components/system/PageShell';
 import React from 'react';
+import {
+  Sparkles, Brain, Radar, Cpu,
+   BookOpen,
+} from 'lucide-react';
 import AIChat from '../components/ai/AIChat';
+import ModelRouteBadge from '../components/ai/ModelRouteBadge';
 
 const SUGGESTIONS = [
   'What is my account balance and P&L?',
@@ -13,26 +22,39 @@ const SUGGESTIONS = [
   'What are the latest trade signals?',
   'What economic events are coming up?',
   'Explain how the risk kill-switch works',
+  'Which AI model is answering me, and how do I change it?',
+  'Help me write, plan, research, or reason through something unrelated to trading',
+  'Explain a technical or business topic step by step',
 ];
 
 const INTRO =
-  '**HOPEFX AI Assistant.** Ask me about your account, open positions, live signals, ' +
-  'the gold market, risk controls, or how to use any part of the platform.';
+  '**HOPEFX AI Assistant.** Ask me anything: general knowledge, writing, planning, research, ' +
+  'software, business, your account, open positions, live signals, markets, risk controls, ' +
+  'or how to use any part of the platform. Trading is a specialist domain, not the limit. ' +
+  'You can also attach an image with the paperclip, or paste one.';
 
 const AIAssistant: React.FC = () => {
   return (
-    <div className="page-content" style={{ padding: 0, flexDirection: 'column', overflow: 'hidden' }}>
-      <div style={{ padding: '16px 20px 12px', borderBottom: '1px solid #1e293b', display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span style={{ fontSize: 22 }}>🤖</span>
+    <PageShell title="AI Assistant" width="standard" related={[
+          { to: '/intelligence', label: 'AI intelligence', hint: 'What the model knows', icon: Sparkles },
+          { to: '/ai-strategy', label: 'AI strategy', hint: 'Generate a strategy', icon: Cpu },
+          { to: '/signals', label: 'Signal feed', hint: 'Live model output', icon: Radar },
+          { to: '/docs', label: 'Documentation', hint: 'How the platform works', icon: BookOpen },
+        ]}>
+      <div style={{ padding: '16px 20px 12px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 10 }}>
+        <Brain size={20} strokeWidth={1.75} aria-hidden />
         <div>
-          <h2 style={{ fontSize: 17, fontWeight: 700, color: '#f1f5f9', margin: 0 }}>AI Assistant</h2>
-          <div style={{ fontSize: 12, color: '#64748b' }}>Your trading copilot — powered by HOPEFX AI</div>
+          <h2 style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: 0 }}>AI Assistant</h2>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>General AI Core assistant — with specialist trading intelligence</div>
+          <ModelRouteBadge />
         </div>
       </div>
       <div style={{ flex: 1, minHeight: 0 }}>
-        <AIChat sessionId="assistant" intro={INTRO} suggestions={SUGGESTIONS} placeholder="Ask about your account, signals, risk…" />
+        <AIChat sessionId="assistant" intro={INTRO} suggestions={SUGGESTIONS} placeholder="Ask anything — general questions, platform, account, markets, code…" />
       </div>
-    </div>
+
+
+    </PageShell>
   );
 };
 

@@ -17,7 +17,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from api.auth import TokenPayload, require_role
+from api.error_details import safe_error
 
 UTC = timezone.utc
 logger = logging.getLogger(__name__)
@@ -33,9 +35,9 @@ def _get_transparency_engine():
 
         engine = getattr(app_state, "transparency_engine", None)
         if engine is None:
-            from transparency.engine import TransparencyEngine
+            from transparency.engine import ExecutionTransparencyEngine
 
-            engine = TransparencyEngine()
+            engine = ExecutionTransparencyEngine()
             app_state.transparency_engine = engine
         return engine
     except Exception:
@@ -120,9 +122,17 @@ async def explain_trade(trade_id: str):
 async def get_audit_log(
     limit: int = Query(50, ge=1, le=500),
     action_type: str | None = Query(None),
+    user: TokenPayload = Depends(require_role("admin")),
 ):
     """
     Retrieve the audit log of all system actions (trades, config changes, risk events).
+
+    Admin-only. The rest of this router is deliberately public — decisions,
+    per-trade explanations, aggregate stats and the client statement exist so a
+    client or auditor can verify the system's behaviour without an account. The
+    audit log is a different kind of record: it carries config changes and risk
+    events, i.e. operator actions rather than published trading conduct, so it
+    is gated even though its neighbours are not.
     """
     try:
         from core.app_state import app_state
@@ -235,7 +245,7 @@ async def client_statement() -> dict[str, Any]:
             "checker_errors": s.get("counters", {}).get("checker_errors"),
         }
     except Exception as exc:  # never let one section sink the statement
-        statement["governance"] = {"error": str(exc)}
+        statement["governance"] = {"error": safe_error(exc)}
 
     # 2. Active model + honest metrics.
     statement["model"] = _active_model_summary()
@@ -246,7 +256,7 @@ async def client_statement() -> dict[str, Any]:
         decisions = list(store) if store else []
         statement["decisions"] = _compute_stats(decisions)
     except Exception as exc:
-        statement["decisions"] = {"available": False, "reason": str(exc)}
+        statement["decisions"] = {"available": False, "reason": safe_error(exc)}
 
     # 4. Audit-trail availability.
     statement["audit_trail"] = {

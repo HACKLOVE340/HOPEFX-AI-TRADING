@@ -10,7 +10,7 @@
 export const COLORS = {
   // Backgrounds — deep institutional blacks
   bg: {
-    void:    '#020408',   // absolute darkest — chart canvas
+    void:    'var(--sunken)',   // absolute darkest — chart canvas
     base:    '#060d18',   // primary app background
     surface: '#0a1628',   // card surfaces
     elevated:'#0f1f35',   // elevated panels
@@ -21,9 +21,9 @@ export const COLORS = {
 
   // Neon signal accents — razor-sharp, high-contrast
   neon: {
-    cyan:    '#00d4ff',   // primary accent / buy signals
-    blue:    '#0ea5e9',   // secondary accent
-    purple:  '#a855f7',   // AI/ML indicators
+    cyan:    'var(--q-mine)',   // primary accent / buy signals
+    blue:    'var(--link)',   // secondary accent
+    purple:  'var(--accent)',   // AI/ML indicators
     gold:    '#f59e0b',   // XAUUSD gold accent
     amber:   '#fbbf24',   // warnings
     lime:    '#84cc16',   // strong bullish
@@ -31,7 +31,7 @@ export const COLORS = {
 
   // P&L — crystal clear
   profit: {
-    strong:  '#00ff88',   // strong profit
+    strong:  'var(--gain)',   // strong profit
     base:    '#22c55e',   // standard profit
     muted:   '#16a34a',   // muted profit
     bg:      '#052e16',   // profit background
@@ -47,14 +47,14 @@ export const COLORS = {
 
   // Signal confidence spectrum
   confidence: {
-    high:    '#00ff88',   // ≥80%
+    high:    'var(--gain)',   // ≥80%
     medium:  '#f59e0b',   // 50–79%
     low:     '#ef4444',   // <50%
   },
 
   // Sentiment spectrum
   sentiment: {
-    veryBullish: '#00ff88',
+    veryBullish: 'var(--gain)',
     bullish:     '#22c55e',
     neutral:     '#64748b',
     bearish:     '#ef4444',
@@ -66,13 +66,13 @@ export const COLORS = {
     primary:   '#f0f6ff',   // primary content
     secondary: '#8ba3c7',   // secondary labels
     muted:     '#4a6080',   // muted / disabled
-    accent:    '#00d4ff',   // accent text
+    accent:    'var(--q-mine)',   // accent text
     gold:      '#f59e0b',   // gold price text
   },
 
   // Chart-specific
   chart: {
-    candleUp:      '#00ff88',
+    candleUp:      'var(--gain)',
     candleDown:    '#ff3366',
     wickUp:        '#00cc6a',
     wickDown:      '#cc2952',
@@ -84,8 +84,8 @@ export const COLORS = {
     bidLine:       '#22c55e',
     askLine:       '#ef4444',
     spread:        'rgba(251,191,36,0.08)',
-    trendlineUp:   '#00d4ff',
-    trendlineDown: '#a855f7',
+    trendlineUp:   'var(--q-mine)',
+    trendlineDown: 'var(--accent)',
     support:       '#22c55e',
     resistance:    '#ef4444',
     pivot:         '#f59e0b',

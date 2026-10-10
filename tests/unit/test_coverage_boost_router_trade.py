@@ -163,7 +163,7 @@ class TestSmartRouterAllBrokersFail:
     """Lines 600-610: _execute_with_fallback all fail."""
 
     @pytest.mark.asyncio
-    async def test_all_brokers_fail_returns_rejected(self):
+    async def test_submission_error_returns_unknown(self):
         from execution.smart_router import SmartRouter, BrokerState, RoutingDecision
 
         class _FailBroker:
@@ -195,7 +195,7 @@ class TestSmartRouterAllBrokersFail:
         }
         # ranked is list of (broker_id, score) tuples
         result = await r._execute_with_fallback(order, [("fail1", 0.5)], decision)
-        assert result["status"] == "rejected"
+        assert result["status"] == "unknown"
 
 
 # ─────────────────────────────────────────────────────────────────────────────

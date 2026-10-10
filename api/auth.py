@@ -62,12 +62,29 @@ _LOWEST_ROLE: str = min(_ROLE_RANK, key=lambda r: _ROLE_RANK[r])
 # required for FastAPI dependency_overrides to work correctly in tests.
 _ROLE_DEPS: dict = {}
 
-ALLOWED_SYMBOLS = frozenset(
-    os.getenv(
-        "ALLOWED_SYMBOLS",
-        "XAUUSD,EURUSD,GBPUSD,USDJPY,BTCUSD,ETHUSD,AUDUSD,USDCHF",
-    ).split(","),
-)
+# The one default instrument allowlist. `api/server.py` imports this rather
+# than repeating the literal: it previously carried its own copy that omitted
+# ETHUSD, so with no env var set the order routes and validate_order_symbol()
+# disagreed about whether ETH/USD existed. `.env.example` must also list the
+# same set — a deployment copies that file, and its copy was the one the live
+# site was running, which is why the terminal offered ETH/USD in the symbol
+# dropdown and then answered "Symbol 'ETHUSD' is not in the permitted
+# instrument list." Kept in sync by tests/unit/test_instrument_allowlist_agrees.py.
+DEFAULT_ALLOWED_SYMBOLS = "XAUUSD,EURUSD,GBPUSD,USDJPY,BTCUSD,ETHUSD,AUDUSD,USDCHF"
+
+
+def parse_allowed_symbols(raw: str | None) -> frozenset[str]:
+    """Parse an ALLOWED_SYMBOLS value into a canonical set.
+
+    Entries are stripped and upper-cased, and blanks dropped. Without the
+    strip, the natural way to write the variable — ``XAUUSD, ETHUSD`` with a
+    space after the comma — produced the member ``" ETHUSD"``, which no
+    canonicalised symbol can ever equal, silently disabling the instrument.
+    """
+    return frozenset(s.strip().upper() for s in (raw or "").split(",") if s.strip())
+
+
+ALLOWED_SYMBOLS = parse_allowed_symbols(os.getenv("ALLOWED_SYMBOLS", DEFAULT_ALLOWED_SYMBOLS))
 MAX_ORDER_QUANTITY = float(os.getenv("MAX_ORDER_QUANTITY", "100.0"))
 
 
@@ -91,6 +108,8 @@ class TokenPayload(BaseModel):
     iat: int | None = None
     jti: str | None = None  # JWT ID — used for blacklist revocation on logout
     type: str | None = None  # "access" discriminator checked by _decode_token
+    iss: str | None = None
+    aud: str | list[str] | None = None
     email: str | None = None
     username: str | None = None
     two_factor_verified: bool = False  # True only when TOTP 2FA was completed at login
@@ -113,15 +132,29 @@ def _get_jwt_secret() -> str:
     return _jwt_get_secret()
 
 
-def _decode_token(token: str) -> TokenPayload:
-    """Decode and validate a JWT bearer token, checking type claim and revocation blacklist."""
+def _decode_token(token: str, *, require_gateway_claims: bool = False) -> TokenPayload:
+    """Decode an access token; the gateway opts into its stricter canonical claim contract."""
     try:
+        from auth.jwt import JWT_AUDIENCE, JWT_ISSUER
+
         secret = _get_jwt_secret()
+        decode_options = {"require": ["sub", "exp"]}
+        decode_args = {}
+        if require_gateway_claims:
+            decode_args = {"issuer": JWT_ISSUER, "audience": JWT_AUDIENCE}
+            decode_options = {
+                "require": ["sub", "exp", "iat", "jti", "type", "iss", "aud"],
+            }
+        else:
+            # General API callers retain their existing contract while tokens
+            # with an audience claim remain decodable by PyJWT.
+            decode_options["verify_aud"] = False
         payload = jwt.decode(
             token,
             secret,
             algorithms=["HS256"],
-            options={"require": ["sub", "exp"]},
+            options=decode_options,
+            **decode_args,
         )
 
         # Enforce access-token type — reject refresh tokens used as access tokens.
@@ -223,16 +256,24 @@ def get_current_user(
 
     Token resolution order:
       1. Authorization: Bearer <token> header  (API clients, React SPA fetch)
-      2. hopefx_access_token cookie            (browser navigation fallback)
+      2. X-Access-Token header                 (SPA fallback for proxies that
+         strip the standard Authorization header)
+      3. hopefx_access_token cookie            (browser navigation fallback)
 
-    Raises 401 if neither is present or the token is invalid.
+    Raises 401 if none is present or the token is invalid.
 
     Also schedules a background update of UserSession.last_active_at so the
     superadmin sessions panel reflects real activity rather than creation time.
     """
-    token: str | None = (
-        credentials.credentials if credentials is not None else request.cookies.get("hopefx_access_token")
-    )
+    token: str | None = None
+    if credentials is not None:
+        token = credentials.credentials
+    if not token:
+        _hdr = request.headers.get("x-access-token")
+        if isinstance(_hdr, str) and _hdr.strip():
+            token = _hdr
+    if not token:
+        token = request.cookies.get("hopefx_access_token")
 
     if not token:
         raise HTTPException(

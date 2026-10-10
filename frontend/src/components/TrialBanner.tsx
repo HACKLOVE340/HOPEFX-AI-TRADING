@@ -10,6 +10,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore, selectTrial, selectTrialDaysRemaining } from '../store';
+import { AlertTriangle, PartyPopper } from 'lucide-react';
 
 const DISMISS_KEY = 'hopefx_trial_banner_dismissed';
 
@@ -35,18 +36,18 @@ const TrialBanner: React.FC = () => {
       position: 'sticky',
       top: 0,
       zIndex: 1000,
-      background: urgency ? '#7f1d1d' : '#1e3a5f',
-      borderBottom: `1px solid ${urgency ? '#991b1b' : '#1d4ed8'}`,
+      background: urgency ? 'var(--loss)' : 'var(--accent-soft)',
+      borderBottom: `1px solid ${urgency ? 'var(--loss)' : 'var(--accent)'}`,
       padding: '8px 16px',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: 12,
-      fontSize: 13,
-      color: urgency ? '#fca5a5' : '#93c5fd',
+      fontSize: 'var(--fs-body)',
+      color: urgency ? 'var(--loss)' : 'var(--focus)',
     }}>
       <span>
-        {urgency ? '⚠️' : '🎉'}{' '}
+        {urgency ? <AlertTriangle size={14} aria-hidden /> : <PartyPopper size={14} aria-hidden />}{' '}
         <strong style={{ color: urgency ? '#fef2f2' : '#eff6ff' }}>
           {daysRemaining !== null
             ? daysRemaining === 0
@@ -61,12 +62,12 @@ const TrialBanner: React.FC = () => {
         <button
           onClick={() => navigate('/pricing')}
           style={{
-            background: urgency ? '#dc2626' : '#2563eb',
+            background: urgency ? 'var(--loss)' : 'var(--accent)',
             border: 'none',
             borderRadius: 6,
             color: '#fff',
             cursor: 'pointer',
-            fontSize: 12,
+            fontSize: 'var(--fs-body)',
             fontWeight: 600,
             padding: '5px 14px',
           }}
@@ -79,9 +80,9 @@ const TrialBanner: React.FC = () => {
           style={{
             background: 'transparent',
             border: 'none',
-            color: urgency ? '#fca5a5' : '#93c5fd',
+            color: urgency ? 'var(--loss)' : 'var(--focus)',
             cursor: 'pointer',
-            fontSize: 16,
+            fontSize: 'var(--fs-value)',
             lineHeight: 1,
             padding: '2px 6px',
           }}

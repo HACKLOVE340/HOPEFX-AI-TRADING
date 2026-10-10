@@ -425,6 +425,8 @@ class MultiSourceTickFeed:
                 src._owns_session = False
 
         # Connect Redis tick writer (non-fatal if Redis is unavailable).
+        # Bound before the try so no path can reach the banner with it unset.
+        tick_writer_started = False
         try:
             from .redis_tick_writer import RedisTickWriter
 
@@ -445,7 +447,13 @@ class MultiSourceTickFeed:
             # broadcast), charts stuck on "Loading market data…", and
             # "No OHLCV data available" on the indicator builder — one silent
             # failure presenting as a dozen broken pages.
-            if not await self._tick_writer.start():
+            # The banner below reports this flag, not the truthiness of
+            # self._tick_writer. The object exists whether or not Redis answered,
+            # so the old check logged "redis=connected" on the very same startup
+            # that warned ticks would NOT be persisted — two adjacent lines
+            # contradicting each other, with the reassuring one last.
+            tick_writer_started = await self._tick_writer.start()
+            if not tick_writer_started:
                 logger.warning(
                     "MultiSourceTickFeed: RedisTickWriter did not start — ticks will NOT be "
                     "persisted or broadcast. Check Redis connectivity (REDIS_URL/REDIS_PASSWORD)."
@@ -453,6 +461,7 @@ class MultiSourceTickFeed:
         except Exception as exc:
             logger.warning("MultiSourceTickFeed: RedisTickWriter init failed (non-fatal): %s", exc)
             self._tick_writer = None
+            tick_writer_started = False
 
         # Launch one polling task per symbol plus the health monitor.
         for sym in self._states:
@@ -463,7 +472,7 @@ class MultiSourceTickFeed:
             "MultiSourceTickFeed started | %d symbol(s) | refresh=%.1fs | redis=%s",
             len(self._states),
             self._refresh_s,
-            "connected" if self._tick_writer else "unavailable",
+            "connected" if tick_writer_started else "UNAVAILABLE — ticks not persisted",
         )
 
     async def stop(self) -> None:
@@ -489,26 +498,137 @@ class MultiSourceTickFeed:
         return st.last_update if st else None
 
     def status(self) -> dict:
+        symbols = {sym: st.status() for sym, st in self._states.items()}
+        redis = self._tick_writer.status() if self._tick_writer else {"redis_connected": False}
+        healthy, message = self._health_summary(symbols, redis)
         return {
             "running": self._running,
-            "symbols": {sym: st.status() for sym, st in self._states.items()},
+            # `healthy` and `message` are part of this contract, not decoration.
+            # security/diagnostics.py has always read them:
+            #     return status.get("healthy", False), status.get("message", "")
+            # and this dict has never contained either key, so the check could
+            # only ever return False. The deployed superadmin page reported
+            # "data_feeds_module: Data feed module unhealthy" continuously,
+            # whether the feed was streaming perfectly or not running at all —
+            # a check with exactly one possible answer tells you nothing, and
+            # having it on screen in red trains you to ignore the panel.
+            "healthy": healthy,
+            "message": message,
+            "symbols": symbols,
             "sources": {n: s.status() if hasattr(s, "status") else {} for n, s in self._sources.items()},
             "source_enabled": self._source_enabled,
             "active_fallback_order": self._active_order,
-            "redis": (self._tick_writer.status() if self._tick_writer else {"redis_connected": False}),
+            "redis": redis,
             "subscriber_count": len(self._subscribers),
             "redis_errors": self._redis_errors,
+            "max_stale_seconds": self._max_stale_s,
         }
 
+    def _health_summary(self, symbols: dict, redis: dict) -> tuple[bool, str]:
+        """Reduce the status snapshot to one boolean and one sentence.
+
+        Healthy means the feed is running *and* at least one symbol has ticked
+        recently. "Running" alone is not health: the poll loop stays alive with
+        every source circuit-open, which is precisely the state worth alerting
+        on.
+        """
+        if not self._running:
+            return False, "Data feed is not running"
+        if not symbols:
+            return False, "Data feed is running but no symbols are configured"
+
+        # Twice max_stale_seconds: max_stale is the per-tick validity window,
+        # and a symbol one refresh past it is not yet a fault.
+        cutoff = max(self._max_stale_s * 2, 10.0)
+        now = datetime.now(UTC)
+        fresh: list[str] = []
+        stale: list[str] = []
+        for sym, st in symbols.items():
+            last = st.get("last_update")
+            if not last:
+                stale.append(sym)
+                continue
+            try:
+                age = (now - datetime.fromisoformat(last)).total_seconds()
+            except (TypeError, ValueError):
+                stale.append(sym)
+                continue
+            (fresh if age <= cutoff else stale).append(sym)
+
+        redis_note = "" if redis.get("redis_connected") else "; Redis not connected — ticks are not persisted"
+        if not fresh:
+            return False, (
+                f"Data feed is running but all {len(stale)} symbol(s) are stale (>{cutoff:.0f}s){redis_note}"
+            )
+        return True, (f"Data feed healthy — {len(fresh)}/{len(symbols)} symbol(s) fresh{redis_note}")
+
     # ── Internal polling ──────────────────────────────────────────────────────
+
+    def _serviceable_order(self, symbol: str, sym_cfg: dict) -> list[str]:
+        """The subset of the fallback chain that *could* price *symbol*.
+
+        A source with no ticker mapping for this symbol — or, for the keyed
+        sources, no API key — cannot answer, and that is knowable from config
+        without a single request. Asking it anyway and then calling
+        ``record_failure`` on the None it returns conflates "not configured"
+        with "upstream is down".
+
+        That conflation is what filled the production log: XAUUSD, XAGUSD,
+        XPTUSD and USOIL carry a blank ``yfinance_ticker`` on purpose, so every
+        2-second poll spent three retries on yfinance, tripped the breaker at 5
+        failures, waited out the 60 s cooldown, closed the breaker, and tripped
+        it again — for as long as the process ran. The visible cost was noise;
+        the real cost was that ``circuit OPEN for 'yfinance'`` and the
+        ``msf_source_errors`` counter, the two signals that would tell an
+        operator Yahoo had *actually* gone down, were saturated by design.
+
+        Sources that do not implement ``can_serve`` are assumed capable, so a
+        custom or stubbed adapter keeps its current behaviour.
+        """
+        out: list[str] = []
+        for name in self._active_order:
+            adapter = self._sources.get(name)
+            if adapter is None:
+                continue
+            check = getattr(adapter, "can_serve", None)
+            if check is None or check(symbol, sym_cfg):
+                out.append(name)
+        return out
 
     async def _poll_symbol(self, symbol: str) -> None:
         state = self._states[symbol]
         sym_cfg = self._symbol_cfgs.get(symbol, {})
 
+        # Serviceability is fixed once start() has built the sources: it depends
+        # only on the symbol config and the API keys, both read at build time.
+        # So decide once here rather than re-deciding every poll.
+        order = self._serviceable_order(symbol, sym_cfg)
+        if not order:
+            logger.warning(
+                "MultiSourceFeed[%s]: no configured source can price this symbol "
+                "(checked %s) — not polling. It will have no live price until a "
+                "source is configured for it: set ALPHA_VANTAGE_KEY or "
+                "TWELVE_API_KEY, or give it a ticker in config/multi_source_feed.yaml.",
+                symbol,
+                ", ".join(self._active_order) or "none",
+            )
+            return
+        if len(order) < len(self._active_order):
+            logger.info(
+                "MultiSourceFeed[%s]: chain=%s (skipping %s — not configured for this symbol)",
+                symbol,
+                order,
+                ", ".join(s for s in self._active_order if s not in order),
+            )
+        # _SymbolState defaults active_source to the head of the global chain,
+        # which status() would report as "yfinance" for a symbol yfinance can
+        # never serve. Start it on a source that could actually answer.
+        if state.active_source not in order:
+            state.active_source = order[0]
+
         while self._running:
             t0 = time.monotonic()
-            source = state.pick_source(self._active_order, self._cb_cooldown)
+            source = state.pick_source(order, self._cb_cooldown)
             price = await self._fetch_with_retry(symbol, source, sym_cfg)
 
             if price is not None:
@@ -555,7 +675,7 @@ class MultiSourceTickFeed:
                     await self._broadcast(symbol, price)
             else:
                 state.record_failure(source, self._cb_threshold)
-                nxt = state.pick_source(self._active_order, self._cb_cooldown)
+                nxt = state.pick_source(order, self._cb_cooldown)
                 if nxt != source:
                     state.active_source = nxt
                     logger.warning(
@@ -663,7 +783,12 @@ class MultiSourceTickFeed:
                             "MultiSourceFeed[%s]: still stale (%.0f s) — rotating source (suppressed)", sym, age_s
                         )
                     state.record_failure(state.active_source, self._cb_threshold)
-                    state.active_source = state.pick_source(self._active_order, self._cb_cooldown)
+                    # Rotate only among sources that could actually price this
+                    # symbol — rotating onto one with no ticker mapping just
+                    # guarantees the next poll fails too.
+                    order = self._serviceable_order(sym, self._symbol_cfgs.get(sym, {}))
+                    if order:
+                        state.active_source = state.pick_source(order, self._cb_cooldown)
 
 
 # ── Module-level singleton ────────────────────────────────────────────────────
@@ -690,5 +815,11 @@ def get_feed_status() -> dict:
     been initialised yet.  Used by security/diagnostics.py and health checks.
     """
     if _feed_instance is None:
-        return {"running": False, "symbols": {}, "redis": {"redis_connected": False}}
+        return {
+            "running": False,
+            "healthy": False,
+            "message": "Data feed singleton has not been initialised",
+            "symbols": {},
+            "redis": {"redis_connected": False},
+        }
     return _feed_instance.status()

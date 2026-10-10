@@ -8,11 +8,21 @@
  *   DELETE /api/risk/calculator/history/:id — delete saved calc
  */
 
+import { PageShell } from '../components/system/PageShell';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { PageHeader, EmptyState } from '../components';
-import { useStore, selectAccount } from '../store';
+import { RelatedPages } from '../components';
+import { AlertTriangle, BarChart3, BookOpen, Briefcase, Calculator, CheckCircle2, ClipboardList, NotebookPen, Save, Shield, X, Zap } from 'lucide-react';
+import { EmptyState } from '../components';
+import { useStore, selectAccount, selectFeedLive } from '../store';
 import { riskCalcApi } from '../hooks/useApi';
+import { useDataFreshness } from '../hooks/useDataFreshness';
+import { StaleDataNotice } from '../components/ui/StaleDataNotice';
+import {
+  useInstrumentSpecs,
+  BUILTIN_SPECS,
+  type InstrumentSpec,
+} from '../hooks/useInstrumentSpecs';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -67,25 +77,20 @@ interface SavedCalc {
  * size is derived by dividing risk by it, the suggested position was ~150×
  * too small. On a position-sizing tool that is the whole output.
  */
-const SYMBOLS: Record<string, { pipSize: number; contractSize: number; quoteIsUsd: boolean; label: string }> = {
-  'XAU/USD': { pipSize: 0.01,    contractSize: 100,    quoteIsUsd: true,  label: 'Gold (XAU/USD)' },
-  'EUR/USD': { pipSize: 0.0001,  contractSize: 100000, quoteIsUsd: true,  label: 'EUR/USD' },
-  'GBP/USD': { pipSize: 0.0001,  contractSize: 100000, quoteIsUsd: true,  label: 'GBP/USD' },
-  'USD/JPY': { pipSize: 0.01,    contractSize: 100000, quoteIsUsd: false, label: 'USD/JPY' },
-  'BTC/USD': { pipSize: 1,       contractSize: 1,      quoteIsUsd: true,  label: 'Bitcoin (BTC/USD)' },
-  'ETH/USD': { pipSize: 0.01,    contractSize: 1,      quoteIsUsd: true,  label: 'Ethereum (ETH/USD)' },
-};
 
 // ─── Calculation logic ────────────────────────────────────────────────────────
 
-export function calculate(state: CalcState): CalcResult | null {
+export function calculate(
+  state: CalcState,
+  specs: Record<string, InstrumentSpec> = BUILTIN_SPECS,
+): CalcResult | null {
   const balance  = parseFloat(state.accountBalance);
   const riskPct  = parseFloat(state.riskPercent) / 100;
   const entry    = parseFloat(state.entryPrice);
   const sl       = parseFloat(state.stopLoss);
   const tp       = parseFloat(state.takeProfit);
   const leverage = parseFloat(state.leverage) || 1;
-  const sym      = SYMBOLS[state.symbol];
+  const sym      = specs[state.symbol];
 
   if (!sym || isNaN(balance) || isNaN(entry) || isNaN(sl) || isNaN(tp) || entry <= 0) return null;
   if (sl === entry || tp === entry) return null;
@@ -131,10 +136,70 @@ export function calculate(state: CalcState): CalcResult | null {
   };
 }
 
+/**
+ * Why `calculate` returned nothing.
+ *
+ * `calculate` has six independent `return null` branches and the page rendered
+ * one sentence for all of them: "Fill in all fields to see results." For four of
+ * those branches that sentence is wrong — the fields *are* filled — so a user
+ * who typed a stop loss equal to their entry, or picked an instrument the server
+ * catalogue does not carry, saw a blank Results panel and an instruction they
+ * had already followed. This is the same shape as the drift banner reading
+ * "Stable" when no statistics existed: absence rendered as a tidy answer instead
+ * of a reason.
+ *
+ * Returns `null` when a result is computable, so `explainMissingResult(...) ===
+ * null` and `calculate(...) !== null` must always agree — pinned by a test.
+ */
+export function explainMissingResult(
+  state: CalcState,
+  specs: Record<string, InstrumentSpec> = BUILTIN_SPECS,
+): string | null {
+  if (!specs[state.symbol]) {
+    return `No contract specification for ${state.symbol}. Pick an instrument from the list — sizing needs its pip and lot size.`;
+  }
+
+  const fields: Array<[keyof CalcState, string]> = [
+    ['accountBalance', 'account balance'],
+    ['entryPrice',     'entry price'],
+    ['stopLoss',       'stop loss'],
+    ['takeProfit',     'take profit'],
+  ];
+  const missing = fields
+    .filter(([key]) => !Number.isFinite(parseFloat(state[key])))
+    .map(([, label]) => label);
+  if (missing.length > 0) {
+    return `Enter the ${missing.join(', ')} to see results.`;
+  }
+
+  const entry = parseFloat(state.entryPrice);
+  if (entry <= 0) return 'Entry price must be greater than zero.';
+  if (parseFloat(state.stopLoss) === entry) {
+    return 'Stop loss is the same as the entry price, so the trade risks nothing and cannot be sized.';
+  }
+  if (parseFloat(state.takeProfit) === entry) {
+    return 'Take profit is the same as the entry price, so there is no reward to compare the risk against.';
+  }
+  return null;
+}
+
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-const Label: React.FC<{ text: string }> = ({ text }) => (
-  <div style={s.label}>{text}</div>
+/**
+ * A real <label>, not a styled <div>.
+ *
+ * It rendered a <div>, so none of the seven fields on this page had an
+ * accessible name and clicking the text did not focus the field — on the page
+ * where a mistyped number changes a position size. `for` fixes both; the `id`
+ * lets the control also state the name on itself, as a reference rather than a
+ * copy, so the two can never disagree (WCAG 2.5.3).
+ */
+const Label: React.FC<{ text: string; htmlFor?: string }> = ({ text, htmlFor }) => (
+  // display:block because <label> is inline by default and s.label's vertical
+  // margins would stop applying — the <div> it replaces was block.
+  <label id={htmlFor && `${htmlFor}-label`} htmlFor={htmlFor} style={{ ...s.label, display: 'block' }}>
+    {text}
+  </label>
 );
 
 const Input: React.FC<{
@@ -143,10 +208,14 @@ const Input: React.FC<{
   placeholder?: string;
   prefix?: string;
   suffix?: string;
-}> = ({ value, onChange, placeholder, prefix, suffix }) => (
+  /** Ties this field to its <Label htmlFor={id} />. */
+  id?: string;
+}> = ({ value, onChange, placeholder, prefix, suffix, id }) => (
   <div style={s.inputWrap}>
     {prefix && <span style={s.inputAddon}>{prefix}</span>}
     <input
+      id={id}
+      aria-labelledby={id && `${id}-label`}
       style={s.input}
       type="number"
       value={value}
@@ -162,7 +231,7 @@ const ResultRow: React.FC<{ label: string; value: string; highlight?: boolean }>
 }) => (
   <div style={{ ...s.resultRow, ...(highlight ? s.resultRowHighlight : {}) }}>
     <span style={s.resultLabel}>{label}</span>
-    <span style={{ ...s.resultValue, ...(highlight ? { color: '#f8fafc', fontWeight: 700 } : {}) }}>
+    <span style={{ ...s.resultValue, ...(highlight ? { color: 'var(--text-strong)', fontWeight: 700 } : {}) }}>
       {value}
     </span>
   </div>
@@ -173,6 +242,13 @@ const ResultRow: React.FC<{ label: string; value: string; highlight?: boolean }>
 const RiskCalculator: React.FC = () => {
   const account = useStore(selectAccount);
   const prices  = useStore((s) => s.prices);
+  const feedLive = useStore(selectFeedLive);
+  // F5-01: pip and contract sizes come from the server's instrument catalogue,
+  // which is what the backtester and the order path use. The built-in table is
+  // still the offline default — a backend test fails CI if it disagrees with the
+  // server's — but which one is in use is rendered rather than swallowed,
+  // because this page's whole output is derived from these numbers (F1-01).
+  const instruments = useInstrumentSpecs();
 
   const [state, setState] = useState<CalcState>({
     symbol:         'XAU/USD',
@@ -186,9 +262,22 @@ const RiskCalculator: React.FC = () => {
 
   const [livePrice, setLivePrice]   = useState<number | null>(null);
   const [livePriceAge, setLivePriceAge] = useState<number>(0);
+  // F1-01: the price fetch below fell back to store prices invisibly, while
+  // that price is the input to position sizing.
+  const freshness = useDataFreshness('the live price');
+  // Depend on the marker, never on the whole object. `freshness` is memoised on
+  // [failed, what, ...], so it takes a new identity the moment a load fails —
+  // and an effect that lists it therefore re-runs on its own failure, refetches,
+  // fails again, and loops (the 138-request loop the hook's own comment records).
+  // `markFailed` is useCallback(..., []) and so is stable for the page's life.
+  const { markFailed } = freshness;
   const [history, setHistory]       = useState<SavedCalc[]>([]);
   const [saving, setSaving]         = useState(false);
-  const [saveMsg, setSaveMsg]       = useState('');
+  // {text, ok} rather than a string: the colour below used to be decided by
+  // saveMsg.startsWith of the success checkmark character, so that character
+  // was not decoration — it was the success flag. Removing the glyph without
+  // this would have rendered every successful save in the failure colour.
+  const [saveMsg, setSaveMsg]       = useState<{ text: string; ok: boolean } | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [calcLabel, setCalcLabel]   = useState('');
   const priceTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -216,7 +305,12 @@ const RiskCalculator: React.FC = () => {
           // Only auto-fill entry if user hasn't typed one
           setState(prev => prev.entryPrice === '' ? { ...prev, entryPrice: price.toFixed(price < 10 ? 5 : 2) } : prev);
         }
-      } catch { /* fall back to store prices */ }
+      } catch {
+        // F1-01: this silently fell back to store prices while the page went on
+        // computing a position size from them. The number the trader sizes
+        // against must never look current when the fetch failed.
+        markFailed('the live price');
+      }
     };
     fetchPrice();
     priceTimerRef.current = setInterval(fetchPrice, 5000);
@@ -226,9 +320,20 @@ const RiskCalculator: React.FC = () => {
       if (priceTimerRef.current) clearInterval(priceTimerRef.current);
       if (ageTimerRef.current)   clearInterval(ageTimerRef.current);
     };
-  }, [state.symbol]);
+  }, [state.symbol, markFailed]);
 
-  // Fallback: use store prices if API unavailable
+  // Fallback: use store prices if API unavailable.
+  //
+  // F1-02: those store prices come off the WebSocket, so when the feed stalls
+  // this fallback quietly seeds the entry price with a figure that stopped
+  // moving — and the entry price is what every number on this page is computed
+  // from. The HTTP path already says when it failed; this says when the thing
+  // it falls back to is no longer live.
+  useEffect(() => {
+    if (livePrice) return;
+    if (!feedLive && prices[state.symbol]) markFailed('a live price');
+  }, [feedLive, prices, state.symbol, livePrice, markFailed]);
+
   useEffect(() => {
     if (livePrice) return;
     const tick = prices[state.symbol];
@@ -251,12 +356,12 @@ const RiskCalculator: React.FC = () => {
   const set = useCallback((key: keyof CalcState) => (v: string) =>
     setState((prev) => ({ ...prev, [key]: v })), []);
 
-  const result = calculate(state);
+  const result = calculate(state, instruments.specs);
 
   const handleSave = async () => {
     if (!result) return;
     setSaving(true);
-    setSaveMsg('');
+    setSaveMsg(null);
     try {
       await riskCalcApi.saveCalc({
         symbol:       state.symbol,
@@ -269,11 +374,11 @@ const RiskCalculator: React.FC = () => {
         reward_amount: result.rewardAmount,
         label:        calcLabel || undefined,
       });
-      setSaveMsg('✓ Saved');
+      setSaveMsg({ text: 'Saved', ok: true });
       setCalcLabel('');
       await loadHistory();
-    } catch { setSaveMsg('⚠ Save failed'); }
-    finally { setSaving(false); setTimeout(() => setSaveMsg(''), 3000); }
+    } catch { setSaveMsg({ text: 'Save failed', ok: false }); }
+    finally { setSaving(false); setTimeout(() => setSaveMsg(null), 3000); }
   };
 
   const handleDeleteHistory = async (id: string) => {
@@ -301,10 +406,9 @@ const RiskCalculator: React.FC = () => {
     '#f87171';
 
   return (
-    <div className="page-content">
-      <PageHeader
+    <PageShell width="wide"
         title="Risk / Reward Calculator"
-        icon="🧮"
+        icon={Calculator}
         subtitle="Calculate position size, pip value, and margin before every trade."
         breadcrumbs={[
           { label: 'Dashboard', href: '/dashboard' },
@@ -313,64 +417,89 @@ const RiskCalculator: React.FC = () => {
         ]}
         actions={
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            {/* Live price indicator */}
-            {livePrice && (
-              <div style={{ fontSize: 11, color: livePriceAge < 10 ? '#22c55e' : '#f59e0b', fontFamily: 'monospace', padding: '4px 10px', background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 6 }}>
-                ● {state.symbol} {livePrice.toFixed(livePrice < 10 ? 5 : 2)} <span style={{ color: '#475569' }}>{livePriceAge}s</span>
+            {/* Live price indicator. The green dot must not appear while the
+                fetch is failing — the price feeding position sizing would then
+                look current when it is not (F1-01). */}
+            {livePrice && !freshness.failed && (
+              <div style={{ fontSize: 'var(--fs-label)', color: livePriceAge < 10 ? 'var(--gain)' : 'var(--warn)', fontFamily: 'monospace', padding: '4px 10px', background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 6 }}>
+                ● {state.symbol} {livePrice.toFixed(livePrice < 10 ? 5 : 2)} <span style={{ color: 'var(--text-faint)' }}>{livePriceAge}s</span>
               </div>
             )}
             <button onClick={() => setShowHistory(h => !h)}
-              style={{ padding: '6px 12px', background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)', borderRadius: 7, color: '#a78bfa', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
-              📋 History {history.length > 0 ? `(${history.length})` : ''}
+              style={{ padding: '6px 12px', background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)', borderRadius: 7, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+              <ClipboardList size="1em" aria-hidden /> History {history.length > 0 ? `(${history.length})` : ''}
             </button>
-            <Link to="/trade" style={{ padding: '6px 12px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: '#60a5fa', fontSize: 12, fontWeight: 600, textDecoration: 'none' }}>
-              ⚡ Trade
+            <Link to="/trade" style={{ padding: '6px 12px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+              <Zap size="1em" aria-hidden /> Trade
             </Link>
-            <Link to="/journal" style={{ padding: '6px 12px', background: 'rgba(74,222,128,0.12)', border: '1px solid rgba(74,222,128,0.35)', borderRadius: 7, color: '#4ade80', fontSize: 12, fontWeight: 600, textDecoration: 'none' }}>
-              📓 Journal
+            <Link to="/journal" style={{ padding: '6px 12px', background: 'rgba(74,222,128,0.12)', border: '1px solid rgba(74,222,128,0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+              <NotebookPen size="1em" aria-hidden /> Journal
             </Link>
-            <Link to="/prop-firm" style={{ padding: '6px 12px', background: 'rgba(251,191,36,0.12)', border: '1px solid rgba(251,191,36,0.35)', borderRadius: 7, color: '#fbbf24', fontSize: 12, fontWeight: 600, textDecoration: 'none' }}>
-              🛡 Prop Firm
+            <Link to="/prop-firm" style={{ padding: '6px 12px', background: 'rgba(251,191,36,0.12)', border: '1px solid rgba(251,191,36,0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+              <Shield size="1em" aria-hidden /> Prop Firm
             </Link>
           </div>
         }
-      />
+    >
+
+      <StaleDataNotice failed={freshness.failed} what={freshness.what} />
+      {instruments.source === 'builtin' && !instruments.loading && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            display: 'flex', alignItems: 'flex-start', gap: 8,
+            padding: '8px 12px', borderRadius: 6, marginBottom: 12,
+            background: 'rgba(255,184,0,0.1)', border: '1px solid rgba(255,184,0,0.3)',
+            fontSize: 'var(--fs-body)', color: 'var(--warn)',
+          }}
+        >
+          <span aria-hidden="true"><AlertTriangle size="1em" aria-hidden /></span>
+          <span>
+            Couldn&apos;t reach the instrument catalogue — sizing from the
+            built-in specification. It is checked against the server on every
+            build, so the numbers should agree, but they have not been confirmed
+            for this session.
+          </span>
+        </div>
+      )}
 
       <div style={s.grid}>
         {/* ── Inputs ── */}
         <div style={s.card}>
           <div style={s.cardTitle}>Trade Setup</div>
 
-          <Label text="Symbol" />
+          <Label text="Symbol" htmlFor="risk-symbol" />
           <select
+            id="risk-symbol"
             style={s.select}
             value={state.symbol}
             onChange={(e) => setState((p) => ({ ...p, symbol: e.target.value }))}
           >
-            {Object.entries(SYMBOLS).map(([k, v]) => (
+            {Object.entries(instruments.specs).map(([k, v]) => (
               <option key={k} value={k}>{v.label}</option>
             ))}
           </select>
 
-          <Label text="Account Balance" />
-          <Input value={state.accountBalance} onChange={set('accountBalance')} prefix="$" placeholder="10000" />
+          <Label text="Account Balance" htmlFor="risk-account-balance" />
+          <Input id="risk-account-balance" value={state.accountBalance} onChange={set('accountBalance')} prefix="$" placeholder="10000" />
 
-          <Label text="Risk Per Trade" />
-          <Input value={state.riskPercent} onChange={set('riskPercent')} suffix="%" placeholder="1" />
+          <Label text="Risk Per Trade" htmlFor="risk-per-trade" />
+          <Input id="risk-per-trade" value={state.riskPercent} onChange={set('riskPercent')} suffix="%" placeholder="1" />
 
-          <Label text="Leverage" />
-          <Input value={state.leverage} onChange={set('leverage')} suffix=":1" placeholder="100" />
+          <Label text="Leverage" htmlFor="risk-leverage" />
+          <Input id="risk-leverage" value={state.leverage} onChange={set('leverage')} suffix=":1" placeholder="100" />
 
           <div style={s.divider} />
 
-          <Label text="Entry Price" />
-          <Input value={state.entryPrice} onChange={set('entryPrice')} placeholder="2350.00" />
+          <Label text="Entry Price" htmlFor="risk-entry-price" />
+          <Input id="risk-entry-price" value={state.entryPrice} onChange={set('entryPrice')} placeholder="2350.00" />
 
-          <Label text="Stop Loss" />
-          <Input value={state.stopLoss} onChange={set('stopLoss')} placeholder="2340.00" />
+          <Label text="Stop Loss" htmlFor="risk-stop-loss" />
+          <Input id="risk-stop-loss" value={state.stopLoss} onChange={set('stopLoss')} placeholder="2340.00" />
 
-          <Label text="Take Profit" />
-          <Input value={state.takeProfit} onChange={set('takeProfit')} placeholder="2380.00" />
+          <Label text="Take Profit" htmlFor="risk-take-profit" />
+          <Input id="risk-take-profit" value={state.takeProfit} onChange={set('takeProfit')} placeholder="2380.00" />
         </div>
 
         {/* ── Results ── */}
@@ -404,7 +533,9 @@ const RiskCalculator: React.FC = () => {
               <ResultRow label="Max Loss"         value={`$${result.maxLoss.toFixed(2)}`} />
             </>
           ) : (
-            <div style={s.placeholder}>Fill in all fields to see results.</div>
+            <div style={s.placeholder} role="status" aria-live="polite">
+              {explainMissingResult(state, instruments.specs) ?? 'Fill in all fields to see results.'}
+            </div>
           )}
         </div>
 
@@ -442,25 +573,27 @@ const RiskCalculator: React.FC = () => {
                 style={{
                   display: 'block', width: '100%', padding: '10px 0', borderRadius: 8,
                   background: 'rgba(59,130,246,0.1)', border: '1px solid rgba(59,130,246,0.3)',
-                  color: '#60a5fa', fontSize: 14, fontWeight: 700, textDecoration: 'none',
+                  color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, textDecoration: 'none',
                   textAlign: 'center', marginBottom: 10, boxSizing: 'border-box',
                 }}
               >
-                ⚡ Apply to Trade — {state.symbol}
+                <Zap size="1em" aria-hidden /> Apply to Trade — {state.symbol}
               </Link>
               {/* Save calculation */}
               <div style={{ display: 'flex', gap: 6, marginBottom: 16 }}>
-                <input
+                <input aria-label="Label (optional)"
                   value={calcLabel}
                   onChange={e => setCalcLabel(e.target.value)}
                   placeholder="Label (optional)"
-                  style={{ flex: 1, background: '#0f172a', border: '1px solid #334155', borderRadius: 6, color: '#f8fafc', fontSize: 12, padding: '6px 10px', outline: 'none' }}
+                  style={{ flex: 1, background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '6px 10px', outline: 'none' }}
                 />
                 <button onClick={() => void handleSave()} disabled={saving}
-                  style={{ padding: '6px 14px', background: '#8b5cf6', color: '#fff', border: 'none', borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
-                  {saving ? '…' : '💾 Save'}
+                  style={{ padding: '6px 14px', background: 'var(--accent)', color: '#fff', border: 'none', borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
+                  {saving ? '…' : <><Save size="1em" aria-hidden /> Save</>}
                 </button>
-                {saveMsg && <span style={{ fontSize: 11, color: saveMsg.startsWith('✓') ? '#22c55e' : '#f87171', alignSelf: 'center' }}>{saveMsg}</span>}
+                {saveMsg && <span style={{ fontSize: 'var(--fs-label)', color: saveMsg.ok ? 'var(--gain)' : 'var(--loss)', alignSelf: 'center' }}>
+                  {saveMsg.ok ? <CheckCircle2 size="1em" aria-hidden /> : <AlertTriangle size="1em" aria-hidden />} {saveMsg.text}
+                </span>}
               </div>
             </>
           )}
@@ -468,24 +601,24 @@ const RiskCalculator: React.FC = () => {
           <div style={s.divider} />
           <div style={s.cardTitle}>Quick Tips</div>
           <div style={s.tipList}>
-            <div style={s.tip}>✅ Minimum R:R of 1:2 recommended</div>
-            <div style={s.tip}>✅ Risk no more than 1–2% per trade</div>
-            <div style={s.tip}>✅ At 1:2 R:R you only need 34% win rate to be profitable</div>
-            <div style={s.tip}>⚠️ Higher leverage = higher margin efficiency but more risk</div>
+            <div style={s.tip}><CheckCircle2 size="1em" aria-hidden /> Minimum R:R of 1:2 recommended</div>
+            <div style={s.tip}><CheckCircle2 size="1em" aria-hidden /> Risk no more than 1–2% per trade</div>
+            <div style={s.tip}><CheckCircle2 size="1em" aria-hidden /> At 1:2 R:R you only need 34% win rate to be profitable</div>
+            <div style={s.tip}><AlertTriangle size="1em" aria-hidden /> Higher leverage = higher margin efficiency but more risk</div>
           </div>
         </div>
       </div>
 
       {/* ── Saved history panel ── */}
       {showHistory && (
-        <div style={{ marginTop: 24, background: '#1e293b', border: '1px solid #334155', borderRadius: 12, padding: 20 }}>
+        <div style={{ marginTop: 24, background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
             <div style={s.cardTitle}>Saved Calculations</div>
-            <button onClick={() => setShowHistory(false)} style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', fontSize: 16 }}>✕</button>
+            <button onClick={() => setShowHistory(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-value)'}}><X size="1em" aria-hidden /></button>
           </div>
           {history.length === 0 ? (
             <EmptyState
-              icon="🧮"
+              icon={Calculator}
               title="No saved calculations yet"
               description="Run a calculation above and save it to build your history."
               compact
@@ -493,26 +626,26 @@ const RiskCalculator: React.FC = () => {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {history.map(h => (
-                <div key={h.id} style={{ display: 'flex', alignItems: 'center', gap: 12, background: '#0f172a', border: '1px solid #1e293b', borderRadius: 8, padding: '10px 14px' }}>
+                <div key={h.id} style={{ display: 'flex', alignItems: 'center', gap: 12, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: '#e2e8f0', marginBottom: 2 }}>
+                    <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)', marginBottom: 2 }}>
                       {h.label || h.symbol} · 1:{Number.isFinite(h.rr_ratio) ? h.rr_ratio.toFixed(2) : '—'} R:R
                     </div>
-                    <div style={{ fontSize: 11, color: '#64748b' }}>
+                    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>
                       Entry {h.entry_price} · SL {h.stop_loss} · TP {h.take_profit} · {h.lot_size.toFixed(4)} lots
                     </div>
-                    <div style={{ fontSize: 10, color: '#475569', marginTop: 2 }}>
+                    <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 2 }}>
                       {new Date(h.saved_at).toLocaleString()}
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <button onClick={() => loadFromHistory(h)}
-                      style={{ padding: '4px 10px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.3)', borderRadius: 5, color: '#60a5fa', fontSize: 11, cursor: 'pointer' }}>
+                      style={{ padding: '4px 10px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.3)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
                       Load
                     </button>
                     <button onClick={() => void handleDeleteHistory(h.id)}
-                      style={{ padding: '4px 10px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 5, color: '#f87171', fontSize: 11, cursor: 'pointer' }}>
-                      ✕
+                      style={{ padding: '4px 10px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 5, color: 'var(--loss)', fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
+                      <X size="1em" aria-hidden />
                     </button>
                   </div>
                 </div>
@@ -521,7 +654,7 @@ const RiskCalculator: React.FC = () => {
           )}
         </div>
       )}
-    </div>
+    </PageShell>
   );
 };
 
@@ -539,7 +672,7 @@ const TradeVisualizer: React.FC<{ entry: number; sl: number; tp: number }> = ({
 
   const levels = [
     { label: isLong ? 'Take Profit' : 'Stop Loss', price: tp,    color: isLong ? '#4ade80' : '#f87171' },
-    { label: 'Entry',                               price: entry, color: '#60a5fa' },
+    { label: 'Entry',                               price: entry, color: 'var(--focus)' },
     { label: isLong ? 'Stop Loss' : 'Take Profit', price: sl,    color: isLong ? '#f87171' : '#4ade80' },
   ].sort((a, b) => b.price - a.price);
 
@@ -552,7 +685,7 @@ const TradeVisualizer: React.FC<{ entry: number; sl: number; tp: number }> = ({
           bottom: `${pct(Math.min(entry, tp))}%`,
           height: `${Math.abs(pct(tp) - pct(entry))}%`,
           background: isLong ? 'rgba(74,222,128,0.15)' : 'rgba(248,113,113,0.15)',
-          borderLeft: `3px solid ${isLong ? '#4ade80' : '#f87171'}`,
+          borderLeft: `3px solid ${isLong ? 'var(--gain)' : 'var(--loss)'}`,
         }} />
         {/* SL zone */}
         <div style={{
@@ -560,7 +693,7 @@ const TradeVisualizer: React.FC<{ entry: number; sl: number; tp: number }> = ({
           bottom: `${pct(Math.min(entry, sl))}%`,
           height: `${Math.abs(pct(sl) - pct(entry))}%`,
           background: isLong ? 'rgba(248,113,113,0.15)' : 'rgba(74,222,128,0.15)',
-          borderLeft: `3px solid ${isLong ? '#f87171' : '#4ade80'}`,
+          borderLeft: `3px solid ${isLong ? 'var(--loss)' : 'var(--gain)'}`,
         }} />
         {/* Price lines */}
         {levels.map((l) => (
@@ -572,13 +705,22 @@ const TradeVisualizer: React.FC<{ entry: number; sl: number; tp: number }> = ({
       </div>
 
       {/* Cross-links */}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '16px 0', borderTop: '1px solid #1e293b', marginTop: 8 }}>
-        <Link to="/prop-firm" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid #1e293b', borderRadius: 6, color: '#475569', fontSize: 12, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}>🛡️ Prop Firm</Link>
-        <Link to="/journal" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid #1e293b', borderRadius: 6, color: '#475569', fontSize: 12, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}>📓 Trade Journal</Link>
-        <Link to="/trade" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid #1e293b', borderRadius: 6, color: '#475569', fontSize: 12, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}>⚡ Trade</Link>
-        <Link to="/portfolio" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid #1e293b', borderRadius: 6, color: '#475569', fontSize: 12, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}>💼 Portfolio</Link>
-        <Link to="/performance" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid #1e293b', borderRadius: 6, color: '#475569', fontSize: 12, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}>📊 Performance</Link>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '16px 0', borderTop: '1px solid var(--border)', marginTop: 8 }}>
+        <Link to="/prop-firm" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><Shield size="1em" aria-hidden /> Prop Firm</Link>
+        <Link to="/journal" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><NotebookPen size="1em" aria-hidden /> Trade Journal</Link>
+        <Link to="/trade" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><Zap size="1em" aria-hidden /> Trade</Link>
+        <Link to="/portfolio" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><Briefcase size="1em" aria-hidden /> Portfolio</Link>
+        <Link to="/performance" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><BarChart3 size="1em" aria-hidden /> Performance</Link>
       </div>
+      <RelatedPages
+        links={[
+          { to: '/trade', label: 'Trading ticket', hint: 'Place the sized order', icon: Zap },
+          { to: '/portfolio', label: 'Portfolio', hint: 'Current exposure', icon: Briefcase },
+          { to: '/prop-firm', label: 'Prop firm', hint: 'Limits you must respect', icon: Shield },
+          { to: '/journal', label: 'Trade journal', hint: 'How past sizing worked out', icon: BookOpen },
+        ]}
+      />
+
     </div>
   );
 };
@@ -588,39 +730,39 @@ const TradeVisualizer: React.FC<{ entry: number; sl: number; tp: number }> = ({
 const s: Record<string, React.CSSProperties> = {
   page: {
     minHeight: '100vh',
-    background: '#0f172a',
-    color: '#f8fafc',
+    background: 'var(--surface)',
+    color: 'var(--text-strong)',
     fontFamily: "'Inter', system-ui, sans-serif",
     padding: '24px',
   },
   header: { marginBottom: 32 },
-  title: { fontSize: 28, fontWeight: 700, margin: 0, color: '#f8fafc' },
-  subtitle: { fontSize: 14, color: '#94a3b8', marginTop: 8 },
+  title: { fontSize: 'var(--fs-hero)', fontWeight: 700, margin: 0, color: 'var(--text-strong)' },
+  subtitle: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 8 },
   grid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
     gap: 24,
   },
   card: {
-    background: '#1e293b',
+    background: 'var(--raised)',
     borderRadius: 12,
     padding: 24,
-    border: '1px solid #334155',
+    border: '1px solid var(--border-strong)',
   },
   cardTitle: {
-    fontSize: 14,
+    fontSize: 'var(--fs-body)',
     fontWeight: 600,
-    color: '#94a3b8',
+    color: 'var(--text-dim)',
     textTransform: 'uppercase',
     letterSpacing: '0.05em',
     marginBottom: 16,
   },
-  label: { fontSize: 13, color: '#94a3b8', marginBottom: 6, marginTop: 12 },
+  label: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 6, marginTop: 12 },
   inputWrap: {
     display: 'flex',
     alignItems: 'center',
-    background: '#0f172a',
-    border: '1px solid #334155',
+    background: 'var(--surface)',
+    border: '1px solid var(--border-strong)',
     borderRadius: 8,
     overflow: 'hidden',
   },
@@ -629,53 +771,53 @@ const s: Record<string, React.CSSProperties> = {
     background: 'transparent',
     border: 'none',
     outline: 'none',
-    color: '#f8fafc',
-    fontSize: 15,
+    color: 'var(--text-strong)',
+    fontSize: 'var(--fs-value)',
     padding: '10px 12px',
   },
   inputAddon: {
     padding: '0 10px',
-    color: '#64748b',
-    fontSize: 13,
-    background: '#1e293b',
-    borderRight: '1px solid #334155',
+    color: 'var(--text-muted)',
+    fontSize: 'var(--fs-body)',
+    background: 'var(--raised)',
+    borderRight: '1px solid var(--border-strong)',
     height: '100%',
     display: 'flex',
     alignItems: 'center',
   },
   select: {
     width: '100%',
-    background: '#0f172a',
-    border: '1px solid #334155',
+    background: 'var(--surface)',
+    border: '1px solid var(--border-strong)',
     borderRadius: 8,
-    color: '#f8fafc',
-    fontSize: 15,
+    color: 'var(--text-strong)',
+    fontSize: 'var(--fs-value)',
     padding: '10px 12px',
     outline: 'none',
   },
-  divider: { height: 1, background: '#334155', margin: '20px 0' },
+  divider: { height: 1, background: 'var(--surface-hover)', margin: '20px 0' },
   rrDisplay: { textAlign: 'center', padding: '16px 0' },
-  rrLabel: { fontSize: 13, color: '#94a3b8', marginBottom: 8 },
-  rrValue: { fontSize: 48, fontWeight: 800, lineHeight: 1 },
-  rrSub: { fontSize: 13, color: '#64748b', marginTop: 8 },
+  rrLabel: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 8 },
+  rrValue: { fontSize: 'var(--fs-display-lg)', fontWeight: 800, lineHeight: 1 },
+  rrSub: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 8 },
   resultRow: {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: '8px 0',
-    borderBottom: '1px solid #1e293b',
+    borderBottom: '1px solid var(--border)',
   },
-  resultRowHighlight: { background: '#1e293b', borderRadius: 6, padding: '8px 12px', marginBottom: 4 },
-  resultLabel: { fontSize: 13, color: '#94a3b8' },
-  resultValue: { fontSize: 14, color: '#cbd5e1', fontWeight: 500 },
-  placeholder: { color: '#475569', fontSize: 14, textAlign: 'center', padding: '32px 0' },
+  resultRowHighlight: { background: 'var(--raised)', borderRadius: 6, padding: '8px 12px', marginBottom: 4 },
+  resultLabel: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)' },
+  resultValue: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 },
+  placeholder: { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: '32px 0' },
   vizWrap: { padding: '16px 0' },
   vizBar: {
     position: 'relative',
     height: 240,
-    background: '#0f172a',
+    background: 'var(--surface)',
     borderRadius: 8,
-    border: '1px solid #334155',
+    border: '1px solid var(--border-strong)',
     overflow: 'hidden',
   },
   vizZone: { position: 'absolute', left: 0, right: 0 },
@@ -689,10 +831,10 @@ const s: Record<string, React.CSSProperties> = {
     alignItems: 'flex-end',
     padding: '0 12px 4px',
   },
-  vizLineLabel: { fontSize: 11, fontWeight: 600 },
-  vizLinePrice: { fontSize: 11 },
+  vizLineLabel: { fontSize: 'var(--fs-label)', fontWeight: 600 },
+  vizLinePrice: { fontSize: 'var(--fs-label)'},
   tipList: { display: 'flex', flexDirection: 'column', gap: 8 },
-  tip: { fontSize: 13, color: '#94a3b8', lineHeight: 1.5 },
+  tip: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.5 },
 };
 
 export default RiskCalculator;

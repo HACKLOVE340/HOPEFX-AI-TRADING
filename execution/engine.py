@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import time
 import traceback
@@ -37,6 +38,8 @@ from datetime import datetime, timezone
 UTC = timezone.utc
 from enum import Enum
 from typing import Any
+
+from execution.broker_call import call_broker
 
 # ── Live-mode safety constants ─────────────────────────────────────────────────
 # Set LIVE_MODE_CONFIRMED=true in the environment to enable live order execution.
@@ -643,7 +646,10 @@ class ExecutionEngine:
                 )
                 with _fill_ctx as _fill_span:
                     try:
-                        if report.success:
+                        if report.status == ExecutionStatus.SUBMITTED:
+                            _fill_span.add_event("order.submitted", {"order_id": str(report.order_id or "")})
+                            _root_span.add_event("order.submitted", {"order_id": str(report.order_id or "")})
+                        elif report.success:
                             _fill_span.add_event(
                                 "fill.success",
                                 {
@@ -682,7 +688,34 @@ class ExecutionEngine:
         try:
             from data_layer.orchestrator import orchestrator
 
-            if orchestrator._started and not orchestrator.is_safe_to_trade():
+            # No `_started` conjunct. It used to read
+            #     if orchestrator._started and not orchestrator.is_safe_to_trade()
+            # which made the whole gate a no-op whenever the data layer was not
+            # running — and that is the *normal degraded state*, not a rare one.
+            # core/startup_helpers.py starts the orchestrator "(non-fatal)":
+            # it catches both TimeoutError and bare Exception, logs at warning,
+            # and returns, after which the app serves and executes orders.
+            # `_started = True` is the last line of start(), so a failure in any
+            # of the ten feed-startup steps leaves it False permanently with no
+            # retry. is_safe_to_trade() reported unsafe and the caller discarded
+            # the answer (F84), bypassing the blackout window, the no-tick check,
+            # the confidence floor and the dead-feed check.
+            #
+            # Every sibling call site fails closed, and one says so in a comment:
+            # ml/inference_engine.py logs "failing CLOSED (not safe)";
+            # execution/hopefx_engine.py:392 has no _started guard at all;
+            # data_layer/orchestrator.py: "a missing tick must NOT be treated as
+            # safe to trade."
+            try:
+                _safe = orchestrator.is_safe_to_trade()
+            except Exception as _dl_exc:
+                # An orchestrator that cannot answer has not said yes.
+                logger.error(
+                    "Data-layer safety check failed — BLOCKING order (fail closed): %s",
+                    _dl_exc,
+                )
+                _safe = False
+            if not _safe:
                 await self._inc_blocks()
                 return self._blocked_report(request, "[DATA_LAYER] Unsafe trading conditions (blackout/no feed)", t0)
 
@@ -868,7 +901,10 @@ class ExecutionEngine:
         Check the request against resting orders for self-trade prevention.
 
         Returns a block reason string if a self-trade would occur, else None.
-        Non-fatal on STP unavailability — execution proceeds without check.
+
+        Fail-closed on STP unavailability (owner decision): a market-abuse
+        control that cannot run must not be treated as "no self-trade found".
+        The order is blocked rather than allowed through silently.
         """
         try:
             from risk.self_trade_prevention import Order as STPOrder, SelfTradePrevention
@@ -902,7 +938,22 @@ class ExecutionEngine:
             # (it becomes resting until filled or cancelled)
             self._stp.add_resting_order(stp_order)
         except (ImportError, AttributeError, TypeError, RuntimeError) as exc:
-            logger.debug("Self-trade prevention check failed (non-fatal): %s", exc)
+            # Fail-closed (owner decision): a market-abuse control being
+            # unavailable must block the order, not silently allow it. It
+            # must also leave a trace production emits — DEBUG is not
+            # emitted in production.
+            logger.error(
+                "[SELF_TRADE_PREVENTION_UNAVAILABLE] STP check skipped for order %s (%s %s %s): %s",
+                request.request_id,
+                request.side,
+                request.quantity,
+                request.symbol,
+                exc,
+            )
+            return (
+                f"[SELF_TRADE_PREVENTION_UNAVAILABLE] STP module unavailable for order "
+                f"{request.request_id} — blocking order (fail-closed): {exc}"
+            )
         return None
 
     async def _check_margin(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
@@ -919,8 +970,7 @@ class ExecutionEngine:
         if self._broker is None:
             return None
         try:
-            loop = asyncio.get_running_loop()
-            account = await loop.run_in_executor(None, self._broker.get_account_info)
+            account = await call_broker(self._broker.get_account_info)
             if account is None:
                 # Broker returned no account data — cannot verify margin; block.
                 msg = "[MARGIN_CHECK_FAILED] Broker returned no account info — blocking order (fail-closed)"
@@ -936,12 +986,17 @@ class ExecutionEngine:
             price = float(request.price or 0)
             notional = price * float(request.quantity) if price > 0 else 0.0
 
-            # Skip margin check when notional is unknown (e.g. market orders
-            # submitted without an explicit price).  We cannot compute the
-            # margin impact of an order we cannot price, so blocking would be a
-            # false positive.
+            # A14 (owner decision): an order we cannot price has an unknown
+            # margin impact — refuse it rather than skip the gate. The usual
+            # cause is price enrichment failing (no data layer, no tick feed).
             if notional <= 0:
-                return None
+                msg = (
+                    f"[MARGIN_CHECK_FAILED] Order has no usable price (price={request.price!r}) — "
+                    "margin impact not computable, blocking order (fail-closed)"
+                )
+                logger.error(msg)
+                await self._inc_blocks()
+                return self._blocked_report(request, msg, t0)
 
             # After this order, projected margin used increases by notional
             projected_used = margin_used + notional
@@ -958,8 +1013,9 @@ class ExecutionEngine:
                     logger.warning(msg)
                     await self._inc_blocks()
                     return self._blocked_report(request, msg, t0)
-        except (AttributeError, TypeError) as exc:
+        except (AttributeError, TypeError, ValueError) as exc:
             # Data-shape errors from a malformed account object — block (fail-closed).
+            # ValueError: float() on a non-numeric string (A14).
             msg = f"[MARGIN_CHECK_FAILED] Malformed account data: {exc} — blocking order (fail-closed)"
             logger.error(msg)
             await self._inc_blocks()
@@ -986,11 +1042,17 @@ class ExecutionEngine:
             return None
         price = float(request.price or 0)
         if price <= 0:
-            return None
+            # A14 (owner decision): leverage of an unpriced order is unknown — refuse.
+            msg = (
+                f"[LEVERAGE_CHECK_FAILED] Order has no usable price (price={request.price!r}) — "
+                "leverage not computable, blocking order (fail-closed)"
+            )
+            logger.error(msg)
+            await self._inc_blocks()
+            return self._blocked_report(request, msg, t0)
         notional = price * float(request.quantity)
         try:
-            loop = asyncio.get_running_loop()
-            account = await loop.run_in_executor(None, self._broker.get_account_info)
+            account = await call_broker(self._broker.get_account_info)
             if account is None:
                 msg = "[LEVERAGE_CHECK_FAILED] Broker returned no account info — blocking order (fail-closed)"
                 logger.error(msg)
@@ -1014,7 +1076,7 @@ class ExecutionEngine:
                 logger.warning(msg)
                 await self._inc_blocks()
                 return self._blocked_report(request, msg, t0)
-        except (AttributeError, TypeError) as exc:
+        except (AttributeError, TypeError, ValueError) as exc:
             msg = f"[LEVERAGE_CHECK_FAILED] Malformed account data: {exc} — blocking order (fail-closed)"
             logger.error(msg)
             await self._inc_blocks()
@@ -1156,8 +1218,30 @@ class ExecutionEngine:
                 message="[BROKER_ERROR] Order submission failed — check server logs",
             )
 
-        if report.success:
-            await self._handle_fill_success(request, report)
+        if report.status == ExecutionStatus.SUBMITTED:
+            # Broker acceptance is a successful submission, but no trade has
+            # filled yet. Fill metrics/callbacks wait for a confirmed fill.
+            await self._circuit_breaker.record_success()
+            await self._record_latency(report.latency_ms)
+            try:
+                await self._persist_to_redis(request, report)
+            except (TimeoutError, RuntimeError, ConnectionError) as exc:
+                logger.warning("Order acceptance persistence failed: %s", exc)
+        elif report.status in (ExecutionStatus.FILLED, ExecutionStatus.PARTIAL):
+            if report.filled_quantity > 0 and report.average_price > 0:
+                await self._handle_fill_success(request, report)
+            else:
+                # A malformed fill is not evidence of an executed position.
+                # Its broker outcome may still need reconciliation.
+                logger.error(
+                    "Broker reported %s without confirmed fill details: %s",
+                    report.status.value,
+                    report.request_id,
+                )
+                report.status = ExecutionStatus.ERROR
+                report.message = "[FILL_UNCONFIRMED] Reconcile broker order before retry"
+                await self._circuit_breaker.record_failure()
+                await self._inc_errors()
         else:
             await self._circuit_breaker.record_failure()
             await self._inc_errors()
@@ -1216,11 +1300,25 @@ class ExecutionEngine:
             logger.debug("CH_ORDER publish skipped: %s", _bus_exc)
 
     def _update_sharpe_circuit_breaker(self, request: ExecutionRequest, report: ExecutionReport) -> None:
-        """Record trade P&L in the Sharpe circuit breaker for live model gating."""
-        model_version = request.metadata.get("model_version") or request.strategy_id
-        if not model_version:
+        """Record explicit, finite model-attributed realised P&L only.
+
+        An opening fill has no measured outcome; a strategy name is not model
+        provenance. Neither may manufacture a sample in the safety window.
+        """
+        model_version = request.metadata.get("model_version")
+        if not isinstance(model_version, str) or not model_version.strip():
             return
-        pnl = report.metadata.get("realised_pnl", 0.0)
+        pnl = report.metadata.get("realised_pnl")
+        if pnl is None or isinstance(pnl, bool):
+            return
+        try:
+            pnl = float(pnl)
+        except (TypeError, ValueError, OverflowError):
+            logger.warning("SharpeCircuitBreaker skipped invalid realised P&L")
+            return
+        if not math.isfinite(pnl):
+            logger.warning("SharpeCircuitBreaker skipped non-finite realised P&L")
+            return
         try:
             from ml.sharpe_circuit_breaker import get_sharpe_cb
 
@@ -1321,7 +1419,6 @@ class ExecutionEngine:
         # Run synchronous broker call in thread pool, protected by the broker
         # circuit breaker. If the broker has been failing, the breaker opens
         # and rejects the call immediately rather than blocking for a timeout.
-        loop = asyncio.get_running_loop()
         try:
             from resilience.service_circuit_breakers import broker_breaker, CircuitBreakerOpenError as _CBOpen
         except ImportError:
@@ -1347,6 +1444,14 @@ class ExecutionEngine:
                 import inspect
 
                 _params = inspect.signature(self._broker.place_order).parameters
+                model_version = request.metadata.get("model_version")
+                if (
+                    "model_version" in _params
+                    and not request.metadata.get("fallback")
+                    and isinstance(model_version, str)
+                    and model_version.strip()
+                ):
+                    _po_kwargs["model_version"] = model_version
                 if "client_order_id" in _params or any(
                     p.kind == inspect.Parameter.VAR_KEYWORD for p in _params.values()
                 ):
@@ -1355,10 +1460,7 @@ class ExecutionEngine:
                 # Could not introspect place_order signature — fall back to
                 # calling it without client_order_id. Benign; log at debug.
                 logger.debug("place_order signature introspection failed: %s", _sig_err)
-            return await loop.run_in_executor(
-                None,
-                lambda: self._broker.place_order(**_po_kwargs),
-            )
+            return await call_broker(self._broker.place_order, **_po_kwargs)
 
         if broker_breaker is not None:
             try:
@@ -1402,7 +1504,7 @@ class ExecutionEngine:
         )
 
         logger.info(
-            "ExecutionEngine: fill report | request_id=%s order_id=%s status=%s filled=%.4f avg_px=%.4f latency=%.2fms",
+            "ExecutionEngine: order report | request_id=%s order_id=%s status=%s filled=%.4f avg_px=%.4f latency=%.2fms",
             request.request_id,
             order.id,
             exec_status.value,
@@ -1500,12 +1602,11 @@ class ExecutionEngine:
         request: ExecutionRequest,
         report: ExecutionReport,
     ) -> None:
-        """Feed every confirmed fill into the OandaPaperClock Sharpe tracker.
+        """Feed explicitly measured realised outcomes into the Sharpe tracker.
 
         The fractional return is taken from ``report.metadata["realised_pnl"]``
-        divided by notional (fill_price * quantity).  When P&L metadata is
-        absent (e.g. an opening fill with no realised P&L yet) the return is
-        recorded as 0.0 so the fill count still increments.
+        divided by positive finite notional (fill_price * quantity). Opening
+        fills without realised P&L contribute no closed-trade evidence.
 
         This is best-effort — any import or runtime error is logged at DEBUG
         and must not block the fill path.
@@ -1513,9 +1614,21 @@ class ExecutionEngine:
         try:
             from brokers.oanda_paper_clock import get_clock
 
-            notional = float(report.average_price) * float(report.filled_quantity)
-            realised_pnl = float((report.metadata or {}).get("realised_pnl", 0.0))
-            trade_return = realised_pnl / notional if notional != 0.0 else 0.0
+            raw_pnl = (report.metadata or {}).get("realised_pnl")
+            measurements = (raw_pnl, report.average_price, report.filled_quantity)
+            if any(value is None or isinstance(value, bool) for value in measurements):
+                return
+            realised_pnl, price, quantity = map(float, measurements)
+            if not all(math.isfinite(value) for value in (realised_pnl, price, quantity)):
+                return
+            if price <= 0 or quantity <= 0:
+                return
+            notional = price * quantity
+            if not math.isfinite(notional) or notional <= 0:
+                return
+            trade_return = realised_pnl / notional
+            if not math.isfinite(trade_return):
+                return
             get_clock().record_fill(trade_return=trade_return, symbol=request.symbol)
         except Exception as exc:
             logger.debug("ExecutionEngine: paper clock record_fill failed: %s", exc)

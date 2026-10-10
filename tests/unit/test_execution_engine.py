@@ -30,6 +30,44 @@ from risk.manager import RiskConfig, RiskManager
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def _data_layer_reports_safe(monkeypatch):
+    """Give every test in this file a data layer that says it is safe to trade.
+
+    These tests are about order flow, fills, callbacks and metrics -- not about
+    data-layer safety, which has its own file
+    (tests/unit/test_data_layer_gate_fails_closed.py).
+
+    They previously passed without this because the gate read
+    ``if orchestrator._started and not orchestrator.is_safe_to_trade()``: the
+    real singleton is never started in a unit test, so the whole check was
+    skipped and every order sailed through. That skip was F84 -- the gate was a
+    no-op in exactly the degraded state it exists for -- so removing it means
+    these tests must now say what they assume rather than inherit it from a bug.
+    """
+    import sys
+
+    import data_layer.orchestrator  # noqa: F401  — populate sys.modules
+
+    # sys.modules, not the package attribute: data_layer/__init__.py binds the
+    # name `orchestrator` on the package to a MarketDataOrchestrator *instance*,
+    # shadowing its own submodule.
+    module = sys.modules["data_layer.orchestrator"]
+
+    class _SafeOrchestrator:
+        _started = True
+
+        @staticmethod
+        def is_safe_to_trade() -> bool:
+            return True
+
+        @staticmethod
+        def get_latest_tick(_symbol):
+            return None
+
+    monkeypatch.setattr(module, "orchestrator", _SafeOrchestrator(), raising=False)
+
+
 class TestExecutionRequest:
     def test_valid_buy_market(self):
         req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0, order_type="MARKET")
@@ -171,7 +209,9 @@ class _ConnectedPaperBroker(PaperTradingBroker):
         )
 
 
-def _make_broker_manager(order_status: OrderStatus = OrderStatus.FILLED) -> _ConnectedPaperBroker:
+def _make_broker_manager(
+    order_status: OrderStatus = OrderStatus.FILLED,
+) -> _ConnectedPaperBroker:
     """Return a real connected PaperTradingBroker for ExecutionEngine tests."""
     return _ConnectedPaperBroker(order_status)
 
@@ -198,7 +238,9 @@ class TestExecutionEngine:
         engine = ExecutionEngine(broker, risk)
         await engine.start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         report = await engine.execute(req)
 
         assert report.success is True
@@ -221,7 +263,9 @@ class TestExecutionEngine:
         engine = ExecutionEngine(broker, _make_risk_manager())
         await engine.start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         report = await engine.execute(req)
 
         assert report.success is True
@@ -239,7 +283,9 @@ class TestExecutionEngine:
         engine = ExecutionEngine(broker, risk, kill_switch=ks)
         await engine.start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         report = await engine.execute(req)
 
         assert report.success is False
@@ -255,7 +301,9 @@ class TestExecutionEngine:
         engine = ExecutionEngine(broker, risk)
         # Do NOT call start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         report = await engine.execute(req)
 
         assert report.status == ExecutionStatus.BLOCKED
@@ -266,7 +314,16 @@ class TestExecutionEngine:
         class _FailingBroker(_ConnectedPaperBroker):
             """Real broker that always raises on place_order to trigger circuit breaker."""
 
-            def place_order(self, symbol, side, order_type, quantity, price=None, stop_price=None, **kwargs):
+            def place_order(
+                self,
+                symbol,
+                side,
+                order_type,
+                quantity,
+                price=None,
+                stop_price=None,
+                **kwargs,
+            ):
                 raise RuntimeError("broker down")
 
         broker = _FailingBroker()
@@ -275,7 +332,9 @@ class TestExecutionEngine:
         engine._circuit_breaker = EngineCircuitBreaker(max_failures=2, window_sec=60.0, reset_sec=9999.0)
         await engine.start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         # First two failures open the circuit breaker
         await engine.execute(req)
         await engine.execute(req)
@@ -293,7 +352,9 @@ class TestExecutionEngine:
         engine = ExecutionEngine(broker, risk)
         await engine.start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         report = await engine.execute(req)
 
         assert report.success is False
@@ -310,7 +371,9 @@ class TestExecutionEngine:
         fills = []
         engine.add_fill_callback(fills.append)
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         await engine.execute(req)
 
         assert len(fills) == 1
@@ -323,7 +386,9 @@ class TestExecutionEngine:
         engine = ExecutionEngine(broker, risk)
         await engine.start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         await engine.execute(req)
 
         metrics = engine.get_metrics()
@@ -333,11 +398,44 @@ class TestExecutionEngine:
         assert metrics["fill_rate"] == pytest.approx(1.0)
 
     @pytest.mark.asyncio
+    async def test_pending_order_is_accepted_without_fill_side_effects(self):
+        broker = _make_broker_manager(OrderStatus.PENDING)
+        original_place_order = broker.place_order
+
+        def pending_order(*args, **kwargs):
+            order = original_place_order(*args, **kwargs)
+            order.filled_quantity = 0.0
+            order.average_price = None
+            return order
+
+        broker.place_order = pending_order
+        engine = ExecutionEngine(broker, _make_risk_manager())
+        await engine.start()
+        fills = []
+        engine.add_fill_callback(fills.append)
+
+        report = await engine.execute(ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0))
+
+        assert report.status == ExecutionStatus.SUBMITTED
+        assert report.filled_quantity == 0
+        assert fills == []
+        assert engine.get_metrics()["total_fills"] == 0
+
+    @pytest.mark.asyncio
     async def test_broker_error_returns_error_report(self):
         class _ErrorBroker(_ConnectedPaperBroker):
             """Real broker that raises on place_order to test error handling."""
 
-            def place_order(self, symbol, side, order_type, quantity, price=None, stop_price=None, **kwargs):
+            def place_order(
+                self,
+                symbol,
+                side,
+                order_type,
+                quantity,
+                price=None,
+                stop_price=None,
+                **kwargs,
+            ):
                 raise RuntimeError("connection lost")
 
         broker = _ErrorBroker()
@@ -345,7 +443,9 @@ class TestExecutionEngine:
         engine = ExecutionEngine(broker, risk)
         await engine.start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         report = await engine.execute(req)
 
         assert report.success is False
@@ -359,7 +459,16 @@ class TestExecutionEngine:
         class _CatastrophicBroker(_ConnectedPaperBroker):
             """Real broker that raises an unexpected exception."""
 
-            def place_order(self, symbol, side, order_type, quantity, price=None, stop_price=None, **kwargs):
+            def place_order(
+                self,
+                symbol,
+                side,
+                order_type,
+                quantity,
+                price=None,
+                stop_price=None,
+                **kwargs,
+            ):
                 raise Exception("catastrophic failure")
 
         broker = _CatastrophicBroker()
@@ -367,7 +476,9 @@ class TestExecutionEngine:
         engine = ExecutionEngine(broker, risk)
         await engine.start()
 
-        req = ExecutionRequest(symbol="XAUUSD", side="BUY", quantity=1.0)
+        req = ExecutionRequest(
+            symbol="XAUUSD", side="BUY", quantity=0.1, price=1950.0
+        )  # A14: unpriced is refused; 0.1 keeps notional under the per-trade risk cap
         # Must not raise
         report = await engine.execute(req)
         assert isinstance(report, ExecutionReport)

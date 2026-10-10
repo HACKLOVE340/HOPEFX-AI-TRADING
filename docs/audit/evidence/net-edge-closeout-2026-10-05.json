@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-10-05T22:00:00+01:00",
+  "branch": "claude/add-new-skills-lys862",
+  "head_before_evidence": "7ca1bf766a6f4bf206c59a7adaef85579a2b4a13",
+  "scope": "Net Edge and canonical backtesting closeout",
+  "implemented": [
+    "fail-closed NetEdgeEvaluator",
+    "canonical BacktestResult to EdgeRun adapter",
+    "all-candidate registry-driven NetEdgeRunner",
+    "1x/2x/3x complete cost stress",
+    "six named historical stress windows",
+    "chronological purged walk-forward folds",
+    "long/short mark-to-market accounting repair",
+    "entry+exit commission and financing attribution",
+    "partial-close cost attribution",
+    "open-position-at-end blocks cost-complete certification",
+    "explicit daily timeframe and committed XAUUSD_40Y.csv fallback",
+    "machine-readable scripts/net_edge_report.py command"
+  ],
+  "data_evidence": {
+    "file": "data/XAUUSD_40Y.csv",
+    "sha": "55957e5ccff72e3784db60b8c185fb1e118c40ee",
+    "granularity": "1d",
+    "canonical_window": [
+      "2018-03-26",
+      "2026-03-18"
+    ]
+  },
+  "verification": {
+    "codeql_last_observed": "success on previous closeout head",
+    "targeted_evaluator_tests_last_observed": "28/28 passed independently before later integration commits",
+    "full_repository_ci": "UNVERIFIED",
+    "full_repository_ci_reason": "GitHub-hosted test jobs are failing with zero executed steps; audit classifies F95 as account-level and repository edits cannot clear it.",
+    "canonical_net_edge_report_runtime": "NOT_EXECUTED_IN_CONNECTED_RUNTIME",
+    "canonical_net_edge_report_runtime_reason": "Repository connector can modify/read GitHub but does not provide an executing repository runtime. The command is now wired to committed daily data and ready to run in the app environment."
+  },
+  "promotion_rule": "No strategy may be described as durable/profitable unless the canonical report produces PASS with complete evidence.",
+  "closeout_state": "IMPLEMENTATION_COMPLETE_VERIFICATION_EXTERNALLY_BLOCKED",
+  "next_work": "Prediction/model pipeline: repair prediction contracts, run leakage-safe OOS evaluation, and promote only models that pass existing gates."
+}

@@ -18,10 +18,13 @@ Feeding sub-daily bars to a daily-trained model causes a regime mismatch:
   - Volatility features are scaled to intraday noise, not daily moves
   - The model's learned thresholds are calibrated to daily return magnitudes
 
-Fix
----
-Resample the intraday buffer to daily bars before calling the model.
-This preserves the model's calibration without requiring a full retrain.
+Safety boundary
+---------------
+The committed training series records only a trade date, not an exchange-session
+close timestamp. Therefore a UTC calendar-day made from broker intraday ticks
+cannot be proven to be the same bar the model learned from. Serving code accepts
+native daily-like bars, or explicit intraday mode for an intraday-trained model;
+it does not manufacture a daily serving bar from intraday input.
 
 Usage
 -----
@@ -59,7 +62,8 @@ _MIN_DAILY_BARS = int(os.getenv("MIN_DAILY_BARS", "100"))
 
 # Intraday bar detection: if median bar duration < this threshold (seconds),
 # the input is considered intraday and resampling is applied.
-_INTRADAY_THRESHOLD_SECONDS = 3600 * 20  # 20 hours — anything shorter than a day
+_INTRADAY_THRESHOLD_SECONDS = 3600 * 20  # anything shorter than this is intraday
+_DAILY_MAX_MEDIAN_SECONDS = 3600 * 36  # reject weekly/irregular frames as "daily"
 
 
 def needs_resampling(ohlcv: pd.DataFrame) -> bool:
@@ -120,8 +124,8 @@ def to_daily(
         return ohlcv if len(ohlcv) >= min_bars else None
 
     if not isinstance(ohlcv.index, pd.DatetimeIndex):
-        logger.debug("to_daily: index is not DatetimeIndex — cannot resample")
-        return ohlcv if len(ohlcv) >= min_bars else None
+        logger.warning("to_daily: refusing daily serving without a DatetimeIndex")
+        return None
 
     try:
         # Ensure timezone-aware index for consistent resampling
@@ -136,8 +140,8 @@ def to_daily(
         required = {"open", "high", "low", "close"}
         missing = required - set(ohlcv.columns)
         if missing:
-            logger.debug("to_daily: missing columns %s — cannot resample", missing)
-            return ohlcv if len(ohlcv) >= min_bars else None
+            logger.warning("to_daily: refusing daily serving; missing OHLCV columns %s", sorted(missing))
+            return None
 
         agg: dict[str, str] = {
             "open": "first",
@@ -166,8 +170,8 @@ def to_daily(
         return daily
 
     except Exception as exc:
-        logger.warning("to_daily: resampling failed: %s", exc)
-        return ohlcv if len(ohlcv) >= min_bars else None
+        logger.warning("to_daily: resampling failed; refusing unaligned serving frame: %s", exc)
+        return None
 
 
 def ensure_daily(
@@ -175,10 +179,39 @@ def ensure_daily(
     min_bars: int = _MIN_DAILY_BARS,
 ) -> pd.DataFrame | None:
     """
-    Convenience wrapper: resample to daily if needed, else return as-is.
+    Return a frame whose daily/intraday serving contract is actually proven.
 
-    Returns None if the result has fewer than min_bars bars.
+    In intraday mode the configured contract is pass-through. In daily mode,
+    timestamps and cadence are evidence; missing or irregular cadence returns
+    None so callers can abstain instead of silently serving the wrong regime.
     """
-    if needs_resampling(ohlcv):
-        return to_daily(ohlcv, min_bars=min_bars)
+    if _INFERENCE_TIMEFRAME == "intraday":
+        return ohlcv if len(ohlcv) >= min_bars else None
+
+    if not isinstance(ohlcv.index, pd.DatetimeIndex) or len(ohlcv) < 2:
+        logger.warning("ensure_daily: daily serving timeframe cannot be proven from timestamps")
+        return None
+
+    try:
+        diffs = ohlcv.index.to_series().diff().dropna()
+        median_seconds = float(diffs.median().total_seconds())
+    except Exception as exc:
+        logger.warning("ensure_daily: daily serving cadence measurement failed: %s", exc)
+        return None
+
+    if not pd.notna(median_seconds) or median_seconds <= 0:
+        logger.warning("ensure_daily: daily serving cadence is invalid")
+        return None
+    if median_seconds < _INTRADAY_THRESHOLD_SECONDS:
+        logger.warning(
+            "ensure_daily: refusing intraday→daily serving conversion; "
+            "training data has no proven session-close boundary"
+        )
+        return None
+    if median_seconds > _DAILY_MAX_MEDIAN_SECONDS:
+        logger.warning(
+            "ensure_daily: median bar interval %.0fs is not a daily serving cadence",
+            median_seconds,
+        )
+        return None
     return ohlcv if len(ohlcv) >= min_bars else None

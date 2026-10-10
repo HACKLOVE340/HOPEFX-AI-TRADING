@@ -4,12 +4,26 @@
  *
  * Wires to: POST /api/brain/generate-strategy
  *           POST /api/brain/deploy-strategy
+ *           GET  /api/brain/health   (which model the chain would use)
+ *
+ * The model is whatever the gateway chain on AI Core resolves to — a hosted
+ * vendor or a local Ollama model. A generation can take minutes (up to three
+ * model calls), so the request is allowed that long and the page shows the
+ * elapsed time. A strategy that was checked but not run (model-code execution
+ * is off by default) or that missed its Sharpe target is still SHOWN, with
+ * the server's notice, rather than reported as a failure.
  */
 
+import { Check, ClipboardList, Hourglass, Rocket, TrendingUp } from 'lucide-react';
+import { PageShell } from '../components/system/PageShell';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useStore } from '../store';
+import {
+  Sparkles, Radar, FlaskConical, LineChart, Loader2,
+   Activity,
+} from 'lucide-react';
 import { aiStrategyApi, llmApi } from '../hooks/useApi';
+import { AlertTriangle } from 'lucide-react';
 import { extractApiError } from '../lib/utils';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
@@ -31,6 +45,11 @@ interface GenerateResponse {
   backtest: BacktestResult | null;
   iterations: number;
   error?: string;
+  /** "executed" or "static_only" (checked, never run). */
+  execution?: string | null;
+  notice?: string | null;
+  provider?: string | null;
+  model?: string | null;
 }
 
 type Stage = 'idle' | 'generating' | 'done' | 'error';
@@ -78,6 +97,18 @@ const AIStrategyGenerator: React.FC = () => {
   const [activeTab, setActiveTab]   = useState<'generate' | 'history'>('generate');
   const [llmStatus, setLlmStatus]   = useState<'checking' | 'ok' | 'unavailable'>('checking');
   const [llmBackend, setLlmBackend] = useState<string>('');
+  const [llmModel, setLlmModel]     = useState<string>('');
+  const [llmDetail, setLlmDetail]   = useState<string>('');
+  const [elapsed, setElapsed]       = useState(0);
+
+  // A generation can take minutes; a still spinner reads as a hang.
+  useEffect(() => {
+    if (stage !== 'generating') return undefined;
+    setElapsed(0);
+    const started = Date.now();
+    const id = window.setInterval(() => setElapsed(Math.round((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(id);
+  }, [stage]);
 
   // Pre-flight LLM health check — shows a clear banner when no LLM is configured
   // instead of letting the user wait 3 minutes for a timeout.
@@ -87,9 +118,11 @@ const AIStrategyGenerator: React.FC = () => {
         // GET /brain/health returns { available, backend, model, detail } — there
         // is no `status` field, so the old `status === 'ok'` check was always
         // false and the page was permanently stuck on "AI not configured".
-        const d = res.data as { available?: boolean; backend?: string };
+        const d = res.data as { available?: boolean; backend?: string | null; model?: string | null; detail?: string | null };
         setLlmStatus(d?.available === true ? 'ok' : 'unavailable');
         setLlmBackend(d?.backend ?? '');
+        setLlmModel(d?.model ?? '');
+        setLlmDetail(d?.detail ?? '');
       })
       .catch(() => setLlmStatus('unavailable'));
   }, []);
@@ -116,8 +149,10 @@ const AIStrategyGenerator: React.FC = () => {
       const res = await aiStrategyApi.generate({ prompt, symbol, timeframe });
       const d = res.data as GenerateResponse;
       setResult(d);
-      setStage(d.success ? 'done' : 'error');
-      if (d.success) loadHistory();
+      // Code is the deliverable. A best attempt that missed its Sharpe target
+      // still has code worth showing; only "no code at all" is an error.
+      setStage(d.success || d.strategy_code ? 'done' : 'error');
+      if (d.strategy_code) loadHistory();
     } catch (err: unknown) {
       setResult({
         success: false,
@@ -125,7 +160,9 @@ const AIStrategyGenerator: React.FC = () => {
         strategy_code: '',
         backtest: null,
         iterations: 0,
-        error: (err as { message?: string })?.message ?? 'Unknown error',
+        // The server's reason (an admin gate, no model configured) — not
+        // axios's "Request failed with status code 403".
+        error: extractApiError(err, 'Strategy generation failed.'),
       });
       setStage('error');
     }
@@ -137,14 +174,22 @@ const AIStrategyGenerator: React.FC = () => {
     setDeployMsg('');
 
     try {
-      await aiStrategyApi.deploy({
+      const res = await aiStrategyApi.deploy({
         strategy_name: result.strategy_name,
         strategy_code: result.strategy_code,
         symbol,
         mode: 'paper',
       });
-      setDeployMsg('Strategy deployed to paper trading.');
-      loadHistory();
+      // The server answers a refusal with HTTP 200 and `success: false`
+      // (validation_failed, dry_run_failed, validated_not_activated), so a
+      // resolved request is not a deployment. Show the server's own words.
+      const body = (res?.data ?? {}) as { success?: boolean; message?: string };
+      if (body.success === false) {
+        setDeployMsg(`Deploy failed: ${body.message || 'the server refused the deployment'}`);
+      } else {
+        setDeployMsg(body.message || 'Strategy deployed to paper trading.');
+        loadHistory();
+      }
     } catch (err: unknown) {
       setDeployMsg(`Deploy failed: ${extractApiError(err, 'Unknown error')}`);
     } finally {
@@ -170,90 +215,94 @@ const AIStrategyGenerator: React.FC = () => {
   };
 
   return (
-    <div className="page-content">
+    <PageShell
+      title="AI Strategy Generator"
+      subtitle="Describe your trading idea in plain English. The AI generates Python strategy code, runs a backtest, and lets you deploy it to paper trading in one click."
+      icon={Sparkles}
+      width="standard"
+      tabs={[
+        { key: 'generate', label: 'Generate', icon: Sparkles },
+        { key: 'history',  label: 'History',  icon: ClipboardList, badge: history.length || undefined },
+      ]}
+      activeTab={activeTab}
+      related={[
+        { to: '/backtest', label: 'Backtest', hint: 'Test the generated strategy', icon: FlaskConical },
+        { to: '/intelligence', label: 'AI intelligence', hint: 'What the live model knows', icon: Sparkles },
+        { to: '/ab-testing', label: 'A/B testing', hint: 'Run two strategies side by side', icon: Activity },
+        { to: '/signals', label: 'Signal feed', hint: 'Signals the engine is publishing', icon: Radar },
+        { to: '/walk-forward', label: 'Walk-forward', hint: 'Validate out of sample', icon: LineChart },
+      ]}
+      onTabChange={(k) => setActiveTab(k as typeof activeTab)}
+      actions={
+        <>
+          <button onClick={() => navigate('/pattern-detector')}
+            style={{ padding: '6px 13px', background: 'rgba(251,191,36,0.12)', border: '1px solid rgba(251,191,36,0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            Patterns
+          </button>
+          <button onClick={() => navigate('/ab-testing')}
+            style={{ padding: '6px 13px', background: 'rgba(52,211,153,0.12)', border: '1px solid rgba(52,211,153,0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            A/B Test
+          </button>
+        </>
+      }
+    >
       {/* LLM health banner — shown while checking and when unavailable */}
       {llmStatus === 'checking' && (
-        <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8, padding: '10px 16px', marginBottom: 16, fontSize: 13, color: '#94a3b8' }}>
+        <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '10px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
           Checking AI backend availability…
         </div>
       )}
       {llmStatus === 'unavailable' && (
-        <div style={{ background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, padding: '12px 16px', marginBottom: 16, fontSize: 13, color: '#fca5a5' }}>
-          <strong>AI backend not configured.</strong> Set <code>ANTHROPIC_API_KEY</code> or <code>OPENAI_API_KEY</code> in your <code>.env</code> file to enable strategy generation.
-          Strategy generation will return an error until an LLM backend is available.
+        <div style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
+          <strong>AI backend not configured.</strong>{' '}
+          {llmDetail
+            ? <span>{llmDetail}</span>
+            : <>Set <code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code> or <code>GOOGLE_API_KEY</code>, or run a local model with Ollama (<code>LOCAL_MODEL_AUTOSTART=true</code>), to enable strategy generation.</>}
+          {' '}Strategy generation will return an error until a model is available.
         </div>
       )}
       {llmStatus === 'ok' && llmBackend && (
-        <div style={{ background: '#052e16', border: '1px solid #166534', borderRadius: 8, padding: '8px 16px', marginBottom: 16, fontSize: 12, color: '#86efac' }}>
-          AI backend: <strong>{llmBackend}</strong> — ready
+        <div style={{ background: 'var(--gain)', border: '1px solid #166534', borderRadius: 8, padding: '8px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: '#86efac' }}>
+          AI backend: <strong>{llmBackend}</strong>{llmModel ? ` · ${llmModel}` : ''} — ready
         </div>
       )}
-      <div style={s.header}>
-        <div>
-          <h1 style={s.title}>AI Strategy Generator</h1>
-          <p style={s.subtitle}>
-            Describe your trading idea in plain English. The AI generates Python strategy code,
-            runs a backtest, and lets you deploy it to paper trading in one click.
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          {(['generate', 'history'] as const).map(t => (
-            <button key={t} onClick={() => setActiveTab(t)} style={{
-              ...s.tabBtn,
-              ...(activeTab === t ? s.tabBtnActive : {}),
-            }}>
-              {t === 'generate' ? '✨ Generate' : `📋 History (${history.length})`}
-            </button>
-          ))}
-          <div style={{ width: 1, height: 20, background: '#334155' }} />
-          <button onClick={() => navigate('/pattern-detector')}
-            style={{ padding: '6px 13px', background: 'rgba(251,191,36,0.12)', border: '1px solid rgba(251,191,36,0.35)', borderRadius: 7, color: '#fbbf24', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-            🔍 Patterns
-          </button>
-          <button onClick={() => navigate('/ab-testing')}
-            style={{ padding: '6px 13px', background: 'rgba(52,211,153,0.12)', border: '1px solid rgba(52,211,153,0.35)', borderRadius: 7, color: '#34d399', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-            ⚡ A/B Test
-          </button>
-        </div>
-      </div>
-
       {/* ── History tab ── */}
       {activeTab === 'history' && (
         <div style={s.card}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h3 style={{ fontSize: 16, fontWeight: 700, color: '#f1f5f9', margin: 0 }}>Strategy History</h3>
-            <button onClick={loadHistory} disabled={histLoading} style={{ ...s.btn, width: 'auto', padding: '6px 14px', fontSize: 13 }}>
+            <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: 0 }}>Strategy History</h3>
+            <button onClick={loadHistory} disabled={histLoading} style={{ ...s.btn, width: 'auto', padding: '6px 14px', fontSize: 'var(--fs-body)'}}>
               {histLoading ? '⟳' : '↻'} Refresh
             </button>
           </div>
-          {histLoading && <div style={{ color: '#64748b', fontSize: 13 }}>Loading…</div>}
+          {histLoading && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>Loading…</div>}
           {!histLoading && history.length === 0 && (
-            <div style={{ color: '#475569', fontSize: 13, textAlign: 'center', padding: 32 }}>
+            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 32 }}>
               No strategies generated yet. Use the Generate tab to create your first strategy.
             </div>
           )}
           {history.map(str => (
             <div key={str.strategy_id} style={{ ...s.histRow }}>
               <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 700, color: '#f1f5f9', fontSize: 14 }}>{str.strategy_name}</div>
-                <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                <div style={{ fontWeight: 700, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{str.strategy_name}</div>
+                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
                   {str.symbol} · {str.timeframe} · {new Date(str.created_at).toLocaleDateString()}
                 </div>
                 {str.backtest && (
                   <div style={{ display: 'flex', gap: 12, marginTop: 6 }}>
-                    <span style={{ fontSize: 11, color: (str.backtest.total_return_pct ?? 0) >= 0 ? '#4ade80' : '#f87171' }}>
+                    <span style={{ fontSize: 'var(--fs-label)', color: (str.backtest.total_return_pct ?? 0) >= 0 ? 'var(--gain)' : 'var(--loss)' }}>
                       {pct(str.backtest.total_return_pct)} return
                     </span>
-                    <span style={{ fontSize: 11, color: '#94a3b8' }}>Sharpe {fmt(str.backtest.sharpe_ratio)}</span>
-                    <span style={{ fontSize: 11, color: '#94a3b8' }}>WR {fmt(str.backtest.win_rate, 0)}%</span>
+                    <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>Sharpe {fmt(str.backtest.sharpe_ratio)}</span>
+                    <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>WR {fmt(str.backtest.win_rate, 0)}%</span>
                   </div>
                 )}
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <span style={{
-                  fontSize: 11, padding: '2px 8px', borderRadius: 4,
-                  background: str.status === 'active' ? '#14532d' : '#1e293b',
-                  color: str.status === 'active' ? '#4ade80' : '#64748b',
+                  fontSize: 'var(--fs-label)', padding: '2px 8px', borderRadius: 4,
+                  background: str.status === 'active' ? 'var(--gain)' : 'var(--raised)',
+                  color: str.status === 'active' ? 'var(--gain)' : 'var(--text-muted)',
                 }}>
                   {str.status}
                 </span>
@@ -290,8 +339,8 @@ const AIStrategyGenerator: React.FC = () => {
           </div>
         </div>
 
-        <label style={s.label}>Describe your strategy</label>
-        <textarea
+        <label id="aistrategygenerator-describe-your-strategy-label" htmlFor="aistrategygenerator-describe-your-strategy" style={s.label}>Describe your strategy</label>
+        <textarea id="aistrategygenerator-describe-your-strategy" aria-labelledby="aistrategygenerator-describe-your-strategy-label"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           placeholder="e.g. Buy gold when RSI drops below 30 and DXY is falling..."
@@ -317,19 +366,33 @@ const AIStrategyGenerator: React.FC = () => {
             opacity: !prompt.trim() || stage === 'generating' ? 0.5 : 1,
           }}
         >
-          {stage === 'generating' ? '⏳ Generating…' : '✨ Generate Strategy'}
+          {stage === 'generating'
+              ? <><Loader2 size={14} strokeWidth={2} aria-hidden className="animate-spin" /> {`Generating… ${elapsed}s`}</>
+              : <><Sparkles size={14} strokeWidth={2} aria-hidden /> Generate strategy</>}
         </button>
       </div>
 
       {/* Results */}
       {result && (
         <div style={s.card}>
-          {result.success ? (
+          {result.success || result.strategy_code ? (
             <>
               <div style={s.resultHeader}>
                 <span style={s.strategyName}>{result.strategy_name}</span>
-                <span style={s.badge}>✓ Generated in {result.iterations} iteration{result.iterations !== 1 ? 's' : ''}</span>
+                {result.success
+                  ? <span style={s.badge}><Check size="1em" aria-hidden /> Generated in {result.iterations} iteration{result.iterations !== 1 ? 's' : ''}</span>
+                  : <span style={{ ...s.badge, background: 'var(--raised)', color: 'var(--warn)' }}><AlertTriangle size="1em" aria-hidden /> Best attempt of {result.iterations}</span>}
               </div>
+              {(result.provider || result.model) && (
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginBottom: 'var(--sp-3)' }}>
+                  {`Written by ${[result.provider, result.model].filter(Boolean).join(' · ')}`}
+                </div>
+              )}
+              {result.notice && (
+                <div role="status" style={{ border: '1px solid var(--warn)', borderRadius: 'var(--r-md)', padding: 'var(--sp-3)', marginBottom: 'var(--sp-4)', fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
+                  {result.notice}
+                </div>
+              )}
 
               {/* Backtest metrics */}
               {result.backtest && (
@@ -347,7 +410,7 @@ const AIStrategyGenerator: React.FC = () => {
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                   <button
                     onClick={() => setCodeExpanded(v => !v)}
-                    style={{ background: 'transparent', border: 'none', color: '#60a5fa', fontSize: 13, cursor: 'pointer', padding: 0, fontFamily: 'inherit', fontWeight: 600 }}
+                    style={{ background: 'transparent', border: 'none', color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: 0, fontFamily: 'inherit', fontWeight: 600 }}
                   >
                     {codeExpanded ? '▼ Hide Python code' : '▶ Show generated Python code'}
                   </button>
@@ -361,12 +424,12 @@ const AIStrategyGenerator: React.FC = () => {
                     style={{
                       background: copied ? 'rgba(34,197,94,0.1)' : 'rgba(59,130,246,0.1)',
                       border: `1px solid ${copied ? '#22c55e40' : '#3b82f640'}`,
-                      borderRadius: 5, color: copied ? '#22c55e' : '#60a5fa',
-                      fontSize: 11, fontWeight: 700, cursor: 'pointer', padding: '3px 10px',
+                      borderRadius: 5, color: copied ? 'var(--gain)' : 'var(--link)',
+                      fontSize: 'var(--fs-label)', fontWeight: 700, cursor: 'pointer', padding: '3px 10px',
                       fontFamily: 'inherit', transition: 'all 0.2s',
                     }}
                   >
-                    {copied ? '✓ Copied!' : '⎘ Copy'}
+                    {copied ? <><Check size="1em" aria-hidden="true" /> Copied!</> : '⎘ Copy'}
                   </button>
                 </div>
                 {codeExpanded && (
@@ -381,21 +444,21 @@ const AIStrategyGenerator: React.FC = () => {
                   disabled={deploying}
                   style={{ ...s.deployBtn, opacity: deploying ? 0.5 : 1 }}
                 >
-                  {deploying ? '⏳ Deploying…' : '🚀 Deploy to Paper Trading'}
+                  {deploying ? <><Hourglass size="1em" aria-hidden="true" /> Deploying…</> : <><Rocket size="1em" aria-hidden="true" /> Deploy to Paper Trading</>}
                 </button>
                 <button
                   onClick={() => navigate('/walk-forward')}
                   style={{
                     background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.3)',
-                    borderRadius: 8, color: '#a78bfa', fontSize: 13, fontWeight: 600,
+                    borderRadius: 8, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 600,
                     cursor: 'pointer', padding: '9px 16px', fontFamily: 'inherit',
                   }}
                   title="Validate this strategy with walk-forward testing"
                 >
-                  📈 Walk-Forward Validate
+                  <TrendingUp size="1em" aria-hidden /> Walk-Forward Validate
                 </button>
                 {deployMsg && (
-                  <span style={{ color: deployMsg.startsWith('Deploy failed') ? '#f87171' : '#4ade80', fontSize: 14 }}>
+                  <span style={{ color: deployMsg.startsWith('Deploy failed') ? 'var(--loss)' : 'var(--gain)', fontSize: 'var(--fs-body)'}}>
                     {deployMsg}
                   </span>
                 )}
@@ -404,14 +467,14 @@ const AIStrategyGenerator: React.FC = () => {
           ) : (
             <div style={s.errorBox}>
               <strong>Generation failed</strong>
-              <p style={{ margin: '8px 0 0', color: '#94a3b8' }}>{result.error}</p>
+              <p style={{ margin: '8px 0 0', color: 'var(--text-dim)' }}>{result.error}</p>
             </div>
           )}
         </div>
       )}
       </>
       )}
-    </div>
+    </PageShell>
   );
 };
 
@@ -419,8 +482,9 @@ const AIStrategyGenerator: React.FC = () => {
 
 const MetricCard: React.FC<{ label: string; value: string; positive: boolean }> = ({ label, value, positive }) => (
   <div style={s.metricCard}>
-    <div style={{ fontSize: 12, color: '#64748b', marginBottom: 4 }}>{label}</div>
-    <div style={{ fontSize: 20, fontWeight: 700, color: positive ? '#4ade80' : '#f87171' }}>{value}</div>
+    <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 4 }}>{label}</div>
+    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: positive ? 'var(--gain)' : 'var(--loss)' }}>{value}</div>
+
   </div>
 );
 
@@ -429,32 +493,32 @@ const MetricCard: React.FC<{ label: string; value: string; positive: boolean }> 
 const s: Record<string, React.CSSProperties> = {
   page:          { padding: '24px', maxWidth: 900, margin: '0 auto' },
   header:        { marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 },
-  title:         { fontSize: 24, fontWeight: 700, color: '#f1f5f9', margin: '0 0 8px' },
-  subtitle:      { fontSize: 14, color: '#64748b', margin: 0 },
-  card:          { background: '#1e293b', border: '1px solid #334155', borderRadius: 12, padding: 24, marginBottom: 20 },
+  title:         { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 8px' },
+  subtitle:      { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
+  card:          { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24, marginBottom: 20 },
   row:           { display: 'flex', gap: 16, marginBottom: 16 },
-  label:         { display: 'block', fontSize: 13, color: '#94a3b8', marginBottom: 6, fontWeight: 500 },
-  select:        { width: '100%', background: '#0f172a', border: '1px solid #334155', borderRadius: 8, color: '#f1f5f9', padding: '8px 12px', fontSize: 14 },
-  textarea:      { width: '100%', background: '#0f172a', border: '1px solid #334155', borderRadius: 8, color: '#f1f5f9', padding: '10px 12px', fontSize: 14, resize: 'vertical', boxSizing: 'border-box', fontFamily: 'inherit' },
+  label:         { display: 'block', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 6, fontWeight: 500 },
+  select:        { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)'},
+  textarea:      { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '10px 12px', fontSize: 'var(--fs-body)', resize: 'vertical', boxSizing: 'border-box', fontFamily: 'inherit' },
   examples:      { display: 'flex', flexDirection: 'column', gap: 6, margin: '12px 0 16px' },
-  examplesLabel: { fontSize: 12, color: '#475569', marginBottom: 4 },
-  exampleBtn:    { background: 'transparent', border: '1px solid #334155', borderRadius: 6, color: '#64748b', fontSize: 12, cursor: 'pointer', padding: '6px 10px', textAlign: 'left' },
-  btn:           { background: '#3b82f6', border: 'none', borderRadius: 8, color: '#fff', fontSize: 15, fontWeight: 600, cursor: 'pointer', padding: '12px 24px', width: '100%' },
+  examplesLabel: { fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginBottom: 4 },
+  exampleBtn:    { background: 'transparent', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: '6px 10px', textAlign: 'left' },
+  btn:           { background: 'var(--link)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-value)', fontWeight: 600, cursor: 'pointer', padding: '12px 24px', width: '100%' },
   resultHeader:  { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 },
-  strategyName:  { fontSize: 18, fontWeight: 700, color: '#f1f5f9' },
-  badge:         { background: '#166534', color: '#4ade80', fontSize: 12, padding: '3px 10px', borderRadius: 20 },
+  strategyName:  { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)' },
+  badge:         { background: '#166534', color: 'var(--gain)', fontSize: 'var(--fs-body)', padding: '3px 10px', borderRadius: 20 },
   metricsGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 12, marginBottom: 20 },
-  metricCard:    { background: '#0f172a', border: '1px solid #1e3a5f', borderRadius: 8, padding: '12px 16px' },
+  metricCard:    { background: 'var(--surface)', border: '1px solid #1e3a5f', borderRadius: 8, padding: '12px 16px' },
   codeDetails:   { marginBottom: 20 },
-  codeSummary:   { cursor: 'pointer', color: '#60a5fa', fontSize: 14, padding: '8px 0' },
-  code:          { background: '#0f172a', border: '1px solid #1e3a5f', borderRadius: 8, padding: 16, fontSize: 12, color: '#94a3b8', overflowX: 'auto', marginTop: 8 },
+  codeSummary:   { cursor: 'pointer', color: 'var(--link)', fontSize: 'var(--fs-body)', padding: '8px 0' },
+  code:          { background: 'var(--surface)', border: '1px solid #1e3a5f', borderRadius: 8, padding: 16, fontSize: 'var(--fs-body)', color: 'var(--text-dim)', overflowX: 'auto', marginTop: 8 },
   deployRow:     { display: 'flex', alignItems: 'center', gap: 16 },
-  deployBtn:     { background: '#059669', border: 'none', borderRadius: 8, color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', padding: '10px 20px' },
-  errorBox:      { background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, padding: 16, color: '#f87171' },
-  tabBtn:        { background: '#1e293b', border: '1px solid #334155', borderRadius: 8, color: '#64748b', cursor: 'pointer', fontSize: 13, fontWeight: 600, padding: '8px 16px' },
-  tabBtnActive:  { background: '#1e3a5f', border: '1px solid #3b82f6', color: '#60a5fa' },
-  histRow:       { display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 0', borderBottom: '1px solid #1e293b' },
-  delBtn:        { background: 'transparent', border: '1px solid #7f1d1d', borderRadius: 6, color: '#f87171', cursor: 'pointer', fontSize: 12, padding: '4px 10px' },
+  deployBtn:     { background: 'var(--gain)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 20px' },
+  errorBox:      { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: 16, color: 'var(--loss)' },
+  tabBtn:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px' },
+  tabBtnActive:  { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
+  histRow:       { display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--border)' },
+  delBtn:        { background: 'transparent', border: '1px solid var(--loss)', borderRadius: 6, color: 'var(--loss)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '4px 10px' },
 };
 
 export default AIStrategyGenerator;

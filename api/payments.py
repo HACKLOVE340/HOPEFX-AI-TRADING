@@ -24,6 +24,8 @@ import logging
 import os
 import uuid
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from typing import NamedTuple
 
 UTC = timezone.utc
 
@@ -31,6 +33,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
 from api.auth import TokenPayload, get_current_user, require_kyc
 from monetization.activation import UnknownPlanError, activate_paid_plan, resolve_plan_price_usd
+from monetization.payment_processor import to_cents
 
 # ── Withdrawal rate limit ─────────────────────────────────────────────────────
 # Enforced via Depends() on the /withdraw route so it appears in OpenAPI docs
@@ -133,12 +136,50 @@ def _get_db_session():
     return None
 
 
+def _exact(value: float | str | Decimal | None) -> Decimal | None:
+    """Convert to Decimal without inheriting a float's binary error.
+
+    `crypto_payments.amount_usd/amount_crypto/rate_usd` are NUMERIC. Handing a
+    float straight to a NUMERIC column re-introduces the drift the column type
+    exists to remove, so the conversion happens here, once, through `str`.
+    """
+    if value is None:
+        return None
+    return value if isinstance(value, Decimal) else Decimal(str(value))
+
+
+class PaymentNotPersistedError(RuntimeError):
+    """The payment record could not be written, so the payment must not be issued.
+
+    A deposit address handed to a user for a payment with no record is an
+    address the webhook cannot match to anyone: funds sent to it arrive
+    unattributed. So a failed write is not survivable by logging and carrying
+    on — the caller refuses the request instead (owner decision, fail closed;
+    MASTER_OUTSTANDING §A11).
+    """
+
+    def __init__(self, payment_id: str, reason: str) -> None:
+        super().__init__(f"payment {payment_id} not persisted: {reason}")
+        self.payment_id = payment_id
+        self.reason = reason
+
+
 def _save_payment(payment: dict) -> None:
-    """Persist a new payment record to the database."""
+    """Persist a new payment record, or raise ``PaymentNotPersistedError``.
+
+    Returns only once the record is committed. This used to log the failure
+    ("DB unavailable — payment %s not persisted" at WARNING, or the insert error
+    at ERROR) and return normally, so `generate_deposit_address` issued a live
+    address and amount for a payment the database did not have.
+    """
+    from sqlalchemy.exc import SQLAlchemyError
+
+    payment_id = payment["payment_id"]
     session = _get_db_session()
     if session is None:
-        logger.warning("DB unavailable — payment %s not persisted", payment["payment_id"])
-        return
+        reason = "no database session is available"
+        logger.error("Payment %s NOT persisted — %s. Refusing to issue it.", payment_id, reason)
+        raise PaymentNotPersistedError(payment_id, reason)
     try:
         from database.models import CryptoPayment
 
@@ -149,9 +190,16 @@ def _save_payment(payment: dict) -> None:
             currency=payment["currency"],
             network=payment["network"],
             address=payment["address"],
-            amount_usd=payment["amount_usd"],
-            amount_crypto=payment["amount_crypto"],
-            rate_usd=payment["rate_usd"],
+            derivation_index=payment.get("derivation_index"),
+            derivation_path=payment.get("derivation_path"),
+            # `Decimal(str(x))`, never `Decimal(x)`: the latter inherits the
+            # float's binary error verbatim, which would put the drift straight
+            # back into a column that was made exact to remove it. These three
+            # arrive as floats from the quote, so this is the named edge where
+            # the representation changes.
+            amount_usd=_exact(payment["amount_usd"]),
+            amount_crypto=_exact(payment["amount_crypto"]),
+            rate_usd=_exact(payment["rate_usd"]),
             status=payment["status"],
             confirmations=payment["confirmations"],
             confirmations_required=payment["confirmations_required"],
@@ -159,9 +207,15 @@ def _save_payment(payment: dict) -> None:
         )
         session.add(record)
         session.commit()
-    except Exception as exc:
-        session.rollback()
-        logger.error("Failed to persist payment %s: %s", payment["payment_id"], exc)
+    except SQLAlchemyError as exc:
+        try:
+            session.rollback()
+        except SQLAlchemyError as rollback_exc:
+            # The connection is likely gone; the refusal below is what matters.
+            logger.error("Rollback after failed insert of payment %s also failed: %s", payment_id, rollback_exc)
+        reason = f"insert failed ({type(exc).__name__}: {exc})"
+        logger.error("Payment %s NOT persisted — %s. Refusing to issue it.", payment_id, reason)
+        raise PaymentNotPersistedError(payment_id, reason) from exc
     finally:
         session.close()
 
@@ -248,13 +302,28 @@ async def generate_deposit_address(req: AddressRequest, user: TokenPayload = Dep
     try:
         # Use the AUTHENTICATED user id, never the client-supplied req.user_id
         # (IDOR: a caller could mint deposit/credit records against any account).
-        address = _generate_address(currency, user.sub, network)
+        issued = _derive_deposit_address(currency, user.sub, network)
     except Exception as exc:
-        logger.warning("Address generation failed: %s", exc)
+        logger.error("Address generation failed for %s/%s: %s", currency, user.sub, exc)
         raise HTTPException(
             status_code=503,
             detail="Address generation unavailable — check server logs",
         ) from None
+    address = issued.address
+
+    # An address with no known derivation cannot be reconciled to this payment
+    # or swept, so it is not issued. Every client in payments/crypto reports it;
+    # this refuses a future one that forgets.
+    if issued.derivation_index is None or not issued.derivation_path:
+        logger.error(
+            "%s address for %s came back without its derivation index/path. Refusing to issue it.",
+            currency,
+            user.sub,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Address generation unavailable — check server logs",
+        )
 
     # UUID-based payment_id eliminates timestamp collision when two requests
     # arrive in the same second (e.g. client double-tap or network retry).
@@ -264,6 +333,8 @@ async def generate_deposit_address(req: AddressRequest, user: TokenPayload = Dep
         "currency": currency,
         "network": network,
         "address": address,
+        "derivation_index": issued.derivation_index,
+        "derivation_path": issued.derivation_path,
         "amount_crypto": amount_crypto,
         "amount_usd": amount_usd,
         "rate_usd": rate_usd,
@@ -276,7 +347,22 @@ async def generate_deposit_address(req: AddressRequest, user: TokenPayload = Dep
         "expires_at": expires_at,
     }
 
-    _save_payment(payment)
+    # Fail closed. The address was derived above, but it has been shown to no
+    # one: if the record cannot be written, the address and amount stay in this
+    # frame and the request is refused. `_save_payment` has already logged the
+    # payment id and the reason at ERROR.
+    #
+    # The derivation is NOT rolled back. For every currency it durably advanced
+    # the shared HD counter; putting it back could re-issue an index another
+    # request has since taken, whereas a skipped index costs one unused address.
+    try:
+        _save_payment(payment)
+    except PaymentNotPersistedError:
+        raise HTTPException(
+            status_code=503,
+            detail="Payment could not be recorded, so no deposit address was issued. "
+            "Do not send funds; please try again shortly.",
+        ) from None
 
     logger.info(
         "Deposit address issued: payment_id=%s user_id=%s plan_id=%s amount_usd=%.2f currency=%s",
@@ -369,10 +455,11 @@ def _verify_webhook_hmac(body: bytes, signature: str) -> bool:
     The payment processor signs the raw request body with the shared secret
     (CRYPTO_WEBHOOK_SECRET) and sends the hex digest in X-Webhook-Signature.
 
-    In development, set CRYPTO_WEBHOOK_VERIFY=false to bypass verification.
-    In production, CRYPTO_WEBHOOK_SECRET must be set (enforced by startup_validator).
+    In explicit development, set CRYPTO_WEBHOOK_VERIFY=false to bypass
+    verification. With APP_ENV unset or unrecognised, a missing secret refuses
+    the webhook. In production, startup_validator also requires the secret.
     """
-    _is_prod = os.getenv("APP_ENV", "development").lower() == "production"
+    _is_prod = os.getenv("APP_ENV", "production").lower() != "development"
 
     if not _WEBHOOK_SECRET:
         if _is_prod:
@@ -511,31 +598,42 @@ async def payment_webhook(
 # ── Address generation helpers ────────────────────────────────────────────────
 
 
-def _generate_address(currency: str, user_id: str, network: str) -> str:
-    """Delegate to the appropriate crypto client."""
-    if currency == "BTC":
-        from payments.crypto.bitcoin import BitcoinClient
+class IssuedAddress(NamedTuple):
+    """A deposit address and the HD derivation that produced it.
 
-        client = BitcoinClient()
-        result = client.generate_deposit_address(user_id)
-        return result["address"]
+    ``derivation_index`` / ``derivation_path`` are what attribute an incoming
+    deposit to one payment and what the sweep needs to spend it. ``None`` means
+    the client did not say -- and an address that cannot be reconciled is not
+    issued (see ``generate_deposit_address``).
+    """
 
-    if currency == "ETH":
-        from payments.crypto.ethereum import EthereumClient
+    address: str
+    derivation_index: int | None
+    derivation_path: str | None
 
-        client = EthereumClient()
-        result = client.generate_deposit_address(user_id)
-        return result["address"]
 
-    if currency == "USDT":
-        from payments.crypto.usdt import USDTClient, USDTNetwork
+def _derive_deposit_address(currency: str, user_id: str, network: str | None) -> IssuedAddress:
+    """Issue a deposit address through the ONE issuing function, keeping its derivation.
 
-        client = USDTClient()
-        net_enum = USDTNetwork[network] if network in USDTNetwork.__members__ else USDTNetwork.TRC20
-        result = client.generate_deposit_address(user_id, net_enum)
-        return result["address"]
+    Both checkout routes -- ``POST /api/payments/crypto/address`` here and
+    ``POST /api/billing/crypto/order`` -- call this, and this calls
+    ``payments.crypto.address_generator.issue_deposit_address``, which reserves
+    the index from the chain's shared space, derives the address and returns
+    address, index and path together. There used to be a second entry,
+    ``_generate_address``, that returned the address alone; the billing route
+    used it and so recorded no derivation for any order it issued.
 
-    raise ValueError(f"Unsupported currency: {currency}")
+    Raises ``ValueError`` for an unsupported currency and ``RuntimeError`` when
+    no address can be issued; nothing is returned in either case.
+    """
+    from payments.crypto.address_generator import issue_deposit_address
+
+    derived = issue_deposit_address(user_id, currency, network)
+    return IssuedAddress(
+        address=derived.address,
+        derivation_index=derived.index,
+        derivation_path=derived.path,
+    )
 
 
 # =============================================================================
@@ -578,10 +676,19 @@ async def fiat_deposit(
     """
 
     # Re-import here to avoid circular at module load time
-    return await _fiat_deposit_impl(req)
+    return await _fiat_deposit_impl(req, user)
 
 
-async def _fiat_deposit_impl(req: FiatDepositRequest) -> dict:
+async def _fiat_deposit_impl(req: FiatDepositRequest, user: TokenPayload) -> dict:
+    """Create the deposit intent, naming the user the money will belong to.
+
+    `user` is REQUIRED, not defaulted. An optional identity is one a caller can
+    omit in a hurry, and the resulting PaymentIntent is indistinguishable from a
+    correct one until the money arrives and cannot be credited to anybody.
+
+    It comes from the verified token, never from the request body — an identity
+    in the body is an identity the caller chooses (CHAT-SHARED-HISTORY).
+    """
     provider = os.getenv("FIAT_PROVIDER", "manual")
     # UUID-based reference prevents collision when two deposits are initiated
     # in the same second (e.g. double-tap, network retry).
@@ -599,10 +706,20 @@ async def _fiat_deposit_impl(req: FiatDepositRequest) -> dict:
 
             stripe.api_key = os.getenv("STRIPE_SECRET_KEY", "")
             intent = stripe.PaymentIntent.create(
-                amount=int(req.amount * 100),
+                # `to_cents`, not `int(x * 100)`: truncation undercharges — a
+                # 10.999 deposit was collected as 10.99, and 1.005 lost its cent
+                # twice over, once to the float's binary error and once to the
+                # truncation. Third site of F206; the first two were in
+                # monetization/ and payments/, which is all the probe scanned.
+                amount=to_cents(Decimal(str(req.amount))),
                 currency="usd",
                 payment_method_types=["card"],
-                metadata={"reference": reference},
+                # user_id is what makes the money attributable. Stripe returns
+                # the CUSTOMER id and this reference on payment_intent.succeeded,
+                # and neither resolves to a user_id here — so without this the
+                # webhook knows a payment succeeded and cannot tell whose wallet
+                # to credit. See WALLET-DEAD.
+                metadata={"reference": reference, "user_id": user.sub},
             )
             return {
                 "status": "pending",
@@ -630,6 +747,162 @@ async def _fiat_deposit_impl(req: FiatDepositRequest) -> dict:
     }
 
 
+def _screen_withdrawal_for_aml(user: TokenPayload, amount: float) -> None:
+    """Consult the AML gate, and refuse the withdrawal if it says no.
+
+    `compliance/aml.py::check_withdrawal` enforces a single-transaction cap, a
+    daily withdrawal count, a daily volume limit and sanctions/PEP screening. It
+    is built and wired correctly and, until this call existed, was never
+    consulted from here: its only production call site was
+    `payments/wallet.py::debit_wallet`, inside a class no production module uses
+    (WALLET-DEAD). So every AML rule — the single-transaction cap included — was
+    unreachable, while startup still registered the gate and made it look live
+    (AML-UNREACHED).
+
+    Note what was NOT wrong: money was not leaving unscreened, because this
+    endpoint persists nothing and disburses nothing. The gate belongs here now
+    precisely so that it is already in the path on the day `FIAT_PROVIDER` is
+    configured and the endpoint is made real.
+
+    Strictness mirrors `require_kyc`, which guards this same endpoint: reject
+    when the gate cannot be reached unless development is explicitly selected,
+    where nothing wires one. `HOPEFX_REQUIRE_AML_STRICT` overrides either way.
+    `payments/wallet.py` fails closed unconditionally; that is stricter,
+    and it is the right default for a ledger method with no dev callers. This
+    endpoint has them, and a blanket fail-closed here would reject every local
+    and test run — which is how a gate gets disabled by whoever is trying to
+    work.
+    """
+    strict_default = "false" if os.getenv("APP_ENV", "production").lower() == "development" else "true"
+    strict = os.getenv("HOPEFX_REQUIRE_AML_STRICT", strict_default).lower() in ("true", "1", "yes")
+
+    try:
+        from compliance.aml import get_aml_gate
+
+        kyc_status = "unverified"
+        try:
+            from core.app_state import app_state
+
+            cm = getattr(app_state, "compliance_manager", None)
+            if cm is not None:
+                kyc_status = "approved" if cm.is_kyc_approved(user.sub) else "unverified"
+        except Exception:  # nosec B110 - fail closed: an unknown status is unverified
+            kyc_status = "unverified"
+
+        decision = get_aml_gate().check_withdrawal(
+            user_id=user.sub,
+            # Decimal(str(x)), never Decimal(x): the gate compares against
+            # Decimal thresholds, and a float converted directly carries its
+            # binary error into that comparison.
+            amount=Decimal(str(amount)),
+            kyc_status=kyc_status,
+        )
+    except Exception as exc:
+        if strict:
+            logger.critical(
+                "AML screening unavailable (%s) — REFUSING withdrawal for user=%s. "
+                "An AML gate must be wired in production.",
+                exc,
+                user.sub,
+            )
+            raise HTTPException(
+                status_code=503,
+                detail="Withdrawal screening is temporarily unavailable. Please try again shortly.",
+            ) from exc
+        logger.warning("AML screening skipped (%s) — permitted outside production only.", exc)
+        return
+
+    if not decision.allowed:
+        logger.warning("AML refused withdrawal for user=%s: %s", user.sub, decision.reason)
+        raise HTTPException(status_code=403, detail=f"Withdrawal refused: {decision.reason}")
+
+
+# Every way the ledger can refuse a debit, mapped to a status that says which.
+#
+# Collapsing these into one code hides a ledger-corruption event behind
+# "insufficient funds", and an operator reading 402 for a failed database write
+# debugs the wrong thing. Ordered: the first matching prefix wins.
+_LEDGER_REFUSALS: tuple[tuple[str, int], ...] = (
+    # An operator FROZE this wallet. Deliberate — if it reads as a balance
+    # problem the freeze looks like a bug and someone "fixes" it.
+    ("Wallet is ", 409),
+    ("Wallet not found", 404),
+    ("Insufficient ", 402),
+    ("Withdrawal blocked:", 403),
+    ("Withdrawal temporarily unavailable", 503),
+    # CORRUPTION, not drift. Decimal arithmetic on whole cents is exact, so a
+    # mismatch is a balance that must never be recorded. Never 4xx: nothing the
+    # caller did caused it and nothing they change will fix it.
+    ("Balance did not reconcile", 500),
+    ("Movement refused by invariant", 409),
+    ("Ledger write failed", 503),
+    ("Amount must be", 422),
+    ("Amount is not", 422),
+    ("Invalid wallet type", 500),
+)
+
+
+def _status_for_ledger_refusal(message: str) -> int:
+    """Map a ledger refusal to its HTTP status, defaulting to 500.
+
+    An unrecognised refusal defaults to a SERVER error rather than a client one.
+    A new refusal string added to the ledger is this endpoint's bug, not the
+    caller's, and telling them to change their request cannot help.
+    """
+    for prefix, status in _LEDGER_REFUSALS:
+        if message.startswith(prefix):
+            return status
+    logger.error("Unmapped ledger refusal on the withdrawal path: %r", message)
+    return 500
+
+
+def _debit_wallet_for_withdrawal(user: TokenPayload, amount: float, reference: str) -> None:
+    """Record the withdrawal in the fiat ledger, or raise saying why not.
+
+    Gated on `WITHDRAWAL_DEBITS_LEDGER`, default **false**, and that default is
+    load-bearing rather than cautious. `api/billing.py::get_balance` promises
+    "the authenticated user's wallet balance" and reads the BROKER account,
+    falling back to the subscription manager — never this ledger. The ledger
+    also carries no history: nothing wrote it before deposits started crediting
+    it. With the flag on today, a user the UI says has funds is refused 402,
+    which is an outage that looks like a money bug. Turn it on once balances are
+    reconciled (BALANCE-SOURCE-SPLIT); ADR 0021 has the reasoning.
+
+    Note the AML gate is consulted TWICE on this path, by
+    `_screen_withdrawal_for_aml` above and again inside `debit_wallet`. That is
+    defence in depth, not duplication: the first produces the precise 403 and
+    honours HOPEFX_REQUIRE_AML_STRICT, the second cannot be bypassed by a future
+    caller that forgets the first. Do not delete either.
+    """
+    if os.getenv("WITHDRAWAL_DEBITS_LEDGER", "false").strip().lower() not in ("true", "1", "yes"):
+        return
+
+    from core.app_state import app_state
+
+    wallet_manager = getattr(app_state, "wallet_manager", None)
+    if wallet_manager is None:
+        logger.critical(
+            "WITHDRAWAL_DEBITS_LEDGER is on but no wallet ledger is wired — refusing "
+            "withdrawal for user=%s rather than letting it pass unrecorded.",
+            user.sub,
+        )
+        raise HTTPException(status_code=503, detail="Withdrawal ledger is temporarily unavailable")
+
+    ok, message, _txn = wallet_manager.debit_wallet(
+        user_id=user.sub,
+        # Decimal(str(x)), never Decimal(x): the ledger refuses anything that is
+        # not a whole number of cents, and a float converted directly carries its
+        # binary error into that check.
+        amount=Decimal(str(amount)),
+        transaction_type="withdrawal",
+        reference=reference,
+    )
+    if not ok:
+        status = _status_for_ledger_refusal(message)
+        logger.warning("Withdrawal refused by the ledger for user=%s: %s (HTTP %d)", user.sub, message, status)
+        raise HTTPException(status_code=status, detail=f"Withdrawal refused: {message}")
+
+
 @router.post(
     "/withdraw",
     response_model=None,
@@ -644,12 +917,19 @@ async def fiat_withdraw(
     """
     Initiate a fiat (USD) withdrawal to bank account or card.
 
-    Minimum withdrawal and KYC verification are enforced server-side.
+    Minimum withdrawal, KYC verification and AML screening are enforced
+    server-side. Screening covers the single-transaction cap, the daily
+    withdrawal count and volume, and sanctions/PEP status; a refusal is a 403
+    carrying the gate's own reason. It reached this endpoint in 2026-09 — before
+    that the gate was registered at startup and consulted by nothing
+    (AML-UNREACHED).
 
-    WARNING — NOT YET PERSISTED. No withdrawal record is created and nothing is
-    queued: the response reports `status: "pending"` against a reference that
-    exists only in this response body. Actual disbursement additionally requires
-    FIAT_PROVIDER to be configured.
+    WARNING — NOT YET DISBURSED. With WITHDRAWAL_DEBITS_LEDGER off (the default),
+    no withdrawal record is created and the returned reference is only in the
+    response. With the flag on, a successful debit and its reference are written
+    to the wallet ledger; AML's daily count and volume can then read those rows.
+    Neither mode queues a payout. FIAT_PROVIDER is not configured, and the
+    displayed balance still differs from the ledger (BALANCE-SOURCE-SPLIT).
     """
     min_withdrawal = float(os.getenv("FIAT_MIN_WITHDRAWAL_USD", "10.0"))
     if req.amount < min_withdrawal:
@@ -658,9 +938,14 @@ async def fiat_withdraw(
             detail=f"Minimum withdrawal is ${min_withdrawal:.2f}",
         )
 
+    _screen_withdrawal_for_aml(user, req.amount)
+
     reference = f"WDR-{uuid.uuid4().hex[:16].upper()}"
+    # Record it BEFORE reporting success. A reference returned to a caller for a
+    # movement the ledger refused is a receipt for something that did not happen.
+    _debit_wallet_for_withdrawal(user, req.amount, reference)
     logger.info(
-        "Fiat withdrawal initiated (NOT PERSISTED): amount=%.2f dest=%s ref=%s",
+        "Fiat withdrawal request accepted (payout NOT QUEUED): amount=%.2f dest=%s ref=%s",
         req.amount,
         req.destination,
         reference,

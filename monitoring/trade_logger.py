@@ -53,6 +53,7 @@ import logging
 import os
 import threading
 import time
+from collections import deque
 from datetime import datetime, timezone
 
 UTC = timezone.utc
@@ -460,6 +461,24 @@ class TradeLogger:
             "pct_complete": round(pct_complete, 1),
             "sharpe": sharpe,
         }
+
+    def read_fills(self, limit: int = 100) -> list[dict[str, str]]:
+        """Read persisted engine fills, newest first, including earlier runs.
+
+        This is the deployment's book, without user attribution. Only operator
+        endpoints may expose it; personal history must retain its ownership checks.
+        """
+        if not 1 <= limit <= 1000:
+            raise ValueError("fill history limit must be between 1 and 1000")
+        rows: list[dict[str, str]] = []
+        with self._lock:
+            for path in sorted(self._log_dir.glob("fills_????-??-??.csv"), reverse=True):
+                with path.open(newline="", encoding="utf-8") as source:
+                    tail = deque(csv.DictReader(source), maxlen=limit - len(rows))
+                rows.extend(reversed(tail))
+                if len(rows) == limit:
+                    break
+        return rows
 
     # ── Stats ─────────────────────────────────────────────────────────────────
 

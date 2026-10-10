@@ -7,7 +7,8 @@
 import React, { memo, useEffect, useRef } from 'react';
 import { useNuclearStore } from '../store/nuclear-store';
 import { severityColor, actionColor, severityLabel } from '../types/nuclear';
-import type { NuclearState, GeopoliticalGauge } from '../types/nuclear';
+import type { NuclearState } from '../types/nuclear';
+import { Radiation } from 'lucide-react';
 
 // ─── Gauge bar ────────────────────────────────────────────────────────────────
 
@@ -120,7 +121,7 @@ const NuclearGeopoliticalBanner = memo(({ onClickExplain }: Props) => {
         </div>
         <div style={s.labelStack}>
           <span style={{ ...s.gaugeLabel, color }}>
-            {isAlert && '☢️ '}{gaugeLabel}
+            {isAlert && <Radiation size={12} aria-hidden style={{ verticalAlign: '-1px', marginRight: 4 }} />}{gaugeLabel}
           </span>
           <span style={s.actionLabel}>
             {action.replace(/_/g, ' ').toUpperCase()}
@@ -187,7 +188,7 @@ const s: Record<string, React.CSSProperties> = {
   severityBadge: {
     width: 44, height: 44, borderRadius: '50%',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: 18, fontWeight: 900, color: '#000',
+    fontSize: 'var(--fs-title)', fontWeight: 900, color: '#000',
     flexShrink: 0,
     transition: 'background 0.4s ease, box-shadow 0.4s ease',
   },
@@ -195,11 +196,11 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', flexDirection: 'column', gap: 2,
   },
   gaugeLabel: {
-    fontSize: 14, fontWeight: 800, letterSpacing: 1,
+    fontSize: 'var(--fs-body)', fontWeight: 800, letterSpacing: 1,
     transition: 'color 0.4s ease',
   },
   actionLabel: {
-    fontSize: 10, color: '#64748b', letterSpacing: 1.5, fontWeight: 600,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1.5, fontWeight: 600,
   },
   centerSection: {
     flex: 1, display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0,
@@ -208,14 +209,14 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
   },
   gaugeCaption: {
-    fontSize: 10, color: '#475569', letterSpacing: 2, fontWeight: 700,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700,
   },
   gaugeScore: {
-    fontSize: 12, fontWeight: 700, fontFamily: 'monospace',
+    fontSize: 'var(--fs-body)', fontWeight: 700, fontFamily: 'monospace',
     transition: 'color 0.4s ease',
   },
   gaugeTrack: {
-    position: 'relative', height: 6, background: '#1a2e4a',
+    position: 'relative', height: 6, background: 'var(--raised)',
     borderRadius: 3, overflow: 'visible',
   },
   gaugeFill: {
@@ -224,7 +225,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   gaugeMarker: {
     position: 'absolute', top: -2, width: 1, height: 10,
-    background: '#334155', transform: 'translateX(-50%)',
+    background: 'var(--surface-hover)', transform: 'translateX(-50%)',
   },
   termRow: {
     display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 2,
@@ -232,12 +233,12 @@ const s: Record<string, React.CSSProperties> = {
   termPill: {
     display: 'flex', alignItems: 'center', gap: 4,
     padding: '2px 8px', borderRadius: 10,
-    border: '1px solid', fontSize: 10, color: '#94a3b8',
+    border: '1px solid', fontSize: 'var(--fs-micro)', color: 'var(--text-dim)',
     background: 'rgba(255,255,255,0.03)',
     fontFamily: 'monospace',
   },
   termWeight: {
-    color: '#475569', fontSize: 9,
+    color: 'var(--text-faint)', fontSize: 'var(--fs-micro)',
   },
   rightSection: {
     display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0,
@@ -246,21 +247,21 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2,
   },
   rlLabel: {
-    fontSize: 9, color: '#475569', letterSpacing: 2, fontWeight: 700,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700,
   },
   rlAction: {
-    fontSize: 13, fontWeight: 800, letterSpacing: 1,
+    fontSize: 'var(--fs-body)', fontWeight: 800, letterSpacing: 1,
     padding: '2px 8px', border: '1px solid', borderRadius: 4,
     fontFamily: 'monospace',
     transition: 'color 0.4s ease, border-color 0.4s ease',
   },
   rlConf: {
-    fontSize: 10, color: '#64748b', fontFamily: 'monospace',
+    fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', fontFamily: 'monospace',
   },
   explainBtn: {
     background: 'transparent', border: '1px solid',
     borderRadius: 4, padding: '4px 10px',
-    fontSize: 11, fontWeight: 700, letterSpacing: 1,
+    fontSize: 'var(--fs-label)', fontWeight: 700, letterSpacing: 1,
     cursor: 'pointer', fontFamily: 'monospace',
     transition: 'background 0.2s ease',
   },

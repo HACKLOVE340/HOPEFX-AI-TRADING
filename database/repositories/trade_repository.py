@@ -94,17 +94,28 @@ class TradeRepository(AsyncRepository[Trade]):
         user_id: str,
         since: datetime | None = None,
         limit: int = 200,
+        symbol: str | None = None,
+        offset: int = 0,
     ) -> Sequence[Trade]:
-        """Return trades for a user, optionally since a datetime."""
+        """Return trades for a user, optionally since a datetime.
+
+        ``symbol`` filters on the canonical instrument (``XAUUSD``); callers
+        that already normalised the value may pass it through unchanged. Both
+        new parameters are optional and default to the previous behaviour, so
+        existing callers are unaffected.
+        """
         conditions = [Trade.user_id == user_id]
         if since:
             conditions.append(Trade.entry_time >= since)
+        if symbol:
+            conditions.append(Trade.symbol == symbol)
         stmt = (
             select(Trade)
             .options(selectinload(Trade.account))
             .where(and_(*conditions))
             .order_by(desc(Trade.entry_time))
             .limit(limit)
+            .offset(offset)
         )
         result = await session.execute(stmt)
         return result.scalars().all()
@@ -125,16 +136,21 @@ class TradeRepository(AsyncRepository[Trade]):
         status: TradeStatus | str | None = None,
         limit: int = 500,
         offset: int = 0,
+        symbol: str | None = None,
     ) -> Sequence[Trade]:
         """Return recent trades across all users, optionally filtered by status.
 
         Unlike :meth:`get_by_user`, this is platform-wide (no user filter) — used
         by the performance/equity endpoints which aggregate every account.
+        ``symbol`` filters on the canonical instrument and is optional, so
+        existing callers are unaffected.
         """
         stmt = select(Trade).options(selectinload(Trade.account))
         st = self._coerce_status(status)
         if st is not None:
             stmt = stmt.where(Trade.status == st)
+        if symbol:
+            stmt = stmt.where(Trade.symbol == symbol)
         stmt = stmt.order_by(desc(Trade.entry_time)).limit(limit).offset(offset)
         result = await session.execute(stmt)
         return result.scalars().all()

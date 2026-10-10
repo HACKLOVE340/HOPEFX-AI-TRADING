@@ -1,0 +1,6 @@
+{
+  "_comment": "Model-provenance debt, ratcheted. Both ungated_loaders and unlisted_artifacts may only shrink; scripts/model_provenance_report.py --check rejects new or stale entries. Measured 2026-09-25: 0 ungated loaders and 0 unlisted committed artifacts. Former Keras loaders now verify artifact integrity before loading and save paths record checksums. A clean loader scan is a code-path check; it does not establish predictive skill or live-trading eligibility.",
+  "_measured": "2026-09-25",
+  "ungated_loaders": [],
+  "unlisted_artifacts": []
+}

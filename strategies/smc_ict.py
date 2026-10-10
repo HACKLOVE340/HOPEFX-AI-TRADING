@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 
 
 class SMCICTStrategy(BaseStrategy):
+    input_contract = "history_dict"
+
     """
     Smart Money Concepts (ICT) Strategy.
 

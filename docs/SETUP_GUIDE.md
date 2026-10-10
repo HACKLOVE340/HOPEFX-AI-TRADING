@@ -1,5 +1,9 @@
 # HOPEFX — Setup Guide
 
+> **Setting up a machine?** [`docs/LOCAL_DEVELOPMENT.md`](LOCAL_DEVELOPMENT.md) is the
+> authoritative, execution-verified guide for macOS and Windows; servers go
+> through [`DEPLOYMENT.md`](../DEPLOYMENT.md). Where the setup steps below differ, those win.
+
 > Last updated: 2026-07-14
 
 This guide covers setting up the full data layer and execution pipeline from scratch, including subscription activation, API keys, environment variables, Redis, and the startup sequence.
@@ -41,11 +45,11 @@ Brokers (order execution ONLY — no market data)
 
 ## Prerequisites
 
-- Python 3.10, 3.11, or 3.12
+- Python 3.11 or 3.12
 - Redis 7+ (local or remote)
 - PostgreSQL 16+ (production) or SQLite (development)
 - At least one gold price API key (Finnhub, Twelve Data, or Polygon for live streaming)
-- OANDA practice account (for paper trading) or live broker credentials
+- Local paper trading requires no broker account. External broker credentials are needed only when selecting an external adapter.
 - HOPEFX license key (from [hopefx.com/pricing](https://hopefx.com/pricing) — Free tier available at no cost)
 
 ---
@@ -97,7 +101,7 @@ pip install ib_insync==0.9.86
 ## Step 2 — Environment Variables
 
 ```bash
-cp .env.example .env
+python scripts/bootstrap_dev.py   # writes .env with every secret generated (docs/LOCAL_DEVELOPMENT.md)
 ```
 
 ### Required: Redis
@@ -120,7 +124,7 @@ docker run -d -p 6379:6379 redis:7-alpine
 
 ### Required: Live Price Streaming
 
-The `NuclearStreamer` in `market_data/nuclear_streamer.py` provides live XAUUSD WebSocket ticks.
+The `NuclearStreamer` in `data_feed/nuclear_streamer.py` provides live XAUUSD WebSocket ticks.
 Set at least one key. All configured sources run concurrently — anomalous ticks are discarded.
 
 | API | Free Tier | Sign Up | Symbol |
@@ -147,7 +151,16 @@ FRED_API_KEY=your_key_here   # https://fred.stlouisfed.org/docs/api/api_key.html
 
 ### Broker Credentials
 
-**OANDA (paper trading — recommended for initial setup):**
+**Local paper trading (no broker credentials):**
+
+Set `BROKER_TYPE=paper`. Each user receives an isolated account with a default
+10,000 USD balance. Configure `INITIAL_BALANCE` before creating new accounts.
+For realistic validation, provide independent market data and set
+`PAPER_RAISE_ON_STALE=true`; without a feed, default mode is offline simulation.
+Redis is needed for restart recovery. See the Paper Trading section in README.md
+for balance precedence and supported order routes.
+
+**OANDA practice adapter (optional external execution venue):**
 
 1. Create a free practice account at https://www.oanda.com/
 2. Go to Manage Funds → API Access → Generate token

@@ -9,6 +9,8 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { securityFixesApi } from '../hooks/useApi';
+import { extractApiError } from '../lib/utils';
+import { Check, X } from 'lucide-react';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -27,8 +29,15 @@ async function fetchFixes(): Promise<FixRecord[]> {
   return Array.isArray(res.data) ? res.data : ((res.data as { fixes?: FixRecord[] }).fixes ?? []);
 }
 
-async function approveFix(endpoint: string): Promise<void> {
-  await securityFixesApi.approve(endpoint);
+interface ApprovalResult {
+  status: 'awaiting_approval' | 'approved' | 'approval_complete_pr_failed';
+  reason?: string;
+  pr_error?: string;
+}
+
+async function approveFix(endpoint: string): Promise<ApprovalResult> {
+  const res = await securityFixesApi.approve(endpoint) as { data: ApprovalResult };
+  return res.data;
 }
 
 async function declineFix(endpoint: string): Promise<void> {
@@ -50,7 +59,10 @@ export const FixApprovalQueue: React.FC = () => {
       setFixes(Array.isArray(data) ? data : []);
       setError(null);
     } catch (err) {
-      setError('Failed to load fix queue');
+      // The server's own explanation, not a generic line over the top of it.
+      // Discarding it is F189: /correlation showed a blank card for ~20s while
+      // the API had already sent the remedy in plain English.
+      setError(extractApiError(err, 'Failed to load fix queue'));
     } finally {
       setLoading(false);
     }
@@ -65,12 +77,19 @@ export const FixApprovalQueue: React.FC = () => {
   const handleApprove = async (endpoint: string) => {
     setActing(endpoint);
     try {
-      await approveFix(endpoint);
-      setFixes(prev =>
-        prev.map(f => f.endpoint === endpoint ? { ...f, status: 'approved' } : f)
-      );
-    } catch {
-      setError(`Failed to approve fix for ${endpoint}`);
+      const result = await approveFix(endpoint);
+      // The first approval is deliberately NOT terminal: repairs require two
+      // distinct people and at least one superadmin. Likewise, a complete
+      // quorum whose PR failed stays pending. Reload the queue rather than
+      // inventing a local status that disagrees with the server.
+      if (result.status === 'approval_complete_pr_failed') {
+        setError(result.pr_error || result.reason || `Pull request was not created for ${endpoint}`);
+      } else {
+        setError(null);
+      }
+      await load();
+    } catch (err) {
+      setError(extractApiError(err, `Failed to approve fix for ${endpoint}`));
     } finally {
       setActing(null);
     }
@@ -80,11 +99,10 @@ export const FixApprovalQueue: React.FC = () => {
     setActing(endpoint);
     try {
       await declineFix(endpoint);
-      setFixes(prev =>
-        prev.map(f => f.endpoint === endpoint ? { ...f, status: 'declined' } : f)
-      );
-    } catch {
-      setError(`Failed to decline fix for ${endpoint}`);
+      setError(null);
+      await load();
+    } catch (err) {
+      setError(extractApiError(err, `Failed to decline fix for ${endpoint}`));
     } finally {
       setActing(null);
     }
@@ -162,9 +180,16 @@ const FixRow: React.FC<FixRowProps> = ({
     <div style={rowStyle}>
       {/* Row header */}
       <div style={rowHeaderStyle} onClick={onToggle} role="button" tabIndex={0}
-        onKeyDown={e => e.key === 'Enter' && onToggle()}>
+        aria-expanded={expanded}
+        aria-label={`Fix for ${fix.endpoint}`}
+        onKeyDown={e => {
+          // Space as well as Enter. A role="button" that ignores Space is not a
+          // button to anyone using a keyboard, and the default Space action on a
+          // focused div is to scroll the page away from the thing they pressed.
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); }
+        }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
-          <span style={{ color: statusColour, fontSize: 10 }}>⬤</span>
+          <span style={{ color: statusColour, fontSize: 'var(--fs-micro)'}}>⬤</span>
           <span style={endpointStyle}>{fix.endpoint}</span>
           <span style={timeStyle}>{time}</span>
         </div>
@@ -172,7 +197,7 @@ const FixRow: React.FC<FixRowProps> = ({
           <span style={{ ...statusPillStyle, background: statusColour + '22', color: statusColour }}>
             {fix.status}
           </span>
-          <span style={{ color: '#64748b', fontSize: 12 }}>{expanded ? '▲' : '▼'}</span>
+          <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>{expanded ? '▲' : '▼'}</span>
         </div>
       </div>
 
@@ -181,28 +206,28 @@ const FixRow: React.FC<FixRowProps> = ({
         <div style={expandedStyle}>
           <div style={diffSectionStyle}>
             <div style={diffLabelStyle}>Original (vulnerable)</div>
-            <pre style={{ ...codeStyle, borderLeft: '3px solid #ef4444' }}>{fix.original}</pre>
+            <pre style={{ ...codeStyle, borderLeft: '3px solid var(--loss)' }}>{fix.original}</pre>
           </div>
           <div style={diffSectionStyle}>
             <div style={diffLabelStyle}>LLM Fix</div>
-            <pre style={{ ...codeStyle, borderLeft: '3px solid #4ade80' }}>{fix.fix}</pre>
+            <pre style={{ ...codeStyle, borderLeft: '3px solid var(--gain)' }}>{fix.fix}</pre>
           </div>
 
           {fix.status === 'pending' && (
             <div style={actionsStyle}>
               <button
-                style={btnStyle('#4ade80')}
+                style={btnStyle('var(--gain)')}
                 onClick={onApprove}
                 disabled={acting}
               >
-                {acting ? '…' : '✓ Approve'}
+                {acting ? '…' : <><Check size="1em" aria-hidden /> Approve</>}
               </button>
               <button
-                style={btnStyle('#f87171')}
+                style={btnStyle('var(--loss)')}
                 onClick={onDecline}
                 disabled={acting}
               >
-                {acting ? '…' : '✗ Decline'}
+                {acting ? '…' : <><X size="1em" aria-hidden /> Decline</>}
               </button>
             </div>
           )}
@@ -215,8 +240,8 @@ const FixRow: React.FC<FixRowProps> = ({
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const wrapperStyle: React.CSSProperties = {
-  background: 'var(--surface, #1e293b)',
-  border: '1px solid var(--border, #334155)',
+  background: 'var(--surface, var(--raised))',
+  border: '1px solid var(--border, var(--border-strong))',
   borderRadius: 10,
   display: 'flex',
   flexDirection: 'column',
@@ -228,18 +253,18 @@ const headerStyle: React.CSSProperties = {
   alignItems: 'center',
   justifyContent: 'space-between',
   padding: '12px 16px',
-  borderBottom: '1px solid var(--border, #334155)',
+  borderBottom: '1px solid var(--border, var(--border-strong))',
 };
 
 const titleStyle: React.CSSProperties = {
-  color: 'var(--text, #f1f5f9)',
-  fontSize: 13,
+  color: 'var(--text, var(--text-strong))',
+  fontSize: 'var(--fs-body)',
   fontWeight: 700,
 };
 
 const badgeStyle = (hasPending: boolean): React.CSSProperties => ({
-  background: hasPending ? '#facc1522' : '#1e293b',
-  color: hasPending ? '#facc15' : '#64748b',
+  background: hasPending ? '#facc1522' : 'var(--raised)',
+  color: hasPending ? '#facc15' : 'var(--text-muted)',
   border: `1px solid ${hasPending ? '#facc15' : '#334155'}`,
   borderRadius: 12,
   fontSize: 11,
@@ -249,17 +274,17 @@ const badgeStyle = (hasPending: boolean): React.CSSProperties => ({
 
 const errorStyle: React.CSSProperties = {
   background: '#ef444422',
-  border: '1px solid #ef4444',
+  border: '1px solid var(--loss)',
   borderRadius: 6,
-  color: '#f87171',
-  fontSize: 12,
+  color: 'var(--loss)',
+  fontSize: 'var(--fs-body)',
   margin: '8px 16px',
   padding: '8px 12px',
 };
 
 const emptyStyle: React.CSSProperties = {
-  color: '#64748b',
-  fontSize: 13,
+  color: 'var(--text-muted)',
+  fontSize: 'var(--fs-body)',
   padding: '24px 16px',
   textAlign: 'center',
 };
@@ -273,7 +298,7 @@ const listStyle: React.CSSProperties = {
 };
 
 const rowStyle: React.CSSProperties = {
-  borderBottom: '1px solid var(--border, #334155)',
+  borderBottom: '1px solid var(--border, var(--border-strong))',
 };
 
 const rowHeaderStyle: React.CSSProperties = {
@@ -287,9 +312,9 @@ const rowHeaderStyle: React.CSSProperties = {
 };
 
 const endpointStyle: React.CSSProperties = {
-  color: 'var(--text, #f1f5f9)',
+  color: 'var(--text, var(--text-strong))',
   fontFamily: 'monospace',
-  fontSize: 12,
+  fontSize: 'var(--fs-body)',
   fontWeight: 600,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
@@ -297,21 +322,21 @@ const endpointStyle: React.CSSProperties = {
 };
 
 const timeStyle: React.CSSProperties = {
-  color: '#64748b',
-  fontSize: 11,
+  color: 'var(--text-muted)',
+  fontSize: 'var(--fs-label)',
   flexShrink: 0,
 };
 
 const statusPillStyle: React.CSSProperties = {
   borderRadius: 10,
-  fontSize: 10,
+  fontSize: 'var(--fs-micro)',
   fontWeight: 700,
   padding: '2px 7px',
   textTransform: 'capitalize',
 };
 
 const expandedStyle: React.CSSProperties = {
-  borderTop: '1px solid var(--border, #334155)',
+  borderTop: '1px solid var(--border, var(--border-strong))',
   display: 'flex',
   flexDirection: 'column',
   gap: 12,
@@ -325,19 +350,19 @@ const diffSectionStyle: React.CSSProperties = {
 };
 
 const diffLabelStyle: React.CSSProperties = {
-  color: '#94a3b8',
-  fontSize: 10,
+  color: 'var(--text-dim)',
+  fontSize: 'var(--fs-micro)',
   fontWeight: 700,
   letterSpacing: 0.5,
   textTransform: 'uppercase',
 };
 
 const codeStyle: React.CSSProperties = {
-  background: '#0f172a',
+  background: 'var(--surface)',
   borderRadius: 6,
-  color: '#e2e8f0',
+  color: 'var(--text)',
   fontFamily: 'monospace',
-  fontSize: 11,
+  fontSize: 'var(--fs-label)',
   lineHeight: 1.6,
   margin: 0,
   overflowX: 'auto',

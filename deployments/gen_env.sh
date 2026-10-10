@@ -122,6 +122,14 @@ env_set CONFIG_SALT              "$(openssl rand -hex 16)"   # must be valid hex
 
 env_set HOPEFX_MASTER_KEY     "$(gen_b64key)"
 env_set HOPEFX_ENCRYPTION_KEY "$(gen_b64key)"
+# Column-level AES-256-GCM for EncryptedString (User.totp_secret). Fail-open:
+# absent, database/encryption.py stores the column without that layer and says
+# nothing. scripts/bootstrap_env.py and bootstrap_dev.py always generated it;
+# this script did not, so the layer depended on which guide was followed.
+# Fresh deployments only -- this script never touches an existing .env. Do NOT
+# add it by hand to a running deployment with 2FA-enrolled users: their stored
+# seeds predate it and read back as None (they are locked out until re-enrolled).
+env_set DB_ENCRYPTION_KEY     "$(gen_b64key)"
 
 for v in SECURITY_JWT_SECRET CONFIG_ENCRYPTION_KEY SECRET_KEY JWT_SECRET \
          JWT_SECRET_KEY LICENSE_SECRET WHITELABEL_KEY_HASH_SECRET \
@@ -182,7 +190,10 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; 
     ok "docker compose config resolves cleanly"
   else
     warn "docker compose config reported a problem:"
-    docker compose config --quiet 2>&1 | sed 's/^/      /' | head -5
+    # `|| true`: advisory. Under `set -euo pipefail` a failing pipeline here
+    # aborted the script AFTER .env was written but BEFORE the login passwords
+    # were printed and the paste files written -- the opposite of a warning.
+    docker compose config --quiet 2>&1 | sed 's/^/      /' | head -5 || true
   fi
 fi
 
@@ -219,7 +230,7 @@ ok ".env.paste.txt written (${PASTE_N} KEY=VALUE lines, no comments)"
 _MIN_KEYS="APP_ENV SKIP_TESTS HOPEFX_DOMAIN ALLOWED_ORIGINS APP_BASE_URL
 POSTGRES_USER POSTGRES_DB POSTGRES_PASSWORD DB_PASSWORD REDIS_PASSWORD
 GRAFANA_ADMIN_PASSWORD SECURITY_JWT_SECRET CONFIG_ENCRYPTION_KEY CONFIG_SALT
-HOPEFX_MASTER_KEY HOPEFX_ENCRYPTION_KEY HOPEFX_KILL_SWITCH_TOKEN
+HOPEFX_MASTER_KEY HOPEFX_ENCRYPTION_KEY DB_ENCRYPTION_KEY HOPEFX_KILL_SWITCH_TOKEN
 CRYPTO_WEBHOOK_SECRET BROKER_TYPE PAPER_TRADING SIGNAL_ENGINE_AUTO_TRADE
 BOOTSTRAP_SUPERADMIN_PASSWORD BOOTSTRAP_ADMIN_PASSWORD BOOTSTRAP_TRADER_PASSWORD"
 : > .env.paste.min.txt

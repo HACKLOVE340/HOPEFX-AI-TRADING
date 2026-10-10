@@ -14,6 +14,21 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 
+def _alert_engine_mock():
+    """A mock that enforces AlertEngine.send_alert's real signature.
+
+    A bare MagicMock accepts any call, so these tests were green while the
+    production call passed ``title=``/``severity=`` — kwargs the real method
+    rejects — and never awaited the coroutine (F248). ``autospec`` makes a
+    signature mismatch fail here instead of at 3am.
+    """
+    from unittest.mock import create_autospec
+
+    from notifications.alert_engine import AlertEngine
+
+    return create_autospec(AlertEngine, instance=True)
+
+
 def _fresh_monitor():
     import ml.performance_monitor as pm
 
@@ -292,6 +307,10 @@ class TestRollback:
 
         with (
             patch.dict("sys.modules", {"ml.model_registry": MagicMock(get_registry=mock_get_registry)}),
+            patch(
+                "ml.inference_engine.get_inference_engine",
+                return_value=MagicMock(reload_model=MagicMock(return_value=True)),
+            ),
             patch.object(m, "_fire_rollback_alert"),
         ):
             await m._rollback("v2", "v1", "test reason")
@@ -303,15 +322,20 @@ class TestRollback:
     @pytest.mark.asyncio
     async def test_rollback_handles_registry_exception(self):
         m = _fresh_monitor()
+        m._current_version = "v2"
+        m._previous_version = "v1"
         mock_get_registry = MagicMock(side_effect=RuntimeError("registry down"))
 
         with (
             patch.dict("sys.modules", {"ml.model_registry": MagicMock(get_registry=mock_get_registry)}),
-            patch.object(m, "_fire_rollback_alert"),
+            patch.object(m, "_fire_rollback_alert") as alert,
         ):
             await m._rollback("v2", "v1", "test reason")  # must not raise
 
-        assert m._rollback_count == 1
+        assert m._rollback_count == 0
+        assert m._current_version == "v2"
+        assert m._previous_version == "v1"
+        alert.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_rollback_skips_restage_when_not_retired(self):
@@ -347,7 +371,7 @@ class TestFireRollbackAlert:
     def test_handles_alert_engine_failure(self):
         m = _fresh_monitor()
         mock_outbox = MagicMock()
-        mock_ae = MagicMock()
+        mock_ae = _alert_engine_mock()
         mock_ae.send_alert.side_effect = RuntimeError("alert down")
         mock_app_state_module = MagicMock()
         mock_app_state_module.app_state = MagicMock(alert_engine=mock_ae)
@@ -364,7 +388,7 @@ class TestFireRollbackAlert:
         m = _fresh_monitor()
         m._rollback_count = 1
         mock_outbox = MagicMock()
-        mock_ae = MagicMock()
+        mock_ae = _alert_engine_mock()
         mock_app_state_module = MagicMock()
         mock_app_state_module.app_state = MagicMock(alert_engine=mock_ae)
         with patch.dict(
@@ -378,6 +402,8 @@ class TestFireRollbackAlert:
 
         mock_outbox.write_outbox_event_standalone.assert_called_once()
         mock_ae.send_alert.assert_called_once()
+        # Positional (level, message, data) — the signature the engine has.
+        assert mock_ae.send_alert.call_args.args[0] == "critical"
 
 
 # ── run() loop ────────────────────────────────────────────────────────────────
@@ -396,7 +422,8 @@ class TestRunLoop:
         with patch.object(m, "_evaluate", side_effect=cancel_on_eval), patch.object(pm, "CHECK_INTERVAL", 0.001):
             await m.run()
 
-        assert m._running is True
+        assert m._running is False
+        assert m._loop_active is False
 
     @pytest.mark.asyncio
     async def test_run_handles_evaluation_exception(self):

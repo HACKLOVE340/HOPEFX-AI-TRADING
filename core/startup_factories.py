@@ -20,9 +20,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
 from pathlib import Path
@@ -30,6 +31,7 @@ from typing import Any
 
 import secrets as _secrets_mod
 import contextlib
+from utils.redaction import redact_url
 
 logger = logging.getLogger(__name__)
 
@@ -162,13 +164,43 @@ async def init_env(s: Any) -> bool:
     except Exception as exc:
         logger.warning("Env validator unavailable: %s", exc)
 
+    # Teach the AI output guardrail this deployment's real credentials, now
+    # that they are resolved in the process.
+    #
+    # `ai/guardrails/output.py` scans model output two ways: regex shapes for
+    # credentials with a distinctive form, and exact matches against the values
+    # this deployment actually holds. The second arm is the only one that can
+    # catch a leaked JWT signing key, a broker password, or a system prompt
+    # echoed back — none of which have a shape a regex can find.
+    #
+    # `register_known_secret`'s docstring has always said it is "called at
+    # startup with values already in the process". Nothing called it, so the
+    # registry was empty in every running process and that arm scanned against
+    # nothing (F176; surfaced by scripts/capability_callers.py as `sec.secrets`
+    # with no production caller). This is that call.
+    #
+    # Never blocks startup: a guardrail that cannot be armed is a serious
+    # warning, not a reason to refuse to serve — but it is logged at ERROR
+    # rather than swallowed, because a silent failure here leaves the leak
+    # detection off with nobody aware of it.
+    try:
+        from ai.guardrails.output import register_deployment_secrets
+
+        register_deployment_secrets()
+    except Exception as exc:
+        logger.error(
+            "output guardrail NOT armed: deployment credentials could not be registered (%s); "
+            "leaked secrets in model output will not be detected by exact match",
+            exc,
+        )
+
     return True
 
 
 # ── Model registry ────────────────────────────────────────────────────────────
 
 
-async def init_model_registry(s: Any) -> bool:
+async def init_model_registry(s: Any) -> Any | None:
     """
     Bootstrap and verify the model registry on FastAPI startup.
 
@@ -181,9 +213,9 @@ async def init_model_registry(s: Any) -> bool:
     is_production = app_env == "production"
 
     try:
-        from ml.model_registry import ModelRegistry
+        from ml.model_registry import get_registry
 
-        reg = ModelRegistry()
+        reg = get_registry()
         manifest = reg._load()
 
         # Bootstrap from existing artifacts if registry is empty
@@ -199,7 +231,7 @@ async def init_model_registry(s: Any) -> bool:
                 )
             else:
                 logger.warning("ModelRegistry: bootstrap skipped — advanced_oos.pkl not found")
-            return True
+            return reg
 
         # Verify active production model
         active = manifest.get("active_version")
@@ -208,7 +240,7 @@ async def init_model_registry(s: Any) -> bool:
                 "ModelRegistry: no active production model — all versions staging. Registered: %s",
                 list(manifest["versions"].keys()),
             )
-            return True
+            return reg
 
         ok, msg = reg.verify_active()
         if ok:
@@ -224,8 +256,9 @@ async def init_model_registry(s: Any) -> bool:
             logger.critical("ModelRegistry: startup check failed in production: %s — aborting.", exc)
             sys.exit(1)
         logger.warning("ModelRegistry: startup check skipped: %s", exc)
+        return None
 
-    return True
+    return reg
 
 
 class _ConfigDatabaseDefaults:
@@ -285,6 +318,115 @@ async def init_config(s: Any) -> Any:
     cfg = _ConfigNamespace(raw) if isinstance(raw, dict) else raw
     logger.info("Configuration loaded: %s", cfg.environment)
     return cfg
+
+
+def _schema_fallback_or_refuse(engine: Any, base: Any, exc: BaseException, *, what: str, current, head) -> Any:
+    """A migration could not bring the schema to head. Refuse, or — in dev/test only — create_all().
+
+    Never stamps. Stamping head here is what this replaced: a PostgreSQL database
+    that reported head having run no migration, so every later upgrade was a
+    no-op and the damage was permanent (runbook §6a, owner decision 2026-09-25).
+    """
+    from database.schema_state import RUNBOOK, SchemaRefused, SchemaState, create_all_is_schema_source
+    from utils.production_guard import current_env
+
+    env = current_env() if os.getenv("APP_ENV") is not None else f"{current_env()} (unset)"
+    if not create_all_is_schema_source():
+        message = (
+            f"REFUSING TO START: {what}: {type(exc).__name__}: {exc} | "
+            f"database revision={current or 'none'} target head={head or 'unknown'} APP_ENV={env}. "
+            "The database was NOT stamped and create_all() was NOT run, so its version table "
+            f"still tells the truth. Fix the migration and restart; see {RUNBOOK}."
+        )
+        logger.critical(message)
+        engine.dispose()
+        raise SchemaRefused(message) from exc
+
+    logger.error(
+        "%s: %s: %s | database revision=%s target head=%s. APP_ENV=%s allows create_all() as the "
+        "schema source, so the tables are built with it. NOT stamping: the next start retries the "
+        "upgrade. This schema is not what the migrations build; /ready reports schema_unverified.",
+        what,
+        type(exc).__name__,
+        exc,
+        current or "none",
+        head or "unknown",
+        env,
+    )
+    try:
+        base.metadata.create_all(engine, checkfirst=True)
+    except Exception as exc2:
+        logger.error("create_all() also failed: %s", exc2)
+    return SchemaState(verified=False, current=current, head=head, source="create_all", detail=f"{what}: {exc}")
+
+
+async def _migrate_or_refuse(engine: Any, conn_str: str, base: Any) -> Any:
+    """Bring the schema to Alembic head and prove it by content, or refuse to start.
+
+    Returns the :class:`database.schema_state.SchemaState` that ``/ready`` and
+    ``/health`` report. Raises :class:`database.schema_state.SchemaRefused` — a
+    ``SystemExit``, so ``ComponentRegistry`` and ``startup_event`` cannot catch
+    it and ``app._on_startup_task_done`` exits the process non-zero — when:
+
+    * ``alembic upgrade head`` fails, or alembic is missing, outside
+      development/test (``utils.production_guard.current_env``; unset is
+      production). Development and test build with ``create_all()`` instead;
+    * the version table says the head migration ran but, on PostgreSQL, the
+      objects it creates are absent — the shape the old stamp-head fallback left.
+    """
+    from database.schema_state import RUNBOOK, SchemaRefused, SchemaState, missing_head_objects
+
+    try:
+        from alembic import command as alembic_command
+        from alembic.config import Config as AlembicConfig
+        from alembic.runtime.migration import MigrationContext
+        from alembic.script import ScriptDirectory
+    except ImportError as exc:
+        return _schema_fallback_or_refuse(engine, base, exc, what="alembic is not installed", current=None, head=None)
+
+    alembic_cfg = AlembicConfig("alembic.ini")
+    alembic_cfg.set_main_option("sqlalchemy.url", conn_str)
+    current_rev = head_rev = None
+    try:
+        script = ScriptDirectory.from_config(alembic_cfg)
+        head_rev = script.get_current_head()
+        # Read the revision first so an at-head database skips the upgrade (avoids a
+        # SQLite write-lock deadlock when database.connection already holds a conn).
+        with engine.connect() as conn:
+            current_rev = MigrationContext.configure(conn).get_current_revision()
+        if current_rev == head_rev:
+            logger.info("Database already at alembic head (%s) — skipping upgrade", current_rev)
+        else:
+            # alembic is synchronous I/O: keep it off the event loop.
+            loop = asyncio.get_running_loop()
+            await loop.run_in_executor(None, lambda: alembic_command.upgrade(alembic_cfg, "head"))
+            logger.info("Database migrations applied (alembic upgrade head, was=%s)", current_rev or "none")
+    except Exception as exc:
+        return _schema_fallback_or_refuse(
+            engine, base, exc, what="alembic upgrade head failed", current=current_rev, head=head_rev
+        )
+
+    # Head by content, not only by the version table.
+    try:
+        with engine.connect() as conn:
+            now_rev = MigrationContext.configure(conn).get_current_revision()
+            missing = missing_head_objects(conn, script, now_rev)
+    except Exception as exc:
+        return _schema_fallback_or_refuse(
+            engine, base, exc, what="the schema could not be verified", current=current_rev, head=head_rev
+        )
+    if now_rev != head_rev or missing:
+        message = (
+            f"REFUSING TO START: the database version table says {now_rev or 'none'} (head is {head_rev}) "
+            f"but {', '.join(missing) or 'the schema'} "
+            f"{'are' if len(missing) > 1 else 'is'} missing. It was stamped without running its "
+            "migrations — the pre-2026-09-25 startup fallback did exactly this — so upgrading it "
+            f"again would be a no-op. Do not re-stamp. Recover by {RUNBOOK}."
+        )
+        logger.critical(message)
+        engine.dispose()
+        raise SchemaRefused(message)
+    return SchemaState(verified=True, current=now_rev, head=head_rev, source="alembic")
 
 
 async def init_database(s: Any) -> Any:
@@ -394,68 +536,7 @@ async def init_database(s: Any) -> Any:
         engine_kwargs["connect_args"] = {"check_same_thread": False, "timeout": 30}
 
     engine = create_engine(conn_str, **engine_kwargs)
-    try:
-        from alembic import command as alembic_command
-        from alembic.config import Config as AlembicConfig
-        from alembic.runtime.migration import MigrationContext
-        from alembic.util.exc import CommandError as AlembicCommandError
-
-        alembic_cfg = AlembicConfig("alembic.ini")
-        alembic_cfg.set_main_option("sqlalchemy.url", conn_str)
-
-        # Determine current revision before attempting upgrade so we can
-        # skip the upgrade entirely when already at head (avoids a SQLite
-        # write-lock deadlock when database.connection already holds a conn).
-        with engine.connect() as _conn:
-            _mctx = MigrationContext.configure(_conn)
-            _current_rev = _mctx.get_current_revision()
-
-        # Resolve the head revision without touching the DB.
-        from alembic.script import ScriptDirectory as _ScriptDir
-
-        _script = _ScriptDir.from_config(alembic_cfg)
-        _head_rev = _script.get_current_head()
-
-        if _current_rev == _head_rev:
-            logger.info(
-                "Database already at alembic head (%s) — skipping upgrade",
-                _current_rev,
-            )
-        else:
-            # Run alembic upgrade in a thread executor so it doesn't block the
-            # async event loop during startup (alembic is synchronous I/O).
-            loop = asyncio.get_running_loop()
-            await loop.run_in_executor(None, lambda: alembic_command.upgrade(alembic_cfg, "head"))
-            logger.info(
-                "Database migrations applied (alembic upgrade head, was=%s)",
-                _current_rev or "none",
-            )
-    except ImportError:
-        # Alembic not installed — first-run path for minimal/dev installs.
-        # create_all is safe here because there is no existing schema to drift from.
-        logger.info("Alembic not installed — using create_all for schema setup")
-        try:
-            Base.metadata.create_all(engine, checkfirst=True)
-            logger.info("Database schema ensured via create_all (checkfirst=True)")
-        except Exception as exc2:
-            logger.warning("create_all also failed: %s", exc2)
-    except (AlembicCommandError, Exception) as exc:
-        # Alembic is installed but upgrade failed. Most common cause on dev
-        # machines: the DB was created via create_all before Alembic was
-        # introduced, so alembic_version table is missing.
-        # Fix: stamp the DB at head so future runs apply only new migrations,
-        # then run _ensure_user_columns() to add any missing columns directly.
-        logger.warning("Alembic upgrade failed (%s) — attempting auto-stamp and column sync.", exc)
-        try:
-            alembic_command.stamp(alembic_cfg, "head")
-            logger.info("DB stamped at alembic head — future migrations will apply incrementally")
-        except Exception as stamp_exc:
-            logger.warning("Alembic stamp failed: %s", stamp_exc)
-        try:
-            Base.metadata.create_all(engine, checkfirst=True)
-            logger.info("Database schema partially ensured via create_all (checkfirst=True)")
-        except Exception as exc2:
-            logger.warning("create_all also failed: %s", exc2)
+    s.schema_state = await _migrate_or_refuse(engine, conn_str, Base)
     s.db_engine = engine
     s.db_session_factory = sessionmaker(bind=engine)
     return engine
@@ -623,6 +704,694 @@ async def init_data_scheduler(s: Any) -> Any:
     return ds
 
 
+async def init_ai_response_cache(s: Any) -> Any:
+    """Install the process-wide model response cache.
+
+    `install_shared_cache()` had zero production callers, so no deployment had
+    one and every model call reached a provider.
+
+    Installing it is safe only because of the policy in `ai/cache/store.py`: a
+    request that does not declare `tool_state` is not cached at all. Not one
+    production caller declared it when this was written, so a naive install
+    would have served an hour-old market view — computed under different
+    positions and a different regime — as though it were current. Silence means
+    do not cache.
+    """
+    from ai.cache.store import ResponseCache, install_shared_cache
+    from api.admin import log_activity
+
+    ttl_s = float(os.getenv("AI_CACHE_TTL_S", "") or 300.0)
+    max_entries = int(os.getenv("AI_CACHE_MAX_ENTRIES", "") or 512)
+    cache = install_shared_cache(ResponseCache(ttl_s=ttl_s, max_entries=max_entries))
+    s.ai_response_cache = cache
+    log_activity(
+        f"AI response cache installed — ttl={ttl_s:.0f}s max_entries={max_entries}; "
+        "only requests declaring tool_state are cached",
+    )
+    return cache
+
+
+async def init_ai_job_progress(s: Any) -> Any:
+    """Push AI job state to the operator's screen instead of making it poll.
+
+    The workbench polls every 900ms while anything is live. Pushing each change
+    over the WebSocket already carrying prices removes both the latency floor
+    and the load on a page nobody is watching.
+
+    Polling stays the fallback: if this does not install, panels still update,
+    just a little later. That is why it is required=False and why a failure here
+    is a warning rather than an error.
+    """
+    from ai.jobs import progress
+    from api.admin import log_activity
+    from api.ws_live import get_live_manager
+
+    # `get_live_manager()` — not a module-level `manager`, which does not exist.
+    # The first draft of this factory imported that name; it registered fine and
+    # would have raised ImportError on the first startup, because a factory that
+    # is registered is not a factory that has run. The test below it now calls it.
+    manager = get_live_manager()
+    progress.install(send_to_user=manager.send_to_user, loop=asyncio.get_running_loop())
+    log_activity("AI job progress streaming to operators over the ai_jobs channel")
+    return manager
+
+
+async def init_ai_agent_bus(s: Any) -> Any:
+    """Give §12's agent bus its cross-worker leg.
+
+    The bus delivers in-process on its own and needs nothing from startup to do
+    that. What it cannot do alone is reach the other API workers: `API_WORKERS`
+    can be greater than 1, and then a message published in worker 2 is invisible
+    to a subscriber in worker 1.
+
+    This points its fan-out at `core.event_bus`, which is already connected by
+    the `event_bus` factory this one depends on.
+
+    Receiving is demand-driven rather than global. Each operator with at least
+    one local subscriber gets exactly one `AgentBus.consume` task; removing the
+    last subscriber cancels it. The Redis transport therefore never needs an
+    unbounded list of every operator that has ever existed, and degraded local
+    fallback is protected against self-echo by process-origin metadata.
+    """
+    from ai.bus.agent_bus import get_agent_bus, install_redis_fanout
+    from api.admin import log_activity
+
+    bus = get_agent_bus()
+    label = install_redis_fanout(bus, asyncio.get_running_loop(), receive=True)
+    s.ai_agent_bus = bus
+    log_activity(f"AI agent bus cross-worker transport installed — {label}")
+    return bus
+
+
+async def init_ai_improvement_cycle(s: Any) -> Any:
+    """Start the self-improvement cycle, if an owner has turned it on.
+
+    Owner request, 2026-09-07: the AI should always be awake to improve itself.
+    "Awake" is a scheduled walk of all the code, findings filed as proposals,
+    and two humans deciding — not an agent editing the repository.
+
+    **Off unless `AI_IMPROVE_CYCLE_HOURS` is a positive number.** A
+    self-improvement loop that starts itself on first deployment is a change
+    nobody chose, and the mistake it protects against is a typo being read as
+    "run continuously".
+
+    **The patch generator is a SECOND switch.** `AI_IMPROVE_CYCLE_HOURS` starts
+    the walk; `AI_IMPROVE_PATCHER` lets a model author candidate patches. They
+    are deliberately separate, because turning the schedule on and letting a
+    model write code unattended are two decisions, and one variable for both
+    would re-merge them where nobody would notice. Without the second, the cycle
+    walks, reports findings, files nothing, and says exactly that rather than
+    reading as a clean bill.
+
+    A generated patch gains nothing from being generated: it passes the same
+    five gates in `ai/improve/proposal.py` and needs the same two approvers, one
+    a superadmin.
+
+    Runs on a background task like the awareness watchers, so a slow walk never
+    delays the trading engine.
+    """
+    from ai.improve import cycle, patcher
+    from api.admin import log_activity
+
+    interval = cycle.interval_s()
+    if interval is None:
+        return {"started": False, "reason": "AI_IMPROVE_CYCLE_HOURS is not set to a positive number"}
+
+    generator = patcher.build_patcher()
+
+    redis = None
+    try:
+        from cache.redis_client import get_redis
+
+        redis = await get_redis()
+    except Exception as exc:
+        logger.debug("init_ai_improvement_cycle: Redis unavailable: %s", exc)
+
+    task = asyncio.create_task(cycle.run_forever(interval, redis=redis, patcher=generator))
+    task.add_done_callback(lambda _t: None)
+    s.ai_improvement_cycle = task
+    log_activity(
+        f"AI self-improvement cycle scheduled every {interval / 3600:.1f}h \u2014 "
+        f"{'authoring patches with a model' if generator else 'reporting findings only'}, "
+        f"filed for two-approver review; halt with `set {cycle.HALT_KEY} 1`"
+    )
+    return {"started": True, "interval_s": interval, "patcher": generator is not None, "task": task}
+
+
+async def init_ai_awareness(s: Any) -> Any:
+    """Start the department watchers. Spec §2's `awareness/`.
+
+    The last of the four anatomy parts. Until this, every department was purely
+    reactive — it could answer a question an operator asked and could not tell
+    anyone that something had changed.
+
+    **A watcher raises a proposal and never acts.** `ai/awareness` does not
+    import the tool bus, so the unsafe thing is not expressible rather than
+    merely discouraged. What lands here is a `pending` entry in the same
+    approval queue a human proposal lands in.
+
+    Runs on a background task like `init_hourly_trainer`, so a slow watcher
+    never delays the trading engine. The interval is deliberately not tight: a
+    watcher exists to notice a condition within a minute or two, not to poll.
+    """
+    from ai.awareness import watchers
+    from api.admin import log_activity
+
+    interval_s = float(os.getenv("AI_AWARENESS_INTERVAL_S", "") or 120.0)
+    watchers.install_default_watchers()
+
+    def _queue(proposal: dict[str, Any]) -> None:
+        # Imported here rather than at module scope: the API package pulls in
+        # most of the app, and a startup factory must not widen the import graph
+        # for every consumer of this module.
+        from api.safe_agent_platform import queue_observation_proposal
+
+        queue_observation_proposal(proposal)
+
+    watchers.set_proposal_sink(_queue)
+
+    async def _loop() -> None:
+        while True:
+            try:
+                await asyncio.to_thread(watchers.run_all)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                # The loop itself must survive anything a watcher does; run_all
+                # already isolates each watcher individually.
+                logger.exception("AI awareness pass failed; the loop continues")
+            await asyncio.sleep(interval_s)
+
+    task = asyncio.create_task(_loop())
+    s.background_tasks.append(task)
+    log_activity(f"AI awareness watchers started — {len(watchers.registered())} watchers, every {interval_s:.0f}s")
+    return task
+
+
+class _RiskNoticeWiring:
+    """What `init_ai_risk_notices` installed, so it can be taken down again."""
+
+    def __init__(self, notice: Any, listener: Any) -> None:
+        self.notice = notice
+        self.listener = listener
+
+    def close(self) -> None:
+        from ai.assistant import proactive
+        from risk import manager as risk_manager
+
+        risk_manager.remove_threshold_listener(self.listener)
+        proactive.set_pusher(None)
+        self.notice.close()
+
+
+async def init_ai_risk_notices(s: Any) -> Any:
+    """Tier 3.2: the AI speaks first when the account's risk crosses a threshold.
+
+    Wires the risk manager's threshold listeners (amber at 60% of the drawdown
+    limit, and any halt) to the agent bus through a trigger that only enqueues
+    (`ai/bus/risk_threshold.py`), drained into the proactive feed
+    (`ai/assistant/proactive.py`) that `GET /api/chat/notices` reads, and
+    pushed live on the private `alerts` WebSocket channel.
+
+    The listener only observes: `risk.manager._emit_threshold` calls it after
+    the decision and swallows anything it raises. required=False — a notice
+    path failing to start must never stop the platform starting.
+    """
+    from ai.assistant import proactive
+    from ai.bus.risk_threshold import create_risk_threshold_notice
+    from risk import manager as risk_manager
+
+    bus = getattr(s, "ai_agent_bus", None)
+    if bus is None:
+        logger.warning("AI risk notices not started — no agent bus on app state")
+        return None
+
+    notice = create_risk_threshold_notice(bus, proactive.post)
+
+    def _listener(event: dict) -> None:
+        if notice.publish(event):
+            notice.drain()
+
+    risk_manager.add_threshold_listener(_listener)
+
+    try:
+        loop = asyncio.get_running_loop()
+        from api.ws_live import _manager as ws_manager
+
+        def _push(message: dict) -> None:
+            if loop.is_closed():
+                return
+            asyncio.run_coroutine_threadsafe(ws_manager.broadcast("alerts", message), loop)
+
+        proactive.set_pusher(_push)
+    except Exception:
+        logger.warning("AI risk notices: no live push (they still queue for the next AI page visit)", exc_info=True)
+
+    wiring = _RiskNoticeWiring(notice, _listener)
+    s.ai_risk_notices = wiring
+    logger.info("AI risk notices wired: amber and halt thresholds reach the AI surfaces unprompted")
+    return wiring
+
+
+async def init_ai_triggered_tasks(s: Any) -> Any:
+    """Drain reviewed agent-bus triggers into the bounded JobRunner.
+
+    The subscriber callback still only enqueues. A separate background loop
+    drains later, maps the fixed task name through a reviewed registry, and
+    submits through JobRunner. No event body can supply a callable or command.
+    """
+    from ai.bus.health_failure import TOPIC as HEALTH_FAILURE_TOPIC
+    from ai.bus.triggers import Trigger, TriggerRegistry
+    from ai.jobs.priority import AgeingPriorityQueue
+    from ai.jobs.runner import get_runner
+    from ai.jobs.triggered import TriggeredTask, TriggeredTaskDispatcher
+    from api.admin import log_activity
+
+    bus = getattr(s, "ai_agent_bus", None)
+    if bus is None:
+        log_activity("AI triggered tasks not started — no agent bus on app state")
+        return None
+
+    queue = AgeingPriorityQueue(max_queued=32)
+    registry = TriggerRegistry(bus, queue)
+    subscription = registry.register(
+        Trigger(
+            name="health-failure-review-task",
+            topic=HEALTH_FAILURE_TOPIC,
+            when=lambda message: message.body.get("outcome") == "failed",
+            task="review-health-sweep",
+            priority="secondary",
+        ),
+        operator="system",
+    )
+
+    def _health_review(payload: dict[str, Any]):
+        safe_task_id = str(payload.get("task_id") or "")[:256]
+        safe_message_id = str(payload.get("message_id") or "")[:256]
+
+        def _work(report):
+            report("Reviewing the failed AI health sweep event.")
+            return {
+                "kind": "health_sweep_review",
+                "task_id": safe_task_id,
+                "message_id": safe_message_id,
+                "recommendation": "Inspect the health-sweep log and affected department before taking action.",
+            }
+
+        return _work
+
+    dispatcher = TriggeredTaskDispatcher(
+        queue=queue,
+        runner=get_runner(),
+        tasks={
+            "review-health-sweep": TriggeredTask(
+                name="review-health-sweep",
+                prompt="Review the failed AI health sweep.",
+                build=_health_review,
+            )
+        },
+    )
+    interval_s = max(0.05, float(os.getenv("AI_TRIGGER_DRAIN_INTERVAL_S", "") or 0.25))
+
+    async def _loop() -> None:
+        try:
+            while True:
+                try:
+                    dispatcher.drain(max_items=32)
+                except Exception:
+                    logger.exception("AI triggered task drain failed; the loop continues")
+                await asyncio.sleep(interval_s)
+        finally:
+            bus.unsubscribe(subscription)
+
+    task = asyncio.create_task(_loop())
+    s.background_tasks.append(task)
+    s.ai_triggered_task_dispatcher = dispatcher
+    s.ai_triggered_task_registry = registry
+    log_activity(f"AI event-triggered task dispatcher started — 1 reviewed task, every {interval_s:.2f}s")
+    return task
+
+
+async def init_ai_agent_sweep(s: Any) -> Any:
+    """Schedule the agentic loop's health sweep. Spec §2's `agent/`, wired.
+
+    `ai/agent/loop.py` was built, tested and documented, and called by nothing
+    outside its own tests — while `ai/hub/capabilities.py` cited it as the
+    evidence that `arch.layer_b.intelligence` is live. The registry could not
+    see the gap: `verify()` asks whether the module imports and the symbol
+    exists, not whether anything runs it. This factory is the caller that makes
+    the claim true.
+
+    Deterministic planner, read-only actions only, and the loop's own bounds —
+    it refuses anything outside `permitted_actions(department)` before the bus
+    is reached, and the bus consults the permission registry and
+    `enforce_agent_action` again after that. The sweep narrows once more on top
+    of both: only named health checks, never `run_tests`, `run_backtest` or
+    `shadow_place_order`, all of which the registry would otherwise permit
+    because every read-only handler defaults its arguments.
+
+    Background task, like `init_ai_awareness` — a slow department must never
+    delay the trading engine. The interval is deliberately loose: this notices
+    a condition, it does not poll.
+    """
+    from ai.agent.sweep import run_orchestrated_health_sweep
+    from ai.bus.health_failure import create_health_failure_notice
+    from api.admin import log_activity
+
+    bus = getattr(s, "ai_tool_bus", None)
+    if bus is None:
+        # No bus means the departments factory did not build one. Running a
+        # sweep against nothing would report a clean pass it never measured.
+        log_activity("AI agent sweep not started — no tool bus on app state")
+        return None
+
+    interval_s = float(os.getenv("AI_AGENT_SWEEP_INTERVAL_S", "") or 900.0)
+    departments = [d.strip() for d in (os.getenv("AI_AGENT_SWEEP_DEPARTMENTS", "") or "system_ops").split(",")]
+    departments = [d for d in departments if d]
+    agent_bus = getattr(s, "ai_agent_bus", None)
+    notice = create_health_failure_notice(agent_bus, log_activity) if agent_bus is not None else None
+    s.ai_health_failure_notice = notice
+
+    def _report_failure(department: str, reason: str) -> None:
+        nonlocal notice
+        try:
+            if notice is None:
+                # The sweep can start before the agent bus; keep measuring and
+                # attach the notice when the bus becomes available.
+                current_bus = getattr(s, "ai_agent_bus", None)
+                if current_bus is not None:
+                    notice = create_health_failure_notice(current_bus, log_activity)
+                    s.ai_health_failure_notice = notice
+            if notice is not None:
+                notice.publish(department, reason)
+                notice.drain()
+        except Exception:
+            logger.exception("AI health sweep notice refused for %s", department)
+
+    async def _loop() -> None:
+        try:
+            while True:
+                try:
+                    current_agent_bus = getattr(s, "ai_agent_bus", None)
+                    if current_agent_bus is None:
+                        raise RuntimeError("agent bus unavailable")
+                    report = await asyncio.to_thread(
+                        run_orchestrated_health_sweep,
+                        tool_bus=bus,
+                        agent_bus=current_agent_bus,
+                        departments=departments,
+                        operator="system",
+                        max_parallel=min(4, max(1, len(departments))),
+                    )
+                    logger.info(
+                        "AI orchestrated health sweep: %s — %d succeeded, %d failed, %d blocked",
+                        "completed" if report.succeeded else "stopped",
+                        int(report.graph.get("succeeded", 0)),
+                        int(report.graph.get("failed", 0)),
+                        int(report.graph.get("blocked", 0)),
+                    )
+                    if not report.succeeded:
+                        _report_failure("orchestrator", "stopped")
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.exception("AI orchestrated health sweep failed; the schedule continues")
+                    _report_failure("orchestrator", "raised")
+                await asyncio.sleep(interval_s)
+        finally:
+            if notice is not None:
+                notice.close()
+
+    task = asyncio.create_task(_loop())
+    s.background_tasks.append(task)
+    log_activity(f"AI agent sweep started — departments={departments}, every {interval_s:.0f}s")
+    return task
+
+
+async def init_ai_memory(s: Any) -> Any:
+    """Give department and operator-tier memory stores that outlive the process.
+
+    Spec §2's `memory/`. Without this, everything a department observes lives in
+    a process-local deque and evaporates on restart — the same defect the
+    gateway audit trail had, in the layer the awareness watchers and the agentic
+    loop are built on. A department that forgets every deploy cannot notice that
+    a violation has happened before.
+
+    required=False and non-fatal: a deployment with no database keeps the
+    in-process memory rather than losing the departments entirely.
+    `store.backend_is_durable()` reports which of the two happened.
+    """
+    from ai.memory import store, tiers
+    from ai.memory.operator_sql_backend import SqlOperatorMemoryBackend
+    from ai.memory.sql_backend import SqlMemoryBackend
+    from api.admin import log_activity
+
+    session_factory = getattr(s, "session_factory", None) or getattr(s, "db_session_factory", None)
+    if session_factory is None:
+        from database.connection import SessionLocal
+
+        session_factory = SessionLocal
+
+    if session_factory is None:
+        logger.warning(
+            "AI memory is process-local — no database session factory. "
+            "Department observations and durable operator tiers will be lost on restart.",
+        )
+        return None
+
+    store.set_backend(SqlMemoryBackend(session_factory))
+    tiers.set_backend(SqlOperatorMemoryBackend(session_factory))
+    log_activity(
+        "AI memory bound to durable SQL stores (department + operator tiers; working memory remains turn-local)"
+    )
+    return session_factory
+
+
+async def init_ai_budget_store(s: Any) -> Any:
+    """Give the AI spend ceiling a counter that outlives the process.
+
+    `ai/gateway/budget.py` kept the month's spend in a module global, so a
+    restart reset it to $0 and each extra `API_WORKERS` process got its own full
+    allowance. The configured ceiling therefore meant something different from
+    what the settings form said, with nothing to indicate it.
+
+    Installing the store is deliberately not fatal: a deployment with no Redis
+    keeps the previous in-memory behaviour rather than losing the AI entirely.
+    But it is reported at WARNING when absent, because "the ceiling is
+    per-process" is a fact an operator needs, and `budget.store_is_shared()`
+    reads it back for the health surface.
+    """
+    from ai.gateway import budget
+    from ai.gateway.budget_store import build_from_env
+    from api.admin import log_activity
+
+    store = build_from_env()
+    if store is None:
+        logger.warning(
+            "AI budget store not installed — no REDIS_URL, or Redis unreachable. "
+            "The monthly ceiling is per-process: it resets on restart, and with "
+            "API_WORKERS>1 each worker gets its own full allowance.",
+        )
+        return None
+
+    budget.set_store(store)
+    log_activity("AI budget ceiling bound to the shared Redis counter (survives restart, shared across workers)")
+    return store
+
+
+async def init_ai_eval_store(s: Any) -> Any:
+    """Give the promotion gate evidence that outlives this process.
+
+    The gate read `_EVAL_REPORT`, a module global in `api/safe_agent_platform`.
+    After any restart it was None and canary promotion refused `no_eval_report`
+    until somebody remembered to run the suite by hand; with `API_WORKERS>1` a
+    second worker never saw the first worker's report at all. Because the gate
+    is fail-closed this reads as an availability problem — which is exactly how
+    it ends up "fixed" by raising the 24h staleness bound to a month.
+
+    Not fatal when absent, for the same reason the budget store is not: a
+    deployment with no Redis keeps the previous behaviour. Reported at WARNING,
+    because "the gate forgets on restart" is a fact an operator needs, and
+    `store.store_is_shared()` reads it back for the health surface.
+    """
+    from ai.evals import store
+    from api.admin import log_activity
+
+    shared = store.build_from_env()
+    if shared is None:
+        logger.warning(
+            "AI eval report store not installed — no REDIS_URL, or Redis unreachable. "
+            "The promotion gate's evidence is per-process: it is lost on restart, and "
+            "with API_WORKERS>1 a worker that did not run the suite will refuse promotion.",
+        )
+        return None
+
+    store.set_store(shared)
+    restored = store.load()
+    if restored is not None:
+        log_activity(
+            f"AI promotion gate restored an eval report scoring {restored.score:.2f} "
+            "(the gate's own age bound still applies to it)"
+        )
+    else:
+        log_activity("AI eval report store bound to Redis (survives restart, shared across workers)")
+    return shared
+
+
+async def init_ai_eval_schedule(s: Any) -> Any:
+    """Run the eval suite on an interval, when a deployment has asked for one.
+
+    OFF unless `AI_EVAL_SCHEDULE_HOURS` is set to a positive number, and it
+    stays off for a zero, a negative or anything unparseable. Every case is a
+    paid model call, and `ai/evals/runner.py` is right that a startup which
+    quietly spends money is hard to notice and harder to stop — so an
+    unconfigured deployment starts nothing, and a typo is never read as "run
+    continuously".
+
+    The loop sleeps before its first run, so a restart is not a purchase and a
+    crash-looping deployment is not a bill.
+    """
+    from ai.evals import schedule
+    from api.admin import log_activity
+
+    interval = schedule.interval_s()
+    if interval is None:
+        # Not a warning: off is the default and a perfectly good choice. The
+        # consequence is worth stating once, though, because it is not obvious
+        # that it lands on the promotion gate.
+        # Read from the gate rather than restated here: two numbers that must
+        # agree are one number that will not.
+        from ai.evals.gate import DEFAULT_MAX_AGE_S
+
+        logger.info(
+            "AI eval schedule is off (AI_EVAL_SCHEDULE_HOURS unset). Eval reports age out after "
+            "%.0fh, after which canary promotion refuses until the suite is run by hand.",
+            DEFAULT_MAX_AGE_S / 3600,
+        )
+        return None
+
+    task = asyncio.create_task(schedule.run_forever(interval))
+    s.background_tasks.append(task)
+    log_activity(f"AI eval suite scheduled every {interval / 3600:.1f}h (each run is a paid model call)")
+    return task
+
+
+async def init_ai_audit_sink(s: Any) -> Any:
+    """Point the gateway audit trail at the durable, tamper-evident chain.
+
+    `ai/gateway/audit.py` retained 500 records in a Python list and its comment
+    claimed "the durable sink is the config store via the control plane". No
+    code wrote there. So every model call -- who made it, which vendor served
+    it, what it cost -- was erased by a restart, while spec §6 promised an
+    immutable, exportable, regulatory-grade trail.
+
+    The sink is `ComplianceManager.log_ai_call`, which is already the writer for
+    the `audit_log` table's hash chain. Reusing it keeps ONE sequence and ONE
+    chain; a second independent writer would make `verify_integrity` report a
+    violation on a log nobody had tampered with.
+
+    required=False, because an audit sink failing to install must not stop the
+    trading platform from starting -- but unlike the other optional factories,
+    the failure is reported at ERROR rather than debug. A deployment running
+    without a durable trail is a deployment whose compliance posture differs
+    from what its documentation says, and that must not be quiet.
+    `audit.durable_sink_installed()` is what the health surface reads back.
+    """
+    from ai.gateway import audit
+    from api.admin import log_activity
+
+    manager = getattr(s, "compliance_manager", None)
+    if manager is None or not hasattr(manager, "log_ai_call"):
+        logger.error(
+            "AI audit sink NOT installed — no compliance manager on app state. "
+            "The gateway audit trail will not survive a restart, and spec §6 "
+            "export is unavailable until this is resolved.",
+        )
+        return None
+
+    audit.set_durable_sink(manager.log_ai_call)
+    log_activity("AI gateway audit trail bound to the durable compliance chain")
+    return manager
+
+
+async def init_capability_audit_writer(s: Any) -> Any:
+    """Install the acknowledged capability writer through the compliance chain.
+
+    Missing storage never gains an in-memory durability acknowledgement. This
+    factory does not register an adapter or grant capability execution.
+    """
+    from ai.capabilities.audit import InvocationAuditWriter
+
+    manager = getattr(s, "compliance_manager", None)
+    if manager is None or not callable(getattr(manager, "log_capability_invocation", None)):
+        logger.error("Capability audit writer has no acknowledged compliance sink; invocations must refuse.")
+        return InvocationAuditWriter()
+    return InvocationAuditWriter.from_compliance(manager)
+
+
+async def init_ai_departments(s: Any) -> Any:
+    """Build the Cluster A tool bus and hang it on app state.
+
+    Spec §4. This is the factory that gives `ToolBus.invoke` and
+    `invariants.enforcement.enforce_agent_action` their first production
+    callers: both were built, tested and documented, and invoked by nothing.
+
+    `live_mode` is False unless LIVE_TRADING_ENABLED says otherwise. A
+    LIVE_TRADING tool is refused without it, so defaulting it on would remove
+    one of the two refusals standing in front of `place_order` — the other
+    being the explicit human approval the registry also demands.
+    """
+    from ai.departments import build_tool_bus, implemented_actions
+    from api.admin import log_activity
+
+    live_mode = (os.getenv("LIVE_TRADING_ENABLED", "") or "").strip().lower() in {"1", "true", "yes", "on"}
+    bus = build_tool_bus(live_mode=live_mode)
+    s.ai_tool_bus = bus
+
+    log_activity(
+        f"AI departments ready — {len(implemented_actions())} actions registered on the tool bus, "
+        f"live_mode={live_mode}",
+    )
+    return bus
+
+
+async def init_local_model_runtime(s: Any) -> Any:
+    """Start the on-hardware inference server and warm its models.
+
+    Owner requirement, 2026-09-06 (plan §1A.5.1): the local LLM and any other
+    local models must come up with the application, so they are running on the
+    VPS without anyone starting them by hand.
+
+    Enabled only when LOCAL_MODEL_AUTOSTART=true, and even then the runtime
+    refuses a tier the machine cannot hold — an oversized model does not
+    degrade, it swaps the box to a standstill, and this box also executes
+    orders.
+
+    Best-effort and non-blocking, the same shape as init_hourly_trainer: the
+    work runs on a background task so a model download never delays the trading
+    engine, and a failure leaves the hosted model chain untouched.
+    """
+    from ai.local_model import autostart_enabled, get_local_model_runtime
+    from api.admin import log_activity
+
+    runtime = get_local_model_runtime()
+    s.local_model_runtime = runtime
+
+    if not autostart_enabled():
+        log_activity(
+            "Local model autostart disabled (LOCAL_MODEL_AUTOSTART not set). "
+            "Set LOCAL_MODEL_AUTOSTART=true to run models on this machine.",
+        )
+        return runtime
+
+    t = asyncio.create_task(runtime.start())
+    s.background_tasks.append(t)
+    log_activity(
+        f"Local model runtime starting — tier={runtime.tier} models={list(runtime.models)}",
+    )
+    return runtime
+
+
 async def init_hourly_trainer(s: Any) -> Any:
     """
     Start the hourly ML model training loop.
@@ -694,10 +1463,27 @@ async def init_alert_engine(s: Any, app: Any) -> Any:
 
 
 async def init_order_flow(s: Any, app: Any) -> Any:
-    from analysis.order_flow import OrderFlowAnalyzer, create_order_flow_router
+    """Register the order-flow analyzer as a startup service.
 
-    ofa = OrderFlowAnalyzer()
-    app.include_router(create_order_flow_router(ofa))
+    Returns the SAME instance `core/router_registry.py` mounts. It used to build
+    its own `OrderFlowAnalyzer()` and mount a second copy of the same paths with
+    a plain `include_router`, while the registry mounted the module-level router
+    built on the global. FastAPI resolves to the first registration, so this
+    one's routes were shadowed and the object returned here — the registered
+    startup service, and therefore the obvious thing to wire a tick feed to —
+    could never serve a request. Measured: two trades into it, and
+    `/api/orderflow/{symbol}/delta` still answered 0 (F147).
+
+    The router is mounted through the deduped helper because the registry has
+    very likely mounted these paths already; including them twice is what
+    created the shadow.
+    """
+    from analysis.order_flow import create_order_flow_router, get_order_flow_analyzer
+
+    from core.router_registry import _include_router_deduped
+
+    ofa = get_order_flow_analyzer()
+    _include_router_deduped(app, create_order_flow_router(ofa))
     return ofa
 
 
@@ -1151,6 +1937,31 @@ async def _try_connect_oanda(
         from brokers.oanda import AsyncOANDAConnector
 
         broker = AsyncOANDAConnector(api_key=token, account_id=account_id, practice=practice)
+
+        # Verify the connector can actually place an order before reporting the
+        # broker as ready. AsyncOANDAConnector is an alias for OANDABroker,
+        # which NOW implements place_market_order (brokers/oanda.py:422) over
+        # place_order — the method execution/trade_executor.py:434 calls. This
+        # comment used to say it did not, which was true when the guard was
+        # written and stopped being true when the adapter landed; the guard is
+        # kept because it is what makes the property enforced rather than
+        # believed. This configuration used to boot cleanly, log "OANDA broker
+        # connected", and raise AttributeError on the first signal instead
+        # (F61/F107). deployments/k8s/k8s-configmap.yaml:33-34 already sets
+        # BROKER_TYPE=oanda with OANDA_PRACTICE=false.
+        #
+        # Refusing at startup is the whole point: a deployment that cannot trade
+        # should say so while someone is watching the logs, not on the first
+        # live order.
+        _required = ("place_market_order", "get_account_info", "get_positions")
+        _missing = [m for m in _required if not hasattr(broker, m)]
+        if _missing:
+            raise RuntimeError(
+                f"BROKER_TYPE=oanda selected, but {type(broker).__name__} is missing "
+                f"{_missing}. This deployment cannot place an order. Refusing to start "
+                "rather than failing on the first signal (F61/F107)."
+            )
+
         if not await broker.connect():
             logger.warning(
                 "OANDA connection failed — falling back to paper broker. "
@@ -1164,6 +1975,12 @@ async def _try_connect_oanda(
         _start_oanda_paper_clock(account_id, practice)
         return broker
 
+    except RuntimeError:
+        # The interface check above. Re-raised deliberately: silently falling back
+        # to paper would mean a deployment that asked for a LIVE venue trades on
+        # a simulated one and reports success, which is a worse failure than not
+        # starting.
+        raise
     except Exception as exc:
         logger.warning("OANDA broker init failed (%s) — falling back to paper broker.", exc)
         return None
@@ -1196,8 +2013,19 @@ async def _try_connect_factory_broker(broker_type: str, log_activity: Any) -> An
     """Instantiate + connect a BrokerFactory-registered connector (alpaca, binance,
     bybit, ccxt, ibkr, cme, …). Returns the connected broker or None on failure.
 
-    These connectors implement BrokerConnector and inherit place_market_order
-    from the base adapter, so the live order router drives them uniformly.
+    These connectors are expected to implement BrokerConnector and inherit
+    place_market_order from the base adapter, so the live order router drives
+    them uniformly. That sentence used to be the only thing standing behind the
+    claim, and a docstring is not a control: measured across the 22 registered
+    names, 21 satisfy it and `oanda` -> `OANDAConnector` does not (its base is
+    `object`). Nothing reaches that one by a path calling place_market_order
+    today — startup dispatches oanda to `_try_connect_oanda`, which has always
+    checked — but the asymmetry was the defect: the one branch that verified was
+    the one broker anybody had looked at.
+
+    So the same check runs here, for every type. Refusing at startup is the
+    whole point: a deployment that cannot place an order should say so while
+    someone is watching the logs, not on the first live signal (F61/F107).
     """
     try:
         from brokers.factory import BrokerFactory
@@ -1206,6 +2034,20 @@ async def _try_connect_factory_broker(broker_type: str, log_activity: Any) -> An
         if broker is None:
             logger.warning("[BROKER] factory has no connector registered for '%s'", broker_type)
             return None
+
+        _required = ("place_market_order", "get_account_info", "get_positions")
+        _missing = [m for m in _required if not hasattr(broker, m)]
+        if _missing:
+            logger.error(
+                "[BROKER] %s resolved to %s, which is missing %s. This deployment cannot "
+                "place an order; refusing it rather than reporting the broker ready and "
+                "raising on the first signal (F61/F107).",
+                broker_type,
+                type(broker).__name__,
+                _missing,
+            )
+            return None
+
         connect = broker.connect()
         ok = await connect if asyncio.iscoroutine(connect) else connect
         if not ok:
@@ -1263,7 +2105,8 @@ async def _connect_paper_broker(
 
     balance = float(os.getenv("PAPER_TRADING_BALANCE", os.getenv("INITIAL_BALANCE", "100000")))
     broker = PaperTradingBroker(initial_balance=balance, session_factory=s.db_session_factory)
-    await broker.connect()
+    if not await broker.connect():
+        raise RuntimeError("paper broker connection refused: account restore incomplete")
 
     if broker_type == "oanda" and not (oanda_token and oanda_account):
         logger.warning(
@@ -1459,12 +2302,16 @@ async def init_price_engine(s: Any) -> Any:
     # ── Fallback: RealTimePriceEngine REST polling ─────────────────────────────
     # Handles symbols not covered by NuclearStreamer and provides the
     # get_status() / get_last_price() interface consumed by api/broker.py.
+    # The app's session factory enables durable tick storage: every tick the
+    # engine handles (real or simulated — the row records its source) is
+    # batch-flushed to the tick_data table instead of living only in memory.
     pe = RealTimePriceEngine(
         {
             "symbols": syms,
             "websocket_url": os.getenv("WS_PRICE_FEED_URL", ""),
             "rest_url": os.getenv("REST_PRICE_FEED_URL", ""),
         },
+        session_factory=getattr(s, "db_session_factory", None),
     )
     await pe.start()
     if isinstance(s.broker, _PTB):
@@ -1508,6 +2355,58 @@ async def init_aml(s: Any) -> bool:
     return True
 
 
+async def init_revenue_ledger(s: Any) -> bool:
+    """Wire the creator revenue ledger to the database.
+
+    The three creator ledger tables, the write-through and the reload all
+    existed and none of them ran: ``monetization.revenue_split.revenue_engine``
+    was constructed with no session factory and nothing assigned one, so every
+    write returned immediately and a restart erased every creator balance.
+    Without this registration the persistence is a no-op no matter how correct
+    it is.
+    """
+    from monetization.revenue_split import init_revenue_engine
+
+    factory = getattr(s, "db_session_factory", None)
+    if factory is None:
+        # Not a detail for DEBUG. Without a factory the engine reverts to the
+        # in-memory mode this component exists to end, and it does so silently:
+        # every write still "succeeds", and the loss only shows up as creator
+        # balances that vanished at the next restart.
+        logger.error(
+            "Creator revenue ledger NOT persisted: no db_session_factory at startup. "
+            "Creator sales, balances and payouts will be lost on restart."
+        )
+        return False
+
+    init_revenue_engine(factory)
+    return True
+
+
+async def init_affiliate_ledger(s: Any) -> bool:
+    """Wire the affiliate ledger to the database.
+
+    Until it was wired, `AffiliateManager` kept every affiliate, referral and
+    payout in module dictionaries: a restart erased what every affiliate was
+    owed, and each worker held its own disjoint copy (F31/F32).
+    """
+    from monetization.affiliate import init_affiliate_manager
+
+    factory = getattr(s, "db_session_factory", None)
+    if factory is None:
+        # Not a detail for DEBUG — see init_revenue_ledger. Without a factory
+        # the manager reverts to the in-memory mode this component exists to
+        # end, and it does so silently.
+        logger.error(
+            "Affiliate ledger NOT persisted: no db_session_factory at startup. "
+            "Affiliate accounts, referrals and commissions will be lost on restart."
+        )
+        return False
+
+    init_affiliate_manager(factory)
+    return True
+
+
 async def init_strategy_brain(s: Any) -> Any:
     from strategies.base import StrategyConfig
     from strategies.bollinger_bands import BollingerBandsStrategy
@@ -1519,7 +2418,14 @@ async def init_strategy_brain(s: Any) -> Any:
     def _cfg(name: str) -> StrategyConfig:
         return StrategyConfig(name=name, symbol="XAUUSD", timeframe="1h")
 
-    brain = StrategyBrain()
+    from ml.component_skill import default_ledger
+
+    # Votes are weighted by measured out-of-sample skill over the base rate
+    # (ml/component_skill_ledger.json, scripts/measure_component_skill.py),
+    # zero until a strategy passes — not by a 50% win-rate prior. The four
+    # strategies stay IDLE here: live strategy signals are off until A0 is
+    # fixed (MASTER_OUTSTANDING §A18), and none of them has measured skill.
+    brain = StrategyBrain(skill_ledger=default_ledger())
     brain.register_strategy(MovingAverageCrossover(_cfg("MA_Crossover")))
     brain.register_strategy(RSIStrategy(_cfg("RSI")))
     brain.register_strategy(MACDStrategy(_cfg("MACD")))
@@ -1651,7 +2557,7 @@ async def init_position_manager(s: Any) -> Any:
 
         _pm._redis = redis_client
         _pm._redis_store = AsyncRedisStateStore(redis_client)
-        logger.info("PositionManager: Redis client wired (%s)", redis_url)
+        logger.info("PositionManager: Redis client wired (%s)", redact_url(redis_url))
     except Exception as exc:
         if _redis_url_explicit:
             logger.warning(
@@ -1668,7 +2574,12 @@ async def init_position_manager(s: Any) -> Any:
     # Restore open positions from the previous session.
     # A Timeout/ConnectionError here means Redis is not running — expected in dev.
     try:
-        restored = await _pm.restore_from_redis()
+        # Pass the broker so restored state is reconciled against what is
+        # actually open. Without it Redis is authoritative, which resurrects
+        # positions closed while this process was down and leaves positions
+        # opened while it was down unmanaged.
+        # See docs/HARDENING_BACKLOG.md S7-03.
+        restored = await _pm.restore_from_redis(broker=getattr(s, "broker", None))
         if restored:
             logger.info("PositionManager: restored %d open position(s) from Redis on startup", restored)
         else:
@@ -1698,10 +2609,25 @@ async def init_position_tracker(s: Any) -> Any:
 async def init_trade_executor(s: Any) -> Any:
     from execution.trade_executor import TradeExecutor
 
+    # Share the PositionManager's Redis store so order intents are journalled
+    # before submission. Without it, a crash between the broker ack and
+    # add_position leaves a live position nothing local ever recorded — see
+    # docs/HARDENING_BACKLOG.md S7-02. None in dev/paper, which may operate
+    # without journalling; configured live broker mode fails closed if no
+    # durable intent journal is available.
+    state_store = None
+    try:
+        from execution.position_manager import position_manager as _pm
+
+        state_store = getattr(_pm, "_redis_store", None)
+    except Exception as exc:
+        logger.warning("TradeExecutor: could not resolve the order-intent store: %s", exc)
+
     return TradeExecutor(
         broker=s.broker,
         risk_manager=s.risk_manager,
         position_tracker=s.position_tracker,
+        state_store=state_store,
     )
 
 
@@ -1889,6 +2815,46 @@ async def init_macro_store(s: Any) -> Any:
     return macro_store
 
 
+# ml:model:status is read by three health surfaces. It was published once, at
+# startup, with ex=3600 and no refresh anywhere in the codebase — so it expired
+# after an hour of uptime and every reader fell to "unknown" until the next
+# restart. The TTL is now several times the refresh interval, so one missed
+# refresh (a transient Redis blip) does not blank it.
+_ML_STATUS_TTL = int(os.getenv("ML_STATUS_TTL_SECONDS", "900"))
+_ML_STATUS_REFRESH = int(os.getenv("ML_STATUS_REFRESH_SECONDS", "300"))
+
+
+async def _republish_ml_status(engine: Any) -> None:
+    """Keep ml:model:status fresh for as long as the process runs."""
+    import json as _json
+
+    from cache.redis_client import get_redis as _get_redis
+
+    while True:
+        await asyncio.sleep(_ML_STATUS_REFRESH)
+        try:
+            rc = await _get_redis()
+            if rc is None:
+                continue
+            health = engine.health()
+            await rc.set(
+                "ml:model:status",
+                _json.dumps(
+                    {
+                        "model_available": health.get("model_available", False),
+                        "model_version": health.get("model_version", "none"),
+                        "calibrator": health.get("calibrator_available", False),
+                        "online_learning": health.get("online_learning_enabled", False),
+                    }
+                ),
+                ex=_ML_STATUS_TTL,
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.debug("ml:model:status refresh failed (non-fatal): %s", exc)
+
+
 async def init_inference_engine(s: Any) -> Any:
     """
     Eagerly initialise the InferenceEngine singleton at startup.
@@ -1946,10 +2912,22 @@ async def init_inference_engine(s: Any) -> Any:
                         "online_learning": health.get("online_learning_enabled", False),
                     }
                 )
-                await _rc.set("ml:model:status", _payload, ex=3600)
+                # TTL deliberately generous relative to the refresh interval
+                # below, so a single missed refresh does not blank the key.
+                await _rc.set("ml:model:status", _payload, ex=_ML_STATUS_TTL)
                 logger.debug("ml:model:status published to Redis")
+            else:
+                logger.warning(
+                    "ml:model:status not published — the async Redis client is unavailable. "
+                    "Health pages reading this key will fall back to a live predictor check."
+                )
         except Exception as _ml_redis_exc:
             logger.debug("ML status Redis publish failed (non-fatal): %s", _ml_redis_exc)
+
+        # Keep it fresh. Without this the key expires and every health surface
+        # that reads it reports "unknown" for the rest of the process's life.
+        _refresher = asyncio.create_task(_republish_ml_status(engine), name="ml_status_refresh")
+        s.background_tasks.append(_refresher)
 
         return engine
     except Exception as exc:
@@ -2208,6 +3186,7 @@ async def init_reconciler(s: Any) -> Any:
     r = PositionReconciler(
         session_factory=s.db_session_factory,
         broker=getattr(s, "broker", None),
+        risk_manager=getattr(s, "risk_manager", None),
         ws_manager=getattr(s, "ws_manager", None),
         interval_seconds=interval,
     )
@@ -2376,6 +3355,14 @@ async def init_ml_predictions(s: Any, app: Any, flags: Any) -> Any:
         return None
 
 
+def _seconds_until_next_ewc_run(now: datetime) -> float:
+    """Return delay to the next 00:05 UTC, including calendar rollover."""
+    next_run = now.replace(hour=0, minute=5, second=0, microsecond=0)
+    if next_run <= now:
+        next_run += timedelta(days=1)
+    return (next_run - now).total_seconds()
+
+
 async def init_daily_online_learner(s: Any) -> Any:
     """
     Wire ml/online_learner.py into the daily startup sequence.
@@ -2455,14 +3442,10 @@ async def init_daily_online_learner(s: Any) -> Any:
             try:
                 now = _dt.now(UTC)
                 # Sleep until next 00:05 UTC
-                next_run = now.replace(hour=0, minute=5, second=0, microsecond=0)
-                if next_run <= now:
-                    next_run = next_run.replace(day=next_run.day + 1)
-                wait_secs = (next_run - now).total_seconds()
+                wait_secs = _seconds_until_next_ewc_run(now)
                 logger.debug(
-                    "DailyOnlineLearner EWC loop: next run in %.0f s (%s UTC)",
+                    "DailyOnlineLearner EWC loop: next run in %.0f s",
                     wait_secs,
-                    next_run.strftime("%Y-%m-%d %H:%M"),
                 )
                 await asyncio.sleep(wait_secs)
             except asyncio.CancelledError:
@@ -2623,6 +3606,8 @@ def build_component_registry(app, feature_flags):
             deps=["compliance_manager"],
         )
         .register("aml", F.init_aml, required=False, deps=["database"])
+        .register("revenue_ledger", F.init_revenue_ledger, required=False, deps=["database"])
+        .register("affiliate_ledger", F.init_affiliate_ledger, required=False, deps=["database"])
         .register("strategy_brain", F.init_strategy_brain, required=False, deps=["config"])
         .register("event_store", F.init_event_store, required=False, deps=["config"])
         .register(
@@ -2710,6 +3695,134 @@ def build_component_registry(app, feature_flags):
             F.init_hourly_trainer,
             required=False,
             deps=["data_scheduler"],
+        )
+        # On-hardware inference (plan §1A.5.1). required=False and gated on
+        # LOCAL_MODEL_AUTOSTART, so a deployment that does not want it is
+        # unaffected and one that does gets it without a manual step.
+        .register(
+            "local_model_runtime",
+            F.init_local_model_runtime,
+            required=False,
+            deps=["config"],
+        )
+        # Spec §4 Cluster A. required=False: an AI department failing to build
+        # must never stop the trading platform from starting.
+        .register(
+            "ai_departments",
+            F.init_ai_departments,
+            required=False,
+            deps=["config"],
+        )
+        .register(
+            "ai_response_cache",
+            F.init_ai_response_cache,
+            required=False,
+            deps=["config"],
+        )
+        # Spec §6 — the model-call trail has to outlive the process. Depends on
+        # compliance_manager because that owns the hash chain it writes into.
+        .register(
+            "ai_audit_sink",
+            F.init_ai_audit_sink,
+            required=False,
+            deps=["compliance_manager"],
+        )
+        .register(
+            "capability_audit_writer",
+            F.init_capability_audit_writer,
+            required=False,
+            deps=["compliance_manager"],
+        )
+        # The spend ceiling has to outlive the process too, and be shared
+        # between workers. deps=["config"] only: it reads REDIS_URL directly
+        # and must install before the first model call, not after the cache.
+        .register(
+            "ai_budget_store",
+            F.init_ai_budget_store,
+            required=False,
+            deps=["config"],
+        )
+        # The promotion gate's evidence, so it is not lost on restart and is
+        # not per-worker. Before the schedule, which files into it.
+        .register(
+            "ai_eval_store",
+            F.init_ai_eval_store,
+            required=False,
+            deps=["config"],
+        )
+        # Off unless AI_EVAL_SCHEDULE_HOURS is set: every case is a paid model
+        # call. After the budget store so the ceiling it consults is the shared
+        # one rather than this worker's private copy.
+        .register(
+            "ai_eval_schedule",
+            F.init_ai_eval_schedule,
+            required=False,
+            deps=["config"],
+        )
+        # Spec §2 memory/. Depends on database because that is where it writes.
+        .register(
+            "ai_memory",
+            F.init_ai_memory,
+            required=False,
+            deps=["database"],
+        )
+        # Spec §2 awareness/. After memory, because every observation is
+        # recorded there, and after departments, whose read handlers it
+        # observes through.
+        # Push job state to the screen. After ai_departments only so the
+        # WebSocket manager exists; polling is the fallback if it does not.
+        .register(
+            "ai_job_progress",
+            F.init_ai_job_progress,
+            required=False,
+            deps=["config"],
+        )
+        # Spec §12 agent-to-agent messaging. Depends on event_bus because that
+        # is the transport its cross-worker leg publishes through; in-process
+        # delivery works with or without this factory.
+        .register(
+            "ai_agent_bus",
+            F.init_ai_agent_bus,
+            required=False,
+            deps=["event_bus"],
+        )
+        # Track S. Off unless AI_IMPROVE_CYCLE_HOURS is a positive number, and
+        # it files proposals rather than applying anything. After ai_departments
+        # because the walk it runs is the same one exposed there.
+        .register(
+            "ai_improvement_cycle",
+            F.init_ai_improvement_cycle,
+            required=False,
+            deps=["config"],
+        )
+        .register(
+            "ai_awareness",
+            F.init_ai_awareness,
+            required=False,
+            deps=["ai_memory", "ai_departments"],
+        )
+        # The agentic loop's caller. required=False for the same reason as the
+        # rest of Cluster A: a health sweep failing to start must never stop
+        # the trading platform from starting.
+        # Tier 3.2: the AI speaks first when risk crosses a threshold. After the
+        # agent bus because the trigger it installs subscribes to it.
+        .register(
+            "ai_risk_notices",
+            F.init_ai_risk_notices,
+            required=False,
+            deps=["ai_agent_bus"],
+        )
+        .register(
+            "ai_triggered_tasks",
+            F.init_ai_triggered_tasks,
+            required=False,
+            deps=["ai_agent_bus"],
+        )
+        .register(
+            "ai_agent_sweep",
+            F.init_ai_agent_sweep,
+            required=False,
+            deps=["ai_memory", "ai_departments", "ai_triggered_tasks"],
         )
         .register(
             "online_learner_store",
@@ -2852,7 +3965,7 @@ def build_component_registry(app, feature_flags):
             "continuous_learning",
             F.init_continuous_learning,
             required=False,
-            deps=["inference_engine", "model_registry"],
+            deps=["inference_engine", "model_registry", "event_bus"],
         )
         .register(
             "tenant_isolation",
@@ -2893,8 +4006,8 @@ async def init_trading_engine(s: Any) -> Any | None:
         logger.info("HopeFXEngine initialised and wired to app_state.engine")
 
         # ── Gated, non-blocking auto-start ────────────────────────────────────
-        # Paper mode auto-starts so the engine is online and paper-trades when a
-        # data feed is present. LIVE trading is NEVER auto-started: it requires
+        # Startup only initialises the engine unless the operator opts in.
+        # Live trading requires
         # BOTH ENGINE_AUTOSTART=true AND LIVE_TRADING_ENABLED=true, and still
         # passes the kill switch + Sharpe/CI deployment gates before any real
         # order. start() runs as a background task so a slow/absent price feed
@@ -2906,7 +4019,7 @@ async def init_trading_engine(s: Any) -> Any | None:
                 and os.getenv("LIVE_TRADING_ENABLED", "false").lower() == "true"
             )
         else:
-            autostart = os.getenv("ENGINE_AUTOSTART", "true").lower() == "true"
+            autostart = os.getenv("ENGINE_AUTOSTART", "false").lower() == "true"
 
         if autostart:
 
@@ -3169,6 +4282,146 @@ async def init_chaos_controller(s: Any) -> Any | None:
         return None
 
 
+def _seed_drawdown_peak(risk, peak: float) -> None:
+    """Raise the risk manager's high-water mark to ``peak`` before equity is set.
+
+    Replays the peak as an equity observation, which is how the mark is
+    established in normal operation, so DrawdownTracker and RiskState stay
+    consistent with each other rather than being poked at directly. The caller
+    immediately follows with the real equity, so the peak is the only lasting
+    effect.
+    """
+    try:
+        risk.update_equity(peak)
+    except Exception as exc:  # pragma: no cover - defensive
+        logger.error(
+            "HOT-STANDBY: could not restore drawdown peak %.2f — the promoted pod "
+            "will measure drawdown against a fresh peak: %s",
+            peak,
+            exc,
+        )
+
+
+def restore_engine_state_after_promotion(engine, snapshot) -> list[str]:
+    """Push a hot-standby snapshot back into the live engine. Returns what was restored.
+
+    Two different classes are named ``HopeFXEngine``: the root ``hopefx_engine``
+    module's — which is what ``init_engine`` actually wires into
+    ``s.hopefx_engine`` — and ``execution.hopefx_engine``'s. The promotion
+    callback was written against the latter. It set
+    ``_open_positions``/``_current_equity`` and then reached for
+    ``_dd_tracker``/``_intra_monitor``, and the root engine has none of those
+    four; it has ``_risk_manager``.
+
+    So on every real promotion the first two assignments quietly created orphan
+    attributes nothing reads, and the third raised ``AttributeError``. The
+    promoted pod restored *nothing* — no equity, no drawdown state, no
+    intra-trade state — and the only trace was a single
+    ``on_promote_callback failed`` line inside the replicator.
+
+    Equity is restored through ``RiskManager.update_equity`` rather than by
+    poking the drawdown tracker directly: it syncs the tracker *and*
+    re-evaluates the auto-halt drawdown limits, so a pod promoted into a breach
+    halts instead of trading on with a fresh-looking peak.
+
+    The position *count* is deliberately not synthesised. On the root engine
+    ``RiskState.open_positions`` is re-derived from ``_open_positions_list``, so
+    seeding it here would just be overwritten; whatever cannot be restored is
+    named in the log rather than faked.
+    """
+    if engine is None:
+        logger.error("HOT-STANDBY: promoted with no engine — state NOT restored")
+        return []
+
+    restored: list[str] = []
+    missing: list[str] = []
+
+    if hasattr(engine, "_open_positions"):
+        engine._open_positions = snapshot.positions
+        restored.append("positions")
+    else:
+        missing.append("positions")
+
+    # An empty snapshot means "there was no state to replicate", NOT "equity is
+    # zero". Feeding 0.0 into the risk manager makes DrawdownTracker reject it as
+    # invalid and fail CLOSED at 100% drawdown, which auto-halts trading and
+    # latches the kill switch — observed on main, where a standby promoted with
+    # no replicated state produced:
+    #     DrawdownTracker.update: invalid equity=0.0 balance=0.0 — failing CLOSED
+    #     RiskManager: TRADING HALTED — auto_halt:drawdown=100.00%>=10.0%
+    #     KILL SWITCH ACTIVATED
+    # Halting is the safe direction to be wrong in, but halting a healthy system
+    # because the snapshot was empty is still wrong. Skip the restore and say so.
+    equity = float(getattr(snapshot, "equity", 0.0) or 0.0)
+    equity_usable = math.isfinite(equity) and equity > 0.0
+
+    if hasattr(engine, "_current_equity") and equity_usable:
+        engine._current_equity = equity
+
+    # Prefer the risk manager: it re-arms the auto-halt gates.
+    risk = getattr(engine, "_risk_manager", None) or getattr(engine, "_risk", None)
+    if risk is not None and hasattr(risk, "update_equity") and not equity_usable:
+        logger.error(
+            "HOT-STANDBY: promoted with no usable equity in the snapshot (equity=%r) — "
+            "risk state NOT restored, leaving the risk manager on its own accounting "
+            "rather than halting on a phantom 100%% drawdown",
+            getattr(snapshot, "equity", None),
+        )
+        missing.append("equity/drawdown")
+    elif risk is not None and hasattr(risk, "update_equity"):
+        # Restore the drawdown peak BEFORE the equity, or the gate is armed
+        # against the wrong reference. A freshly promoted pod has never seen the
+        # primary's high-water mark, so feeding it only the current equity makes
+        # that equity its peak: drawdown reads 0%, and a pod whose primary had
+        # already auto-halted resumes trading mid-breach. Measured, with a 120k
+        # peak, 105k restored equity and a 10% cap:
+        #     primary   dd=12.50%  halted=True
+        #     promoted  dd= 0.00%  halted=False   (before this)
+        # max() so a snapshot that somehow carries a lower peak can only ever
+        # tighten the gate, never loosen it.
+        peak = float(getattr(snapshot, "peak_equity", 0.0) or 0.0)
+        if math.isfinite(peak) and peak > equity:
+            _seed_drawdown_peak(risk, peak)
+            restored.append(f"drawdown-peak={peak:.2f}")
+        risk.update_equity(equity)
+        restored.append("equity+drawdown+halt-gates")
+    elif hasattr(engine, "_dd_tracker"):
+        engine._dd_tracker.update(equity=snapshot.equity)
+        restored.append("equity+drawdown")
+    else:
+        missing.append("equity/drawdown")
+
+    if hasattr(engine, "_intra_monitor"):
+        engine._intra_monitor.update_equity(snapshot.equity)
+        restored.append("intra-trade")
+    else:
+        missing.append("intra-trade")
+
+    if not restored:
+        logger.error(
+            "HOT-STANDBY: promoted but %s exposes none of the expected state "
+            "attributes — positions and equity NOT restored",
+            type(engine).__name__,
+        )
+        return []
+
+    logger.info(
+        "HOT-STANDBY: engine state restored [%s] on %s — positions=%d equity=%.2f",
+        ", ".join(restored),
+        type(engine).__name__,
+        len(snapshot.positions),
+        snapshot.equity,
+    )
+    if missing:
+        logger.warning(
+            "HOT-STANDBY: %s does not carry %s — left to normal broker/risk "
+            "reconciliation, NOT restored from the snapshot",
+            type(engine).__name__,
+            ", ".join(missing),
+        )
+    return restored
+
+
 async def init_hot_standby(s: Any) -> Any | None:
     """
     Initialise HotStandbyReplicator for position-state replication and
@@ -3201,18 +4454,7 @@ async def init_hot_standby(s: Any) -> Any | None:
                 len(snapshot.positions),
                 snapshot.equity,
             )
-            # Restore open positions into the execution engine if available
-            engine = getattr(s, "hopefx_engine", None)
-            if engine is not None:
-                engine._open_positions = snapshot.positions
-                engine._current_equity = snapshot.equity
-                engine._dd_tracker.update(equity=snapshot.equity)
-                engine._intra_monitor.update_equity(snapshot.equity)
-                logger.info(
-                    "HOT-STANDBY: engine state restored — positions=%d equity=%.2f",
-                    len(snapshot.positions),
-                    snapshot.equity,
-                )
+            restore_engine_state_after_promotion(getattr(s, "hopefx_engine", None), snapshot)
 
         async def _on_demote() -> None:
             logger.critical("HOT-STANDBY DEMOTED: this pod lost the leader key")
@@ -3325,13 +4567,25 @@ async def init_multi_source_feed(s: Any) -> Any:
             logger.info(msg)
 
     try:
-        from data_feed.multi_source_feed import MultiSourceTickFeed
-
         # Allow operator to restrict symbols via env var (comma-separated).
         symbols_env = os.getenv("MULTI_FEED_SYMBOLS", "").strip()
         symbols = [s.strip() for s in symbols_env.split(",") if s.strip()] if symbols_env else None
 
-        feed = MultiSourceTickFeed(symbols=symbols)
+        # Construct through the factory so the module-level singleton is set.
+        #
+        # This used to call MultiSourceTickFeed(...) directly, which leaves
+        # `_feed_instance` as None. get_feed_status() reads that singleton, so
+        # every consumer of it — security/diagnostics.py and the health checks —
+        # reported
+        #
+        #     data_feeds_module  WARNING
+        #     Data feed singleton has not been initialised
+        #
+        # on a deployment whose feed was constructed, started, and polling. The
+        # feed was fine; the status accessor was looking at a different object.
+        from data_feed.multi_source_feed import get_multi_source_feed
+
+        feed = get_multi_source_feed(symbols=symbols)
 
         # Bridge: push every validated tick into the broker price table and
         # execution engine last-tick cache so all downstream components see
@@ -3677,10 +4931,45 @@ async def init_decision_engine(s: Any) -> Any:
             try:
                 from risk.gatekeeper import Gatekeeper
 
-                gatekeeper = Gatekeeper(orchestrator=getattr(s, "data_orchestrator", None))
+                # `data_orchestrator` is assigned nowhere in this codebase.
+                # core/startup_helpers.py stores the live one as
+                # `data_layer_orchestrator`, one word away, so this read always
+                # produced None and the Gatekeeper ran unwired — and because a
+                # missing orchestrator used to score a perfect 1.0 rather than
+                # raising, nothing ever surfaced it.
+                _gk_orch = (
+                    getattr(s, "data_layer_orchestrator", None)
+                    or getattr(s, "data_orchestrator", None)
+                    or getattr(s, "orchestrator", None)
+                )
+                if _gk_orch is None:
+                    logger.warning(
+                        "init_decision_engine: no data-layer orchestrator on app_state — the "
+                        "Gatekeeper's data-quality gate will block every signal until one is wired"
+                    )
+                gatekeeper = Gatekeeper(
+                    orchestrator=_gk_orch,
+                    risk_manager=getattr(s, "risk_manager", None),
+                )
                 logger.info("init_decision_engine: built Gatekeeper inline")
             except Exception as _gk_exc:
                 logger.warning("init_decision_engine: could not build Gatekeeper: %s", _gk_exc)
+
+        # Start the Gatekeeper's breach listener. It is the only production
+        # writer of _kill_active and the equity tracker, so without it gate
+        # checks 1 (kill switch), 3 (daily drawdown) and 4 (max drawdown)
+        # compare constants against their limits and can never fire.
+        # start() cannot be used here — it awaits the signal consumer forever.
+        # See docs/HARDENING_BACKLOG.md S2-02.
+        if gatekeeper is not None:
+            try:
+                gatekeeper.start_breach_listener()
+            except Exception as _gk_start_exc:
+                logger.error(
+                    "init_decision_engine: could not start Gatekeeper breach listener (%s) — "
+                    "its kill-switch and drawdown checks will not fire",
+                    _gk_start_exc,
+                )
 
         trade_executor = getattr(s, "trade_executor", None)
         feature_engineer = getattr(s, "feature_engineer", None)
@@ -3753,10 +5042,14 @@ async def init_telemetry(s: Any) -> bool:
 async def init_dynamic_strategy_registry(s: Any) -> Any | None:
     """Initialise the Dynamic Strategy Registry."""
     try:
-        from strategies.dynamic_registry import DynamicStrategyRegistry
+        from strategies.dynamic_registry import get_dynamic_registry
 
-        registry = DynamicStrategyRegistry()
-        await registry.start()
+        # The API routes all resolve the module singleton.  Startup must start
+        # that exact object too; constructing a second registry here made
+        # "registered/active" state invisible across startup and HTTP callers.
+        registry = get_dynamic_registry()
+        if not registry._running:
+            await registry.start()
         s.dynamic_strategy_registry = registry
         logger.info(
             "DynamicStrategyRegistry initialised (%d strategy versions loaded)",
@@ -3789,18 +5082,45 @@ async def init_advanced_order_manager(s: Any) -> Any | None:
 async def init_continuous_learning(s: Any) -> Any | None:
     """Initialise the ML Continuous Learning Pipeline."""
     try:
-        from ml.continuous_learning import ContinuousLearningPipeline
+        from ml.continuous_learning import get_continuous_learning_pipeline
 
         inference_engine = getattr(s, "inference_engine", None)
         model_registry = getattr(s, "model_registry", None)
-        # ContinuousLearningPipeline takes no constructor args; inject the
-        # optional collaborators after construction if it exposes the attributes.
-        pipeline = ContinuousLearningPipeline()
-        if inference_engine is not None and hasattr(pipeline, "inference_engine"):
+        event_bus = getattr(s, "event_bus", None)
+        if model_registry is None:
+            raise RuntimeError("Continuous learning requires the real ModelRegistry instance")
+        if event_bus is None:
+            raise RuntimeError("Continuous learning requires the real EventBus instance")
+
+        # Continuous learning consumes the same durable tick history the rest
+        # of the data layer writes. Creating the singleton here does not create
+        # a second backend; AsyncTickStore wraps get_tick_store().
+        from data_layer.tick_store import get_async_tick_store
+
+        data_store = get_async_tick_store()
+
+        # The module singleton, not a fresh ContinuousLearningPipeline().
+        #
+        # This constructed its own instance and started that, while every
+        # endpoint in api/ml_ops.py reads get_continuous_learning_pipeline() —
+        # a different object, lazily constructed on first request and never
+        # started. So the ML-Ops page reported the state of a pipeline nobody
+        # was running: PIPELINE Stopped, RETRAIN STATE idle, DRIFT CHECKS 0,
+        # "No shadow deployments", "No retrain history yet" — while the real
+        # pipeline ran unobserved, and the page's retrain button pushed work
+        # into the idle copy.
+        #
+        # Sharing one instance also stops two pipelines from independently
+        # running drift checks and promotions against the same models, which is
+        # the worse failure the split was one step away from.
+        pipeline = get_continuous_learning_pipeline()
+        if inference_engine is not None:
             pipeline.inference_engine = inference_engine
-        if model_registry is not None and hasattr(pipeline, "model_registry"):
-            pipeline.model_registry = model_registry
-        await pipeline.start()
+        await pipeline.start(
+            model_registry=model_registry,
+            data_store=data_store,
+            event_bus=event_bus,
+        )
         s.continuous_learning = pipeline
         logger.info("ContinuousLearningPipeline initialised")
         return pipeline

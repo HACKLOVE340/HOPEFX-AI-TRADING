@@ -1,6 +1,36 @@
 # Deployment Guide
 
-> Current version: **v11.0.0** — Python 3.12 required (matches `python:3.12-slim` Docker image). API server listens on port **8000**.
+> **Authoritative** for every deployment target — this table routes to the one
+> guide per target. Python **3.12** (matches the `python:3.12-slim` Docker image).
+> API server listens on port **8000**.
+
+## Pick your target
+
+| Target | Guide | Entry point |
+|---|---|---|
+| macOS laptop | [`docs/LOCAL_DEVELOPMENT.md`](docs/LOCAL_DEVELOPMENT.md) | `./start.sh` |
+| Windows PC | [`docs/LOCAL_DEVELOPMENT.md`](docs/LOCAL_DEVELOPMENT.md) | `.\start.ps1` or `start.bat` |
+| Linux VPS — bare Ubuntu server, nothing installed | [Option 1A](#option-1a-bare-server-one-command) below | `deployments/vps_bootstrap.sh` |
+| Linux VPS — Docker already installed | [Option 1](#option-1-docker-deployment-recommended) below | `scripts/bootstrap_env.py`, then `docker compose up -d` |
+| Push-to-deploy from GitHub `main` | [`deployments/DEPLOY_VPS.md`](deployments/DEPLOY_VPS.md) | `.github/workflows/deploy.yml` → `deployments/deploy.sh` |
+| Updating a running deployment | [`docs/UPDATE_RUNBOOK.md`](docs/UPDATE_RUNBOOK.md) | `git pull --ff-only` + rebuild |
+| "container hopefx-ai-trading-app-1 is unhealthy" | — | `bash scripts/diagnose_deploy.sh` |
+| Kubernetes | [Kubernetes / Helm](#kubernetes--helm-not-verified) below — **not verified** | `helm/hopefx/` |
+
+`docs/DEPLOYMENT.md` was a second copy of this guide that had drifted; it is now
+a pointer here. Files that look like deployment tooling but belong to no
+supported path are listed under [Not part of any supported path](#not-part-of-any-supported-path).
+
+## What was verified, and how (2026-10-01)
+
+| Step | Status |
+|---|---|
+| `.env` from `scripts/bootstrap_env.py` and from `deployments/gen_env.sh` | **Executed**; both pass `config/startup_validator.py` in production mode. |
+| `docker-compose.yml` `postgres` + `redis` with those secrets | **Executed**; both healthy (Redis `requirepass` enforced). |
+| Dockerfile stage 1 (`npm ci --legacy-peer-deps`, Vite build) | **Executed**: 738 packages, built. |
+| Dockerfile stage 2 (`apt-get`, `pip install`) | **Not executed** — the sandbox's egress policy denied `deb.debian.org`. |
+| The image's CMD (`scripts/preflight.sh && python app.py`) with the app service's resolved Compose environment, Python 3.12 | **Executed** on the host against those containers: preflight 9/9 (migrations on Postgres), `/health` 200, `/ready` `true` with all 11 components healthy, `/`, `/login`, `/register`, `/dashboard`, `/admin` byte-identical to the built shell, superadmin login 200. |
+| `deployments/vps_bootstrap.sh`, `deployments/deploy.sh`, host Caddy/nginx, certbot | **Read only** — they need root, DNS and a real certificate. Compose behaviour they rely on was executed. |
 
 ## Prerequisites
 
@@ -14,6 +44,28 @@
 
 ## Deployment Options
 
+### Option 1A: bare server, one command
+
+On a freshly installed Ubuntu 22.04/24.04 VPS whose DNS `A` record already
+points at it, `deployments/vps_bootstrap.sh` does everything in Option 1 plus
+the firewall, a Let's Encrypt certificate through the bundled nginx, and
+renewal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/HACKLOVE340/HOPEFX-AI-TRADING/main/deployments/vps_bootstrap.sh -o vps_bootstrap.sh
+bash vps_bootstrap.sh your-domain.com you@example.com
+```
+
+It is safe to re-run. Until 2026-10-01 it could not finish on a bare server:
+the bundled nginx had moved behind the `standalone-proxy` Compose profile, the
+script never enabled it, and certbot's HTTP-01 challenge found nothing on port
+80. It now enables the profile and writes `COMPOSE_PROFILES=standalone-proxy`
+into `.env`, so later deploys keep nginx. That fix is held by a test, not by a
+run on a real server — see the table above.
+
+If something else already owns ports 80/443 (Traefik, Caddy, a host nginx), use
+Option 1 instead and see `deployments/DEPLOY_VPS.md` §5.
+
 ### Option 1: Docker Deployment (Recommended)
 
 #### 1. Install Docker and Docker Compose
@@ -23,9 +75,10 @@
 curl -fsSL https://get.docker.com -o get-docker.sh
 sudo sh get-docker.sh
 
-# Install Docker Compose
-sudo apt-get update
-sudo apt-get install docker-compose
+# Every script here calls the Compose PLUGIN — `docker compose`, with a space.
+# If this fails, install it (do not install the old standalone `docker-compose`
+# package instead; nothing in this repository is tested on it):
+docker compose version || sudo apt-get install -y docker-compose-plugin
 ```
 
 #### 2. Clone Repository
@@ -38,45 +91,125 @@ cd HOPEFX-AI-TRADING
 #### 3. Configure Environment
 
 ```bash
-# Copy environment template
-cp .env.example .env
-
-# Edit with production values
-nano .env
+python3 scripts/bootstrap_env.py --domain your-domain.com
 ```
 
-**Required environment variables:**
+This writes `.env` (mode 0600) from `.env.example` with a freshly generated value
+for every secret, and prints the superadmin, admin, trader and Grafana passwords
+once — **save them before you close the terminal.**
+
+Do not copy `.env.example` by hand. It ships fourteen `CHANGE_ME_*` placeholders,
+and startup validation rejects every one of them in production. A missed
+placeholder does not announce itself; the deploy stops with
+
+```
+dependency failed to start: container hopefx-ai-trading-app-1 is unhealthy
+```
+
+which is `sys.exit(1)` inside startup validation, seen from outside the
+container. To read the actual reason:
+
 ```bash
-# Security (CRITICAL - Generate unique values!)
-CONFIG_ENCRYPTION_KEY=$(python -c "import secrets; print(secrets.token_hex(32))")
-CONFIG_SALT=$(python -c "import secrets; print(secrets.token_hex(16))")
-
-# Database
-POSTGRES_PASSWORD=$(python -c "import secrets; print(secrets.token_hex(16))")
-POSTGRES_USER=hopefx_admin
-
-# Application
-APP_ENV=production
+docker compose logs app | grep -A 20 "STARTUP VALIDATION FAILED"
 ```
+
+Three of those placeholders also have to agree with each other —
+`DATABASE_URL`, `POSTGRES_PASSWORD` and `DB_PASSWORD` are one credential written
+three times — which is the part hand-editing tends to get wrong in a way that
+only shows up as a database the app cannot log in to. The generator handles it.
+
+### `.env` is the only file the containers read
+
+Every service in `docker-compose.yml` declares `env_file: .env`, which always
+resolves to `.env` next to the compose file. **That is not the same thing as the
+`--env-file` command-line flag**, which only replaces the file used for `${VAR}`
+substitution *inside* the compose file.
+
+Conflating the two fails silently. Generate secrets to some other path, start the
+stack with `--env-file` pointing at it, and every container comes up holding
+whatever the old `.env` contained. Nothing reports a problem — the deploy simply
+behaves as though the new values were never written, because for the containers
+they were not.
+
+So run the generator with its default output. It warns if you send it elsewhere.
+
+Useful flags:
+
+```bash
+# regenerate over an existing .env (keeps a timestamped backup)
+#
+# ONLY on a deployment that has never started. --force mints a NEW
+# POSTGRES_PASSWORD, and Postgres applies that variable exactly once, when it
+# initialises an empty data volume. Once the volume exists it keeps the password
+# it was created with, so regenerating leaves the app presenting a password the
+# database has never heard of:
+#
+#     FATAL:  password authentication failed for user "hopefx"
+#
+# If the stack has already run, either recreate the volume (destroys the data)
+# or keep the .env you have. Do not regenerate to "start clean" — that is what
+# breaks it.
+python3 scripts/bootstrap_env.py --domain your-domain.com --force
+
+# only the ~28 variables a production deploy requires, as bare NAME=VALUE
+# lines — for hosting control panels whose environment editor takes one
+# Name/Value pair per row and imports comment lines as variables named '#'
+python3 scripts/bootstrap_env.py --domain your-domain.com --minimal
+
+# NAME=VALUE lines only, full variable set
+python3 scripts/bootstrap_env.py --domain your-domain.com --no-comments
+```
+
+If a hosting panel manages the environment for you, paste the `--minimal` output
+into it **and** make sure the panel is what writes `.env` — otherwise a stale
+`.env` on disk silently wins over everything you typed into the panel.
+
+`deployments/gen_env.sh your-domain.com` is the shell equivalent, and is what
+`vps_bootstrap.sh` runs inline. It also writes `.env.paste.txt` for hosting
+control panels. Either generator is fine; do not run both.
+
+`DB_ENCRYPTION_KEY` — the column-level encryption for stored 2FA seeds — is
+generated for **new** deployments only. Do not add it by hand to a deployment
+whose users have already enrolled in 2FA: their seeds were stored before the
+key existed, read back as empty, and those users are locked out until they
+re-enrol.
+
+Things the generator deliberately leaves for you, because they come from
+third-party accounts you set up after the platform is running:
+
+| Variable | Needed for |
+|----------|-----------|
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Billing. Set both, then `FEATURE_BILLING_SUBSCRIPTION=true` and restart. It ships **off** — left on with no webhook secret, startup validation hard-fails and the deploy never comes up. |
+| `OANDA_API_KEY`, `OANDA_ACCOUNT_ID` | Live/practice OANDA execution. Paper trading works without them. |
+| `FINNHUB_API_KEY` | Live economic calendar. Falls back to a hardcoded schedule. |
+| `ANTHROPIC_API_KEY` | AI chat. Stub responses without it. |
+
+None of these block startup.
 
 #### 4. Build and Start
 
 ```bash
 # Build images
-docker-compose build
+docker compose build
 
 # Start services
-docker-compose up -d
+docker compose up -d
+
+# Accounts: the app seeds superadmin@, admin@ and trader@hopefx.io at startup
+# from the BOOTSTRAP_* passwords in .env. This re-runs the superadmin seed
+# explicitly and is safe to skip.
+docker compose exec app python3 scripts/bootstrap_prod.py
 
 # Check logs
-docker-compose logs -f hopefx-app
+docker compose logs -f app
 ```
 
 #### 5. Verify Deployment
 
 ```bash
-# Check health
+# Check health — /ready turns true once background start-up finishes
 curl http://localhost:8000/health
+curl http://localhost:8000/ready
 
 # Check admin panel
 open http://localhost:8000/admin
@@ -95,8 +228,10 @@ open http://localhost:8000/docs
 # Update system
 sudo apt-get update && sudo apt-get upgrade -y
 
-# Install dependencies
-sudo apt-get install -y python3.10 python3.10-venv python3-pip redis-server postgresql
+# Install dependencies. 3.12 is not a preference: the committed model
+# artifacts under ml/saved_models/ are pickled by CI on 3.12, and a
+# different interpreter here loads them at your own risk.
+sudo apt-get install -y python3.12 python3.12-venv python3.12-dev python3-pip redis-server postgresql
 ```
 
 #### 2. Create Application User
@@ -118,7 +253,7 @@ cd /opt/hopefx-ai-trading
 git clone https://github.com/HACKLOVE340/HOPEFX-AI-TRADING.git .
 
 # Create virtual environment
-python3.10 -m venv venv
+python3.12 -m venv venv
 source venv/bin/activate
 
 # Install dependencies
@@ -139,10 +274,12 @@ EOF
 #### 5. Configure Application
 
 ```bash
-# Copy environment template
-cp .env.example .env
+# Generate secrets (never copy .env.example — startup validation rejects it)
+python3 scripts/bootstrap_env.py --domain your-domain.com
 
-# Edit configuration
+# The generator targets Docker Compose: point the two DSNs at this host instead
+# (DATABASE_URL / REDIS_URL use the hosts `postgres` and `redis`, which only
+# exist inside Compose), using the password you gave PostgreSQL above.
 nano .env
 ```
 
@@ -278,29 +415,55 @@ sudo iotop
 
 ## Backup Strategy
 
+> **A backup that has never been restored is not a backup.** The restore
+> procedure, and what to do when a backup refuses to verify, is
+> [`docs/runbooks/database-restore.md`](docs/runbooks/database-restore.md).
+> Walk it once before you need it.
+
 ### 1. Database Backups
+
+The application already takes verified snapshots on a schedule —
+`celery_app.database_backup` runs `database/backup.py` every 24 hours and then
+`database/restore.py::verify_backup` on what it wrote, reporting `unverified`
+rather than `ok` when the artefact cannot be restored. **Prefer that.** The
+script below exists for hosts that do not run the Celery worker.
 
 ```bash
 # Create backup script
 cat > /opt/hopefx-ai-trading/backup.sh << 'EOF'
 #!/bin/bash
+# `pipefail` is load-bearing, not style. Without it `pg_dump | gzip` reports
+# GZIP's exit status, so a failed dump exits 0 and writes a ~20-byte file while
+# the script prints "Backup completed". Verified by running it.
+set -euo pipefail
+
 BACKUP_DIR="/opt/hopefx-ai-trading/backups"
 DATE=$(date +%Y%m%d_%H%M%S)
+DUMP="$BACKUP_DIR/db_$DATE.sql.gz"
 
 # Backup PostgreSQL
-pg_dump -U hopefx_admin hopefx_trading | gzip > $BACKUP_DIR/db_$DATE.sql.gz
+pg_dump -U hopefx_admin hopefx_trading | gzip > "$DUMP"
+
+# Verify it is restorable BEFORE trusting it or rotating anything away.
+# Exits non-zero on an empty, truncated, unrecognised or contentless dump.
+cd /opt/hopefx-ai-trading
+python -m database.restore --verify "$DUMP"
 
 # Backup configuration
-tar -czf $BACKUP_DIR/config_$DATE.tar.gz .env credentials/
+tar -czf "$BACKUP_DIR/config_$DATE.tar.gz" .env credentials/
 
-# Keep only last 30 days
-find $BACKUP_DIR -name "*.gz" -mtime +30 -delete
+# Keep only last 30 days — after verification, never before
+find "$BACKUP_DIR" -name "*.gz" -mtime +30 -delete
 
-echo "Backup completed: $DATE"
+echo "Backup verified and completed: $DATE"
 EOF
 
 chmod +x /opt/hopefx-ai-trading/backup.sh
 ```
+
+**Check the cron output, not just the file listing.** A directory full of `.gz`
+files is not evidence of a working backup; a non-zero exit from the verify step
+is evidence of a broken one.
 
 ### 2. Automated Backups
 
@@ -555,7 +718,7 @@ credentials before it will connect in production (`APP_ENV=production`).
 2. Fill in all `<CHANGE_ME_*>` values in `fix.cfg.local`
 3. Set `FIX_CONFIG_FILE=fix.cfg.local` in your `.env`
 4. Set `FIX_SENDER_COMP_ID`, `FIX_TARGET_COMP_ID`, `FIX_HOST`, `FIX_PORT` in `.env`
-5. Run the pre-flight check: `python deployment_guide.py`
+5. Run the pre-flight check: `bash scripts/preflight.sh` (the container runs it on every start)
 6. **Never commit `fix.cfg.local`** — it contains credentials (already in `.gitignore`)
 
 ---
@@ -574,7 +737,55 @@ credentials before it will connect in production (`APP_ENV=production`).
 - [ ] Set up alerting (Discord/Telegram/Email)
 - [ ] Complete FIX onboarding with broker (see §FIX Onboarding above)
 - [ ] Set FIX_SENDER_COMP_ID / FIX_TARGET_COMP_ID / FIX_HOST in .env
-- [ ] Run `python deployment_guide.py` — all checks must pass
+- [ ] `bash scripts/preflight.sh` passes, and `curl localhost:8000/ready` returns `{"ready":true}`
+
+---
+
+## Database Migrations
+
+`scripts/preflight.sh` runs `alembic upgrade head` before every container start,
+so a Compose deployment migrates itself (measured 2026-10-01: a fresh Postgres
+volume migrated to head on first start). By hand:
+
+```bash
+alembic current          # current revision
+alembic upgrade head     # apply pending migrations
+alembic downgrade -1     # roll back one (if needed)
+```
+
+---
+
+## Kubernetes / Helm (not verified)
+
+Carried over from the retired `docs/DEPLOYMENT.md`; **nothing below was run in
+the 2026-10-01 consolidation.** The chart is `helm/hopefx/`. Its secret must
+carry every value the production generators produce — generate a `.env` with
+`scripts/bootstrap_env.py` and load it, rather than listing secrets by hand:
+
+```bash
+kubectl create namespace hopefx
+kubectl create secret generic hopefx-secrets --namespace hopefx --from-env-file=.env
+helm upgrade --install hopefx helm/hopefx/ --namespace hopefx \
+  --set image.tag=<git-sha> --set app.env=production --atomic --timeout 5m
+kubectl rollout status deployment/hopefx --namespace hopefx
+helm rollback hopefx --namespace hopefx      # roll back
+```
+
+---
+
+## Not part of any supported path
+
+Measured 2026-10-01; kept until the owner decides, listed so nobody follows them.
+
+| File | Why not |
+|---|---|
+| `deploy.sh` (repository root) | GoDaddy-era script. Prompts the operator to type each secret and writes them unquoted; generates no `DB_ENCRYPTION_KEY`; relies on `--scale nginx=0`. Superseded by `deployments/vps_bootstrap.sh`. |
+| `deploy.py` | Unreferenced. `--dry-run` still makes ten real health-check calls to `app.hopefx.ai`, then "rolls back". |
+| `deployment_guide.py` | Reports "Dockerfile uses 3.10" (it is 3.12) and fails a paper deployment for missing OANDA keys. Use `scripts/preflight.sh`. |
+| `docker/docker-compose.yml` | Cannot build: its Dockerfile path resolves to `docker/docker/Dockerfile`, which does not exist. |
+| `deployment/docker-compose.yml` + `deployment/Dockerfile` | Builds on an older Python than the 3.12 the models are pickled on, Postgres 15, and publishes a password-less Redis and Postgres on all interfaces. |
+| `quickstart.py` | Writes to `/mnt/kimi/output/…` and exits 1 on every OS. |
+| `scripts/start_dev.bat` | Installs a hand-picked subset of dependencies into the system Python; superseded by `start.bat`. |
 
 ---
 
@@ -582,7 +793,7 @@ credentials before it will connect in production (`APP_ENV=production`).
 
 For deployment issues:
 - GitHub Issues: https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/issues
-- Documentation: See INSTALLATION.md, SECURITY.md
+- Documentation: See docs/LOCAL_DEVELOPMENT.md, docs/UPDATE_RUNBOOK.md, SECURITY.md
 
 ---
 

@@ -213,6 +213,39 @@ class TestCircuitBreakerFaultInjection:
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture
+def _data_layer_reports_safe(monkeypatch):
+    """A data layer that says it is safe to trade.
+
+    These tests inject *broker* faults; the data layer is not their subject.
+    They previously passed without saying so because the safety gate read
+    ``if orchestrator._started and not orchestrator.is_safe_to_trade()`` and the
+    real singleton is never started in a unit test, so the check was skipped
+    entirely (F84). With the gate failing closed, the assumption has to be
+    stated.
+
+    Patched via sys.modules: data_layer/__init__.py binds `orchestrator` on the
+    package to a MarketDataOrchestrator instance, shadowing its own submodule.
+    """
+    import sys
+
+    import data_layer.orchestrator  # noqa: F401  — populate sys.modules
+
+    class _SafeOrchestrator:
+        _started = True
+
+        @staticmethod
+        def is_safe_to_trade() -> bool:
+            return True
+
+        @staticmethod
+        def get_latest_tick(_symbol):
+            return None
+
+    monkeypatch.setattr(sys.modules["data_layer.orchestrator"], "orchestrator", _SafeOrchestrator(), raising=False)
+
+
+@pytest.mark.usefixtures("_data_layer_reports_safe")
 class TestExecutionEngineBrokerFaultInjection:
     """
     The ExecutionEngine must handle broker failures gracefully:
@@ -307,10 +340,18 @@ class TestExecutionEngineBrokerFaultInjection:
         mock_report.metadata = {"realised_pnl": 0.0}
         mock_report.request_id = "test-req-001"
         mock_report.status = ExecutionStatus.FILLED
+        mock_report.filled_quantity = 0.1
+        mock_report.average_price = 2000.0
 
         with (
             patch.object(engine, "_submit_to_broker", AsyncMock(return_value=mock_report)),
             patch.object(engine, "_run_pre_trade_gate", AsyncMock(return_value=None)),
+            # A14: an unpriced order is now refused by margin/leverage; this
+            # test's subject is post-fill side-effects, so those gates are
+            # stubbed like the pre-trade gate (they are covered in
+            # test_execution_engine_gates.py).
+            patch.object(engine, "_check_margin", AsyncMock(return_value=None)),
+            patch.object(engine, "_check_leverage", AsyncMock(return_value=None)),
             patch.object(engine, "_persist_to_redis", AsyncMock(side_effect=RuntimeError("redis down"))),
             patch.object(engine, "_record_tca", AsyncMock(side_effect=RuntimeError("tca down"))),
             patch.object(engine, "_notify_callbacks", AsyncMock(return_value=None)),

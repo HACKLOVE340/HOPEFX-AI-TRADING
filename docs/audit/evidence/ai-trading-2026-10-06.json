@@ -1,0 +1,201 @@
+{
+  "base_remote_head": "d8b18e811bae8b09feee546190f10d8a86b4726b",
+  "scope": "AI and trading runtime repairs; no production activation",
+  "fixes": [
+    "SQL authoritative memory across warm workers and explicit storage-unavailable responses",
+    "Job admission persistence, physical slot release, queued cancellation and atomic terminal truth",
+    "Legacy order/account/position/close callers use canonical authorization and risk gates",
+    "Running kill-switch singleton and unavailable controls refuse execution",
+    "Signal bracket propagation and measured partial-fill accounting",
+    "Pending or unverified broker replies never count as fills",
+    "Chart order size/quantity contract and measured UI/voice acknowledgement",
+    "Cone math import restored",
+    "Forward merge of memory and tick-time migration heads",
+    "AI routing preparation deduplicated per operation and deadline prevents extra generation",
+    "Broker normalization preserves executed fields only; executor rejects unidentifiable/unknown-quantity fills without clearing reconciliation intent and retains provisional-price tracking for confirmed exposure",
+    "Native and normalized partial-fill status aliases preserve position tracking",
+    "Signal caller refuses missing identity and boolean fill measurements"
+  ],
+  "verification": {
+    "initial_broad_run": {
+      "passed": 912,
+      "failed": 1,
+      "reason": "Existing overnight-financing fixture exhausted capital without reserving entry fees; corrected quantity with funds control unchanged"
+    },
+    "migration_and_cost_checks": {
+      "passed": 25
+    },
+    "independent_review": {
+      "passed": 32,
+      "blocking_findings": 0
+    },
+    "final_backend": {
+      "passed": 952,
+      "failed": 0,
+      "duration_seconds": 259.29,
+      "scope": "Integrated selected AI, paper/live safety, memory, self-improvement, prediction and migration suites before final broker-normalization follow-up"
+    },
+    "frontend_build": "PASS: tsc --noEmit and Vite production build",
+    "frontend_selected_tests": {
+      "passed": 27,
+      "suites": 5
+    },
+    "frontend_mounted_confirmation_tests": {
+      "passed": 12,
+      "suites": 2
+    },
+    "ruff": "PASS",
+    "gate_evidence": {
+      "gates": 41,
+      "proven": 41,
+      "unproven": 0
+    },
+    "skill_claims": {
+      "checked": 54,
+      "stale": 0
+    },
+    "doc_metrics": {
+      "documents": 13,
+      "stated_figures": 43,
+      "drifted": 0,
+      "unverifiable": 4,
+      "reason": "Synthetic source snapshot has no origin/main Git history"
+    },
+    "package_ownership": "PASS",
+    "final_focused_runtime_tests": {
+      "passed": 33
+    },
+    "migration_chain": {
+      "status": "PASS",
+      "migrations": 36,
+      "head": "cc8dd9ee0ff1"
+    },
+    "adapter_adjacent_tests": {
+      "passed": 212,
+      "failed": 0,
+      "duration_seconds": 7.69
+    },
+    "final_broker_and_signal_followups": {
+      "passed": 330,
+      "failed": 0,
+      "duration_seconds": 6.58
+    }
+  },
+  "remaining_unverified": [
+    "Real broker execution and deployed brokerless paper lifecycle",
+    "Redis multiworker durability and recovery during actual service outage",
+    "Actual local and hosted model inference latency; normal chat remains buffered",
+    "Full hosted CI: inspected failing jobs had runner_id=0 and no steps executed",
+    "Real voice, vision and device workloads",
+    "Absent model artifacts, owner strategy-definition and activation decisions; no new directional edge demonstrated",
+    "Generic orchestrator deadline and non-signal feed-outage evaluation paths need broader runtime proof"
+  ],
+  "registry": {
+    "total": 233,
+    "live": 233,
+    "staged": 0,
+    "planned": 0,
+    "discrepancies": 0,
+    "readiness_measured": 6,
+    "readiness_unknown_reachability": 227
+  },
+  "commands": [
+    "python -m pytest <selected_backend_test_files plus five added runtime/migration files> -q -o addopts=",
+    "python -m pytest tests/unit/test_migrations_run_over_a_create_all_database.py tests/unit/test_gate_i_migration_injections.py tests/unit/test_backtest_cost_accounting.py -q -o addopts=",
+    "npm run build",
+    "npm run test -- src/test/trade_acknowledgement_ui.test.tsx src/test/performance_partial_payload.test.ts src/test/review_tracking_wiring.test.ts src/test/security_fixes_api_contract.test.ts src/test/feed_status_api_contract.test.ts",
+    "npm run test -- src/test/order_entry_unprotected.test.tsx src/test/trade_acknowledgement_ui.test.tsx",
+    "ruff check .",
+    "python scripts/gate_evidence.py --check",
+    "python scripts/doc_metrics.py --check",
+    "python scripts/verify_skill_claims.py",
+    "python scripts/ci/gate_package_ownership.py",
+    "python -m pytest tests/unit/test_market_adapter_fill_integrity.py tests/unit/test_market_acknowledgement_truth.py tests/unit/test_trade_executor_against_real_connectors.py tests/unit/test_trade_executor_comprehensive.py tests/unit/test_stop_loss_slice.py tests/unit/test_brokers_base.py tests/unit/test_brokers_init.py -q -o addopts=",
+    "python -m pytest tests/unit/test_market_adapter_fill_integrity.py tests/unit/test_market_acknowledgement_truth.py tests/unit/test_trade_executor_against_real_connectors.py tests/unit/test_trade_executor_comprehensive.py tests/unit/test_stop_loss_slice.py tests/unit/test_brokers_base.py tests/unit/test_brokers_init.py tests/unit/test_signal_fill_protection.py tests/unit/test_signal_engine_functions.py tests/unit/test_core_signal_engine.py -q -o addopts="
+  ],
+  "selected_backend_test_files": [
+    "tests/unit/test_a_finding_becomes_a_proposal_two_humans_approve.py",
+    "tests/unit/test_agent_bus_and_task_graph.py",
+    "tests/unit/test_agent_deadline_is_enforced.py",
+    "tests/unit/test_agent_isolation.py",
+    "tests/unit/test_ai_agent_sweep.py",
+    "tests/unit/test_ai_job_correlation.py",
+    "tests/unit/test_ai_job_snapshot_recovery.py",
+    "tests/unit/test_ai_jobs_are_scoped_to_their_operator.py",
+    "tests/unit/test_auto_heal_github_pr.py",
+    "tests/unit/test_backtest_cost_accounting.py",
+    "tests/unit/test_backtest_costs_not_free.py",
+    "tests/unit/test_candidate_model_gate.py",
+    "tests/unit/test_capability_adapter_broker.py",
+    "tests/unit/test_capability_adapter_contract.py",
+    "tests/unit/test_capability_adapter_state.py",
+    "tests/unit/test_capability_audit_compliance.py",
+    "tests/unit/test_capability_audit_record.py",
+    "tests/unit/test_capability_audit_redaction.py",
+    "tests/unit/test_capability_broker_audit.py",
+    "tests/unit/test_capability_callers.py",
+    "tests/unit/test_capability_execution_boundary.py",
+    "tests/unit/test_capability_execution_classes.py",
+    "tests/unit/test_capability_reference_vertical_slice.py",
+    "tests/unit/test_capability_result_envelope.py",
+    "tests/unit/test_capability_screen_triage.py",
+    "tests/unit/test_capability_status_view.py",
+    "tests/unit/test_capability_untrusted_output.py",
+    "tests/unit/test_chat_memory_lifecycle.py",
+    "tests/unit/test_chat_memory_writers.py",
+    "tests/unit/test_concurrent_ai_jobs.py",
+    "tests/unit/test_core_live_trading_gate.py",
+    "tests/unit/test_dynamic_registry_is_memory_only.py",
+    "tests/unit/test_event_triggered_task_dispatcher.py",
+    "tests/unit/test_health_sweep_trigger.py",
+    "tests/unit/test_hub_capability_registry.py",
+    "tests/unit/test_job_progress_is_pushed_privately.py",
+    "tests/unit/test_job_terminal_slot_release.py",
+    "tests/unit/test_jobs_carry_streamed_output.py",
+    "tests/unit/test_jobs_survive_a_restart.py",
+    "tests/unit/test_kill_switch_stops_the_ai.py",
+    "tests/unit/test_legacy_auto_heal_approval_requires_dual_control.py",
+    "tests/unit/test_live_trading_gate.py",
+    "tests/unit/test_memory_governance_boundaries.py",
+    "tests/unit/test_memory_tiers_and_the_right_to_be_forgotten.py",
+    "tests/unit/test_net_edge_evaluator.py",
+    "tests/unit/test_net_edge_runner.py",
+    "tests/unit/test_operator_memory_durability.py",
+    "tests/unit/test_orchestration_does_not_starve_or_reorder.py",
+    "tests/unit/test_paper_balance_survives_restart.py",
+    "tests/unit/test_paper_runner.py",
+    "tests/unit/test_paper_runner_wires_the_gate.py",
+    "tests/unit/test_paper_trading_lifecycle.py",
+    "tests/unit/test_prediction_authoritative_evidence.py",
+    "tests/unit/test_prediction_components_use_right_inputs.py",
+    "tests/unit/test_prediction_contract_repairs.py",
+    "tests/unit/test_promotion_requires_skill_over_base_rate.py",
+    "tests/unit/test_signal_execution_score_contract.py",
+    "tests/unit/test_signal_fill_protection.py",
+    "tests/unit/test_trading_auth.py",
+    "tests/unit/test_trading_endpoints_are_isolated.py",
+    "tests/unit/test_trading_route_safety_parity.py",
+    "tests/unit/test_trading_unavailable_guards.py",
+    "tests/unit/test_ai_routing_overhead.py",
+    "tests/unit/test_assistant_deadline_no_duplicate_calls.py",
+    "tests/unit/test_market_acknowledgement_truth.py",
+    "tests/unit/test_migrations_run_over_a_create_all_database.py",
+    "tests/unit/test_gate_i_migration_injections.py"
+  ],
+  "red_first_followups": {
+    "signal_missing_identity_boolean_measurement": {
+      "failed": 3,
+      "then_passed": 112
+    },
+    "partial_fill_aliases": {
+      "failed": 5,
+      "then_passed": 85
+    },
+    "adapter_requested_value_fallback": {
+      "failed": 8
+    },
+    "executor_unknown_quantity_or_id": {
+      "failed": 4
+    }
+  }
+}

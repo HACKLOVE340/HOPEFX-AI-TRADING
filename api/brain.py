@@ -20,14 +20,34 @@ from __future__ import annotations
 import logging
 import asyncio
 import os
+import time
+from collections import OrderedDict
+from dataclasses import dataclass, field
 from datetime import datetime, timezone as _tz
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from api.auth import TokenPayload, get_current_user, require_role
+from core.ai_quota import ai_quota
+
+from strategies.strategy_execution_boundary import ExecutionScope
 
 logger = logging.getLogger(__name__)
+
+
+def _activation_scope() -> ExecutionScope:
+    """The scope this deployment actually activates at.
+
+    Derived from BROKER_TYPE rather than defaulted. The gate this feeds
+    (`StrategyExecutionBoundary`) previously took `ExecutionScope.RESEARCH` as
+    its default and short-circuited every check on it, so activation happened
+    under a scope no caller had chosen. Choosing here means the claim matches
+    what the registry then does -- it sets StrategyState.ACTIVE either way.
+    """
+    return ExecutionScope.PAPER if os.getenv("BROKER_TYPE", "paper").strip().lower() == "paper" else ExecutionScope.LIVE
+
 
 router = APIRouter(prefix="/api/brain", tags=["AI Brain"])
 
@@ -63,7 +83,25 @@ def _detect_llm_backend() -> tuple[str | None, str | None]:
     return None, None
 
 
-_NO_BACKEND_DETAIL = "No LLM backend configured. Set ANTHROPIC_API_KEY, OPENAI_API_KEY, or OLLAMA_BASE_URL."
+_NO_BACKEND_DETAIL = (
+    "No LLM backend configured. Set ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY, or run a local "
+    "model with Ollama (OLLAMA_BASE_URL, or LOCAL_MODEL_AUTOSTART=true)."
+)
+
+
+def _configured_primary():
+    """The operator-configured primary leg, or None when unset/unreadable.
+
+    Never fatal: a config-store problem must degrade to the environment
+    defaults below, not take the LLM endpoints down.
+    """
+    try:
+        from ai.gateway.chain import resolve_chain
+
+        return resolve_chain("reasoning")[0]
+    except Exception as exc:  # a settings read must not break inference
+        logger.debug("brain: could not resolve the configured model chain: %s", exc)
+        return None
 
 
 def _detect_llm_runtime() -> tuple[str | None, str | None]:
@@ -79,6 +117,17 @@ def _detect_llm_runtime() -> tuple[str | None, str | None]:
     key is set but OLLAMA_BASE_URL is configured.
     """
     backend, _api_key = _detect_llm_backend()
+
+    # The superadmin's configured primary wins when it names the backend we
+    # actually have credentials for. Before this, Platform Configuration's
+    # provider/model fields were written to the config store and read by
+    # nothing -- an operator could set them, save, and change nothing (D8).
+    # `_detect_llm_backend` stays as the credential-driven bootstrap: it decides
+    # which backend is *reachable*, and the chain decides which model on it.
+    configured = _configured_primary()
+    if configured is not None and configured.provider == backend:
+        return backend, configured.model
+
     if backend == "anthropic":
         return "anthropic", os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-6")
     if backend == "openai":
@@ -113,6 +162,15 @@ class GenerateResponse(BaseModel):
     backtest: BacktestSummary | None
     iterations: int
     error: str | None = None
+    #: "executed" (sandbox-compiled, backtested when candles were available) or
+    #: "static_only" (checked without running: model-written code execution is
+    #: off). Absent on older responses.
+    execution: str | None = None
+    #: What the user must know about this strategy — e.g. that it was not run.
+    notice: str | None = None
+    #: Which vendor/model wrote it. The chain decides.
+    provider: str | None = None
+    model: str | None = None
 
 
 class DeployRequest(BaseModel):
@@ -120,7 +178,7 @@ class DeployRequest(BaseModel):
     strategy_code: str
     symbol: str = "XAU_USD"
     timeframe: str = "H1"
-    mode: str = "paper"
+    mode: Literal["paper", "live"] = "paper"
 
 
 class DeployResponse(BaseModel):
@@ -129,14 +187,116 @@ class DeployResponse(BaseModel):
     strategy_id: str | None = None
     status: str | None = None
     validation_errors: list[str] | None = None
+    #: The dry run this deployment was admitted (or refused) on — §A24. Present
+    #: whenever one ran: reason code, metrics, data provenance, source sha256.
+    dry_run: dict | None = None
+
+
+class ChatImage(BaseModel):
+    """One attached image. `data_b64` may be plain base64 or a `data:` URL."""
+
+    media_type: str = Field("", max_length=64)
+    data_b64: str = Field(..., min_length=1, max_length=7_200_000)
 
 
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=4000)
+    # A label for ONE of this user's conversations — a tab, a thread. It is not
+    # an identity and cannot select another user's history: the conversation key
+    # is (authenticated sub, this label). Deliberately no user/user_id/sub field
+    # here; an identity in the body is an identity the caller chooses.
+    session_id: str | None = Field(default=None, max_length=64)
+    #: Up to 4 images, routed to the vision chain.
+    images: list[ChatImage] = Field(default_factory=list, max_length=4)
 
 
 class ChatResponse(BaseModel):
     reply: str
+    provider: str | None = None
+    model: str | None = None
+    mode: str = "model"
+    grounded: bool = False
+    notice: str | None = None
+    images_seen: bool | None = None
+    #: Read-only lookups made this turn, as the user: [{tool, ok, data, error}].
+    tools: list[dict] = Field(default_factory=list)
+
+
+# ── Strategy-generation gate (§A23) ───────────────────────────────────────────
+
+#: The plan `/ai-strategy` is sold at (`frontend/src/components/sidebar/navConfig.ts`).
+#: The route required role `admin` until 2026-10-02, so a paying professional
+#: trader opened the page and every generation answered 403.
+_STRATEGY_PLAN = "professional"
+
+#: Quota units one generation consumes. A generation is up to
+#: `LLMAgent.max_iterations` (3) model calls; charging 1 would let it cost three
+#: times a chat turn while counting the same. Shares the `chat` bucket so chat
+#: and generation draw on ONE daily allowance — "don't drain the account" is a
+#: per-person total, not a per-feature one.
+_STRATEGY_QUOTA_UNITS = 3
+_STRATEGY_QUOTA_BUCKET = "chat"
+
+
+def _strategy_generation_gate():
+    """Plan first, then quota: a refused plan must not consume quota units.
+
+    Admin and superadmin pass both (``require_plan`` and ``ai_quota`` exempt
+    them, as on every other AI route).
+    """
+    from monetization.subscription import require_plan
+
+    plan_dep = require_plan(_STRATEGY_PLAN)
+    quota_dep = ai_quota(cost=_STRATEGY_QUOTA_UNITS, feature=_STRATEGY_QUOTA_BUCKET)
+
+    async def _gate(user: TokenPayload = Depends(plan_dep)) -> TokenPayload:
+        return await quota_dep(user)
+
+    return _gate
+
+
+_require_strategy_generation = _strategy_generation_gate()
+
+
+def _audit_strategy_request(user: TokenPayload, req: GenerateRequest, *, outcome: str, **fields) -> None:
+    """One compliance-chain entry per generation request: who, model, cost, outcome.
+
+    Written through `ComplianceManager.log_ai_strategy_request` — the same
+    single hash-chain writer the gateway's per-call records use — so there is
+    one sequence. The prompt is fingerprinted, never stored. A missing or
+    failing writer is logged at ERROR: an audit failure must not fail the
+    request, and must not be silent either.
+    """
+    from ai.gateway.audit import prompt_fingerprint
+    from core.app_state import app_state
+
+    data = {
+        "chain_role": "reasoning",
+        "outcome": outcome,
+        "symbol": req.symbol,
+        "timeframe": req.timeframe,
+        "prompt_sha256": prompt_fingerprint(req.prompt),
+        "provider": fields.get("provider"),
+        "model": fields.get("model"),
+        "cost_usd": round(float(fields.get("cost_usd") or 0.0), 6),
+        "model_calls": int(fields.get("model_calls") or 0),
+        "iterations": int(fields.get("iterations") or 0),
+        "execution": fields.get("execution"),
+        "detail": fields.get("detail"),
+    }
+    logger.info("AI_STRATEGY request actor=%s %s", user.sub, data)
+    writer = getattr(getattr(app_state, "compliance_manager", None), "log_ai_strategy_request", None)
+    if writer is None:
+        logger.error(
+            "AI_STRATEGY request NOT in the durable audit chain (no compliance manager): actor=%s outcome=%s",
+            user.sub,
+            outcome,
+        )
+        return
+    try:
+        writer(user.sub, data)
+    except Exception:
+        logger.exception("AI_STRATEGY audit write FAILED: actor=%s outcome=%s", user.sub, outcome)
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -145,29 +305,55 @@ class ChatResponse(BaseModel):
 @router.post("/generate-strategy", response_model=GenerateResponse)
 async def generate_strategy(
     req: GenerateRequest,
-    user: TokenPayload = Depends(require_role("admin")),
+    user: TokenPayload = Depends(_require_strategy_generation),
 ) -> GenerateResponse:
     """
     Generate a trading strategy from a plain-English prompt.
 
-    Uses brain.llm_agent.LLMAgent; supports both ANTHROPIC_API_KEY and
-    OPENAI_API_KEY (auto-detected via LLM_BACKEND env var, Anthropic preferred).
-    Requires: role >= 'admin' (LLM calls cost money per invocation).
-    """
-    backend, api_key = _detect_llm_backend()
+    Uses brain.llm_agent.LLMAgent routed by the gateway's chain — the same
+    chain AI Core edits — so any configured model can write the strategy:
+    Anthropic, OpenAI, Google, an OpenAI-compatible vendor, or a local Ollama
+    model, with fall-through when one fails.
 
-    if not backend:
+    This used to require ANTHROPIC_API_KEY or OPENAI_API_KEY specifically and
+    503 otherwise, and on success-path deployments still produced nothing: with
+    model-code execution off (the safe default) every attempt was "a compile
+    error" and the response carried no code. The execution gate stays shut;
+    the generated code is now checked statically and returned, labelled as
+    unexecuted (`execution="static_only"`).
+
+    Requires the ``professional`` plan (admins bypass), the per-user daily AI
+    quota (3 units), and headroom under the caller's gateway spend ceiling —
+    every call is billed to the caller's ``sub``. Until 2026-10-02 this
+    required role ``admin`` while the page was sold at ``professional`` (§A23).
+    Each request writes one compliance-chain audit entry.
+    """
+    from ai.assistant import routing
+    from ai.gateway import budget
+
+    if not routing.can_answer("reasoning"):
+        detail = routing.routing_status().get("detail") or routing.NO_MODEL_HELP
+        _audit_strategy_request(user, req, outcome="refused_no_model", detail=str(detail)[:200])
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=(
-                "LLM backend not configured. Set ANTHROPIC_API_KEY or OPENAI_API_KEY to enable AI strategy generation."
-            ),
+            detail=f"No AI model can generate a strategy right now. {detail}",
         )
 
+    # The gateway checks this before every call too; checking once up front
+    # turns "three attempts that each fail on budget" into one clear refusal.
+    allowed, reason = budget.check(user.sub)
+    if not allowed:
+        _audit_strategy_request(user, req, outcome="refused_budget", detail=reason)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"AI spend limit reached — {reason}",
+        )
+
+    agent = None
     try:
         from brain.llm_agent import LLMAgent
 
-        agent = LLMAgent(api_key=api_key, backend=backend)
+        agent = LLMAgent(backend="gateway", candle_fetcher=_strategy_candle_fetcher(), operator=user.sub)
         result = await agent.generate_strategy(
             prompt=req.prompt,
             symbol=req.symbol,
@@ -192,10 +378,15 @@ async def generate_strategy(
             backtest=bt,
             iterations=result.iterations,
             error=result.error,
+            execution=getattr(result, "execution", None),
+            notice=getattr(result, "notice", None),
+            provider=getattr(result, "served_by", None),
+            model=getattr(result, "served_model", None),
         )
 
-        # Persist to strategy history if generation succeeded
-        if result.success and result.strategy_name:
+        # Persist to strategy history whenever there is code to keep — a
+        # strategy that missed its Sharpe target is still the user's work.
+        if result.strategy_code and result.strategy_name:
             try:
                 import uuid as _uuid
                 from datetime import datetime as _dt, timezone as _tz
@@ -211,15 +402,37 @@ async def generate_strategy(
                         "status": "draft",
                         "backtest": bt.model_dump() if bt else None,
                         "strategy_code": result.strategy_code,
+                        "execution": getattr(result, "execution", None),
+                        "provider": getattr(result, "served_by", None),
                     }
                 )
                 _save_strategies(user.sub, strategies[-50:])  # keep last 50
             except Exception as _save_exc:
                 logger.debug("strategy history save: %s", _save_exc)
 
+        _audit_strategy_request(
+            user,
+            req,
+            outcome="generated" if result.success else "failed",
+            provider=response.provider,
+            model=response.model,
+            cost_usd=getattr(agent, "spent_usd", 0.0),
+            model_calls=getattr(agent, "model_calls", 0),
+            iterations=result.iterations,
+            execution=response.execution,
+            detail=(result.error or None) and str(result.error)[:200],
+        )
         return response
     except Exception as exc:
         logger.warning("LLM agent error: %s", exc, exc_info=True)
+        _audit_strategy_request(
+            user,
+            req,
+            outcome="error",
+            cost_usd=getattr(agent, "spent_usd", 0.0),
+            model_calls=getattr(agent, "model_calls", 0),
+            detail=type(exc).__name__,
+        )
         return GenerateResponse(
             success=False,
             strategy_name="",
@@ -228,6 +441,28 @@ async def generate_strategy(
             iterations=0,
             error="Strategy generation failed — check server logs",
         )
+
+
+def _strategy_candle_fetcher():
+    """Live candles for the generator's backtest, or None when there are none.
+
+    Read from the same source `/api/brain/analyze` uses. No substitute series:
+    backtesting an H1 strategy on a different timeframe's bars produces a
+    Sharpe that measures nothing, so with no live bars the generator simply
+    reports that it did not backtest. Only consulted when model-code execution
+    is enabled — with it off nothing is run at all.
+    """
+
+    async def _fetch(symbol: str, timeframe: str, count: int) -> list[dict]:
+        from core.app_state import app_state
+
+        nuclear = getattr(app_state, "nuclear_streamer", None)
+        if nuclear is None or not hasattr(nuclear, "get_ohlcv"):
+            return []
+        candles = nuclear.get_ohlcv(symbol, timeframe, count) or []
+        return [dict(c) for c in candles if isinstance(c, dict) and "close" in c]
+
+    return _fetch
 
 
 @router.post("/deploy-strategy", response_model=DeployResponse)
@@ -247,6 +482,15 @@ async def deploy_strategy(
     If validation/compilation fails, an HONEST ``success=False`` response is
     returned with the validation errors — never a false "deployed" claim.
 
+    **No code goes live without a passing dry run (§A24).** Registration runs
+    ``backtesting.strategy_dry_run`` on the exact submitted source BEFORE it is
+    executed in this process: compiled through the registry's own namespace in
+    the shared sandbox and backtested on held-out bars. A strategy that raises,
+    never trades, loses money after costs, breaches the drawdown ceiling,
+    times out, or could not be dry-run at all is refused with
+    ``status="dry_run_failed"`` and the report. This holds whatever
+    ``LLM_CODE_EXECUTION_ENABLED`` says — that flag governs the generator.
+
     Requires: role >= 'admin' (deploys to live trading infrastructure).
     """
     if not req.strategy_code.strip():
@@ -256,7 +500,7 @@ async def deploy_strategy(
         )
 
     try:
-        from strategies.dynamic_registry import get_dynamic_registry
+        from strategies.dynamic_registry import DryRunRefused, get_dynamic_registry
     except Exception as exc:
         # Registry unavailable — do NOT claim a deployment happened.
         logger.warning("Deploy: dynamic registry import failed: %s", exc, exc_info=True)
@@ -268,6 +512,18 @@ async def deploy_strategy(
 
     registry = get_dynamic_registry()
 
+    requested_scope = ExecutionScope(req.mode)
+    actual_scope = _activation_scope()
+    if requested_scope is not actual_scope:
+        return DeployResponse(
+            success=False,
+            message=(
+                f"Requested {req.mode} activation does not match this deployment's "
+                f"{actual_scope.value} broker mode. Nothing was activated."
+            ),
+            status="mode_mismatch",
+        )
+
     # Phase 1: register (AST safety validation + isolated compilation).
     try:
         version_id = await registry.register_strategy(
@@ -276,6 +532,24 @@ async def deploy_strategy(
             symbol=req.symbol,
             timeframe=req.timeframe,
             author_id=user.sub,
+        )
+    except DryRunRefused as refused:
+        report = refused.report
+        logger.warning(
+            "Deploy: strategy '%s' REFUSED by its dry run (%s): %s",
+            req.strategy_name,
+            report.reason_code,
+            report.reason,
+        )
+        return DeployResponse(
+            success=False,
+            message=(
+                f"Strategy '{req.strategy_name}' was NOT deployed: its dry run did not pass "
+                f"({report.reason_code}). {report.reason}"
+            ),
+            status="dry_run_failed",
+            validation_errors=[report.reason, *list(report.errors)[:5]],
+            dry_run=report.to_dict(),
         )
     except ValueError as verr:
         # Validation/compilation rejected the strategy — return an honest failure
@@ -297,7 +571,7 @@ async def deploy_strategy(
 
     # Phase 2: activate (atomic swap into the live active strategy set).
     try:
-        await registry.activate_strategy(version_id)
+        await registry.activate_strategy(scope=actual_scope, version_id=version_id)
     except Exception as exc:
         # Registered/validated but activation failed — be honest about the
         # partial state instead of reporting a successful deploy.
@@ -306,124 +580,283 @@ async def deploy_strategy(
             success=False,
             message=(
                 f"Strategy '{req.strategy_name}' validated and registered but activation FAILED — "
-                "it is NOT live. Check server logs."
+                "it is NOT active for execution. Check validation/approval logs."
             ),
             strategy_id=version_id,
             status="validated_not_activated",
         )
 
+    version = registry._versions.get(version_id)
+    dry_run = getattr(version, "dry_run", None)
     logger.info("Deployed AI strategy %s (version %s) to %s mode", req.strategy_name, version_id, req.mode)
     return DeployResponse(
         success=True,
-        message=f"Strategy '{req.strategy_name}' deployed and activated for {req.mode} trading.",
+        message=(
+            f"Strategy '{req.strategy_name}' passed its dry run and is active for {req.mode} execution. "
+            "Paper activation is an evidence-gathering experiment, not live approval. "
+            f"Dry run: {dry_run.get('reason') if dry_run else 'n/a'}"
+        ),
         strategy_id=version_id,
         status="active",
+        dry_run=dry_run,
     )
 
 
 def _keyless_chat_reply(message: str) -> str:
-    """Rule-based assistant used when no LLM backend (ANTHROPIC/OPENAI) is set.
+    """The platform answering from its own reference when no model can.
 
-    Keeps the chat usable offline: recognises common intents and points the user
-    at the right part of the platform instead of returning a 503 error.
+    This used to be a rule table that sent users to a "Risk page", a
+    "Positions page", "Markets → XAUUSD" and "Brain → Generate Strategy" —
+    none of which exist in the app — and told them only about Anthropic and
+    OpenAI keys. It now answers from the curated platform facts and the page
+    catalogue derived from the app's own navigation, so every page it names is
+    real, and it names every way to get a model, including the local one.
     """
-    m = message.lower().strip()
+    from ai.assistant.routing import NO_MODEL_HELP
+    from ai.assistant.service import offline_text
 
-    def has(*words: str) -> bool:
-        return any(w in m for w in words)
+    try:
+        body = offline_text(message)
+    except Exception as exc:  # the offline path is the last resort; it must answer
+        logger.warning("offline assistant: platform reference unavailable (%s)", exc)
+        body = "I can't reach an AI model right now."
+    return f"{body}\n\n_(Offline answer from the platform's own reference — no AI model answered. {NO_MODEL_HELP})_"
 
-    note = (
-        "\n\n_(Offline assistant — set `ANTHROPIC_API_KEY` (Claude) or "
-        "`OPENAI_API_KEY` in your `.env` to unlock the full conversational AI.)_"
-    )
 
-    if has("hello", "hi ", "hey", "good morning", "good afternoon") or m in {"hi", "hey"}:
-        return (
-            "Hi — I'm the HOPEFX assistant. Ask me about your account, open positions, signals, risk, or how to use the platform."
-            + note
+# ── Per-user chat conversations ───────────────────────────────────────────────
+#
+# This was ONE module-level `_chat_agent`, built on first use and reused for
+# every request in the worker. `LLMAgent` keeps the conversation on the
+# instance, and nothing about the caller chose which instance answered — so one
+# worker had one conversation, shared by everyone on it. Reproduced before the
+# fix by calling this endpoint with two identities and a recording backend:
+# user A's "my account number is 9137-SECRET-ALPHA" appeared verbatim in the
+# prompt sent on behalf of user B. On this platform that box holds balances,
+# positions and intent, so it is a confidentiality defect, not untidiness.
+#
+# Four properties the replacement has to hold at once:
+#
+#   * the key starts with the AUTHENTICATED subject. A session id is a label the
+#     client picks, so keying on it alone would let anyone read another user's
+#     conversation by guessing one — or by two clients both defaulting to the
+#     same string. `ChatRequest` carries no user field for the same reason: an
+#     identity in the body is an identity the caller chooses.
+#   * one request at a time per conversation. `LLMAgent.chat` appends the user
+#     turn, awaits the model, then appends the reply; two concurrent requests on
+#     one conversation interleave those appends and produce a history whose
+#     turns do not alternate. A lock per conversation, not a global one, so two
+#     users never wait on each other.
+#   * bounded. An agent per user per session, kept forever, is a memory leak
+#     with a user-controlled key. Least-recently-used eviction with a cap, plus
+#     an idle expiry, so an abandoned conversation does not hold a slot.
+#   * clearing affects one conversation. Evicting or resetting must never reach
+#     another user's entry.
+
+
+_CHAT_MAX_CONVERSATIONS = int(os.getenv("CHAT_MAX_CONVERSATIONS", "500"))
+_CHAT_IDLE_EXPIRY_S = float(os.getenv("CHAT_IDLE_EXPIRY_SECONDS", str(2 * 60 * 60)))
+
+
+@dataclass
+class _Conversation:
+    """One agent, the lock that serialises it, and when it was last used."""
+
+    agent: object
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    last_used: float = field(default_factory=time.monotonic)
+
+
+# Ordered by least-recently-used first, so eviction is `popitem(last=False)`.
+_chat_conversations: OrderedDict[tuple[str, str], _Conversation] = OrderedDict()
+# Guards the REGISTRY only (lookup, insert, evict) — never held across a model
+# call. The per-conversation lock is what serialises the model calls.
+_chat_registry_lock = asyncio.Lock()
+
+
+def _chat_key(user: TokenPayload, session_id: str | None) -> tuple[str, str]:
+    """The authenticated subject first; the client's session label second.
+
+    `sub` is the only part a caller cannot choose. Anything the client sends can
+    at most partition that user's own conversations.
+    """
+    sub = (user.sub or "").strip()
+    if not sub:
+        # No subject means no isolation is possible. Refuse rather than fall
+        # back to a shared conversation, which is the defect this replaced.
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Chat requires an identified user.",
         )
-    if has("help", "what can you", "how do i", "commands"):
-        return (
-            "I can point you to:\n"
-            "• **Account / balance** → Dashboard → Account panel\n"
-            "• **Open positions** → Positions page\n"
-            "• **Live signals** → Signals page\n"
-            "• **Gold price / chart** → Markets → XAUUSD\n"
-            "• **Risk & kill-switch** → Risk page\n"
-            "• **Economic events** → Calendar page\n"
-            "• **AI strategies** → Brain → Generate Strategy" + note
-        )
-    if has("account", "balance", "equity", "margin", "p&l", "pnl", "profit"):
-        return (
-            "Your live account balance, equity, margin and P&L are on the **Dashboard → Account** panel, refreshed in real time."
-            + note
-        )
-    if has("position", "open trade", "my trades"):
-        return (
-            "Open positions, entry price, size and unrealised P&L are on the **Positions** page. Use the Risk page to manage exposure."
-            + note
-        )
-    if has("signal", "entry", "setup"):
-        return "Active ML trade signals (direction, confidence, entry/stop/target) are on the **Signals** page." + note
-    if has("price", "gold", "xau", "quote", "market"):
-        return (
-            "Live XAUUSD price and candles are on **Markets → XAUUSD**. Note: only the keyless gold feed is active unless you configure broker/feed API keys."
-            + note
-        )
-    if has("risk", "kill switch", "drawdown", "stop"):
-        return (
-            "Risk limits, drawdown, VaR/CVaR and the kill switch are on the **Risk** page. The kill switch halts all new orders immediately."
-            + note
-        )
-    if has("strategy", "backtest"):
-        return (
-            "Generate and backtest AI strategies under **Brain → Generate Strategy**. Full strategy generation needs an LLM key (see below)."
-            + note
-        )
-    if has("news", "event", "calendar", "fomc", "nfp", "cpi"):
-        return "Upcoming high-impact events (FOMC, NFP, jobless claims) are on the **Calendar** page." + note
-    return (
-        "I'm running in offline mode, so I can't reason freely yet — but I can help you find your "
-        "account, positions, signals, market data, risk controls, or the calendar. Ask about any of those." + note
-    )
+    label = (session_id or "default").strip()[:64] or "default"
+    return (sub, label)
+
+
+def _expire_idle_conversations(now: float) -> None:
+    """Drop conversations untouched for longer than the idle window.
+
+    Caller holds `_chat_registry_lock`.
+    """
+    if _CHAT_IDLE_EXPIRY_S <= 0:
+        return
+    stale = [k for k, c in _chat_conversations.items() if now - c.last_used > _CHAT_IDLE_EXPIRY_S]
+    for k in stale:
+        _chat_conversations.pop(k, None)
+
+
+async def _get_conversation(key: tuple[str, str], make_agent) -> _Conversation:
+    """The conversation for one key, creating it if this is its first message."""
+    async with _chat_registry_lock:
+        now = time.monotonic()
+        _expire_idle_conversations(now)
+        convo = _chat_conversations.get(key)
+        if convo is None:
+            convo = _Conversation(agent=make_agent())
+            _chat_conversations[key] = convo
+        convo.last_used = now
+        _chat_conversations.move_to_end(key)
+        # Evict the least recently used, which is never the one just touched.
+        while len(_chat_conversations) > max(1, _CHAT_MAX_CONVERSATIONS):
+            _chat_conversations.popitem(last=False)
+        return convo
+
+
+def _reset_chat_agents_for_test() -> None:
+    """Drop every conversation. For tests only — never called by a route."""
+    _chat_conversations.clear()
 
 
 @router.post("/chat", response_model=ChatResponse)
 async def chat(
     req: ChatRequest,
-    user: TokenPayload = Depends(require_role("starter")),
+    # Optional so the route can be called directly (tests do); FastAPI
+    # injects it by annotation either way. Without it, no tools this turn.
+    request: Request = None,  # type: ignore[assignment]
+    user: TokenPayload = Depends(ai_quota(feature="chat")),
 ) -> ChatResponse:
     """
     Free-form chat with the HOPEFX AI trading assistant.
 
-    Maintains per-process conversation history (LLMAgent is module-level
-    singleton per worker).  Requires role >= 'starter'.  When no LLM backend is
-    configured, falls back to a rule-based offline assistant instead of erroring.
-    """
-    backend, api_key = _detect_llm_backend()
+    Conversation history is kept per (authenticated user, session label), so a
+    user continues their own conversation across requests and never sees another
+    user's. Requires role >= 'starter'.
 
-    if not backend:
-        return ChatResponse(reply=_keyless_chat_reply(req.message))
+    Routed by the gateway's chain (whatever AI Core configures, local Ollama
+    included), grounded in the platform reference, and able to carry images to
+    the vision chain. When no model can answer, the platform's own reference
+    answers and the response says so (`mode="offline"`).
+    """
+    from ai.assistant import routing, service
+    from ai.memory import tiers
+    from ai.memory.conversation import (
+        try_remember_assistant_reply,
+        try_remember_user_message,
+    )
 
     try:
-        from brain.llm_agent import LLMAgent
+        images = service.parse_images(req.images)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
 
-        # Module-level singleton so conversation history persists across requests
-        # within the same worker process.
-        global _chat_agent
-        if "_chat_agent" not in globals() or _chat_agent is None:
-            _chat_agent = LLMAgent(api_key=api_key, backend=backend)
+    # Outside provider handling: a missing subject is a 401, not something to
+    # degrade into a shared or anonymous memory scope.
+    key = _chat_key(user, req.session_id)
+    memory_session = f"{key[0]}:{key[1]}"
+    try_remember_user_message(
+        operator=key[0],
+        session_id=memory_session,
+        text=req.message,
+        source="api.brain.chat",
+    )
 
-        reply = await _chat_agent.chat(req.message)
-        return ChatResponse(reply=reply)
+    # `_detect_llm_backend` is kept as a second witness: it can only name a
+    # backend whose key the gateway would also build an adapter for.
+    backend, _api_key = _detect_llm_backend()
+    if not backend and not routing.can_answer("reasoning"):
+        offline_reply = _keyless_chat_reply(req.message)
+        try_remember_assistant_reply(
+            operator=key[0],
+            session_id=memory_session,
+            text=offline_reply,
+            source="api.brain.chat:offline",
+        )
+        tiers.end_turn(key[0], session_id=memory_session)
+        return ChatResponse(
+            reply=offline_reply,
+            mode="offline",
+            grounded=True,
+            notice=routing.routing_status().get("detail") or routing.NO_MODEL_HELP,
+            images_seen=False if images else None,
+        )
+
+    try:
+        from brain.llm_agent import make_chat_agent
+
+        convo = await _get_conversation(key, lambda: make_chat_agent(operator=key[0]))
+        # One model call at a time within this conversation. `LLMAgent.chat`
+        # appends the user turn, awaits the model, then appends the reply;
+        # concurrent calls interleave those appends into a history whose turns
+        # do not alternate. The lock is per conversation, so two users never
+        # wait on each other.
+        async with convo.lock:
+            from ai.assistant.caller import from_request
+
+            reply = await asyncio.wait_for(
+                service.converse(convo.agent, req.message, images, caller=from_request(request, key[0])),
+                timeout=service.chat_timeout_s(),
+            )
+        try_remember_assistant_reply(
+            operator=key[0],
+            session_id=memory_session,
+            text=reply.text,
+            source="api.brain.chat:model",
+        )
+        tiers.end_turn(key[0], session_id=memory_session)
+        return ChatResponse(
+            reply=reply.text,
+            tools=list(reply.tools),
+            provider=reply.provider,
+            model=reply.model,
+            mode=reply.mode,
+            grounded=reply.grounded,
+            notice=reply.notice,
+            images_seen=reply.images_seen,
+        )
     except Exception as exc:
         # LLM backend errored (bad key, timeout, rate limit). Degrade to the
         # offline assistant so the user still gets a useful response.
         logger.warning("Chat agent error: %s — falling back to offline assistant", exc, exc_info=True)
-        return ChatResponse(reply=_keyless_chat_reply(req.message))
+        offline_reply = _keyless_chat_reply(req.message)
+        try_remember_assistant_reply(
+            operator=key[0],
+            session_id=memory_session,
+            text=offline_reply,
+            source="api.brain.chat:offline",
+        )
+        tiers.end_turn(key[0], session_id=memory_session)
+        return ChatResponse(
+            reply=offline_reply,
+            mode="offline",
+            grounded=True,
+            notice="The AI model failed to answer; this is the platform's own reference.",
+            images_seen=False if images else None,
+        )
 
 
-_chat_agent: object | None = None
+@router.delete("/chat/history")
+async def clear_chat_history(
+    session_id: str | None = None,
+    user: TokenPayload = Depends(get_current_user),
+):
+    """End exactly one authenticated brain-chat conversation and its short-lived memory."""
+    from ai.memory import tiers
+
+    key = _chat_key(user, session_id)
+    async with _chat_registry_lock:
+        _chat_conversations.pop(key, None)
+
+    memory_session = f"{key[0]}:{key[1]}"
+    tiers.end_session(key[0], session_id=memory_session)
+    return {"cleared": True, "session_id": memory_session}
 
 
 # ── Strategy history & management ─────────────────────────────────────────────
@@ -541,55 +974,44 @@ async def brain_health(
 
     Response never contains credentials — ``model`` is the model name only.
     Probe failures return generic detail strings for the same reason.
+
+    Reports the leg the gateway's chain would ACTUALLY use first — which, on a
+    local-only deployment, is Ollama. It used to report only what the two
+    Anthropic/OpenAI env vars implied, so a working local model read as "No
+    LLM backend configured" on the AI Strategy page.
     """
-    backend, model = _detect_llm_runtime()
-    available = backend is not None
+    from ai.assistant.routing import routing_status
+
+    routing = await asyncio.to_thread(routing_status)
     detail: str | None = None
 
-    if backend == "anthropic":
-        try:
-            import httpx
+    if routing["available"]:
+        backend, model = routing["backend"], routing["model"]
+        # A real request, through the gateway's adapters.
+        from ai.assistant.routing import providers
 
-            async with httpx.AsyncClient(timeout=5.0) as client:
-                r = await client.get(
-                    "https://api.anthropic.com/v1/models",
-                    headers={
-                        "x-api-key": os.getenv("ANTHROPIC_API_KEY", ""),
-                        "anthropic-version": "2023-06-01",
-                    },
-                )
-            available = r.status_code == 200
-            if not available:
-                detail = f"Anthropic API returned HTTP {r.status_code}."
-        except Exception:
-            available = False
-            detail = "Anthropic API unreachable."
-    elif backend == "openai":
-        try:
-            import openai
-
-            await asyncio.to_thread(openai.models.list)  # lightweight probe
-        except Exception:
-            available = False
-            detail = "OpenAI API unreachable."
-    elif backend == "ollama":
-        try:
-            import httpx
-
-            async with httpx.AsyncClient(timeout=3.0) as client:
-                r = await client.get(f"{os.getenv('OLLAMA_BASE_URL', 'http://localhost:11434')}/api/tags")
-            available = r.status_code == 200
-        except Exception:
-            available = False
-            detail = "Ollama server unreachable."
+        adapter = (await asyncio.to_thread(providers)).get(backend)
+        if adapter is None or not hasattr(adapter, "probe"):
+            available, detail = adapter is not None, None
+        else:
+            available, probe_detail = await asyncio.to_thread(adapter.probe)
+            detail = probe_detail or None
     else:
-        detail = _NO_BACKEND_DETAIL
+        # Nothing in the chain can answer. Name what the environment implies
+        # anyway, so "a key is set but unusable" is distinguishable from "no key".
+        backend, model = _detect_llm_runtime()
+        available = False
+        detail = routing.get("detail") or _NO_BACKEND_DETAIL
 
     return {
         "available": available,
         "backend": backend,
         "model": model,
         "detail": detail,
+        "vision": routing["vision"],
+        "local": routing["local"],
+        "egress": routing["egress"],
+        "chain": routing["chain"].get("reasoning", []),
     }
 
 
@@ -606,98 +1028,65 @@ class CompleteResponse(BaseModel):
     model: str | None
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    cached: bool = False
+    cache_age_s: float | None = None
+    downgraded_from: str | None = None
+    downgrade_reason: str | None = None
 
 
 @router.post("/complete", response_model=CompleteResponse, summary="Raw LLM completion")
 async def brain_complete(
     body: CompleteRequest,
-    user: TokenPayload = Depends(get_current_user),
+    user: TokenPayload = Depends(ai_quota(feature="chat")),
 ) -> CompleteResponse:
-    """Send a raw prompt to the configured LLM backend and return the completion."""
-    backend, model = _detect_llm_runtime()
+    """Send a raw prompt through the gateway and return the completion.
 
-    if backend == "anthropic":
-        try:
-            import httpx
+    Every branch of this endpoint used to build a vendor request inline --
+    posting to api.anthropic.com, calling the `openai` SDK, posting to Ollama's
+    /api/generate -- which meant the platform's only model endpoint bypassed the
+    spend ceiling, the fall-through chain, the guardrails and the audit record
+    that `ai/gateway` exists to provide. One provider failure became a 502 with
+    no second leg tried and no trace of the attempt.
+    """
+    from ai.gateway.adapters import build_providers
+    from ai.gateway.client import (
+        BudgetExceeded,
+        GatewayClient,
+        ModelRequest,
+        NoProviderAvailable,
+    )
+    from ai.guardrails.output import GuardrailViolation
 
-            payload: dict = {
-                "model": model,
-                "max_tokens": body.max_tokens,
-                "temperature": body.temperature,
-                "messages": [{"role": "user", "content": body.prompt}],
-            }
-            if body.system:
-                payload["system"] = body.system
-            async with httpx.AsyncClient(timeout=120.0) as client:
-                r = await client.post(
-                    "https://api.anthropic.com/v1/messages",
-                    headers={
-                        "x-api-key": os.getenv("ANTHROPIC_API_KEY", ""),
-                        "anthropic-version": "2023-06-01",
-                        "content-type": "application/json",
-                    },
-                    json=payload,
-                )
-            r.raise_for_status()
-            data = r.json()
-            text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
-            usage = data.get("usage", {})
-            return CompleteResponse(
-                text=text,
-                backend="anthropic",
-                model=model,
-                prompt_tokens=usage.get("input_tokens"),
-                completion_tokens=usage.get("output_tokens"),
-            )
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail="LLM backend error.") from exc
+    providers = build_providers()
+    if not providers:
+        raise HTTPException(status_code=503, detail=_NO_BACKEND_DETAIL)
 
-    if backend == "openai":
-        try:
-            import openai
+    client = GatewayClient(providers)
+    prompt = f"{body.system}\n\n{body.prompt}" if body.system else body.prompt
+    request = ModelRequest(role="reasoning", prompt=prompt, timeout_s=120.0)
 
-            messages = []
-            if body.system:
-                messages.append({"role": "system", "content": body.system})
-            messages.append({"role": "user", "content": body.prompt})
-            resp = await asyncio.to_thread(
-                openai.chat.completions.create,
-                model=model or "gpt-4o-mini",
-                messages=messages,
-                max_tokens=body.max_tokens,
-                temperature=body.temperature,
-            )
-            return CompleteResponse(
-                text=resp.choices[0].message.content or "",
-                backend="openai",
-                model=model,
-                prompt_tokens=resp.usage.prompt_tokens if resp.usage else None,
-                completion_tokens=resp.usage.completion_tokens if resp.usage else None,
-            )
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail="LLM backend error.") from exc
+    try:
+        response = await asyncio.to_thread(client.call_sync, request, operator=user.sub)
+    except GuardrailViolation as exc:
+        # A guardrail rejection is an ANSWER, not an outage: 400, and never
+        # retried on a second vendor.
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    except BudgetExceeded as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from None
+    except NoProviderAvailable:
+        raise HTTPException(status_code=502, detail="LLM backend error.") from None
 
-    if backend == "ollama":
-        try:
-            import httpx
-
-            base = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-            payload = {"model": model, "prompt": body.prompt, "stream": False}
-            if body.system:
-                payload["system"] = body.system
-            async with httpx.AsyncClient(timeout=120.0) as client:
-                r = await client.post(f"{base}/api/generate", json=payload)
-            r.raise_for_status()
-            data = r.json()
-            return CompleteResponse(
-                text=data.get("response", ""),
-                backend="ollama",
-                model=model,
-            )
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail="LLM backend error.") from exc
-
-    raise HTTPException(status_code=503, detail=_NO_BACKEND_DETAIL)
+    return CompleteResponse(
+        text=response.text,
+        backend=response.provider,
+        model=response.model,
+        prompt_tokens=response.tokens_in or None,
+        completion_tokens=response.tokens_out or None,
+        cached=response.cached,
+        cache_age_s=response.cache_age_s,
+        downgraded_from=response.downgraded_from,
+        downgrade_reason=response.downgrade_reason,
+    )
 
 
 class EmbedRequest(BaseModel):
@@ -714,70 +1103,61 @@ class EmbedResponse(BaseModel):
 @router.post("/embed", response_model=EmbedResponse, summary="Generate text embeddings")
 async def brain_embed(
     body: EmbedRequest,
-    user: TokenPayload = Depends(get_current_user),
+    user: TokenPayload = Depends(ai_quota(feature="chat")),
 ) -> EmbedResponse:
-    """Generate embeddings for one or more texts using the configured LLM backend.
+    """Generate embeddings for one or more texts, through the gateway.
 
-    Anthropic has no embeddings API, so when it is the primary backend the
-    request falls through to OpenAI (if OPENAI_API_KEY is also set) or Ollama.
+    This used to select a backend inline and hand-roll the fall-through:
+    "Anthropic has no embeddings API, so if OPENAI_API_KEY is set use OpenAI,
+    else if OLLAMA_BASE_URL is set use Ollama". That is a chain, written once
+    here and nowhere else, with no ceiling and no record of what it cost. The
+    gateway's `embedding` chain does the same thing as configuration -- a vendor
+    with no embeddings API reports a leg that cannot serve, and the next leg
+    answers.
     """
+    from ai.gateway.adapters import build_providers
+    from ai.gateway.client import BudgetExceeded, GatewayClient, NoProviderAvailable
+    from ai.gateway.chain import resolve_chain
+    from ai.guardrails.output import GuardrailViolation
+
     texts = [body.input] if isinstance(body.input, str) else body.input
-    backend, model = _detect_llm_runtime()
+    if not texts:
+        raise HTTPException(status_code=400, detail="Embedding needs at least one text.")
 
-    if backend == "anthropic":
-        if os.getenv("OPENAI_API_KEY"):
-            backend = "openai"
-        elif os.getenv("OLLAMA_BASE_URL"):
-            backend, model = "ollama", os.getenv("OLLAMA_MODEL", "llama3")
-        else:
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    "Anthropic has no embeddings API — set OPENAI_API_KEY or OLLAMA_BASE_URL to enable embeddings."
-                ),
-            )
+    providers = build_providers()
+    if not providers:
+        raise HTTPException(status_code=503, detail=_NO_BACKEND_DETAIL)
 
-    if backend == "openai":
-        try:
-            import openai
+    # A specific 503 beats a generic one here: "Anthropic is configured but has
+    # no embeddings API" is a different problem from "nothing is configured",
+    # and only one of them is fixed by setting ANTHROPIC_API_KEY. The old code
+    # said this with a hand-written if; the chain knows it.
+    if not any(leg.provider in providers for leg in resolve_chain("embedding")):
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "No configured provider offers an embeddings API — Anthropic has no embeddings API. "
+                "Set OPENAI_API_KEY, GOOGLE_API_KEY or OLLAMA_BASE_URL to enable embeddings."
+            ),
+        )
 
-            embed_model = os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-small")
-            resp = await asyncio.to_thread(openai.embeddings.create, model=embed_model, input=texts)
-            vectors = [item.embedding for item in resp.data]
-            return EmbedResponse(
-                embeddings=vectors,
-                backend="openai",
-                model=embed_model,
-                dimensions=len(vectors[0]) if vectors else 0,
-            )
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail="LLM embed error.") from exc
+    client = GatewayClient(providers)
+    try:
+        result = await asyncio.to_thread(client.embed_sync, texts, operator=user.sub)
+    except GuardrailViolation as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    except BudgetExceeded as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from None
+    except NoProviderAvailable:
+        raise HTTPException(status_code=502, detail="LLM embed error.") from None
 
-    if backend == "ollama":
-        try:
-            import httpx
-
-            base = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-            embed_model = os.getenv("OLLAMA_EMBED_MODEL", model or "nomic-embed-text")
-            vectors = []
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                for text in texts:
-                    r = await client.post(
-                        f"{base}/api/embeddings",
-                        json={"model": embed_model, "prompt": text},
-                    )
-                    r.raise_for_status()
-                    vectors.append(r.json().get("embedding", []))
-            return EmbedResponse(
-                embeddings=vectors,
-                backend="ollama",
-                model=embed_model,
-                dimensions=len(vectors[0]) if vectors else 0,
-            )
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail="LLM embed error.") from exc
-
-    raise HTTPException(status_code=503, detail=_NO_BACKEND_DETAIL)
+    served = next((leg for leg in resolve_chain("embedding") if leg.provider in providers), None)
+    return EmbedResponse(
+        embeddings=result.vectors,
+        backend=served.provider if served else None,
+        model=served.model if served else None,
+        dimensions=result.dimensions,
+    )
 
 
 # ── Market Analysis & Insights ────────────────────────────────────────────────
@@ -787,21 +1167,34 @@ async def brain_embed(
 async def brain_status(
     user: TokenPayload = Depends(get_current_user),
 ) -> dict:
-    """Return overall AI brain system status including LLM backend availability."""
-    backend, model = _detect_llm_backend()
+    """Return overall AI brain system status including LLM backend availability.
+
+    This returned `_detect_llm_backend()` — `(backend, api_key)` — as
+    `{"backend": ..., "model": ...}`, so every signed-in browser that loaded a
+    page calling it received the raw Anthropic/OpenAI key in the `model` field.
+    The same defect was fixed in `/health` and named in `_detect_llm_runtime`'s
+    docstring; this route was missed. It now reports the chain's routing, which
+    carries vendor and model NAMES only.
+    """
+    from ai.assistant.routing import routing_status
+
+    routing = await asyncio.to_thread(routing_status)
     strategy_count = len(_load_strategies(user.sub))
+    can_embed = any(leg["ready"] for leg in routing["chain"].get("embedding", []))
     return {
-        "llm_available": backend is not None,
-        "backend": backend,
-        "model": model,
+        "llm_available": bool(routing["available"]),
+        "backend": routing["backend"],
+        "model": routing["model"],
         "strategies_saved": strategy_count,
         "features": {
-            "generate_strategy": backend is not None,
+            "generate_strategy": bool(routing["available"]),
             "market_analysis": True,
             "insights": True,
-            "chat": backend is not None,
-            "embeddings": backend == "openai",
+            "chat": bool(routing["available"]),
+            "vision": bool(routing["vision"]["available"]),
+            "embeddings": bool(can_embed),
         },
+        "detail": routing["detail"],
     }
 
 
@@ -815,7 +1208,7 @@ class AnalyzeRequest(BaseModel):
 @router.post("/analyze", summary="Run AI analysis on a symbol/timeframe")
 async def analyze_market(
     req: AnalyzeRequest,
-    user: TokenPayload = Depends(get_current_user),
+    user: TokenPayload = Depends(ai_quota(feature="chat")),
 ) -> dict:
     """
     Fetch recent OHLCV data and return structured market analysis:
@@ -951,7 +1344,9 @@ async def get_insights(
             pass
 
     strategies = _load_strategies(user.sub)
-    backend, _ = _detect_llm_backend()
+    from ai.assistant.routing import can_answer
+
+    backend = "chain" if await asyncio.to_thread(can_answer, "reasoning") else None
     insights: list[dict] = []
 
     if strategies:

@@ -1,0 +1,20 @@
+# Copy this file to docs/VENUE_EVIDENCE.toml only after a controlled OANDA
+# PRACTICE order has actually been placed, filled, bracketed, and reconciled.
+# Do not put API tokens, account IDs, balances, or other secrets in this file.
+#
+# Compute adapter_sha256 from the exact code exercised:
+#   sha256sum brokers/oanda.py
+#
+# The live gate rejects missing fields, side mismatches, stale evidence, and
+# evidence whose adapter hash no longer matches the running code.
+
+[oanda]
+verified_on = 1970-01-01
+account_type = "practice"
+order_id = "REPLACE_WITH_OANDA_PRACTICE_ORDER_ID"
+requested_side = "buy"
+side_confirmed = "buy"
+fill_confirmed = false
+brackets_confirmed = false
+reconciled = false
+adapter_sha256 = "REPLACE_WITH_SHA256_OF_BROKERS_OANDA_PY"

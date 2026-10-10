@@ -393,6 +393,36 @@ def _generated_video_url(episode: int) -> str | None:
     return None
 
 
+def _lesson(episode: int) -> list[dict[str, Any]] | None:
+    """The written lesson for an episode, or None when there is none.
+
+    The scripts live in ``docs/VIDEO_TUTORIALS.md``; ``tutorials/scripts.py``
+    parses the content sections out of it. Until now the Academy offered the
+    catalogue and a "Coming soon" panel while that script sat unread in the
+    repository, so the lesson is served here — behind the same plan gate as the
+    video, and only on the detail endpoint: a list of 1,200 lines of script
+    across fifteen episodes has no business in a catalogue response.
+    """
+    try:
+        from tutorials.scripts import lesson
+
+        return lesson(episode)
+    except Exception as exc:  # pragma: no cover - defensive
+        logger.debug("tutorial lesson unavailable (%s)", exc)
+        return None
+
+
+def _has_lesson(episode: int) -> bool:
+    """Whether this episode has written content, without moving that content."""
+    try:
+        from tutorials.scripts import has_lesson
+
+        return bool(has_lesson(episode))
+    except Exception as exc:  # pragma: no cover - defensive
+        logger.debug("tutorial lesson check failed (%s)", exc)
+        return False
+
+
 def _public_view(ep: dict[str, Any], locked: bool) -> dict[str, Any]:
     """Catalogue projection — never leaks the video_url for a locked episode."""
     video_url = ep.get("video_url") or _generated_video_url(ep["episode"])
@@ -410,6 +440,10 @@ def _public_view(ep: dict[str, Any], locked: bool) -> dict[str, Any]:
         # Published flag lets the UI distinguish "locked behind plan" from
         # "not filmed yet" without exposing the URL itself.
         "published": video_url is not None,
+        # And this one lets the card say "Read" instead of "Coming soon" when the
+        # script is ready — which is fifteen of fifteen today. The text stays on
+        # the detail endpoint; this is only the fact that it exists.
+        "has_lesson": _has_lesson(ep["episode"]),
     }
 
 
@@ -479,4 +513,6 @@ if _FASTAPI_AVAILABLE:
         view = _public_view(ep, locked=False)
         # Prefer an explicitly-set URL, else the generated one from the registry.
         view["video_url"] = ep.get("video_url") or _generated_video_url(episode)
+        # The lesson the reader can use today, whether or not the video exists.
+        view["lesson"] = _lesson(episode)
         return view

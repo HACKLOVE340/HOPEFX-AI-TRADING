@@ -28,7 +28,7 @@
 
 HOPEFX is a self-hosted, institutional-grade automated trading platform for XAUUSD
 and six additional forex/commodity symbols. It is built on FastAPI, SQLAlchemy,
-Redis, and a 193-feature stacking ensemble (56.5% OOS accuracy, p=0.0000).
+Redis, with a gated ML/strategy stack. Historical model metrics are retained as evidence, but the current audit does not certify a usable directional ML edge.
 
 **Key architectural decisions:**
 
@@ -39,7 +39,7 @@ Redis, and a 193-feature stacking ensemble (56.5% OOS accuracy, p=0.0000).
 | `plan_gate()` inline in endpoints | Subscription enforcement at the API boundary, not in business logic |
 | `KillSwitch` persists to disk | Survives process restarts; nuclear halt cannot be undone by a crash/restart |
 | `LIVE_MODE_CONFIRMED=false` default | Live order submission is opt-in; paper trading is the default state |
-| Model registry with OOS gate | Models are only promoted to production when OOS accuracy >= 0.60 and p-value <= 0.05 |
+| Model registry with fail-closed promotion | Promotion also requires fresh training data, measured skill over the same-window base rate, artifact integrity, model-bound trade evidence, and P&L reconciliation. |
 
 ---
 
@@ -200,13 +200,13 @@ ml/
 
 | Property | Value |
 |----------|-------|
-| File | `advanced_oos.pkl` |
-| Algorithm | XGBoost stacking ensemble |
-| Features | 176 (stationary, regime-aware, macro-augmented) |
-| OOS accuracy | 56.5% (p=0.0000, N=2,016 bars) — see `ml/saved_models/advanced_oos_meta.json` |
-| OOS promotion gate | accuracy >= 0.60 AND p-value <= 0.05 |
+| File | `advanced_oos.pkl` (artifact identity must verify before influence) |
+| Algorithm | Stacking/advanced classifier pipeline |
+| Features | Defined by the artifact-bound feature contract; live scoring must match it exactly |
+| Current directional edge | **Not certified by the 2026-10-05 audit**; unskilled/unverified model influence is zero |
+| Promotion gate | Fresh data + statistical gate + base-rate/AUC-bound skill + P&L reconciliation + artifact checksum + model-bound trade evidence |
 | Feature cache | Redis, 1-min TTL |
-| Fallback | SignalEngine falls back to rule-based strategies if model unavailable |
+| Fallback | Missing/unverified ML contribution abstains; it does not fabricate missing model features |
 
 ### Model Registry
 
@@ -229,8 +229,10 @@ OOS gate passes.
 ### Retraining
 
 Weekly automated retraining via `.github/workflows/retrain.yml`:
-- Smoke run: `scripts/retrain_horizon5.py --smoke` (~5 min)
-- Full run: `scripts/retrain_model.py --advanced --years 50 --oos-years 8` (~2 hours)
+- Smoke run: `scripts/retrain_horizon5.py --smoke --output-dir <isolated>`
+- Full candidate: `scripts/retrain_horizon5.py --years 6 --oos-years 2 --stacking --cached-csv data/XAUUSD_40Y.csv --require-fresh-data --output-dir <isolated>`
+- Full candidates are review artifacts only; the workflow never promotes or rewrites the active registry automatically.
+- `--require-fresh-data` fails closed when the newest training bar is older than `MODEL_MAX_AGE_DAYS`, preventing a stale dataset from producing a model that merely looks new by timestamp.
 
 ---
 
@@ -329,11 +331,11 @@ Price data methods raise `MarketDataForbidden` — use `orchestrator.get_latest_
 |-----------|------|------|-------|
 | OANDA | `brokers/oanda_broker.py` | Live + Practice | Primary execution broker |
 | IBKR | `brokers/ibkr_broker.py` | Live + Paper | TWS/IB Gateway via ib_insync |
-| Alpaca | `brokers/alpaca_broker.py` | Live + Paper | REST + WebSocket |
-| Binance | `brokers/binance_broker.py` | Live + Testnet | Spot + Futures |
-| Bybit | `brokers/bybit_broker.py` | Live + Sandbox | XAUUSDT perpetuals |
+| Alpaca | `brokers/alpaca.py` | Live + Paper | REST + WebSocket |
+| Binance | `brokers/binance.py` | Live + Testnet | Spot + Futures |
+| Bybit | `brokers/bybit_connector.py` | Live + Sandbox | XAUUSDT perpetuals |
 | MT5 | `brokers/mt5_broker.py` | Live | MetaTrader 5 via MetaTrader5 |
-| Paper | `brokers/paper_broker.py` | Simulation | Default when no broker configured |
+| Paper | `brokers/paper_trading.py` | Simulation | Default when no broker configured |
 | FIX | `execution/fix_adapter.py` | Live | FIX 4.4 for institutional connectivity |
 
 `SmartRouter` manages multi-broker routing and failover. Broker health is checked

@@ -5,8 +5,21 @@
 """
 scripts/bootstrap_dev.py
 ========================
-One-shot dev bootstrap: generates .env with ALL secrets from .env.example
-and seeds the three default users (superadmin / admin / trader).
+One-shot dev bootstrap: generates .env from the template below and seeds the
+three default users (superadmin / admin / trader).
+
+It does NOT read .env.example, despite what these lines said until 2026-09-19.
+The template here is a hand-maintained subset: 203 keys against that file's 942.
+The difference is deliberate -- most of the remainder are tunables with a
+working default in code, and writing them all out buries the settings that
+matter. What must be here is every secret whose ABSENCE silently disables a
+control rather than refusing. `DB_ENCRYPTION_KEY` was the counterexample that
+prompted this note: it was missing, so User.totp_secret was stored in plaintext
+on every machine this script set up.
+
+`tests/unit/test_bootstrap_generates_every_fail_open_secret.py` holds that line,
+including which secrets must NOT be generated because their absence fails
+closed.
 
 Run once before starting the server:
     python scripts/bootstrap_dev.py
@@ -16,19 +29,25 @@ Or let app.py call it automatically when APP_ENV=development and .env is absent.
 What it does (idempotent — safe to re-run)
 ------------------------------------------
 1. Generates .env with cryptographically-random values for every secret,
-   token, password, and key found in .env.example.
+   token, password, and key in the template below.
 2. Creates the SQLite database schema.
 3. Seeds three users:
      superadmin@hopefx.io  ->  role=superadmin  ->  /superadmin
      admin@hopefx.io       ->  role=admin        ->  /admin
      trader@hopefx.io      ->  role=trader        ->  /dashboard
+4. Saves the AI egress policy with ``llm_local_only: false`` when none is saved
+   yet, so hosted models answer on a fresh clone once a key is in .env (§A22).
+   Development only: refused under any other APP_ENV, never overwrites a saved
+   policy, and the production generators do not do this.
 """
 
 from __future__ import annotations
 
 import os
 import platform
+import re
 import secrets
+import subprocess  # nosec B404 — runs `pre-commit install`, fixed args
 import sys
 from pathlib import Path
 import logging
@@ -71,10 +90,51 @@ def _password(n: int = 16) -> str:
     return secrets.token_urlsafe(n)
 
 
+# Every value this file writes is read by four parsers: python-dotenv (the app),
+# Docker Compose, bash `source` (start.sh, scripts/start_prod.sh) and start.ps1's
+# own loader. A value made only of these characters means the same thing to all
+# four unquoted. The generated secrets always are; the one value derived from
+# the machine -- the repository path inside DATABASE_URL -- often is not
+# (`C:/Users/John Smith/...`, `.../OneDrive - Company/...`).
+_UNQUOTED_SAFE = re.compile(r"[A-Za-z0-9_@%+=:,./-]*")
+
+
+def _env_value(value: str) -> str:
+    """Return *value* as it must appear after ``KEY=`` to survive every reader.
+
+    Unchanged when it needs no quoting, so the common case is byte-identical to
+    what every launcher has always read. Otherwise single quotes, which all four
+    parsers treat as literal; double quotes when the value holds an apostrophe
+    and none of the characters a double-quoted value would expand or escape.
+    """
+    if _UNQUOTED_SAFE.fullmatch(value):
+        return value
+    if "'" not in value and "\n" not in value:
+        return f"'{value}'"
+    if not any(ch in value for ch in '"$`\\\n'):
+        return f'"{value}"'
+    raise ValueError(
+        f"cannot write {value!r} to .env so that python-dotenv, Docker Compose, bash and "
+        "PowerShell all read it the same way. Move the repository to a path without "
+        "quotes, '$', backticks or backslashes, or set DATABASE_URL yourself."
+    )
+
+
+def _unquote(value: str) -> str:
+    """Strip one pair of matching surrounding quotes, as python-dotenv does."""
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        return value[1:-1]
+    return value
+
+
 def _generate_env() -> bool:
     """
-    Write .env with generated secrets for every CHANGE_ME / blank secret
-    found in .env.example.  Returns True if the file was created.
+    Write .env with generated secrets for every secret in the template below.
+    Returns True if the file was created, False if .env already exists.
+
+    Note the False case is a no-op, not a merge: an existing .env is never
+    updated, so a key added to the template after a machine was bootstrapped
+    never reaches it. Regenerate with `rm .env && python scripts/bootstrap_dev.py`.
     """
     if ENV_PATH.exists():
         return False
@@ -105,6 +165,12 @@ JWT_SECRET={_hex(32)}
 JWT_SECRET_KEY={_hex(32)}
 LICENSE_SECRET={_hex(32)}
 HOPEFX_ENCRYPTION_KEY={_urlsafe(32)}
+# Field-level encryption for User.totp_secret (the second-factor seed).
+# MUST decode to exactly 32 bytes -- database/encryption.py::_load_key rejects
+# any other length and returns None, and a None key stores the column as
+# PLAINTEXT with no error and no log line. token_urlsafe(32) is 43 characters
+# that decode to 32 bytes, which is what that loader expects.
+DB_ENCRYPTION_KEY={_urlsafe(32)}
 HOPEFX_MASTER_KEY={_urlsafe(32)}
 WHITELABEL_KEY_HASH_SECRET={_hex(32)}
 AUTH_TOKEN={_urlsafe(24)}
@@ -124,7 +190,7 @@ AUTH_RATE_LIMIT_WINDOW_SECONDS=60
 {_TRADER_PASSWORD_KEY}={trader_pw}
 
 # -- Database (SQLite for dev) -------------------------------------------------
-DATABASE_URL=sqlite:///{_DB_URL_PATH}
+DATABASE_URL={_env_value(f"sqlite:///{_DB_URL_PATH}")}
 POSTGRES_USER=hopefx
 POSTGRES_PASSWORD={_password(20)}
 POSTGRES_DB=hopefx
@@ -199,9 +265,7 @@ MT5_PATH=
 MT5_SIGNAL_DIR=data/mt5_signals
 
 # -- cTrader ------------------------------------------------------------------
-CTRADER_CLIENT_ID=
 CTRADER_CLIENT_SECRET=
-CTRADER_ACCOUNT_ID=
 
 # -- Bybit --------------------------------------------------------------------
 BYBIT_API_KEY={_urlsafe(20)}
@@ -346,7 +410,6 @@ ONFIDO_API_TOKEN=
 ONFIDO_WEBHOOK_TOKEN=
 SUMSUB_APP_TOKEN=
 SUMSUB_SECRET_KEY=
-SUMSUB_WEBHOOK_SECRET=
 DTCC_GTR_API_KEY=
 ESMA_API_KEY=
 
@@ -372,7 +435,10 @@ VITE_NUCLEAR_WS_URL=
 HOPEFX_KILL_SWITCH=0
 """
 
-    ENV_PATH.write_text(content, encoding="utf-8")
+    # newline="\n": without it, text mode writes os.linesep, so on Windows every
+    # line ends CRLF and bash `source .env` keeps a "\r" on every value
+    # (API_PORT=$'8000\r'). LF is read correctly by every consumer on every OS.
+    ENV_PATH.write_text(content, encoding="utf-8", newline="\n")
     try:
         ENV_PATH.chmod(0o600)
     except (NotImplementedError, OSError) as exc:
@@ -392,11 +458,11 @@ def _load_env() -> None:
 
         load_dotenv(ENV_PATH, override=False)
     except ImportError:
-        for _line in ENV_PATH.read_text().splitlines():
+        for _line in ENV_PATH.read_text(encoding="utf-8").splitlines():
             line = _line.strip()
             if line and not line.startswith("#") and "=" in line:
                 k, _, v = line.partition("=")
-                os.environ.setdefault(k.strip(), v.strip())
+                os.environ.setdefault(k.strip(), _unquote(v.strip()))
     os.environ.setdefault("SECURITY_JWT_SECRET", secrets.token_urlsafe(48))
 
 
@@ -408,12 +474,23 @@ def _make_engine():
     return create_engine(db_url, connect_args=connect_args)
 
 
-def _seed_user(email: str, username: str, password: str, role_value: str) -> None:
-    """Upsert a single user. Creates tables if needed."""
+def _seed_user(
+    email: str,
+    username: str,
+    password: str,
+    role_value: str,
+    *,
+    kyc_status: str | None = None,
+) -> None:
+    """Upsert a development user. Creates tables if needed.
+
+    ``kyc_status`` is opt-in so seeded non-trading users retain the normal
+    unverified default while the paper-trading fixture can exercise orders.
+    """
     import uuid
     from sqlalchemy.orm import sessionmaker
     from auth.service import hash_password
-    from database.models import Base
+    from database.models import Base, KYCRecord
     from database.user_models import User, UserStatus
 
     engine = _make_engine()
@@ -427,6 +504,9 @@ def _seed_user(email: str, username: str, password: str, role_value: str) -> Non
             if existing.role != role_value:
                 existing.role = role_value
                 changed = True
+            if kyc_status is not None and existing.kyc_status != kyc_status:
+                existing.kyc_status = kyc_status
+                changed = True
             # Resync password in case .env was regenerated with a new value
             from auth.service import verify_password as _vp
 
@@ -435,6 +515,14 @@ def _seed_user(email: str, username: str, password: str, role_value: str) -> Non
                 existing.status = "active"
                 existing.is_email_verified = True
                 changed = True
+            if kyc_status is not None:
+                kyc_record = session.query(KYCRecord).filter_by(user_id=existing.id).first()
+                if kyc_record is None:
+                    session.add(KYCRecord(user_id=existing.id, status=kyc_status))
+                    changed = True
+                elif kyc_record.status != kyc_status:
+                    kyc_record.status = kyc_status
+                    changed = True
             if changed:
                 session.commit()
             return
@@ -446,8 +534,11 @@ def _seed_user(email: str, username: str, password: str, role_value: str) -> Non
             role=role_value,
             status=UserStatus.ACTIVE.value,
             is_email_verified=True,
+            kyc_status=kyc_status or "unverified",
         )
         session.add(user)
+        if kyc_status is not None:
+            session.add(KYCRecord(user_id=user.id, status=kyc_status))
         session.commit()
     finally:
         session.close()
@@ -482,8 +573,126 @@ def _seed_trader() -> str:
     password = os.environ.get(_TRADER_PASSWORD_KEY, "").strip()
     if not password:
         raise RuntimeError(f"{_TRADER_PASSWORD_KEY} not set in .env")
-    _seed_user(DEFAULT_TRADER_EMAIL, DEFAULT_TRADER_USERNAME, password, UserRole.TRADER.value)
+    _seed_user(
+        DEFAULT_TRADER_EMAIL,
+        DEFAULT_TRADER_USERNAME,
+        password,
+        UserRole.TRADER.value,
+        kyc_status="approved",
+    )
     return password
+
+
+#: APP_ENV values under which this DEVELOPMENT script may open AI egress. The
+#: list is closed on purpose: an unrecognised value (``production``, ``prod``,
+#: ``staging``, a typo) is refused, because the cost of refusing wrongly is one
+#: superadmin save and the cost of allowing wrongly is unattended paid egress.
+_EGRESS_SEED_ENVS = frozenset({"development", "dev", "local", "test", "testing"})
+
+#: Recorded as the row's ``changed_by`` and the audit entry's actor. The config
+#: KEY is deliberately not duplicated here: it is imported from
+#: ``api/superadmin/platform.py`` at call time, so a rename cannot leave the seed
+#: writing a row ``ai/gateway/chain.py::_read_saved_policy`` never reads.
+_EGRESS_SEED_ACTOR = "bootstrap_dev"
+
+
+def seed_ai_egress_policy(verbose: bool = True) -> str:
+    """Save ``llm_local_only: false`` on a fresh DEVELOPMENT database (§A22).
+
+    The gateway fails closed: with no saved platform configuration every model
+    role resolves to the local Ollama leg, whatever API keys are set. That
+    stays — it is what keeps a production deployment from egressing prompts to
+    a paid vendor until a person decides it should. On a developer's own
+    machine the same rule meant a key in ``.env`` did nothing until the
+    developer found Platform Configuration and saved it, so the owner decided
+    (2026-10-02) that THIS script — and only this script — saves the first
+    policy. ``bootstrap_env.py``, ``gen_env.sh`` and ``bootstrap_prod.py`` do
+    not, and ``test_dev_bootstrap_seeds_the_egress_policy.py`` holds both.
+
+    Returns one of:
+
+    * ``"seeded"``  — no policy was saved; one allowing hosted models now is.
+    * ``"kept"``    — a policy already exists (an operator's "local only" or an
+      earlier seed). It is never overwritten: re-running a bootstrap must not
+      undo a privacy choice.
+    * ``"refused"`` — ``APP_ENV`` is not a development value.
+    * ``"failed"``  — the database could not be read or written. Nothing was
+      saved, so the gateway stays local-only; the reason is logged.
+
+    Writing goes through ``core.config_store.ConfigStore.set`` with the same
+    serialisation ``api/superadmin/platform.py::_save_platform_config`` uses, so
+    the row is indistinguishable from a superadmin's save except for
+    ``changed_by="bootstrap_dev"`` — the record that an installer, not a
+    person, made this decision. Only ``llm_local_only`` is stored; every other
+    platform setting keeps following the code defaults.
+    """
+    import json
+
+    _load_env()
+    app_env = os.environ.get("APP_ENV", "development").strip().lower()
+    if app_env not in _EGRESS_SEED_ENVS:
+        logger.warning(
+            "  AI egress policy NOT seeded: APP_ENV=%s is not a development environment. "
+            "A superadmin must save Platform Configuration to allow hosted models.",
+            app_env,
+        )
+        return "refused"
+
+    try:
+        from sqlalchemy.orm import sessionmaker
+
+        from api.superadmin.platform import _PLATFORM_CONFIG_KEY
+        from core.config_store import ConfigStore
+        from database.models import Base
+
+        engine = _make_engine()
+        Base.metadata.create_all(engine, checkfirst=True)
+        factory = sessionmaker(bind=engine)
+
+        class _BootstrapConfigStore(ConfigStore):
+            """The shared store, bound to this script's engine.
+
+            ``ConfigStore._db_session`` reads ``app_state.db_session_factory``,
+            which exists only inside a running app; a bootstrap has none.
+            """
+
+            def _db_session(self):
+                return factory()
+
+        store = _BootstrapConfigStore()
+        raw, available = store.read_with_status(_PLATFORM_CONFIG_KEY)
+        if not available:
+            logger.warning("  AI egress policy NOT seeded: the database could not be read.")
+            return "failed"
+        if raw is not None:
+            if verbose:
+                logger.info("  AI egress policy already saved  ->  left unchanged")
+            return "kept"
+        if not store.set(_PLATFORM_CONFIG_KEY, json.dumps({"llm_local_only": False}), changed_by=_EGRESS_SEED_ACTOR):
+            logger.warning("  AI egress policy NOT seeded: the database write failed.")
+            return "failed"
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.warning("  AI egress policy NOT seeded: %s", exc)
+        return "failed"
+
+    # Audit trail, best effort (the writer never blocks on a DB error itself).
+    try:
+        from api.superadmin._shared import _log_superadmin_action
+
+        _log_superadmin_action(_EGRESS_SEED_ACTOR, "seed_ai_egress_policy", "llm_local_only=false (development)")
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.debug("egress seed audit entry skipped: %s", exc)
+
+    if verbose:
+        has_key = any(
+            os.environ.get(k, "").strip()
+            for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY")
+        )
+        logger.info(
+            "  AI egress policy seeded (development)  ->  hosted models %s",
+            "allowed and a key is set" if has_key else "allowed; set an API key in .env to use one",
+        )
+    return "seeded"
 
 
 def build_frontend(verbose: bool = True) -> bool:
@@ -549,6 +758,68 @@ def build_frontend(verbose: bool = True) -> bool:
         return False
 
 
+def install_git_hooks(verbose: bool = True) -> bool:
+    """Install the pre-commit hooks, and say plainly when it could not.
+
+    CLAUDE.md states that the ratcheted checks "run in `pre-commit`, so a
+    regression blocks rather than accumulating". Nothing installed them, so on a
+    fresh clone the document registry, documentation freshness, Group 4 source
+    preservation, volume-index drift, gate injection evidence, stated-figure
+    drift and the per-module coverage gate all protected exactly the contributor
+    who remembered to run them by hand.
+
+    Deliberately does **not** fail bootstrap. A developer without `pre-commit`
+    on PATH still needs a working .env and seeded users, and a bootstrap that
+    dies on an optional step is one people stop running — which would leave the
+    hooks uninstalled for a second reason. It returns False and warns instead,
+    because reporting success for work that did not happen is the defect this
+    repository has spent the most time removing.
+    """
+    # Both hook types. `pre-commit install` alone installs only `pre-commit`,
+    # and the change-record gate (Group 2 Ch 6) runs at `commit-msg` because the
+    # `Expected-Effect:` trailer it reads does not exist yet at pre-commit time.
+    # Installing one type would ship the other as a dead control on every fresh
+    # clone — the defect §E20 fixed, repeated one hook type over.
+    try:
+        result = subprocess.run(  # nosec B603 B607 — fixed args, no shell
+            [
+                "pre-commit",
+                "install",
+                "--install-hooks",
+                "--hook-type",
+                "pre-commit",
+                "--hook-type",
+                "commit-msg",
+            ],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+        )
+    except FileNotFoundError:
+        logger.warning(
+            "  pre-commit is not installed — the ratcheted checks will not run on commit. "
+            "Install it with `pip install pre-commit` and re-run this script."
+        )
+        return False
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.warning("  Could not install git hooks: %s", exc)
+        return False
+
+    if result.returncode != 0:
+        logger.warning(
+            "  `pre-commit install` failed (exit %s): %s",
+            result.returncode,
+            (result.stderr or result.stdout or "").strip() or "no output",
+        )
+        return False
+
+    if verbose:
+        logger.info("  Git hooks installed  ->  the ratcheted checks now run on commit")
+    return True
+
+
 def bootstrap(verbose: bool = True) -> None:
     created = _generate_env()
 
@@ -573,6 +844,10 @@ def bootstrap(verbose: bool = True) -> None:
         except Exception as exc:  # pylint: disable=broad-exception-caught
             if verbose:
                 logger.warning("  %s seed skipped: %s", label, exc)
+
+    seed_ai_egress_policy(verbose=verbose)
+
+    install_git_hooks(verbose=verbose)
 
     build_frontend(verbose=verbose)
 

@@ -8,9 +8,12 @@
  * - Monte Carlo simulation results (if available)
  */
 
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react'
+import { tokenColor } from '../lib/tokenColor';
 import { useNavigate } from 'react-router-dom';
 import { createChart, LineSeries, type IChartApi, type UTCTimestamp } from 'lightweight-charts';
+import { BarChart3, Bot, LineChart } from 'lucide-react';
+import { PageShell } from '../components/system/PageShell';
 import { api } from '../hooks/useApi';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -57,8 +60,8 @@ const nf = (v: number | null | undefined, d = 1) => (Number.isFinite(v as number
 const nInt = (v: number | null | undefined) => (Number.isFinite(v as number) ? (v as number).toLocaleString() : '—');
 
 const FOLD_COLORS = [
-  '#60a5fa', '#4ade80', '#f59e0b', '#f87171', '#a78bfa',
-  '#34d399', '#fb923c', '#e879f9', '#38bdf8', '#84cc16',
+  tokenColor('--link'), tokenColor('--gain'), tokenColor('--warn'), tokenColor('--loss'), tokenColor('--ai-model'),
+  tokenColor('--gain'), '#fb923c', tokenColor('--ai-model'), tokenColor('--focus'), '#84cc16',
 ];
 
 // ─── Equity chart ─────────────────────────────────────────────────────────────
@@ -73,12 +76,12 @@ const EquityChart: React.FC<{ folds: FoldResult[]; visibleFolds: Set<number> }> 
   useEffect(() => {
     if (!containerRef.current) return;
     const chart = createChart(containerRef.current, {
-      layout: { background: { color: '#0f172a' }, textColor: '#94a3b8' },
-      grid:   { vertLines: { color: '#1e293b' }, horzLines: { color: '#1e293b' } },
+      layout: { background: { color: tokenColor('--sunken') }, textColor: tokenColor('--text-dim') },
+      grid:   { vertLines: { color: tokenColor('--raised') }, horzLines: { color: tokenColor('--raised') } },
       width:  containerRef.current.clientWidth,
       height: 300,
-      timeScale: { borderColor: '#334155' },
-      rightPriceScale: { borderColor: '#334155' },
+      timeScale: { borderColor: tokenColor('--border-strong') },
+      rightPriceScale: { borderColor: tokenColor('--border-strong') },
     });
     chartRef.current = chart;
 
@@ -121,9 +124,9 @@ const EquityChart: React.FC<{ folds: FoldResult[]; visibleFolds: Set<number> }> 
 
 const StabilityBadge: React.FC<{ score: number }> = ({ score }) => {
   const color =
-    score >= 75 ? '#4ade80' :
-    score >= 50 ? '#facc15' :
-    '#f87171';
+    score >= 75 ? tokenColor('--gain') :
+    score >= 50 ? tokenColor('--warn') :
+    tokenColor('--loss');
   const label =
     score >= 75 ? 'Stable' :
     score >= 50 ? 'Moderate' :
@@ -136,12 +139,12 @@ const StabilityBadge: React.FC<{ score: number }> = ({ score }) => {
         display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center',
       }}>
-        <span style={{ fontSize: 20, fontWeight: 800, color }}>{nf(score, 0)}</span>
-        <span style={{ fontSize: 10, color: '#64748b' }}>/ 100</span>
+        <span style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color }}>{nf(score, 0)}</span>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)' }}>/ 100</span>
       </div>
       <div>
-        <div style={{ fontSize: 16, fontWeight: 700, color }}>{label}</div>
-        <div style={{ fontSize: 12, color: '#64748b', maxWidth: 180 }}>
+        <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color }}>{label}</div>
+        <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', maxWidth: 180 }}>
           Consistency of returns across all folds
         </div>
       </div>
@@ -157,7 +160,6 @@ const WalkForward: React.FC = () => {
   const [loading, setLoading]      = useState(true);
   const [apiError, setApiError]    = useState<string | null>(null);
   const [visibleFolds, setVisible] = useState<Set<number>>(new Set());
-  const [runId, setRunId]          = useState('');
   const [inputId, setInputId]      = useState('');
 
   const mountedRef = useRef(true);
@@ -196,61 +198,94 @@ const WalkForward: React.FC = () => {
   const toggleFold = (fold: number) => {
     setVisible((prev) => {
       const next = new Set(prev);
-      next.has(fold) ? next.delete(fold) : next.add(fold);
+      // A ternary evaluated for its side effects reads as a value and is not
+      // one; `no-unused-expressions` is flagging a real smell, not a style.
+      if (next.has(fold)) next.delete(fold);
+      else next.add(fold);
       return next;
     });
   };
 
-  if (loading) return <div style={s.loading}>Loading walk-forward results…</div>;
+  /* The page's identity, independent of whether its request succeeded. */
+  const shell = {
+    title: 'Walk-Forward Validation',
+    icon: LineChart,
+    width: 'wide' as const,
+    subtitle: 'Out-of-sample validation across rolling folds',
+  };
+
+  /*
+   * One shell, outliving the branches.
+   *
+   * These three states used to return their own roots: the loading one a bare
+   * styled div, the empty one a `page-content` with its own h1 reading
+   * "Walk-Forward Analysis", and the happy one a `page-content` with an h1
+   * reading "Walk-Forward Validation". So a page that was loading or that had
+   * failed showed no heading and no way onward — at the moment an operator most
+   * needs both — and the page had two different names depending on whether its
+   * request had succeeded.
+   *
+   * Nothing below is dropped. The loading sentence, the empty-state copy, the
+   * Retry and the link to Backtesting all still render; they are now the BODY
+   * of a page that has already said what it is.
+   */
+  if (loading) {
+    return (
+      <PageShell {...shell}>
+        <div style={s.loading}>Loading walk-forward results…</div>
+      </PageShell>
+    );
+  }
 
   if (apiError || !data) {
     return (
-      <div className="page-content">
-        <h1 style={s.title}>Walk-Forward Analysis</h1>
-        <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 10, padding: '24px', color: '#94a3b8', textAlign: 'center' }}>
-          <div style={{ fontSize: 40, marginBottom: 12 }}>📊</div>
-          <div style={{ fontSize: 16, color: '#e2e8f0', marginBottom: 8 }}>
+      <PageShell {...shell}>
+        <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '24px', color: 'var(--text-dim)', textAlign: 'center' }}>
+          <div style={{ fontSize: 40, marginBottom: 12 }}><BarChart3 size="1em" aria-hidden /></div>
+          <div style={{ fontSize: 'var(--fs-value)', color: 'var(--text)', marginBottom: 8 }}>
             {apiError ?? 'No walk-forward data available.'}
           </div>
-          <div style={{ fontSize: 13, color: '#64748b' }}>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
             Go to the Backtesting page and run a walk-forward analysis to see results here.
           </div>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16 }}>
-            <button onClick={() => load()} style={{ background: '#3b82f6', border: 'none', color: '#fff', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 14 }}>
+            <button onClick={() => load()} style={{ background: tokenColor('--link'), border: 'none', color: '#fff', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
               ↻ Retry
             </button>
-            <button onClick={() => navigate('/backtest')} style={{ background: 'transparent', border: '1px solid #334155', color: '#94a3b8', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 14 }}>
-              📊 Go to Backtesting
+            <button onClick={() => navigate('/backtest')} style={{ background: 'transparent', border: '1px solid var(--border-strong)', color: 'var(--text-dim)', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
+              <BarChart3 size="1em" aria-hidden /> Go to Backtesting
             </button>
           </div>
         </div>
-      </div>
+      </PageShell>
     );
   }
-  if (!data)   return <div style={s.loading}>No walk-forward data available.</div>;
+
+  /*
+   * `if (!data)` stood here and could never run: the branch above already
+   * returns for `apiError || !data`. Dead since it was written, and removed
+   * rather than carried — its sentence ("No walk-forward data available.") is
+   * the one the reachable branch already shows.
+   */
 
   return (
-    <div className="page-content">
-      <div style={s.header}>
-        <div>
-          <h1 style={s.title}>Walk-Forward Validation</h1>
-          <p style={s.subtitle}>
-            {data.strategy ?? '—'} · {data.symbol ?? '—'} · {(data.folds ?? []).length} folds
-          </p>
-        </div>
+    <PageShell
+      {...shell}
+      subtitle={`${data.strategy ?? '—'} · ${data.symbol ?? '—'} · ${(data.folds ?? []).length} folds`}
+      actions={(
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <button
             onClick={() => navigate('/ai-strategy')}
             style={{
               padding: '6px 14px', borderRadius: 6, cursor: 'pointer',
               background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.3)',
-              color: '#a78bfa', fontSize: 12, fontWeight: 700, fontFamily: 'inherit',
+              color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 700, fontFamily: 'inherit',
             }}
           >
-            🤖 Generate Strategy
+            <Bot size="1em" aria-hidden /> Generate Strategy
           </button>
           <div style={s.searchRow}>
-            <input
+            <input aria-label="Run ID"
               style={s.searchInput}
               placeholder="Run ID…"
               value={inputId}
@@ -259,13 +294,13 @@ const WalkForward: React.FC = () => {
             <button style={s.btn} onClick={() => load(inputId || undefined)}>Load</button>
           </div>
         </div>
-      </div>
-
+      )}
+    >
       {/* Summary metrics */}
       <div style={s.metricsRow}>
-        <MetricCard label="Avg Sharpe"    value={(data.avg_sharpe   ?? 0).toFixed(2)}   color="#60a5fa" />
-        <MetricCard label="Avg Accuracy"  value={`${(data.avg_accuracy ?? 0).toFixed(1)}%`} color="#4ade80" />
-        <MetricCard label="Avg Drawdown"  value={`${(data.avg_drawdown ?? 0).toFixed(1)}%`} color="#f87171" />
+        <MetricCard label="Avg Sharpe"    value={(data.avg_sharpe   ?? 0).toFixed(2)}   color={tokenColor('--link')} />
+        <MetricCard label="Avg Accuracy"  value={`${(data.avg_accuracy ?? 0).toFixed(1)}%`} color={tokenColor('--gain')} />
+        <MetricCard label="Avg Drawdown"  value={`${(data.avg_drawdown ?? 0).toFixed(1)}%`} color={tokenColor('--loss')} />
         <div style={s.metricCard}>
           <div style={s.metricLabel}>Stability Score</div>
           <StabilityBadge score={data.stability_score} />
@@ -284,8 +319,8 @@ const WalkForward: React.FC = () => {
                   ...s.foldBtn,
                   background: visibleFolds.has(f.fold)
                     ? FOLD_COLORS[(f.fold - 1) % FOLD_COLORS.length]
-                    : '#1e293b',
-                  color: visibleFolds.has(f.fold) ? '#0f172a' : '#64748b',
+                    : 'var(--raised)',
+                  color: visibleFolds.has(f.fold) ? 'var(--sunken)' : 'var(--text-muted)',
                 }}
                 onClick={() => toggleFold(f.fold)}
               >
@@ -321,14 +356,14 @@ const WalkForward: React.FC = () => {
                     {f.fold}
                   </td>
                   <td style={s.td}>{f.test_start} → {f.test_end}</td>
-                  <td style={{ ...s.td, color: f.accuracy >= 55 ? '#4ade80' : '#f87171' }}>
+                  <td style={{ ...s.td, color: f.accuracy >= 55 ? 'var(--gain)' : 'var(--loss)' }}>
                     {nf(f.accuracy, 1)}%
                   </td>
-                  <td style={{ ...s.td, color: f.sharpe >= 1 ? '#4ade80' : '#facc15' }}>
+                  <td style={{ ...s.td, color: f.sharpe >= 1 ? 'var(--gain)' : 'var(--warn)' }}>
                     {nf(f.sharpe, 2)}
                   </td>
-                  <td style={{ ...s.td, color: '#f87171' }}>{nf(f.max_drawdown, 1)}%</td>
-                  <td style={{ ...s.td, color: (f.total_return ?? 0) >= 0 ? '#4ade80' : '#f87171' }}>
+                  <td style={{ ...s.td, color: 'var(--loss)' }}>{nf(f.max_drawdown, 1)}%</td>
+                  <td style={{ ...s.td, color: (f.total_return ?? 0) >= 0 ? 'var(--gain)' : 'var(--loss)' }}>
                     {Number.isFinite(f.total_return) ? `${f.total_return >= 0 ? '+' : ''}${f.total_return.toFixed(1)}%` : '—'}
                   </td>
                   <td style={s.td}>{f.total_trades}</td>
@@ -345,15 +380,15 @@ const WalkForward: React.FC = () => {
         <div style={s.card}>
           <div style={s.cardTitle}>Monte Carlo Simulation ({nInt(data.monte_carlo.simulations)} runs)</div>
           <div style={s.mcGrid}>
-            <MCCard label="Median Equity"       value={`$${nInt(data.monte_carlo.median_equity)}`} color="#60a5fa" />
-            <MCCard label="5th Percentile (Worst)" value={`$${nInt(data.monte_carlo.p5_equity)}`} color="#f87171" />
-            <MCCard label="95th Percentile (Best)" value={`$${nInt(data.monte_carlo.p95_equity)}`} color="#4ade80" />
+            <MCCard label="Median Equity"       value={`$${nInt(data.monte_carlo.median_equity)}`} color={tokenColor('--link')} />
+            <MCCard label="5th Percentile (Worst)" value={`$${nInt(data.monte_carlo.p5_equity)}`} color={tokenColor('--loss')} />
+            <MCCard label="95th Percentile (Best)" value={`$${nInt(data.monte_carlo.p95_equity)}`} color={tokenColor('--gain')} />
             <MCCard label="Probability of Ruin" value={`${nf(data.monte_carlo.probability_of_ruin, 1)}%`}
-              color={data.monte_carlo.probability_of_ruin < 5 ? '#4ade80' : '#f87171'} />
+              color={data.monte_carlo.probability_of_ruin < 5 ? tokenColor('--gain') : tokenColor('--loss')} />
           </div>
         </div>
       )}
-    </div>
+    </PageShell>
   );
 };
 
@@ -368,35 +403,26 @@ const MetricCard: React.FC<{ label: string; value: string; color: string }> = ({
 
 const MCCard: React.FC<{ label: string; value: string; color: string }> = ({ label, value, color }) => (
   <div style={s.mcCard}>
-    <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 4 }}>{label}</div>
-    <div style={{ fontSize: 22, fontWeight: 700, color }}>{value}</div>
+    <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 4 }}>{label}</div>
+    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color }}>{value}</div>
   </div>
 );
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
 const s: Record<string, React.CSSProperties> = {
-  page: {
-    minHeight: '100vh',
-    background: '#0f172a',
-    color: '#f8fafc',
-    fontFamily: "'Inter', system-ui, sans-serif",
-    padding: '24px',
-  },
-  loading: { color: '#94a3b8', padding: 48, textAlign: 'center' },
-  header: {
-    display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
-    marginBottom: 24, flexWrap: 'wrap', gap: 16,
-  },
-  title:    { fontSize: 28, fontWeight: 700, margin: 0 },
-  subtitle: { fontSize: 14, color: '#94a3b8', marginTop: 4 },
+  // `page`, `header`, `title` and `subtitle` were deleted on 2026-09-18: this
+  // page renders inside PageShell, which draws the header from a `title` PROP,
+  // and nothing had read them since that migration. They were counted as size
+  // and colour debt with nothing to convert.
+  loading: { color: tokenColor('--text-dim'), padding: 48, textAlign: 'center' },
   searchRow: { display: 'flex', gap: 8 },
   searchInput: {
-    background: '#1e293b', border: '1px solid #334155', borderRadius: 8,
-    color: '#f8fafc', padding: '8px 12px', fontSize: 14, outline: 'none',
+    background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 8,
+    color: tokenColor('--text-strong'), padding: '8px 12px', fontSize: 14, outline: 'none',
   },
   btn: {
-    background: '#3b82f6', border: 'none', borderRadius: 8,
+    background: tokenColor('--link'), border: 'none', borderRadius: 8,
     color: '#fff', padding: '8px 16px', fontSize: 14, cursor: 'pointer',
   },
   metricsRow: {
@@ -405,18 +431,18 @@ const s: Record<string, React.CSSProperties> = {
     gap: 16, marginBottom: 24,
   },
   metricCard: {
-    background: '#1e293b', borderRadius: 12, padding: 20,
+    background: tokenColor('--raised'), borderRadius: 12, padding: 20,
     border: '1px solid #334155',
   },
-  metricLabel: { fontSize: 12, color: '#94a3b8', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' },
-  metricValue: { fontSize: 28, fontWeight: 800 },
+  metricLabel: { fontSize: 12, color: tokenColor('--text-dim'), marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' },
+  metricValue: { fontSize: 'var(--fs-hero)', fontWeight: 800 },
   card: {
-    background: '#1e293b', borderRadius: 12, padding: 24,
+    background: tokenColor('--raised'), borderRadius: 12, padding: 24,
     border: '1px solid #334155', marginBottom: 24,
   },
   cardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 },
   cardTitle: {
-    fontSize: 14, fontWeight: 600, color: '#94a3b8',
+    fontSize: 14, fontWeight: 600, color: tokenColor('--text-dim'),
     textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 16,
   },
   foldToggles: { display: 'flex', gap: 6, flexWrap: 'wrap' },
@@ -427,18 +453,18 @@ const s: Record<string, React.CSSProperties> = {
   table: { width: '100%', borderCollapse: 'collapse', fontSize: 13 },
   th: {
     textAlign: 'left', padding: '10px 12px',
-    color: '#64748b', fontWeight: 600, borderBottom: '1px solid #334155',
+    color: tokenColor('--text-muted'), fontWeight: 600, borderBottom: '1px solid #334155',
     whiteSpace: 'nowrap',
   },
   tr: { borderBottom: '1px solid #1e293b' },
-  td: { padding: '10px 12px', color: '#cbd5e1', whiteSpace: 'nowrap' },
+  td: { padding: '10px 12px', color: tokenColor('--text'), whiteSpace: 'nowrap' },
   mcGrid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
     gap: 16,
   },
   mcCard: {
-    background: '#0f172a', borderRadius: 8, padding: 16,
+    background: tokenColor('--sunken'), borderRadius: 8, padding: 16,
     border: '1px solid #334155',
   },
 };

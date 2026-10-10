@@ -10,8 +10,9 @@
  */
 
 import React, {
-  useEffect, useRef, useCallback, useState, memo,
-} from 'react';
+  useEffect, useRef, useMemo, memo,
+} from 'react'
+import { tokenColor } from '../../../lib/tokenColor';
 import {
   createChart,
   IChartApi,
@@ -20,7 +21,6 @@ import {
   LineSeries,
   AreaSeries,
   CrosshairMode,
-  UTCTimestamp,
   CandlestickData,
   LineData,
   AreaData,
@@ -30,15 +30,15 @@ import {
   Time,
 } from 'lightweight-charts';
 import { useNuclearStore, selectActiveBars } from '../store/nuclear-store';
-import { fmtPrice, fmtPctRaw } from '../../../lib/utils';
-import { severityColor, actionColor } from '../types/nuclear';
-import type { OHLCVBar, PredictionPoint, NuclearEvent } from '../types/nuclear';
+import { fmtPrice, fmtPctRaw, fmtSpread } from '../../../lib/utils';
+import { severityColor } from '../types/nuclear';
+import type { OHLCVBar } from '../types/nuclear';
+import { toUTCSeconds as toUTC } from '../../../lib/chartTime';
+import { assessBars } from '../../../lib/barQuality';
+import { AlertTriangle } from 'lucide-react';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function toUTC(ts: number): UTCTimestamp {
-  return (ts > 1e10 ? Math.floor(ts / 1000) : ts) as UTCTimestamp;
-}
 
 function barToCandle(b: OHLCVBar): CandlestickData {
   return { time: toUTC(b.time), open: b.open, high: b.high, low: b.low, close: b.close };
@@ -59,8 +59,8 @@ const TimeframeSelector = memo(({
         style={{
           ...s.tfBtn,
           background: active === tf ? '#1e3a5f' : 'transparent',
-          color: active === tf ? '#60a5fa' : '#475569',
-          borderColor: active === tf ? '#3b82f6' : '#1a2e4a',
+          color: active === tf ? 'var(--link)' : 'var(--text-muted)',
+          borderColor: active === tf ? tokenColor('--link') : 'var(--raised)',
         }}
         onClick={() => onChange(tf)}
       >
@@ -80,7 +80,7 @@ const PriceHeader = memo(() => {
 
   if (!price) return null;
   const changePct = price.change_pct ?? 0;
-  const changeColor = changePct >= 0 ? '#00ff88' : '#ef4444';
+  const changeColor = changePct >= 0 ? tokenColor('--bull') : tokenColor('--loss');
 
   return (
     <div style={s.priceHeader}>
@@ -89,7 +89,7 @@ const PriceHeader = memo(() => {
       <span style={{ ...s.changePct, color: changeColor }}>
         {fmtPctRaw(changePct * 100, 3)}
       </span>
-      <span style={s.spread}>Spread: {fmtPrice(price.spread)}</span>
+      <span style={s.spread}>Spread: {fmtSpread(price.spread)}</span>
       {severity > 0 && (
         <span style={{ ...s.severityTag, background: color, color: '#000' }}>
           SEV {severity}
@@ -128,26 +128,26 @@ const NuclearCandleChart = memo(() => {
 
     const chart = createChart(containerRef.current, {
       layout: {
-        background: { color: '#020408' },
-        textColor: '#64748b',
+        background: { color: tokenColor('--sunken') },
+        textColor: tokenColor('--text-muted'),
         fontFamily: 'monospace, system-ui',
         fontSize: 11,
       },
       grid: {
-        vertLines: { color: '#0a1628' },
-        horzLines: { color: '#0a1628' },
+        vertLines: { color: tokenColor('--bg') },
+        horzLines: { color: tokenColor('--bg') },
       },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: '#334155', labelBackgroundColor: '#0f1f35' },
-        horzLine: { color: '#334155', labelBackgroundColor: '#0f1f35' },
+        vertLine: { color: tokenColor('--border-strong'), labelBackgroundColor: '#0f1f35' },
+        horzLine: { color: tokenColor('--border-strong'), labelBackgroundColor: '#0f1f35' },
       },
       rightPriceScale: {
-        borderColor: '#1a2e4a',
-        textColor: '#64748b',
+        borderColor: tokenColor('--raised'),
+        textColor: tokenColor('--text-muted'),
       },
       timeScale: {
-        borderColor: '#1a2e4a',
+        borderColor: tokenColor('--raised'),
         timeVisible: true,
         secondsVisible: activeTimeframe === '1m',
       },
@@ -159,12 +159,12 @@ const NuclearCandleChart = memo(() => {
 
     // Candlestick series
     const candle = chart.addSeries(CandlestickSeries, {
-      upColor:          '#00ff88',
-      downColor:        '#ef4444',
-      borderUpColor:    '#00ff88',
-      borderDownColor:  '#ef4444',
-      wickUpColor:      '#00ff88',
-      wickDownColor:    '#ef4444',
+      upColor:          tokenColor('--bull'),
+      downColor:        tokenColor('--loss'),
+      borderUpColor:    tokenColor('--bull'),
+      borderDownColor:  tokenColor('--loss'),
+      wickUpColor:      tokenColor('--bull'),
+      wickDownColor:    tokenColor('--loss'),
     });
     candleRef.current = candle;
 
@@ -194,7 +194,7 @@ const NuclearCandleChart = memo(() => {
 
     // Prediction midline
     const predMid = chart.addSeries(LineSeries, {
-      color:     '#3b82f6',
+      color:     tokenColor('--link'),
       lineWidth: 1,
       lineStyle: 2, // dashed
       priceLineVisible: false,
@@ -232,6 +232,12 @@ const NuclearCandleChart = memo(() => {
 
   // ── Update candles ──────────────────────────────────────────────────────────
 
+  /*
+   * What the bars are worth — see `lib/barQuality.ts`. Derived from `bars`
+   * rather than set inside the effect below, so it cannot outlive them.
+   */
+  const barNotice = useMemo(() => assessBars(bars ?? []).notice, [bars]);
+
   useEffect(() => {
     if (!candleRef.current || !bars.length) return;
     const sorted = [...bars].sort((a, b) => a.time - b.time);
@@ -258,7 +264,7 @@ const NuclearCandleChart = memo(() => {
     // Widen cone color under nuclear conditions
     const coneColor = isAlert ? 'rgba(255,0,51,0.3)' : 'rgba(59,130,246,0.08)';
     const lineColor = isAlert ? 'rgba(255,0,51,0.6)' : 'rgba(59,130,246,0.4)';
-    const midColor  = isAlert ? '#ff0033' : '#3b82f6';
+    const midColor  = isAlert ? tokenColor('--bear') : tokenColor('--link');
 
     predHighRef.current?.applyOptions({ lineColor, topColor: coneColor, bottomColor: 'rgba(0,0,0,0)' });
     predLowRef.current?.applyOptions({ lineColor, topColor: 'rgba(0,0,0,0)', bottomColor: coneColor });
@@ -293,7 +299,7 @@ const NuclearCandleChart = memo(() => {
     chartRef.current.applyOptions({
       layout: {
         background: {
-          color: isAlert ? '#0a0205' : '#020408',
+          color: isAlert ? '#0a0205' : tokenColor('--sunken'),
         },
       },
     });
@@ -313,6 +319,14 @@ const NuclearCandleChart = memo(() => {
       {/* Chart canvas */}
       <div ref={containerRef} style={s.canvas} />
 
+      {/* Beside the chart, not over it. The legend and the alert overlay both
+          sit on the canvas already; a third thing over it would bury two. */}
+      {barNotice && (
+        <div role="status" style={{ padding: '2px 12px 4px', fontSize: 'var(--fs-micro)', lineHeight: 1.4, color: 'var(--warn)' }}>
+          {barNotice}
+        </div>
+      )}
+
       {/* Nuclear zone overlay (red tint on alert) */}
       {isAlert && (
         <div style={{
@@ -325,12 +339,12 @@ const NuclearCandleChart = memo(() => {
       {/* Prediction cone legend */}
       <div style={s.legend}>
         <span style={s.legendItem}>
-          <span style={{ ...s.legendDot, background: isAlert ? '#ff0033' : '#3b82f6' }} />
+          <span style={{ ...s.legendDot, background: isAlert ? 'var(--loss)' : tokenColor('--link') }} />
           AI Prediction Path
         </span>
         {isAlert && (
-          <span style={{ ...s.legendItem, color: '#ff0033' }}>
-            ⚠ Nuclear Cone Active
+          <span style={{ ...s.legendItem, color: 'var(--loss)' }}>
+            <AlertTriangle size={11} aria-hidden style={{ verticalAlign: '-1px' }} /> Nuclear Cone Active
           </span>
         )}
       </div>
@@ -345,7 +359,7 @@ export default NuclearCandleChart;
 const s: Record<string, React.CSSProperties> = {
   wrapper: {
     flex: 1, display: 'flex', flexDirection: 'column',
-    background: '#020408', position: 'relative', minWidth: 0,
+    background: tokenColor('--sunken'), position: 'relative', minWidth: 0,
   },
   headerRow: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -357,7 +371,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', alignItems: 'center', gap: 12,
   },
   symbolLabel: {
-    fontSize: 13, fontWeight: 800, color: '#f59e0b', letterSpacing: 1,
+    fontSize: 13, fontWeight: 800, color: tokenColor('--warn'), letterSpacing: 1,
   },
   midPrice: {
     fontSize: 20, fontWeight: 900, color: '#f1f5f9', fontFamily: 'monospace',
@@ -366,7 +380,7 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 12, fontWeight: 700, fontFamily: 'monospace',
   },
   spread: {
-    fontSize: 10, color: '#475569', fontFamily: 'monospace',
+    fontSize: 10, color: tokenColor('--text-muted'), fontFamily: 'monospace',
   },
   severityTag: {
     fontSize: 10, fontWeight: 800, padding: '2px 8px',
@@ -397,7 +411,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   legendItem: {
     display: 'flex', alignItems: 'center', gap: 4,
-    fontSize: 10, color: '#475569',
+    fontSize: 10, color: tokenColor('--text-muted'),
   },
   legendDot: {
     width: 8, height: 8, borderRadius: '50%',

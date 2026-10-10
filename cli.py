@@ -51,8 +51,11 @@ def cmd_init(args):
         # Create database
         connection_string = config.database.get_connection_string()
         engine = create_engine(connection_string)
-        Base.metadata.create_all(engine)
-        logger.info("✓ Database tables created: %s", config.database.db_type)
+        from database.schema_state import create_all_for_local_use
+
+        # dev/test only: in production the schema comes from `alembic upgrade head`.
+        if create_all_for_local_use(Base.metadata, engine, caller="cli init"):
+            logger.info("✓ Database tables created: %s", config.database.db_type)
 
         # Create required directories
         Path("logs").mkdir(exist_ok=True)
@@ -99,7 +102,7 @@ def cmd_status(args):
             )
             if cache.health_check():
                 stats = cache.get_statistics()
-                logger.info("✓ Cache: Connected (hit rate: %s%)", stats.hit_rate)
+                logger.info("✓ Cache: Connected (hit rate: %s%%)", stats.hit_rate)
 
             else:
                 logger.warning("⚠ Cache: Connection failed")
@@ -185,7 +188,7 @@ def cmd_cache(args):
 
             logger.info("  Total misses: %s", stats.total_misses)
 
-            logger.info("  Hit rate: %s%", stats.hit_rate)
+            logger.info("  Hit rate: %s%%", stats.hit_rate)
 
             logger.info("  Memory usage: %s MB", stats.memory_usage_bytes / 1024 / 1024)
 
@@ -219,7 +222,14 @@ def cmd_db(args):
         engine = create_engine(connection_string)
 
         if args.action == "create":
-            Base.metadata.create_all(engine)
+            from database.schema_state import create_all_for_local_use
+
+            if not create_all_for_local_use(Base.metadata, engine, caller="cli db create"):
+                logger.error(
+                    "Refusing create_all() outside APP_ENV=development/test: run `alembic upgrade head`. "
+                    "See docs/runbooks/database-restore.md §6a."
+                )
+                return 1
             logger.info("✓ Database tables created")
 
         elif args.action == "drop":
@@ -241,14 +251,21 @@ def cmd_start(args):
     """Start the API server"""
     import uvicorn
 
-    environment = os.getenv("ENVIRONMENT", "development")
+    # APP_ENV first, then ENVIRONMENT — the precedence used in risk/manager.py,
+    # api/admin.py and api/trading.py. This read ENVIRONMENT alone, so a
+    # deployment configured the documented way (.env.example sets APP_ENV on
+    # line 15; ENVIRONMENT is line 1008, described as controlling uvicorn
+    # reload) was not recognised as production, and the branch below would
+    # quietly install the hardcoded development key that is committed to this
+    # repository as the config-encryption key.
+    environment = (os.getenv("APP_ENV") or os.getenv("ENVIRONMENT") or "development").strip().lower()
 
     # Refuse to start in production without a real encryption key
     if not os.getenv("CONFIG_ENCRYPTION_KEY"):
-        if environment == "production":
+        if environment in ("production", "staging"):
             logger.error(
                 "CONFIG_ENCRYPTION_KEY must be set for production. "
-                'Generate one with: python -c "import secrets; logger.info(secrets.token_hex(32))"'
+                'Generate one with: python -c "import secrets; print(secrets.token_hex(32))"'
             )
             return 1
         logger.warning("CONFIG_ENCRYPTION_KEY not set. Using default for development only.")

@@ -8,13 +8,15 @@
  *   POST /api/indicators/preview  — compute preview data
  *   DELETE /api/indicators/:id    — delete indicator
  */
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react'
+import { tokenColor } from '../lib/tokenColor';
 import { Link } from 'react-router-dom';
-import { PageHeader, CrossLinkBar } from '../components';
+import { CrossLinkBar } from '../components';
 import { createChart, LineSeries, type UTCTimestamp } from 'lightweight-charts';
 import { indicatorsApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
-
+import { PageShell } from '../components/system/PageShell';
+import { BarChart3, Bot, Hourglass, Ruler, Search, ShoppingCart, TrendingUp } from 'lucide-react';
 interface Indicator { id: string; name: string; formula: string; symbol: string; color: string; created_at: string; }
 interface PreviewPoint { index: number; value: number; }
 
@@ -43,11 +45,11 @@ function highlightFormula(formula: string): React.ReactNode[] {
     if (wordMatch) {
       const word = wordMatch[0];
       if (FUNC_KEYWORDS.includes(word)) {
-        tokens.push(<span key={i} style={{ color: '#60a5fa', fontWeight: 700 }}>{word}</span>);
+        tokens.push(<span key={i} style={{ color: 'var(--link)', fontWeight: 700 }}>{word}</span>);
       } else if (DATA_KEYWORDS.includes(word)) {
-        tokens.push(<span key={i} style={{ color: '#4ade80' }}>{word}</span>);
+        tokens.push(<span key={i} style={{ color: 'var(--gain)' }}>{word}</span>);
       } else {
-        tokens.push(<span key={i} style={{ color: '#e2e8f0' }}>{word}</span>);
+        tokens.push(<span key={i} style={{ color: 'var(--text)' }}>{word}</span>);
       }
       i += word.length;
       continue;
@@ -55,13 +57,13 @@ function highlightFormula(formula: string): React.ReactNode[] {
     // Number
     const numMatch = formula.slice(i).match(/^\d+(\.\d+)?/);
     if (numMatch) {
-      tokens.push(<span key={i} style={{ color: '#f59e0b' }}>{numMatch[0]}</span>);
+      tokens.push(<span key={i} style={{ color: 'var(--warn)' }}>{numMatch[0]}</span>);
       i += numMatch[0].length;
       continue;
     }
     // Operator / punctuation
     const ch = formula[i] ?? '';
-    const opColor = '+-*/()'.includes(ch) ? '#a78bfa' : '#94a3b8';
+    const opColor = '+-*/()'.includes(ch) ? tokenColor('--ai-model') : tokenColor('--text-dim');
     tokens.push(<span key={i} style={{ color: opColor }}>{ch}</span>);
     i++;
   }
@@ -72,11 +74,11 @@ function highlightFormula(formula: string): React.ReactNode[] {
 
 const FormulaHighlight: React.FC<{ formula: string }> = ({ formula }) => (
   <div style={{
-    background: '#0a0f1a', border: '1px solid #1e293b', borderRadius: 6,
-    padding: '8px 12px', fontFamily: 'monospace', fontSize: 13, lineHeight: 1.6,
+    background: '#0a0f1a', border: '1px solid var(--raised)', borderRadius: 6,
+    padding: '8px 12px', fontFamily: 'monospace', fontSize: 'var(--fs-body)', lineHeight: 1.6,
     marginTop: 6, minHeight: 36, wordBreak: 'break-all',
   }}>
-    {formula ? highlightFormula(formula) : <span style={{ color: '#334155' }}>Enter a formula above…</span>}
+    {formula ? highlightFormula(formula) : <span style={{ color: 'var(--border-strong)' }}>Enter a formula above…</span>}
   </div>
 );
 
@@ -86,11 +88,11 @@ const PreviewChart: React.FC<{ data: PreviewPoint[]; color: string }> = ({ data,
   useEffect(() => {
     if (!ref.current || data.length === 0) return;
     const chart = createChart(ref.current, {
-      layout: { background: { color: '#0f172a' }, textColor: '#94a3b8' },
-      grid: { vertLines: { color: '#1e293b' }, horzLines: { color: '#1e293b' } },
+      layout: { background: { color: tokenColor('--sunken') }, textColor: tokenColor('--text-dim') },
+      grid: { vertLines: { color: tokenColor('--raised') }, horzLines: { color: tokenColor('--raised') } },
       width: ref.current.clientWidth, height: 200,
-      timeScale: { borderColor: '#334155' },
-      rightPriceScale: { borderColor: '#334155' },
+      timeScale: { borderColor: tokenColor('--border-strong') },
+      rightPriceScale: { borderColor: tokenColor('--border-strong') },
     });
     const series = chart.addSeries(LineSeries, { color, lineWidth: 2 });
     // Anchor timestamps to today, stepping back one day per point
@@ -123,7 +125,7 @@ const PreviewChart: React.FC<{ data: PreviewPoint[]; color: string }> = ({ data,
 const CustomIndicators: React.FC = () => {
   const [formula,    setFormula]    = useState('EMA(close, 20)');
   const [name,       setName]       = useState('');
-  const [color,      setColor]      = useState('#60a5fa');
+  const [color,      setColor]      = useState(tokenColor('--link'));
   const [symbol,     setSymbol]     = useState('XAU/USD');
   const [preview,    setPreview]    = useState<PreviewPoint[]>([]);
   const [indicators, setIndicators] = useState<Indicator[]>([]);
@@ -189,10 +191,9 @@ const CustomIndicators: React.FC = () => {
   };
 
   return (
-    <div className="page-content">
-      <PageHeader
+    <PageShell width="wide"
         title="Custom Indicator Builder"
-        icon="📐"
+        icon={Ruler}
         subtitle="Define indicator formulas using EMA, SMA, RSI. Preview on chart. Save for use in strategies."
         breadcrumbs={[
           { label: 'Dashboard', href: '/dashboard' },
@@ -202,24 +203,24 @@ const CustomIndicators: React.FC = () => {
         actions={
           <div style={{ display:'flex', gap:8, alignItems:'center' }}>
             <Link to="/ai-chart"
-              style={{ background:'rgba(59,130,246,0.12)', border:'1px solid rgba(59,130,246,0.35)', borderRadius:7, color:'#60a5fa', fontSize:12, fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
-              📈 AI Charts
+              style={{ background:'rgba(59,130,246,0.12)', border:'1px solid rgba(59,130,246,0.35)', borderRadius:7, color:'var(--link)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
+              <TrendingUp size="1em" aria-hidden /> AI Charts
             </Link>
             <Link to="/ai-strategy"
-              style={{ background:'rgba(167,139,250,0.12)', border:'1px solid rgba(167,139,250,0.35)', borderRadius:7, color:'#a78bfa', fontSize:12, fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
-              🤖 AI Strategy
+              style={{ background:'rgba(167,139,250,0.12)', border:'1px solid rgba(167,139,250,0.35)', borderRadius:7, color:'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
+              <Bot size="1em" aria-hidden /> AI Strategy
             </Link>
             <Link to="/walk-forward"
-              style={{ background:'rgba(96,165,250,0.12)', border:'1px solid rgba(96,165,250,0.35)', borderRadius:7, color:'#60a5fa', fontSize:12, fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
-              📊 Walk-Forward
+              style={{ background:'rgba(96,165,250,0.12)', border:'1px solid rgba(96,165,250,0.35)', borderRadius:7, color:'var(--link)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
+              <BarChart3 size="1em" aria-hidden /> Walk-Forward
             </Link>
             <Link to="/pattern-detector"
-              style={{ background:'rgba(251,191,36,0.12)', border:'1px solid rgba(251,191,36,0.35)', borderRadius:7, color:'#fbbf24', fontSize:12, fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
-              🔍 Patterns
+              style={{ background:'rgba(251,191,36,0.12)', border:'1px solid rgba(251,191,36,0.35)', borderRadius:7, color:'var(--warn)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
+              <Search size="1em" aria-hidden /> Patterns
             </Link>
           </div>
         }
-      />
+    >
 
       <div style={s.grid}>
         {/* Builder */}
@@ -227,13 +228,14 @@ const CustomIndicators: React.FC = () => {
           <div style={s.cardTitle}>Formula Editor</div>
           {/* Auto-preview toggle */}
           <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:8 }}>
-            <div style={{ fontSize:11, color:'#64748b' }}>
-              Syntax: <span style={{ color:'#60a5fa' }}>FUNC</span> · <span style={{ color:'#4ade80' }}>data</span> · <span style={{ color:'#f59e0b' }}>number</span> · <span style={{ color:'#a78bfa' }}>operator</span>
+            <div style={{ fontSize: 'var(--fs-label)', color:'var(--text-muted)' }}>
+              Syntax: <span style={{ color:'var(--link)' }}>FUNC</span> · <span style={{ color:'var(--gain)' }}>data</span> · <span style={{ color:'var(--warn)' }}>number</span> · <span style={{ color:'var(--ai-model)' }}>operator</span>
             </div>
-            <label style={{ display:'flex', alignItems:'center', gap:6, cursor:'pointer', fontSize:11, color:'#64748b' }}>
-              <input type="checkbox" checked={autoPreview} onChange={e => setAutoPreview(e.target.checked)}
-                style={{ accentColor:'#3b82f6' }} />
-              Auto-preview
+            <label style={{ display:'flex', alignItems:'center', gap:6, cursor:'pointer', fontSize: 'var(--fs-label)', color:'var(--text-muted)' }}>
+              <input type="checkbox" aria-labelledby="customindicators-auto-preview-label"
+                checked={autoPreview} onChange={e => setAutoPreview(e.target.checked)}
+                style={{ accentColor:tokenColor('--link') }} />
+              <span id="customindicators-auto-preview-label">Auto-preview</span>
             </label>
           </div>
 
@@ -242,8 +244,8 @@ const CustomIndicators: React.FC = () => {
               <button key={ex.label} style={s.exBtn} onClick={() => setFormula(ex.formula)}>{ex.label}</button>
             ))}
           </div>
-          <label style={s.label}>Formula</label>
-          <textarea
+          <label id="customindicators-formula-label" htmlFor="customindicators-formula" style={s.label}>Formula</label>
+          <textarea id="customindicators-formula" aria-labelledby="customindicators-formula-label"
             style={s.textarea}
             value={formula}
             onChange={e => setFormula(e.target.value)}
@@ -253,8 +255,8 @@ const CustomIndicators: React.FC = () => {
           />
           {/* Syntax-highlighted preview of formula */}
           <FormulaHighlight formula={formula} />
-          <div style={{ fontSize:11, color:'#475569', marginTop:6 }}>
-            Functions: <span style={{ color:'#60a5fa' }}>EMA SMA RSI MACD ATR BB</span> · Data: <span style={{ color:'#4ade80' }}>close open high low volume</span>
+          <div style={{ fontSize: 'var(--fs-label)', color:'var(--text-muted)', marginTop:6 }}>
+            Functions: <span style={{ color:'var(--link)' }}>EMA SMA RSI MACD ATR BB</span> · Data: <span style={{ color:'var(--gain)' }}>close open high low volume</span>
           </div>
           {error && <div style={s.error}>{error}</div>}
           {msg   && <div style={s.success}>{msg}</div>}
@@ -263,29 +265,30 @@ const CustomIndicators: React.FC = () => {
               {['XAU/USD','EUR/USD','GBP/USD','BTC/USD'].map(sym => <option key={sym} value={sym}>{sym}</option>)}
             </select>
             <input type="color" value={color} onChange={e => setColor(e.target.value)}
+              aria-label="Preview line colour"
               style={{ width:40, height:36, border:'none', background:'none', cursor:'pointer' }} />
           </div>
           <button style={{ ...s.btn, marginTop:12 }} onClick={() => void runPreview()} disabled={loading}>
             {loading ? 'Computing…' : '▶ Preview'}
           </button>
           <div style={s.divider} />
-          <label style={s.label}>Save as</label>
-          <input style={s.input} value={name} onChange={e => setName(e.target.value)} placeholder="My EMA Ratio" />
-          <button style={{ ...s.btn, background:'#334155', marginTop:8 }} onClick={save}>Save Indicator</button>
+          <label id="customindicators-save-as-label" htmlFor="customindicators-save-as" style={s.label}>Save as</label>
+          <input id="customindicators-save-as" aria-labelledby="customindicators-save-as-label" style={s.input} value={name} onChange={e => setName(e.target.value)} placeholder="My EMA Ratio" />
+          <button style={{ ...s.btn, background:'var(--border-strong)', marginTop:8 }} onClick={save}>Save Indicator</button>
         </div>
 
         {/* Preview chart */}
         <div style={s.card}>
           <div style={s.cardTitle}>Preview — {symbol}</div>
           {loading && (
-            <div style={{ textAlign:'center', padding:'20px 0', color:'#64748b', fontSize:13 }}>⏳ Computing…</div>
+            <div style={{ textAlign:'center', padding:'20px 0', color:'var(--text-muted)', fontSize: 'var(--fs-body)'}}><Hourglass size="1em" aria-hidden /> Computing…</div>
           )}
           {!loading && preview.length > 0
             ? <PreviewChart data={preview} color={color} />
             : !loading && <div style={s.placeholder}>{autoPreview ? 'Type a formula above — preview updates automatically.' : 'Click ▶ Preview to plot the indicator on live ' + symbol + ' data.'}</div>
           }
           {preview.length > 0 && (
-            <div style={{ fontSize:12, color:'#64748b', marginTop:8 }}>
+            <div style={{ fontSize: 'var(--fs-body)', color:'var(--text-muted)', marginTop:8 }}>
               {preview.length} data points · min {(() => { const v = preview.map(d=>d.value).filter(Number.isFinite); return v.length ? Math.min(...v).toFixed(4) : '—'; })()} · max {(() => { const v = preview.map(d=>d.value).filter(Number.isFinite); return v.length ? Math.max(...v).toFixed(4) : '—'; })()}
             </div>
           )}
@@ -301,10 +304,10 @@ const CustomIndicators: React.FC = () => {
             <div key={ind.id} style={s.indRow}>
               <div style={{ width:12, height:12, borderRadius:'50%', background:ind.color, flexShrink:0 }} />
               <div style={{ flex:1 }}>
-                <div style={{ fontWeight:600, fontSize:14 }}>{ind.name}</div>
-                <div style={{ fontSize:12, color:'#64748b', fontFamily:'monospace' }}>{ind.formula}</div>
+                <div style={{ fontWeight:600, fontSize: 'var(--fs-body)'}}>{ind.name}</div>
+                <div style={{ fontSize: 'var(--fs-body)', color:'var(--text-muted)', fontFamily:'monospace' }}>{ind.formula}</div>
               </div>
-              <span style={{ fontSize:12, color:'#64748b' }}>{ind.symbol}</span>
+              <span style={{ fontSize: 'var(--fs-body)', color:'var(--text-muted)' }}>{ind.symbol}</span>
               <button style={s.delBtn} onClick={() => del(ind.id)}>Delete</button>
             </div>
           ))}
@@ -312,36 +315,34 @@ const CustomIndicators: React.FC = () => {
       )}
 
       <CrossLinkBar title="Related" style={{ marginTop: 8 }} links={[
-        { label: 'AI Strategy',     href: '/ai-strategy',      icon: '🤖', color: '#a78bfa' },
-        { label: 'AI Charts',       href: '/ai-chart',         icon: '📈', color: '#06b6d4' },
-        { label: 'Pattern Detector',href: '/pattern-detector', icon: '🔍', color: '#fbbf24' },
-        { label: 'Walk-Forward',    href: '/walk-forward',     icon: '📊', color: '#60a5fa' },
-        { label: 'Marketplace',     href: '/marketplace',      icon: '🛒', color: '#f97316' },
+        { label: 'AI Strategy',     href: '/ai-strategy',      icon: Bot, color: tokenColor('--ai-model') },
+        { label: 'AI Charts',       href: '/ai-chart',         icon: TrendingUp, color: '#06b6d4' },
+        { label: 'Pattern Detector',href: '/pattern-detector', icon: Search, color: tokenColor('--warn') },
+        { label: 'Walk-Forward',    href: '/walk-forward',     icon: BarChart3, color: tokenColor('--link') },
+        { label: 'Marketplace',     href: '/marketplace',      icon: ShoppingCart, color: tokenColor('--warn') },
       ]} />
-    </div>
+    </PageShell>
   );
 };
 
 const s: Record<string, React.CSSProperties> = {
-  page: { minHeight:'100vh', background:'#0f172a', color:'#f8fafc', fontFamily:"'Inter',system-ui,sans-serif", padding:24 },
-  header: { marginBottom:24, display:'flex', justifyContent:'space-between', alignItems:'flex-start' },
-  title: { fontSize:28, fontWeight:700, margin:0 },
-  subtitle: { fontSize:14, color:'#94a3b8', marginTop:4 },
+  // `page`, `header`, `title` and `subtitle` were deleted on 2026-09-18 —
+  // unread since this page moved to PageShell, which draws its own header.
   grid: { display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))', gap:20, marginBottom:20 },
-  card: { background:'#1e293b', borderRadius:12, padding:24, border:'1px solid #334155', marginBottom:20 },
-  cardTitle: { fontSize:13, fontWeight:600, color:'#94a3b8', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:16 },
-  label: { fontSize:12, color:'#94a3b8', display:'block', marginBottom:6, marginTop:12 },
-  textarea: { width:'100%', background:'#0f172a', border:'1px solid #334155', borderRadius:8, color:'#f8fafc', padding:'10px 12px', fontSize:13, outline:'none', resize:'vertical', boxSizing:'border-box', fontFamily:'monospace' },
-  input: { width:'100%', background:'#0f172a', border:'1px solid #334155', borderRadius:8, color:'#f8fafc', padding:'9px 12px', fontSize:14, outline:'none', boxSizing:'border-box' },
-  select: { flex:1, background:'#0f172a', border:'1px solid #334155', borderRadius:8, color:'#f8fafc', padding:'9px 12px', fontSize:14, outline:'none' },
-  btn: { width:'100%', background:'#3b82f6', border:'none', borderRadius:8, color:'#fff', padding:'10px', fontSize:14, cursor:'pointer', fontWeight:600 },
-  exBtn: { background:'#0f172a', border:'1px solid #334155', borderRadius:6, color:'#94a3b8', padding:'4px 10px', fontSize:11, cursor:'pointer' },
-  divider: { height:1, background:'#334155', margin:'16px 0' },
-  error: { background:'rgba(248,113,113,0.1)', border:'1px solid #f87171', borderRadius:6, padding:'6px 10px', fontSize:12, color:'#f87171', marginTop:8 },
-  success: { background:'rgba(74,222,128,0.1)', border:'1px solid #4ade80', borderRadius:6, padding:'6px 10px', fontSize:12, color:'#4ade80', marginTop:8 },
-  placeholder: { color:'#475569', fontSize:13, textAlign:'center', padding:32 },
+  card: { background:tokenColor('--raised'), borderRadius:12, padding:24, border:'1px solid #334155', marginBottom:20 },
+  cardTitle: { fontSize:13, fontWeight:600, color:tokenColor('--text-dim'), textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:16 },
+  label: { fontSize:12, color:tokenColor('--text-dim'), display:'block', marginBottom:6, marginTop:12 },
+  textarea: { width:'100%', background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'10px 12px', fontSize:13, outline:'none', resize:'vertical', boxSizing:'border-box', fontFamily:'monospace' },
+  input: { width:'100%', background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'9px 12px', fontSize:14, outline:'none', boxSizing:'border-box' },
+  select: { flex:1, background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'9px 12px', fontSize:14, outline:'none' },
+  btn: { width:'100%', background:tokenColor('--link'), border:'none', borderRadius:8, color:'#fff', padding:'10px', fontSize:14, cursor:'pointer', fontWeight:600 },
+  exBtn: { background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:6, color:tokenColor('--text-dim'), padding:'4px 10px', fontSize:11, cursor:'pointer' },
+  divider: { height:1, background:tokenColor('--border-strong'), margin:'16px 0' },
+  error: { background:'rgba(248,113,113,0.1)', border:'1px solid #f87171', borderRadius:6, padding:'6px 10px', fontSize:12, color:tokenColor('--loss'), marginTop:8 },
+  success: { background:'rgba(74,222,128,0.1)', border:'1px solid #4ade80', borderRadius:6, padding:'6px 10px', fontSize:12, color:tokenColor('--gain'), marginTop:8 },
+  placeholder: { color:tokenColor('--text-muted'), fontSize:13, textAlign:'center', padding:32 },
   indRow: { display:'flex', alignItems:'center', gap:12, padding:'10px 0', borderBottom:'1px solid #0f172a' },
-  delBtn: { background:'transparent', border:'1px solid #334155', borderRadius:5, color:'#f87171', padding:'3px 8px', fontSize:11, cursor:'pointer' },
+  delBtn: { background:'transparent', border:'1px solid #334155', borderRadius:5, color:tokenColor('--loss'), padding:'3px 8px', fontSize:11, cursor:'pointer' },
 };
 
 export default CustomIndicators;

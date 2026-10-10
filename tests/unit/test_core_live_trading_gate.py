@@ -43,7 +43,7 @@ def test_kill_switch_blocks_when_active():
     mock_ks_cls = MagicMock()
     mock_ks_cls.return_value.is_active.return_value = True
     mock_ks_cls.return_value.reason = "drawdown breach"
-    with patch.object(gate_mod, "KillSwitch", mock_ks_cls):
+    with patch.object(gate_mod, "kill_switch", mock_ks_cls.return_value):
         passed, msg = g._check_kill_switch()
     assert not passed
 
@@ -52,14 +52,14 @@ def test_kill_switch_passes_when_inactive():
     g = LiveTradingGate()
     mock_ks_cls = MagicMock()
     mock_ks_cls.return_value.is_active.return_value = False
-    with patch.object(gate_mod, "KillSwitch", mock_ks_cls):
+    with patch.object(gate_mod, "kill_switch", mock_ks_cls.return_value):
         passed, msg = g._check_kill_switch()
     assert passed
 
 
 def test_kill_switch_blocks_when_unavailable():
     g = LiveTradingGate()
-    with patch.object(gate_mod, "KillSwitch", None):
+    with patch.object(gate_mod, "kill_switch", None):
         passed, msg = g._check_kill_switch()
     assert not passed
 
@@ -284,6 +284,8 @@ def test_check_allowed_when_all_pass():
     g._check_paper_clock = lambda: (True, "ok")
     g._check_oos_accuracy = lambda: (True, "ok")
     g._check_sharpe_gate = lambda: (True, "ok")
+    g._check_model_evidence = lambda: (True, "ok")
+    g._check_model_eligibility = lambda: (True, "ok")  # see test_live_trading_gate
     g._check_feature_flag = lambda: (True, "ok")
     result = g.check()
     assert result.allowed
@@ -299,9 +301,8 @@ def test_check_all_checks_evaluated_even_after_first_failure():
     g._check_feature_flag = lambda: (False, "flag off")
     result = g.check()
     assert not result.allowed
-    # 6 checks: config_consistency, kill_switch, paper_clock, oos_accuracy,
-    # sharpe_gate, feature_flag.
-    assert len(result.checks) == 6
+    # 9 checks including active model and realized trade evidence (2026-10-09).
+    assert len(result.checks) == 9
 
 
 def test_check_handles_exception_in_check_fn():

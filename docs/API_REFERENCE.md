@@ -1,5 +1,18 @@
 # API Reference
 
+> **Scope: a curated subset with worked examples.** This file documents roughly
+> 190 of the platform's endpoints in depth — request and response bodies you can
+> copy. It is **not** the complete list.
+>
+> The complete list is **[`API_ENDPOINTS.md`](API_ENDPOINTS.md)**, generated from
+> the routers the application actually mounts (1,137 endpoints, 859 with a
+> summary). If an endpoint is missing here, look there before concluding it does
+> not exist.
+>
+> For auth, quickstart and narrative walkthroughs see
+> [`API_GUIDE.md`](API_GUIDE.md).
+
+
 > Base URL: `http://localhost:8000` (development) | `https://yourdomain.com` (production)
 > Interactive docs: `/docs` (Swagger UI) | `/redoc` (ReDoc)
 > Last updated: 2026-07-14
@@ -656,13 +669,20 @@ Get push notification registration status.
 ### POST /api/brain/generate-strategy
 Generate a new trading strategy using AI.
 
+**Access:** the `professional` plan (admins bypass); 3 units of the per-user
+daily AI quota; refused with 429 when the caller's gateway spend ceiling is
+exhausted. Billed to the caller; one audit entry per request (§A23).
+
 **Request:**
 ```json
-{ "description": "A mean reversion strategy for gold using RSI and Bollinger Bands" }
+{ "prompt": "A mean reversion strategy for gold using RSI and Bollinger Bands", "symbol": "XAU_USD", "timeframe": "H1" }
 ```
 
 ### POST /api/brain/deploy-strategy
-Deploy a generated strategy to the live engine.
+Deploy a generated strategy. Admin only. **The strategy must pass a dry run
+first** (§A24): compiled in the sandbox and backtested on held-out bars before
+it may run in the trading process. A refusal is HTTP 200 with
+`success: false`, `status: "dry_run_failed"` and the report in `dry_run`.
 
 ---
 

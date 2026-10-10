@@ -7,7 +7,7 @@ import logging
 import sys
 import time
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from api.auth import TokenPayload
 
@@ -23,6 +23,7 @@ from ._shared import (
     _require_superadmin,
     _utcnow,
 )
+from api.error_details import safe_error
 
 logger = logging.getLogger(__name__)
 
@@ -115,7 +116,7 @@ _PLATFORM_CONFIG_DEFAULTS: dict = {
     "lstm_scheduler": "cosine",
     # ── AI Brain / strategy generator ─────────────────────────────────────────
     "brain_enabled": False,
-    "brain_model": "gpt-4o",
+    "brain_model": "claude-opus-5",
     "brain_temperature": 0.3,
     "brain_max_tokens": 4096,
     "brain_strategy_timeout_s": 120,
@@ -247,18 +248,30 @@ _PLATFORM_CONFIG_DEFAULTS: dict = {
     "feature_kyc_enabled": True,
     "feature_sub_accounts_enabled": True,
     # ── LLM / AI provider ────────────────────────────────────────────────────
-    "llm_provider": "openai",
-    "llm_model": "gpt-4o",
+    # Defaults mirror ai/gateway/chain.py DEFAULT_CHAINS["reasoning"]. These
+    # read gpt-4o and claude-3-5-sonnet-20241022 -- two 2024 models -- until
+    # September 2026, because nothing consumed them and so nothing noticed.
+    # docs/ai/MODEL_CATALOGUE.md carries the review date (TODO item, Task 15).
+    "llm_provider": "anthropic",
+    "llm_model": "claude-opus-5",
     "llm_api_key": "",
     "llm_base_url": "",
     "llm_temperature": 0.3,
     "llm_max_tokens": 4096,
     "llm_timeout_s": 60,
     "llm_max_retries": 3,
-    "llm_fallback_provider": "anthropic",
-    "llm_fallback_model": "claude-3-5-sonnet-20241022",
-    "llm_embedding_model": "text-embedding-3-small",
+    # A different vendor on purpose: a same-vendor fallback shares the
+    # primary's control plane and fails with it. See plan Part 1A.4.
+    "llm_fallback_provider": "openai",
+    "llm_fallback_model": "gpt-5.5",
+    "llm_embedding_model": "text-embedding-3-large",
     "llm_embedding_dimensions": 1536,
+    # Empty by default: no role is overridden until a superadmin says so, and
+    # the committed chain in ai/gateway/chain.py stays in force.
+    "llm_chain": {},
+    "llm_local_enabled": False,
+    "llm_local_model": "llama3",
+    "llm_local_only": False,
     # ── Drawdown controls ─────────────────────────────────────────────────────
     "drawdown_hard_stop_pct": 0.10,
     "drawdown_soft_warn_pct": 0.07,
@@ -502,25 +515,54 @@ def _load_platform_config() -> dict:
     return dict(_PLATFORM_CONFIG_DEFAULTS)
 
 
-def _save_platform_config(cfg: dict) -> None:
+def _load_platform_config_for_editor() -> dict:
+    """Refuse a plausible but unverified policy on the operator surface.
+
+    The permissive loader is retained for older, non-security consumers. The
+    editor must never display defaults over an unreadable saved restriction or
+    merge a partial update into those defaults and overwrite that restriction.
+    """
     cs = _get_config_store()
-    if cs:
+    try:
+        if cs is None:
+            raise ValueError("config store unavailable")
+        raw, available = cs.read_with_status(_PLATFORM_CONFIG_KEY)
+        if not available:
+            raise ValueError("config read unavailable")
+        if raw is None:
+            return {**_PLATFORM_CONFIG_DEFAULTS, "llm_local_only": True}
         import json
 
-        cs.set(_PLATFORM_CONFIG_KEY, json.dumps(cfg))
+        saved = json.loads(raw) if isinstance(raw, str) else raw
+        if not isinstance(saved, dict) or type(saved.get("llm_local_only")) is not bool:
+            raise ValueError("saved egress policy missing or invalid")
+        return {**_PLATFORM_CONFIG_DEFAULTS, **saved}
+    except (ValueError, TypeError, AttributeError) as exc:
+        logger.warning("platform config editor: durable policy unavailable (%s)", exc)
+        raise HTTPException(status_code=503, detail="platform configuration unavailable") from exc
+
+
+def _save_platform_config(cfg: dict) -> bool:
+    cs = _get_config_store()
+    if cs is None:
+        return False
+    import json
+
+    return bool(cs.set(_PLATFORM_CONFIG_KEY, json.dumps(cfg)))
 
 
 @router.get("/platform/config")
 async def get_platform_config(user: TokenPayload = Depends(_require_superadmin)) -> dict:
-    return _load_platform_config()
+    return _load_platform_config_for_editor()
 
 
 @router.patch("/platform/config")
 async def update_platform_config(body: PlatformConfigBody, user: TokenPayload = Depends(_require_superadmin)) -> dict:
-    cfg = _load_platform_config()
+    cfg = _load_platform_config_for_editor()
     updates = body.model_dump(exclude_none=True)
     cfg.update(updates)
-    _save_platform_config(cfg)
+    if not _save_platform_config(cfg):
+        raise HTTPException(status_code=503, detail="platform configuration was not persisted")
     _log_superadmin_action(user, "update_platform_config", str(list(updates.keys())))
     return {"ok": True}
 
@@ -748,50 +790,60 @@ async def update_engine_config(body: EngineConfigBody, user: TokenPayload = Depe
 
 @router.post("/engine/kill-switch")
 async def toggle_kill_switch(body: KillSwitchBody, user: TokenPayload = Depends(_require_superadmin)) -> dict:
-    cfg = _load_engine_config()
-    cfg["kill_switch_active"] = body.enabled
-    cfg["engine_status"] = "stopped" if body.enabled else "running"
-    _save_engine_config(cfg)
-    cs = _get_config_store()
-    if cs:
-        cs.set("kill_switch_active", "1" if body.enabled else "0")
-    deactivate_ok = True
+    switch = None
+    switch_ok = False
     try:
-        # Use the GLOBAL kill switch singleton — the same instance the order
-        # path enforces via _check_kill_switch(). A fresh KillSwitch() would not
-        # share in-memory state and (on disable) could not be reliably cleared.
-        import os as _os
+        from kill_switch import get_kill_switch
 
-        from app import kill_switch as _ks
-
+        switch = get_kill_switch()
         if body.enabled:
-            _ks.activate("Superadmin kill switch")
+            switch.activate("Superadmin kill switch")
         else:
-            try:
-                _ks.deactivate(token=_os.getenv("HOPEFX_KILL_SWITCH_TOKEN") or None)
-            except PermissionError as _pe:
-                deactivate_ok = False
-                logger.warning("Superadmin kill switch deactivation refused: %s", _pe)
-            # Clear the on-disk flag/state so the 2s background poll cannot
-            # immediately re-activate after a successful deactivation.
-            if deactivate_ok:
-                for _attr in ("_flag_file", "_state_file"):
-                    _p = getattr(_ks, _attr, None)
-                    if _p is not None:
-                        try:
-                            _p.unlink(missing_ok=True)
-                        except OSError as _oe:
-                            logger.debug("could not remove %s: %s", _p, _oe)
+            import os as _os
+
+            switch.deactivate(token=_os.getenv("HOPEFX_KILL_SWITCH_TOKEN") or None)
+        switch_ok = True
     except Exception as exc:
-        logger.warning("Superadmin kill switch toggle error: %s", exc)
-    _log_superadmin_action(user, "kill_switch", str(body.enabled))
-    if not body.enabled and not deactivate_ok:
+        logger.warning("Superadmin kill switch transition refused/failed: %s", exc)
+
+    if not switch_ok:
+        _log_superadmin_action(user, "kill_switch_transition_failed", str(body.enabled))
+        active = None
+        if switch is not None:
+            try:
+                active = bool(switch.is_active())
+            except Exception:
+                logger.error("Could not read kill-switch state after transition failure", exc_info=True)
         return {
             "ok": False,
-            "kill_switch_active": True,
-            "error": "Kill switch deactivation refused — set HOPEFX_KILL_SWITCH_TOKEN to enable disabling.",
+            "kill_switch_active": active,
+            "error": "Kill switch transition failed; trading remains halted or requires operator verification.",
         }
-    return {"ok": True, "kill_switch_active": body.enabled}
+
+    try:
+        cfg = _load_engine_config()
+        cfg["kill_switch_active"] = body.enabled
+        cfg["engine_status"] = "stopped" if body.enabled else "running"
+        _save_engine_config(cfg)
+        cs = _get_config_store()
+        if cs:
+            cs.set("kill_switch_active", "1" if body.enabled else "0")
+    except Exception as exc:
+        logger.error("Could not persist superadmin kill-switch state: %s", exc)
+        if not body.enabled and switch is not None:
+            try:
+                switch.activate("Resume refused: engine state persistence failed")
+            except Exception as halt_exc:
+                logger.critical("Failed to re-activate kill switch after persistence error: %s", halt_exc)
+        _log_superadmin_action(user, "kill_switch_state_persist_failed", str(body.enabled))
+        return {
+            "ok": False,
+            "kill_switch_active": bool(switch and switch.is_active()),
+            "error": "Kill switch state persistence failed; verify engine status before trading.",
+        }
+
+    _log_superadmin_action(user, "kill_switch", str(body.enabled))
+    return {"ok": True, "kill_switch_active": bool(switch.is_active())}
 
 
 @router.post("/engine/pause")
@@ -831,9 +883,10 @@ async def save_full_platform_config(
     are safe.
     """
     body: dict = await request.json()
-    cfg = _load_platform_config()
+    cfg = _load_platform_config_for_editor()
     cfg.update(body)
-    _save_platform_config(cfg)
+    if not _save_platform_config(cfg):
+        raise HTTPException(status_code=503, detail="platform configuration was not persisted")
     _log_superadmin_action(user, "full_platform_config_save", f"keys={len(body)}")
     return {"ok": True, "saved_keys": len(body), "saved_at": _utcnow().isoformat()}
 
@@ -875,7 +928,7 @@ async def test_smtp_config(
         return {"ok": True, "host": host, "port": port}
     except (smtplib.SMTPException, OSError) as exc:
         _log_superadmin_action(user, "smtp_test_failed", f"host={host}:{port} err={exc}")
-        return {"ok": False, "error": str(exc)}
+        return {"ok": False, "error": safe_error(exc)}
 
 
 @router.get("/platform/config/validate")

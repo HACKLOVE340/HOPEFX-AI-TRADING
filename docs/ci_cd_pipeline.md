@@ -176,9 +176,8 @@ docker pull hopefx/ai-trading:v1.17.0
 ### Run with Docker Compose
 
 ```bash
-# Copy and configure environment
-cp .env.example .env
-# Edit .env — set SECURITY_JWT_SECRET, HOPEFX_LICENSE_KEY, etc.
+# Generate the environment (never copy .env.example — startup validation rejects it)
+python3 scripts/bootstrap_env.py --domain your-domain.com   # writes .env with every secret generated (DEPLOYMENT.md)
 
 # Start full stack
 docker compose up -d
@@ -322,13 +321,22 @@ See `helm/hopefx/values.yaml` for all configurable parameters.
 
 ### Kubernetes Manifests
 
-Staging manifest: `k8s/staging-deployment.yaml`
-Production manifest: `k8s/production-deployment.yaml`
+There is no staging/production manifest split. Two manifest trees exist, and
+they differ by invariant-enforcement posture rather than by environment:
 
-Key differences between staging and production:
-- Production uses `replicas: 3`, staging uses `replicas: 1`
-- Production image tag is pinned to the release version, staging uses `main`
-- Production has resource limits set, staging uses defaults
+- `k8s/` — full enforcement against a live broker. The Deployment is
+  `k8s/k8s-deployment.yaml` (`hopefx-api`, `replicas: 3`, resource requests and
+  limits set), alongside `k8s/k8s-service.yaml`, `k8s/k8s-configmap.yaml`,
+  `k8s/k8s-secrets.yaml`, `k8s/ingress.yaml`, `k8s/network-policy.yaml`,
+  `k8s/pdb.yaml` and the kill-switch ConfigMap and RBAC.
+- `deployments/k8s/` — the staged rollout described in
+  `docs/INVARIANT_ROLLOUT.md`, where the global invariant mode stays `monitor`
+  and `HOPEFX_INVARIANT_ENFORCE_KINDS` turns kinds on one at a time.
+
+Replica count and image tag are not baked into an environment-specific manifest:
+`helm/hopefx/values.yaml` defaults to `replicaCount: 1` and `image.tag: latest`,
+and a deploy overrides them with `--set` (the production command above pins
+`image.tag` to the release version).
 
 ---
 
@@ -338,7 +346,7 @@ Key differences between staging and production:
 |-------|-------|-----|
 | `Secret not found` | Secret not added to GitHub | Add the secret in Settings → Secrets → Actions |
 | `pip-audit` fails | Known CVE in a dependency | Check if a patched version exists; update `requirements.txt` |
-| Tests fail on Python 3.10 but pass on 3.12 | Syntax or API incompatibility | Check for 3.11+ syntax (e.g., `match`, `tomllib`) |
+| Tests fail on Python 3.10 but pass on 3.12 | 3.10 is below the supported floor | Nothing to fix here — `requires-python` is `>=3.11` because the code imports `tomllib` and `enum.StrEnum` with no fallback |
 | Coverage below 70% | New code without tests | Add tests for the new code |
 | Docker push fails | `DOCKER_PASSWORD` expired | Regenerate Docker Hub access token |
 | Codacy grade drops | New issues introduced | Fix issues flagged in the PR Codacy comment |

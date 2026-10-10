@@ -44,7 +44,6 @@
 # works) or SSH + docker compose. This file is still useful for the GitHub
 # path, where the panel supplies env vars instead of a .env file.
 # ---------------------------------------------------------------------------
-version: '3.8'
 services:
   app:
     build:
@@ -102,6 +101,8 @@ services:
       BRAIN_SCAN_INTERVAL: ${BRAIN_SCAN_INTERVAL:-30}
       BRAIN_HEAL_INTERVAL: ${BRAIN_HEAL_INTERVAL:-1800}
       BRAIN_SEMANTIC_ENCODER: ${BRAIN_SEMANTIC_ENCODER:-false}
+      AI_JOB_RUNNER_URL: ${AI_JOB_RUNNER_URL:-}
+      AI_JOB_RUNNER_SECRET: ${AI_JOB_RUNNER_SECRET:-}
       APP_BASE_URL: ${APP_BASE_URL:-https://localhost}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://${HOPEFX_DOMAIN:-localhost},https://www.${HOPEFX_DOMAIN:-localhost}}
     depends_on:
@@ -119,7 +120,14 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 60s
+      # start_period covers FIRST boot, which is the slowest: preflight runs 20
+      # alembic migrations (measured 23s on SQLite at full CPU; postgres here is
+      # capped at 0.5 CPU) before `python app.py` even starts, and importing the
+      # app costs a further 10.5s at full CPU. 60s did not cover that, so a
+      # first deploy was reported unhealthy while still legitimately starting.
+      # Raising it delays only when failures begin to COUNT; a genuinely broken
+      # app still fails, just later and without the false negative.
+      start_period: 180s
   trading:
     build:
       context: .

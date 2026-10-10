@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pytest
 
+from invariants import ai as ai_invariants
 from invariants import meta, registry
 
 pytestmark = pytest.mark.unit
@@ -61,6 +62,27 @@ def test_decision_trace_reconstructable():
     assert meta.verify_decision_trace(full) == []
     assert meta.verify_decision_trace({"decision_id": "d"})  # missing links
     assert meta.verify_decision_trace({**full, "data_snapshot": ""})  # broken link
+
+
+def test_capability_readiness_vector_cannot_collapse_to_one_boolean():
+    good = {
+        "declared_state": "live",
+        "implementation": "pass",
+        "production_reachability": "unknown",
+    }
+    assert ai_invariants.verify_capability_readiness_vector(good) == []
+
+    collapsed = {"ready": True}
+    violations = ai_invariants.verify_capability_readiness_vector(collapsed)
+    assert violations
+    assert "missing dimension" in violations[0].message
+
+    bad_unknown = {
+        "declared_state": "live",
+        "implementation": "pass",
+        "production_reachability": True,
+    }
+    assert ai_invariants.verify_capability_readiness_vector(bad_unknown)
 
 
 # ── coverage report ────────────────────────────────────────────────────────────────

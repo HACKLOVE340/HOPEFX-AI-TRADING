@@ -1,0 +1,45 @@
+{
+  "scope": "AI chat request preparation and deadline handling; not model token-generation performance",
+  "baseline": "dc1a889",
+  "red_first": {
+    "routing_dedup": 2,
+    "deadline_no_duplicate_generation": 2,
+    "outer_cancellation": 1
+  },
+  "controlled_benchmark": {
+    "caller": "ai.assistant.knowledge.routing_facts",
+    "measurement": "five samples with a controlled 1ms readiness stand-in; no model/network inference calls",
+    "local_first": {
+      "probes_before": 12,
+      "probes_after": 4,
+      "median_before_ms": 13.65,
+      "median_after_ms": 4.555
+    },
+    "hosted_primary": {
+      "probes_before": 9,
+      "probes_after": 4,
+      "median_before_ms": 12.329,
+      "median_after_ms": 5.907
+    }
+  },
+  "limits": [
+    "actual local/hosted inference latency unmeasured",
+    "HTTP adapters remain synchronous; already-running adapter may finish and bill after async waiter cancellation",
+    "chat endpoints buffer final replies; streaming gateway exists but not wired to ordinary chat",
+    "gateway timeouts remain per-leg, not total-chain deadlines"
+  ],
+  "changes": [
+    "one fresh readiness probe per chain decision",
+    "one resolution per role per routing brief",
+    "model waiter consumes remaining loop time",
+    "expired model waiter cancelled",
+    "no new final generation after time budget exhaustion",
+    "route cancellation cancels active async model waiter and prevents new generations"
+  ],
+  "verification": {
+    "focused_tests_passed": 89,
+    "ruff": "PASS",
+    "black": "PASS",
+    "diff_check": "PASS"
+  }
+}

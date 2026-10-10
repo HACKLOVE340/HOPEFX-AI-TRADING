@@ -9,12 +9,17 @@ Paper Trading Broker
 Simulated broker for testing strategies without real money.
 """
 
+import asyncio
+import inspect
 import logging
 import math
 import os
 import random
+import threading
 import time
 import uuid
+from functools import wraps
+from types import SimpleNamespace
 from collections import deque
 from datetime import datetime, timezone
 from typing import Any
@@ -32,6 +37,45 @@ from .base import (
 UTC = timezone.utc
 
 logger = logging.getLogger(__name__)
+
+
+def _consistent_account(method):
+    """Route direct synchronous paper operations through the shared account."""
+
+    @wraps(method)
+    def guarded(self, *args, **kwargs):
+        if (self._redis_state is not None or self._api_workers() > 1) and not getattr(
+            self._consistency_depth, "value", 0
+        ):
+            return self.invoke_consistent(method.__name__, *args, **kwargs)
+        return method(self, *args, **kwargs)
+
+    return guarded
+
+
+def _normalise_symbol(symbol: object) -> str:
+    """`XAU/USD`, `XAU_USD` and `xauusd` are one symbol."""
+    return str(symbol or "").replace("/", "").replace("_", "").upper()
+
+
+def _quote_age_seconds(tick: object) -> float | None:
+    """Seconds since *tick*'s own timestamp, or None when it does not carry one.
+
+    None is "unmeasurable", never 0: a quote with no timestamp must not be
+    treated as though it were taken this instant.
+    """
+    stamp = getattr(tick, "timestamp", None)
+    if isinstance(stamp, datetime):
+        stamp = stamp.timestamp()
+    if stamp is None or isinstance(stamp, bool):
+        return None
+    try:
+        stamp = float(stamp)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(stamp):
+        return None
+    return time.time() - stamp
 
 
 class StalePriceError(RuntimeError):
@@ -202,6 +246,46 @@ class PaperTradingBroker(BrokerConnector):
     without connecting to real exchanges.
     """
 
+    #: Every Redis namespace created during a test run carries this prefix, so a
+    #: run's keys can be swept as a group instead of accumulating for ever.
+    TEST_NAMESPACE_PREFIX = "pytest:"
+
+    #: One token per process. Assigned lazily so importing this module outside a
+    #: test run costs nothing.
+    _TEST_RUN_TOKEN: str | None = None
+
+    @staticmethod
+    def _in_test_mode() -> bool:
+        """True when this process is a test run.
+
+        ``PYTEST_CURRENT_TEST`` is set by pytest for the duration of each test,
+        and ``APP_ENV=test`` is what the integration modules set at import. Both
+        are checked because a broker can be constructed at collection time,
+        before the first test has started.
+        """
+        return bool(os.getenv("PYTEST_CURRENT_TEST")) or os.getenv("APP_ENV", "").lower() == "test"
+
+    @classmethod
+    def _test_run_token(cls) -> str:
+        """The token scoping Redis keys for the current test.
+
+        Rotated per test by ``tests/conftest.py``, not merely per process. A
+        per-process token would keep two tests in the same run on one namespace:
+        dropping the in-memory registry between tests does not help, because the
+        next broker simply reloads the same keys from Redis. Stability *within*
+        a test is what matters — two resolves of the same user must reach the
+        same account.
+        """
+        if cls._TEST_RUN_TOKEN is None:
+            cls._TEST_RUN_TOKEN = uuid.uuid4().hex[:12]
+        return cls._TEST_RUN_TOKEN
+
+    @classmethod
+    def _new_test_run_token(cls) -> str:
+        """Start a fresh namespace scope. Called between tests."""
+        cls._TEST_RUN_TOKEN = uuid.uuid4().hex[:12]
+        return cls._TEST_RUN_TOKEN
+
     def __init__(
         self,
         config: dict[str, Any] | None = None,
@@ -272,6 +356,10 @@ class PaperTradingBroker(BrokerConnector):
 
         self.orders: dict[str, Order] = {}
         self.positions: dict[str, Position] = {}
+        self._closed_trades: list[Any] = []
+        # Pending closures remain until the engine acknowledges their trade IDs.
+        # An account query may settle a bracket before the next engine tick.
+        self._last_observed_closures: tuple[Any, ...] = ()
         # Actual slippage-adjusted fill price of the most recent close, keyed by
         # the reference passed to close_position (symbol and/or position id).
         # Consumed via get_last_close_fill_price() so callers book realised P&L
@@ -280,25 +368,48 @@ class PaperTradingBroker(BrokerConnector):
 
         # ── Redis namespace ───────────────────────────────────────────────────
         # Resolve the Redis namespace used to scope this instance's keys.
-        # Explicit value always wins.  When None, use a stable identifier in
-        # production (so state survives restarts) but a fresh UUID in test
-        # environments (so concurrent test instances don't share state).
+        # Explicit value wins.  When None, derive a stable identifier from the
+        # user so production state survives restarts.
         if namespace is not None:
             self._redis_namespace: str = namespace
-        elif os.getenv("APP_ENV", "").lower() == "test":
-            # In test mode, auto-isolate each instance to prevent cross-test
-            # pollution when a real Redis is available in the test environment.
-            self._redis_namespace = str(uuid.uuid4())
         else:
             # Production default: derive from user_id ("paper" by default).
             # Stable across restarts so Redis persists open positions/orders.
             self._redis_namespace = user_id
+
+        # Under a test run, scope whatever was resolved above to this process.
+        #
+        # This used to be an ``elif`` on the ``namespace is None`` branch, so an
+        # explicit namespace opted out of test isolation entirely — and
+        # ``core/account_registry.py`` always passes one
+        # (``namespace=f"user:{user_id}"``), which is exactly the path the
+        # isolation tests exercise. Two users therefore got two *permanent*
+        # namespaces and every order they placed accumulated in the shared Redis
+        # for ever.
+        #
+        # The damage was not theoretical. ``test_trading_endpoints_are_isolated``
+        # failed with "alice's order is visible in bob's positions". It was not
+        # alice's order: it was bob's own position, 13 lots accumulated across
+        # earlier runs of the same test and reloaded from
+        # ``hopefx:user:bob:positions:XAUUSD``. The registry and the endpoints
+        # were both correct.
+        #
+        # Prefixing rather than replacing keeps per-user namespaces distinct
+        # *within* a run, so the isolation tests still do real work, while
+        # guaranteeing nothing survives *between* runs. The shared prefix also
+        # makes a run's keys sweepable as a group — 424 orphaned key sets had
+        # accumulated from the old auto-isolating UUID branch, which prevented
+        # sharing but cleaned up nothing.
+        if self._in_test_mode():
+            self._redis_namespace = f"{self.TEST_NAMESPACE_PREFIX}{self._test_run_token()}:{self._redis_namespace}"
 
         # ── Redis state persistence ───────────────────────────────────────────
         # Orders and positions are persisted to Redis so they survive process
         # restarts.  Without this, a restart (deploy, crash, OOM) silently
         # loses all open paper positions, making P&L tracking unreliable.
         self._redis_state = None
+        self._suspend_redis_writes = False
+        self._consistency_depth = threading.local()
         self._init_redis_state()
 
         # Equity history: deque of (unix_timestamp, equity_value) tuples.
@@ -311,14 +422,22 @@ class PaperTradingBroker(BrokerConnector):
         # Tracks when each symbol's price was last updated by a LIVE feed.
         # Symbols absent from this dict are using hardcoded fallback prices.
         self._price_timestamps: dict[str, float] = {}
+        # Symbols whose market_prices entry came from a feed rather than the
+        # seed table below. See has_live_price().
+        self._fed_symbols: set[str] = set()
         self._price_stale_secs = float(os.getenv("PAPER_PRICE_STALE_SECONDS", "120"))
         # When True, raise StalePriceError instead of filling at a stale/fallback price.
         # Default False to preserve offline demo / backtest behaviour.
-        self._raise_on_stale: bool = os.getenv("PAPER_RAISE_ON_STALE", "false").lower() in ("1", "true", "yes")
+        self._raise_on_stale: bool = os.getenv("PAPER_RAISE_ON_STALE", "false").lower() in (
+            "1",
+            "true",
+            "yes",
+        )
 
         # Optional price feed / engine — set via set_price_feed().
         # Queried in place_order() to refresh prices before filling.
         self._price_feed = None
+        self._latest_ticks: dict[str, Any] = {}
 
         # Simulated market prices - Multi-asset support
         # Last updated: 2025-Q2. These are fallback prices used only when
@@ -374,7 +493,8 @@ class PaperTradingBroker(BrokerConnector):
         }
 
     async def __aenter__(self):
-        await self.connect()
+        if not await self.connect():
+            raise ConnectionError("paper broker connection refused: account restore incomplete")
         return self
 
     async def __aexit__(self, *args):
@@ -402,9 +522,11 @@ class PaperTradingBroker(BrokerConnector):
             password = _os.getenv("REDIS_PASSWORD", "") or None
 
             # Inject REDIS_PASSWORD when not already embedded in the URL.
-            if password and "@" not in redis_url.split("://", 1)[-1]:
-                scheme, rest = redis_url.split("://", 1)
-                redis_url = f"{scheme}://:{password}@{rest}"
+            # Shared helper: the inline version raised ValueError on an empty or
+            # schemeless REDIS_URL instead of degrading.
+            from cache.redis_client import inject_redis_password
+
+            redis_url = inject_redis_password(redis_url, password)
 
             r = _redis_lib.from_url(
                 redis_url,
@@ -413,7 +535,7 @@ class PaperTradingBroker(BrokerConnector):
                 socket_timeout=2,
             )
             r.ping()
-            self._redis_state = RedisStateStore(r, namespace=self._redis_namespace)
+            self._redis_state = RedisStateStore(r, namespace=self._redis_namespace, state_ttl=None)
             logger.info(
                 "PaperTradingBroker: Redis state persistence connected (namespace=%s)",
                 self._redis_namespace,
@@ -437,27 +559,289 @@ class PaperTradingBroker(BrokerConnector):
                     "in-memory only and will not survive restarts. Set REDIS_URL to enable persistence."
                 )
 
+    def _api_workers(self) -> int:
+        try:
+            return max(1, int(os.getenv("API_WORKERS", "1")))
+        except (TypeError, ValueError):
+            return 1
+
+    def _snapshot_payload(self) -> dict[str, Any]:
+        orders = []
+        for order in self.orders.values():
+            orders.append(
+                {
+                    "id": order.id,
+                    "symbol": order.symbol,
+                    "side": order.side.value if hasattr(order.side, "value") else str(order.side),
+                    "type": order.type.value if hasattr(order.type, "value") else str(order.type),
+                    "quantity": order.quantity,
+                    "price": order.price,
+                    "status": order.status.value if hasattr(order.status, "value") else str(order.status),
+                    "filled_price": order.average_price,
+                    "filled_quantity": order.filled_quantity,
+                    "stop_price": order.stop_price,
+                    "timestamp": order.timestamp.isoformat() if getattr(order, "timestamp", None) else None,
+                }
+            )
+        positions = []
+        for pos in self.positions.values():
+            positions.append(
+                {
+                    "id": getattr(pos, "id", None) or pos.symbol,
+                    "symbol": pos.symbol,
+                    "side": pos.side.value if hasattr(pos.side, "value") else str(pos.side),
+                    "quantity": pos.quantity,
+                    "entry_price": pos.entry_price,
+                    "current_price": pos.current_price,
+                    "unrealized_pnl": pos.unrealized_pnl,
+                    "realized_pnl": getattr(pos, "realized_pnl", 0.0),
+                    "stop_loss": getattr(pos, "stop_loss", None),
+                    "take_profit": getattr(pos, "take_profit", None),
+                    "timestamp": pos.timestamp.isoformat() if getattr(pos, "timestamp", None) else None,
+                    "entry_commission": getattr(pos, "entry_commission", 0.0),
+                    "model_version": getattr(pos, "model_version", None),
+                    "model_realized_pnl": getattr(pos, "model_realized_pnl", 0.0),
+                }
+            )
+        trades = []
+        for record in self._closed_trades:
+            payload = dict(vars(record))
+            for key in ("entry_time", "exit_time"):
+                value = payload.get(key)
+                if hasattr(value, "isoformat"):
+                    payload[key] = value.isoformat()
+            trades.append(payload)
+        market_state = []
+        for symbol, stamp in self._price_timestamps.items():
+            if symbol not in self._fed_symbols:
+                continue
+            quote = {"symbol": symbol, "mid": self.market_prices[symbol], "timestamp": stamp}
+            tick = self._latest_ticks.get(symbol)
+            if tick is not None:
+                tick_stamp = tick.timestamp
+                tick_stamp = tick_stamp.timestamp() if isinstance(tick_stamp, datetime) else tick_stamp
+                if tick_stamp == stamp:
+                    quote.update(bid=tick.bid, ask=tick.ask)
+            market_state.append(quote)
+        return {
+            "balance": self.balance,
+            "orders": orders,
+            "positions": positions,
+            "trades": trades,
+            "equity_history": list(self._equity_history),
+            "market_state": market_state,
+        }
+
+    def invoke_consistent(self, method_name: str, *args, **kwargs):
+        """Run one account operation against the latest shared Redis snapshot."""
+        depth = int(getattr(self._consistency_depth, "value", 0) or 0)
+        method = getattr(self, method_name)
+        if depth:
+            result = method(*args, **kwargs)
+            return asyncio.run(result) if inspect.isawaitable(result) else result
+
+        if self._redis_state is None:
+            if self._api_workers() > 1:
+                raise RuntimeError("Redis is required for coherent per-user paper accounts when API_WORKERS>1")
+            result = method(*args, **kwargs)
+            return asyncio.run(result) if inspect.isawaitable(result) else result
+
+        with self._redis_state.account_lock():
+            self._restore_state_from_redis(log_restored=False)
+            if getattr(self, "_account_restore_failed", False):
+                raise RuntimeError("Paper account restore incomplete; refusing snapshot write")
+            if getattr(self, "_history_restore_failed", False):
+                raise RuntimeError("Paper history requires reconciliation before snapshot writes")
+            prior_trade_count = len(self._closed_trades)
+            prior_pending_closures = self._last_observed_closures
+            self._consistency_depth.value = 1
+            self._suspend_redis_writes = True
+            try:
+                result = method(*args, **kwargs)
+                if inspect.isawaitable(result):
+                    result = asyncio.run(result)
+                self._redis_state.save_account_snapshot(**self._snapshot_payload())
+                # SQL is a projection of committed account history. Publishing
+                # inside _persist_trade would leave phantom closes on rollback.
+                committed_trades = tuple(self._closed_trades[prior_trade_count:])
+                self._sync_model_outcomes()
+            except Exception:
+                self._suspend_redis_writes = False
+                self._last_observed_closures = prior_pending_closures
+                self._restore_state_from_redis(log_restored=False)
+                raise
+            finally:
+                self._suspend_redis_writes = False
+                self._consistency_depth.value = 0
+        # The account lock protects only the snapshot transaction. A slow SQL
+        # projection must not outlive its Redis lease or turn a committed order
+        # into an apparent failure that callers may retry.
+        try:
+            self._reconcile_sql_history(committed_trades)
+        except Exception as exc:
+            logger.error("Paper SQL projection unavailable after account commit: %s", type(exc).__name__)
+        return result
+
     async def connect(self) -> bool:
         """Connect to paper trading broker and restore persisted state."""
+        self.connected = False
+        if self._redis_state is None and self._api_workers() > 1:
+            logger.error("Paper broker connection refused: Redis required for multiple API workers")
+            return False
+        if self._redis_state is not None:
+            try:
+                # Other workers must not commit a different snapshot midway
+                # through this broker's initial balance/book/history restore.
+                with self._redis_state.account_lock():
+                    self._restore_state_from_redis()
+                    restore_complete = not (self._account_restore_failed or self._history_restore_failed)
+            except Exception as exc:
+                logger.error("Paper broker connection refused: account restore unavailable: %s", type(exc).__name__)
+                return False
+            # SQL is a projection; keep its potentially slow replay outside
+            # the short Redis lease, as with invoke_consistent().
+            self._reconcile_sql_history()
+            if not restore_complete:
+                logger.error("Paper broker connection refused: account restore incomplete")
+                return False
         self.connected = True
         logger.info("Connected to %s (Paper Trading)", self.name)
         logger.info("Initial balance: $%.2f", self.initial_balance)
-        # Restore orders and positions persisted from the previous session.
-        if self._redis_state is not None:
-            self._restore_state_from_redis()
         return True
 
-    def _restore_state_from_redis(self) -> None:
-        """Reload open orders and positions from Redis after a restart."""
+    def _save_balance_to_redis(self) -> None:
+        """Persist the cash balance after it moves.
+
+        Called from the only two places that move it — commission and realised
+        P&L on close. Persistence must never be able to break a fill, so any
+        failure is logged and swallowed, exactly as position persistence does.
+        """
+        if self._redis_state is None or self._suspend_redis_writes:
+            return
+        try:
+            self._redis_state.save_balance(self.balance)
+        except Exception as exc:
+            logger.warning("PaperTradingBroker: Redis save_balance failed: %s", exc)
+
+    def _restore_state_from_redis(self, *, log_restored: bool = True) -> None:
+        """Reload balance, open orders and positions from Redis after a restart.
+
+        The balance restore is new. Positions were already durable and the
+        balance was not, so every restart replayed the open book against
+        starting capital: every closed trade the account had ever made was
+        silently erased and equity jumped to ``initial_balance``. Nothing
+        logged an error — a fresh account is an ordinary thing to be — so the
+        number looked plausible and the P&L history did not survive a deploy.
+
+        A restored balance always wins over ``initial_balance``, and the
+        restore is logged with both figures so the substitution is visible. To
+        genuinely reset an account, delete its ``hopefx:<ns>:balance`` key or
+        give the broker a new namespace.
+        """
+        self._history_restore_failed = False
+        self._account_restore_failed = False
+        try:
+            persisted_balance = self._redis_state.load_balance()
+            # None means "never saved" — a new namespace, which correctly keeps
+            # initial_balance. It is not the same as a balance of 0.0, which is
+            # an account that has been wiped out and must restore as zero.
+            if persisted_balance is not None:
+                previous = self.balance
+                self.balance = persisted_balance
+                self.equity = persisted_balance
+                if log_restored and abs(previous - persisted_balance) > 1e-9:
+                    logger.info(
+                        "PaperTradingBroker: restored balance $%.2f from Redis (initial was $%.2f)",
+                        persisted_balance,
+                        previous,
+                    )
+        except Exception as exc:
+            self._account_restore_failed = True
+            logger.warning("PaperTradingBroker: balance restore from Redis failed: %s", exc)
+
         try:
             state = self._redis_state.load_state_on_boot()
+            self._restore_market_state(state.get("market_state", []))
+            self.orders.clear()
+            self.positions.clear()
+            for raw in state.get("orders", []):
+                self.orders[raw["id"]] = Order(
+                    id=raw["id"],
+                    symbol=raw["symbol"],
+                    side=OrderSide(raw["side"]),
+                    type=OrderType(raw["type"]),
+                    quantity=float(raw["quantity"]),
+                    price=raw.get("price"),
+                    stop_price=raw.get("stop_price"),
+                    status=OrderStatus(raw["status"]),
+                    average_price=raw.get("filled_price"),
+                    filled_quantity=float(raw.get("filled_quantity", 0)),
+                    timestamp=(datetime.fromisoformat(raw["timestamp"]) if raw.get("timestamp") else datetime.now(UTC)),
+                )
+            load_history = getattr(self._redis_state, "load_paper_trades", None)
+            if load_history is not None:
+                self._closed_trades = []
+                try:
+                    for raw in load_history():
+                        try:
+                            restored = dict(raw)
+                            if not isinstance(restored.get("trade_id"), str) or not restored["trade_id"].strip():
+                                raise ValueError("Missing settlement identity")
+                            restored["entry_time"] = datetime.fromisoformat(restored["entry_time"])
+                            restored["exit_time"] = datetime.fromisoformat(restored["exit_time"])
+                            self._closed_trades.append(SimpleNamespace(**restored))
+                        except (KeyError, TypeError, ValueError):
+                            self._history_restore_failed = True
+                            logger.error("Paper history record refused: invalid identity/timestamps")
+                except Exception as exc:
+                    self._history_restore_failed = True
+                    self._account_restore_failed = True
+                    logger.error("Paper history restore unavailable: %s", type(exc).__name__)
+            load_equity = getattr(self._redis_state, "load_equity_history", None)
+            if load_equity is not None:
+                try:
+                    restored_equity = list(load_equity())
+                    if restored_equity:
+                        self._equity_history.clear()
+                        self._equity_history.extend(restored_equity[-10000:])
+                except Exception as exc:
+                    self._account_restore_failed = True
+                    logger.error("Paper equity history restore unavailable: %s", type(exc).__name__)
+
             restored_positions = 0
             for pos_dict in state.get("positions", []):
                 sym = pos_dict.get("symbol")
+                measurements = {
+                    "entry_price": pos_dict.get("entry_price"),
+                    "quantity": pos_dict.get("quantity"),
+                    "current_price": pos_dict.get("current_price", 0),
+                    "unrealized_pnl": pos_dict.get("unrealized_pnl", 0),
+                    "realized_pnl": pos_dict.get("realized_pnl", 0),
+                    "entry_commission": pos_dict.get("entry_commission", 0),
+                    "model_realized_pnl": pos_dict.get("model_realized_pnl", 0),
+                }
+                if any(
+                    isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+                    for value in measurements.values()
+                ):
+                    self._account_restore_failed = True
+                    logger.warning("PaperTradingBroker: invalid persisted position measurement")
+                    continue
                 entry = float(pos_dict.get("entry_price", 0))
                 current = float(pos_dict.get("current_price", 0))
                 qty = float(pos_dict.get("quantity", 0))
-                if not sym or entry <= 0 or qty <= 0:
+                _raw_side = pos_dict.get("side", "BUY")
+                if isinstance(_raw_side, str):
+                    _raw_side = _raw_side.upper()
+                if (
+                    not sym
+                    or entry <= 0
+                    or qty <= 0
+                    or current < 0
+                    or measurements["entry_commission"] < 0
+                    or _raw_side not in ("LONG", "SHORT", "BUY", "SELL")
+                ):
+                    self._account_restore_failed = True
                     logger.warning(
                         "PaperTradingBroker: skipping invalid persisted position "
                         "symbol=%s entry_price=%s qty=%s — position would produce incorrect P&L",
@@ -467,9 +851,7 @@ class PaperTradingBroker(BrokerConnector):
                     )
                     continue
                 # Normalise legacy "LONG"/"SHORT" stored values to enum values "BUY"/"SELL"
-                _raw_side = pos_dict.get("side", "BUY")
-                if isinstance(_raw_side, str):
-                    _raw_side = "BUY" if _raw_side.upper() in ("LONG", "BUY") else "SELL"
+                _raw_side = "BUY" if _raw_side in ("LONG", "BUY") else "SELL"
                 self.positions[sym] = Position(
                     id=pos_dict.get("id", str(uuid.uuid4())),
                     symbol=sym,
@@ -479,15 +861,73 @@ class PaperTradingBroker(BrokerConnector):
                     current_price=current if current > 0 else entry,
                     unrealized_pnl=float(pos_dict.get("unrealized_pnl", 0)),
                     realized_pnl=float(pos_dict.get("realized_pnl", 0)),
+                    stop_loss=pos_dict.get("stop_loss"),
+                    take_profit=pos_dict.get("take_profit"),
+                    timestamp=(datetime.fromisoformat(pos_dict["timestamp"]) if pos_dict.get("timestamp") else None),
                 )
+                self.positions[sym].entry_commission = float(pos_dict.get("entry_commission", 0))
+                self.positions[sym].model_version = pos_dict.get("model_version")
+                self.positions[sym].model_realized_pnl = pos_dict.get("model_realized_pnl", 0.0)
                 restored_positions += 1
-            if restored_positions:
+            if log_restored and restored_positions:
                 logger.info(
                     "PaperTradingBroker: restored %d open position(s) from Redis",
                     restored_positions,
                 )
+            if not self._account_restore_failed and not self._history_restore_failed:
+                self._sync_model_outcomes()
         except Exception as exc:
+            self._account_restore_failed = True
+            self._restore_market_state([])
             logger.warning("PaperTradingBroker: state restore from Redis failed: %s", exc)
+
+    def _restore_market_state(self, rows: list[dict[str, Any]]) -> None:
+        """Replace quote evidence without promoting its original source age."""
+        self._price_timestamps = {}
+        self._fed_symbols = set()
+        self._latest_ticks = {}
+        if not isinstance(rows, list):
+            raise TypeError("Invalid persisted paper market state")
+        prices, stamps, ticks = {}, {}, {}
+        for row in rows:
+            if not isinstance(row, dict):
+                raise TypeError("Invalid persisted paper quote")
+            symbol = row.get("symbol")
+            mid, stamp = row.get("mid"), row.get("timestamp")
+            values = [mid, stamp]
+            has_quote = "bid" in row or "ask" in row
+            if has_quote:
+                values.extend((row.get("bid"), row.get("ask")))
+            if (
+                not isinstance(symbol, str)
+                or not symbol.strip()
+                or symbol in stamps
+                or any(
+                    isinstance(value, bool)
+                    or not isinstance(value, (int, float))
+                    or not math.isfinite(value)
+                    or value <= 0
+                    for value in values
+                )
+                or stamp > time.time() + 5
+            ):
+                raise ValueError("Invalid persisted paper quote evidence")
+            if has_quote and not row["bid"] <= mid <= row["ask"]:
+                raise ValueError("Invalid persisted paper spread")
+            prices[symbol], stamps[symbol] = float(mid), float(stamp)
+            if has_quote:
+                ticks[symbol] = SimpleNamespace(
+                    symbol=symbol,
+                    bid=float(row["bid"]),
+                    ask=float(row["ask"]),
+                    mid=float(mid),
+                    timestamp=datetime.fromtimestamp(stamp, UTC),
+                    source="paper_account_restore",
+                )
+        self.market_prices.update(prices)
+        self._price_timestamps = stamps
+        self._fed_symbols = set(stamps)
+        self._latest_ticks = ticks
 
     async def disconnect(self) -> bool:
         """Disconnect from paper trading broker."""
@@ -514,6 +954,7 @@ class PaperTradingBroker(BrokerConnector):
             self._current_spread = spread
             logger.debug("PaperTrading: default spread updated → %.5f", spread)
 
+    @_consistent_account
     def place_order(
         self,
         symbol: str,
@@ -524,6 +965,7 @@ class PaperTradingBroker(BrokerConnector):
         stop_price: float | None = None,
         stop_loss: float | None = None,
         take_profit: float | None = None,
+        model_version: str | None = None,
         **kwargs,
     ) -> Order:
         """
@@ -534,6 +976,11 @@ class PaperTradingBroker(BrokerConnector):
         """
         if not self.connected:
             raise ConnectionError("Not connected to broker")
+        if not math.isfinite(quantity) or quantity <= 0:
+            raise ValueError("Order quantity must be finite and positive")
+        for value in (price, stop_price, stop_loss, take_profit):
+            if value is not None and (not math.isfinite(value) or value <= 0):
+                raise ValueError("Order prices must be finite and positive")
 
         # Generate order ID
         order_id = str(uuid.uuid4())
@@ -551,29 +998,28 @@ class PaperTradingBroker(BrokerConnector):
         # Real bid/ask from the live feed — None means use SlippageModel spread table.
         _live_bid: float | None = None
         _live_ask: float | None = None
+        # Age of the quote read from the attached feed, when there is one.
+        _quote_age: float | None = None
 
-        if self._price_feed is not None:
+        if self._price_feed is not None or symbol in self._latest_ticks:
             try:
-                broker_sym = symbol.replace("/", "")
-                tick = self._price_feed.get_last_price(broker_sym) or self._price_feed.get_last_price(symbol)
+                tick = self._read_tick(symbol)
                 if tick is not None:
-                    tick_bid = float(getattr(tick, "bid", 0) or 0)
-                    tick_ask = float(getattr(tick, "ask", 0) or 0)
-                    tick_mid = getattr(tick, "mid", None)
-                    if tick_mid is None and tick_bid > 0 and tick_ask > 0:
-                        tick_mid = (tick_bid + tick_ask) / 2.0
-                    tick_mid = float(tick_mid or 0)
-                    if tick_mid > 0:
-                        self.update_market_price(symbol, tick_mid)
-                        current_price = tick_mid
-                    # Preserve real bid/ask for directional fill pricing
-                    if tick_bid > 0 and tick_ask > 0:
-                        _live_bid = tick_bid
-                        _live_ask = tick_ask
+                    _quote_age = _quote_age_seconds(tick)
+                    self._refresh_mark(symbol)
+                    current_price = self.market_prices.get(symbol, current_price)
+                    # Only an accepted, age-checked quote may supply a fill side.
+                    accepted = self._latest_ticks.get(symbol)
+                    if accepted is not None and symbol in self._fed_symbols:
+                        stamp = getattr(accepted, "timestamp", None)
+                        stamp = stamp.timestamp() if isinstance(stamp, datetime) else stamp
+                        if stamp == self._price_timestamps.get(symbol):
+                            _live_bid = float(accepted.bid)
+                            _live_ask = float(accepted.ask)
             except Exception as _exc:
                 logger.debug("price_feed lookup failed for %s: %s", symbol, _exc)
 
-        if current_price == 0.0:
+        if not math.isfinite(current_price) or current_price <= 0:
             # No price available from feed or market_prices table — cannot fill.
             # Raise unconditionally: filling at an invented price produces
             # meaningless P&L regardless of PAPER_RAISE_ON_STALE setting.
@@ -583,10 +1029,20 @@ class PaperTradingBroker(BrokerConnector):
                 "the symbol to the market_prices dict before placing orders."
             )
 
-        # Staleness guard — check whether the price came from a live feed tick.
+        # Staleness guard — judged from the quote actually in play. When a feed
+        # is attached it is the source of record for this symbol, and a
+        # locally-set price (`update_market_price`) is not evidence that the feed
+        # is current: taking the age from the local timestamp let a 600 s-old
+        # feed quote fill as though it had just arrived. A fresh feed quote also
+        # stops being mislabelled as the hardcoded fallback.
         last_update = self._price_timestamps.get(symbol)
-        if last_update is not None:
+        if _quote_age is not None:
+            age: float | None = _quote_age
+        elif last_update is not None:
             age = time.time() - last_update
+        else:
+            age = None
+        if age is not None:
             if self._price_stale_secs > 0 and age > self._price_stale_secs:
                 msg = (
                     f"Price feed stale for {symbol}: last live update {age:.0f}s ago "
@@ -597,7 +1053,8 @@ class PaperTradingBroker(BrokerConnector):
                     raise StalePriceError(msg + " Set PAPER_RAISE_ON_STALE=false to warn-and-fill instead.")
                 logger.warning("%s Filling at stale price — reconnect feed for accurate fills.", msg)
         else:
-            # Price came from the hardcoded market_prices table, not a live feed.
+            # No quote and no timestamp: the price in play came from the
+            # hardcoded market_prices table, not a live feed.
             msg = (
                 f"ORDER on {symbol} using hardcoded fallback price {current_price:.5f} "
                 "— no live feed tick received for this symbol."
@@ -681,7 +1138,19 @@ class PaperTradingBroker(BrokerConnector):
             commission = self._deduct_commission(quantity)
 
             # Update position at the slippage-adjusted fill price
-            self._update_position(symbol, side, quantity, fill_price, stop_loss=stop_loss, take_profit=take_profit)
+            self._update_position(
+                symbol,
+                side,
+                quantity,
+                fill_price,
+                stop_loss=stop_loss,
+                take_profit=take_profit,
+                commission=commission,
+                model_version=model_version,
+                order_id=order_id,
+            )
+            order.brackets_requested = stop_loss is not None or take_profit is not None
+            order.brackets_applied = True
 
             # Record equity snapshot after every fill
             self._snapshot_equity()
@@ -709,7 +1178,7 @@ class PaperTradingBroker(BrokerConnector):
 
         self.orders[order_id] = order
         # Persist order to Redis for crash recovery.
-        if self._redis_state is not None:
+        if self._redis_state is not None and not self._suspend_redis_writes:
             try:
                 self._redis_state.save_order(
                     {
@@ -721,6 +1190,8 @@ class PaperTradingBroker(BrokerConnector):
                         "price": order.price,
                         "status": str(order.status.value),
                         "filled_price": order.average_price,
+                        "filled_quantity": order.filled_quantity,
+                        "stop_price": order.stop_price,
                         "timestamp": (
                             order.timestamp.isoformat()
                             if hasattr(order.timestamp, "isoformat")
@@ -730,6 +1201,8 @@ class PaperTradingBroker(BrokerConnector):
                 )
             except Exception as _rse:
                 logger.warning("PaperTradingBroker: Redis save_order failed: %s", _rse)
+        if not self._suspend_redis_writes:
+            self._sync_model_outcomes()
         return order
 
     def _deduct_commission(self, quantity: float) -> float:
@@ -744,6 +1217,7 @@ class PaperTradingBroker(BrokerConnector):
         commission = (quantity / self._standard_lot_units) * self._commission_per_lot
         self.balance -= commission
         self.equity = self.balance
+        self._save_balance_to_redis()
         logger.debug(
             "Commission charged: $%.4f (qty=%.0f lots=%.4f rate=%.2f/lot)",
             commission,
@@ -753,6 +1227,7 @@ class PaperTradingBroker(BrokerConnector):
         )
         return commission
 
+    @_consistent_account
     def cancel_order(self, order_id: str) -> bool:
         """Cancel an order"""
         if order_id in self.orders:
@@ -767,14 +1242,218 @@ class PaperTradingBroker(BrokerConnector):
 
         return False
 
+    @_consistent_account
     def get_order(self, order_id: str) -> Order | None:
         """Get order by ID"""
         return self.orders.get(order_id)
 
+    @_consistent_account
+    def get_orders(self) -> list[Order]:
+        """Newest first, including executed and cancelled orders."""
+        return sorted(
+            self.orders.values(),
+            key=lambda o: o.timestamp or datetime.min.replace(tzinfo=UTC),
+            reverse=True,
+        )
+
+    @_consistent_account
+    def get_closed_trades(self) -> list[Any]:
+        """This account's realized outcomes; never the shared engine book."""
+        return sorted(self._closed_trades, key=lambda t: t.exit_time, reverse=True)
+
+    @_consistent_account
+    def modify_position(self, position_id: str, *, stop_loss=None, take_profit=None, trailing_stop=None) -> dict:
+        """Modify this account's brackets; unsupported trailing stops refuse.
+
+        *position_id* is matched against the id **or** the symbol. The previous
+        `(p.id or p.symbol) == position_id` preferred the id and never consulted
+        the symbol once an id existed, so every caller that named the position
+        the way the rest of this broker does — by symbol, as `close_position`
+        and `positions[...]` do — got a `KeyError` that the HTTP layer turned
+        into `404 Position not found in your account`.
+        """
+        if trailing_stop is not None:
+            raise ValueError("Trailing stops are not supported by the paper broker")
+        position = next((p for p in self.positions.values() if position_id in (p.id, p.symbol)), None)
+        if position is None:
+            raise KeyError(position_id)
+        for value in (stop_loss, take_profit):
+            if value is not None and (not math.isfinite(value) or value <= 0):
+                raise ValueError("Bracket prices must be finite and positive")
+        if stop_loss is not None:
+            position.stop_loss = stop_loss
+        if take_profit is not None:
+            position.take_profit = take_profit
+        self._save_position(position.symbol)
+        return {"status": "ok", "position_id": position_id}
+
+    @_consistent_account
+    def partial_close_position(self, position_id: str, quantity: float) -> dict:
+        """Close part of a position; *position_id* is an id or a symbol."""
+        position = next((p for p in self.positions.values() if position_id in (p.id, p.symbol)), None)
+        if position is None:
+            raise KeyError(position_id)
+        if not math.isfinite(quantity) or not 0 < quantity < position.quantity:
+            raise ValueError("Partial quantity must be positive and below the open quantity")
+        side = OrderSide.SELL if position.side == OrderSide.BUY else OrderSide.BUY
+        self.place_order(position.symbol, side, OrderType.MARKET, quantity)
+        return {"status": "ok", "position_id": position_id, "closed_quantity": quantity}
+
+    @_consistent_account
+    def _check_brackets(self, symbol: str, tick=None) -> None:
+        position = self.positions.get(symbol)
+        if position is None:
+            return
+        is_buy = position.side == OrderSide.BUY
+        if tick is None:
+            tick = self._latest_ticks.get(symbol)
+        if tick is not None:
+            stamp = getattr(tick, "timestamp", None)
+            stamp = stamp.timestamp() if isinstance(stamp, datetime) else stamp
+            if stamp is None or (self._price_stale_secs > 0 and time.time() - float(stamp) > self._price_stale_secs):
+                return
+            # Long liquidation sells at bid; short liquidation buys at ask.
+            price = float(tick.bid if is_buy else tick.ask)
+        else:
+            # Explicit scalar price updates retain their legacy demo behavior.
+            price = self.market_prices.get(symbol, 0)
+        sl, tp = position.stop_loss, position.take_profit
+        stop_hit = sl is not None and (price <= sl if is_buy else price >= sl)
+        profit_hit = tp is not None and (price >= tp if is_buy else price <= tp)
+        if stop_hit or profit_hit:
+            self.close_position(symbol)
+
+    def _read_tick(self, symbol: str):
+        tick = self._latest_ticks.get(symbol)
+        if self._price_feed is not None:
+            fresh = self._price_feed.get_last_price(
+                symbol.replace("/", "").replace("_", "")
+            ) or self._price_feed.get_last_price(symbol)
+            if fresh is not None and (tick is None or getattr(fresh, "timestamp", 0) >= getattr(tick, "timestamp", 0)):
+                tick = fresh
+        return tick
+
+    def _apply_tick(self, symbol: str, tick) -> None:
+        bid, ask = float(getattr(tick, "bid", 0) or 0), float(getattr(tick, "ask", 0) or 0)
+        mid = float(getattr(tick, "mid", 0) or (bid + ask) / 2)
+        stamp = getattr(tick, "timestamp", None)
+        stamp = stamp.timestamp() if isinstance(stamp, datetime) else stamp
+        if stamp is None or not math.isfinite(mid) or mid <= 0:
+            return
+        stamp = float(stamp)
+        if not math.isfinite(stamp) or stamp > time.time() + 5:
+            return
+        self.market_prices[symbol] = mid
+        self._price_timestamps[symbol] = stamp
+        self._fed_symbols.add(symbol)
+        self._latest_ticks[symbol] = tick
+
+    @_consistent_account
+    def observe_tick(self, tick, symbol: str | None = None) -> bool:
+        """Accept a fresh quote for opening fills, marks and existing brackets.
+
+        *symbol* is the symbol the caller asked the quote for. A quote that
+        names no symbol is usable when the caller said which symbol it asked
+        about — a feed reached through ``get_last_price(symbol)`` is under no
+        obligation to repeat it, and this method used to reject such a quote for
+        a missing field. The rejection was silent: a refused quote and an absent
+        one both leave the previous price in force, so marks, fill prices and the
+        staleness guard went on reading a stale number.
+
+        A quote that names a **different** symbol is still refused. That is a
+        contradiction, not a redundancy: a feed answering an XAU/USD request with
+        an XAGUSD quote must not price an XAU/USD fill.
+        """
+        if not self.connected:
+            return False
+        try:
+            asked = _normalise_symbol(symbol)
+            named = _normalise_symbol(getattr(tick, "symbol", ""))
+            if asked and named and named != asked:
+                return False
+            symbol = str(symbol or getattr(tick, "symbol", "") or "")
+            if any(isinstance(value, bool) for value in (tick.bid, tick.ask, tick.mid, tick.timestamp)):
+                return False
+            if isinstance(tick.timestamp, datetime) and tick.timestamp.tzinfo is None:
+                return False
+            bid, ask, mid = float(tick.bid), float(tick.ask), float(tick.mid)
+            stamp = tick.timestamp
+            stamp = stamp.timestamp() if isinstance(stamp, datetime) else float(stamp)
+        except (TypeError, ValueError, AttributeError, OverflowError):
+            return False
+        if (
+            not symbol
+            or not all(math.isfinite(value) and value > 0 for value in (bid, ask, mid, stamp))
+            or not bid <= mid <= ask
+            or stamp > time.time() + 5
+            or (self._price_stale_secs > 0 and time.time() - stamp > self._price_stale_secs)
+        ):
+            return False
+        normalized = symbol.replace("/", "").replace("_", "").upper()
+        if any(
+            existing.replace("/", "").replace("_", "").upper() == normalized and stamp <= previous
+            for existing, previous in self._price_timestamps.items()
+            if existing in self._fed_symbols
+        ):
+            return False
+        before_closes = len(self._closed_trades)
+        self._apply_tick(symbol, tick)
+        self._apply_tick_and_brackets(tick, symbol)
+        self._last_observed_closures += tuple(self._closed_trades[before_closes:])
+        return True
+
+    @_consistent_account
+    def acknowledge_observed_closures(self, trade_ids: set[str]) -> None:
+        """Remove only broker closes already matched to tracker exposure."""
+        self._last_observed_closures = tuple(
+            closed for closed in self._last_observed_closures if closed.trade_id not in trade_ids
+        )
+
+    def _apply_tick_and_brackets(self, tick, symbol: str | None = None) -> None:
+        """Apply one feed tick to exposure restored inside the account operation.
+
+        *symbol* is optional so the existing caller that passes a tick alone
+        (``account_registry``) keeps working.
+        """
+        normalized = str(symbol or getattr(tick, "symbol", "") or "").replace("/", "").replace("_", "").upper()
+        if not normalized:
+            return
+        for position in list(self.positions.values()):
+            symbol = position.symbol
+            if symbol.replace("/", "").replace("_", "").upper() != normalized:
+                continue
+            self._apply_tick(symbol, tick)
+            self._check_brackets(symbol, tick=tick)
+
+    def _refresh_mark(self, symbol: str) -> None:
+        """Refresh marks only through the same quote checks as tick execution.
+
+        With no quote to hand, a bracket whose trigger has already been hit must
+        still close: this is what ``_get_positions_sync`` is arranged around —
+        it re-checks that the position survived the refresh — and it never
+        happened, so a position sat open until a tick arrived that a
+        disconnected feed was never going to send. Evaluated only when a price
+        is actually on record: ``_check_brackets`` reads a missing one as 0,
+        which would close every protected position on a mark-free read.
+        """
+        try:
+            tick = self._read_tick(symbol)
+            if tick is not None:
+                self.observe_tick(tick, symbol=symbol)
+                return
+            if symbol in self.market_prices:
+                self._check_brackets(symbol)
+        except (TypeError, ValueError, AttributeError) as exc:
+            logger.warning("Paper mark unavailable for %s: %s", symbol, type(exc).__name__)
+
+    @_consistent_account
     def _get_positions_sync(self) -> list[Position]:
         """Sync helper used internally."""
         positions = []
-        for position in self.positions.values():
+        for position in list(self.positions.values()):
+            self._refresh_mark(position.symbol)
+            if position.symbol not in self.positions:
+                continue
             current_price = self.market_prices.get(
                 position.symbol,
                 position.entry_price,
@@ -792,8 +1471,13 @@ class PaperTradingBroker(BrokerConnector):
 
     async def get_positions(self) -> list[Position]:
         """Get all open positions."""
+        if (self._redis_state is not None or self._api_workers() > 1) and not getattr(
+            self._consistency_depth, "value", 0
+        ):
+            return self.invoke_consistent("_get_positions_sync")
         return self._get_positions_sync()
 
+    @_consistent_account
     def close_position(self, symbol: str) -> bool:  # pylint: disable=arguments-differ
         """Close a position by symbol or position id."""
         symbol_or_id = symbol
@@ -810,92 +1494,10 @@ class PaperTradingBroker(BrokerConnector):
             return False
 
         position = self.positions[symbol]
-        mid_price = self.market_prices.get(symbol, position.entry_price)
-
-        # Closing a LONG = selling (fills at bid); closing a SHORT = buying (fills at ask).
-        close_side = OrderSide.SELL if str(position.side).upper() in ("LONG", "ORDERSIDE.BUY", "BUY") else OrderSide.BUY
-        _is_close_buy = close_side == OrderSide.BUY
-
-        # Fetch real bid/ask from price feed if available
-        _close_bid: float | None = None
-        _close_ask: float | None = None
-        if self._price_feed is not None:
-            try:
-                broker_sym = symbol.replace("/", "")
-                tick = self._price_feed.get_last_price(broker_sym) or self._price_feed.get_last_price(symbol)
-                if tick is not None:
-                    tb = float(getattr(tick, "bid", 0) or 0)
-                    ta = float(getattr(tick, "ask", 0) or 0)
-                    if tb > 0 and ta > 0:
-                        _close_bid, _close_ask = tb, ta
-                        mid_price = (tb + ta) / 2.0
-            except Exception as _exc:
-                logger.debug("close_position price_feed lookup failed for %s: %s", symbol, _exc)
-
-        if _close_bid is not None and _close_ask is not None:
-            # Use real spread: close-buy fills at ask, close-sell fills at bid
-            _ref_price = _close_ask if _is_close_buy else _close_bid
-            _saved = self._slippage._spread_overrides.get(symbol)
-            self._slippage._spread_overrides[symbol] = 0.0  # spread already in ref price
-            exit_price = self._slippage.fill_price(
-                symbol=symbol,
-                mid_price=_ref_price,
-                side=close_side,
-                quantity=position.quantity,
-            )
-            if _saved is None:
-                self._slippage._spread_overrides.pop(symbol, None)
-            else:
-                self._slippage._spread_overrides[symbol] = _saved
-        else:
-            exit_price = self._slippage.fill_price(
-                symbol=symbol,
-                mid_price=mid_price,
-                side=close_side,
-                quantity=position.quantity,
-            )
-
-        # Calculate gross P&L at slippage-adjusted exit price
-        if str(position.side).upper() in ("LONG", "ORDERSIDE.BUY", "BUY"):
-            gross_pnl = (exit_price - position.entry_price) * position.quantity
-        else:
-            gross_pnl = (position.entry_price - exit_price) * position.quantity
-
-        # Apply gross P&L then deduct closing commission
-        self.balance += gross_pnl
-        self.equity = self.balance
-        close_commission = self._deduct_commission(position.quantity)
-        net_pnl = gross_pnl - close_commission
-
-        # Persist closed trade to DB (record net P&L)
-        self._persist_trade(position, exit_price, net_pnl)
-
-        # Remove position and clean up Redis persistence.
-        del self.positions[symbol]
-        if self._redis_state is not None:
-            try:
-                self._redis_state.remove_position(symbol)
-            except Exception as _rse:
-                logger.warning("PaperTradingBroker: Redis remove_position failed: %s", _rse)
-
-        logger.info(
-            "Position closed: %s gross_pnl=$%.2f commission=$%.4f net_pnl=$%.2f balance=$%.2f",
-            symbol,
-            gross_pnl,
-            close_commission,
-            net_pnl,
-            self.balance,
-        )
-
-        # Snapshot equity after close so the equity curve reflects realised P&L
-        self._snapshot_equity()
-
-        # Record the executed close fill price so callers (e.g. TradeExecutor)
-        # can book realised P&L at the real fill rather than a cached mark.
-        # Key by both the original ref and the resolved symbol.
-        self._last_close_fills[symbol_or_id] = exit_price
-        self._last_close_fills[symbol] = exit_price
-
+        side = OrderSide.SELL if position.side == OrderSide.BUY else OrderSide.BUY
+        order = self.place_order(symbol, side, OrderType.MARKET, position.quantity)
+        self._last_close_fills[symbol_or_id] = order.average_price
+        self._last_close_fills[symbol] = order.average_price
         return True
 
     def get_last_close_fill_price(self, position_ref: str) -> float | None:
@@ -908,48 +1510,190 @@ class PaperTradingBroker(BrokerConnector):
         position: "Position",
         exit_price: float,
         realized_pnl: float,
+        commission: float = 0.0,
     ) -> None:
-        """Write a closed trade record to the DB trades table."""
+        """Stage closed history; defer SQL until a shared account commit succeeds."""
+        from core.side import normalise_side
+
+        record = SimpleNamespace(
+            trade_id=str(uuid.uuid4()),
+            position_id=position.id if position.id and position.id != position.symbol else None,
+            user_id=self._user_id,
+            symbol=position.symbol,
+            side=normalise_side(position.side),
+            entry_price=position.entry_price,
+            entry_quantity=position.quantity,
+            exit_price=exit_price,
+            exit_quantity=position.quantity,
+            realized_pnl=realized_pnl,
+            total_pnl=realized_pnl,
+            commission=commission,
+            status="closed",
+            is_open=False,
+            strategy=getattr(position, "strategy", "paper"),
+            entry_time=position.timestamp or datetime.now(UTC),
+            exit_time=datetime.now(UTC),
+            execution_mode="paper",
+            model_outcome=(
+                {"model_version": getattr(position, "model_version", None), "net_pnl": position.model_outcome_pnl}
+                if getattr(position, "model_outcome_pnl", None) is not None
+                else None
+            ),
+        )
+        self._closed_trades.append(record)
+        if self._redis_state is not None and not self._suspend_redis_writes:
+            try:
+                payload = dict(vars(record))
+                payload["entry_time"] = record.entry_time.isoformat()
+                payload["exit_time"] = record.exit_time.isoformat()
+                self._redis_state.save_paper_trade(payload)
+            except Exception as exc:
+                logger.error("Paper history not persisted: %s", type(exc).__name__)
+        if not self._suspend_redis_writes:
+            self._persist_trade_to_db(record)
+
+    def _reconcile_sql_history(self, new_records=()) -> None:
+        """Replay a bounded page of committed history, prioritizing new closes."""
         if not self._session_factory:
             return
-        try:
-            from database.models import OrderSide, Trade, TradeStatus
+        for record in new_records:
+            if self._persist_trade_to_db(record) is False:
+                return
+        # Redis hashes are unordered. A deterministic page and process-local
+        # cursor bound DB work while eventually covering unchanged history.
+        # Restart begins at zero; SQL identity makes that replay idempotent.
+        records = sorted(self._closed_trades, key=lambda r: str(getattr(r, "trade_id", "")))
+        if not records:
+            return
+        start = getattr(self, "_sql_replay_cursor", 0) % len(records)
+        for index in range(start, min(start + 100, len(records))):
+            if self._persist_trade_to_db(records[index]) is False:
+                self._sql_replay_cursor = index
+                break
+            self._sql_replay_cursor = (index + 1) % len(records)
 
-            # Normalise side to OrderSide enum
-            raw_side = (
-                str(position.side).lower().replace("orderside.", "").replace("long", "buy").replace("short", "sell")
-            )
-            side_enum = OrderSide.BUY if "buy" in raw_side or "long" in raw_side else OrderSide.SELL
+    def _persist_trade_to_db(self, record: SimpleNamespace) -> bool | None:
+        """Return True if projected, None if refused, False for a retryable failure."""
+        if not self._session_factory:
+            return False
+        try:
+            from core.side import normalise_side
+            from database.models import Trade, TradeStatus
+
+            if (
+                getattr(record, "execution_mode", None) != "paper"
+                or getattr(record, "status", None) != "closed"
+                or getattr(record, "is_open", None) is not False
+                or getattr(record, "user_id", None) != self._user_id
+                or not isinstance(getattr(record, "trade_id", None), str)
+                or not record.trade_id.strip()
+                or len(record.trade_id) > 50
+            ):
+                raise ValueError("Invalid paper settlement identity or ownership")
+            for name, limit, optional in (("symbol", 20, False), ("strategy", 50, True), ("user_id", 100, True)):
+                value = getattr(record, name, None)
+                if value is None and optional:
+                    continue
+                if not isinstance(value, str) or not value.strip() or len(value) > limit:
+                    raise ValueError("Invalid paper settlement text field")
+            positive = {"entry_price", "entry_quantity", "exit_price", "exit_quantity"}
+            for name in (*positive, "realized_pnl", "total_pnl", "commission"):
+                value = getattr(record, name, None)
+                if (
+                    isinstance(value, bool)
+                    or not isinstance(value, (int, float))
+                    or not math.isfinite(value)
+                    or (name in positive and value <= 0)
+                    or (name == "commission" and value < 0)
+                ):
+                    raise ValueError("Invalid paper settlement measurement")
+            for name in ("entry_time", "exit_time"):
+                value = getattr(record, name, None)
+                if not isinstance(value, datetime) or value.tzinfo is None:
+                    raise ValueError("Invalid paper settlement timestamp")
+
+            # 'BUY' / 'SELL' — the only values trades.side (the `orderside`
+            # ENUM) accepts. This used to hand the column a raw
+            # database.models.OrderSide member, which no driver can bind, so
+            # every paper trade failed to persist; and anything that was not
+            # recognisably a buy was recorded as a SELL. An unrecognised side
+            # now raises and is logged below — never guessed.
+            side = normalise_side(record.side)
 
             trade = Trade(
-                trade_id=str(uuid.uuid4()),
-                symbol=position.symbol,
-                side=side_enum,
-                entry_price=float(position.entry_price),
-                entry_quantity=float(position.quantity),
-                exit_price=float(exit_price),
-                exit_quantity=float(position.quantity),
-                realized_pnl=float(realized_pnl),
-                total_pnl=float(realized_pnl),
-                commission=0.0,
+                trade_id=record.trade_id,
+                user_id=record.user_id,
+                symbol=record.symbol,
+                side=side,
+                entry_price=float(record.entry_price),
+                entry_quantity=float(record.entry_quantity),
+                exit_price=float(record.exit_price),
+                exit_quantity=float(record.exit_quantity),
+                realized_pnl=float(record.realized_pnl),
+                total_pnl=float(record.total_pnl),
+                commission=record.commission,
                 status=TradeStatus.CLOSED,
                 is_open=False,
-                strategy=getattr(position, "strategy", "paper"),
-                entry_time=getattr(position, "entry_time", datetime.now(UTC)),
-                exit_time=datetime.now(UTC),
+                strategy=record.strategy,
+                entry_time=record.entry_time.astimezone(UTC).replace(tzinfo=None),
+                exit_time=record.exit_time.astimezone(UTC).replace(tzinfo=None),
             )
             with self._session_factory() as session:
+                existing = session.query(Trade).filter(Trade.trade_id == record.trade_id).one_or_none()
+                if existing is not None:
+                    fields = (
+                        "user_id",
+                        "symbol",
+                        "side",
+                        "entry_price",
+                        "entry_quantity",
+                        "exit_price",
+                        "exit_quantity",
+                        "realized_pnl",
+                        "total_pnl",
+                        "commission",
+                        "status",
+                        "is_open",
+                        "strategy",
+                    )
+                    if any(getattr(existing, name) != getattr(trade, name) for name in fields):
+                        raise ValueError("Committed paper trade conflicts with SQL projection")
+                    for name in ("entry_time", "exit_time"):
+                        expected = getattr(trade, name)
+                        actual = getattr(existing, name)
+                        if expected.tzinfo is not None:
+                            expected = expected.astimezone(UTC).replace(tzinfo=None)
+                        if actual is not None and actual.tzinfo is not None:
+                            actual = actual.astimezone(UTC).replace(tzinfo=None)
+                        if expected != actual:
+                            raise ValueError("Committed paper trade timestamp conflicts with SQL projection")
+                    return True
                 session.add(trade)
                 session.commit()
             logger.debug(
                 "Trade persisted: %s %s pnl=%.2f",
-                position.symbol,
-                position.side,
-                realized_pnl,
+                record.symbol,
+                record.side,
+                record.realized_pnl,
             )
+            return True
+        except (ValueError, TypeError, AttributeError, OverflowError) as exc:
+            logger.error("PAPER SQL PROJECTION REFUSED: %s", type(exc).__name__)
+            return None
         except Exception as exc:
-            logger.warning("Failed to persist trade to DB: %s", exc)
+            # ERROR, not WARNING: the trade happened and the record of it did
+            # not. At WARNING this was how every paper trade went unpersisted
+            # without anyone being told.
+            logger.error(
+                "TRADE NOT PERSISTED: %s %s pnl=%s — %s",
+                getattr(record, "symbol", "?"),
+                getattr(record, "side", "?"),
+                getattr(record, "realized_pnl", None),
+                exc,
+            )
+            return False
 
+    @_consistent_account
     def _get_account_info_sync(self) -> AccountInfo:
         """Sync helper — returns AccountInfo dataclass."""
         total_unrealized = sum(p.unrealized_pnl for p in self._get_positions_sync())
@@ -960,17 +1704,33 @@ class PaperTradingBroker(BrokerConnector):
             margin_used=0.0,
             margin_available=equity,
             positions_count=len(self.positions),
+            account_id=self._user_id,
+            unrealized_pnl=total_unrealized,
             timestamp=datetime.now(UTC),
         )
 
     async def get_account_info(self) -> "AccountInfo":
         """Get account information."""
+        if (self._redis_state is not None or self._api_workers() > 1) and not getattr(
+            self._consistency_depth, "value", 0
+        ):
+            return self.invoke_consistent("_get_account_info_with_snapshot_sync")
+        return self._get_account_info_with_snapshot_sync()
+
+    def _get_account_info_with_snapshot_sync(self) -> "AccountInfo":
+        """Read account and record its throttled equity point in one transaction."""
         info = self._get_account_info_sync()
         # Record a throttled equity snapshot (at most once per 60 seconds)
         # so the equity curve grows over time even without active trading.
         last_ts = self._equity_history[-1][0] if self._equity_history else 0.0
         if time.time() - last_ts >= 60.0:
-            self._equity_history.append((time.time(), float(info.equity)))
+            point = (time.time(), float(info.equity))
+            self._equity_history.append(point)
+            if self._redis_state is not None and not self._suspend_redis_writes:
+                try:
+                    self._redis_state.save_equity_point(*point)
+                except Exception as exc:
+                    logger.warning("PaperTradingBroker: Redis equity snapshot failed: %s", exc)
         return info
 
     async def get_account(self) -> "AccountInfo":
@@ -982,9 +1742,15 @@ class PaperTradingBroker(BrokerConnector):
         self._price_feed = price_engine
 
     def _snapshot_equity(self) -> None:
-        """Append a (timestamp, equity) point to the equity history."""
+        """Append and durably record one equity point."""
         account = self._get_account_info_sync()
-        self._equity_history.append((time.time(), float(account.equity)))
+        point = (time.time(), float(account.equity))
+        self._equity_history.append(point)
+        if self._redis_state is not None and not self._suspend_redis_writes:
+            try:
+                self._redis_state.save_equity_point(*point)
+            except Exception as exc:
+                logger.warning("PaperTradingBroker: Redis equity snapshot failed: %s", exc)
 
     def get_equity_history(self) -> list[tuple[float, float]]:
         """
@@ -994,7 +1760,17 @@ class PaperTradingBroker(BrokerConnector):
         /api/performance/equity-curve response.  Always returns at least
         the initial balance point recorded at broker startup.
         """
-        return list(self._equity_history)
+        if self._redis_state is None:
+            if self._api_workers() > 1:
+                raise RuntimeError("Redis is required for coherent per-user paper accounts when API_WORKERS>1")
+            return list(self._equity_history)
+        if getattr(self._consistency_depth, "value", 0):
+            return list(self._equity_history)
+        with self._redis_state.account_lock():
+            self._restore_state_from_redis(log_restored=False)
+            if self._account_restore_failed or self._history_restore_failed:
+                raise RuntimeError("Paper account restore incomplete; refusing equity history")
+            return list(self._equity_history)
 
     async def place_market_order(
         self,
@@ -1003,6 +1779,7 @@ class PaperTradingBroker(BrokerConnector):
         quantity: float,
         stop_loss: float | None = None,
         take_profit: float | None = None,
+        model_version: str | None = None,
         **kwargs,
     ):
         """Async market order — delegates to sync place_order."""
@@ -1017,10 +1794,19 @@ class PaperTradingBroker(BrokerConnector):
             quantity=quantity,
             stop_loss=stop_loss,
             take_profit=take_profit,
+            model_version=model_version,
         )
 
     async def close_all_positions(self) -> list[str]:
         """Close all open positions. Returns list of successfully closed position IDs."""
+        if (self._redis_state is not None or self._api_workers() > 1) and not getattr(
+            self._consistency_depth, "value", 0
+        ):
+            return self.invoke_consistent("_close_all_positions_sync")
+        return self._close_all_positions_sync()
+
+    def _close_all_positions_sync(self) -> list[str]:
+        """Enumerate exposure only after the shared book has been restored."""
         closed: list[str] = []
         for symbol in list(self.positions.keys()):
             try:
@@ -1095,6 +1881,7 @@ class PaperTradingBroker(BrokerConnector):
         """
         return self.market_prices.get(symbol, 0.0)
 
+    @_consistent_account
     def update_market_price(self, symbol: str, price: float):
         """
         Update simulated market price.
@@ -1105,7 +1892,38 @@ class PaperTradingBroker(BrokerConnector):
         """
         self.market_prices[symbol] = price
         self._price_timestamps[symbol] = time.time()
+        self._fed_symbols.add(symbol)
+        self._fed_symbols.add(symbol.upper())
+        self._check_brackets(symbol)
         logger.debug("Updated %s price to $%s", symbol, price)
+
+    def has_live_price(self, symbol: str) -> bool:
+        """True when *symbol* has source-backed, age-valid price evidence.
+
+        ``market_prices`` is seeded with a hardcoded table so offline demos and
+        backtests can fill orders. Those seeds are not market data — the gold
+        seed is 3300.0, commented "~May 2026", against a spot price nearer 4400
+        — so anything presenting one as a quote shows a number that is both
+        wrong and frozen.
+
+        ``api/ws_live.py::_get_live_price`` did exactly that. It reads this dict
+        at level 2 of a four-level chain, above the Redis tick cache (level 3)
+        and the event bus (level 4). The seed is always present once the broker
+        connects, so those two levels were unreachable and the chart header sat
+        at "3,300.00  +0.00%" — beside a candle series drawn from real data
+        around 4,400 — with the badge reading DISCONNECTED throughout.
+
+        Restored quotes retain their source timestamps. Missing, expired, or
+        unreadable quote evidence is unavailable to callers of this method.
+        """
+        for alias in dict.fromkeys((symbol, symbol.upper())):
+            stamp = self._price_timestamps.get(alias)
+            if alias not in self._fed_symbols or stamp is None:
+                continue
+            age = time.time() - stamp
+            if math.isfinite(age) and age >= -5 and (self._price_stale_secs <= 0 or age <= self._price_stale_secs):
+                return True
+        return False
 
     def _update_position(
         self,
@@ -1115,15 +1933,61 @@ class PaperTradingBroker(BrokerConnector):
         price: float,
         stop_loss: float | None = None,
         take_profit: float | None = None,
+        commission: float = 0.0,
+        model_version: str | None = None,
+        order_id: str | None = None,
     ):
         """Update or create position"""
         position_side = "LONG" if side == OrderSide.BUY else "SHORT"
 
+        if symbol in self.positions and self.positions[symbol].side != side:
+            position = self.positions[symbol]
+            closed_qty = min(position.quantity, quantity)
+            entry_fee = getattr(position, "entry_commission", 0.0) * closed_qty / position.quantity
+            exit_fee = commission * closed_qty / quantity
+            gross = (price - position.entry_price) * closed_qty * (1 if position.side == OrderSide.BUY else -1)
+            closed = Position(
+                id=position.id,
+                symbol=symbol,
+                side=position.side,
+                quantity=closed_qty,
+                entry_price=position.entry_price,
+                current_price=price,
+                unrealized_pnl=0,
+                timestamp=position.timestamp,
+            )
+            closed.model_version = getattr(position, "model_version", None)
+            prior_pnl = getattr(position, "model_realized_pnl", 0.0)
+            if isinstance(prior_pnl, bool) or not isinstance(prior_pnl, (int, float)):
+                prior_pnl = float("nan")
+            aggregate_net_pnl = prior_pnl + gross - entry_fee - exit_fee
+            closed.model_outcome_pnl = aggregate_net_pnl if closed_qty == position.quantity else None
+            self.balance += gross
+            self._save_balance_to_redis()
+            self._persist_trade(closed, price, gross - entry_fee - exit_fee, commission=entry_fee + exit_fee)
+            if quantity < position.quantity:
+                position.model_realized_pnl = aggregate_net_pnl
+                position.entry_commission = getattr(position, "entry_commission", 0.0) - entry_fee
+                position.quantity -= quantity
+                self._save_position(symbol)
+                return
+            quantity -= position.quantity
+            commission -= exit_fee
+            del self.positions[symbol]
+            if self._redis_state is not None and not self._suspend_redis_writes:
+                try:
+                    self._redis_state.remove_position(symbol)
+                except Exception as exc:
+                    logger.error("Closed paper position not removed from persistence: %s", type(exc).__name__)
+            if quantity <= 0:
+                return
+
         if symbol in self.positions:
             # Update existing position
             position = self.positions[symbol]
+            # Multiple opening orders have no single tracker identity.
+            position.id = ""
 
-            # For simplicity, assume same side
             total_quantity = position.quantity + quantity
             if total_quantity <= 0:
                 return
@@ -1131,6 +1995,9 @@ class PaperTradingBroker(BrokerConnector):
 
             position.quantity = total_quantity
             position.entry_price = avg_price
+            position.entry_commission = getattr(position, "entry_commission", 0.0) + commission
+            if getattr(position, "model_version", None) != model_version:
+                position.model_version = None  # mixed/unattributed entries stay unmeasured
             # Update SL/TP when explicitly provided
             if stop_loss is not None:
                 position.stop_loss = stop_loss
@@ -1139,6 +2006,7 @@ class PaperTradingBroker(BrokerConnector):
         else:
             # Create new position
             self.positions[symbol] = Position(
+                id=order_id or "",
                 symbol=symbol,
                 side=position_side,
                 quantity=quantity,
@@ -1149,22 +2017,50 @@ class PaperTradingBroker(BrokerConnector):
                 take_profit=take_profit,
                 timestamp=datetime.now(UTC),
             )
+            self.positions[symbol].entry_commission = commission
+            self.positions[symbol].model_version = (
+                model_version
+                if isinstance(model_version, str)
+                and model_version.strip()
+                and model_version.lower() not in {"unknown", "none", "fallback"}
+                else None
+            )
+            self.positions[symbol].model_realized_pnl = 0.0
+
+        self._save_position(symbol)
+
+    def _save_position(self, symbol: str) -> None:
 
         # Persist updated/new position to Redis for crash recovery.
-        if self._redis_state is not None:
+        if self._redis_state is not None and not self._suspend_redis_writes:
             try:
                 pos = self.positions[symbol]
                 self._redis_state.save_position(
                     {
                         "symbol": symbol,
-                        "side": str(pos.side),
+                        "side": pos.side.value,
                         "quantity": pos.quantity,
                         "entry_price": pos.entry_price,
                         "current_price": pos.current_price,
                         "unrealized_pnl": pos.unrealized_pnl,
                         "realized_pnl": getattr(pos, "realized_pnl", 0.0),
                         "id": getattr(pos, "id", str(uuid.uuid4())),
+                        "stop_loss": pos.stop_loss,
+                        "take_profit": pos.take_profit,
+                        "timestamp": pos.timestamp.isoformat() if pos.timestamp else None,
+                        "entry_commission": getattr(pos, "entry_commission", 0.0),
+                        "model_version": getattr(pos, "model_version", None),
+                        "model_realized_pnl": getattr(pos, "model_realized_pnl", 0.0),
                     }
                 )
             except Exception as _rse:
                 logger.warning("PaperTradingBroker: Redis save_position failed: %s", _rse)
+
+    def _sync_model_outcomes(self) -> None:
+        """Publish an isolated measured paper view; no live recovery mutation."""
+        try:
+            from ml.performance_monitor import get_monitor
+
+            get_monitor().replace_paper_outcomes(self._redis_namespace, self._closed_trades)
+        except Exception as exc:
+            logger.warning("Paper model outcomes unavailable: %s", type(exc).__name__)

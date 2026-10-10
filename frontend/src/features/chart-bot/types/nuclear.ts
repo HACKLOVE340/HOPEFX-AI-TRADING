@@ -201,8 +201,8 @@ export type NuclearWsMessage =
 
 export const NUCLEAR_COLORS = {
   severity: {
-    0:  '#00ff88',  // normal
-    1:  '#00ff88',
+    0:  'var(--gain)',  // normal
+    1:  'var(--gain)',
     2:  '#84cc16',
     3:  '#84cc16',
     4:  '#fbbf24',
@@ -215,14 +215,14 @@ export const NUCLEAR_COLORS = {
   } as Record<number, string>,
 
   action: {
-    normal:            '#00ff88',
+    normal:            'var(--gain)',
     pause_new_entries: '#fbbf24',
     hedge_mode:        '#f97316',
     nuclear_mode:      '#ff0033',
   } as Record<NuclearAction, string>,
 
   rl: {
-    NORMAL:  '#00ff88',
+    NORMAL:  'var(--gain)',
     PAUSE:   '#fbbf24',
     HEDGE:   '#f97316',
     NUCLEAR: '#ff0033',
@@ -230,11 +230,11 @@ export const NUCLEAR_COLORS = {
 } as const;
 
 export function severityColor(severity: number): string {
-  return NUCLEAR_COLORS.severity[Math.min(10, Math.max(0, severity))] ?? '#00ff88';
+  return NUCLEAR_COLORS.severity[Math.min(10, Math.max(0, severity))] ?? 'var(--gain)';
 }
 
 export function actionColor(action: NuclearAction): string {
-  return NUCLEAR_COLORS.action[action] ?? '#00ff88';
+  return NUCLEAR_COLORS.action[action] ?? 'var(--gain)';
 }
 
 export function severityLabel(severity: number): string {

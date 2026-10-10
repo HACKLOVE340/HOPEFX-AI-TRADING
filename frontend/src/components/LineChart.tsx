@@ -5,7 +5,8 @@
  * Supports multiple named series with distinct colours.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef } from 'react'
+import { tokenColor } from '../lib/tokenColor';
 import {
   createChart,
   type IChartApi,
@@ -35,7 +36,7 @@ interface LineChartProps {
   legend?: boolean;
 }
 
-const DEFAULT_COLORS = ['#3b82f6', '#4ade80', '#f59e0b', '#f87171', '#a78bfa'];
+const DEFAULT_COLORS = [tokenColor('--link'), tokenColor('--gain'), tokenColor('--warn'), tokenColor('--loss'), tokenColor('--ai-model')];
 
 function toLineData(p: LinePoint): LineData {
   return { time: p.time as UTCTimestamp, value: p.value };
@@ -62,16 +63,16 @@ export const LineChart: React.FC<LineChartProps> = ({
       width:  containerRef.current.clientWidth,
       height,
       layout: {
-        background: { color: isDark ? '#0f172a' : '#ffffff' },
-        textColor:  isDark ? '#94a3b8' : '#475569',
+        background: { color: isDark ? tokenColor('--sunken') : '#ffffff' },
+        textColor:  isDark ? tokenColor('--text-dim') : tokenColor('--text-muted'),
       },
       grid: {
-        vertLines: { color: isDark ? '#1e293b' : '#e2e8f0' },
-        horzLines: { color: isDark ? '#1e293b' : '#e2e8f0' },
+        vertLines: { color: isDark ? tokenColor('--raised') : tokenColor('--text') },
+        horzLines: { color: isDark ? tokenColor('--raised') : tokenColor('--text') },
       },
-      rightPriceScale: { borderColor: isDark ? '#334155' : '#cbd5e1' },
+      rightPriceScale: { borderColor: isDark ? tokenColor('--border-strong') : tokenColor('--text') },
       timeScale: {
-        borderColor: isDark ? '#334155' : '#cbd5e1',
+        borderColor: isDark ? tokenColor('--border-strong') : tokenColor('--text'),
         timeVisible: true,
       },
     });
@@ -103,12 +104,12 @@ export const LineChart: React.FC<LineChartProps> = ({
   useEffect(() => {
     chartRef.current?.applyOptions({
       layout: {
-        background: { color: isDark ? '#0f172a' : '#ffffff' },
-        textColor:  isDark ? '#94a3b8' : '#475569',
+        background: { color: isDark ? tokenColor('--sunken') : '#ffffff' },
+        textColor:  isDark ? tokenColor('--text-dim') : tokenColor('--text-muted'),
       },
       grid: {
-        vertLines: { color: isDark ? '#1e293b' : '#e2e8f0' },
-        horzLines: { color: isDark ? '#1e293b' : '#e2e8f0' },
+        vertLines: { color: isDark ? tokenColor('--raised') : tokenColor('--text') },
+        horzLines: { color: isDark ? tokenColor('--raised') : tokenColor('--text') },
       },
     });
   }, [isDark]);
@@ -125,7 +126,7 @@ export const LineChart: React.FC<LineChartProps> = ({
 
     // Add new series
     series.forEach((s, i) => {
-      const color = s.color ?? DEFAULT_COLORS[i % DEFAULT_COLORS.length] ?? '#3b82f6';
+      const color = s.color ?? DEFAULT_COLORS[i % DEFAULT_COLORS.length] ?? tokenColor('--link');
       const ls = chartRef.current!.addSeries(LineSeries, {
         color,
         lineWidth: 2,
@@ -147,7 +148,7 @@ export const LineChart: React.FC<LineChartProps> = ({
       {legend && series.length > 1 && (
         <div style={legendStyle}>
           {series.map((s, i) => (
-            <span key={s.name} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
+            <span key={s.name} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-label)'}}>
               <span style={{
                 background: s.color ?? DEFAULT_COLORS[i % DEFAULT_COLORS.length],
                 borderRadius: 2,
@@ -166,7 +167,7 @@ export const LineChart: React.FC<LineChartProps> = ({
 
 const legendStyle: React.CSSProperties = {
   bottom: 8,
-  color: '#94a3b8',
+  color: tokenColor('--text-dim'),
   display: 'flex',
   flexWrap: 'wrap',
   gap: 12,

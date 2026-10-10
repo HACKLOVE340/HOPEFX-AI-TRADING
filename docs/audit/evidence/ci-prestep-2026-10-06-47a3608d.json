@@ -1,0 +1,503 @@
+{
+  "source_sha": "47a3608d502a4afa52e42760f698313502231375",
+  "classification": "UNVERIFIED: jobs failed before any recorded step; workflow-level success is not execution proof",
+  "runs": [
+    {
+      "run_id": 37484940017,
+      "name": "Security Scan",
+      "workflow_conclusion": "failure",
+      "jobs": [
+        {
+          "id": 112342459929,
+          "name": "secrets",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342460374,
+          "name": "npm-audit (dashboard)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342460432,
+          "name": "trivy",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342460505,
+          "name": "bandit",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342460553,
+          "name": "safety",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342460605,
+          "name": "npm-audit (frontend)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "run_id": 37484937995,
+      "name": "CodeQL Advanced",
+      "workflow_conclusion": "success",
+      "jobs": [
+        {
+          "id": 112342444986,
+          "name": "Analyze (python)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342445680,
+          "name": "Analyze (actions)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "run_id": 37484938798,
+      "name": "Tests",
+      "workflow_conclusion": "failure",
+      "jobs": [
+        {
+          "id": 112342443326,
+          "name": "Gate D — model accuracy consistency",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342443734,
+          "name": "Gate H — WORDMAP.json.example schema validation",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342443771,
+          "name": "test (3.12)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342443779,
+          "name": "Gate E — dead file detection",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342443810,
+          "name": "Gate N — AI capability execution boundary",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342443818,
+          "name": "Gate B — env-var consistency",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342443850,
+          "name": "Gate — package ownership and import edges",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342443866,
+          "name": "Gate F — documentation/code consistency",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342443888,
+          "name": "Gate M — ML edge regression (ML must beat the rule baseline)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342443899,
+          "name": "Gate C — docker-compose structural validation",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342443909,
+          "name": "Gate C — docker-compose structural validation",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342443926,
+          "name": "Gate D — model accuracy consistency",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342443955,
+          "name": "Gate A — auth coverage (all mutating routes)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342444004,
+          "name": "Gate — ChromaDB stays embedded (keeps the CVE acceptance true)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342444048,
+          "name": "Gate I — Alembic migration chain integrity",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342444069,
+          "name": "Gate A — auth coverage (all mutating routes)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342444095,
+          "name": "test (3.11)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342444120,
+          "name": "Gate G — import discipline (no legacy package imports)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342444207,
+          "name": "Gate K — Requirements file consistency",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342444214,
+          "name": "Gate L — Safety invariants (fail-closed defaults)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342444234,
+          "name": "Gate — Broken local imports (no new unresolvable symbols)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342444255,
+          "name": "Gate B — env-var consistency",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342444441,
+          "name": "Gate J — Circular import detection",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342444525,
+          "name": "Gate E — dead file detection",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342506353,
+          "name": "Coverage gate (>=70%)",
+          "conclusion": "skipped",
+          "runner_id": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "run_id": 37484938131,
+      "name": "CI",
+      "workflow_conclusion": "failure",
+      "jobs": [
+        {
+          "id": 112342715013,
+          "name": "build-cpp-shim",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342715343,
+          "name": "test (3.11)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342715474,
+          "name": "typecheck",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342715544,
+          "name": "test (3.12)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342715627,
+          "name": "pre-commit",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342715672,
+          "name": "frontend",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342715688,
+          "name": "dependency-scan",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112343263693,
+          "name": "e2e",
+          "conclusion": "skipped",
+          "runner_id": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "run_id": 37484935626,
+      "name": "Tests",
+      "workflow_conclusion": "failure",
+      "jobs": [
+        {
+          "id": 112342438867,
+          "name": "Gate B — env-var consistency",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342439350,
+          "name": "test (3.12)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342439521,
+          "name": "Gate A — auth coverage (all mutating routes)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342439530,
+          "name": "test (3.11)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342439577,
+          "name": "Gate C — docker-compose structural validation",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342439583,
+          "name": "Gate M — ML edge regression (ML must beat the rule baseline)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342439632,
+          "name": "Gate G — import discipline (no legacy package imports)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342439665,
+          "name": "Gate H — WORDMAP.json.example schema validation",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342439711,
+          "name": "Gate I — Alembic migration chain integrity",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342439729,
+          "name": "Gate F — documentation/code consistency",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342439808,
+          "name": "Gate K — Requirements file consistency",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342439824,
+          "name": "Gate — package ownership and import edges",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342439839,
+          "name": "Gate — ChromaDB stays embedded (keeps the CVE acceptance true)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342439882,
+          "name": "Gate N — AI capability execution boundary",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342439904,
+          "name": "Gate L — Safety invariants (fail-closed defaults)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342439908,
+          "name": "Gate — Broken local imports (no new unresolvable symbols)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342439945,
+          "name": "Gate J — Circular import detection",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342440057,
+          "name": "Gate D — model accuracy consistency",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342440059,
+          "name": "Gate E — dead file detection",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342440426,
+          "name": "Gate C — docker-compose structural validation",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342440616,
+          "name": "Gate E — dead file detection",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342440695,
+          "name": "Gate B — env-var consistency",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342440900,
+          "name": "Gate D — model accuracy consistency",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342440916,
+          "name": "Gate A — auth coverage (all mutating routes)",
+          "conclusion": "failure",
+          "runner_id": 0,
+          "steps": []
+        },
+        {
+          "id": 112342482138,
+          "name": "Coverage gate (>=70%)",
+          "conclusion": "skipped",
+          "runner_id": null,
+          "steps": []
+        }
+      ]
+    }
+  ]
+}

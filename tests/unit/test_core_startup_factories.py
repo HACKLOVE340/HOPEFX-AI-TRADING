@@ -197,13 +197,17 @@ async def test_init_env_uses_existing_secrets(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_init_model_registry_no_crash(monkeypatch):
+async def test_init_model_registry_returns_registry_instance(monkeypatch):
+    from ml import model_registry
     from core.startup_factories import init_model_registry
 
-    state = MagicMock()
-    # Should not raise even if ml.model_registry is unavailable
-    result = await init_model_registry(state)
-    assert result is True or result is False or result is None
+    registry = MagicMock()
+    registry._load.return_value = {"versions": {"v1": {}}, "active_version": None}
+    monkeypatch.setattr(model_registry, "get_registry", lambda: registry)
+
+    result = await init_model_registry(MagicMock())
+
+    assert result is registry
 
 
 # ── init_database — no DB ─────────────────────────────────────────────────────

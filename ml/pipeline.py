@@ -279,15 +279,34 @@ class StationarityTester:
 
     def test(self, series: pd.Series, name: str = "") -> StationarityResult:
         if not _STATSMODELS:
-            # Return a permissive result if statsmodels unavailable
+            # Fail CLOSED. This used to return a permissive result —
+            # is_stationary=True with adf_pvalue=0.01 and kpss_pvalue=0.10,
+            # i.e. the numbers a *confidently stationary* series produces. A
+            # caller reading the p-values rather than `method` saw strong
+            # evidence for a test that never ran, and every feature was waved
+            # through into training and inference regardless of whether it was
+            # stationary. Non-stationary features are precisely what this check
+            # exists to keep out.
+            #
+            # statsmodels is in requirements.txt, so a correct deployment has
+            # it; this is the behaviour when it is missing, which must be
+            # "unknown, therefore not stationary" rather than "passed".
+            # Same principle as the drift guard in S4-05.
+            # See docs/HARDENING_BACKLOG.md S4-06.
+            logger.warning(
+                "StationarityTester: statsmodels unavailable — cannot test %r. "
+                "Reporting NOT stationary (fail-closed); install statsmodels to "
+                "restore the check.",
+                name,
+            )
             return StationarityResult(
                 feature=name,
                 adf_statistic=0.0,
-                adf_pvalue=0.01,
+                adf_pvalue=1.0,  # no evidence against a unit root
                 kpss_statistic=0.0,
-                kpss_pvalue=0.10,
-                is_stationary=True,
-                method="SKIPPED (statsmodels unavailable)",
+                kpss_pvalue=0.0,  # rejects the stationarity null
+                is_stationary=False,
+                method="SKIPPED (statsmodels unavailable) — fail-closed",
             )
 
         series = series.dropna()
@@ -510,7 +529,17 @@ class XGBoostPredictor:
     def load(self, path: str) -> None:
         import joblib
 
-        obj = joblib.load(path)  # nosec B301 - path set by class constructor from saved_models
+        from ml import _verify_checksum
+
+        if not _verify_checksum(Path(path)):
+            # _verify_checksum has already logged CRITICAL with the specifics.
+            raise ValueError(
+                f"XGBoostPredictor refused '{path}': it failed its integrity check. "
+                "The file is present and its bytes disagree with the sha256 recorded "
+                "in that directory's model_checksums.json.",
+            )
+
+        obj = joblib.load(path)  # nosec B301 - integrity-checked immediately above
         self._model = obj["model"]
         self._scaler = obj["scaler"]
         self._feature_names = obj["features"]

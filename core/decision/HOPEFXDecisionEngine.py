@@ -67,8 +67,50 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any
 
+from core.ai_contracts import _canonical_hash
+
 UTC = timezone.utc
 logger = logging.getLogger(__name__)
+
+
+def _side(direction: Any) -> str | None:
+    """Normalise a direction label to ``"up"`` / ``"down"``; None when it has none.
+
+    Strategies say BUY/SELL, the inference engine long/short; Phase 2 compares
+    the two, so both vocabularies map to one.
+    """
+    d = str(getattr(direction, "value", direction) or "").strip().lower()
+    if d in ("buy", "long", "up", "bullish"):
+        return "up"
+    if d in ("sell", "short", "down", "bearish"):
+        return "down"
+    return None
+
+
+def _direction_confidence_to_p_up(confidence: float, direction: Any) -> float:
+    """Convert confidence in a directional signal into an absolute P(up)."""
+    value = float(confidence)
+    if not 0.0 <= value <= 1.0:
+        raise ValueError("confidence must be in [0, 1]")
+    side = _side(direction)
+    if side == "up":
+        return value
+    if side == "down":
+        return 1.0 - value
+    raise ValueError(f"direction has no up/down meaning: {direction!r}")
+
+
+def _p_up_to_direction_confidence(probability: float, direction: Any) -> float:
+    """Convert absolute P(up) back to confidence in the signal direction."""
+    value = float(probability)
+    if not 0.0 <= value <= 1.0:
+        raise ValueError("probability must be in [0, 1]")
+    side = _side(direction)
+    if side == "up":
+        return value
+    if side == "down":
+        return 1.0 - value
+    raise ValueError(f"direction has no up/down meaning: {direction!r}")
 
 
 # ---------------------------------------------------------------------------
@@ -125,6 +167,8 @@ class DecisionResult:
     direction: str | None = None
     base_confidence: float = 0.0
     ml_probability: float = 0.0
+    #: The model's measured-skill weight (ml.component_skill); None = not consulted.
+    ml_skill_weight: float | None = None
     signal_strength: float = 0.0
 
     approved_size: float = 0.0
@@ -140,6 +184,9 @@ class DecisionResult:
     latency_ms: float = 0.0
     gate_reason: str = ""
     error: str = ""
+    abstained: bool = False
+    abstention_reason: str = ""
+    evidence_hash: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -151,6 +198,7 @@ class DecisionResult:
             "direction": self.direction,
             "base_confidence": self.base_confidence,
             "ml_probability": self.ml_probability,
+            "ml_skill_weight": self.ml_skill_weight,
             "signal_strength": self.signal_strength,
             "approved_size": self.approved_size,
             "entry_price": self.entry_price,
@@ -163,6 +211,9 @@ class DecisionResult:
             "latency_ms": self.latency_ms,
             "gate_reason": self.gate_reason,
             "error": self.error,
+            "abstained": self.abstained,
+            "abstention_reason": self.abstention_reason,
+            "evidence_hash": self.evidence_hash,
         }
 
 
@@ -249,6 +300,7 @@ class HOPEFXDecisionEngine:
             result = await self._pipeline(ctx)
 
         result.latency_ms = (time.monotonic() - t0) * 1000
+        result.evidence_hash = _canonical_hash({k: v for k, v in result.to_dict().items() if k != "evidence_hash"})
         self._cycles += 1
         if result.outcome == DecisionOutcome.EXECUTED:
             self._executed += 1
@@ -319,11 +371,16 @@ class HOPEFXDecisionEngine:
             return None
 
         if not brain_result.get("consensus_reached"):
-            logger.debug("Phase1 no consensus for %s: %s", ctx.symbol, brain_result.get("reason", ""))
+            reason = str(brain_result.get("reason", "no consensus"))
+            logger.debug("Phase1 no consensus for %s: %s", ctx.symbol, reason)
+            result.abstained = True
+            result.abstention_reason = f"no_consensus: {reason}"
             return None
 
         signal = brain_result.get("consensus_signal")
         if signal is None:
+            result.abstained = True
+            result.abstention_reason = "consensus_without_signal"
             return None
 
         direction: str = signal.signal_type.value if hasattr(signal.signal_type, "value") else str(signal.signal_type)
@@ -365,6 +422,8 @@ class HOPEFXDecisionEngine:
                     ctx.symbol,
                     exc,
                 )
+                result.abstained = True
+                result.abstention_reason = f"ml_safety_block: {exc}"
                 return None
             except Exception as exc:
                 logger.warning("Phase2 ML predict failed (using base confidence) for %s: %s", ctx.symbol, exc)
@@ -374,18 +433,58 @@ class HOPEFXDecisionEngine:
             # [0,1]); legacy predictors may return a scalar or array. The previous
             # code only handled scalar/array, so on the dict path it hit
             # float(raw[-1]) -> KeyError and silently discarded every ML output.
+            ml_prob: float | None = None
             if isinstance(raw, dict):
-                # Only override base confidence with a REAL prediction; on the
-                # deterministic fallback (no model / too few bars) keep the base
-                # confidence instead of forcing the signal to a 0.0 confidence.
+                # Only use a REAL prediction; on the deterministic fallback (no
+                # model / too few bars) keep the base confidence instead of
+                # forcing the signal to a 0.0 confidence.
                 if not raw.get("fallback", False):
-                    prob = float(raw.get("confidence", raw.get("probability", prob)))
+                    # The model's view must be FOR the signal's direction. This
+                    # read ``confidence`` and never ``direction``, so a model
+                    # saying SHORT at 0.8 approved a BUY at 0.8 — the harder it
+                    # disagreed, the more certainly the trade went through
+                    # (docs/audit/2026-09-25-prediction-component-audit.md).
+                    ml_side = _side(raw.get("direction"))
+                    sig_side = _side(signal_info.get("direction"))
+                    if ml_side and sig_side and ml_side != sig_side:
+                        result.abstained = True
+                        result.abstention_reason = (
+                            f"ml_disagrees: model {raw.get('direction')} vs signal {signal_info.get('direction')}"
+                        )
+                        result.ml_probability = 0.0
+                        logger.info("Phase2 ML disagrees with the %s signal for %s — filtered", sig_side, ctx.symbol)
+                        return None
+                    ml_prob = float(raw.get("confidence", raw.get("probability", prob)))
             elif isinstance(raw, int | float):
-                prob = float(raw)
+                ml_prob = float(raw)
             elif raw is not None and hasattr(raw, "__len__") and len(raw) > 0:
-                prob = float(raw[-1])
+                ml_prob = float(raw[-1])
 
-        prob = self._apply_phase_stores(prob, ctx)
+            if ml_prob is not None:
+                # The model's view counts by its measured out-of-sample skill
+                # over the base rate (ml.component_skill), like every other
+                # component. It used to REPLACE the skill-weighted strategy
+                # confidence unconditionally — weight 1 by fiat. An unskilled
+                # model may still veto (this filter is not loosened), but it may
+                # not lift a signal above the confidence the strategies earned.
+                skill = self._ml_skill()
+                result.ml_skill_weight = skill.weight
+                prob = ml_prob if skill.weight > 0.0 else min(prob, ml_prob)
+
+        # Phase stores are defined in absolute P(up) space.  The decision
+        # engine's `prob` is confidence in the current BUY/SELL direction, so
+        # passing SELL confidence 0.80 directly used to mean P(up)=0.80 to the
+        # stores — exactly backwards.  Convert at the boundary and convert back.
+        try:
+            p_up = _direction_confidence_to_p_up(prob, signal_info.get("direction"))
+            p_up = self._apply_phase_stores(p_up, ctx)
+            prob = _p_up_to_direction_confidence(p_up, signal_info.get("direction"))
+        except ValueError as exc:
+            logger.warning("Phase2 probability-scale conversion refused for %s: %s", ctx.symbol, exc)
+            result.abstained = True
+            result.abstention_reason = f"probability_scale_invalid: {exc}"
+            return None
+
         result.ml_probability = prob
         result.signal_strength = prob
 
@@ -398,6 +497,17 @@ class HOPEFXDecisionEngine:
             )
             return None
         return prob
+
+    def _ml_skill(self) -> Any:
+        """The active model's measured-skill weight (``ml.component_skill``); 0 on any failure."""
+        try:
+            from ml.component_skill import active_model_weight
+
+            return active_model_weight()
+        except Exception as exc:
+            from ml.component_skill import ComponentWeight
+
+            return ComponentWeight(name="model", weight=0.0, passed=False, reason=f"skill unreadable: {exc}")
 
     def _apply_phase_stores(self, prob: float, ctx: DecisionContext) -> float:
         """Apply anomaly weighting, online blend, and deep ensemble blend."""
@@ -454,7 +564,19 @@ class HOPEFXDecisionEngine:
                 result.gate_reason = "account_info_unavailable: no broker connected"
                 return None
 
-            account_info: dict[str, Any] = await broker.get_account_info()
+            account_info: Any = await broker.get_account_info()
+            if account_info is None:
+                # Brokers return None when disconnected or when the account
+                # query fails. Same rule as "no broker": never size against an
+                # account we could not read.
+                logger.warning(
+                    "Phase3: broker returned no account info — blocking trade "
+                    "(refusing to size against a fabricated account)."
+                )
+                result.outcome = DecisionOutcome.RISK_BLOCKED
+                result.gate_reason = "account_info_unavailable: broker returned None"
+                return None
+
             raw_positions = await broker.get_positions()
             positions: list[dict] = [
                 {
@@ -472,21 +594,54 @@ class HOPEFXDecisionEngine:
                 result.gate_reason = str(getattr(assessment, "messages", "risk limit"))
                 return None
 
-            equity: float = float(account_info.get("equity", 100_000.0))
+            # No default. `AccountInfo.get` is getattr-based, so a default here
+            # is returned for a *missing field* as readily as a missing key —
+            # which is how a broker whose account object lacks `equity` would
+            # silently be sized against a fabricated six-figure balance. Block
+            # instead; this is the same rule as the no-broker branch above.
+            # Read defensively across dict / AccountInfo / plain object so a
+            # broker returning a non-conforming type is reported as an account
+            # problem rather than surfacing as an opaque "risk error" from the
+            # broad handler below — that misattribution is what made S1-01 look
+            # like a risk limit for the whole of the live-OANDA path.
+            _raw_equity = (
+                account_info.get("equity") if hasattr(account_info, "get") else getattr(account_info, "equity", None)
+            )
+            equity: float = float(_raw_equity or 0.0)
+            if equity <= 0:
+                logger.warning(
+                    "Phase3: account equity unavailable or non-positive (%r) — blocking trade "
+                    "(refusing to size against a fabricated account).",
+                    equity,
+                )
+                result.outcome = DecisionOutcome.RISK_BLOCKED
+                result.gate_reason = f"account_info_unavailable: equity={equity}"
+                return None
+
             entry: float = result.entry_price or float(ctx.data.get("close", 0.0))
             sl_price, tp_price = self._resolve_sl_tp(ctx.data, direction, entry)
             result.stop_loss = sl_price
             result.take_profit = tp_price
 
+            # `probability` and `direction` were previously omitted, so sizing
+            # ran on the hardcoded defaults (probability=0.55, direction="long")
+            # for every trade — Kelly could not see the model's actual edge, and
+            # short trades were sized and labelled as longs.
+            # See docs/HARDENING_BACKLOG.md S1-06 and S1-09.
             sizing = self._risk.calculate_position_size(
                 symbol=ctx.symbol,
                 signal_strength=result.signal_strength,
+                probability=result.ml_probability,
+                direction="long" if self._is_long(direction) else "short",
                 entry_price=entry,
                 stop_loss_price=sl_price,
                 take_profit_price=tp_price,
                 account_equity=equity,
                 volatility=self._estimate_volatility(ctx.data, entry),
                 existing_positions=positions,
+                # Age of the market data behind this decision, so the pre-trade
+                # staleness invariant has something to measure (S5-01).
+                tick_ts=self._tick_timestamp(ctx),
             )
 
             if not sizing.approved or sizing.recommended_size <= 0:
@@ -500,6 +655,21 @@ class HOPEFXDecisionEngine:
                 return None
 
             result.approved_size = float(sizing.recommended_size)
+            # Carry the risk-approval token issued by size_order() through to
+            # execution. It is the proof this order passed the risk gate; when
+            # it was dropped here, TradeExecutor manufactured a constant in its
+            # place and the No Unauthorized Trade invariant became
+            # unfalsifiable. See docs/HARDENING_BACKLOG.md S1-05.
+            self._risk_approval_token = str(getattr(sizing, "risk_approval_token", "") or "")
+            if not self._risk_approval_token:
+                logger.warning(
+                    "Phase3: sizing returned no risk_approval_token for %s — "
+                    "blocking, since execution cannot verify this order passed risk.",
+                    ctx.symbol,
+                )
+                result.outcome = DecisionOutcome.SIZING_REJECTED
+                result.gate_reason = "missing_risk_approval_token"
+                return None
             return result.approved_size
 
         except Exception as exc:
@@ -519,7 +689,7 @@ class HOPEFXDecisionEngine:
     ) -> bool:
         """Submit order via TradeExecutor. Returns True on success."""
         direction = signal_info["direction"]
-        action = "buy" if "BUY" in direction.upper() or direction.upper() in ("LONG", "ENTRY_LONG") else "sell"
+        action = "buy" if self._is_long(direction) else "sell"
 
         exec_signal = {
             "symbol": ctx.symbol,
@@ -530,6 +700,9 @@ class HOPEFXDecisionEngine:
             "take_profit": result.take_profit,
             "confidence": result.ml_probability,
             "decision_id": ctx.decision_id,
+            # Proof this order passed the risk gate — stamped by size_order()
+            # and verified by TradeExecutor / the OMS (S1-05).
+            "risk_approval_token": getattr(self, "_risk_approval_token", ""),
         }
 
         try:
@@ -599,6 +772,38 @@ class HOPEFXDecisionEngine:
 
     # ── Helpers ───────────────────────────────────────────────────────────────
 
+    @staticmethod
+    def _tick_timestamp(ctx: DecisionContext) -> float | None:
+        """POSIX timestamp of the market data behind this decision.
+
+        Prefers an explicit tick timestamp carried on the incoming data; falls
+        back to the decision's own timestamp, which at least bounds staleness
+        at the age of this cycle. Returns None when neither is usable, in which
+        case the staleness check is skipped exactly as before.
+        """
+        raw = ctx.data.get("tick_ts") or ctx.data.get("timestamp") or ctx.data.get("ts")
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+            return float(raw)
+        if isinstance(raw, datetime):
+            ts = raw if raw.tzinfo is not None else raw.replace(tzinfo=UTC)
+            return ts.timestamp()
+        try:
+            return ctx.timestamp.timestamp()
+        except Exception:
+            return None
+
+    @staticmethod
+    def _is_long(direction: str) -> bool:
+        """Single definition of "is this a long?".
+
+        This predicate previously existed in three copies (execution action,
+        SL/TP orientation, and — omitted entirely — sizing direction). Copies
+        of a predicate drift; keeping one is the same discipline the rest of
+        Round 3 applies to duplicated types and instances.
+        """
+        d = (direction or "").upper()
+        return "BUY" in d or d in ("LONG", "ENTRY_LONG")
+
     def _build_ohlcv_df(self, data: dict[str, Any]) -> Any:
         """Build a rolling OHLCV DataFrame from the broker data dict."""
         try:
@@ -637,7 +842,7 @@ class HOPEFXDecisionEngine:
         except Exception:
             atr = entry * 0.01
 
-        is_long = "BUY" in direction.upper() or direction.upper() in ("LONG", "ENTRY_LONG")
+        is_long = self._is_long(direction)
         if is_long:
             return float(entry - 2.0 * atr), float(entry + 3.0 * atr)
         return float(entry + 2.0 * atr), float(entry - 3.0 * atr)
@@ -664,7 +869,23 @@ class HOPEFXDecisionEngine:
     def status(self) -> dict[str, Any]:
         """Return a health-check dict for monitoring and /status endpoints."""
         exec_rate = (self._executed / self._cycles) if self._cycles > 0 else 0.0
+        # Every signal component's measured-skill weight and the reason for it,
+        # so /api/decision/status shows WHY a component carries no vote.
+        skill: dict[str, Any] = {}
+        try:
+            stats = self._brain.get_statistics()
+            skill["strategies"] = stats.get("skill_weights", [])
+            skill["ledger"] = stats.get("skill_ledger")
+        except Exception as exc:
+            skill["strategies_error"] = str(exc)[:200]
+        try:
+            from ml.component_skill import active_model_weight
+
+            skill["model"] = active_model_weight().to_dict()
+        except Exception as exc:
+            skill["model_error"] = str(exc)[:200]
         return {
+            "component_skill": skill,
             "engine": "HOPEFXDecisionEngine",
             "ml_threshold": self.ML_THRESHOLD,
             "cycles_total": self._cycles,

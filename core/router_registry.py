@@ -108,9 +108,22 @@ def _include_router_deduped(app: FastAPI, router: Any, **kwargs: Any) -> None:
         to include_router() as older versions did. Detect and strip it so the
         rest of this function can keep treating route paths as relative,
         regardless of which behaviour the installed FastAPI version has.
+
+        A route declared as ``@router.get("")`` sits exactly at the prefix, so
+        its relative path is the empty string — **not** ``"/"``. Returning
+        ``"/"`` there is what published `/api/indicators/` alongside
+        `/api/indicators` when the two indicator routers collided (S-32): the
+        remount below re-added the route one character off its real path, and
+        two different subsystems then answered the same URL with and without a
+        trailing slash.
+
+        The prefix is only stripped on a segment boundary, so a router at
+        ``/api/ml`` does not mangle a route at ``/api/mlops``.
         """
         if router_prefix and route_path.startswith(router_prefix):
-            return route_path[len(router_prefix) :] or "/"
+            remainder = route_path[len(router_prefix) :]
+            if remainder == "" or remainder.startswith("/"):
+                return remainder
         return route_path
 
     def _full_path(route_path: str) -> str:
@@ -121,7 +134,9 @@ def _include_router_deduped(app: FastAPI, router: Any, **kwargs: Any) -> None:
         else:
             prefix = mount_prefix or router_prefix
         if not prefix:
-            return rel
+            return rel or "/"
+        if not rel:
+            return prefix.rstrip("/")
         return prefix.rstrip("/") + "/" + rel.lstrip("/")
 
     skipped = 0
@@ -196,13 +211,29 @@ def register_routers(
     # ── Core routers (always on) ──────────────────────────────────────────────
     from api.accounts import router as accounts_router
     from api.admin import router as admin_router
+    from api.admin_jobs import router as admin_jobs_router
     from api.analysis import router as analysis_router
     from api.backtesting import _compat_router as backtesting_compat_router
     from api.backtesting import router as backtesting_router
+    from api.ai_core import router as ai_core_router
+    from api.ai_core_actions import router as ai_core_actions_router
+    from api.ai_core_jobs import router as ai_core_jobs_router
+    from api.ai_memory import router as ai_memory_router
+    from api.ai_notifications import router as ai_notifications_router
     from api.brain import router as brain_router
+    from api.support import router as support_router
     from api.broker import router as broker_router
     from api.calendar import router as calendar_router
     from api.chat import router as chat_router
+    from api.professional_control_plane import router as control_plane_router
+    from api.safe_agent_platform import router as safe_agent_platform_router
+
+    # Registered here, not only in api/server.py::create_api_app: production runs
+    # `python app.py`, which registers routers through this module. create_api_app
+    # is called only from within api/server.py itself, so a router registered
+    # there alone has no reachable endpoints on the running app -- which is what
+    # security/code_analyzer.py's broken_router rule caught here.
+    from api.superadmin.ai_operations import router as superadmin_ai_operations_router
     from api.explain import router as explain_router
     from api.health import router as health_router
 
@@ -288,6 +319,7 @@ def register_routers(
         auth_router,
         trading_router,
         admin_router,
+        admin_jobs_router,
         analysis_router,
         monetization_router,
         backtesting_router,
@@ -306,6 +338,15 @@ def register_routers(
         status_router,
         brain_router,
         calendar_router,
+        control_plane_router,
+        safe_agent_platform_router,
+        superadmin_ai_operations_router,
+        ai_core_router,
+        ai_core_actions_router,
+        ai_core_jobs_router,
+        ai_notifications_router,
+        ai_memory_router,
+        support_router,
         profiles_router,
         social_feed_router,
         social_leaderboard_router,
@@ -377,13 +418,34 @@ def register_routers(
     else:
         logger.debug("TRADE_JOURNAL disabled — set FEATURE_TRADE_JOURNAL=true to enable")
 
-    if feature_flags.BILLING_SUBSCRIPTION:
-        from api.billing import router as billing_router
+    # Billing is registered unconditionally. It used to sit behind
+    # FEATURE_BILLING_SUBSCRIPTION, which hid all 31 of its endpoints — including
+    # /balance and /transactions, which the Wallet page calls on every load and
+    # which need no payment provider at all (/balance reads the broker account;
+    # /transactions documents that it returns an empty list when nothing is
+    # configured). With billing off, that page showed the user two red 404s.
+    #
+    # The flag's own description says it governs "GET /api/billing/subscription",
+    # a single endpoint — so its blast radius was 31x its stated scope, and the
+    # platform's diagnostics reported the consequence as
+    # "route_families CRITICAL — every page under a missing prefix will 404".
+    #
+    # Money-moving endpoints now carry require_payments_configured and answer 503
+    # ("exists, not configured yet") instead of 404 ("does not exist"). The Stripe
+    # webhook keeps its own fail-closed check: verify_webhook raises in production
+    # when STRIPE_WEBHOOK_SECRET is absent, so registering it never accepts an
+    # unsigned event.
+    from api.billing import router as billing_router
 
-        _include_router_deduped(app, billing_router)
+    _include_router_deduped(app, billing_router)
+    if feature_flags.BILLING_SUBSCRIPTION:
         logger.info("Billing router registered (/api/billing)")
     else:
-        logger.debug("BILLING_SUBSCRIPTION disabled — set FEATURE_BILLING_SUBSCRIPTION=true to enable")
+        logger.info(
+            "Billing router registered (/api/billing) — FEATURE_BILLING_SUBSCRIPTION is off, "
+            "so payment endpoints answer 503 until a provider is configured. Account balance "
+            "and transaction history are unaffected."
+        )
 
     # ── Public pricing catalogue (/api/pricing) — no auth required ────────────
     try:
@@ -453,6 +515,26 @@ def register_routers(
     elif graphql_available and not feature_flags.GRAPHQL_API:
         logger.debug("GRAPHQL_API disabled — set FEATURE_GRAPHQL_API=true to enable")
 
+    # ── Security fixes (LLM auto-heal queue + GitHub PR pipeline) ─────────────
+    #
+    # Registered BEFORE security.global_fortress deliberately. Both declare
+    # /api/security/fixes, /fixes/approve and /fixes/decline, so whichever is
+    # included first wins and the other's copies are deduped away. This one is
+    # the dedicated implementation and is the better winner on every count
+    # (S-32): it takes a `limit`, tolerates a malformed queue record instead of
+    # 500ing the whole listing, validates bodies through typed models (the
+    # decline reason among them), and — the one that matters — approves a fix
+    # without requiring the security brain to be running, where the
+    # global_fortress copy answers 503 "Security brain not started". Both carry
+    # the same require_role("admin") gate, so this is not an auth question.
+    try:
+        from api.security.fixes import router as fixes_router
+
+        _include_router_deduped(app, fixes_router)
+        logger.info("Security fixes router registered (/api/security/fixes)")
+    except Exception as _fixes_err:
+        logger.warning("Security fixes router not registered: %s", _fixes_err)
+
     # ── Security: HOPEFXBrain (/api/security/*) ───────────────────────────────
     # Eager module-level router — delegates to get_brain() at request time so
     # the live instance created by start_brain() is used once startup completes.
@@ -482,12 +564,17 @@ def register_routers(
     except Exception as _av_err:
         logger.warning("Antivirus router not registered: %s", _av_err)
 
-    # ── Custom Indicators (/api/indicators) ──────────────────────────────────
+    # ── Custom Indicators (/api/custom-indicators) ───────────────────────────
+    #
+    # Deliberately *not* /api/indicators: that prefix belongs to
+    # api/advanced_trading.py, which serves formula-based chart overlays from
+    # a different store. Both used to be mounted on it — see S-32 and the
+    # module docstring in api/custom_indicators.py.
     try:
         from api.custom_indicators import router as custom_indicators_router
 
         _include_router_deduped(app, custom_indicators_router)
-        logger.info("Custom indicators router registered (/api/indicators)")
+        logger.info("Custom indicators router registered (/api/custom-indicators)")
     except Exception as _ci_err:
         logger.warning("Custom indicators router not registered: %s", _ci_err)
 
@@ -575,14 +662,8 @@ def register_routers(
     except Exception as _dl_err:
         logger.warning("Data layer router not registered: %s", _dl_err)
 
-    # ── Security fixes (LLM auto-heal queue + GitHub PR pipeline) ─────────────
-    try:
-        from api.security.fixes import router as fixes_router
-
-        _include_router_deduped(app, fixes_router)
-        logger.info("Security fixes router registered (/api/security/fixes)")
-    except Exception as _fixes_err:
-        logger.warning("Security fixes router not registered: %s", _fixes_err)
+    # (api/security/fixes.py is registered further up, ahead of
+    # security.global_fortress — see the note there.)
 
     # ── Security dashboard (attacks, lockdown, heal, AV) ──────────────────────
     try:
@@ -722,19 +803,40 @@ def register_routers(
     else:
         logger.debug("REPLAY_ENGINE disabled — set FEATURE_REPLAY=true to enable")
 
-    # ── Notifications / Alert Engine (/api/alerts) ────────────────────────────
-    if feature_flags.PUSH_NOTIFICATIONS:
-        try:
-            from notifications.alert_engine import router as notifications_router
-
-            _include_router_deduped(app, notifications_router)
-            logger.info("Notifications/alert engine router registered (/api/alerts)")
-        except Exception as _notif_err:
-            logger.warning("Notifications router not registered: %s", _notif_err)
-    else:
+    # ── Push notifications ────────────────────────────────────────────────────
+    # PUSH_NOTIFICATIONS used to mount `notifications.alert_engine.router`, a
+    # SECOND router claiming the /api/alerts prefix that PRICE_ALERTS already
+    # gives to api/alerts.py. Two problems, both verified by building the app
+    # under each flag combination:
+    #
+    #   1. The two implementations blended. `_include_router_deduped` skipped
+    #      the eight paths api/alerts.py had already claimed, so with default
+    #      flags GET /api/alerts/stats — the one path api/alerts.py lacks — was
+    #      served by the other module while its eight siblings were not.
+    #   2. `FEATURE_PRICE_ALERTS=false` did not disable price alerts. It handed
+    #      all nine paths to `notifications.alert_engine` instead, and that
+    #      router has **no ownership checks**: GET/DELETE/pause/resume take any
+    #      alert id and act on it, `GET /` lists every user's alerts with no
+    #      user filter, and `POST /` stores alerts with no user_id at all. It
+    #      also skips the require_plan("starter") gate. api/alerts.py does all
+    #      of that correctly via `_get_owned_alert`, which returns 404 rather
+    #      than 403 so it does not leak which ids exist.
+    #
+    # So the documented way to switch the feature off actually replaced a
+    # scoped implementation with an unscoped one. /api/alerts now has exactly
+    # one owner: api/alerts.py, under FEATURE_PRICE_ALERTS.
+    #
+    # Nothing is lost here. `api/notifications.py` (/api/notifications) is
+    # mounted unconditionally with the core routers above — the name collision
+    # between the two `notifications_router` imports is probably how this
+    # happened. No client calls /api/alerts/stats: both SPAs use only the six
+    # paths api/alerts.py serves. Push delivery itself is a service concern,
+    # not a router, so this flag currently gates nothing; that is recorded in
+    # docs/HARDENING_BACKLOG.md rather than papered over with a fake mount.
+    if not feature_flags.PUSH_NOTIFICATIONS:
         logger.debug("PUSH_NOTIFICATIONS disabled — set FEATURE_PUSH_NOTIFICATIONS=true to enable")
 
-    # ── Transparency Reports (/api/transparency) ──────────────────────────────
+    # ── Transparency Reports (/api/transparency) ───────────────────────────��──
     if feature_flags.TRANSPARENCY_REPORTS:
         try:
             from transparency.router import router as transparency_router
@@ -886,7 +988,7 @@ def register_routers(
     except Exception as _nocode_err:
         logger.warning("No-Code Builder router not registered: %s", _nocode_err)
 
-    # ── API v1 versioned prefix ────────────────────────────────────────────────
+    # ── API v1 versioned prefix ��───────────────────────────────────────────────
     # Mount a thin /api/v1/* prefix that re-exports the existing /api/* routes.
     # New clients should use /api/v1/; existing /api/* routes remain unchanged
     # for backward compatibility with current frontend and external integrations.

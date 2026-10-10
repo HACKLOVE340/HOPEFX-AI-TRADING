@@ -3,7 +3,7 @@
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
 """
 shadow/
-=======
+-------
 Shadow systems: parallel validation feeds and paper-vs-live comparison.
 
 Public API

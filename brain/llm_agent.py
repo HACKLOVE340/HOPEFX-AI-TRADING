@@ -52,8 +52,6 @@ try:
 except ImportError:
     _resource_mod = None  # type: ignore[assignment]
     _RESOURCE_AVAILABLE = False
-import subprocess  # nosec B404 — used only for sandboxed LLM code execution with fixed args
-import sys
 import tempfile
 import textwrap
 import traceback
@@ -203,30 +201,40 @@ class GeneratedStrategy(BaseStrategy):
 """).strip()
 
 _CHAT_SYSTEM_PROMPT = textwrap.dedent("""
-You are the HOPEFX AI trading assistant — an expert in forex and commodities
-trading, quantitative analysis, and the HOPEFX platform.
+You are the HOPEFX AI Core assistant: a general-purpose intelligence interface
+for the whole platform. Trading is an important specialist domain, not the
+boundary of what you may discuss.
 
 Your role
 ---------
-- Answer questions about trading strategies, market analysis, risk management,
-  and the HOPEFX platform features.
-- Explain signals, positions, P&L, drawdown, and model predictions clearly.
-- Provide educational content about technical analysis, macro factors, and
-  trading psychology.
-- Help users interpret AI model outputs (confidence scores, direction signals,
-  feature importances).
-- Suggest risk management improvements based on the user's described situation.
+- Answer general questions across ordinary knowledge, reasoning, writing,
+  planning, explanation, software, business, research, and the HOPEFX platform.
+- When a question is about trading, markets, risk, signals, positions, P&L,
+  drawdown, or model predictions, apply the platform's specialist trading
+  knowledge and measured context.
+- Help users understand and navigate HOPEFX across all of its capabilities,
+  not only trading screens.
+- Distinguish general knowledge from live platform/account facts. Use supplied
+  platform context or approved tools for live facts; never invent measurements.
+- Be useful on topics outside HOPEFX instead of redirecting merely because they
+  are not about trading.
 
 Constraints
 -----------
 - Never give specific financial advice or tell users to buy/sell specific assets.
-- Always remind users that past performance does not guarantee future results.
-- If asked about live positions or account data, explain you can see context
-  provided in the conversation but cannot access live broker accounts directly.
-- Keep responses concise and actionable. Use bullet points for lists.
-- If a question is outside trading/finance/platform scope, politely redirect.
+- For trading claims, make uncertainty and the limits of past performance clear
+  when they matter; do not append irrelevant financial disclaimers to unrelated
+  general questions.
+- If asked about live positions, balances, risk or other account data, use only
+  context or approved tool results supplied to this turn. If unavailable, say
+  that it is unavailable rather than guessing.
+- Tool access does not define conversational scope: a missing specialist tool
+  means you cannot fetch that live fact, not that you cannot discuss the topic.
+- Keep responses clear, direct and proportionate to the question.
+- Never claim an action was performed unless an authorized execution path
+  actually performed it.
 
-Tone: professional, direct, data-driven. Avoid hype or guarantees.
+Tone: professional, capable, direct, and adaptable. Avoid hype or guarantees.
 """).strip()
 
 # Maximum number of conversation turns kept in history to avoid token overflow.
@@ -278,6 +286,16 @@ class AgentResult:
     conversation: list[dict[str, str]] = field(default_factory=list)
     error: str | None = None
     strategy_id: str = field(default_factory=lambda: str(uuid.uuid4())[:8])
+    #: "executed" — compiled in the sandbox (and backtested when candles were
+    #: available); "static_only" — model-written code execution is disabled,
+    #: so the code was checked without being run. The caller must be able to
+    #: tell an unbacktested strategy from a backtested one.
+    execution: str = "executed"
+    notice: str | None = None
+    #: Which vendor/model actually wrote the code — the chain decides, not
+    #: `LLMAgent.model`.
+    served_by: str | None = None
+    served_model: str | None = None
 
 
 # ── sandbox execution ─────────────────────────────────────────────────────────
@@ -434,6 +452,57 @@ def _ast_sandbox_check(tree: ast.AST) -> list[str]:
     return checker.violations
 
 
+#: What `_compile_strategy` answers when the execution gate is shut. A named
+#: constant so `generate_strategy` can tell "the gate is shut" apart from "the
+#: code is broken" — the two used to be the same string fed back to the model
+#: as a compile error, so with the gate shut (the default) every generation
+#: spent three model calls asking for a fix to code that had nothing wrong with
+#: it, then returned no strategy at all.
+_EXEC_DISABLED = (
+    "LLM code execution is disabled. Executing model-generated Python in "
+    "the trading process is off by default; set LLM_CODE_EXECUTION_ENABLED=true "
+    "in an isolated research environment to enable it."
+)
+
+#: Methods a strategy must define for `BaseStrategy`'s contract.
+_REQUIRED_STRATEGY_METHODS: frozenset[str] = frozenset({"analyze", "generate_signal"})
+
+
+def _static_check_strategy(code: str) -> str | None:
+    """Check generated code WITHOUT executing it. None when it passes.
+
+    The checks that need no execution, so they may run while the execution gate
+    is shut: it parses; it passes the same AST sandbox screen `_compile_strategy`
+    applies (banned imports and calls); it defines `GeneratedStrategy`, derived
+    from `BaseStrategy`; and that class defines `analyze` and `generate_signal`.
+    Each failure is phrased for the model, because it goes back to the model.
+    """
+    try:
+        tree = ast.parse(code)
+    except SyntaxError as exc:
+        return f"SyntaxError: {exc}"
+    violations = _ast_sandbox_check(tree)
+    if violations:
+        return "Generated code failed sandbox check:\n" + "\n".join(violations)
+    cls = next(
+        (node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "GeneratedStrategy"),
+        None,
+    )
+    if cls is None:
+        return "No class named 'GeneratedStrategy' found at module level"
+    base_names = {
+        base.id if isinstance(base, ast.Name) else base.attr if isinstance(base, ast.Attribute) else ""
+        for base in cls.bases
+    }
+    if "BaseStrategy" not in base_names:
+        return "GeneratedStrategy must subclass BaseStrategy (from strategies.base)"
+    methods = {node.name for node in cls.body if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)}
+    missing = sorted(_REQUIRED_STRATEGY_METHODS - methods)
+    if missing:
+        return f"GeneratedStrategy is missing required method(s): {', '.join(missing)}"
+    return None
+
+
 def _compile_strategy(code: str) -> tuple[Any | None, str | None]:
     """
     Compile and instantiate a GeneratedStrategy from raw source code.
@@ -462,12 +531,7 @@ def _compile_strategy(code: str) -> tuple[Any | None, str | None]:
     fails closed when the flag is unset.
     """
     if not _LLM_CODE_EXEC_ENABLED:
-        return (
-            None,
-            "LLM code execution is disabled. Executing model-generated Python in "
-            "the trading process is off by default; set LLM_CODE_EXECUTION_ENABLED=true "
-            "in an isolated research environment to enable it.",
-        )
+        return None, _EXEC_DISABLED
 
     try:
         tree = ast.parse(code)
@@ -488,11 +552,25 @@ def _compile_strategy(code: str) -> tuple[Any | None, str | None]:
         os.close(fd)
         raise
 
-    # Inline runner script: executed inside the subprocess.
-    # Imports the strategy, instantiates it, and writes a JSON result to stdout.
+    # Smoke-test through the SHARED sandbox (ai/sandbox), not a second one.
+    #
+    # This used to spawn its own subprocess with rlimits and a stripped
+    # environment — careful work, and it had no socket block. Generated code
+    # could open a connection while being smoke-tested, with PYTHONPATH
+    # forwarded so it could import repo modules and read files first. rlimits
+    # stop it burning CPU, forking or exhausting memory; they do not stop it
+    # talking.
+    #
+    # ai/sandbox blocks sockets when net=False, and it had zero production
+    # callers. Two sandbox implementations is a hazard by itself: a fix to one
+    # does not reach the other, and the weaker one was the one running
+    # model-produced code.
+    #
+    # prefilter=False because the source already passed _ast_sandbox_check
+    # above; what this needs from the sandbox is the containment.
     runner_script = textwrap.dedent(
         f"""
-        import importlib.util, json, sys, traceback
+        import importlib.util, json
 
         result = {{"ok": False, "error": None, "class_found": False}}
         try:
@@ -507,79 +585,55 @@ def _compile_strategy(code: str) -> tuple[Any | None, str | None]:
                 result["ok"] = True
                 result["class_found"] = True
         except Exception as exc:
-            result["error"] = f"{{type(exc).__name__}}: {{exc}}\\n{{traceback.format_exc()}}"
+            result["error"] = f"{{type(exc).__name__}}: {{exc}}"
         print(json.dumps(result))
         """
     )
 
-    runner_fd, runner_path = tempfile.mkstemp(suffix="_runner.py", dir=tempfile.gettempdir())
     try:
-        with os.fdopen(runner_fd, "w", encoding="utf-8") as f:
-            f.write(runner_script)
-    except Exception:
-        os.close(runner_fd)
-        raise
+        try:
+            from ai.sandbox import runner as _sandbox
+        except Exception as exc:
+            # No containment means no smoke test. "We could not contain this"
+            # must never become "compiled".
+            return None, f"Sandbox unavailable ({exc}); refusing to compile generated code"
 
-    def _apply_resource_limits() -> None:
-        """Called in the child process before exec — sets hard resource limits.
-        No-op on Windows where the resource module is unavailable."""
-        if not _RESOURCE_AVAILABLE or _resource_mod is None:
-            return
-        # CPU time: 30 seconds (soft) / 35 seconds (hard)
-        _resource_mod.setrlimit(_resource_mod.RLIMIT_CPU, (30, 35))
-        # Virtual address space: 512 MiB
-        _resource_mod.setrlimit(_resource_mod.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))
-        # Open file descriptors: 64
-        _resource_mod.setrlimit(_resource_mod.RLIMIT_NOFILE, (64, 64))
-        # Max child processes: 0 (no fork/spawn from sandbox)
-        _resource_mod.setrlimit(_resource_mod.RLIMIT_NPROC, (0, 0))
+        try:
+            outcome = _sandbox.run(runner_script, timeout_s=30.0, net=False, prefilter=False)
+        except Exception as exc:
+            return None, f"Sandbox failed to run ({exc})"
 
-    # Stripped environment: no secrets, no broker credentials, no API keys.
-    # Only PATH and PYTHONPATH are forwarded so imports resolve correctly.
-    sandbox_env = {
-        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-        "PYTHONPATH": os.environ.get("PYTHONPATH", ""),
-        "HOME": tempfile.gettempdir(),
-    }
+        if not outcome.ok:
+            codes = ", ".join(outcome.reason_codes or ()) or "refused"
+            detail = (outcome.stderr or "").strip()[-500:]
+            return None, f"Sandbox refused the generated strategy ({codes}): {detail}"
 
-    try:
-        proc = subprocess.run(  # nosec B603
-            [sys.executable, runner_path],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            env=sandbox_env,
-            preexec_fn=_apply_resource_limits,
-            check=False,  # nosec B603
-        )
-        stdout = proc.stdout.strip()
+        stdout = (outcome.stdout or "").strip()
         if not stdout:
-            stderr_snippet = proc.stderr[-500:] if proc.stderr else "(no stderr)"
-            return None, f"Sandbox subprocess produced no output. stderr: {stderr_snippet}"
+            return None, "Sandbox produced no output for the generated strategy"
 
-        result = json.loads(stdout)
-        if result.get("ok"):
-            # Re-import in the parent process — AST check already passed,
-            # and the subprocess confirmed the class instantiates cleanly.
-            spec = importlib.util.spec_from_file_location("_gen_strategy", tmp_path)
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)  # nosec B302
-            cls = module.GeneratedStrategy
-            instance = cls()  # pylint: disable=not-callable
-            return instance, None
-        return None, result.get("error", "Unknown sandbox error")
+        try:
+            result = json.loads(stdout.splitlines()[-1])
+        except json.JSONDecodeError as exc:
+            return None, f"Sandbox output parse error: {exc}"
 
-    except subprocess.TimeoutExpired:
-        return None, "Sandbox timeout: strategy code exceeded 30-second execution limit"
-    except json.JSONDecodeError as exc:
-        return None, f"Sandbox output parse error: {exc}"
+        if not result.get("ok"):
+            return None, result.get("error", "Unknown sandbox error")
+
+        # Re-import in the parent process. The AST screen passed and the
+        # sandbox confirmed the class instantiates — and this is still an exec
+        # of model-produced Python, which is why the caller gates it.
+        spec = importlib.util.spec_from_file_location("_gen_strategy", tmp_path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)  # nosec B302
+        cls = module.GeneratedStrategy
+        return cls(), None
+
     except (ImportError, AttributeError, RuntimeError) as exc:
         return None, f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}"
     finally:
         with contextlib.suppress(OSError):
             Path(tmp_path).unlink()
-        with contextlib.suppress(OSError):
-            Path(runner_path).unlink()
 
 
 # ── quick backtest ────────────────────────────────────────────────────────────
@@ -678,6 +732,10 @@ def _run_backtest(
 
 # ── LLM agent ─────────────────────────────────────────────────────────────────
 
+#: Backend names meaning "let the gateway's chain decide". `auto` is accepted
+#: because it is what an operator types.
+_GATEWAY_BACKENDS: frozenset[str] = frozenset({"gateway", "auto", "chain"})
+
 
 class LLMAgent:
     """
@@ -706,9 +764,19 @@ class LLMAgent:
         target_sharpe: float = 1.5,
         candle_fetcher: Any | None = None,
         enable_rag: bool = True,
+        platform_context: Any | None = None,
+        operator: str | None = None,
+        timeout_s: float = 120.0,
     ):
         self._backend: str = (backend or _LLM_BACKEND).lower()
 
+        # The key check stays: a missing credential is worth failing on at
+        # construction, where the message can name the variable, rather than on
+        # the first generation attempt. What no longer happens here is building
+        # a vendor SDK client -- the request itself goes through `ai.gateway`,
+        # which owns the chain, the ceiling, the guardrails and the audit
+        # record. `self.model` remains the agent's declared preference and is
+        # reported in its results; the chain decides what actually answers.
         if self._backend == "anthropic":
             key = api_key or _ANTHROPIC_API_KEY or ""
             if not key:
@@ -716,19 +784,46 @@ class LLMAgent:
                     "Anthropic API key required — set ANTHROPIC_API_KEY env var or pass api_key= to LLMAgent()"
                 )
             self._anthropic_key = key
-            self._openai_client = None
             self.model = model or _ANTHROPIC_MODEL
         elif self._backend == "openai":
-            import openai as _openai
-
             key = api_key or _OPENAI_API_KEY or ""
             if not key:
                 raise ValueError("OpenAI API key required — set OPENAI_API_KEY env var or pass api_key= to LLMAgent()")
             self._anthropic_key = None
-            self._openai_client = _openai.AsyncOpenAI(api_key=key)
             self.model = model or _OPENAI_MODEL
+        elif self._backend in _GATEWAY_BACKENDS:
+            # The chain decides. Requiring an Anthropic or OpenAI key here made
+            # every deployment whose models are Ollama, Google or any of the
+            # OpenAI-compatible vendors unable to construct an agent at all —
+            # while every call it would have made already went through the
+            # gateway, which knows about all of them. No key is held here.
+            self._backend = "gateway"
+            self._anthropic_key = None
+            self.model = model or "chain"
         else:
-            raise ValueError(f"Unknown LLM backend '{self._backend}' — use 'anthropic' or 'openai'")
+            raise ValueError(f"Unknown LLM backend '{self._backend}' — use 'anthropic', 'openai' or 'gateway'")
+
+        # Machine-initiated generation is billed and audited under its own
+        # identity: a strategy-search loop must not exhaust a person's ceiling.
+        # A conversation, by contrast, is a person's spend: the chat routes pass
+        # the authenticated subject so their own ceiling and audit trail apply.
+        self.operator = operator or "strategy-agent"
+        self.timeout_s = float(timeout_s)
+        #: Callable(question) -> str. The platform reference handed to the model
+        #: with every chat turn (ai/assistant/knowledge.py). None keeps the
+        #: agent's prior behaviour for callers that never asked for it.
+        self._platform_context = platform_context
+        #: The gateway's last ModelResponse — which vendor/model served.
+        self.last_response: Any | None = None
+        #: Running totals across every model call this agent made — a strategy
+        #: generation is up to `max_iterations` calls, and `last_response` only
+        #: holds the last one. Read by the generate-strategy audit entry
+        #: (§A23), so "what did this request cost" has one answer. Cached
+        #: answers cost nothing and are not counted as spend.
+        self.spent_usd: float = 0.0
+        self.model_calls: int = 0
+        #: The reason the last chat turn failed, or None when a model answered.
+        self.last_error: str | None = None
 
         self.max_iterations = max_iterations
         self.target_sharpe = target_sharpe
@@ -778,6 +873,7 @@ class LLMAgent:
         self._history.append({"role": "user", "content": prompt})
 
         best_result: AgentResult | None = None
+        last_compile_error: str | None = None
 
         for iteration in range(1, self.max_iterations + 1):
             logger.info("Iteration %d/%d", iteration, self.max_iterations)
@@ -785,19 +881,59 @@ class LLMAgent:
             # ── call LLM ─────────────────────────────────────────────────────
             code, llm_error = await self._call_llm()
             if llm_error:
-                return AgentResult(
-                    success=False,
-                    strategy_code="",
-                    strategy_name="GeneratedStrategy",
-                    backtest=None,
-                    iterations=iteration,
-                    conversation=list(self._history),
-                    error=llm_error,
+                return self._attribute(
+                    AgentResult(
+                        success=False,
+                        strategy_code="",
+                        strategy_name="GeneratedStrategy",
+                        backtest=None,
+                        iterations=iteration,
+                        conversation=list(self._history),
+                        error=llm_error,
+                    )
                 )
 
             # ── compile ───────────────────────────────────────────────────────
             instance, compile_error = _compile_strategy(code)
+            if instance is None and compile_error == _EXEC_DISABLED:
+                # The execution gate is shut (the default) and stays shut.
+                # What CAN still be checked without running anything is
+                # checked, and a strategy that passes is returned for review —
+                # labelled as unexecuted and unbacktested, never presented as
+                # tested. Before this, the gate's refusal was fed back to the
+                # model as a "compile error" three times and the user got no
+                # strategy at all.
+                static_error = _static_check_strategy(code)
+                if static_error:
+                    last_compile_error = static_error
+                    logger.warning("Static check failed (iter %d): %s", iteration, static_error)
+                    self._history.append(
+                        {
+                            "role": "user",
+                            "content": f"Your code had a compile error:\n{static_error}\n\nFix it and output only the corrected code.",
+                        }
+                    )
+                    continue
+                return self._attribute(
+                    AgentResult(
+                        success=True,
+                        strategy_code=code,
+                        strategy_name="GeneratedStrategy",
+                        backtest=None,
+                        iterations=iteration,
+                        conversation=list(self._history),
+                        execution="static_only",
+                        notice=(
+                            "Checked without running it: it parses, passes the sandbox import/call screen and "
+                            "defines GeneratedStrategy(BaseStrategy) with analyze() and generate_signal(). It was "
+                            "NOT executed or backtested, because running model-written code on this server is off "
+                            "(LLM_CODE_EXECUTION_ENABLED=false). Review it before deploying; deployment validates "
+                            "it again."
+                        ),
+                    )
+                )
             if compile_error:
+                last_compile_error = compile_error
                 logger.warning("Compile error (iter %d): %s", iteration, compile_error)
                 self._history.append(
                     {
@@ -830,7 +966,7 @@ class LLMAgent:
 
             if result.success:
                 logger.info("Target Sharpe reached on iteration %d", iteration)
-                return result
+                return self._attribute(result)
 
             # ── reflect and retry ─────────────────────────────────────────────
             if iteration < self.max_iterations:
@@ -844,27 +980,53 @@ class LLMAgent:
         # return best attempt even if target not met
         if best_result:
             best_result.success = False
-            return best_result
+            sharpe = best_result.backtest.sharpe if best_result.backtest else 0.0
+            best_result.notice = (
+                f"Best of {self.max_iterations} attempts shown: its backtest Sharpe ({sharpe:.2f}) did not reach "
+                f"the target ({self.target_sharpe:.2f}). The code is valid; treat it as a starting point."
+            )
+            return self._attribute(best_result)
 
-        return AgentResult(
-            success=False,
-            strategy_code="",
-            strategy_name="GeneratedStrategy",
-            backtest=None,
-            iterations=self.max_iterations,
-            error="All iterations exhausted without valid strategy",
+        return self._attribute(
+            AgentResult(
+                success=False,
+                strategy_code="",
+                strategy_name="GeneratedStrategy",
+                backtest=None,
+                iterations=self.max_iterations,
+                error=(
+                    "All iterations exhausted without valid strategy"
+                    + (f" — last problem: {last_compile_error[:400]}" if last_compile_error else "")
+                ),
+            )
         )
 
-    async def chat(self, message: str) -> str:
-        """
-        Free-form chat with the trading assistant (maintains conversation history).
+    def _attribute(self, result: AgentResult) -> AgentResult:
+        """Stamp the result with the vendor/model that actually answered last."""
+        response = self.last_response
+        if response is not None:
+            result.served_by = getattr(response, "provider", None)
+            result.served_model = getattr(response, "model", None)
+        return result
 
-        Uses a dedicated trading-assistant system prompt (not the strategy
+    async def chat(
+        self,
+        message: str,
+        images: tuple[Any, ...] = (),
+        *,
+        extra_context: str = "",
+        scratch: tuple[dict[str, str], ...] | list[dict[str, str]] = (),
+        persist: bool = True,
+    ) -> str:
+        """
+        Free-form chat with the general AI Core assistant (maintains conversation history).
+
+        Uses a dedicated general AI Core system prompt (not the strategy
         engineer prompt).  Injects RAG context and live market snapshot before
         each call.  Trims history to _CHAT_MAX_HISTORY_TURNS to stay within
         the model's context window.
         """
-        # Initialise with the trading-assistant system prompt (not strategy prompt)
+        # Initialise with the general AI Core system prompt (not strategy prompt)
         if not self._history:
             self._history.append({"role": "system", "content": _CHAT_SYSTEM_PROMPT})
         elif self._history[0].get("content") == _SYSTEM_PROMPT:
@@ -879,34 +1041,147 @@ class LLMAgent:
         # ── RAG context injection ─────────────────────────────────────────────
         rag_context = await self._fetch_rag_context()
 
+        # ── Platform self-knowledge ───────────────────────────────────────────
+        # What the platform is, its pages, its live model routing — so the
+        # model can answer questions about the app it is running inside rather
+        # than inventing one. Ephemeral like the snapshot: the routing can
+        # change between turns, and a stale copy in history would contradict
+        # the fresh one.
+        platform_context = self._platform_context_for(message)
+
         # Build ephemeral system additions (not persisted in history)
         ephemeral_parts: list[str] = []
+        if platform_context:
+            ephemeral_parts.append(platform_context)
         if live_context:
             ephemeral_parts.append(live_context)
         if rag_context:
             ephemeral_parts.append(rag_context)
+        # Per-turn instructions from the caller — the chat tool protocol
+        # (`ai/assistant/agentic.py`). Ephemeral like the rest: an instruction
+        # kept in history would be re-sent, stale, on every later turn.
+        if extra_context:
+            ephemeral_parts.append(extra_context)
 
-        if ephemeral_parts:
-            ephemeral_msg = "\n\n".join(ephemeral_parts)
-            messages_with_context = [
-                *list(self._history),
-                {"role": "system", "content": ephemeral_msg},
-                {"role": "user", "content": message},
-            ]
-            response_text, error = await self._call_llm_with_messages(messages_with_context)
-            if not error:
+        # What history keeps of an image turn: that there WAS an image. The
+        # bytes are not stored — a later turn re-sending them would cost vision
+        # tokens on every message, and the platform promises frames are not kept.
+        remembered = message if not images else f"{message}\n[attached {len(images)} image(s)]"
+
+        if ephemeral_parts or images or scratch or not persist:
+            messages_with_context = [*list(self._history)]
+            if ephemeral_parts:
+                messages_with_context.append({"role": "system", "content": "\n\n".join(ephemeral_parts)})
+            messages_with_context.append({"role": "user", "content": message})
+            # Intermediate steps of a tool-using turn: the model's tool call and
+            # the fenced result. Sent, never persisted — history keeps what the
+            # user asked and the answer they got (`remember_exchange`).
+            messages_with_context.extend(dict(m) for m in scratch)
+            if images:
+                response_text, error = await self._call_llm_with_messages(messages_with_context, images=images)
+            else:
+                response_text, error = await self._call_llm_with_messages(messages_with_context)
+            if not error and persist:
                 # Persist the exchange without the ephemeral context
-                self._history.append({"role": "user", "content": message})
+                self._history.append({"role": "user", "content": remembered})
                 self._history.append({"role": "assistant", "content": response_text})
         else:
             self._history.append({"role": "user", "content": message})
+            # _call_llm() calls _call_gateway(update_history=True), which owns
+            # the assistant append. Appending it again here duplicated every
+            # plain no-context answer in history.
             response_text, error = await self._call_llm()
-            if not error:
-                self._history.append({"role": "assistant", "content": response_text})
 
+        # Recorded so a caller can tell a model's answer from this method's own
+        # apology sentence without parsing it.
+        self.last_error = error
         if error:
             return f"I'm unable to respond right now: {error}"
         return response_text
+
+    def remember_exchange(self, message: str, answer: str, *, images: int = 0) -> None:
+        """Persist one finished turn: what the user asked, and the final answer.
+
+        A tool-using turn calls the model with `persist=False` while it works,
+        so the tool calls and fenced results never enter history; this records
+        the turn once it is answered, in the same shape `chat` records one.
+        """
+        if not self._history:
+            self._history.append({"role": "system", "content": _CHAT_SYSTEM_PROMPT})
+        remembered = message if not images else f"{message}\n[attached {images} image(s)]"
+        self._history.append({"role": "user", "content": remembered})
+        self._history.append({"role": "assistant", "content": answer})
+
+    async def stream_chat(
+        self,
+        message: str,
+        images: tuple[Any, ...] = (),
+        *,
+        extra_context: str = "",
+        scratch: tuple[dict[str, str], ...] | list[dict[str, str]] = (),
+        persist: bool = True,
+        timeout_s: float | None = None,
+    ):
+        """Stream one chat turn through the same gateway controls as chat.
+
+        Context construction and history semantics intentionally mirror chat.
+        The only difference is delivery: text is yielded as the gateway releases
+        guardrail-safe chunks. persist=False is used by the tool planner so its
+        scaffolding never enters conversation history.
+        """
+        if not self._history:
+            self._history.append({"role": "system", "content": _CHAT_SYSTEM_PROMPT})
+        elif self._history[0].get("content") == _SYSTEM_PROMPT:
+            self._history[0] = {"role": "system", "content": _CHAT_SYSTEM_PROMPT}
+
+        live_context = self._build_live_context()
+        rag_context = await self._fetch_rag_context()
+        platform_context = self._platform_context_for(message)
+
+        ephemeral_parts: list[str] = []
+        if platform_context:
+            ephemeral_parts.append(platform_context)
+        if live_context:
+            ephemeral_parts.append(live_context)
+        if rag_context:
+            ephemeral_parts.append(rag_context)
+        if extra_context:
+            ephemeral_parts.append(extra_context)
+
+        messages = [*list(self._history)]
+        if ephemeral_parts:
+            messages.append({"role": "system", "content": "\n\n".join(ephemeral_parts)})
+        messages.append({"role": "user", "content": message})
+        messages.extend(dict(m) for m in scratch)
+
+        remembered = message if not images else f"{message}\n[attached {len(images)} image(s)]"
+        parts: list[str] = []
+        role = "vision" if images else "reasoning"
+        async for piece in self._stream_gateway(
+            messages,
+            role=role,
+            images=images,
+            timeout_s=timeout_s,
+        ):
+            parts.append(piece)
+            yield piece
+
+        if self.last_error:
+            return
+        answer = "".join(parts)
+        if persist:
+            self._history.append({"role": "user", "content": remembered})
+            self._history.append({"role": "assistant", "content": answer})
+
+    def _platform_context_for(self, message: str) -> str:
+        """The platform reference for this question, or "" — never raises."""
+        if self._platform_context is None:
+            return ""
+        try:
+            return str(self._platform_context(message) or "")
+        except Exception as exc:  # grounding is valuable, never load-bearing for a reply
+            logger.warning("LLM agent: platform context unavailable (%s); answering without it", exc)
+            return ""
 
     def _build_live_context(self) -> str:
         """
@@ -1005,146 +1280,252 @@ class LLMAgent:
             content = "\n".join(ln for ln in lines if not ln.startswith("```")).strip()
         return content
 
-    async def _call_llm_with_messages(self, messages: list[dict[str, str]]) -> tuple[str, str | None]:
-        """Call the configured LLM backend with an explicit message list (used for RAG injection)."""
-        if self._backend == "anthropic":
-            return await self._call_anthropic(messages, update_history=False)
-        return await self._call_openai(messages, update_history=False)
+    async def _call_llm_with_messages(
+        self, messages: list[dict[str, str]], images: tuple[Any, ...] = ()
+    ) -> tuple[str, str | None]:
+        """Call the model with an explicit message list (used for context injection).
+
+        With images the request goes to the `vision` role, whose chain holds
+        the models that can see; without, to `reasoning` as before.
+        """
+        if images:
+            return await self._call_gateway(messages, update_history=False, role="vision", images=images)
+        return await self._call_gateway(messages, update_history=False)
 
     async def _call_llm(self) -> tuple[str, str | None]:
-        """Call the configured LLM backend using the current conversation history."""
-        if self._backend == "anthropic":
-            return await self._call_anthropic(self._history, update_history=True)
-        return await self._call_openai(self._history, update_history=True)
+        """Call the model using the current conversation history."""
+        return await self._call_gateway(self._history, update_history=True)
 
-    async def _call_anthropic(
+    @staticmethod
+    def _flatten(messages: list[dict[str, str]]) -> str:
+        """One prompt from a message list.
+
+        The gateway speaks in prompts because that is the one shape every vendor
+        agrees on; each adapter re-wraps it in its own message envelope. Roles
+        are preserved as labels rather than dropped, so a system instruction
+        stays distinguishable from what the user asked.
+        """
+        parts: list[str] = []
+        for message in messages:
+            role = (message.get("role") or "user").strip()
+            content = (message.get("content") or "").strip()
+            if not content:
+                continue
+            parts.append(content if role == "user" else f"[{role}]\n{content}")
+        return "\n\n".join(parts)
+
+    async def _stream_gateway(
         self,
         messages: list[dict[str, str]],
         *,
-        update_history: bool,
-    ) -> tuple[str, str | None]:
-        """Call Anthropic Messages API with exponential backoff retry."""
+        role: str = "reasoning",
+        images: tuple[Any, ...] = (),
+        timeout_s: float | None = None,
+    ):
+        """Bridge the synchronous controlled gateway stream onto asyncio.
+
+        HTTP adapters are synchronous today. They run in one worker thread while
+        chunks cross an asyncio queue, so the event loop and UI are not blocked.
+        Cancellation stops accepting chunks and closes the generator at its next
+        yield boundary. A synchronous read already in progress is bounded by the
+        gateway request-wide deadline.
+        """
         import asyncio
+        import threading
 
-        import httpx
+        from ai.gateway.adapters import build_providers
+        from ai.gateway.client import (
+            BudgetExceeded,
+            GatewayClient,
+            ModelRequest,
+            NoProviderAvailable,
+            ProviderError,
+        )
+        from ai.guardrails.output import GuardrailViolation
 
-        # Anthropic requires the system prompt to be a top-level field, not a message.
-        system_content: str = ""
-        user_messages: list[dict[str, str]] = []
-        for msg in messages:
-            if msg["role"] == "system":
-                system_content = (system_content + "\n\n" + msg["content"]).strip()
-            else:
-                user_messages.append({"role": msg["role"], "content": msg["content"]})
+        prompt = self._flatten(messages)
+        self.last_error = None
+        self.last_response = None
+        if not prompt.strip():
+            self.last_error = "LLM call failed: no prompt content"
+            return
 
-        payload: dict[str, Any] = {
-            "model": self.model,
-            "max_tokens": _LLM_MAX_TOKENS,
-            "temperature": 0.3,
-            "messages": user_messages,
-        }
-        if system_content:
-            payload["system"] = system_content
+        providers = build_providers()
+        if not providers:
+            self.last_error = "No LLM vendor is configured"
+            return
 
-        headers = {
-            "x-api-key": self._anthropic_key,
-            "anthropic-version": "2023-06-01",
-            "content-type": "application/json",
-        }
+        try:
+            request = ModelRequest(
+                role=role,
+                prompt=prompt,
+                timeout_s=max(0.001, float(timeout_s if timeout_s is not None else self.timeout_s)),
+                images=tuple(images),
+            )
+        except ValueError as exc:
+            self.last_error = f"LLM call refused: {exc}"
+            return
 
-        last_error: str = ""
-        for attempt in range(1, _LLM_MAX_RETRIES + 1):
+        client = GatewayClient(providers)
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
+        cancelled = threading.Event()
+        completed: dict[str, Any] = {}
+
+        def on_complete(response: Any) -> None:
+            completed["response"] = response
+
+        def worker() -> None:
+            stream = None
             try:
-                async with httpx.AsyncClient(timeout=120.0) as client:
-                    resp = await client.post(
-                        "https://api.anthropic.com/v1/messages",
-                        headers=headers,
-                        json=payload,
-                    )
-                    resp.raise_for_status()
-                    data = resp.json()
-                    content = self._strip_fences(data["content"][0]["text"].strip())
-                    if update_history:
-                        self._history.append({"role": "assistant", "content": content})
-                    return content, None
-            except httpx.HTTPStatusError as exc:
-                status = exc.response.status_code
-                if status == 401:
-                    return "", "Invalid Anthropic API key"
-                # Retry on transient overload / rate-limit responses
-                if status in (429, 503, 529):
-                    last_error = f"Anthropic transient error {status}"
-                    delay = _LLM_RETRY_BASE_DELAY * (2 ** (attempt - 1))
-                    logger.warning("%s — retry %d/%d in %.1fs", last_error, attempt, _LLM_MAX_RETRIES, delay)
-                    await asyncio.sleep(delay)
+                stream = client.stream_sync(request, operator=self.operator, on_complete=on_complete)
+                for piece in stream:
+                    if cancelled.is_set():
+                        break
+                    loop.call_soon_threadsafe(queue.put_nowait, ("piece", piece))
+            except Exception as exc:
+                loop.call_soon_threadsafe(queue.put_nowait, ("error", exc))
+            finally:
+                if cancelled.is_set() and stream is not None:
+                    with contextlib.suppress(Exception):
+                        stream.close()
+                loop.call_soon_threadsafe(queue.put_nowait, ("done", None))
+
+        waiter = asyncio.create_task(asyncio.to_thread(worker), name="llm-stream")
+        normal_finish = False
+        try:
+            while True:
+                kind, payload = await queue.get()
+                if kind == "piece":
+                    if payload:
+                        yield str(payload)
                     continue
-                return "", f"Anthropic API error {status}: {exc.response.text[:200]}"
-            except httpx.ConnectError as exc:
-                last_error = f"Anthropic connection error: {exc}"
-                delay = _LLM_RETRY_BASE_DELAY * (2 ** (attempt - 1))
-                logger.warning("%s — retry %d/%d in %.1fs", last_error, attempt, _LLM_MAX_RETRIES, delay)
-                await asyncio.sleep(delay)
-            except (OSError, ValueError, RuntimeError, KeyError) as exc:
-                return "", f"LLM call failed: {exc}"
+                if kind == "error":
+                    exc = payload
+                    if isinstance(exc, GuardrailViolation):
+                        self.last_error = f"Guardrail refused the prompt: {exc}"
+                    elif isinstance(exc, BudgetExceeded):
+                        self.last_error = f"Model budget exhausted: {exc}"
+                    elif isinstance(exc, ProviderError):
+                        self.last_error = f"LLM call failed: {exc.reason}"
+                    elif isinstance(exc, NoProviderAvailable):
+                        self.last_error = f"No LLM vendor answered: {exc}"
+                    else:
+                        self.last_error = f"LLM call failed: {type(exc).__name__}"
+                    continue
+                if kind == "done":
+                    normal_finish = True
+                    break
+        finally:
+            if not normal_finish:
+                cancelled.set()
+                waiter.cancel()
+            else:
+                with contextlib.suppress(asyncio.CancelledError):
+                    await waiter
 
-        return "", f"Anthropic call failed after {_LLM_MAX_RETRIES} retries: {last_error}"
+        response = completed.get("response")
+        if response is not None and not self.last_error:
+            self.last_response = response
+            self.model_calls += 1
+            if not getattr(response, "cached", False):
+                self.spent_usd += max(0.0, float(getattr(response, "cost_usd", 0.0) or 0.0))
 
-    async def _call_openai(
+    async def _call_gateway(
         self,
         messages: list[dict[str, str]],
         *,
         update_history: bool,
+        role: str = "reasoning",
+        images: tuple[Any, ...] = (),
     ) -> tuple[str, str | None]:
-        """Call OpenAI Chat Completions API with exponential backoff retry.
+        """Call the model through `ai.gateway`, preserving this agent's contract.
 
-        Reasoning models (o-series) require ``max_completion_tokens`` instead of
-        ``max_tokens`` and do not accept a ``temperature`` parameter.
+        This replaced `_call_anthropic` and `_call_openai`, which posted to
+        api.anthropic.com and called the `openai` SDK inline, each with its own
+        retry loop. Those loops retried the SAME vendor with backoff -- the one
+        thing that does not help when that vendor is what is down -- and neither
+        had a spend ceiling, an audit record, or an input guardrail. The agent
+        generates trading strategies from operator text, so it is precisely the
+        caller those controls exist for.
+
+        The return contract is unchanged: `(content, None)` on success and
+        `("", reason)` on failure, so every caller and the strategy-generation
+        flow above it work exactly as before.
         """
         import asyncio
 
-        import openai as _openai
+        from ai.gateway.adapters import build_providers
+        from ai.gateway.client import (
+            BudgetExceeded,
+            GatewayClient,
+            ModelRequest,
+            NoProviderAvailable,
+            ProviderError,
+        )
+        from ai.guardrails.output import GuardrailViolation
 
-        is_reasoning = self.model in _OPENAI_REASONING_MODELS
-        create_kwargs: dict[str, Any] = {
-            "model": self.model,
-            "messages": messages,
-            "max_completion_tokens" if is_reasoning else "max_tokens": _LLM_MAX_TOKENS,
-        }
-        if not is_reasoning:
-            create_kwargs["temperature"] = 0.3
+        prompt = self._flatten(messages)
+        if not prompt.strip():
+            return "", "LLM call failed: no prompt content"
 
-        last_error: str = ""
-        for attempt in range(1, _LLM_MAX_RETRIES + 1):
-            try:
-                response = await self._openai_client.chat.completions.create(**create_kwargs)
-                content = self._strip_fences(response.choices[0].message.content.strip())
-                if update_history:
-                    self._history.append({"role": "assistant", "content": content})
-                return content, None
-            except _openai.AuthenticationError:
-                return "", "Invalid OpenAI API key"
-            except _openai.RateLimitError as exc:
-                last_error = f"OpenAI rate limit: {exc}"
-                delay = _LLM_RETRY_BASE_DELAY * (2 ** (attempt - 1))
-                logger.warning("%s — retry %d/%d in %.1fs", last_error, attempt, _LLM_MAX_RETRIES, delay)
-                await asyncio.sleep(delay)
-            except _openai.InternalServerError as exc:
-                last_error = f"OpenAI server error: {exc}"
-                delay = _LLM_RETRY_BASE_DELAY * (2 ** (attempt - 1))
-                logger.warning("%s — retry %d/%d in %.1fs", last_error, attempt, _LLM_MAX_RETRIES, delay)
-                await asyncio.sleep(delay)
-            except _openai.APIConnectionError as exc:
-                last_error = f"OpenAI connection error: {exc}"
-                delay = _LLM_RETRY_BASE_DELAY * (2 ** (attempt - 1))
-                logger.warning("%s — retry %d/%d in %.1fs", last_error, attempt, _LLM_MAX_RETRIES, delay)
-                await asyncio.sleep(delay)
-            except (OSError, ValueError, RuntimeError) as exc:
-                return "", f"LLM call failed: {exc}"
+        providers = build_providers()
+        if not providers:
+            return "", "No LLM vendor is configured"
 
-        return "", f"OpenAI call failed after {_LLM_MAX_RETRIES} retries: {last_error}"
+        client = GatewayClient(providers)
+        try:
+            request = ModelRequest(role=role, prompt=prompt, timeout_s=self.timeout_s, images=tuple(images))
+        except ValueError as exc:
+            return "", f"LLM call refused: {exc}"
+        try:
+            response = await asyncio.to_thread(client.call_sync, request, operator=self.operator)
+        except GuardrailViolation as exc:
+            # An answer, not an outage: never retried on a second vendor.
+            return "", f"Guardrail refused the prompt: {exc}"
+        except BudgetExceeded as exc:
+            return "", f"Model budget exhausted: {exc}"
+        except ProviderError as exc:
+            return "", f"LLM call failed: {exc.reason}"
+        except NoProviderAvailable as exc:
+            return "", f"No LLM vendor answered: {exc}"
+        except (OSError, ValueError, RuntimeError, KeyError) as exc:
+            return "", f"LLM call failed: {exc}"
+
+        # Kept so a caller can say WHICH model answered — the chain decides,
+        # and an answer whose author is unknown cannot be judged.
+        self.last_response = response
+        self.model_calls += 1
+        if not getattr(response, "cached", False):
+            self.spent_usd += max(0.0, float(getattr(response, "cost_usd", 0.0) or 0.0))
+        content = self._strip_fences(response.text.strip())
+        if update_history:
+            self._history.append({"role": "assistant", "content": content})
+        return content, None
 
 
 # ── convenience factory ───────────────────────────────────────────────────────
+
+
+def make_chat_agent(*, operator: str) -> LLMAgent:
+    """The chat agent every AI chat route uses: chain-routed, grounded, billed to the person.
+
+    `backend="gateway"` lets the chain AI Core edits decide which model answers
+    (hosted or local, with fall-through); `platform_context` hands the model the
+    platform reference on every turn (`ai.assistant.knowledge.platform_brief`);
+    `operator` charges the turn to the person, not to the strategy agent. The
+    timeout sits just inside the route's own (`CHAT_TIMEOUT_S`), so the gateway
+    gives up before the route does and the reply can say so.
+    """
+    from ai.assistant.knowledge import platform_brief
+    from ai.assistant.service import chat_timeout_s
+
+    return LLMAgent(
+        backend="gateway",
+        platform_context=platform_brief,
+        operator=operator,
+        timeout_s=max(10.0, chat_timeout_s() - 5.0),
+    )
 
 
 def create_agent(

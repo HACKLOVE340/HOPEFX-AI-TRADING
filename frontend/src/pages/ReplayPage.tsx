@@ -14,11 +14,11 @@
 
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { PageHeader } from '../components';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { replayApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
-
+import { PageShell } from '../components/system/PageShell';
+import { AlertTriangle, BarChart3, Bot, Check, NotebookPen, Pause, Rewind, SkipForward, TrendingUp, X } from 'lucide-react';
 // Playback speed options (ms between auto-step ticks)
 /** 1× — the speed used if an index somehow falls outside SPEED_OPTIONS. */
 const DEFAULT_SPEED_MS = 500;
@@ -82,7 +82,7 @@ interface ReplayTrade {
 function MiniChart({ bars, currentBar }: { bars: OHLCBar[]; currentBar: number }) {
   if (!bars.length) return (
     <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center',
-      color: '#475569', fontSize: 13 }}>No bars loaded</div>
+      color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No bars loaded</div>
   );
 
   const visible = bars.slice(Math.max(0, currentBar - 60), currentBar + 1);
@@ -99,7 +99,7 @@ function MiniChart({ bars, currentBar }: { bars: OHLCBar[]; currentBar: number }
   const scaleY = (v: number) => H - ((v - minL) / range) * H;
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 200, background: '#0a0f1a', borderRadius: 8 }}>
+    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 200, background: 'var(--bg)', borderRadius: 8 }}>
       {visible.map((b, i) => {
         const x    = i * barW + barW * 0.1;
         const bw   = barW * 0.8;
@@ -120,7 +120,7 @@ function MiniChart({ bars, currentBar }: { bars: OHLCBar[]; currentBar: number }
       })}
       {/* Current bar marker */}
       <line x1={W - barW / 2} y1={0} x2={W - barW / 2} y2={H}
-        stroke="#f59e0b" strokeWidth={1} strokeDasharray="3,3" />
+        stroke="var(--warn)" strokeWidth={1} strokeDasharray="3,3" />
     </svg>
   );
 }
@@ -133,26 +133,26 @@ function SessionCard({ session, selected, onClick }: {
   const pct = session.total_bars > 0 ? (session.current_bar / session.total_bars) * 100 : 0;
   return (
     <div onClick={onClick} style={{
-      background: selected ? '#1a2744' : '#1e293b',
-      border: `1px solid ${selected ? '#3b82f6' : '#334155'}`,
+      background: selected ? '#1a2744' : 'var(--raised)',
+      border: `1px solid ${selected ? 'var(--link)' : 'var(--border-strong)'}`,
       borderRadius: 10, padding: '14px 16px', cursor: 'pointer',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-        <span style={{ fontSize: 13, fontWeight: 600, color: '#e2e8f0' }}>
+        <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>
           {session.symbol} · {session.timeframe}
         </span>
-        <span style={{ fontSize: 11, color: '#64748b' }}>
+        <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>
           {session.current_bar}/{session.total_bars} bars
         </span>
       </div>
-      <div style={{ height: 4, background: '#334155', borderRadius: 2, marginBottom: 8 }}>
-        <div style={{ height: '100%', width: `${pct}%`, background: '#3b82f6', borderRadius: 2 }} />
+      <div style={{ height: 4, background: 'var(--surface-hover)', borderRadius: 2, marginBottom: 8 }}>
+        <div style={{ height: '100%', width: `${pct}%`, background: 'var(--link)', borderRadius: 2 }} />
       </div>
-      <div style={{ display: 'flex', gap: 12, fontSize: 11 }}>
-        <span style={{ color: session.pnl >= 0 ? '#22c55e' : '#ef4444', fontWeight: 600 }}>
+      <div style={{ display: 'flex', gap: 12, fontSize: 'var(--fs-label)'}}>
+        <span style={{ color: session.pnl >= 0 ? 'var(--gain)' : 'var(--loss)', fontWeight: 600 }}>
           P&L: {Number.isFinite(session.pnl) ? `${session.pnl >= 0 ? '+' : ''}${session.pnl.toFixed(2)}` : '—'}
         </span>
-        <span style={{ color: '#64748b' }}>
+        <span style={{ color: 'var(--text-muted)' }}>
           {session.start_date.slice(0, 10)} → {session.end_date.slice(0, 10)}
         </span>
       </div>
@@ -277,10 +277,9 @@ const ReplayPage: React.FC = () => {
   const sessions = data?.sessions ?? [];
 
   return (
-    <div className="page-content">
-      <PageHeader
+    <PageShell width="wide"
         title="Market Replay"
-        icon="⏪"
+        icon={Rewind}
         subtitle="Bar-by-bar historical replay with live strategy testing — enterprise tier"
         breadcrumbs={[
           { label: 'Dashboard', href: '/dashboard' },
@@ -290,74 +289,74 @@ const ReplayPage: React.FC = () => {
         actions={
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <Link to="/ai-chart"
-              style={{ padding: '7px 14px', background: 'rgba(59,130,246,0.12)', color: '#60a5fa', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 8, fontSize: 12, fontWeight: 600, textDecoration: 'none' }}>
-              📈 AI Charts
+              style={{ padding: '7px 14px', background: 'rgba(59,130,246,0.12)', color: 'var(--link)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+              <TrendingUp size="1em" aria-hidden /> AI Charts
             </Link>
             <Link to="/walk-forward"
-              style={{ padding: '7px 14px', background: 'rgba(167,139,250,0.12)', color: '#a78bfa', border: '1px solid rgba(167,139,250,0.35)', borderRadius: 8, fontSize: 12, fontWeight: 600, textDecoration: 'none' }}>
-              📊 Walk-Forward
+              style={{ padding: '7px 14px', background: 'rgba(167,139,250,0.12)', color: 'var(--ai-model)', border: '1px solid rgba(167,139,250,0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+              <BarChart3 size="1em" aria-hidden /> Walk-Forward
             </Link>
             <Link to="/ai-strategy"
-              style={{ padding: '7px 14px', background: 'rgba(52,211,153,0.12)', color: '#34d399', border: '1px solid rgba(52,211,153,0.35)', borderRadius: 8, fontSize: 12, fontWeight: 600, textDecoration: 'none' }}>
-              🤖 AI Strategy
+              style={{ padding: '7px 14px', background: 'rgba(52,211,153,0.12)', color: 'var(--gain)', border: '1px solid rgba(52,211,153,0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+              <Bot size="1em" aria-hidden /> AI Strategy
             </Link>
             <button onClick={() => setShowCreate((s: boolean) => !s)}
-              style={{ padding: '7px 16px', background: '#3b82f6', color: '#fff', border: 'none',
-                borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+              style={{ padding: '7px 16px', background: 'var(--link)', color: '#fff', border: 'none',
+                borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
               + New Session
             </button>
           </div>
         }
-      />
+    >
 
       {/* Create form */}
       {showCreate && (
-        <div style={{ background: '#1e293b', border: '1px solid #3b82f644', borderRadius: 12,
+        <div style={{ background: 'var(--raised)', border: '1px solid #3b82f644', borderRadius: 12,
           padding: 20, marginBottom: 20 }}>
-          <h3 style={{ margin: '0 0 14px', fontSize: 14, fontWeight: 600, color: '#e2e8f0' }}>New Replay Session</h3>
+          <h3 style={{ margin: '0 0 14px', fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>New Replay Session</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12, marginBottom: 12 }}>
-            <label style={{ fontSize: 12, color: '#94a3b8' }}>
+            <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               Symbol
               <select value={symbol} onChange={e => setSymbol(e.target.value)}
-                style={{ display: 'block', width: '100%', marginTop: 4, background: '#0f172a',
-                  border: '1px solid #334155', borderRadius: 6, padding: '8px 10px', color: '#e2e8f0', fontSize: 13 }}>
+                style={{ display: 'block', width: '100%', marginTop: 4, background: 'var(--surface)',
+                  border: '1px solid var(--border-strong)', borderRadius: 6, padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)'}}>
                 {SYMBOLS.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
             </label>
-            <label style={{ fontSize: 12, color: '#94a3b8' }}>
+            <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               Timeframe
               <select value={timeframe} onChange={e => setTimeframe(e.target.value)}
-                style={{ display: 'block', width: '100%', marginTop: 4, background: '#0f172a',
-                  border: '1px solid #334155', borderRadius: 6, padding: '8px 10px', color: '#e2e8f0', fontSize: 13 }}>
+                style={{ display: 'block', width: '100%', marginTop: 4, background: 'var(--surface)',
+                  border: '1px solid var(--border-strong)', borderRadius: 6, padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)'}}>
                 {TIMEFRAMES.map(tf => <option key={tf} value={tf}>{tf}</option>)}
               </select>
             </label>
-            <label style={{ fontSize: 12, color: '#94a3b8' }}>
-              Start Date
-              <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)}
-                style={{ display: 'block', width: '100%', marginTop: 4, background: '#0f172a',
-                  border: '1px solid #334155', borderRadius: 6, padding: '8px 10px', color: '#e2e8f0', fontSize: 13 }} />
+            <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
+              <span id="replay-start-date-label">Start Date</span>
+              <input type="date" aria-labelledby="replay-start-date-label" value={startDate} onChange={e => setStartDate(e.target.value)}
+                style={{ display: 'block', width: '100%', marginTop: 4, background: 'var(--surface)',
+                  border: '1px solid var(--border-strong)', borderRadius: 6, padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)'}} />
             </label>
-            <label style={{ fontSize: 12, color: '#94a3b8' }}>
-              End Date
-              <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)}
-                style={{ display: 'block', width: '100%', marginTop: 4, background: '#0f172a',
-                  border: '1px solid #334155', borderRadius: 6, padding: '8px 10px', color: '#e2e8f0', fontSize: 13 }} />
+            <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
+              <span id="replay-end-date-label">End Date</span>
+              <input type="date" aria-labelledby="replay-end-date-label" value={endDate} onChange={e => setEndDate(e.target.value)}
+                style={{ display: 'block', width: '100%', marginTop: 4, background: 'var(--surface)',
+                  border: '1px solid var(--border-strong)', borderRadius: 6, padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)'}} />
             </label>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <button onClick={() => createMut.mutate()} disabled={createMut.isPending}
-              style={{ padding: '8px 16px', background: '#3b82f6', color: '#fff', border: 'none',
-                borderRadius: 6, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+              style={{ padding: '8px 16px', background: 'var(--link)', color: '#fff', border: 'none',
+                borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                 opacity: createMut.isPending ? 0.5 : 1 }}>
               {createMut.isPending ? 'Creating…' : 'Create Session'}
             </button>
             <button onClick={() => setShowCreate(false)}
-              style={{ padding: '8px 14px', background: '#334155', color: '#94a3b8', border: 'none',
-                borderRadius: 6, fontSize: 13, cursor: 'pointer' }}>Cancel</button>
+              style={{ padding: '8px 14px', background: 'var(--surface-hover)', color: 'var(--text-dim)', border: 'none',
+                borderRadius: 6, fontSize: 'var(--fs-body)', cursor: 'pointer' }}>Cancel</button>
             {createMut.isError && (
-              <span style={{ fontSize: 12, color: '#f87171' }}>
-                ⚠ {extractApiError(createMut.error, 'Failed to create session')}
+              <span style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
+                <AlertTriangle size="1em" aria-hidden /> {extractApiError(createMut.error, 'Failed to create session')}
               </span>
             )}
           </div>
@@ -367,16 +366,16 @@ const ReplayPage: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: selected ? '280px 1fr' : '1fr', gap: 20 }}>
         {/* Session list */}
         <div>
-          {isLoading && <div style={{ color: '#64748b', fontSize: 13, padding: 20, textAlign: 'center' }}>Loading…</div>}
+          {isLoading && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: 20, textAlign: 'center' }}>Loading…</div>}
           {!isLoading && sessions.length === 0 && (
-            <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 12,
+            <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
               padding: 40, textAlign: 'center' }}>
-              <div style={{ fontSize: 32, marginBottom: 12 }}>📈</div>
-              <div style={{ fontSize: 14, color: '#94a3b8', marginBottom: 8 }}>No replay sessions</div>
-              <div style={{ fontSize: 12, color: '#64748b', marginBottom: 16 }}>Create a session to replay historical market data</div>
+              <div style={{ fontSize: 32, marginBottom: 12 }}><TrendingUp size="1em" aria-hidden /></div>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 8 }}>No replay sessions</div>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 16 }}>Create a session to replay historical market data</div>
               <button onClick={() => navigate('/ai-chart')}
-                style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: '#60a5fa', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
-                📊 Open AI Chart
+                style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+                <BarChart3 size="1em" aria-hidden /> Open AI Chart
               </button>
             </div>
           )}
@@ -391,40 +390,40 @@ const ReplayPage: React.FC = () => {
 
         {/* Replay player */}
         {selected && (
-          <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 12, padding: 24 }}>
+          <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24 }}>
             {/* Header */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
               <div>
-                <h2 style={{ margin: '0 0 2px', fontSize: 16, fontWeight: 700, color: '#e2e8f0' }}>
+                <h2 style={{ margin: '0 0 2px', fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)' }}>
                   {selected.symbol} · {selected.timeframe}
                 </h2>
-                <div style={{ fontSize: 12, color: '#64748b' }}>
+                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
                   Bar {selected.current_bar} / {selected.total_bars}
                   {' · '}
-                  Price: <span style={{ color: '#e2e8f0', fontWeight: 600 }}>{Number.isFinite(selected.current_price) ? selected.current_price.toFixed(5) : '—'}</span>
+                  Price: <span style={{ color: 'var(--text)', fontWeight: 600 }}>{Number.isFinite(selected.current_price) ? selected.current_price.toFixed(5) : '—'}</span>
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 {/* P&L */}
-                <div style={{ fontSize: 14, fontWeight: 700,
-                  color: selected.pnl >= 0 ? '#22c55e' : '#ef4444' }}>
+                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700,
+                  color: selected.pnl >= 0 ? 'var(--gain)' : 'var(--loss)' }}>
                   {Number.isFinite(selected.pnl) ? `${selected.pnl >= 0 ? '+' : ''}${selected.pnl.toFixed(2)}` : '—'}
                 </div>
                 <button onClick={() => deleteMut.mutate(selected.session_id)}
-                  style={{ padding: '6px 10px', background: '#ef444422', color: '#ef4444',
-                    border: '1px solid #ef444444', borderRadius: 6, fontSize: 11, cursor: 'pointer' }}>
+                  style={{ padding: '6px 10px', background: '#ef444422', color: 'var(--loss)',
+                    border: '1px solid #ef444444', borderRadius: 6, fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
                   Delete
                 </button>
                 <button onClick={() => setSelected(null)}
-                  style={{ padding: '6px 10px', background: '#334155', color: '#94a3b8',
-                    border: 'none', borderRadius: 6, fontSize: 12, cursor: 'pointer' }}>✕</button>
+                  style={{ padding: '6px 10px', background: 'var(--surface-hover)', color: 'var(--text-dim)',
+                    border: 'none', borderRadius: 6, fontSize: 'var(--fs-body)', cursor: 'pointer' }}><X size="1em" aria-hidden /></button>
               </div>
             </div>
 
             {/* Progress bar */}
-            <div style={{ height: 4, background: '#334155', borderRadius: 2, marginBottom: 16 }}>
+            <div style={{ height: 4, background: 'var(--surface-hover)', borderRadius: 2, marginBottom: 16 }}>
               <div style={{
-                height: '100%', borderRadius: 2, background: '#3b82f6',
+                height: '100%', borderRadius: 2, background: 'var(--link)',
                 width: `${selected.total_bars > 0 ? (selected.current_bar / selected.total_bars) * 100 : 0}%`,
                 transition: 'width 0.2s',
               }} />
@@ -440,29 +439,29 @@ const ReplayPage: React.FC = () => {
               <button onClick={() => stepMut.mutate(selected.session_id)}
                 disabled={stepMut.isPending || selected.status === 'completed'}
                 title="Step one bar (→)"
-                style={{ padding: '8px 16px', background: '#3b82f6', color: '#fff', border: 'none',
-                  borderRadius: 6, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                style={{ padding: '8px 16px', background: 'var(--link)', color: '#fff', border: 'none',
+                  borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                   opacity: (stepMut.isPending || selected.status === 'completed') ? 0.5 : 1 }}>
-                ⏭ Step
+                <SkipForward size="1em" aria-hidden /> Step
               </button>
               <button onClick={toggleAutoPlay}
                 disabled={selected.status === 'completed'}
                 title="Play/Pause (Space)"
                 style={{ padding: '8px 16px',
-                  background: autoPlay ? '#ef4444' : '#22c55e',
-                  color: '#fff', border: 'none', borderRadius: 6, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                  background: autoPlay ? 'var(--loss)' : 'var(--gain)',
+                  color: '#fff', border: 'none', borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                   opacity: selected.status === 'completed' ? 0.5 : 1 }}>
-                {autoPlay ? '⏸ Pause' : '▶ Play'}
+                {autoPlay ? <><Pause size="1em" aria-hidden="true" /> Pause</> : '▶ Play'}
               </button>
 
               {/* Speed selector */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: '#0f172a', border: '1px solid #334155', borderRadius: 6, padding: '2px 4px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, padding: '2px 4px' }}>
                 {SPEED_OPTIONS.map((opt, i) => (
                   <button key={opt.label} onClick={() => handleSpeedChange(i)}
                     style={{
-                      padding: '4px 8px', borderRadius: 4, border: 'none', fontSize: 11, fontWeight: 600, cursor: 'pointer',
-                      background: speedIdx === i ? '#3b82f6' : 'transparent',
-                      color: speedIdx === i ? '#fff' : '#64748b',
+                      padding: '4px 8px', borderRadius: 4, border: 'none', fontSize: 'var(--fs-label)', fontWeight: 600, cursor: 'pointer',
+                      background: speedIdx === i ? 'var(--link)' : 'transparent',
+                      color: speedIdx === i ? '#fff' : 'var(--text-muted)',
                     }}>
                     {opt.label}
                   </button>
@@ -471,32 +470,32 @@ const ReplayPage: React.FC = () => {
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <input type="number" value={runBars} onChange={e => setRunBars(Number(e.target.value))}
-                  min={1} max={500} style={{ width: 60, background: '#0f172a', border: '1px solid #334155',
-                    borderRadius: 6, padding: '7px 8px', color: '#e2e8f0', fontSize: 13 }} />
+                  aria-label="Bars to advance" min={1} max={500} style={{ width: 60, background: 'var(--surface)', border: '1px solid var(--border-strong)',
+                    borderRadius: 6, padding: '7px 8px', color: 'var(--text)', fontSize: 'var(--fs-body)'}} />
                 <button onClick={() => runMut.mutate({ id: selected.session_id, bars: runBars })}
                   disabled={runMut.isPending || selected.status === 'completed'}
-                  style={{ padding: '8px 14px', background: '#f59e0b', color: '#000', border: 'none',
-                    borderRadius: 6, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                  style={{ padding: '8px 14px', background: 'var(--warn)', color: '#000', border: 'none',
+                    borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                     opacity: (runMut.isPending || selected.status === 'completed') ? 0.5 : 1 }}>
                   Run {runBars}
                 </button>
               </div>
               {selected.status === 'completed' && (
-                <span style={{ fontSize: 12, color: '#22c55e', fontWeight: 600 }}>✓ Completed</span>
+                <span style={{ fontSize: 'var(--fs-body)', color: 'var(--gain)', fontWeight: 600 }}><Check size="1em" aria-hidden /> Completed</span>
               )}
             </div>
             {/* Keyboard hint */}
-            <div style={{ fontSize: 10, color: '#334155', marginBottom: 16 }}>
-              Keyboard: <kbd style={{ background: '#1e293b', padding: '1px 5px', borderRadius: 3, color: '#64748b' }}>Space</kbd> play/pause ·
-              <kbd style={{ background: '#1e293b', padding: '1px 5px', borderRadius: 3, color: '#64748b', marginLeft: 4 }}>→</kbd> step ·
-              <kbd style={{ background: '#1e293b', padding: '1px 5px', borderRadius: 3, color: '#64748b', marginLeft: 4 }}>+/-</kbd> speed ·
-              <kbd style={{ background: '#1e293b', padding: '1px 5px', borderRadius: 3, color: '#64748b', marginLeft: 4 }}>Esc</kbd> close
+            <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginBottom: 16 }}>
+              Keyboard: <kbd style={{ background: 'var(--raised)', padding: '1px 5px', borderRadius: 3, color: 'var(--text-muted)' }}>Space</kbd> play/pause ·
+              <kbd style={{ background: 'var(--raised)', padding: '1px 5px', borderRadius: 3, color: 'var(--text-muted)', marginLeft: 4 }}>→</kbd> step ·
+              <kbd style={{ background: 'var(--raised)', padding: '1px 5px', borderRadius: 3, color: 'var(--text-muted)', marginLeft: 4 }}>+/-</kbd> speed ·
+              <kbd style={{ background: 'var(--raised)', padding: '1px 5px', borderRadius: 3, color: 'var(--text-muted)', marginLeft: 4 }}>Esc</kbd> close
             </div>
 
             {/* Trade log */}
             {(selected.trades ?? []).length > 0 && (
               <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', marginBottom: 8,
+                <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', marginBottom: 8,
                   textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                   Trades ({selected.trades.length})
                 </div>
@@ -504,16 +503,16 @@ const ReplayPage: React.FC = () => {
                   {selected.trades.map(t => (
                     <div key={t.trade_id} style={{
                       display: 'flex', gap: 12, alignItems: 'center',
-                      background: '#0f172a', border: '1px solid #1e293b', borderRadius: 6, padding: '8px 12px',
-                      fontSize: 12,
+                      background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, padding: '8px 12px',
+                      fontSize: 'var(--fs-body)',
                     }}>
-                      <span style={{ color: t.side === 'buy' ? '#22c55e' : '#ef4444', fontWeight: 600,
+                      <span style={{ color: t.side === 'buy' ? 'var(--gain)' : 'var(--loss)', fontWeight: 600,
                         textTransform: 'uppercase', width: 30 }}>{t.side}</span>
-                      <span style={{ color: '#94a3b8' }}>@ {Number.isFinite(t.entry_price) ? t.entry_price.toFixed(5) : '—'}</span>
-                      {Number.isFinite(t.exit_price) && <span style={{ color: '#64748b' }}>→ {t.exit_price!.toFixed(5)}</span>}
+                      <span style={{ color: 'var(--text-dim)' }}>@ {Number.isFinite(t.entry_price) ? t.entry_price.toFixed(5) : '—'}</span>
+                      {Number.isFinite(t.exit_price) && <span style={{ color: 'var(--text-muted)' }}>→ {t.exit_price!.toFixed(5)}</span>}
                       {Number.isFinite(t.pnl) && (
                         <span style={{ marginLeft: 'auto', fontWeight: 700,
-                          color: t.pnl! >= 0 ? '#22c55e' : '#ef4444' }}>
+                          color: t.pnl! >= 0 ? 'var(--gain)' : 'var(--loss)' }}>
                           {t.pnl! >= 0 ? '+' : ''}{t.pnl!.toFixed(2)}
                         </span>
                       )}
@@ -527,13 +526,13 @@ const ReplayPage: React.FC = () => {
       </div>
 
       {/* Cross-links */}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '16px 0', borderTop: '1px solid #1e293b', marginTop: 8 }}>
-        <Link to="/ai-chart" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid #1e293b', borderRadius: 6, color: '#475569', fontSize: 12, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}>📈 AI Charts</Link>
-        <Link to="/ai-strategy" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid #1e293b', borderRadius: 6, color: '#475569', fontSize: 12, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}>🤖 AI Strategy</Link>
-        <Link to="/walk-forward" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid #1e293b', borderRadius: 6, color: '#475569', fontSize: 12, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}>📊 Walk-Forward</Link>
-        <Link to="/journal" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid #1e293b', borderRadius: 6, color: '#475569', fontSize: 12, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}>📓 Trade Journal</Link>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '16px 0', borderTop: '1px solid var(--border)', marginTop: 8 }}>
+        <Link to="/ai-chart" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><TrendingUp size="1em" aria-hidden /> AI Charts</Link>
+        <Link to="/ai-strategy" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><Bot size="1em" aria-hidden /> AI Strategy</Link>
+        <Link to="/walk-forward" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><BarChart3 size="1em" aria-hidden /> Walk-Forward</Link>
+        <Link to="/journal" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><NotebookPen size="1em" aria-hidden /> Trade Journal</Link>
       </div>
-    </div>
+    </PageShell>
   );
 };
 

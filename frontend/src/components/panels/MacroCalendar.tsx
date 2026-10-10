@@ -18,7 +18,7 @@ function ImpactBar({ score, impact }: { score: number; impact: string }) {
   const color = impactColor(impact);
   return (
     <div className="flex items-center gap-1.5">
-      <div className="w-12 h-1 bg-[#1e2d3d] rounded-full overflow-hidden">
+      <div className="w-12 h-1 bg-[var(--border)] rounded-full overflow-hidden">
         <div
           className="h-full rounded-full transition-all duration-300"
           style={{ width: `${score * 100}%`, backgroundColor: color }}
@@ -46,15 +46,15 @@ function EventRow({ event, onPlanTrade }: { event: MacroEvent; onPlanTrade?: () 
 
   const hasSurprise = event.surprise_pct != null;
   const surpriseColor =
-    hasSurprise && event.surprise_pct! > 0  ? '#00e676' :
-    hasSurprise && event.surprise_pct! < 0  ? '#ff1744' : '#ffb800';
+    hasSurprise && event.surprise_pct! > 0  ? 'var(--bull)' :
+    hasSurprise && event.surprise_pct! < 0  ? 'var(--bear)' : 'var(--warn)';
 
   return (
     <div
       className={cn(
-        'flex flex-col gap-1.5 py-2.5 px-4 border-b border-[#1e2d3d] last:border-0 transition-colors',
+        'flex flex-col gap-1.5 py-2.5 px-4 border-b border-[var(--border)] last:border-0 transition-colors',
         isPast      && 'opacity-50',
-        isImminent  && 'bg-[#ffb800]/5 border-l-2 border-l-[#ffb800]',
+        isImminent  && 'bg-warn border-l-2 border-l-[#ffb800]',
       )}
     >
       {/* Top row: time + impact badge */}
@@ -63,7 +63,7 @@ function EventRow({ event, onPlanTrade }: { event: MacroEvent; onPlanTrade?: () 
           <span
             className={cn(
               'font-mono tabular-nums text-[10px]',
-              isImminent ? 'text-[#ffb800] font-semibold' : 'text-slate-500',
+              isImminent ? 'text-warn font-semibold' : 'text-slate-500',
             )}
           >
             {fmtDateTime(event.scheduled_at)}
@@ -75,9 +75,9 @@ function EventRow({ event, onPlanTrade }: { event: MacroEvent; onPlanTrade?: () 
             <button
               onClick={onPlanTrade}
               className="text-[9px] font-bold px-1.5 py-0.5 rounded"
-              style={{ background: 'rgba(255,184,0,0.12)', border: '1px solid rgba(255,184,0,0.3)', color: '#ffb800', cursor: 'pointer' }}
+              style={{ background: 'rgba(255,184,0,0.12)', border: '1px solid rgba(255,184,0,0.3)', color: 'var(--warn)', cursor: 'pointer' }}
             >
-              ⚡ Plan
+              <Zap size={10} aria-hidden style={{ verticalAlign: '-1px' }} /> Plan
             </button>
           )}
           <Badge variant={impactVariant} dot>{event.impact}</Badge>
@@ -129,8 +129,8 @@ export function MacroCalendar() {
   const headerRight = (
     <div className="flex items-center gap-3">
       {isBlackout && (
-        <span className="text-[10px] font-semibold text-[#ff3b5c] uppercase tracking-wider animate-pulse">
-          ⚠ BLACKOUT
+        <span className="text-[10px] font-semibold text-loss uppercase tracking-wider animate-pulse">
+          <AlertTriangle size={11} aria-hidden style={{ verticalAlign: '-1px' }} /> BLACKOUT
         </span>
       )}
       <div className="flex items-center gap-1.5">
@@ -150,8 +150,8 @@ export function MacroCalendar() {
       <div className="flex flex-col h-full overflow-y-auto scrollbar-terminal">
         {/* Blackout banner */}
         {isBlackout && (
-          <div className="flex items-center gap-2 px-4 py-2 bg-[#ff3b5c]/10 border-b border-[#ff3b5c]/20">
-            <span className="text-[10px] text-[#ff3b5c] font-semibold">
+          <div className="flex items-center gap-2 px-4 py-2 bg-loss border-b border-loss">
+            <span className="text-[10px] text-loss font-semibold">
               Trading blackout window active — high-impact event imminent
             </span>
           </div>
@@ -159,7 +159,7 @@ export function MacroCalendar() {
 
         {/* Macro features strip */}
         {macro?.macro_features && Object.keys(macro.macro_features).length > 0 && (
-          <div className="flex items-center gap-4 px-4 py-2 border-b border-[#1e2d3d] overflow-x-auto scrollbar-terminal">
+          <div className="flex items-center gap-4 px-4 py-2 border-b border-[var(--border)] overflow-x-auto scrollbar-terminal">
             {Object.entries(macro.macro_features)
               .filter(([, v]) => v != null)
               .slice(0, 6)
@@ -193,4 +193,5 @@ export function MacroCalendar() {
 
 // ── Guarded export (ErrorBoundary + Suspense) ─────────────────────────────────
 import { withPanelGuard } from '../ui/withPanelGuard';
+import { AlertTriangle, Zap } from 'lucide-react';
 export const MacroCalendarGuarded = withPanelGuard(MacroCalendar, 'Macro Calendar', 4);

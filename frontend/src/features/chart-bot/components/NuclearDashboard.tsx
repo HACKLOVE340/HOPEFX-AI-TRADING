@@ -30,6 +30,7 @@ import NuclearAlertOverlay       from './NuclearAlertOverlay';
 import NuclearMobileView         from './NuclearMobileView';
 import GeopoliticalPanel         from './GeopoliticalPanel';
 import { useStore }              from '../../../store';
+import { Brain, Lock } from 'lucide-react';
 
 // ─── Responsive breakpoint hook ───────────────────────────────────────────────
 
@@ -69,7 +70,7 @@ function injectDashboardCSS() {
 
 const WsStatusBar = memo(({ status }: { status: string }) => {
   const color =
-    status === 'connected'     ? '#00ff88' :
+    status === 'connected'     ? 'var(--gain)' :
     status === 'connecting'    ? '#fbbf24' :
     status === 'error'         ? '#ff0033' :
     status === 'unavailable'   ? '#f97316' : '#475569';
@@ -87,7 +88,7 @@ const WsStatusBar = memo(({ status }: { status: string }) => {
       />
       <span style={{ ...s.wsLabel, color }}>NUCLEAR WS: {label}</span>
       {status === 'unavailable'
-        ? <span style={{ ...s.wsNote, color: '#f97316' }}>Nuclear engine not loaded — restart server</span>
+        ? <span style={{ ...s.wsNote, color: 'var(--warn)' }}>Nuclear engine not loaded — restart server</span>
         : <span style={s.wsNote}>XAU/USD · OANDA · Paper Mode</span>
       }
     </div>
@@ -98,7 +99,7 @@ const WsStatusBar = memo(({ status }: { status: string }) => {
 
 const ProtectedViewBanner = memo(() => (
   <div className="nuclear-glow" style={s.protectedBanner}>
-    <span style={s.protectedIcon}>🔒</span>
+    <Lock size={16} aria-hidden style={s.protectedIcon} />
     <span style={s.protectedText}>
       PROTECTED VIEW — Nuclear mode active. All trading halted. Awaiting manual resume.
     </span>
@@ -150,7 +151,7 @@ const NuclearDashboard = memo(() => {
       {/* Explain panel toggle — always visible */}
       <div style={{
         display: 'flex', justifyContent: 'flex-end',
-        padding: '4px 12px', borderBottom: '1px solid #0d1421',
+        padding: '4px 12px', borderBottom: '1px solid var(--surface)',
         background: '#020408', gap: 8,
       }}>
         <button
@@ -158,13 +159,13 @@ const NuclearDashboard = memo(() => {
           style={{
             padding: '4px 12px', borderRadius: 4,
             background: showExplainPanel ? 'rgba(139,92,246,0.15)' : 'rgba(255,255,255,0.04)',
-            border: `1px solid ${showExplainPanel ? '#8b5cf6' : '#1e293b'}`,
-            color: showExplainPanel ? '#a78bfa' : '#64748b',
-            fontSize: 11, cursor: 'pointer', fontFamily: 'monospace',
+            border: `1px solid ${showExplainPanel ? 'var(--accent)' : 'var(--raised)'}`,
+            color: showExplainPanel ? 'var(--ai-model)' : 'var(--text-muted)',
+            fontSize: 'var(--fs-label)', cursor: 'pointer', fontFamily: 'monospace',
             display: 'flex', alignItems: 'center', gap: 6,
           }}
         >
-          🧠 AI Explain Panel {showExplainPanel ? '◀ Hide' : '▶ Show'}
+          <Brain size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> AI Explain Panel {showExplainPanel ? '◀ Hide' : '▶ Show'}
         </button>
       </div>
 
@@ -196,7 +197,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', flexDirection: 'column',
     height: '100%', width: '100%',
     background: '#020408',
-    color: '#f1f5f9',
+    color: 'var(--text-strong)',
     fontFamily: 'monospace, system-ui, sans-serif',
     overflow: 'hidden',
     position: 'relative',
@@ -205,7 +206,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', alignItems: 'center', gap: 8,
     padding: '4px 16px',
     background: '#060d18',
-    borderBottom: '1px solid #0a1628',
+    borderBottom: '1px solid var(--bg)',
     flexShrink: 0,
   },
   wsDot: {
@@ -213,22 +214,22 @@ const s: Record<string, React.CSSProperties> = {
     transition: 'background 0.3s ease',
   },
   wsLabel: {
-    fontSize: 10, fontWeight: 700, letterSpacing: 1.5,
+    fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: 1.5,
     transition: 'color 0.3s ease',
   },
   wsNote: {
-    fontSize: 10, color: '#334155', marginLeft: 'auto',
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginLeft: 'auto',
   },
   protectedBanner: {
     display: 'flex', alignItems: 'center', gap: 10,
     padding: '8px 20px',
     background: 'rgba(255,0,51,0.15)',
-    borderBottom: '2px solid #ff0033',
+    borderBottom: '2px solid var(--loss)',
     flexShrink: 0,
   },
-  protectedIcon: { fontSize: 16 },
+  protectedIcon: { fontSize: 'var(--fs-value)'},
   protectedText: {
-    fontSize: 12, color: '#fca5a5', fontWeight: 700, letterSpacing: 0.5,
+    fontSize: 'var(--fs-body)', color: 'var(--loss)', fontWeight: 700, letterSpacing: 0.5,
   },
   contentArea: {
     flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0,
@@ -240,7 +241,7 @@ const s: Record<string, React.CSSProperties> = {
     width: 260,
     flexShrink: 0,
     overflowY: 'auto',
-    borderLeft: '1px solid #1a2e4a',
+    borderLeft: '1px solid var(--raised)',
     background: 'rgba(6,13,24,0.97)',
   },
 };

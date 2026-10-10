@@ -101,6 +101,20 @@ class TestToDaily:
             result = da_mod.to_daily(df, min_bars=100)
         assert result is None
 
+    def test_daily_mode_refuses_non_datetime_index(self):
+        df = pd.DataFrame({"open": [1.0] * 150, "high": [2.0] * 150, "low": [0.5] * 150, "close": [1.5] * 150})
+        with patch.object(da_mod, "_INFERENCE_TIMEFRAME", "daily"):
+            assert da_mod.ensure_daily(df, min_bars=100) is None
+
+    def test_daily_mode_refuses_weekly_cadence(self):
+        idx = pd.date_range("2023-01-01", periods=150, freq="7D", tz="UTC")
+        df = pd.DataFrame(
+            {"open": 1.0, "high": 2.0, "low": 0.5, "close": 1.5, "volume": 10.0},
+            index=idx,
+        )
+        with patch.object(da_mod, "_INFERENCE_TIMEFRAME", "daily"):
+            assert da_mod.ensure_daily(df, min_bars=100) is None
+
     def test_intraday_mode_passthrough(self):
         df = _intraday(200, "1h")
         with patch.object(da_mod, "_INFERENCE_TIMEFRAME", "intraday"):
@@ -113,11 +127,11 @@ class TestToDaily:
             result = da_mod.to_daily(df, min_bars=100)
         assert result is None
 
-    def test_non_datetime_index_passthrough(self):
+    def test_non_datetime_index_is_refused_for_daily_serving(self):
         df = pd.DataFrame({"open": [1.0] * 200, "high": [2.0] * 200, "low": [0.5] * 200, "close": [1.5] * 200})
         with patch.object(da_mod, "_INFERENCE_TIMEFRAME", "daily"):
             result = da_mod.to_daily(df, min_bars=10)
-        assert result is not None  # passthrough
+        assert result is None
 
     def test_non_datetime_index_too_few(self):
         df = pd.DataFrame({"open": [1.0] * 5, "high": [2.0] * 5, "low": [0.5] * 5, "close": [1.5] * 5})
@@ -125,13 +139,12 @@ class TestToDaily:
             result = da_mod.to_daily(df, min_bars=100)
         assert result is None
 
-    def test_missing_ohlcv_columns_passthrough(self):
+    def test_missing_ohlcv_columns_are_refused(self):
         idx = pd.date_range("2024-01-01", periods=200, freq="1h", tz="UTC")
         df = pd.DataFrame({"close": np.random.randn(200)}, index=idx)
         with patch.object(da_mod, "_INFERENCE_TIMEFRAME", "daily"):
             result = da_mod.to_daily(df, min_bars=10)
-        # Missing open/high/low → passthrough
-        assert result is not None
+        assert result is None
 
     def test_timezone_naive_index_gets_localized(self):
         idx = pd.date_range("2024-01-01", periods=500, freq="1h")  # no tz
@@ -167,19 +180,18 @@ class TestToDaily:
             patch("pandas.DataFrame.resample", side_effect=RuntimeError("resample fail")),
         ):
             result = da_mod.to_daily(df, min_bars=10)
-        # Falls back to passthrough
-        assert result is not None or result is None  # either is acceptable
+        assert result is None
 
 
 # ── ensure_daily ──────────────────────────────────────────────────────────────
 
 
 class TestEnsureDaily:
-    def test_resamples_when_intraday(self):
+    def test_daily_serving_refuses_intraday_calendar_resampling(self):
         df = _intraday(500, "1h")
         with patch.object(da_mod, "_INFERENCE_TIMEFRAME", "daily"), patch.object(da_mod, "_MIN_DAILY_BARS", 5):
             result = da_mod.ensure_daily(df, min_bars=5)
-        assert result is not None
+        assert result is None
 
     def test_passthrough_when_already_daily(self):
         df = _daily(150)

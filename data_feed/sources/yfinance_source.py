@@ -15,7 +15,7 @@ The adapter runs yfinance.download() in a thread-pool executor so the
 async event loop is never blocked by the synchronous yfinance HTTP call.
 
 Symbol mapping is driven by the ``yfinance_ticker`` field in
-config/multi_source_feed.yaml (e.g. XAUUSD → "GC=F").
+config/multi_source_feed.yaml (e.g. EURUSD → "EURUSD=X"). Blank entries are explicit refusals.
 """
 
 from __future__ import annotations
@@ -54,6 +54,17 @@ class YFinanceSource:
     def __init__(self, period: str = "1d", interval: str = "1m") -> None:
         self._period = period
         self._interval = interval
+
+    def can_serve(self, symbol: str, cfg: dict[str, Any]) -> bool:
+        """Whether this source could price *symbol* at all — no I/O.
+
+        A blank ``yfinance_ticker`` is a deliberate configuration fact (Yahoo
+        delisted spot metals), not an outage. The caller uses this to SKIP the
+        source rather than call fetch() and treat the None as a failure.
+        """
+        if not _YF_AVAILABLE:
+            return False
+        return bool(cfg.get("yfinance_ticker"))
 
     async def fetch(self, symbol: str, cfg: dict[str, Any]) -> float | None:
         """

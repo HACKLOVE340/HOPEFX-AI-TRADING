@@ -10,25 +10,25 @@ import {
 } from './ui';
 import { extractApiError } from '../../lib/utils';
 import { ActionBanner } from '../../components/ActionBanner';
-
+import { ClipboardList, Link2, Lock, Search, Tag } from 'lucide-react';
 const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
 
 const LEVEL_COLORS: Record<string, string> = {
-  DEBUG:      '#475569',
-  INFO:       '#60a5fa',
-  COMPLIANCE: '#a78bfa',
-  CRITICAL:   '#f87171',
+  DEBUG:      'var(--text-muted)',
+  INFO:       'var(--link)',
+  COMPLIANCE: 'var(--ai-model)',
+  CRITICAL:   'var(--loss)',
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
-  ORDER:    '#22c55e',
-  RISK:     '#f87171',
-  STRATEGY: '#60a5fa',
-  GDPR:     '#a78bfa',
-  AUTH:     '#fbbf24',
-  ADMIN:    '#f97316',
-  SYSTEM:   '#94a3b8',
+  ORDER:    'var(--gain)',
+  RISK:     'var(--loss)',
+  STRATEGY: 'var(--link)',
+  GDPR:     'var(--ai-model)',
+  AUTH:     'var(--warn)',
+  ADMIN:    'var(--warn)',
+  SYSTEM:   'var(--text-dim)',
 };
 
 interface AuditRecord {
@@ -43,17 +43,34 @@ interface AuditRecord {
   signature: string | null;
 }
 
+/**
+ * The shape GET /api/superadmin/audit actually returns.
+ *
+ * This interface previously described a different API entirely — `id`,
+ * `timestamp`, `username`, `resource`, `resource_id`, `ip`, `status`, `details`
+ * — none of which the endpoint has ever sent. TypeScript did not catch it
+ * because the response is read from `res.data` as `any`, so every field
+ * resolved to `undefined` at runtime and the table rendered blank cells under
+ * a heading that claimed "15 total admin actions".
+ *
+ * `resource_id` and `status` are gone rather than renamed: `AuditLogEntry` has
+ * no column for either, so any column bound to them can only ever be empty.
+ */
 interface SystemAuditEntry {
-  id: string;
-  timestamp: string;
-  user_id: string;
-  username: string;
+  event_id: string;
+  created_at: string;
+  /** user_id or system component — NOT NULL on AuditLogEntry. */
+  actor: string;
+  user_id: string | null;
+  /** NOT NULL on AuditLogEntry; `event_type` is the nullable secondary label. */
   action: string;
-  resource: string;
-  resource_id: string;
-  ip: string;
-  status: string;
-  details: Record<string, unknown>;
+  event_type: string | null;
+  /** ORDER | RISK | KYC | SYSTEM */
+  category: string;
+  /** INFO | COMPLIANCE | CRITICAL */
+  level: string;
+  ip_address: string | null;
+  detail: string;
 }
 
 const AuditTrailSection: React.FC = () => {
@@ -170,17 +187,17 @@ const AuditTrailSection: React.FC = () => {
       <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
-        <KpiTile label="Total Records" value={total.toLocaleString()} icon="📋" accent="#a78bfa" />
-        <KpiTile label="Showing" value={filtered.length} icon="🔍" accent="#60a5fa" />
-        <KpiTile label="Categories" value={categories.length} icon="🏷️" accent="#22c55e" />
-        <KpiTile label="Hash-Chained" value="Yes" icon="🔗" accent="#4ade80" sub="Tamper-evident" />
+        <KpiTile label="Total Records" value={total.toLocaleString()} icon={<ClipboardList size={18} aria-hidden />} accent="var(--ai-model)" />
+        <KpiTile label="Showing" value={filtered.length} icon={<Search size={18} aria-hidden />} accent='var(--focus)' />
+        <KpiTile label="Categories" value={categories.length} icon={<Tag size={18} aria-hidden />} accent="var(--gain)" />
+        <KpiTile label="Hash-Chained" value="Yes" icon={<Link2 size={18} aria-hidden />} accent="var(--gain)" sub="Tamper-evident" />
       </div>
 
       {/* Main tab switcher */}
       <div style={{ display: 'flex', gap: 4, marginBottom: 16 }}>
         {(['compliance', 'system'] as const).map(t => (
-          <button key={t} onClick={() => setMainTab(t)} style={{ background: mainTab === t ? '#1e293b' : 'transparent', border: `1px solid ${mainTab === t ? '#475569' : '#1e293b'}`, borderRadius: 8, color: mainTab === t ? '#f8fafc' : '#64748b', padding: '7px 16px', fontSize: 13, cursor: 'pointer' }}>
-            {{ compliance: '🔗 Compliance Audit Trail', system: '📋 System Audit Log' }[t]}
+          <button key={t} onClick={() => setMainTab(t)} style={{ background: mainTab === t ? 'var(--raised)' : 'transparent', border: `1px solid ${mainTab === t ? 'var(--text-muted)' : 'var(--raised)'}`, borderRadius: 8, color: mainTab === t ? 'var(--text-strong)' : 'var(--text-muted)', padding: '7px 16px', fontSize: 'var(--fs-body)', cursor: 'pointer' }}>
+            {{ compliance: <><Link2 size="1em" aria-hidden="true" /> Compliance Audit Trail</>, system: <><ClipboardList size="1em" aria-hidden="true" /> System Audit Log</> }[t]}
           </button>
         ))}
       </div>
@@ -191,9 +208,9 @@ const AuditTrailSection: React.FC = () => {
       <div style={{
         background: 'rgba(167,139,250,0.05)', border: '1px solid #4c1d95',
         borderRadius: 10, padding: '12px 16px', marginBottom: 16,
-        display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: '#a78bfa',
+        display: 'flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-body)', color: 'var(--ai-model)',
       }}>
-        <span style={{ fontSize: 16 }}>🔒</span>
+        <span style={{ fontSize: 'var(--fs-value)'}}><Lock size="1em" aria-hidden /></span>
         <span>
           <strong>Tamper-evident audit trail</strong> — SHA-256 hash-chained records meeting SEC Rule 17a-4 and CFTC requirements.
           Each record links to the previous via cryptographic hash. Export for regulatory submission.
@@ -224,14 +241,14 @@ const AuditTrailSection: React.FC = () => {
           label="Export NDJSON"
           onClick={exportTrail}
           loading={busy}
-          accent="#a78bfa"
+          accent="var(--ai-model)"
           size="sm"
         />
       </div>
 
-      <SectionCard title="Immutable Audit Trail" icon="🔗" accent="#a78bfa" noPad>
+      <SectionCard title="Immutable Audit Trail" icon={<Link2 size={18} aria-hidden />} accent="var(--ai-model)" noPad>
         {filtered.length === 0 ? (
-          <div style={{ color: '#475569', fontSize: 13, textAlign: 'center', padding: 32 }}>No audit records match this filter</div>
+          <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 32 }}>No audit records match this filter</div>
         ) : (
           <div>
             {filtered.map((r, i) => (
@@ -241,64 +258,64 @@ const AuditTrailSection: React.FC = () => {
                   style={{
                     display: 'flex', alignItems: 'center', gap: 12,
                     padding: '10px 16px', cursor: 'pointer',
-                    borderBottom: '1px solid #0f172a',
+                    borderBottom: '1px solid var(--hairline)',
                     background: expanded === r.sequence ? '#0f1f35' : 'transparent',
                   }}
                 >
                   {/* Sequence */}
-                  <span style={{ fontSize: 10, color: '#334155', fontFamily: 'monospace', minWidth: 50, flexShrink: 0 }}>
+                  <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontFamily: 'monospace', minWidth: 50, flexShrink: 0 }}>
                     #{r.sequence}
                   </span>
                   {/* Level */}
                   <span style={{
-                    fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 3,
-                    background: `${LEVEL_COLORS[r.level] ?? '#94a3b8'}22`,
-                    color: LEVEL_COLORS[r.level] ?? '#94a3b8',
+                    fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 6px', borderRadius: 3,
+                    background: `${LEVEL_COLORS[r.level] ?? 'var(--text-dim)'}22`,
+                    color: LEVEL_COLORS[r.level] ?? 'var(--text-dim)',
                     minWidth: 80, textAlign: 'center', flexShrink: 0,
                   }}>
                     {r.level}
                   </span>
                   {/* Category */}
                   <span style={{
-                    fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 3,
-                    background: `${CATEGORY_COLORS[r.category] ?? '#94a3b8'}22`,
-                    color: CATEGORY_COLORS[r.category] ?? '#94a3b8',
+                    fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 6px', borderRadius: 3,
+                    background: `${CATEGORY_COLORS[r.category] ?? 'var(--text-dim)'}22`,
+                    color: CATEGORY_COLORS[r.category] ?? 'var(--text-dim)',
                     minWidth: 70, textAlign: 'center', flexShrink: 0,
                   }}>
                     {r.category}
                   </span>
                   {/* Actor + Action */}
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ fontSize: 12, color: '#94a3b8' }}>{r.actor}</span>
-                    <span style={{ fontSize: 12, color: '#475569', margin: '0 6px' }}>→</span>
-                    <span style={{ fontSize: 12, color: '#f1f5f9', fontWeight: 600 }}>{r.action}</span>
+                    <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>{r.actor}</span>
+                    <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', margin: '0 6px' }}>→</span>
+                    <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-strong)', fontWeight: 600 }}>{r.action}</span>
                   </div>
                   {/* Hash (truncated) */}
-                  <span style={{ fontSize: 10, fontFamily: 'monospace', color: '#334155', flexShrink: 0 }}>
+                  <span style={{ fontSize: 'var(--fs-micro)', fontFamily: 'monospace', color: 'var(--text-faint)', flexShrink: 0 }}>
                     {r.hash_chain?.slice(0, 12)}…
                   </span>
                   {/* Timestamp */}
-                  <span style={{ fontSize: 11, color: '#475569', flexShrink: 0 }}>{fmtDate(r.timestamp)}</span>
-                  <span style={{ fontSize: 10, color: '#334155' }}>{expanded === r.sequence ? '▲' : '▼'}</span>
+                  <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', flexShrink: 0 }}>{fmtDate(r.timestamp)}</span>
+                  <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>{expanded === r.sequence ? '▲' : '▼'}</span>
                 </div>
                 {expanded === r.sequence && (
-                  <div style={{ background: '#050d1a', padding: '12px 16px', borderBottom: '1px solid #0f172a' }}>
+                  <div style={{ background: '#050d1a', padding: '12px 16px', borderBottom: '1px solid var(--hairline)' }}>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 10 }}>
                       <div>
-                        <div style={{ fontSize: 10, color: '#475569', fontWeight: 600, marginBottom: 4 }}>FULL HASH CHAIN</div>
-                        <div style={{ fontSize: 11, fontFamily: 'monospace', color: '#a78bfa', wordBreak: 'break-all' }}>{r.hash_chain}</div>
+                        <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontWeight: 600, marginBottom: 4 }}>FULL HASH CHAIN</div>
+                        <div style={{ fontSize: 'var(--fs-label)', fontFamily: 'monospace', color: 'var(--ai-model)', wordBreak: 'break-all' }}>{r.hash_chain}</div>
                       </div>
                       {r.signature && (
                         <div>
-                          <div style={{ fontSize: 10, color: '#475569', fontWeight: 600, marginBottom: 4 }}>SIGNATURE</div>
-                          <div style={{ fontSize: 11, fontFamily: 'monospace', color: '#60a5fa', wordBreak: 'break-all' }}>{r.signature}</div>
+                          <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontWeight: 600, marginBottom: 4 }}>SIGNATURE</div>
+                          <div style={{ fontSize: 'var(--fs-label)', fontFamily: 'monospace', color: 'var(--link)', wordBreak: 'break-all' }}>{r.signature}</div>
                         </div>
                       )}
                     </div>
                     {Object.keys(r.data ?? {}).length > 0 && (
                       <div>
-                        <div style={{ fontSize: 10, color: '#475569', fontWeight: 600, marginBottom: 4 }}>DATA PAYLOAD</div>
-                        <pre style={{ fontSize: 11, color: '#94a3b8', background: '#0f172a', padding: '8px 10px', borderRadius: 6, overflow: 'auto', margin: 0 }}>
+                        <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontWeight: 600, marginBottom: 4 }}>DATA PAYLOAD</div>
+                        <pre style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', background: 'var(--surface)', padding: '8px 10px', borderRadius: 6, overflow: 'auto', margin: 0 }}>
                           {JSON.stringify(r.data, null, 2)}
                         </pre>
                       </div>
@@ -314,9 +331,9 @@ const AuditTrailSection: React.FC = () => {
       {/* Pagination */}
       {total > 100 && (
         <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 16, alignItems: 'center' }}>
-          <ActionBtn label="← Prev" onClick={() => load(page - 1)} accent="#475569" size="sm" disabled={page <= 1} />
-          <span style={{ fontSize: 13, color: '#64748b' }}>Page {page} of {Math.ceil(total / 100)}</span>
-          <ActionBtn label="Next →" onClick={() => load(page + 1)} accent="#475569" size="sm" disabled={records.length < 100} />
+          <ActionBtn label="← Prev" onClick={() => load(page - 1)} accent="var(--text-muted)" size="sm" disabled={page <= 1} />
+          <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Page {page} of {Math.ceil(total / 100)}</span>
+          <ActionBtn label="Next →" onClick={() => load(page + 1)} accent="var(--text-muted)" size="sm" disabled={records.length < 100} />
         </div>
       )}
         </>
@@ -330,41 +347,53 @@ const AuditTrailSection: React.FC = () => {
               <Input label="" placeholder="Search user, action, resource…" value={sysSearch} onChange={e => setSysSearch(e.target.value)} />
             </div>
             <ActionBtn label="Search" onClick={() => loadSysAudit(1)} loading={sysLoading} size="sm" />
-            <ActionBtn label="Export CSV" onClick={exportSysAudit} loading={busy} accent="#60a5fa" size="sm" />
+            <ActionBtn label="Export CSV" onClick={exportSysAudit} loading={busy} accent='var(--focus)' size="sm" />
           </div>
 
-          <SectionCard title="System Audit Log" icon="📋" accent="#60a5fa"
+          <SectionCard title="System Audit Log" icon={<ClipboardList size={18} aria-hidden />} accent='var(--focus)'
             subtitle={`${sysTotal.toLocaleString()} total admin actions`} noPad>
             {sysLoading ? (
               <LoadingRows rows={6} />
             ) : sysEntries.length === 0 ? (
-              <EmptyState compact icon="📋" title="No audit entries found" description="System audit events will appear here as platform actions are recorded." links={[{ label: 'Audit Log', href: '/audit', icon: '🔍' }]} />
+              <EmptyState compact icon={ClipboardList} title="No audit entries found" description="System audit events will appear here as platform actions are recorded." links={[{ label: 'Audit Log', href: '/audit', icon: <Search size={16} aria-hidden /> }]} />
             ) : (
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
                 <thead>
-                  <tr style={{ borderBottom: '1px solid #1e293b' }}>
-                    {['User', 'Action', 'Resource', 'Resource ID', 'IP', 'Status', 'Timestamp'].map(h => (
-                      <th key={h} style={{ padding: '8px 12px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>{h}</th>
+                  {/* 'Resource ID' is gone: AuditLogEntry has no such column, so it
+                      rendered '—' on every row forever. Every other header here read a
+                      field the API never sent — username, action, resource, ip, status —
+                      while the API sent event_type, ip_address, created_at and (now)
+                      actor, action, category, level. The result was a page reporting
+                      "15 total admin actions" above 15 rows showing a bare UUID and
+                      nothing else: no action, no resource, no time. The records were
+                      complete the whole time; only the read was wrong. */}
+                  <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                    {['User', 'Action', 'Category', 'IP', 'Level', 'Timestamp'].map(h => (
+                      <th key={h} style={{ padding: '8px 12px', textAlign: 'left', fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {sysEntries.map((e) => (
-                    <tr key={e.id} className="sa-row" style={{ borderBottom: '1px solid #0f172a' }}>
+                    <tr key={e.event_id} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)' }}>
                       <td style={{ padding: '8px 12px' }}>
-                        <div style={{ fontSize: 12, fontWeight: 600, color: '#f1f5f9' }}>{e.username}</div>
-                        <div style={{ fontSize: 10, fontFamily: 'monospace', color: '#475569' }}>{e.user_id}</div>
+                        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{e.actor || '—'}</div>
+                        <div style={{ fontSize: 'var(--fs-micro)', fontFamily: 'monospace', color: 'var(--text-faint)' }}>{e.user_id}</div>
                       </td>
-                      <td style={{ padding: '8px 12px', fontWeight: 600, color: '#a78bfa', fontSize: 12 }}>{e.action}</td>
-                      <td style={{ padding: '8px 12px', fontSize: 11 }}>
-                        <span style={{ background: '#1e293b', padding: '2px 6px', borderRadius: 3, color: '#94a3b8', fontSize: 10, fontWeight: 700, textTransform: 'uppercase' }}>{e.resource}</span>
+                      <td style={{ padding: '8px 12px', fontWeight: 600, color: 'var(--ai-model)', fontSize: 'var(--fs-body)'}}>
+                        <div>{e.action || e.event_type || '—'}</div>
+                        {e.detail && <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 400, color: 'var(--text-muted)' }}>{e.detail}</div>}
                       </td>
-                      <td style={{ padding: '8px 12px', fontFamily: 'monospace', fontSize: 11, color: '#60a5fa' }}>{e.resource_id || '—'}</td>
-                      <td style={{ padding: '8px 12px', fontFamily: 'monospace', fontSize: 11, color: '#334155' }}>{e.ip}</td>
+                      <td style={{ padding: '8px 12px', fontSize: 'var(--fs-label)'}}>
+                        {e.category
+                          ? <span style={{ background: 'var(--raised)', padding: '2px 6px', borderRadius: 3, color: 'var(--text-dim)', fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase' }}>{e.category}</span>
+                          : <span style={{ color: 'var(--text-faint)' }}>—</span>}
+                      </td>
+                      <td style={{ padding: '8px 12px', fontFamily: 'monospace', fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>{e.ip_address || '—'}</td>
                       <td style={{ padding: '8px 12px' }}>
-                        <span style={{ fontSize: 11, fontWeight: 700, color: e.status === 'success' ? '#4ade80' : '#f87171' }}>{e.status}</span>
+                        <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: e.level === 'CRITICAL' ? 'var(--loss)' : e.level === 'COMPLIANCE' ? 'var(--warn)' : 'var(--gain)' }}>{e.level || '—'}</span>
                       </td>
-                      <td style={{ padding: '8px 12px', fontSize: 11, color: '#475569', whiteSpace: 'nowrap' }}>{fmtDate(e.timestamp)}</td>
+                      <td style={{ padding: '8px 12px', fontSize: 'var(--fs-label)', color: 'var(--text-faint)', whiteSpace: 'nowrap' }}>{fmtDate(e.created_at)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -374,9 +403,9 @@ const AuditTrailSection: React.FC = () => {
 
           {sysTotal > 50 && (
             <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 16, alignItems: 'center' }}>
-              <ActionBtn label="← Prev" onClick={() => loadSysAudit(sysPage - 1)} accent="#475569" size="sm" disabled={sysPage <= 1} />
-              <span style={{ fontSize: 13, color: '#64748b' }}>Page {sysPage} of {Math.ceil(sysTotal / 50)}</span>
-              <ActionBtn label="Next →" onClick={() => loadSysAudit(sysPage + 1)} accent="#475569" size="sm" disabled={sysEntries.length < 50} />
+              <ActionBtn label="← Prev" onClick={() => loadSysAudit(sysPage - 1)} accent="var(--text-muted)" size="sm" disabled={sysPage <= 1} />
+              <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Page {sysPage} of {Math.ceil(sysTotal / 50)}</span>
+              <ActionBtn label="Next →" onClick={() => loadSysAudit(sysPage + 1)} accent="var(--text-muted)" size="sm" disabled={sysEntries.length < 50} />
             </div>
           )}
         </>

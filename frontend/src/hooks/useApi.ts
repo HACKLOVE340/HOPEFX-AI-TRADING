@@ -6,9 +6,11 @@
 
 import axios, { type AxiosInstance } from 'axios';
 import { useStore } from '../store';
+import { getApiBase } from '../lib/utils';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const BASE_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? '/api';
+// `?? '/api'` here resolved an empty VITE_API_URL to '' rather than '/api',
+// which makes axios resolve every path against the page origin. See getApiBase.
+const BASE_URL = getApiBase();
 
 export const api: AxiosInstance = axios.create({
   baseURL: BASE_URL,
@@ -163,7 +165,14 @@ api.interceptors.request.use(async (config) => {
   // be null until _silentRefresh() runs; the response interceptor handles
   // the 401 that results and retries transparently.
   const token = useStore.getState().token;
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+    // Some preview proxies strip the standard `Authorization` header while
+    // forwarding custom headers untouched. Send the same token under a
+    // second header so the session survives that hop; the server checks
+    // `X-Access-Token` as a fallback credential source.
+    config.headers['X-Access-Token'] = token;
+  }
 
   // Inject CSRF header on state-changing requests to non-exempt paths.
   const method  = (config.method ?? '').toLowerCase();
@@ -172,7 +181,15 @@ api.interceptors.request.use(async (config) => {
 
   if (CSRF_PROTECTED_METHODS.has(method) && !isExempt) {
     const csrfToken = await _getCsrfToken();
-    if (csrfToken) config.headers[CSRF_HEADER] = csrfToken;
+    if (csrfToken) {
+      // Bound after the await, not written through the parameter.
+      // `require-atomic-updates` is right to flag the shorter form: between
+      // requesting the token and writing it, another interceptor can have
+      // replaced `config.headers`, and the header would land on an object
+      // this request no longer sends.
+      const headers = config.headers;
+      headers[CSRF_HEADER] = csrfToken;
+    }
   }
 
   return config;
@@ -183,9 +200,23 @@ api.interceptors.request.use(async (config) => {
 // The httpOnly refresh-token cookie is sent automatically by the browser —
 // no token needs to be read from localStorage or the request body.
 // On success the new access token is stored in Zustand memory only.
-// On failure the session is cleared and the user is sent to /login.
+// On a DEFINITIVE refresh rejection (401/403 — the refresh token itself is
+// invalid or expired) the session is cleared and the user is sent to /login.
+// A TRANSIENT refresh failure (timeout / network / 429 / 5xx) is NOT treated
+// as a logout: it says nothing about whether the session is valid, so the
+// request is simply rejected and the next one tries the refresh again.
 
-let _refreshPromise: Promise<string | null> | null = null;
+/** The result of one silent-refresh attempt. */
+export interface _RefreshOutcome {
+  /** A fresh access token, or null when none could be minted. */
+  token: string | null;
+  /** True ONLY when the refresh endpoint definitively rejected the session
+   *  (401/403). A transient failure (timeout / network / 429 / 5xx) leaves
+   *  this false — it must never end the session on its own. */
+  definite: boolean;
+}
+
+let _refreshPromise: Promise<_RefreshOutcome> | null = null;
 
 // Bare axios calls in this function have no baseURL/timeout/interceptors of
 // their own (see _fetchCsrfToken above for why: avoids the interceptor calling
@@ -203,18 +234,38 @@ export function _isDefiniteAuthRejection(err: unknown): boolean {
 }
 
 async function _refreshRequest(): Promise<string | null> {
-  // Send with credentials so the browser includes the httpOnly
-  // hopefx_refresh_token cookie scoped to /api/auth/refresh.
+  // Cookie-blocked environments (cross-site iframes on WebKit/iOS block ALL
+  // third-party cookies) never store the httpOnly hopefx_refresh_token, so
+  // the body fallback is mandatory there. Send the in-memory refresh token
+  // when we have one; the server accepts body OR cookie and still honors
+  // the cookie for regular browser sessions.
+  const storedRefresh = useStore.getState().refreshToken;
   const res = await axios.post(
     `${BASE_URL}/auth/refresh`,
-    {},
+    storedRefresh ? { refresh_token: storedRefresh } : {},
     { withCredentials: true, timeout: _REFRESH_TIMEOUT_MS },
   );
-  const { access_token } = res.data as { access_token: string };
+  const { access_token, refresh_token } = res.data as {
+    access_token: string;
+    refresh_token?: string;
+  };
+  // Refresh rotates the refresh token — keep the new one or the next
+  // rotation attempt will present a revoked token.
+  if (refresh_token) useStore.getState().setRefreshToken(refresh_token);
   return access_token || null;
 }
 
-async function _silentRefresh(): Promise<string | null> {
+/** Honor a 429's Retry-After header (capped) when backing off. */
+function _retryAfterMs(err: unknown): number | null {
+  const headers = (err as { response?: { headers?: Record<string, string> } })?.response?.headers;
+  const raw = headers?.['retry-after'] ?? headers?.['Retry-After'];
+  if (!raw) return null;
+  const secs = Number(raw);
+  if (!Number.isFinite(secs) || secs < 0) return null;
+  return Math.min(secs * 1000, 10_000);
+}
+
+async function _silentRefresh(): Promise<_RefreshOutcome> {
   // Deduplicate: if a refresh is already in-flight, wait for it.
   if (_refreshPromise) return _refreshPromise;
 
@@ -226,41 +277,49 @@ async function _silentRefresh(): Promise<string | null> {
       } catch (err) {
         if (_isDefiniteAuthRejection(err)) {
           // The refresh token itself was rejected — genuinely no session.
-          return null;
+          return { token: null, definite: true };
         }
-        // Transient failure (timeout / network blip / 5xx) says nothing about
-        // whether the session is valid. Retry once after a short pause rather
-        // than immediately treating a slow network the same as "not logged
-        // in" — this was previously indistinguishable and would force-log-out
-        // a user whose session was fine but whose network hiccuped.
-        await new Promise((r) => setTimeout(r, 1500));
+        // Transient failure (timeout / network blip / 429 / 5xx) says nothing
+        // about whether the session is valid. Retry once after a short pause
+        // (honoring Retry-After when the server rate-limited us) rather than
+        // immediately treating a slow network the same as "not logged in" —
+        // this was previously indistinguishable and would force-log-out a
+        // user whose session was fine but whose network hiccuped.
+        await new Promise((r) => setTimeout(r, _retryAfterMs(err) ?? 1500));
         try {
           access_token = await _refreshRequest();
-        } catch {
-          return null; // still failing after a retry — give up gracefully
+        } catch (err2) {
+          if (_isDefiniteAuthRejection(err2)) {
+            return { token: null, definite: true };
+          }
+          // Still failing after a retry — give up gracefully, but mark the
+          // outcome TRANSIENT so the caller does not end the session.
+          return { token: null, definite: false };
         }
       }
-      if (!access_token) return null;
+      if (!access_token) return { token: null, definite: false };
 
       // Use persisted user from store; if missing, fetch from /me.
       let { user } = useStore.getState();
       if (!user) {
         try {
           const meRes = await axios.get(`${BASE_URL}/auth/me`, {
-            headers: { Authorization: `Bearer ${access_token}` },
+            headers: { Authorization: `Bearer ${access_token}`, 'X-Access-Token': access_token },
             timeout: _REFRESH_TIMEOUT_MS,
           });
           user = meRes.data as import('../store').User;
         } catch {
-          // /me failed — can't restore session without user profile
-          return null;
+          // /me failed — can't restore session without user profile. Not a
+          // definite rejection: the token was minted, the profile fetch did
+          // not answer.
+          return { token: null, definite: false };
         }
       }
       // Store in Zustand memory only — never in localStorage.
       useStore.getState().setAuth(access_token, user);
-      return access_token;
+      return { token: access_token, definite: false };
     } catch {
-      return null;
+      return { token: null, definite: false };
     } finally {
       _refreshPromise = null;
     }
@@ -280,7 +339,7 @@ function _redirectToLogin(): void {
 api.interceptors.response.use(
   (res) => res,
   async (err) => {
-    const original = err.config as typeof err.config & { _retried?: boolean; _csrfRetried?: boolean };
+    const original = err.config as typeof err.config & { _retried?: number; _csrfRetried?: boolean };
     // Only attempt refresh on 401, once per request, and not for auth endpoints
     // themselves (login/refresh/logout) to avoid infinite loops.
     const isAuthEndpoint = original?.url?.includes('/auth/login') ||
@@ -301,18 +360,53 @@ api.interceptors.response.use(
     }
 
     if (err?.response?.status === 401 && !isAuthEndpoint) {
-      if (!original._retried) {
-        original._retried = true;
-        const newToken = await _silentRefresh();
-        if (newToken) {
+      // An anonymous request (no token in the store — e.g. a public-page
+      // widget probing an authed endpoint) getting 401 is NORMAL. There is
+      // no session to refresh or clear, and redirecting to /login here
+      // yanks logged-out visitors off public pages — and worse, races a
+      // just-completed login. Only run the refresh/logout machinery when a
+      // session actually exists to defend.
+      const hadSession = !!useStore.getState().token;
+      if (!hadSession) {
+        return Promise.reject(err);
+      }
+      // Up to two silent-refresh retries per request. A second 401 after a
+      // successful refresh is usually a token-rotation race (another tab
+      // rotated and blacklisted the token this request carried) — the
+      // request interceptor re-reads the store on every retry, so a fresh
+      // refresh heals it. Only a DEFINITIVE refresh rejection ends the
+      // session; a transient refresh failure never logs the user out.
+      const attempt = original._retried ?? 0;
+      if (attempt < 2) {
+        original._retried = attempt + 1;
+        const outcome = await _silentRefresh();
+        if (outcome.token) {
           // Retry the original request with the new token.
-          original.headers = { ...original.headers, Authorization: `Bearer ${newToken}` };
+          original.headers = {
+            ...original.headers,
+            Authorization: `Bearer ${outcome.token}`,
+            'X-Access-Token': outcome.token,
+          };
           return api(original);
         }
+        if (outcome.definite) {
+          // The refresh token itself was rejected — genuinely no session.
+          useStore.getState().clearAuth();
+          _redirectToLogin();
+        }
+        // Transient refresh failure — leave the session alone. The request
+        // is rejected so the caller can surface the error; the next request
+        // (or poller tick) attempts the refresh again and self-heals.
+        return Promise.reject(err);
       }
-      // Either already retried or refresh failed — clear session and redirect.
-      useStore.getState().clearAuth();
-      _redirectToLogin();
+      // Retries exhausted and the request still 401s. End the session only
+      // when the refresh endpoint definitively rejected it.
+      const outcome = await _silentRefresh();
+      if (outcome.definite) {
+        useStore.getState().clearAuth();
+        _redirectToLogin();
+      }
+      return Promise.reject(err);
     }
 
     return Promise.reject(err);
@@ -366,7 +460,16 @@ export const authApi = {
    * cookie and writes it (plus the user) into the store, returning the new
    * token or null if no valid session exists.
    */
-  restoreSession: (): Promise<string | null> => _silentRefresh(),
+  restoreSession: (): Promise<string | null> =>
+    _silentRefresh().then((o) => o.token),
+  /**
+   * Same restore, but keeps the definite/transient distinction so callers
+   * (AuthGuard) can tell "the session is genuinely gone" (definite: the
+   * refresh token was rejected) from "the refresh could not be attempted"
+   * (transient: network/timeout/rate-limit — the session may still be valid
+   * and must NOT be destroyed).
+   */
+  restoreSessionEx: (): Promise<_RefreshOutcome> => _silentRefresh(),
   register: (payload: { email: string; username: string; password: string }) =>
     api.post('/auth/register', payload),
   /** Grants the new-user trial. The account comes from the bearer token — call
@@ -383,8 +486,21 @@ export const authApi = {
 
 // ── Trading ───────────────────────────────────────────────────────────────────
 
+export interface SymbolSpec {
+  symbol: string;
+  description: string;
+  category: string;
+  pip_size: number;
+  lot_size: number;
+  min_lot: number;
+  max_lot: number;
+  margin_rate: number;
+}
+
 export const tradingApi = {
   positions:      ()              => api.get('/trading/positions'),
+  /** Instrument catalogue — the server's pip and contract sizes (F5-01). */
+  symbols:        ()              => api.get<SymbolSpec[]>('/trading/symbols'),
   signals:        ()              => api.get('/trading/signals'),
   account:        ()              => api.get('/trading/account'),
   prices:         ()              => api.get<Record<string, { bid: number; ask: number; last: number; timestamp: number }>>('/trading/prices'),
@@ -393,6 +509,10 @@ export const tradingApi = {
     api.get(`/trading/ohlcv/${encodeURIComponent(symbol)}`, { params: { timeframe, limit }, timeout: 30_000 }),
   placeOrder:     (order: object) => api.post('/trading/orders', order),
   closePosition:  (id: string)    => api.delete(`/trading/positions/${id}`),
+  partialClosePosition: (id: string, quantity: number) =>
+    api.post(`/trading/positions/${id}/partial-close`, { quantity }),
+  modifyPosition: (id: string, payload: { stop_loss?: number; take_profit?: number; trailing_stop?: number }) =>
+    api.patch(`/trading/positions/${id}`, payload),
   closeAllPositions: ()           => api.delete('/trading/positions'),
   orders:         (params?: { status?: string; limit?: number; offset?: number }) =>
     api.get('/trading/orders', { params }),
@@ -410,6 +530,26 @@ export const tradingApi = {
   riskMetrics:    ()              => api.get('/trading/risk'),
   patterns: (symbol: string, timeframe = '1h', limit = 200, minConfidence = 0.5) =>
     api.get('/trading/patterns', { params: { symbol, timeframe, limit, min_confidence: minConfidence }, timeout: 30_000 }),
+};
+
+// ── Bot operations ────────────────────────────────────────────────────────────
+//
+// The bot's own surface, kept beside the trading client rather than inside it:
+// /status/live-trading/gate is the read-only pre-order gate, /kill-switch/status
+// takes no auth by design, and the engine controls are superadmin-served.
+
+export const botApi = {
+  engine:            ()              => api.get('/signals/engine'),
+  engineStatus:      ()              => api.get('/superadmin/engine/status'),
+  pauseTrading:      (reason: string) => api.post('/superadmin/engine/pause', { reason }),
+  resumeTrading:     ()              => api.post('/superadmin/engine/resume'),
+  killSwitch:        (enabled: boolean) => api.post('/superadmin/engine/kill-switch', { enabled }),
+  killSwitchStatus:  ()              => api.get('/kill-switch/status'),
+  gate:              ()              => api.get('/status/live-trading/gate'),
+  fills:             (limit = 50)    => api.get('/superadmin/trading/engine/fills', { params: { limit } }),
+  /** Per-user onboarding account. Starts a paper balance; does not start the engine. */
+  startPaper:        ()              => api.post('/trading/paper/start'),
+  stopPaper:         ()              => api.post('/trading/paper/stop'),
 };
 
 // ── Backtesting ───────────────────────────────────────────────────────────────
@@ -430,6 +570,98 @@ export const mlApi = {
   features: ()               => api.get('/ml/features'),
   // Inference health + safety gates (staleness, drift, fallback rate, calibration).
   health:   ()               => api.get('/ml/health'),
+  /** Live engine state: model version, feature count, OOS accuracy, last trained. */
+  engineHealth: ()           => api.get('/ml/engine-health'),
+  /** Built-in feature importances for a deployed MODEL (not a symbol).
+   *  The response's `method` says how they were derived — "uniform" means the
+   *  server measured nothing and returned 1/n per feature. See audit F232. */
+  featureImportance: (modelName: string, topN = 30) =>
+    api.get(`/ml/feature-importance/${encodeURIComponent(modelName)}`, { params: { top_n: topN } }),
+  /** Feature-drift report; explains itself in `message` when it lacks samples. */
+  driftReport: ()            => api.get('/ml/drift-report'),
+};
+
+// ── AI Core ───────────────────────────────────────────────────────────────────
+//
+// The read surface behind /ai-core (api/ai_core.py). Every call is a GET: the
+// consequential actions live in /api/safe-platform behind the Part 1B matrix
+// and 2FA, and a second, weaker door to them is not something the page needs.
+//
+// `budget` and `calls` return a WIDER body for a superadmin (per-operator
+// spend, every operator's calls) and a self-scoped one for an admin. The page
+// reads `scope` rather than the caller's role, so what it renders is what the
+// server actually returned.
+
+/**
+ * The support desk. Two surfaces, two roles — the customer's own thread and
+ * the operator queue — because the server gates them separately and a client
+ * that blurs them invites a button the server refuses.
+ */
+export const supportApi = {
+  // ── operator ──────────────────────────────────────────────────────────────
+  /** Tickets waiting on a person, oldest first. */
+  queue:   (unassignedOnly = false) =>
+    api.get('/support/queue', { params: { unassigned_only: unassignedOnly } }),
+  /** One queued ticket with its thread. */
+  thread:  (id: string) => api.get(`/support/queue/${id}`),
+  /** Take a ticket. 409 when another operator holds it — the detail names them. */
+  claim:   (id: string) => api.post(`/support/queue/${id}/claim`),
+  /** Put it back. Only the holder may. */
+  release: (id: string) => api.post(`/support/queue/${id}/release`),
+  /** Reply to the customer, on the record. */
+  reply:   (id: string, body: string) => api.post(`/support/queue/${id}/reply`, { body }),
+  /** Close it. A customer reply reopens it automatically. */
+  resolve: (id: string) => api.post(`/support/queue/${id}/resolve`),
+
+  // ── customer's own tickets ────────────────────────────────────────────────
+  myTickets: () => api.get('/support/tickets'),
+  myThread:  (id: string) => api.get(`/support/tickets/${id}`),
+  open:      (subject: string, body: string) => api.post('/support/tickets', { subject, body }),
+  say:       (id: string, body: string) => api.post(`/support/tickets/${id}/messages`, { body }),
+};
+
+export const aiCoreApi = {
+  /** One request for the header — chain, reachability, spend and call counts. */
+  summary:      ()               => api.get('/ai-core/summary'),
+  /** What this caller may do, as the server would decide it. */
+  capabilities: ()               => api.get('/ai-core/capabilities'),
+  /** The resolved chain per role, and which legs hold credentials. */
+  chain:        ()               => api.get('/ai-core/chain'),
+  /** Spend against the ceilings; scope depends on role. */
+  budget:       ()               => api.get('/ai-core/budget'),
+  /** Recent model calls. Prompts are SHA-256 digests, never text. */
+  calls:        (limit = 50)     => api.get('/ai-core/calls', { params: { limit } }),
+  /** Response-cache stats, or an explicit "not installed". */
+  cache:        ()               => api.get('/ai-core/cache'),
+  /** The latest eval report and what the promotion gate would do with it. */
+  evals:        ()               => api.get('/ai-core/evals'),
+  /** Live, read-only defensive evidence envelope for the AI Core workspace. */
+  defensiveIntelligence: () => api.get('/ai-core/defensive-intelligence'),
+  explanation:    (payload: { focus?: 'overall' | 'detectors' | 'capabilities' | 'unknowns'; task_id?: string }) =>
+    api.post('/ai-core/explanation', payload),
+  reviewTasks:   ()               => api.get('/ai-core/review-tasks'),
+  createReviewTask: (payload: { title: string; rationale: string; source?: string; evidence_digest?: string | null }) =>
+    api.post('/ai-core/review-tasks', payload),
+  decideReviewTask: (taskId: string, payload: { decision: 'accepted' | 'rejected' | 'deferred'; note?: string }) =>
+    api.post(`/ai-core/review-tasks/${taskId}/decision`, payload),
+  safeTool:      (tool: string) => api.post(`/ai-core/tools/${tool}`, {}),
+  presenceCapabilities: ()      => api.get('/ai-core/presence-capabilities'),
+  jobCatalog:     ()               => api.get('/ai-core/jobs/catalog'),
+  submitJob:      (payload: { job_type: 'report' | 'backtest' | 'walk_forward' | 'monte_carlo' | 'test_suite' | 'docs_check'; approval_ref: string; requested_by: string; profile?: 'smoke' | 'standard' | 'extended'; strategy_ref?: string | null }) => api.post('/ai-core/jobs', payload),
+  getJob:         (jobId: string)  => api.get(`/ai-core/jobs/${jobId}`),
+  cancelJob:      (jobId: string)  => api.post(`/ai-core/jobs/${jobId}/cancel`),
+  /** Which models each vendor currently serves. `provider` narrows it to one. */
+  models:       (provider?: string) =>
+    api.get('/ai-core/models', provider ? { params: { provider } } : undefined),
+
+  // ── concurrent generation ───────────────────────────────────────────────────
+  // Submit returns immediately with a job id; the screen polls `jobs` for every
+  // panel at once. That is what lets several generations run side by side
+  // instead of each one blocking the page.
+  generate:       (payload: { prompt: string; role?: string; label?: string }) =>
+    api.post('/safe-platform/generate', payload),
+  generateJobs:   ()               => api.get('/safe-platform/generate/jobs'),
+  cancelGenerate: (jobId: string)  => api.post(`/safe-platform/generate/${jobId}/cancel`, {}),
 };
 
 // ── Accounts / Teams ──────────────────────────────────────────────────────────
@@ -487,13 +719,13 @@ export const leaderboardApi = {
 // ── Performance ───────────────────────────────────────────────────────────────
 
 export const performanceApi = {
-  summary:     ()  => api.get('/performance/public'),
+  summary:     ()  => api.get('/performance/account'),
   // /api/trading/performance/summary is the authoritative endpoint
   tradingSummary: () => api.get('/trading/performance/summary'),
   equity:      ()  => api.get('/performance/equity-curve'),
-  equityCurve: ()  => api.get('/performance/equity-curve'),
+  equityCurve: ()  => api.get('/performance/account/equity-curve'),
   trades:      ()  => api.get('/trading/trades'),
-  weekly:      ()  => api.get('/performance/weekly-report/latest'),
+  weekly:      ()  => api.get('/performance/account/weekly'),
   weeklyList:  ()  => api.get('/performance/weekly-report/list'),
 };
 
@@ -501,6 +733,7 @@ export const performanceApi = {
 
 export const dataLayerApi = {
   health:         ()                   => api.get('/data-layer/health'),
+  feedStatus:     ()                   => api.get('/data-layer/feed-status'),
   tick:           (symbol = 'XAU_USD') => api.get('/data-layer/tick', { params: { symbol } }),
   sentiment:      ()                   => api.get('/data-layer/sentiment'),
   macro:          ()                   => api.get('/data-layer/macro'),
@@ -611,6 +844,11 @@ export const superadminApi = {
   paymentHistory:    (params?: Record<string, string>) => api.get('/superadmin/financial/payments', { params }),
   refundPayment:     (id: string, reason: string) => api.post(`/superadmin/financial/payments/${id}/refund`, { reason }),
   affiliateStats:    ()                        => api.get('/superadmin/financial/affiliates'),
+
+  // Refund policy — where a creator's money comes from when a settled sale is
+  // refunded. See monetization/refund_policy.py for what each option means.
+  refundPolicy:      ()                        => api.get('/superadmin/financial/refund-policy'),
+  setRefundPolicy:   (policy: string)          => api.put('/superadmin/financial/refund-policy', { policy }),
 
   // Chargebacks
   chargebacks:       (params?: Record<string, string | number>) => api.get('/superadmin/financial/chargebacks', { params }),
@@ -844,11 +1082,18 @@ export const superadminApi = {
 
 // ── Research ──────────────────────────────────────────────────────────────────
 
+export const NOTEBOOK_RESTRICTED_MESSAGE = 'Running notebook code is restricted to super admins (2FA).';
+
 export const researchApi = {
   listNotebooks:  ()                           => api.get('/research/notebooks'),
   createNotebook: (body: object)               => api.post('/research/notebooks', body),
   getNotebook:    (id: string)                 => api.get(`/research/notebooks/${id}`),
-  runNotebook:    (id: string)                 => api.post(`/research/notebooks/${id}/run`, {}),
+  runNotebook:    (id: string)                 =>
+    api.post(`/research/notebooks/${id}/run`, {}).catch((err) => {
+      // Execution is superadmin + 2FA only; a bare 403 told a trader nothing.
+      if (err?.response?.status === 403) throw new Error(NOTEBOOK_RESTRICTED_MESSAGE);
+      throw err;
+    }),
   deleteNotebook: (id: string)                 => api.delete(`/research/notebooks/${id}`),
   getTemplates:   ()                           => api.get('/research/templates'),
 };
@@ -952,7 +1197,7 @@ export const observabilityApi = {
 
 export const brainApi = {
   generateStrategy: (payload: object)          => api.post('/brain/generate-strategy', payload, { timeout: 180_000 }),
-  deployStrategy:   (payload: object)          => api.post('/brain/deploy-strategy', payload),
+  deployStrategy:   (payload: object)          => api.post('/brain/deploy-strategy', payload, { timeout: 240_000 }), // dry run first (§A24)
 };
 
 // ── Macro Data ────────────────────────────────────────────────────────────────
@@ -1215,9 +1460,13 @@ export const securityFixesApi = {
   approved:   (params?: Record<string, unknown>) => api.get('/security/fixes/approved', { params }),
   declined:   (params?: Record<string, unknown>) => api.get('/security/fixes/declined', { params }),
   stats:      ()                                 => api.get('/security/fixes/stats'),
-  approve:    (fixId: string, notes?: string)    => api.post('/security/fixes/approve', { fix_id: fixId, notes }),
-  decline:    (fixId: string, reason?: string)   => api.post('/security/fixes/decline', { fix_id: fixId, reason }),
-  scan:       ()                                 => api.post('/security/fixes/scan'),
+  // Backend request models are keyed by `endpoint`, not `fix_id`.
+  // Keep identity out of this payload: approve/decline derive the actor from
+  // the authenticated token and deliberately ignore client-supplied names.
+  approve:    (endpoint: string)                 => api.post('/security/fixes/approve', { endpoint }),
+  decline:    (endpoint: string, reason?: string)=> api.post('/security/fixes/decline', { endpoint, reason }),
+  scan:       (payload: { endpoint: string; code: string; severity?: 'high' | 'medium' | 'low'; rule?: string }) =>
+    api.post('/security/fixes/scan', payload),
 };
 
 // ── Affiliate API ─────────────────────────────────────────────────────────────
@@ -1425,17 +1674,152 @@ export const chatApi = {
 // Backend: api/chat.py — POST /api/chat (LLM agent with offline fallback).
 // Distinct from the community chatApi above (which is /api/chat/rooms/*).
 
+/** One image attached to an AI chat message: base64 without a data-URL prefix. */
+export interface ChatImagePayload {
+  media_type: string;
+  data_b64: string;
+}
+
+
+export interface AIChatStreamEvent {
+  type: 'delta' | 'done' | 'error';
+  text?: string;
+  response?: string;
+  session_id?: string | null;
+  provider?: string | null;
+  model?: string | null;
+  mode?: string;
+  grounded?: boolean;
+  notice?: string | null;
+  images_seen?: boolean | null;
+  tools?: unknown[];
+  message?: string;
+  partial?: boolean;
+}
+
+async function _streamChatRequest(
+  message: string,
+  sessionId: string | undefined,
+  images: ChatImagePayload[] | undefined,
+  generationId: string | undefined,
+  onEvent: (event: AIChatStreamEvent) => void | Promise<void>,
+  signal?: AbortSignal,
+): Promise<void> {
+  const body = {
+    message,
+    session_id: sessionId,
+    ...(images && images.length ? { images } : {}),
+    ...(generationId ? { generation_id: generationId } : {}),
+  };
+
+  const requestOnce = async (bearer: string | null, csrf: string | null): Promise<Response> => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (bearer) {
+      headers.Authorization = 'Bearer ' + bearer;
+      headers['X-Access-Token'] = bearer;
+    }
+    if (csrf) headers[CSRF_HEADER] = csrf;
+    return fetch(BASE_URL + '/chat/stream', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(body),
+      signal,
+    });
+  };
+
+  let bearer = useStore.getState().token;
+  let csrf = await _getCsrfToken();
+  let response = await requestOnce(bearer, csrf);
+
+  if (response.status === 401) {
+    const outcome = await _silentRefresh();
+    if (outcome.token) {
+      bearer = outcome.token;
+      response = await requestOnce(bearer, csrf);
+    }
+    // A transient refresh failure is NOT a logout — the stream request then
+    // fails with its 401 and the caller surfaces the error; the next request
+    // attempts the refresh again.
+  }
+
+  if (response.status === 403) {
+    const probe = await response.clone().json().catch(() => ({})) as { detail?: unknown };
+    if (String(probe?.detail ?? '').toLowerCase().includes('csrf')) {
+      resetCsrfCache();
+      csrf = await _fetchCsrfToken();
+      response = await requestOnce(bearer, csrf);
+    }
+  }
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({ detail: 'AI stream request failed.' }));
+    const err = Object.assign(new Error('AI stream request failed with status ' + response.status), {
+      response: { status: response.status, data },
+    });
+    throw err;
+  }
+  if (!response.body) throw new Error('AI stream response had no body.');
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = '';
+
+  const consumeLine = async (line: string) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    const event = JSON.parse(trimmed) as AIChatStreamEvent;
+    await onEvent(event);
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      pending += decoder.decode(value, { stream: true });
+      const lines = pending.split('\n');
+      pending = lines.pop() ?? '';
+      for (const line of lines) await consumeLine(line);
+    }
+    pending += decoder.decode();
+    if (pending.trim()) await consumeLine(pending);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export const aiAssistantApi = {
-  /** Send a message to the AI assistant. `session_id` isolates conversation
-   *  history (e.g. "assistant" vs "support"). Backend caps the round-trip at
-   *  25s, so allow a little headroom on the client. */
-  send:         (message: string, sessionId?: string) =>
-                  api.post('/chat', { message, session_id: sessionId }, { timeout: 35_000 }),
+  /** Send a message (and optionally images) to the AI assistant. `session_id`
+   *  isolates conversation history (e.g. "assistant" vs "support"). The model
+   *  is whatever the gateway chain on AI Core resolves to — possibly a local
+   *  model on a CPU — and the backend caps a turn at CHAT_TIMEOUT_S (90 s by
+   *  default), so the client allows that plus headroom. Images go to the
+   *  vision chain; each is `{ media_type, data_b64 }`, at most four. */
+  send:         (message: string, sessionId?: string, images?: ChatImagePayload[], generationId?: string) =>
+                  api.post(
+                    '/chat',
+                    { message, session_id: sessionId, ...(images && images.length ? { images } : {}),
+                      ...(generationId ? { generation_id: generationId } : {}) },
+                    { timeout: 130_000 },
+                  ),
+  /** Stream the same chat path as newline-delimited events. */
+  stream:       (
+                  message: string,
+                  sessionId: string | undefined,
+                  images: ChatImagePayload[] | undefined,
+                  generationId: string | undefined,
+                  onEvent: (event: AIChatStreamEvent) => void | Promise<void>,
+                  signal?: AbortSignal,
+                ) => _streamChatRequest(message, sessionId, images, generationId, onEvent, signal),
   /** Clear conversation history for a session. */
   clearHistory: (sessionId?: string) =>
                   api.delete('/chat/history', { params: sessionId ? { session_id: sessionId } : {} }),
   /** Readiness / configured backend probe. */
   status:       () => api.get('/chat/status'),
+  /** What the assistant raised on its own (risk thresholds) that this user has not seen. */
+  notices:      () => api.get('/chat/notices'),
+  /** Mark proactive notices seen — for this user only. */
+  noticesSeen:  (ids: string[]) => api.post('/chat/notices/seen', { ids }),
 };
 
 // ── Cloud Voice API (optional) ──────────────────────────────────────────────────
@@ -1549,6 +1933,8 @@ export const pnlApi = {
   drawdownCurve:    ()                                        => api.get('/pnl/drawdown-curve'),
   tradeLog:         (params?: Record<string, unknown>)        => api.get('/pnl/trade-log', { params }),
   openPositions:    ()                                        => api.get('/pnl/open-positions'),
+  /** Closed-trade history. Unlike tradeLog this accepts a `symbol` filter. */
+  history:          (params?: Record<string, unknown>)        => api.get('/pnl/history', { params }),
   export:           (format: 'csv' | 'json' = 'csv')         =>
                       api.get(`/pnl/export?format=${format}`, { responseType: 'blob' }),
 };
@@ -1557,8 +1943,12 @@ export const pnlApi = {
 // Backend: /api/brain/*
 
 export const aiStrategyApi = {
-  generate:         (payload: Record<string, unknown>)        => api.post('/brain/generate-strategy', payload),
-  deploy:           (payload: Record<string, unknown>)        => api.post('/brain/deploy-strategy', payload),
+  /** Up to three model calls of up to 120 s each, plus sandbox and backtest
+   *  time. The axios default (30 s) abandoned every real generation in the
+   *  browser while the server was still working on it. */
+  generate:         (payload: Record<string, unknown>)        => api.post('/brain/generate-strategy', payload, { timeout: 420_000 }),
+  // Deploy runs a dry run before anything goes live (§A24): up to STRATEGY_DRY_RUN_TIMEOUT_S (180 s) server-side.
+  deploy:           (payload: Record<string, unknown>)        => api.post('/brain/deploy-strategy', payload, { timeout: 240_000 }),
   history:          (params?: Record<string, unknown>)        => api.get('/brain/strategies', { params }),
   strategy:         (strategyId: string)                      => api.get(`/brain/strategies/${strategyId}`),
   deleteStrategy:   (strategyId: string)                      => api.delete(`/brain/strategies/${strategyId}`),
@@ -1619,4 +2009,14 @@ export const profilesListApi = {
   /** Paginated list of public trader profiles. */
   list:             (params?: { limit?: number; offset?: number; search?: string; sort_by?: string }) =>
                       api.get('/profiles', { params }),
+};
+
+// ── Admin Jobs (superadmin + 2FA) ────────────────────────────────────────────
+
+export const adminJobsApi = {
+  list:   ()                                   => api.get('/admin/jobs'),
+  start:  (id: string, options?: Record<string, string>) =>
+    api.post(`/admin/jobs/${id}/start`, options ? { options } : {}),
+  run:    (runId: string)                      => api.get(`/admin/jobs/runs/${runId}`),
+  cancel: (runId: string)                      => api.post(`/admin/jobs/runs/${runId}/cancel`),
 };

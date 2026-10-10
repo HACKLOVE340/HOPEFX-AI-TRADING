@@ -48,7 +48,7 @@ class ProductionConfigManager:
         if not key:
             raise SecureConfigError(
                 "CRITICAL: HOPEFX_ENCRYPTION_KEY not set. "
-                'Generate with: python -c "import secrets; logger.info(secrets.token_hex(32))" '
+                'Generate with: python -c "import secrets; print(secrets.token_hex(32))" '
                 "Then export HOPEFX_ENCRYPTION_KEY=<generated_key>"
             )
 
@@ -66,7 +66,7 @@ class ProductionConfigManager:
         salt = os.getenv("HOPEFX_SALT")
         if not salt:
             raise SecureConfigError(
-                'CRITICAL: HOPEFX_SALT not set. Generate with: python -c "import secrets; logger.error(secrets.token_hex(16))"'
+                'CRITICAL: HOPEFX_SALT not set. Generate with: python -c "import secrets; print(secrets.token_hex(16))"'
             )
 
         try:
@@ -104,7 +104,7 @@ class ProductionConfigManager:
         if not jwt_secret:
             raise SecureConfigError(
                 "SECURITY_JWT_SECRET is not set. "
-                'Generate with: python -c "import secrets; logger.info(secrets.token_urlsafe(48))"'
+                'Generate with: python -c "import secrets; print(secrets.token_urlsafe(48))"'
             )
         if len(jwt_secret) < 32:
             raise SecureConfigError(f"SECURITY_JWT_SECRET is too short ({len(jwt_secret)} chars). Must be >=32.")

@@ -111,11 +111,11 @@ export function regimeLabel(regime: string): string {
 
 export function regimeColor(regime: string): string {
   const map: Record<string, string> = {
-    trending_bull: '#00ff88',
+    trending_bull: 'var(--gain)',
     trending_bear: '#ff3366',
     ranging:       '#f59e0b',
-    volatile:      '#a855f7',
-    breakout:      '#00d4ff',
+    volatile:      'var(--accent)',
+    breakout:      'var(--q-mine)',
     reversal:      '#fbbf24',
   };
   return map[regime] ?? '#64748b';

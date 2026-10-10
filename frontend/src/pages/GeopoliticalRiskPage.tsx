@@ -9,9 +9,12 @@
  *                   live layer selector, embedded iframe deep-links
  */
 
+import { PageShell } from '../components/system/PageShell';
 import React, { memo, useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { PageHeader, CrossLinkBar } from '../components';
+import { RelatedPages } from '../components';
+import { Ban, BarChart3, Calendar, CalendarDays, Circle, CloudLightning, Flag, Flame, Fuel, Globe, Globe2, Hand, Landmark, LineChart, Link2, MapIcon, Medal, Microscope, Mountain, Newspaper, Plug, Radiation, Radio, Server, Shield, Ship, Swords, Waves, Zap } from 'lucide-react';
+import { CrossLinkBar } from '../components';
 import { useQuery } from '@tanstack/react-query';
 import { GeopoliticalPanel } from '../features/chart-bot';
 import {
@@ -19,56 +22,60 @@ import {
   queryKeys,
   type WorldMonitorViews,
 } from '../features/chart-bot/services/chart-api';
+import type { LucideIcon } from 'lucide-react';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const CRISIS_ICONS: Record<string, string> = {
-  ukraine_russia:   '⚔',
-  israel_gaza:      '🔥',
-  red_sea_houthi:   '🚢',
-  taiwan_strait:    '🌏',
-  sudan_africa:     '🌍',
-  korea_peninsula:  '☢',
+const CRISIS_ICONS: Record<string, LucideIcon> = {
+  ukraine_russia:   Swords,
+  israel_gaza:      Flame,
+  red_sea_houthi:   Ship,
+  taiwan_strait:    Globe,
+  sudan_africa:     Globe,
+  korea_peninsula:  Radiation,
 };
 
-const REGION_ICONS: Record<string, string> = {
-  global:                    '🌐',
-  americas:                  '🌎',
-  europe:                    '🏛',
-  middle_east_north_africa:  '🛢',
-  asia_pacific:              '🌏',
-  africa:                    '🌍',
-  oceania:                   '🪸',
+const REGION_ICONS: Record<string, LucideIcon> = {
+  global:                    Globe,
+  americas:                  Globe,
+  europe:                    Landmark,
+  middle_east_north_africa:  Fuel,
+  asia_pacific:              Globe,
+  africa:                    Globe,
+  oceania:                   Waves,
 };
 
-const LAYER_ICONS: Record<string, string> = {
-  conflicts:    '⚔',
-  hotspots:     '🔴',
-  sanctions:    '🚫',
-  weather:      '🌩',
-  outages:      '⚡',
-  natural:      '🌋',
-  military:     '🪖',
-  protests:     '✊',
-  nuclear:      '☢',
-  pipelines:    '🛢',
-  cables:       '🔌',
-  datacenters:  '🖥',
+// Components, not characters. A glyph here could not take the layer's colour,
+// rendered differently on every OS, and was announced literally by a screen
+// reader beside a label that already said the same word.
+const LAYER_ICONS: Record<string, LucideIcon> = {
+  conflicts:    Swords,
+  hotspots:     Flame,
+  sanctions:    Ban,
+  weather:      CloudLightning,
+  outages:      Zap,
+  natural:      Mountain,
+  military:     Shield,
+  protests:     Hand,
+  nuclear:      Radiation,
+  pipelines:    Fuel,
+  cables:       Plug,
+  datacenters:  Server,
 };
 
 const LAYER_COLORS: Record<string, string> = {
-  conflicts:    '#ff0033',
+  conflicts:    'var(--loss)',
   hotspots:     '#ff4444',
   sanctions:    '#ff6600',
-  weather:      '#3b82f6',
-  outages:      '#f59e0b',
-  natural:      '#ef4444',
-  military:     '#8b5cf6',
-  protests:     '#f97316',
+  weather:      'var(--link)',
+  outages:      'var(--warn)',
+  natural:      'var(--loss)',
+  military:     'var(--accent)',
+  protests:     'var(--warn)',
   nuclear:      '#22d3ee',
   pipelines:    '#84cc16',
-  cables:       '#06b6d4',
-  datacenters:  '#6366f1',
+  cables:       'var(--link)',
+  datacenters:  'var(--link)',
 };
 
 type TabGroup = 'crisis' | 'regions' | 'gold';
@@ -91,14 +98,14 @@ const LayerSelector = memo(({ allLayers, active, onChange }: LayerSelectorProps)
           key={layer}
           style={{
             ...s.layerBtn,
-            borderColor: on ? color : '#1e3a5f',
+            borderColor: on ? color : 'var(--accent-soft)',
             background: on ? `${color}18` : 'rgba(255,255,255,0.02)',
-            color: on ? color : '#475569',
+            color: on ? color : 'var(--text-faint)',
           }}
           onClick={() => onChange(layer)}
           title={`Toggle ${layer} layer`}
         >
-          <span>{LAYER_ICONS[layer] ?? '●'}</span>
+          <span>{(() => { const Icon = LAYER_ICONS[layer] ?? Circle; return <Icon size="1em" aria-hidden />; })()}</span>
           {layer}
         </button>
       );
@@ -180,7 +187,7 @@ const WorldMonitorSection = memo(({ data }: WorldMonitorSectionProps) => {
             style={{ ...s.groupBtn, ...(tabGroup === g ? s.groupBtnActive : {}) }}
             onClick={() => setTabGroup(g)}
           >
-            {g === 'crisis' ? '🔥 Crisis Zones' : g === 'regions' ? '🌐 All Regions' : '🥇 Gold Intel'}
+            {g === 'crisis' ? <><Flame size="1em" aria-hidden /> Crisis Zones</> : g === 'regions' ? <><Globe size="1em" aria-hidden /> All Regions</> : <><Medal size="1em" aria-hidden /> Gold Intel</>}
           </button>
         ))}
       </div>
@@ -193,7 +200,7 @@ const WorldMonitorSection = memo(({ data }: WorldMonitorSectionProps) => {
             style={{ ...s.tab, ...(activeCrisis === key ? s.tabActive : {}) }}
             onClick={() => setActiveCrisis(key)}
           >
-            {CRISIS_ICONS[key] ?? '⚑'} {data.crisis_labels[key] ?? key.replace(/_/g, ' ')}
+            {(() => { const I = CRISIS_ICONS[key] ?? Flag; return <I size="1em" aria-hidden />; })()} {data.crisis_labels[key] ?? key.replace(/_/g, ' ')}
           </button>
         ))}
         {tabGroup === 'regions' && regionKeys.map((key) => (
@@ -202,7 +209,7 @@ const WorldMonitorSection = memo(({ data }: WorldMonitorSectionProps) => {
             style={{ ...s.tab, ...(activeRegion === key ? s.tabActive : {}) }}
             onClick={() => setActiveRegion(key)}
           >
-            {REGION_ICONS[key] ?? '🗺'} {data.region_labels[key] ?? key.replace(/_/g, ' ')}
+            {(() => { const I = REGION_ICONS[key] ?? MapIcon; return <I size="1em" aria-hidden />; })()} {data.region_labels[key] ?? key.replace(/_/g, ' ')}
           </button>
         ))}
         {tabGroup === 'gold' && goldKeys.map((key) => (
@@ -211,7 +218,7 @@ const WorldMonitorSection = memo(({ data }: WorldMonitorSectionProps) => {
             style={{ ...s.tab, ...(activeGold === key ? s.tabActive : {}) }}
             onClick={() => setActiveGold(key)}
           >
-            {REGION_ICONS[key] ?? '🗺'} {GOLD_LABELS[key] ?? key.replace(/_/g, ' ')}
+            {(() => { const I = REGION_ICONS[key] ?? MapIcon; return <I size="1em" aria-hidden />; })()} {GOLD_LABELS[key] ?? key.replace(/_/g, ' ')}
           </button>
         ))}
       </div>
@@ -300,10 +307,9 @@ const GeopoliticalRiskPage: React.FC = () => {
   });
 
   return (
-    <div className="page-content">
-      <PageHeader
+    <PageShell width="wide"
         title="Geopolitical Risk Intelligence"
-        icon="🌍"
+        icon={Globe2}
         subtitle="Live conflict, sanctions, nuclear, infrastructure and instability data — XAU/USD safe-haven impact"
         breadcrumbs={[
           { label: 'Dashboard',    href: '/dashboard' },
@@ -313,28 +319,28 @@ const GeopoliticalRiskPage: React.FC = () => {
         actions={
           <div style={{ display: 'flex', gap: 8 }}>
             <Link to="/research"
-              style={{ background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.3)', borderRadius: 8, color: '#a78bfa', fontSize: 12, fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
-              🔬 Research
+              style={{ background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.3)', borderRadius: 8, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
+              <Microscope size="1em" aria-hidden /> Research
             </Link>
             <Link to="/correlation"
-              style={{ background: 'rgba(96,165,250,0.1)', border: '1px solid rgba(96,165,250,0.3)', borderRadius: 8, color: '#60a5fa', fontSize: 12, fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
-              📊 Correlation
+              style={{ background: 'rgba(96,165,250,0.1)', border: '1px solid rgba(96,165,250,0.3)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
+              <BarChart3 size="1em" aria-hidden /> Correlation
             </Link>
             <Link to="/nuclear"
-              style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, color: '#f87171', fontSize: 12, fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
-              ☢ Nuclear AI
+              style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
+              <Radiation size="1em" aria-hidden /> Nuclear AI
             </Link>
             <Link
               to="/trade"
               state={{ signal: { symbol: 'XAU/USD', direction: 'BUY' } }}
-              style={{ background: 'rgba(74,222,128,0.1)', border: '1px solid rgba(74,222,128,0.3)', borderRadius: 8, color: '#4ade80', fontSize: 12, fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}
+              style={{ background: 'rgba(74,222,128,0.1)', border: '1px solid rgba(74,222,128,0.3)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}
               title="Gold tends to rally during geopolitical risk — buy XAU/USD"
             >
-              ⚡ Trade XAU/USD
+              <Zap size="1em" aria-hidden /> Trade XAU/USD
             </Link>
           </div>
         }
-      />
+    >
 
       <div style={s.grid}>
         <div style={s.leftCol}>
@@ -352,14 +358,23 @@ const GeopoliticalRiskPage: React.FC = () => {
       </div>
 
       <CrossLinkBar title="Related" style={{ marginTop: 8 }} links={[
-        { label: 'Research',          href: '/research',    icon: '🔬', color: '#a78bfa' },
-        { label: 'Correlation',       href: '/correlation', icon: '🔗', color: '#60a5fa' },
-        { label: 'Economic Calendar', href: '/calendar',    icon: '📅', color: '#f97316' },
-        { label: 'Nuclear AI',        href: '/nuclear',     icon: '☢️', color: '#ef4444' },
-        { label: 'Signal Feed',       href: '/signals',     icon: '📡', color: '#4ade80' },
-        { label: 'Trade XAU/USD',     href: '/trade',       icon: '⚡', color: '#fbbf24' },
+        { label: 'Research',          href: '/research',    icon: Microscope, color: '#a78bfa' },
+        { label: 'Correlation',       href: '/correlation', icon: Link2, color: 'var(--focus)' },
+        { label: 'Economic Calendar', href: '/calendar',    icon: Calendar, color: '#f97316' },
+        { label: 'Nuclear AI',        href: '/nuclear',     icon: Radiation, color: '#ef4444' },
+        { label: 'Signal Feed',       href: '/signals',     icon: Radio, color: '#4ade80' },
+        { label: 'Trade XAU/USD',     href: '/trade',       icon: Zap, color: '#fbbf24' },
       ]} />
-    </div>
+      <RelatedPages
+        links={[
+          { to: '/nuclear', label: 'Nuclear AI', hint: 'The hedge this feeds', icon: Radiation },
+          { to: '/news', label: 'News & sentiment', hint: 'Source headlines', icon: Newspaper },
+          { to: '/calendar', label: 'Economic calendar', hint: 'Scheduled risk events', icon: CalendarDays },
+          { to: '/correlation', label: 'Correlation', hint: 'How assets move together', icon: LineChart },
+        ]}
+      />
+
+    </PageShell>
   );
 };
 
@@ -373,17 +388,17 @@ const s: Record<string, React.CSSProperties> = {
     maxWidth: 1500,
     margin: '0 auto',
     fontFamily: 'monospace',
-    color: '#e2e8f0',
+    color: 'var(--text)',
   },
   pageHeader: { marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 },
   pageTitle: {
     margin: 0,
-    fontSize: 22,
+    fontSize: 'var(--fs-head)',
     fontWeight: 800,
-    color: '#e2e8f0',
+    color: 'var(--text)',
     letterSpacing: 0.5,
   },
-  pageSubtitle: { margin: '6px 0 0', fontSize: 12, color: '#475569' },
+  pageSubtitle: { margin: '6px 0 0', fontSize: 'var(--fs-body)', color: 'var(--text-faint)' },
 
   grid: {
     display: 'grid',
@@ -400,7 +415,7 @@ const s: Record<string, React.CSSProperties> = {
     gap: 12,
     padding: '14px 16px',
     background: 'rgba(6,13,24,0.97)',
-    border: '1px solid #1a2e4a',
+    border: '1px solid var(--raised)',
     borderRadius: 8,
   },
   fallback: {
@@ -409,14 +424,14 @@ const s: Record<string, React.CSSProperties> = {
     minHeight: 200,
     textAlign: 'center' as const,
   },
-  fallbackText: { margin: 0, fontSize: 12, color: '#475569', lineHeight: 1.6 },
+  fallbackText: { margin: 0, fontSize: 'var(--fs-body)', color: 'var(--text-faint)', lineHeight: 1.6 },
 
   wmHeader: { display: 'flex', flexDirection: 'column', gap: 4 },
   wmTitleRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
-  wmTitle: { fontSize: 11, fontWeight: 800, letterSpacing: 2, color: '#64748b' },
-  liveDot: { color: '#00ff88', fontSize: 9, letterSpacing: 1, animation: 'pulse 2s infinite' },
-  wmSubtitle: { margin: 0, fontSize: 11, color: '#334155' },
-  wmExtLink: { fontSize: 11, color: '#3b82f6', textDecoration: 'none' },
+  wmTitle: { fontSize: 'var(--fs-label)', fontWeight: 800, letterSpacing: 2, color: 'var(--text-muted)' },
+  liveDot: { color: 'var(--gain)', fontSize: 'var(--fs-micro)', letterSpacing: 1, animation: 'pulse 2s infinite' },
+  wmSubtitle: { margin: 0, fontSize: 'var(--fs-label)', color: 'var(--text-faint)' },
+  wmExtLink: { fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none' },
 
   groupRow: { display: 'flex', gap: 6 },
   groupBtn: {
@@ -424,15 +439,15 @@ const s: Record<string, React.CSSProperties> = {
     background: 'rgba(255,255,255,0.03)',
     border: '1px solid #1e3a5f',
     borderRadius: 6,
-    color: '#64748b',
-    fontSize: 11,
+    color: 'var(--text-muted)',
+    fontSize: 'var(--fs-label)',
     fontFamily: 'monospace',
     cursor: 'pointer',
   },
   groupBtnActive: {
     background: 'rgba(59,130,246,0.15)',
     border: '1px solid #3b82f6',
-    color: '#93c5fd',
+    color: 'var(--focus)',
   },
 
   tabRow: { display: 'flex', flexWrap: 'wrap' as const, gap: 5 },
@@ -444,16 +459,16 @@ const s: Record<string, React.CSSProperties> = {
     background: 'rgba(255,255,255,0.02)',
     border: '1px solid #1e3a5f',
     borderRadius: 5,
-    color: '#64748b',
-    fontSize: 10,
+    color: 'var(--text-muted)',
+    fontSize: 'var(--fs-micro)',
     fontFamily: 'monospace',
     cursor: 'pointer',
     whiteSpace: 'nowrap' as const,
   },
   tabActive: {
     background: 'rgba(239,68,68,0.12)',
-    border: '1px solid #ef4444',
-    color: '#fca5a5',
+    border: '1px solid var(--loss)',
+    color: 'var(--loss)',
   },
 
   iframeWrap: {
@@ -463,7 +478,7 @@ const s: Record<string, React.CSSProperties> = {
     background: '#060d18',
     borderRadius: 6,
     overflow: 'hidden',
-    border: '1px solid #1a2e4a',
+    border: '1px solid var(--raised)',
   },
   iframe: {
     position: 'absolute' as const,
@@ -482,8 +497,8 @@ const s: Record<string, React.CSSProperties> = {
     alignItems: 'center',
   },
   sectionLabel: {
-    fontSize: 9,
-    color: '#334155',
+    fontSize: 'var(--fs-micro)',
+    color: 'var(--text-faint)',
     letterSpacing: 2,
     fontWeight: 700,
   },
@@ -493,8 +508,8 @@ const s: Record<string, React.CSSProperties> = {
     background: 'rgba(255,255,255,0.03)',
     border: '1px solid #1e3a5f',
     borderRadius: 4,
-    color: '#475569',
-    fontSize: 9,
+    color: 'var(--text-faint)',
+    fontSize: 'var(--fs-micro)',
     fontFamily: 'monospace',
     cursor: 'pointer',
     letterSpacing: 1,
@@ -511,7 +526,7 @@ const s: Record<string, React.CSSProperties> = {
     padding: '3px 9px',
     border: '1px solid',
     borderRadius: 4,
-    fontSize: 10,
+    fontSize: 'var(--fs-micro)',
     fontFamily: 'monospace',
     cursor: 'pointer',
     transition: 'all 0.15s ease',
@@ -529,8 +544,8 @@ const s: Record<string, React.CSSProperties> = {
     background: 'rgba(255,255,255,0.03)',
     border: '1px solid #1e3a5f',
     borderRadius: 4,
-    color: '#3b82f6',
-    fontSize: 10,
+    color: 'var(--link)',
+    fontSize: 'var(--fs-micro)',
     fontFamily: 'monospace',
     textDecoration: 'none',
     cursor: 'pointer',

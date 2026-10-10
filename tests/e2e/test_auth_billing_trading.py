@@ -122,13 +122,22 @@ def _build_test_app():
     except Exception:
         pass
 
+    # Return the configured ASGI app.  This builder is consumed by a regular
+    # module-scoped fixture; yielding here would turn it into a generator and
+    # make httpx.AsyncClient receive a non-callable transport application.
     return _app
 
 
 @pytest.fixture(scope="module")
 def app():
     """Return the FastAPI app with all services pre-wired for tests."""
-    return _build_test_app()
+    from api import trading
+
+    previous_state = trading.app_state
+    try:
+        yield _build_test_app()
+    finally:
+        trading.set_state(previous_state)
 
 
 @pytest_asyncio.fixture(scope="module", loop_scope="module")
@@ -138,7 +147,12 @@ async def client(app):
         transport=ASGITransport(app=app),
         base_url="http://testserver",
     ) as c:
-        yield c
+        try:
+            yield c
+        finally:
+            from auth.router import reset_auth_service
+
+            reset_auth_service()
 
 
 @pytest_asyncio.fixture(loop_scope="function")
@@ -368,11 +382,17 @@ class TestBillingFlow:
         assert "plan" in body or "tier" in body
 
     @pytest.mark.asyncio
-    async def test_checkout_requires_auth(self, client: AsyncClient, anon_client: AsyncClient):
-        # Flutterwave checkout init requires auth (Depends(get_current_user))
-        res = await anon_client.post(
-            "/api/billing/payments/flutterwave/init", json={"plan": "professional", "interval": "monthly"}
-        )
+    @pytest.mark.parametrize(
+        ("path", "payload"),
+        [
+            ("/api/billing/payments/flutterwave/init", {"plan": "professional"}),
+            ("/api/billing/payments/flutterwave/verify", {"plan": "professional", "tx_ref": "missing"}),
+        ],
+    )
+    async def test_checkout_requires_auth(self, client: AsyncClient, anon_client: AsyncClient, path, payload):
+        # Authentication precedes the payments configuration check for both
+        # money-moving endpoints, even on deployments without provider keys.
+        res = await anon_client.post(path, json=payload)
         assert res.status_code in (401, 403)
 
     @pytest.mark.asyncio
@@ -462,8 +482,9 @@ class TestTradingFlow:
             },
             headers=_auth(token),
         )
-        # Paper broker accepts the order; live broker may reject without feed
-        assert res.status_code in (200, 201, 400, 422, 503)
+        # A newly registered free-tier user may be denied by the trader/KYC
+        # gates; paper brokers can otherwise accept the order.
+        assert res.status_code in (200, 201, 400, 403, 422, 503)
 
     @pytest.mark.asyncio
     async def test_place_order_invalid_side_rejected(self, client: AsyncClient):
@@ -477,13 +498,14 @@ class TestTradingFlow:
             },
             headers=_auth(token),
         )
-        assert res.status_code in (400, 422)
+        # Authorization gates run before payload validation for a new free-tier user.
+        assert res.status_code in (400, 403, 422)
 
     @pytest.mark.asyncio
     async def test_close_nonexistent_position(self, client: AsyncClient):
         token, _ = await _register_and_login(client)
         res = await client.delete("/api/trading/positions/nonexistent-id-12345", headers=_auth(token))
-        assert res.status_code in (404, 400, 422)
+        assert res.status_code in (404, 400, 403, 422)
 
     @pytest.mark.asyncio
     async def test_signals_endpoint(self, client: AsyncClient):

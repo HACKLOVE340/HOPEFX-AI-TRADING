@@ -42,13 +42,23 @@ export type { UserRole } from '../types';
 
 interface AuthSlice {
   token:           string | null;
+  /**
+   * Refresh token kept in MEMORY ONLY (never persisted, never in a cookie).
+   * Environments that block third-party cookies entirely (e.g. the app
+   * embedded in a cross-site iframe on WebKit/iOS) cannot use the httpOnly
+   * hopefx_refresh_token cookie, so /auth/refresh must be able to fall back
+   * to a token sent in the request body. The login response already carries
+   * it; this is where the SPA keeps it for that fallback.
+   */
+  refreshToken:    string | null;
   user:            User | null;
   isAuthenticated: boolean;
   plan:            import('../lib/subscription').Plan;
   trial:           boolean;
   trialDaysRemaining: number | null;
   setPlan:         (plan: import('../lib/subscription').Plan, trial?: boolean, trialDaysRemaining?: number | null) => void;
-  setAuth:         (token: string, user: User) => void;
+  setAuth:         (token: string, user: User, refreshToken?: string | null) => void;
+  setRefreshToken: (refreshToken: string | null) => void;
   clearAuth:       () => void;
 }
 
@@ -165,11 +175,46 @@ interface AlertsSlice {
 
 interface WsSlice {
   wsStatus:        WsStatus;
+  /**
+   * Timestamp of the last `heartbeat` message specifically.
+   *
+   * **This is not the freshness signal — nothing reads it.** F3-02: of the
+   * store's 33 state fields it is the only one with zero readers outside this
+   * file, and the audit playbook already named it as the known example. It is
+   * kept because the heartbeat message type exists and dropping the field would
+   * make `useWebSocket` discard a message silently.
+   *
+   * It is a decoy, which is why this comment is here: it carries the name a
+   * reader reaches for when they want "is the feed alive?", and answering that
+   * from it is wrong — a heartbeat is the transport telling you the socket is
+   * open, which is the exact thing S9-01 showed keeps being true while no data
+   * arrives.
+   *
+   * For liveness use `lastDataAt` / `feedStale`, or `selectFeedLive`, which
+   * combine them with the connection state.
+   */
   lastHeartbeat:   number | null;
+  /**
+   * Timestamp of the last *data* message (tick, account, position…) received
+   * from the server, independent of connection status.
+   *
+   * `wsStatus` reflects the TCP/WebSocket state, which stays `'connected'`
+   * when the server's broadcast loop stalls — the socket is open, nothing is
+   * arriving. `lastHeartbeat` was already recorded but read nowhere outside
+   * tests, so the client had no way to observe that condition and rendered the
+   * last price it received indefinitely under a green indicator.
+   * See docs/HARDENING_BACKLOG.md S9-01 / S10-05.
+   */
+  lastDataAt:      number | null;
+  /** True when no data has arrived for longer than the stale threshold. */
+  feedStale:       boolean;
   noLiveFeed:      boolean;
   noLiveFeedMsg:   string | null;
   setWsStatus:     (status: WsStatus) => void;
   setHeartbeat:    (ts: number) => void;
+  /** Record that a data message arrived; clears `feedStale`. */
+  markDataReceived: (ts?: number) => void;
+  setFeedStale:    (stale: boolean) => void;
   setNoLiveFeed:   (active: boolean, msg?: string) => void;
 }
 
@@ -185,6 +230,31 @@ interface SystemEventSlice {
   systemAlert:      SystemAlert | null;
   setSystemAlert:   (alert: SystemAlert) => void;
   clearSystemAlert: () => void;
+}
+
+// ─── AI job slice ─────────────────────────────────────────────────────────────
+// State pushed over the private `ai_jobs` WebSocket channel while a generation
+// runs. The workbench still polls; this only makes it react sooner.
+//
+// NOT persisted. A job carries the operator's prompt and the model's answer, so
+// writing it to localStorage would leave one person's questions on a shared
+// machine after they log out. `partialize` is an allowlist, which is why this
+// needs no exclusion — but it is the reason not to add one.
+
+export interface AiJobUpdate {
+  id:        string;
+  state:     string;
+  prompt?:   string;
+  progress?: string[];
+  /** Monotonic per job. The workbench prefers the higher of push and poll, so
+   *  a frame delayed behind a poll cannot revert a finished job to `running`. */
+  rev?:      number;
+  [key: string]: unknown;
+}
+
+interface AiJobSlice {
+  aiJobs:      Record<string, AiJobUpdate>;
+  upsertAiJob: (job: AiJobUpdate) => void;
 }
 
 // ─── UI preferences slice ─────────────────────────────────────────────────────
@@ -213,6 +283,7 @@ export type AppStore =
   AlertsSlice &
   WsSlice &
   SystemEventSlice &
+  AiJobSlice &
   UiSlice;
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -242,20 +313,37 @@ export const useStore = create<AppStore>()(
       (set) => ({
         // ── Auth ──────────────────────────────────────────────────────────────
         token:              null,
+        refreshToken:       null,
         user:               null,
         isAuthenticated:    false,
         plan:               'free' as import('../lib/subscription').Plan,
         trial:              false,
         trialDaysRemaining: null,
 
-        setAuth: (token, user) =>
-          set({ token, user, isAuthenticated: true }, false, 'auth/setAuth'),
+        setAuth: (token, user, refreshToken) =>
+          set(
+            (state) => ({
+              token,
+              user,
+              isAuthenticated: true,
+              // Only overwrite the refresh token when the caller supplied one
+              // (login/refresh flows do; profile-update callers don't).
+              ...(refreshToken !== undefined ? { refreshToken } : {}),
+            }),
+            false,
+            'auth/setAuth',
+          ),
+
+        setRefreshToken: (refreshToken) =>
+          set({ refreshToken }, false, 'auth/setRefreshToken'),
 
         clearAuth: () => {
           // Invalidate the in-memory CSRF cache so the next request fetches a
           // fresh token rather than sending a stale one the server has expired.
           resetCsrfCache();
-          set({ token: null, user: null, isAuthenticated: false, plan: 'free', trial: false, trialDaysRemaining: null }, false, 'auth/clearAuth');
+          set({ token: null, refreshToken: null, user: null, isAuthenticated: false, plan: 'free', trial: false, trialDaysRemaining: null,
+            positions: [], account: null, equityCurve: [], performanceSummary: null,
+            equitySnapshot: null, riskSnapshot: null }, false, 'auth/clearAuth');
         },
 
         setPlan: (plan, trial = false, trialDaysRemaining = null) =>
@@ -395,14 +483,24 @@ export const useStore = create<AppStore>()(
         // ── WebSocket ─────────────────────────────────────────────────────────
         wsStatus:      'disconnected',
         lastHeartbeat: null,
+        lastDataAt:    null,
+        feedStale:     false,
         noLiveFeed:    false,
         noLiveFeedMsg: null,
 
         setWsStatus: (wsStatus) =>
           set({ wsStatus }, false, 'ws/setStatus'),
 
+        // A heartbeat is itself evidence the server is still sending, so it
+        // clears staleness too.
         setHeartbeat: (ts) =>
-          set({ lastHeartbeat: ts }, false, 'ws/heartbeat'),
+          set({ lastHeartbeat: ts, lastDataAt: ts, feedStale: false }, false, 'ws/heartbeat'),
+
+        markDataReceived: (ts) =>
+          set({ lastDataAt: ts ?? Date.now(), feedStale: false }, false, 'ws/data'),
+
+        setFeedStale: (feedStale) =>
+          set({ feedStale }, false, 'ws/feedStale'),
 
         setNoLiveFeed: (active, msg) =>
           set({ noLiveFeed: active, noLiveFeedMsg: msg ?? null }, false, 'ws/noLiveFeed'),
@@ -415,6 +513,23 @@ export const useStore = create<AppStore>()(
 
         clearSystemAlert: () =>
           set({ systemAlert: null }, false, 'system/clear'),
+
+        // ── AI jobs ────────────────────────────────────────────────────────────
+        aiJobs: {},
+
+        upsertAiJob: (job) =>
+          set(
+            (state) => {
+              const prev = state.aiJobs[job.id];
+              // Drop a frame that is older than what we already hold. Frames
+              // can arrive out of order after a reconnect, and applying a stale
+              // one would show a finished job as still running.
+              if (prev && (prev.rev ?? 0) > (job.rev ?? 0)) return state;
+              return { aiJobs: { ...state.aiJobs, [job.id]: job } };
+            },
+            false,
+            'ai/upsertJob',
+          ),
 
         // ── UI preferences ──────────────────────────────────────────────────────
         favorites:       [],
@@ -522,7 +637,45 @@ export const selectMacro              = (s: AppStore) => s.macro;
 export const selectEquityCurve        = (s: AppStore) => s.equityCurve;
 export const selectPerformanceSummary = (s: AppStore) => s.performanceSummary;
 export const selectTriggeredAlerts    = (s: AppStore) => s.triggeredAlerts;
-export const selectKillSwitch         = (s: AppStore) => s.account?.kill_switch ?? false;
+/**
+ * Whether trading is halted, from every source that can say so (S10-02).
+ *
+ * Three surfaces used to derive this independently — AccountBar from
+ * `account.kill_switch`, RiskTransparencyStrip from
+ * `risk.kill_switch_active ?? account.kill_switch`, RiskDashboard from
+ * `account.kill_switch` — so a backend populating only the risk snapshot made
+ * one badge read HALTED while two read nothing, on the same screen, about the
+ * same switch. That is the frontend half of the S2-01 split brain.
+ *
+ * Deliberately an OR, not a precedence chain: a safety indicator may
+ * over-report, never under-report. If any source says halted, we say halted.
+ */
+export const selectKillSwitch         = (s: AppStore): boolean =>
+  Boolean(s.riskSnapshot?.kill_switch_active) || Boolean(s.account?.kill_switch);
+
+/**
+ * Is the live feed actually delivering — as opposed to merely connected?
+ * (audit F1-02)
+ *
+ * `wsStatus` alone is not the answer: S9-01 is precisely that it stays
+ * `'connected'` while the server's broadcast loop stalls. Nothing errors,
+ * nothing reconnects, the numbers just stop moving.
+ *
+ * Three conditions, all required:
+ *   - the socket is open,
+ *   - the watchdog has not flagged the feed stale,
+ *   - and something has actually arrived.
+ *
+ * The last one is the easy one to leave out. Connected-but-nothing-received-yet
+ * is "unknown", not "live", and rendering unknown as live is the S10-01 defect
+ * (an empty list shown for "flat" and for "we have no idea" alike). Same
+ * asymmetry as `selectKillSwitch`: over-report a problem, never under-report.
+ *
+ * One copy, because three surfaces each deriving the kill switch their own way
+ * was S10-02 and `PositionsTable` had already started the same drift here.
+ */
+export const selectFeedLive           = (s: AppStore): boolean =>
+  s.wsStatus === 'connected' && !s.feedStale && s.lastDataAt != null;
 // Derived from the macro slice — true when a high-impact event blackout is active.
 // Used by OrderEntryForm to disable order submission with a clear UI message.
 export const selectIsBlackout         = (s: AppStore) => s.macro?.is_blackout ?? false;
@@ -536,6 +689,7 @@ export const selectPlan               = (s: AppStore) => s.plan;
 export const selectTrial              = (s: AppStore) => s.trial;
 export const selectTrialDaysRemaining = (s: AppStore) => s.trialDaysRemaining;
 export const selectSystemAlert        = (s: AppStore) => s.systemAlert;
+export const selectAiJobs             = (s: AppStore) => s.aiJobs;
 export const selectFavorites          = (s: AppStore) => s.favorites;
 export const selectCollapsedGroups    = (s: AppStore) => s.collapsedGroups;
 export const selectRecentPaths        = (s: AppStore) => s.recentPaths;

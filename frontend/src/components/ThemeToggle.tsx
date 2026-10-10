@@ -5,6 +5,7 @@
 
 import React from 'react';
 import { useTheme } from './ThemeContext';
+import { Moon, Sun } from 'lucide-react';
 
 interface ThemeToggleProps {
   /** Additional inline styles */
@@ -21,18 +22,18 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ style }) => {
       aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
       style={{
         background: 'transparent',
-        border: '1px solid var(--border, #334155)',
+        border: '1px solid var(--border, var(--border-strong))',
         borderRadius: 8,
-        color: 'var(--text-muted, #94a3b8)',
+        color: 'var(--text-muted, var(--text-dim))',
         cursor: 'pointer',
-        fontSize: 16,
+        fontSize: 'var(--fs-value)',
         lineHeight: 1,
         padding: '6px 8px',
         transition: 'color 0.15s, border-color 0.15s',
         ...style,
       }}
     >
-      {theme === 'dark' ? '☀️' : '🌙'}
+      {theme === 'dark' ? <Sun size={16} aria-hidden /> : <Moon size={16} aria-hidden />}
     </button>
   );
 };

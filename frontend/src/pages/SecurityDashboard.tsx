@@ -18,8 +18,9 @@ import { api } from '../hooks/useApi';
 import { GlobalAttackMap, type AttackLog, type AttackRecord } from '../components/GlobalAttackMap';
 import { FixApprovalQueue } from '../components/FixApprovalQueue';
 import { MetricCard } from '../components/MetricCard';
-import { PageHeader } from '../components/PageHeader';
-
+import { PageShell } from '../components/system/PageShell';
+import { extractApiError } from '../lib/utils';
+import { AlertTriangle, Ban, BarChart3, ClipboardList, Globe, Lock, LockOpen, Siren } from 'lucide-react';
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 interface LockdownStatus {
@@ -32,19 +33,28 @@ interface Alert {
   ts: string;
 }
 
+type AttackFeedStatus = 'active' | 'unwired' | 'unknown';
+type AttackFeed = { log: AttackLog; total: number | null; status: AttackFeedStatus };
+
 // ── API helpers ───────────────────────────────────────────────────────────────
 
-async function fetchAttacks(): Promise<AttackLog> {
+async function fetchAttacks(): Promise<AttackFeed> {
   const { data } = await api.get<
-    // Backend may return either a map (IP → record) or { events: [...], total: N }
-    AttackLog | { events: Array<{ ip?: string; event_type?: string; timestamp?: string; details?: Record<string, unknown> }>; total?: number }
+    // A legacy map has no trustworthy total or recorder status.
+    AttackLog | { events: Array<{ ip?: string; event_type?: string; timestamp?: string; details?: Record<string, unknown> }>; total?: number; feed_status?: string }
   >('/security/attacks');
-  if (!data) return {};
-  // Already a map format
-  if (!('events' in data)) return data as AttackLog;
+  if (!data) return { log: {}, total: null, status: 'unknown' };
+  if (!('events' in data)) {
+    // Retain well-shaped legacy pins without treating other response fields as IPs.
+    const entries = Object.entries(data).filter(([, row]) => row && typeof row === 'object' &&
+      'geo' in row && 'intent' in row && 'severity' in row && 'time' in row);
+    return { log: Object.fromEntries(entries) as AttackLog, total: null, status: 'unknown' };
+  }
+  const response = data as { events: Array<{ ip?: string; event_type?: string; timestamp?: string; details?: Record<string, unknown> }>; total?: number; feed_status?: string };
+  if (!Array.isArray(response.events)) return { log: {}, total: null, status: 'unknown' };
   // Convert array format → map keyed by IP
   const map: AttackLog = {};
-  for (const ev of (data as { events: Array<{ ip?: string; event_type?: string; timestamp?: string; details?: Record<string, unknown> }> }).events) {
+  for (const ev of response.events) {
     const ip = ev.ip ?? 'unknown';
     map[ip] = {
       geo:      (ev.details?.geo as AttackRecord['geo']) ?? {},
@@ -54,7 +64,11 @@ async function fetchAttacks(): Promise<AttackLog> {
       raw:      ev.event_type,
     };
   }
-  return map;
+  const status: AttackFeedStatus = response.feed_status === 'active' || response.feed_status === 'unwired'
+    ? response.feed_status : 'unknown';
+  const total = typeof response.total === 'number' && Number.isSafeInteger(response.total) && response.total >= 0
+    ? response.total : null;
+  return { log: map, total, status };
 }
 
 async function fetchLockdown(): Promise<LockdownStatus> {
@@ -93,6 +107,8 @@ async function clearLockdown(): Promise<void> {
 const SecurityDashboard: React.FC = () => {
   const navigate = useNavigate();
   const [attacks, setAttacks] = useState<AttackLog>({});
+  const [attackFeedStatus, setAttackFeedStatus] = useState<AttackFeedStatus>('unknown');
+  const [attackTotal, setAttackTotal] = useState<number | null>(null);
   const [lockdown, setLockdown] = useState<LockdownStatus>({ lockdown_active: false });
   const [blockedIPs, setBlockedIPs] = useState<string[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
@@ -118,14 +134,18 @@ const SecurityDashboard: React.FC = () => {
         fetchAlerts(),
       ]);
       if (!mountedRef.current) return;
-      setAttacks(a);
+      setAttacks(a.log);
+      setAttackFeedStatus(a.status);
+      setAttackTotal(a.total);
       setLockdown(l);
       setBlockedIPs(b);
       setAlerts(al);
       setError(null);
     } catch (err) {
       if (!mountedRef.current) return;
-      setError('Failed to load security data. Retrying in 15 s…');
+      // Keep the retry promise, but lead with what the server actually said
+      // rather than replacing it (F189).
+      setError(`${extractApiError(err, 'Failed to load security data')} — retrying in 15 s.`);
     } finally {
       if (mountedRef.current) setLoading(false);
     }
@@ -177,38 +197,42 @@ const SecurityDashboard: React.FC = () => {
   };
 
   // Derived stats
-  const totalAttacks = Object.keys(attacks).length;
+  const observedAttackIPs = Object.keys(attacks).length;
   const highSeverity = Object.values(attacks).filter(a => a.severity >= 0.7).length;
+  const attackCountKnown = !error && attackFeedStatus === 'active' && attackTotal !== null;
+  const attackCountDetail = error ? 'Data unavailable'
+    : attackFeedStatus === 'unwired' ? 'Feed not connected'
+    : !attackCountKnown ? 'Count unavailable'
+    : highSeverity > 0 ? `${highSeverity} high severity` : undefined;
   const intentCounts = Object.values(attacks).reduce<Record<string, number>>((acc, a) => {
     acc[a.intent] = (acc[a.intent] ?? 0) + 1;
     return acc;
   }, {});
 
   return (
-    <div className="page-content">
-      <PageHeader
+    <PageShell width="wide"
         title="Security Operations"
         subtitle="HOPEFXBrain — 24/7 autonomous threat monitoring"
         actions={
           <div style={{ display: 'flex', gap: 8 }}>
             <button onClick={() => navigate('/')}
-              style={{ padding: '6px 14px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: '#60a5fa', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-              📊 Dashboard
+              style={{ padding: '6px 14px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              <BarChart3 size="1em" aria-hidden /> Dashboard
             </button>
             <button onClick={() => navigate('/audit-log')}
-              style={{ padding: '6px 14px', background: 'rgba(167,139,250,0.12)', border: '1px solid rgba(167,139,250,0.35)', borderRadius: 7, color: '#a78bfa', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-              📋 Audit Log
+              style={{ padding: '6px 14px', background: 'rgba(167,139,250,0.12)', border: '1px solid rgba(167,139,250,0.35)', borderRadius: 7, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              <ClipboardList size="1em" aria-hidden /> Audit Log
             </button>
           </div>
         }
-      />
+    >
 
       {/* Lockdown banner + toggle */}
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         {lockdown.lockdown_active && (
           <div style={{ ...lockdownBannerStyle, flex: 1 }}>
-            <span style={{ fontWeight: 700, fontSize: 14 }}>
-              ⚠ FULL LOCKDOWN ACTIVE — Trading paused, IPs blocked
+            <span style={{ fontWeight: 700, fontSize: 'var(--fs-body)'}}>
+              <AlertTriangle size="1em" aria-hidden /> FULL LOCKDOWN ACTIVE — Trading paused, IPs blocked
             </span>
             <button style={clearBtnStyle} onClick={handleClearLockdown} disabled={clearingLockdown}>
               {clearingLockdown ? 'Clearing…' : 'Clear Lockdown'}
@@ -219,14 +243,14 @@ const SecurityDashboard: React.FC = () => {
           onClick={handleToggleLockdown}
           disabled={togglingLockdown}
           style={{
-            background: lockdown.lockdown_active ? '#14532d' : '#450a0a',
-            border: `1px solid ${lockdown.lockdown_active ? '#166534' : '#7f1d1d'}`,
-            borderRadius: 8, color: lockdown.lockdown_active ? '#4ade80' : '#f87171',
-            cursor: 'pointer', fontSize: 13, fontWeight: 700, padding: '8px 18px',
+            background: lockdown.lockdown_active ? 'var(--gain)' : 'var(--loss)',
+            border: `1px solid ${lockdown.lockdown_active ? '#166534' : 'var(--loss)'}`,
+            borderRadius: 8, color: lockdown.lockdown_active ? 'var(--gain)' : 'var(--loss)',
+            cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 700, padding: '8px 18px',
             flexShrink: 0,
           }}
         >
-          {togglingLockdown ? '…' : lockdown.lockdown_active ? '🔓 Disable Lockdown' : '🔒 Enable Lockdown'}
+          {togglingLockdown ? '…' : lockdown.lockdown_active ? <><LockOpen size="1em" aria-hidden="true" /> Disable Lockdown</> : <><Lock size="1em" aria-hidden="true" /> Enable Lockdown</>}
         </button>
       </div>
 
@@ -244,10 +268,10 @@ const SecurityDashboard: React.FC = () => {
       <div style={kpiGridStyle}>
         <MetricCard
           label="Total Threats"
-          value={error ? '—' : totalAttacks}
-          delta={error ? 'Data unavailable' : highSeverity > 0 ? `${highSeverity} high severity` : undefined}
+          value={attackCountKnown && attackTotal !== null ? attackTotal : '—'}
+          delta={attackCountDetail}
           deltaPositive={false}
-          icon="🌐"
+          icon={<Globe size={18} aria-hidden />}
           loading={loading}
         />
         <MetricCard
@@ -255,14 +279,14 @@ const SecurityDashboard: React.FC = () => {
           value={error ? '—' : lockdown.lockdown_active ? 'ACTIVE' : 'Clear'}
           delta={error ? 'Status unknown' : lockdown.lockdown_active ? 'Trading paused' : 'All systems go'}
           deltaPositive={!error && !lockdown.lockdown_active}
-          icon="🔒"
+          icon={<Lock size={18} aria-hidden />}
           loading={loading}
         />
         <MetricCard
           label="Blocked IPs"
           value={error ? '—' : blockedIPs.length}
           delta={error ? 'Data unavailable' : undefined}
-          icon="🚫"
+          icon={<Ban size={18} aria-hidden />}
           loading={loading}
         />
         <MetricCard
@@ -270,13 +294,13 @@ const SecurityDashboard: React.FC = () => {
           value={error ? '—' : alerts.length}
           delta={error ? 'Data unavailable' : alerts.length > 0 ? 'Requires review' : undefined}
           deltaPositive={!error && alerts.length === 0}
-          icon="🚨"
+          icon={<Siren size={18} aria-hidden />}
           loading={loading}
         />
       </div>
 
       {/* Intent breakdown */}
-      {totalAttacks > 0 && (
+      {observedAttackIPs > 0 && (
         <div style={intentRowStyle}>
           {Object.entries(intentCounts).map(([intent, count]) => (
             <span key={intent} style={intentChipStyle(intent)}>
@@ -305,7 +329,7 @@ const SecurityDashboard: React.FC = () => {
             <span style={panelCountStyle}>{blockedIPs.length}</span>
           </div>
           {unblockErr && (
-            <div style={{ background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 6, color: '#f87171', fontSize: 12, padding: '6px 10px', margin: '0 0 8px' }}>
+            <div style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 6, color: 'var(--loss)', fontSize: 'var(--fs-body)', padding: '6px 10px', margin: '0 0 8px' }}>
               {unblockErr}
             </div>
           )}
@@ -323,9 +347,9 @@ const SecurityDashboard: React.FC = () => {
                     onClick={() => handleUnblockIp(ip)}
                     disabled={unblockingIp === ip}
                     style={{
-                      background: 'transparent', border: '1px solid #334155',
-                      borderRadius: 5, color: '#94a3b8', cursor: 'pointer',
-                      fontSize: 11, padding: '2px 8px',
+                      background: 'transparent', border: '1px solid var(--border-strong)',
+                      borderRadius: 5, color: 'var(--text-dim)', cursor: 'pointer',
+                      fontSize: 'var(--fs-label)', padding: '2px 8px',
                     }}
                   >
                     {unblockingIp === ip ? '…' : 'Unblock'}
@@ -349,9 +373,9 @@ const SecurityDashboard: React.FC = () => {
               {alerts.slice(0, 20).map((alert, i) => (
                 <div key={i} style={alertRowStyle}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ color: '#ef4444', fontSize: 10 }}>⬤</span>
+                    <span style={{ color: 'var(--loss)', fontSize: 'var(--fs-micro)'}}>⬤</span>
                     <span style={ipTextStyle}>{(alert.type ?? 'unknown').toUpperCase()}</span>
-                    <span style={{ color: '#94a3b8', fontSize: 11 }}>{alert.ip}</span>
+                    <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)'}}>{alert.ip}</span>
                   </div>
                   <span style={timeStyle}>
                     {alert.ts ? new Date(alert.ts).toLocaleTimeString() : '—'}
@@ -362,18 +386,18 @@ const SecurityDashboard: React.FC = () => {
           )}
         </div>
       </div>
-    </div>
+    </PageShell>
   );
 };
 
 // ── Intent chip colour ────────────────────────────────────────────────────────
 
 const INTENT_COLOUR: Record<string, string> = {
-  probe: '#facc15',
-  bruteforce: '#f97316',
-  unknown: '#94a3b8',
-  exfil: '#ef4444',
-  ddos: '#dc2626',
+  probe: 'var(--warn)',
+  bruteforce: 'var(--warn)',
+  unknown: 'var(--text-dim)',
+  exfil: 'var(--loss)',
+  ddos: 'var(--loss)',
 };
 
 function intentChipStyle(intent: string): React.CSSProperties {
@@ -392,21 +416,12 @@ function intentChipStyle(intent: string): React.CSSProperties {
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
-const pageStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 16,
-  padding: '20px 24px',
-  maxWidth: 1400,
-  margin: '0 auto',
-};
-
 const lockdownBannerStyle: React.CSSProperties = {
   alignItems: 'center',
   background: '#ef444422',
-  border: '1px solid #ef4444',
+  border: '1px solid var(--loss)',
   borderRadius: 8,
-  color: '#fca5a5',
+  color: 'var(--loss)',
   display: 'flex',
   gap: 16,
   justifyContent: 'space-between',
@@ -414,12 +429,12 @@ const lockdownBannerStyle: React.CSSProperties = {
 };
 
 const clearBtnStyle: React.CSSProperties = {
-  background: '#ef4444',
+  background: 'var(--loss)',
   border: 'none',
   borderRadius: 6,
   color: '#fff',
   cursor: 'pointer',
-  fontSize: 12,
+  fontSize: 'var(--fs-body)',
   fontWeight: 700,
   padding: '6px 14px',
   flexShrink: 0,
@@ -427,10 +442,10 @@ const clearBtnStyle: React.CSSProperties = {
 
 const errorBannerStyle: React.CSSProperties = {
   background: '#f9731622',
-  border: '1px solid #f97316',
+  border: '1px solid var(--warn)',
   borderRadius: 8,
   color: '#fdba74',
-  fontSize: 12,
+  fontSize: 'var(--fs-body)',
   padding: '10px 16px',
 };
 
@@ -459,8 +474,8 @@ const bottomGridStyle: React.CSSProperties = {
 };
 
 const panelStyle: React.CSSProperties = {
-  background: 'var(--surface, #1e293b)',
-  border: '1px solid var(--border, #334155)',
+  background: 'var(--surface, var(--raised))',
+  border: '1px solid var(--border, var(--border-strong))',
   borderRadius: 10,
   display: 'flex',
   flexDirection: 'column',
@@ -469,30 +484,30 @@ const panelStyle: React.CSSProperties = {
 
 const panelHeaderStyle: React.CSSProperties = {
   alignItems: 'center',
-  borderBottom: '1px solid var(--border, #334155)',
+  borderBottom: '1px solid var(--border, var(--border-strong))',
   display: 'flex',
   justifyContent: 'space-between',
   padding: '12px 16px',
 };
 
 const panelTitleStyle: React.CSSProperties = {
-  color: 'var(--text, #f1f5f9)',
-  fontSize: 13,
+  color: 'var(--text, var(--text-strong))',
+  fontSize: 'var(--fs-body)',
   fontWeight: 700,
 };
 
 const panelCountStyle: React.CSSProperties = {
-  background: '#334155',
+  background: 'var(--surface-hover)',
   borderRadius: 10,
-  color: '#94a3b8',
-  fontSize: 11,
+  color: 'var(--text-dim)',
+  fontSize: 'var(--fs-label)',
   fontWeight: 700,
   padding: '2px 8px',
 };
 
 const emptyStyle: React.CSSProperties = {
-  color: '#64748b',
-  fontSize: 12,
+  color: 'var(--text-muted)',
+  fontSize: 'var(--fs-body)',
   padding: '20px 16px',
   textAlign: 'center',
 };
@@ -506,7 +521,7 @@ const ipListStyle: React.CSSProperties = {
 
 const ipRowStyle: React.CSSProperties = {
   alignItems: 'center',
-  borderBottom: '1px solid #1e293b',
+  borderBottom: '1px solid var(--border)',
   display: 'flex',
   justifyContent: 'space-between',
   padding: '8px 16px',
@@ -514,31 +529,31 @@ const ipRowStyle: React.CSSProperties = {
 
 const alertRowStyle: React.CSSProperties = {
   alignItems: 'center',
-  borderBottom: '1px solid #1e293b',
+  borderBottom: '1px solid var(--border)',
   display: 'flex',
   justifyContent: 'space-between',
   padding: '8px 16px',
 };
 
 const ipTextStyle: React.CSSProperties = {
-  color: 'var(--text, #f1f5f9)',
+  color: 'var(--text, var(--text-strong))',
   fontFamily: 'monospace',
-  fontSize: 12,
+  fontSize: 'var(--fs-body)',
 };
 
 const blockedBadgeStyle: React.CSSProperties = {
   background: '#ef444422',
-  border: '1px solid #ef4444',
+  border: '1px solid var(--loss)',
   borderRadius: 10,
-  color: '#f87171',
-  fontSize: 10,
+  color: 'var(--loss)',
+  fontSize: 'var(--fs-micro)',
   fontWeight: 700,
   padding: '2px 7px',
 };
 
 const timeStyle: React.CSSProperties = {
-  color: '#64748b',
-  fontSize: 11,
+  color: 'var(--text-muted)',
+  fontSize: 'var(--fs-label)',
   flexShrink: 0,
 };
 

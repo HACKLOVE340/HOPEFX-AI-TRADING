@@ -16,13 +16,16 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../hooks/useApi';
-import { PageHeader } from '../components/PageHeader';
+import { PageShell } from '../components/system/PageShell';
+import { RelatedPages } from '../components';
+import { ArrowDownToLine, ArrowUpFromLine, BarChart3, Briefcase, Check, ClipboardList, CreditCard, Handshake, IdCard, Receipt, RefreshCw, Send, Settings, ShieldCheck, Star, Wallet as WalletIcon, Zap } from 'lucide-react';
 import { MetricCard } from '../components/MetricCard';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { CrossLinkBar } from '../components/CrossLinkBar';
 import { Spinner } from '../components/Spinner';
-import { extractApiError, fmtPnl } from '../lib/utils';
+import { DataAge } from '../components/ui/DataAge';
+import { extractApiError, fmtPnl, describeSubmitFailure } from '../lib/utils';
 import { useConfirm } from '../components/ConfirmDialog';
 
 
@@ -61,15 +64,15 @@ interface PaymentMethod {
   is_default: boolean;
 }
 
-const TYPE_ICON: Record<string, string> = {
-  deposit: '↓', withdrawal: '↑', subscription: '🔄', copy_fee: '📊', refund: '↩',
+const TYPE_ICON: Record<string, React.ReactNode> = {
+  deposit: '↓', withdrawal: '↑', subscription: <RefreshCw size="1em" aria-hidden="true" />, copy_fee: <BarChart3 size="1em" aria-hidden="true" />, refund: '↩',
 };
 const TYPE_COLOR: Record<string, string> = {
-  deposit: '#4ade80', withdrawal: '#f87171', subscription: '#94a3b8',
-  copy_fee: '#fbbf24', refund: '#60a5fa',
+  deposit: 'var(--gain)', withdrawal: 'var(--loss)', subscription: 'var(--text-dim)',
+  copy_fee: 'var(--warn)', refund: 'var(--link)',
 };
 const STATUS_COLOR: Record<string, string> = {
-  completed: '#4ade80', pending: '#fbbf24', failed: '#f87171',
+  completed: 'var(--gain)', pending: 'var(--warn)', failed: 'var(--loss)',
 };
 
 type WalletTab = 'overview' | 'transactions' | 'subscriptions' | 'payment-methods';
@@ -91,7 +94,11 @@ const AmountForm: React.FC<{
     }
     setBusy(true); setMsg('');
     try { await onConfirm(amount); }
-    catch (e) { setMsg(extractApiError(e, `${mode === 'deposit' ? 'Deposit' : 'Withdrawal'} failed.`)); }
+    // F2-01: "Deposit failed" on a timeout is a claim about money we cannot
+    // make. Today these endpoints persist nothing, so the cost is low — but
+    // that is a property of the current backend, not of this message, and it
+    // becomes wrong the moment a real processor is wired in.
+    catch (e) { setMsg(describeSubmitFailure(e, mode === 'deposit' ? 'deposit' : 'withdrawal').message); }
     finally { setBusy(false); }
   };
 
@@ -100,10 +107,10 @@ const AmountForm: React.FC<{
       <h3 className="text-slate-100 text-base font-semibold mb-4 mt-0">
         {mode === 'deposit' ? 'Deposit Funds' : 'Withdraw Funds'}
       </h3>
-      <label className="block text-slate-400 text-xs font-semibold uppercase tracking-wider mb-1.5">
+      <label id="wallet-amount-usd-label" htmlFor="wallet-amount-usd" className="block text-slate-400 text-xs font-semibold uppercase tracking-wider mb-1.5">
         Amount (USD)
       </label>
-      <input
+      <input id="wallet-amount-usd" aria-labelledby="wallet-amount-usd-label"
         type="number"
         min="1"
         value={amount}
@@ -159,6 +166,11 @@ const Wallet: React.FC = () => {
   const [frozen, setFrozen]             = useState(0);
   const [pendingBal, setPendingBal]     = useState(0);
   const [balanceLoading, setBalanceLoading] = useState(true);
+  // When the balance was read. It is fetched once on mount and never refreshed,
+  // so without this the figure below reads as current no matter how long the
+  // page has been open (S10-05). Wallet subscribes to no socket, so this is the
+  // only freshness signal available to it.
+  const [balanceAt, setBalanceAt]       = useState<number | null>(null);
   const [balanceErr, setBalanceErr]     = useState('');
   const [transactions, setTxs]          = useState<Transaction[]>([]);
   const [txLoading, setTxLoading]       = useState(true);
@@ -183,7 +195,7 @@ const Wallet: React.FC = () => {
 
     api.get<{ balance: number; frozen: number; pending: number }>(
       '/billing/balance', { signal: ctrl.signal })
-      .then(r => { setBalance(r.data?.balance ?? 0); setFrozen(r.data?.frozen ?? 0); setPendingBal(r.data?.pending ?? 0); })
+      .then(r => { setBalance(r.data?.balance ?? 0); setFrozen(r.data?.frozen ?? 0); setPendingBal(r.data?.pending ?? 0); setBalanceAt(Date.now()); })
       .catch(e => { if ((e as {name?:string}).name !== 'CanceledError') setBalanceErr(extractApiError(e, 'Failed to load balance.')); })
       .finally(() => { if (mountedRef.current) setBalanceLoading(false); });
 
@@ -274,18 +286,17 @@ const Wallet: React.FC = () => {
   const hasDepositRows    = transactions.some(t => t.type === 'deposit');
   const hasWithdrawalRows = transactions.some(t => t.type === 'withdrawal');
 
-  const TABS: { id: WalletTab; label: string; icon: string }[] = [
-    { id: 'overview',         label: 'Overview',         icon: '📊' },
-    { id: 'transactions',     label: 'Transactions',     icon: '📋' },
-    { id: 'subscriptions',    label: 'Subscription',     icon: '⭐' },
-    { id: 'payment-methods',  label: 'Payment Methods',  icon: '💳' },
+  const TABS: { id: WalletTab; label: string; icon: React.ReactNode }[] = [
+    { id: 'overview',         label: 'Overview',         icon: <BarChart3 size={16} aria-hidden /> },
+    { id: 'transactions',     label: 'Transactions',     icon: <ClipboardList size={16} aria-hidden /> },
+    { id: 'subscriptions',    label: 'Subscription',     icon: <Star size={16} aria-hidden /> },
+    { id: 'payment-methods',  label: 'Payment Methods',  icon: <CreditCard size={16} aria-hidden /> },
   ];
 
   return (
-    <div className="page-content">
-      <PageHeader
+    <PageShell width="wide"
         title="Wallet & Payments"
-        icon="💰"
+        icon={WalletIcon}
         subtitle="Manage your balance, transactions, subscriptions, and payment methods"
         breadcrumbs={[
           { label: 'Dashboard', href: '/dashboard' },
@@ -296,22 +307,22 @@ const Wallet: React.FC = () => {
           <div className="flex gap-2 flex-wrap">
             <Link to="/trade"
               className="px-3 py-1.5 bg-green-500/10 border border-green-500/30 rounded-lg text-green-400 text-xs font-bold no-underline hover:bg-green-500/20 transition-colors">
-              ⚡ Trade
+              <Zap size="1em" aria-hidden /> Trade
             </Link>
             <Link to="/pricing"
               className="px-3 py-1.5 bg-amber-500/10 border border-amber-500/30 rounded-lg text-amber-400 text-xs font-bold no-underline hover:bg-amber-500/20 transition-colors">
-              ⭐ Upgrade
+              <Star size="1em" aria-hidden /> Upgrade
             </Link>
           </div>
         }
-      />
+    >
 
       <CrossLinkBar links={[
-        { label: '🤝 Affiliate', href: '/affiliate', color: '#4ade80' },
-        { label: '🪪 KYC',       href: '/kyc',        color: '#60a5fa' },
-        { label: '⚙️ Settings', href: '/settings',   color: '#a78bfa' },
-        { label: '📋 Pricing',   href: '/pricing',    color: '#fbbf24' },
-        { label: '💼 Portfolio', href: '/portfolio',  color: '#34d399' },
+        { label: 'Affiliate', icon: Handshake, href: '/affiliate', color: '#4ade80' },
+        { label: 'KYC', icon: IdCard,       href: '/kyc',        color: 'var(--focus)' },
+        { label: 'Settings', icon: Settings, href: '/settings',   color: '#a78bfa' },
+        { label: 'Pricing', icon: ClipboardList,   href: '/pricing',    color: '#fbbf24' },
+        { label: 'Portfolio', icon: Briefcase, href: '/portfolio',  color: '#34d399' },
       ]} className="mb-5" />
 
       {balanceErr && <ErrorBanner message={balanceErr} onDismiss={() => setBalanceErr('')} />}
@@ -342,8 +353,9 @@ const Wallet: React.FC = () => {
                   <span>Margin used: <span className="text-slate-400">${frozen.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span></span>
                   <span>Pending: <span className="text-slate-400">${pendingBal.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span></span>
                 </div>
-                <div className="text-slate-600 text-2xs mt-1">
-                  Reported by your connected broker — not a cash wallet balance.
+                <div className="text-slate-600 text-2xs mt-1 flex items-center gap-2 flex-wrap">
+                  <span>Reported by your connected broker — not a cash wallet balance.</span>
+                  <DataAge at={balanceAt} label="read" staleAfterMs={120_000} />
                 </div>
               </>
             )}
@@ -406,17 +418,17 @@ const Wallet: React.FC = () => {
       {tab === 'overview' && (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <MetricCard icon="↓" label="Total Deposited"
+            <MetricCard icon={<ArrowDownToLine size={14} strokeWidth={2} aria-hidden />} label="Total Deposited"
               value={hasDepositRows
                 ? `$${totalDeposited.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
                 : '—'}
               accent="green" />
-            <MetricCard icon="↑" label="Total Withdrawn"
+            <MetricCard icon={<ArrowUpFromLine size={14} strokeWidth={2} aria-hidden />} label="Total Withdrawn"
               value={hasWithdrawalRows
                 ? `$${totalWithdrawn.toLocaleString('en-US', { minimumFractionDigits: 2 })}`
                 : '—'}
               accent="red" />
-            <MetricCard icon="💸" label="Total Fees Paid"
+            <MetricCard icon={<Send size={18} aria-hidden />} label="Total Fees Paid"
               value={`$${totalFees.toFixed(2)}`}
               accent="amber" />
           </div>
@@ -438,7 +450,7 @@ const Wallet: React.FC = () => {
           )}
           {!txLoading && txErr && <ErrorBanner message={txErr} onDismiss={() => setTxErr('')} />}
           {!txLoading && !txErr && transactions.length === 0 && (
-            <EmptyState icon="📋" title="No transactions yet"
+            <EmptyState icon={ClipboardList} title="No transactions yet"
               description="Your deposits, withdrawals, and subscription payments will appear here." />
           )}
           {!txLoading && transactions.map(tx => (
@@ -446,7 +458,7 @@ const Wallet: React.FC = () => {
               className="flex items-center gap-3 sm:gap-4 bg-terminal-surface border border-terminal-border rounded-xl px-3 sm:px-4 py-3 mb-2 hover:border-slate-600 transition-colors">
               {/* Icon */}
               <div className="w-9 h-9 rounded-full flex items-center justify-center text-base flex-shrink-0"
-                style={{ background: `${TYPE_COLOR[tx.type] ?? '#94a3b8'}22`, color: TYPE_COLOR[tx.type] ?? '#94a3b8' }}>
+                style={{ background: `${TYPE_COLOR[tx.type] ?? 'var(--text-dim)'}22`, color: TYPE_COLOR[tx.type] ?? 'var(--text-dim)' }}>
                 {TYPE_ICON[tx.type] ?? '•'}
               </div>
               {/* Info */}
@@ -464,7 +476,7 @@ const Wallet: React.FC = () => {
                   {fmtPnl(tx.amount)}
                 </div>
                 <div className="text-2xs font-semibold capitalize mt-0.5"
-                  style={{ color: STATUS_COLOR[tx.status] ?? '#64748b' }}>
+                  style={{ color: STATUS_COLOR[tx.status] ?? 'var(--text-muted)' }}>
                   {tx.status}
                 </div>
               </div>
@@ -479,7 +491,7 @@ const Wallet: React.FC = () => {
           {subLoading && <div className="flex justify-center py-8"><Spinner size="md" /></div>}
           {!subLoading && subErr && <ErrorBanner message={subErr} onDismiss={() => setSubErr('')} />}
           {!subLoading && !subErr && !subscription && (
-            <EmptyState icon="⭐" title="No active subscription"
+            <EmptyState icon={Star} title="No active subscription"
               description="Subscribe to unlock AI signals, copy trading, and advanced analytics."
               action={
                 <Link to="/pricing"
@@ -517,7 +529,7 @@ const Wallet: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-4">
                   {subscription.features?.map(f => (
                     <div key={f} className="flex items-center gap-2 text-slate-400 text-sm">
-                      <span className="text-green-400 flex-shrink-0">✓</span> {f}
+                      <span className="text-green-400 flex-shrink-0"><Check size="1em" aria-hidden /></span> {f}
                     </div>
                   ))}
                 </div>
@@ -566,7 +578,7 @@ const Wallet: React.FC = () => {
           {pmLoading && <div className="flex justify-center py-8"><Spinner size="md" /></div>}
           {!pmLoading && pmErr && <ErrorBanner message={pmErr} onDismiss={() => setPmErr('')} />}
           {!pmLoading && !pmErr && paymentMethods.length === 0 && (
-            <EmptyState icon="💳" title="No payment methods saved"
+            <EmptyState icon={CreditCard} title="No payment methods saved"
               description="Add a card or crypto wallet to enable deposits and withdrawals." />
           )}
           {!pmLoading && !pmErr && paymentMethods.length > 0 && (
@@ -576,7 +588,7 @@ const Wallet: React.FC = () => {
                   className="flex items-center justify-between gap-3 bg-terminal-raised border border-terminal-border rounded-xl px-4 py-3">
                   <div className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-lg bg-blue-950 flex items-center justify-center text-lg flex-shrink-0">
-                      💳
+                      <CreditCard size="1em" aria-hidden />
                     </div>
                     <div>
                       <div className="text-slate-200 text-sm font-semibold capitalize">
@@ -610,13 +622,21 @@ const Wallet: React.FC = () => {
       )}
 
       <CrossLinkBar title="Related" className="mt-8" links={[
-        { label: '🤝 Affiliate', href: '/affiliate', color: '#4ade80' },
-        { label: '🪪 KYC',       href: '/kyc',        color: '#60a5fa' },
-        { label: '⭐ Upgrade',   href: '/pricing',    color: '#fbbf24' },
-        { label: '💼 Portfolio', href: '/portfolio',  color: '#34d399' },
-        { label: '⚙️ Settings', href: '/settings',   color: '#94a3b8' },
+        { label: 'Affiliate', icon: Handshake, href: '/affiliate', color: '#4ade80' },
+        { label: 'KYC', icon: IdCard,       href: '/kyc',        color: 'var(--focus)' },
+        { label: 'Upgrade', icon: Star,   href: '/pricing',    color: '#fbbf24' },
+        { label: 'Portfolio', icon: Briefcase, href: '/portfolio',  color: '#34d399' },
+        { label: 'Settings', icon: Settings, href: '/settings',   color: '#94a3b8' },
       ]} />
-    </div>
+      <RelatedPages
+        links={[
+          { to: '/portfolio', label: 'Portfolio',      hint: 'What the balance is invested in', icon: Briefcase },
+          { to: '/pnl',       label: 'P&L breakdown',  hint: 'How the balance changed',         icon: Receipt },
+          { to: '/upgrade',   label: 'Plan & billing', hint: 'Change your subscription',        icon: CreditCard },
+          { to: '/kyc',       label: 'Verification',   hint: 'Required before withdrawal',      icon: ShieldCheck },
+        ]}
+      />
+    </PageShell>
   );
 };
 

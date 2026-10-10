@@ -15,6 +15,8 @@
  *   GET  /api/data-layer/macro         — MacroResponse (via useMacro hook)
  */
 
+import { AlertTriangle, BarChart3, Calendar, CalendarDays, Pause, Play, Zap } from 'lucide-react';
+import { PageShell } from '../components/system/PageShell';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { calendarApi } from '../hooks/useApi';
@@ -23,6 +25,7 @@ import { useMacro } from '../hooks/useOrchestratorData';
 import { useStore, selectMacro } from '../store';
 import { MacroCalendar } from '../components/panels/MacroCalendar';
 import { PanelSkeleton } from '../components/ui/Skeleton';
+import { StatusDot } from '../components/ui/StatusDot';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -49,22 +52,33 @@ interface AutoPauseConfig {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const IMPORTANCE_COLOR: Record<string, string> = {
-  critical: '#ef4444',
-  high:     '#f97316',
+  critical: 'var(--loss)',
+  high:     'var(--warn)',
   medium:   '#eab308',
-  low:      '#22c55e',
+  low:      'var(--gain)',
 };
 
+// The coloured dot that used to prefix each of these restated IMPORTANCE_COLOR
+// above, and was the ONLY severity signal in the row: the label rendered at
+// `var(--text-muted)` regardless. The colour now reaches the whole word, which
+// is both more legible and able to follow the theme — a glyph's colour is fixed
+// by the font.
 const IMPORTANCE_LABEL: Record<string, string> = {
-  critical: '🔴 Critical',
-  high:     '🟠 High',
-  medium:   '🟡 Medium',
-  low:      '🟢 Low',
+  critical: 'Critical',
+  high:     'High',
+  medium:   'Medium',
+  low:      'Low',
 };
 
-const FLAG: Record<string, string> = {
-  US: '🇺🇸', EU: '🇪🇺', UK: '🇬🇧', JP: '🇯🇵', CA: '🇨🇦',
-  AU: '🇦🇺', NZ: '🇳🇿', CH: '🇨🇭', CN: '🇨🇳',
+// Country CODE, not a flag. Lucide ships no flags, and a regional-indicator
+// pair already renders as bare letters on Windows — so the letters are what a
+// good share of users see anyway, and they render identically everywhere.
+// The full name rides along as the accessible name, which the emoji could not
+// carry: a badge reading "EU" is announced "European Union".
+const COUNTRY_NAME: Record<string, string> = {
+  US: 'United States', EU: 'European Union', UK: 'United Kingdom',
+  JP: 'Japan',         CA: 'Canada',         AU: 'Australia',
+  NZ: 'New Zealand',   CH: 'Switzerland',    CN: 'China',
 };
 
 /**
@@ -106,27 +120,27 @@ function formatDate(iso: string): string {
 
 const EventRow: React.FC<{ event: CalendarEvent; onPlanTrade?: () => void }> = ({ event: ev, onPlanTrade }) => {
   const color = IMPORTANCE_COLOR[ev.importance] ?? '#64748b';
-  const flag  = FLAG[ev.country] ?? '🌐';
+  const country = ev.country || 'GLOBAL';
   const mins  = minutesUntil(ev);
   const isHighImpact = ev.importance === 'high' || ev.importance === 'critical';
 
   return (
     <div style={{ ...s.eventRow, borderLeft: `3px solid ${color}` }}>
       <div style={s.eventTime}>
-        <div style={{ fontSize: 14, fontWeight: 600, color: '#f1f5f9' }}>{formatTime(ev.scheduled_time)}</div>
-        <div style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{formatCountdown(mins)}</div>
+        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{formatTime(ev.scheduled_time)}</div>
+        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 2 }}>{formatCountdown(mins)}</div>
       </div>
 
       <div style={s.eventMain}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 16 }}>{flag}</span>
-          <span style={{ fontSize: 14, fontWeight: 600, color: '#f1f5f9' }}>{ev.title}</span>
+          <span style={s.countryBadge} aria-label={COUNTRY_NAME[country] ?? country}>{country}</span>
+          <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{ev.title}</span>
           {ev.currency && <span style={s.currencyBadge}>{ev.currency}</span>}
         </div>
-        <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-          {IMPORTANCE_LABEL[ev.importance]}
+        <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
+          <span style={{ color, fontWeight: 600 }}>{IMPORTANCE_LABEL[ev.importance]}</span>
           {mins <= 60 && mins > 0 && (
-            <span style={{ color: '#f97316', marginLeft: 8 }}>⚠ Approaching</span>
+            <span style={{ color: 'var(--warn)', marginLeft: 8 }}><AlertTriangle size="1em" aria-hidden /> Approaching</span>
           )}
         </div>
       </div>
@@ -154,7 +168,7 @@ const EventRow: React.FC<{ event: CalendarEvent; onPlanTrade?: () => void }> = (
                 depends on the indicator, so show the comparison and leave the
                 reading to the trader. */}
             <span
-              style={{ ...s.dataValue, color: '#f1f5f9' }}
+              style={{ ...s.dataValue, color: 'var(--text-strong)' }}
               title={
                 ev.forecast === null
                   ? undefined
@@ -167,7 +181,7 @@ const EventRow: React.FC<{ event: CalendarEvent; onPlanTrade?: () => void }> = (
             >
               {ev.actual}
               {ev.forecast !== null && ev.actual !== ev.forecast && (
-                <span style={{ color: '#94a3b8', marginLeft: 4, fontSize: 11 }}>
+                <span style={{ color: 'var(--text-dim)', marginLeft: 4, fontSize: 'var(--fs-label)'}}>
                   {ev.actual > ev.forecast ? '▲' : '▼'}
                 </span>
               )}
@@ -180,12 +194,12 @@ const EventRow: React.FC<{ event: CalendarEvent; onPlanTrade?: () => void }> = (
             style={{
               padding: '3px 10px', borderRadius: 4, cursor: 'pointer',
               background: 'rgba(59,130,246,0.1)', border: '1px solid rgba(59,130,246,0.3)',
-              color: '#60a5fa', fontSize: 10, fontWeight: 700, fontFamily: 'inherit',
+              color: 'var(--link)', fontSize: 'var(--fs-micro)', fontWeight: 700, fontFamily: 'inherit',
               whiteSpace: 'nowrap',
             }}
             title="Navigate to Trade page to plan a trade around this event"
           >
-            ⚡ Plan Trade
+            <Zap size="1em" aria-hidden /> Plan Trade
           </button>
         )}
       </div>
@@ -280,53 +294,56 @@ const EconomicCalendar: React.FC = () => {
   }, {});
 
   return (
-    <div className="page-content">
-      {/* Header */}
-      <div style={s.header}>
-        <div>
-          <h1 style={s.title}>📅 Economic Calendar</h1>
-          <p style={s.subtitle}>Upcoming market-moving events. Red = high impact on gold/USD.</p>
-        </div>
-
-        {/* Auto-pause toggle */}
+    <PageShell
+      width="wide"
+      icon={CalendarDays}
+      title="Economic Calendar"
+      subtitle="Upcoming market-moving events. Red = high impact on gold/USD."
+      actions={<>{/* Auto-pause toggle */}
         <div style={s.autoPauseCard}>
-          <div style={{ fontSize: 13, color: '#94a3b8', marginBottom: 4 }}>Auto-pause trading</div>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 4 }}>Auto-pause trading</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <button
               onClick={handleToggleAutoPause}
               disabled={savingPause}
+              aria-pressed={autoPause.enabled}
+              aria-label={autoPause.enabled ? 'Auto-pause is on — turn it off' : 'Auto-pause is off — turn it on'}
               style={{
                 ...s.toggleBtn,
-                background: autoPause.enabled ? '#166534' : '#334155',
-                color:      autoPause.enabled ? '#4ade80' : '#94a3b8',
+                background: autoPause.enabled ? '#166534' : 'var(--surface-hover)',
+                color:      autoPause.enabled ? 'var(--gain)' : 'var(--text-dim)',
                 opacity:    savingPause ? 0.6 : 1,
               }}
             >
-              {autoPause.enabled ? '⏸ ON' : '▶ OFF'}
+              {autoPause.enabled
+                ? <><Pause size="1em" aria-hidden /> ON</>
+                : <><Play size="1em" aria-hidden /> OFF</>}
             </button>
-            <span style={{ fontSize: 12, color: '#64748b' }}>
+            <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
               {autoPause.enabled
                 ? `Pauses ${autoPause.minutes_before}min before ${autoPause.min_importance}+ events`
                 : 'Enable to auto-pause before high-impact events'}
             </span>
           </div>
           {pauseErr && (
-            <div style={{ fontSize: 12, color: '#f87171', marginTop: 6 }}>{pauseErr}</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', marginTop: 6 }}>{pauseErr}</div>
           )}
-        </div>
-      </div>
+        </div></>}
+    >
+      {/* Header */}
+
 
       {/* Blackout banner */}
       {macro?.is_blackout && (
         <div style={{
-          background: '#450a0a', border: '1px solid #dc2626', borderRadius: 8,
+          background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8,
           padding: '10px 16px', marginBottom: 16,
           display: 'flex', alignItems: 'center', gap: 10,
-          color: '#f87171', fontSize: 13, fontWeight: 600,
+          color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600,
         }}>
-          🔴 Trading Blackout Active — high-impact event imminent. Order submission is paused.
+          <StatusDot status="error" /> Trading Blackout Active — high-impact event imminent. Order submission is paused.
           {macro.impact_score != null && (
-            <span style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 400, color: '#fca5a5' }}>
+            <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-body)', fontWeight: 400, color: 'var(--loss)' }}>
               Impact score: {(macro.impact_score * 100).toFixed(0)}%
             </span>
           )}
@@ -341,7 +358,9 @@ const EconomicCalendar: React.FC = () => {
             onClick={() => setTab(t)}
             style={{ ...s.tab, ...(tab === t ? s.tabActive : {}) }}
           >
-            {t === 'calendar' ? '📅 Calendar' : '📊 Macro Data Layer'}
+            {t === 'calendar'
+              ? <><Calendar size="1em" aria-hidden /> Calendar</>
+              : <><BarChart3 size="1em" aria-hidden /> Macro Data Layer</>}
           </button>
         ))}
       </div>
@@ -357,7 +376,7 @@ const EconomicCalendar: React.FC = () => {
                 onClick={() => setFilter(f)}
                 style={{ ...s.tab, ...(filter === f ? s.tabActive : {}) }}
               >
-                {f === 'all' ? 'All Events (7 days)' : '🔴 High Impact Only'}
+                {f === 'all' ? 'All Events (7 days)' : <><StatusDot status="error" /> High Impact Only</>}
               </button>
             ))}
           </div>
@@ -368,12 +387,12 @@ const EconomicCalendar: React.FC = () => {
             <div style={s.errorBox}>{fetchErr}</div>
           ) : events.length === 0 ? (
             <div style={{ ...s.empty, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-              <div style={{ fontSize: 36 }}>📅</div>
-              <div style={{ fontSize: 15, fontWeight: 600, color: '#94a3b8' }}>No events found</div>
-              <div style={{ fontSize: 13, color: '#64748b' }}>Try adjusting your filters or check back later.</div>
+              <div style={{ fontSize: 36 }}><Calendar size="1em" aria-hidden /></div>
+              <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-dim)' }}>No events found</div>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Try adjusting your filters or check back later.</div>
               <button onClick={() => navigate('/trade')}
-                style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: '#60a5fa', fontSize: 13, fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
-                ⚡ Go to Trade
+                style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
+                <Zap size="1em" aria-hidden /> Go to Trade
               </button>
             </div>
           ) : (
@@ -395,7 +414,7 @@ const EconomicCalendar: React.FC = () => {
           <MacroCalendar />
         </div>
       )}
-    </div>
+    </PageShell>
   );
 };
 
@@ -404,25 +423,26 @@ const EconomicCalendar: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   page:          { padding: 24, maxWidth: 960, margin: '0 auto' },
   header:        { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20, flexWrap: 'wrap', gap: 16 },
-  title:         { fontSize: 24, fontWeight: 700, color: '#f1f5f9', margin: '0 0 6px' },
-  subtitle:      { fontSize: 14, color: '#64748b', margin: 0 },
-  autoPauseCard: { background: '#1e293b', border: '1px solid #334155', borderRadius: 10, padding: '12px 16px', minWidth: 260 },
-  toggleBtn:     { border: 'none', borderRadius: 6, cursor: 'pointer', padding: '6px 14px', fontWeight: 700, fontSize: 13 },
+  title:         { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
+  subtitle:      { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
+  autoPauseCard: { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '12px 16px', minWidth: 260 },
+  toggleBtn:     { border: 'none', borderRadius: 6, cursor: 'pointer', padding: '6px 14px', fontWeight: 700, fontSize: 'var(--fs-body)'},
   tabs:          { display: 'flex', gap: 8, marginBottom: 20 },
-  tab:           { background: '#1e293b', border: '1px solid #334155', borderRadius: 8, color: '#64748b', cursor: 'pointer', padding: '8px 16px', fontSize: 13 },
-  tabActive:     { background: '#1e3a5f', border: '1px solid #3b82f6', color: '#60a5fa' },
+  tab:           { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', padding: '8px 16px', fontSize: 'var(--fs-body)'},
+  tabActive:     { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
   dayGroup:      { marginBottom: 24 },
-  dayHeader:     { fontSize: 13, fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8, paddingBottom: 6, borderBottom: '1px solid #1e293b' },
-  eventRow:      { display: 'flex', alignItems: 'center', gap: 16, background: '#1e293b', borderRadius: 8, padding: '12px 16px', marginBottom: 6 },
+  dayHeader:     { fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8, paddingBottom: 6, borderBottom: '1px solid var(--border)' },
+  eventRow:      { display: 'flex', alignItems: 'center', gap: 16, background: 'var(--raised)', borderRadius: 8, padding: '12px 16px', marginBottom: 6 },
   eventTime:     { minWidth: 60, textAlign: 'center' },
   eventMain:     { flex: 1 },
   eventData:     { display: 'flex', gap: 16 },
   dataItem:      { display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 60 },
-  dataLabel:     { fontSize: 10, color: '#475569', textTransform: 'uppercase', letterSpacing: 0.5 },
-  dataValue:     { fontSize: 14, fontWeight: 600, color: '#f1f5f9', marginTop: 2 },
-  currencyBadge: { background: '#0f172a', border: '1px solid #334155', borderRadius: 4, color: '#94a3b8', fontSize: 11, padding: '1px 6px' },
-  empty:         { textAlign: 'center', color: '#475569', padding: 40 },
-  errorBox:      { background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, padding: '10px 14px', color: '#f87171', fontSize: 14, marginBottom: 16 },
+  dataLabel:     { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: 0.5 },
+  dataValue:     { fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)', marginTop: 2 },
+  currencyBadge: { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 4, color: 'var(--text-dim)', fontSize: 'var(--fs-label)', padding: '1px 6px' },
+  countryBadge:  { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 4, color: 'var(--text-muted)', fontSize: 'var(--fs-label)', fontWeight: 700, letterSpacing: 0.5, padding: '1px 6px' },
+  empty:         { textAlign: 'center', color: 'var(--text-faint)', padding: 40 },
+  errorBox:      { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
 };
 
 export default EconomicCalendar;

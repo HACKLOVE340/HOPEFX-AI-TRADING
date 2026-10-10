@@ -11,8 +11,8 @@ Architecture
 Each "strategy pod" is an independently validated trading edge with its own
 signal generator, OOS Sharpe, and factor exposures.  The allocator:
 
-1. Maintains a ``ValidatedEdgeRegistry`` — only pods that have passed the
-   Sharpe gate (N >= 600 OOS trades, SE <= 0.10) receive capital.
+1. Maintains a ``ValidatedEdgeRegistry`` — only pods with cost-adjusted,
+   artifact-bound realized trades that pass the Sharpe gate receive capital.
 
 2. Computes pairwise return correlations between pods using a rolling window.
    Pods with |ρ| > CORR_THRESHOLD are treated as redundant; the lower-Sharpe
@@ -37,14 +37,19 @@ Integration
         oos_sharpe=1.52,
         oos_n=2016,
         oos_se=0.033,
+        model_artifact="ml/saved_models/advanced_oos.pkl",
+        model_sha256="<verified SHA-256 hex digest>",
+        trade_evidence_path="ml/saved_models/trade_evidence.json",
         factor_exposures={"rates": 0.12, "vol": -0.08, "momentum": 0.31},
     ))
     weights = allocator.compute_weights()
     allocator.mount_router(app)
 """
 
+import asyncio
 import json
 import logging
+import math
 import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -88,6 +93,9 @@ class StrategyPod:
     registered_at   : ISO timestamp of registration
     last_updated    : ISO timestamp of last metric update
     return_history  : list of daily returns (for correlation computation)
+    model_artifact  : artifact file whose bytes produced the trade evidence
+    model_sha256    : expected digest of the artifact and report
+    trade_evidence_path: full realized trade report for the exact artifact
     """
 
     name: str
@@ -100,10 +108,62 @@ class StrategyPod:
     registered_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     last_updated: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     return_history: list[float] = field(default_factory=list)
+    model_artifact: str = ""
+    model_sha256: str = ""
+    trade_evidence_path: str = ""
+
+    def _verified_trade_metrics(self) -> dict[str, Any] | None:
+        """Measure full trade evidence against the exact model receiving capital."""
+        if not (self.model_artifact and self.model_sha256 and self.trade_evidence_path):
+            return None
+        try:
+            from ml.model_registry import sha256_file
+            from ml.verify_model import validate_trade_evidence
+
+            artifact = Path(self.model_artifact)
+            if not artifact.is_file() or sha256_file(artifact) != self.model_sha256:
+                return None
+            valid, _reason, metrics = validate_trade_evidence(Path(self.trade_evidence_path), self.model_sha256)
+            return metrics if valid else None
+        except (OSError, ValueError, TypeError, KeyError):
+            logger.warning("Allocator: trade evidence unavailable for pod '%s'", self.name)
+            return None
 
     @property
     def gate_passed(self) -> bool:
-        return self.oos_sharpe >= SHARPE_GATE_MIN and self.oos_n >= N_TRADES_MIN and self.oos_se <= SE_MAX
+        if not (
+            math.isfinite(self.oos_sharpe)
+            and math.isfinite(self.oos_se)
+            and self.oos_sharpe >= SHARPE_GATE_MIN
+            and self.oos_n >= N_TRADES_MIN
+            and 0 <= self.oos_se <= SE_MAX
+        ):
+            return False
+        if self.name == "xgb_horizon5":
+            # The baseline pod represents the *active* serving model. A valid
+            # ledger for a former model version cannot continue to draw capital
+            # just because the old artifact still exists on disk.
+            try:
+                saved = Path(__file__).parent.parent / "ml" / "saved_models"
+                manifest = json.loads((saved / "registry.json").read_text())
+                active = manifest["versions"][manifest["active_version"]]
+                pointer = saved / "current.pkl"
+                if (
+                    self.model_sha256 != active["sha256"]
+                    or not pointer.is_symlink()
+                    or Path(self.model_artifact).resolve() != pointer.resolve()
+                    or pointer.resolve() != (saved / Path(active["file"]).name).resolve()
+                ):
+                    return False
+            except (OSError, ValueError, TypeError, KeyError):
+                return False
+        metrics = self._verified_trade_metrics()
+        return bool(
+            metrics
+            and self.oos_n == metrics["n_trades"]
+            and math.isclose(self.oos_sharpe, metrics["sharpe"], abs_tol=1e-4)
+            and math.isclose(self.oos_se, metrics["sharpe_se"], abs_tol=1e-4)
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -117,6 +177,9 @@ class StrategyPod:
             "gate_passed": self.gate_passed,
             "registered_at": self.registered_at,
             "last_updated": self.last_updated,
+            "model_artifact": self.model_artifact,
+            "model_sha256": self.model_sha256,
+            "trade_evidence_path": self.trade_evidence_path,
         }
 
 
@@ -205,6 +268,9 @@ class ValidatedEdgeRegistry:
                     enabled=d.get("enabled", True),
                     registered_at=d.get("registered_at", ""),
                     last_updated=d.get("last_updated", ""),
+                    model_artifact=d.get("model_artifact", ""),
+                    model_sha256=d.get("model_sha256", ""),
+                    trade_evidence_path=d.get("trade_evidence_path", ""),
                 )
             logger.info("EdgeRegistry: loaded %d pods from %s", len(self._pods), REGISTRY_PATH)
         except Exception as exc:
@@ -212,6 +278,60 @@ class ValidatedEdgeRegistry:
 
 
 # ── Correlation tracker ───────────────────────────────────────────────────────
+
+
+#: Days of shared history below which a correlation cannot be measured.
+_MIN_OVERLAP_FOR_CORRELATION = 2
+
+
+def _cap_weights(weights: np.ndarray, max_weight: float = MAX_WEIGHT_PER_POD) -> np.ndarray:
+    """Enforce the per-pod cap, redistributing the excess to uncapped pods.
+
+    `np.clip(w, 0, cap); w /= w.sum()` does NOT do this: dividing by the reduced
+    sum scales the capped weight back above the cap. Measured, a pod capped at
+    0.4 came out at 0.8.
+
+    Water-filling instead: cap whoever is over, hand their excess to those still
+    under, repeat. When every pod is at the cap the total is `n * cap`, which
+    may be less than 1.0 -- and that remainder stays unallocated rather than
+    being scaled away, because scaling it away is the bug.
+    """
+    weights = np.asarray(weights, dtype=float).copy()
+    if weights.size == 0:
+        return weights
+
+    # Every comparison against NaN is False, so the loop below would leave a NaN
+    # weight untouched and hand it back as an allocation. A NaN weight times the
+    # book is a NaN position size, and whatever consumes it decides what that
+    # means. Refuse instead — the same answer as "no measured edge".
+    if not np.isfinite(weights).all():
+        logger.error(
+            "Allocator: refusing to allocate on non-finite weights %s — allocating nothing",
+            weights,
+        )
+        return np.zeros_like(weights)
+
+    for _ in range(weights.size + 1):
+        over = weights > max_weight + 1e-12
+        if not over.any():
+            break
+        # healer: ignore[nan_leak] — `weights` is guaranteed finite by the np.isfinite
+        # guard at the top of this function, which returns zeros rather than
+        # letting a NaN reach here. The detector matches `.sum()` and cannot see
+        # a guard eight lines up.
+        excess = float((weights[over] - max_weight).sum())  # healer: ignore
+        weights[over] = max_weight
+        under = ~over & (weights > 0)
+        if not under.any() or excess <= 0:
+            break
+        # Proportional to what each uncapped pod already holds, so the relative
+        # ordering the Sharpes expressed survives the redistribution.
+        # healer: ignore[nan_leak] — same guarantee as above; `weights` cannot contain a
+        # NaN at this point, and `weights[under]` is non-empty and positive by
+        # the `under.any()` check immediately above.
+        weights[under] += excess * (weights[under] / weights[under].sum())  # healer: ignore
+
+    return np.clip(weights, 0.0, max_weight)
 
 
 class CorrelationMatrix:
@@ -224,16 +344,25 @@ class CorrelationMatrix:
         if n == 1:
             return np.eye(1)
 
-        # Build return matrix — pad shorter histories with zeros
-        max_len = max(len(p.return_history) for p in pods)
-        if max_len < 2:
+        # The OVERLAPPING window only — the most recent `overlap` days that every
+        # pod actually has.
+        #
+        # This used to pad shorter histories with zeros up to the longest one.
+        # A pod with 3 days against one with 200 contributed 197 fabricated
+        # 0.00% days, and zero is not "no data" — it is "flat that day", a
+        # measurement nobody made. Measured, the padding turned a correlation of
+        # 1.0 into 0.0578, and that number fed the optimiser that allocates
+        # capital.
+        overlap = min(len(p.return_history) for p in pods)
+        if overlap < _MIN_OVERLAP_FOR_CORRELATION:
+            # Not enough shared history to measure a correlation. Identity says
+            # "unknown", which the optimiser's penalty treats as no penalty --
+            # the same answer as before, arrived at honestly.
             return np.eye(n)
 
-        matrix = np.zeros((max_len, n))
+        matrix = np.zeros((overlap, n))
         for i, pod in enumerate(pods):
-            h = pod.return_history
-            if h:
-                matrix[-len(h) :, i] = h
+            matrix[:, i] = pod.return_history[-overlap:]
 
         # Pearson correlation
         with np.errstate(invalid="ignore", divide="ignore"):
@@ -293,9 +422,9 @@ class MeanVarianceOptimiser:
                 options={"maxiter": 500, "ftol": 1e-9},
             )
             if result.success:
-                w = np.clip(result.x, 0, max_weight)
-                w /= w.sum()
-                return w
+                # Through the same capper: `clip` then `/= sum()` is exactly the
+                # step that let a capped weight climb back over its cap.
+                return _cap_weights(np.maximum(result.x, 0.0), max_weight=max_weight)
         except ImportError:
             ...  # nosec B110
 
@@ -304,14 +433,38 @@ class MeanVarianceOptimiser:
 
     @staticmethod
     def _sharpe_proportional(sharpes: np.ndarray) -> np.ndarray:
-        pos = np.maximum(sharpes, 0)
+        """Sharpe-proportional weights, capped per pod.
+
+        Two defects lived here, both measured before being fixed.
+
+        **The cap did not cap.** It clipped to `MAX_WEIGHT_PER_POD` and then
+        divided by the new sum, which pushes the clipped weight straight back
+        over the cap: `[9.0, 0.5, 0.5]` produced `[0.8, 0.1, 0.1]` against a cap
+        of 0.4. A risk limit that does not limit.
+
+        **Losing strategies got the whole book.** With every Sharpe negative the
+        clamped total was 0 and this returned `ones(n) / n` -- an equal split of
+        100% of capital across strategies that were all losing. "Everything is
+        losing" allocates nothing.
+        """
+        sharpes = np.asarray(sharpes, dtype=float)
+        # `total <= 0` is False when total is NaN, so this guard used to let a
+        # NaN Sharpe through and every weight came out NaN. Checked before the
+        # arithmetic, not after.
+        if sharpes.size and not np.isfinite(sharpes).all():
+            logger.error(
+                "Allocator: non-finite Sharpe in %s — allocating nothing rather than a NaN weight",
+                sharpes,
+            )
+            return np.zeros(len(sharpes))
+
+        pos = np.maximum(sharpes, 0.0)
         total = pos.sum()
-        if total == 0:
-            return np.ones(len(sharpes)) / len(sharpes)
-        w = pos / total
-        w = np.clip(w, 0, MAX_WEIGHT_PER_POD)
-        w /= w.sum()
-        return w
+        if total <= 0:
+            # No measured edge anywhere. Nothing is not the same as everything
+            # split evenly.
+            return np.zeros(len(sharpes))
+        return _cap_weights(pos / total)
 
 
 # ── Strategy Allocator ────────────────────────────────────────────────────────
@@ -327,6 +480,9 @@ class PodIn(BaseModel):
     oos_se: float
     factor_exposures: dict[str, float] = {}
     description: str = ""
+    model_artifact: str = ""
+    model_sha256: str = ""
+    trade_evidence_path: str = ""
 
 
 class MetricsIn(BaseModel):
@@ -367,18 +523,35 @@ class StrategyAllocator:
 
     def _seed_production_pod(self) -> None:
         """Register the current production model as the baseline pod."""
-        if self.registry.get("xgb_horizon5"):
-            return
         try:
-            meta_path = Path(__file__).parent.parent / "ml" / "saved_models" / "advanced_oos_meta.json"
+            saved = Path(__file__).parent.parent / "ml" / "saved_models"
+            meta_path = saved / "advanced_oos_meta.json"
             if meta_path.exists():
                 meta = json.loads(meta_path.read_text())
                 sharpe_gate = meta.get("sharpe_gate", {})
+                if not all(sharpe_gate.get(key) is not None for key in ("sharpe", "n_trades", "se")):
+                    logger.info("Production pod not seeded: trade-level Sharpe evidence unmeasured")
+                    return
+                manifest = json.loads((saved / "registry.json").read_text())
+                active = manifest["versions"][manifest["active_version"]]
+                artifact = saved / "current.pkl"
+                digest = active["sha256"]
+                from ml.model_registry import sha256_file
+
+                if (
+                    not artifact.is_symlink()
+                    or not artifact.is_file()
+                    or artifact.resolve() != (saved / Path(active["file"]).name).resolve()
+                    or sha256_file(artifact) != digest
+                    or meta.get("model_sha256") != digest
+                ):
+                    logger.warning("Production pod not seeded: active model artifact mismatch")
+                    return
                 pod = StrategyPod(
                     name="xgb_horizon5",
-                    oos_sharpe=float(sharpe_gate.get("sharpe", 1.52)),
-                    oos_n=int(meta.get("oos_n", 2016)),
-                    oos_se=float(sharpe_gate.get("se", 0.033)),
+                    oos_sharpe=float(sharpe_gate["sharpe"]),
+                    oos_n=int(sharpe_gate["n_trades"]),
+                    oos_se=float(sharpe_gate["se"]),
                     factor_exposures={
                         "rates": -0.12,
                         "vol": 0.18,
@@ -391,8 +564,12 @@ class StrategyAllocator:
                         "XGBoost horizon=5 model. OOS accuracy=59.9% (p=0.0, N=2016). "
                         "Trained on 50Y XAUUSD with 222 features."
                     ),
+                    model_artifact=str(artifact),
+                    model_sha256=digest,
+                    trade_evidence_path=str(saved / "trade_evidence.json"),
                 )
-                self.registry.register(pod)
+                if pod.gate_passed and self.registry.get(pod.name) is None:
+                    self.registry.register(pod)
         except Exception as exc:
             logger.debug("Could not seed production pod: %s", exc)
 
@@ -407,6 +584,9 @@ class StrategyAllocator:
         pods = self.registry.validated_pods()
         if not pods:
             logger.warning("Allocator: no validated pods — returning empty weights")
+            self._last_weights = {}
+            self._last_corr = []
+            self._computed_at = datetime.now(UTC).isoformat()
             return {}
 
         sharpes = np.array([p.oos_sharpe for p in pods])
@@ -427,9 +607,7 @@ class StrategyAllocator:
 
     def get_pod_weight(self, pod_name: str) -> float:
         """Return the current weight for a pod (0.0 if not allocated)."""
-        if not self._last_weights:
-            self.compute_weights()
-        return self._last_weights.get(pod_name, 0.0)
+        return self.compute_weights().get(pod_name, 0.0)
 
     def correlation_report(self) -> dict[str, Any]:
         pods = self.registry.validated_pods()
@@ -505,6 +683,9 @@ class StrategyAllocator:
                 oos_se=body.oos_se,
                 factor_exposures=body.factor_exposures,
                 description=body.description,
+                model_artifact=body.model_artifact,
+                model_sha256=body.model_sha256,
+                trade_evidence_path=body.trade_evidence_path,
             )
             alloc.registry.register(pod)
             return {"registered": pod.to_dict()}
@@ -535,7 +716,7 @@ class StrategyAllocator:
         async def get_registry(request: Request):
             _require_admin(request)
             if REGISTRY_PATH.exists():
-                return json.loads(REGISTRY_PATH.read_text())
+                return json.loads(await asyncio.to_thread(REGISTRY_PATH.read_text))
             return {"pods": {}}
 
         return router

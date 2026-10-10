@@ -24,6 +24,7 @@ Persistence strategy (in priority order):
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import time
 
@@ -52,8 +53,34 @@ DEFAULT_SYMBOLS = ["XAUUSD", "EURUSD", "GBPUSD", "BTCUSD"]
 
 
 def _reset_watchlists() -> None:
-    """Clear in-memory state. Used by tests to prevent cross-test leakage."""
+    """Clear watchlist state — in-memory **and** the `watchlists` table.
+
+    Clearing only `_watchlists` left the DB rows behind, which is not "cross-test
+    leakage prevented" whenever a database is reachable: a test that adds a
+    symbol for a fixed user id and asserts 201 Created passed on a database that
+    had never seen it and returned 409 on every run after. Tests like that are
+    green in CI (fresh database each time) and fail for anyone running twice.
+
+    Only ever called from tests — hence the module-private name — but it has to
+    reset both backends or it does not do what its name says.
+    """
     _watchlists.clear()
+
+    session = _get_session()
+    if session is None:
+        return
+    try:
+        from database.models import WatchlistEntry
+
+        session.query(WatchlistEntry).delete()
+        session.commit()
+    except Exception as exc:
+        logger.debug("watchlist reset: could not clear DB rows (%s)", exc)
+        with contextlib.suppress(Exception):
+            session.rollback()
+    finally:
+        with contextlib.suppress(Exception):
+            session.close()
 
 
 # ── DB session helper ─────────────────────────────────────────────────────────
@@ -233,7 +260,14 @@ def _get_price(symbol: str) -> dict | None:
         broker = getattr(app_state, "broker", None) if app_state else None
         if broker is not None:
             prices = getattr(broker, "market_prices", {})
-            if symbol in prices:
+            # market_prices is seeded with a hardcoded table (see
+            # PaperTradingBroker.has_live_price). A seed is not a quote: only a value a
+            # feed has written, and that is still fresh, may be shown as live.
+            # A broker without has_live_price() keeps the old behaviour, as in
+            # api/ws_live.py::_get_live_price.
+            _checker = getattr(broker, "has_live_price", None)
+            _is_fed = _checker(symbol) if callable(_checker) else True
+            if _is_fed and symbol in prices:
                 p = prices[symbol]
                 bid = float(getattr(p, "bid", p) if hasattr(p, "bid") else p)
                 ask = float(getattr(p, "ask", bid) if hasattr(p, "ask") else bid)

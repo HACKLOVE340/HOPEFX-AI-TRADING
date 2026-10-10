@@ -35,7 +35,6 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 
-import jwt
 from fastapi import Depends, FastAPI, HTTPException, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -194,13 +193,6 @@ class APIGateway:
                 "timestamp": datetime.now(UTC).isoformat(),
             }
 
-            return {
-                "system": self.mcc.get_status() if hasattr(self.mcc, "get_status") else {},
-                "orchestra": self.orchestra.get_heatmap_data(),
-                "portfolio": self.pms.get_portfolio_summary(),
-                "timestamp": datetime.now(UTC).isoformat(),
-            }
-
     def _setup_strategy_routes(self) -> None:
         """Register strategy control routes."""
 
@@ -295,12 +287,19 @@ class APIGateway:
             allowed, reason = await limiter.check_and_register(websocket, client_ip)
             if not allowed:
                 return
-            token = websocket.query_params.get("token")
+            # Preferred: the hopefx.auth.bearer subprotocol, which rides in a
+            # header rather than the URL. This endpoint had no message-based
+            # handshake to fall back on, so the query string was its only
+            # credential and every connection wrote a live token into the
+            # access log.
+            from api.ws_live import ws_accept_subprotocol, ws_auth_token
+
+            token = ws_auth_token(websocket)
             if not token or not self._verify_token(token, raise_exception=False):
                 await websocket.close(code=4001, reason="Unauthorized")
                 await limiter.release(client_ip)
                 return
-            await websocket.accept()
+            await websocket.accept(subprotocol=ws_accept_subprotocol(websocket))
             try:
                 while True:
                     data = {
@@ -328,60 +327,35 @@ class APIGateway:
         required_role: str = "user",
         raise_exception: bool = True,
     ) -> bool:
-        """Verify JWT token.
-
-        Accepts both ``sub`` (main auth service) and legacy ``user_id`` claims
-        so gateway tokens issued by either code path are accepted.
-        """
+        """Verify a token through the canonical auth decoder and role contract."""
         try:
-            payload = jwt.decode(token, self.auth_secret, algorithms=["HS256"])
+            from api.auth import _decode_token
 
-            # Accept both "sub" (main auth) and legacy "user_id" (gateway-issued)
-            user_id = payload.get("sub") or payload.get("user_id")
-            if not user_id:
-                if raise_exception:
-                    raise HTTPException(status_code=401, detail="Invalid token: missing subject")
-                return False
-
-            # Check role
-            user_role = payload.get("role", "user")
-            role_hierarchy = {"user": 0, "trader": 1, "admin": 2, "superadmin": 3}
-
-            if role_hierarchy.get(user_role, 0) < role_hierarchy.get(required_role, 0):
-                if raise_exception:
-                    raise HTTPException(
-                        status_code=403,
-                        detail="Insufficient permissions",
-                    )
-                return False
-
+            payload = _decode_token(token, require_gateway_claims=True)
+            role_hierarchy = {"starter": 0, "user": 1, "trader": 2, "admin": 3, "superadmin": 4}
+            if payload.role not in role_hierarchy or required_role not in role_hierarchy:
+                raise HTTPException(status_code=403, detail="Insufficient permissions")
+            if role_hierarchy[payload.role] < role_hierarchy[required_role]:
+                raise HTTPException(status_code=403, detail="Insufficient permissions")
             return True
-
-        except jwt.ExpiredSignatureError:
+        except HTTPException:
             if raise_exception:
-                raise HTTPException(status_code=401, detail="Token expired") from None
-            return False
-        except jwt.InvalidTokenError:
-            if raise_exception:
-                raise HTTPException(status_code=401, detail="Invalid token") from None
+                raise
             return False
 
     def generate_token(self, user_id: str, role: str, expires_hours: int = 24) -> str:
         """Generate JWT token for client.
 
-        Uses ``sub`` claim to match the main auth service so tokens are
-        interchangeable between the gateway and the primary API.
+        Creates the same canonical access token as the primary auth service.
         """
         from datetime import timedelta
 
-        payload = {
-            "sub": user_id,  # standard claim — matches main auth/service.py
-            "role": role,
-            "iat": datetime.now(UTC),
-            "exp": datetime.now(UTC) + timedelta(hours=expires_hours),
-        }
+        from auth.jwt import create_access_token
 
-        return jwt.encode(payload, self.auth_secret, algorithm="HS256")
+        return create_access_token(
+            {"sub": user_id, "role": role},
+            expires_delta=timedelta(hours=expires_hours),
+        )
 
     def run(self, host: str = "0.0.0.0", port: int = 8443):  # nosec B104 - host configurable via parameter
         """Run with SSL/TLS"""

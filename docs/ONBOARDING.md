@@ -73,10 +73,10 @@ cd frontend && npx tsc --noEmit && echo "TS OK"
 ## 3. Environment Variables
 
 ```bash
-cp .env.example .env
+python scripts/bootstrap_dev.py   # writes .env with every secret generated (docs/LOCAL_DEVELOPMENT.md)
 ```
 
-Edit `.env` — the fields marked `CHANGE_ME` **must** be set before the app starts:
+`.env.example` documents every variable. Do not copy it: its `CHANGE_ME` placeholders fail startup validation. The generator fills these:
 
 | Variable | Description |
 |----------|-------------|
@@ -85,7 +85,7 @@ Edit `.env` — the fields marked `CHANGE_ME` **must** be set before the app sta
 | `DATABASE_URL` | PostgreSQL DSN, e.g. `******localhost:5432/hopefx` |
 | `REDIS_URL` | Redis DSN, e.g. `redis://localhost:6379/0` |
 | `STRIPE_SECRET_KEY` | Stripe secret key (use test key `sk_test_...` in development) |
-| `OANDA_API_KEY` | OANDA API token — not required for unit tests, required for paper trading |
+| `OANDA_API_KEY` | OANDA API token — required only for the OANDA adapter; local paper trading needs no broker credentials |
 
 > Variables **without** `CHANGE_ME` in their default value are optional and have sensible defaults for local development.
 
@@ -380,7 +380,7 @@ Drift monitoring requires ≥ 50 live inference ticks to build the comparison wi
 | `DB_ENCRYPTION_KEY` | AES-256-GCM TOTP column encryption | `python -c "import base64,os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"` |
 | `CONFIG_ENCRYPTION_KEY` | Config store encryption | `openssl rand -base64 36` |
 | `STRIPE_SECRET_KEY` | Stripe billing | Stripe dashboard |
-| `OANDA_API_KEY` | Live/paper trading | OANDA portal |
+| `OANDA_API_KEY` | OANDA live/practice adapter only | OANDA portal |
 
 ### Rotating secrets
 
@@ -427,6 +427,24 @@ The migration chain has a gap.  Run `alembic current` to see where you are, then
 ### `TS2322: Type 'X' is not assignable to type 'DeepPartial<LineWidth>'`
 
 LWC v5 requires integer line widths (1–5).  Change `lineWidth: 1.5` → `lineWidth: 2`.
+
+### Codespace opened but the app is not running / the page is blank
+
+Two separate causes, both now handled by `.devcontainer/start-services.sh`
+(`postStartCommand`), so this is here for when you are diagnosing rather than
+starting fresh:
+
+1. **Nothing started the server.** The `gitpod automations service start …`
+   commands in AGENTS.md are Gitpod-only — Codespaces reads neither that CLI
+   nor `automations.yaml`. Run `bash .devcontainer/start-services.sh`.
+2. **The server is up but the page is blank.** The SPA is served from
+   `static/`, which is gitignored, and the test suite writes a placeholder
+   `static/index.html` ("HOPEFX test SPA shell") that renders nothing. Check
+   for `static/assets/`; if it is missing, `cd frontend && npm run build`.
+
+Also note the app serves `503` on `/` for roughly 80 seconds after start —
+`app.py` yields the lifespan immediately and gates data endpoints until the
+feeds are up. That is the startup gate working, not a failure.
 
 ### Vite HMR not connecting in Gitpod / GitHub Codespaces
 

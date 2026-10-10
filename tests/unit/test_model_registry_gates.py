@@ -16,6 +16,17 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from tests.unit.model_trade_fixture import bind_trades
+
+# A0 fix #1: promote() also requires skill over the base rate of the candidate's
+# own OOS window (ml/oos_skill.py). A fixture that must reach promotion records
+# a baseline below its accuracy and an AUC lower bound above 0.5.
+_BEATS_BASE_RATE = {"oos_majority_baseline_accuracy": 0.55, "oos_auc_ci_low": 0.56}
+_SERVING_PROVENANCE = {"symbol": "XAU_USD", "timeframe_s": 86400, "target_horizon_bars": 5}
+
+
+# Promotion now requires a recent training-data end date (A0 Task 1).
+_FRESH_DATA_END = __import__("datetime").date.today().isoformat()
 
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -110,8 +121,11 @@ class TestRegister:
             oos_auc=0.72,
             oos_p_value=0.01,
             sharpe_gate_passed=True,
+            **_BEATS_BASE_RATE,
             n_trades=800,
             feature_count=50,
+            data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         assert entry["name"] == "v1"
         assert entry["state"] == "staging"
@@ -119,18 +133,18 @@ class TestRegister:
 
     def test_register_raises_for_missing_artifact(self, registry, tmp_path):
         with pytest.raises(FileNotFoundError):
-            registry.register(name="v1", file_path=tmp_path / "missing.pkl")
+            registry.register(name="v1", file_path=tmp_path / "missing.pkl", data_end=_FRESH_DATA_END)
 
     def test_register_raises_for_empty_name(self, registry, artifact):
         with pytest.raises(ValueError, match="non-empty"):
-            registry.register(name="", file_path=artifact)
+            registry.register(name="", file_path=artifact, data_end=_FRESH_DATA_END)
 
     def test_register_raises_for_invalid_state(self, registry, artifact):
         with pytest.raises(ValueError, match="state"):
-            registry.register(name="v1", file_path=artifact, state="production")
+            registry.register(name="v1", file_path=artifact, state="production", data_end=_FRESH_DATA_END)
 
     def test_register_persists_to_manifest(self, registry, artifact):
-        registry.register(name="v1", file_path=artifact)
+        registry.register(name="v1", file_path=artifact, data_end=_FRESH_DATA_END)
         versions = registry.list_versions()
         assert "v1" in versions
 
@@ -140,6 +154,7 @@ class TestRegister:
 
 class TestPromote:
     def _register_good(self, registry, artifact, name="v1"):
+        bind_trades(registry._path, artifact)
         return registry.register(
             name=name,
             file_path=artifact,
@@ -147,6 +162,11 @@ class TestPromote:
             oos_auc=0.72,
             oos_p_value=0.001,
             sharpe_gate_passed=True,
+            n_trades=700,
+            sharpe=1.5,
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
 
     def test_promote_raises_for_unknown_version(self, registry):
@@ -160,6 +180,9 @@ class TestPromote:
             oos_accuracy=0.50,  # below threshold
             oos_p_value=0.001,
             sharpe_gate_passed=True,
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         with pytest.raises(RuntimeError, match="BLOCKED"):
             registry.promote("v1")
@@ -171,7 +194,7 @@ class TestPromote:
             patch.object(registry, "_pnl_reconciliation_check", return_value=(True, "P&L gate passed")),
         ):
             entry = registry.promote("v1")
-        assert entry["state"] == "production"
+        assert entry["state"] == "active"  # A0: was "production"; see STATE_ACTIVE
         assert entry["promoted_at"] is not None
 
     def test_promote_retires_previous_production(self, registry, artifact, tmp_path):
@@ -187,11 +210,17 @@ class TestPromote:
             oos_accuracy=0.70,
             oos_p_value=0.001,
             sharpe_gate_passed=True,
+            n_trades=700,
+            sharpe=1.5,
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         with (
             patch.object(registry, "_update_symlink"),
             patch.object(registry, "_pnl_reconciliation_check", return_value=(True, "P&L gate passed")),
         ):
+            bind_trades(registry._path, a1)
             registry.promote("v1")
 
         # Register and promote v2
@@ -201,16 +230,22 @@ class TestPromote:
             oos_accuracy=0.72,
             oos_p_value=0.001,
             sharpe_gate_passed=True,
+            n_trades=700,
+            sharpe=1.5,
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         with (
             patch.object(registry, "_update_symlink"),
             patch.object(registry, "_pnl_reconciliation_check", return_value=(True, "P&L gate passed")),
         ):
+            bind_trades(registry._path, a2)
             registry.promote("v2")
 
         versions = registry.list_versions()
         assert versions["v1"]["state"] == "retired"
-        assert versions["v2"]["state"] == "production"
+        assert versions["v2"]["state"] == "active"  # A0: was "production"; see STATE_ACTIVE
 
     def test_promote_notifies_performance_monitor(self, registry, artifact):
         self._register_good(registry, artifact)
@@ -237,7 +272,7 @@ class TestPromote:
         ):
             entry = registry.promote("v1")  # must not raise
 
-        assert entry["state"] == "production"
+        assert entry["state"] == "active"  # A0: was "production"; see STATE_ACTIVE
 
 
 # ── _update_symlink ───────────────────────────────────────────────────────────
@@ -275,7 +310,7 @@ class TestVerify:
         assert "not found" in msg
 
     def test_verify_returns_false_when_artifact_missing(self, registry, artifact):
-        registry.register(name="v1", file_path=artifact)
+        registry.register(name="v1", file_path=artifact, data_end=_FRESH_DATA_END)
         # Delete the artifact
         artifact.unlink()
         ok, msg = registry.verify("v1")
@@ -283,13 +318,13 @@ class TestVerify:
         assert "missing" in msg.lower()
 
     def test_verify_returns_true_for_intact_artifact(self, registry, artifact):
-        registry.register(name="v1", file_path=artifact)
+        registry.register(name="v1", file_path=artifact, data_end=_FRESH_DATA_END)
         ok, msg = registry.verify("v1")
         assert ok is True
         assert "OK" in msg
 
     def test_verify_returns_false_on_sha256_mismatch(self, registry, artifact):
-        registry.register(name="v1", file_path=artifact)
+        registry.register(name="v1", file_path=artifact, data_end=_FRESH_DATA_END)
         # Tamper with the stored hash
         manifest = registry._load()
         manifest["versions"]["v1"]["sha256"] = "deadbeef" * 8
@@ -300,7 +335,7 @@ class TestVerify:
         assert "MISMATCH" in msg
 
     def test_verify_returns_false_when_no_sha256_stored(self, registry, artifact):
-        registry.register(name="v1", file_path=artifact)
+        registry.register(name="v1", file_path=artifact, data_end=_FRESH_DATA_END)
         manifest = registry._load()
         manifest["versions"]["v1"]["sha256"] = ""
         registry._save(manifest)
@@ -314,7 +349,7 @@ class TestVerify:
         assert "No active" in msg
 
     def test_verify_active_delegates_to_verify(self, registry, artifact):
-        registry.register(name="v1", file_path=artifact)
+        registry.register(name="v1", file_path=artifact, data_end=_FRESH_DATA_END)
         manifest = registry._load()
         manifest["active_version"] = "v1"
         registry._save(manifest)
@@ -328,7 +363,7 @@ class TestVerify:
 
 class TestRetire:
     def test_retire_sets_state(self, registry, artifact):
-        registry.register(name="v1", file_path=artifact)
+        registry.register(name="v1", file_path=artifact, data_end=_FRESH_DATA_END)
         registry.retire("v1")
         assert registry.get_version("v1")["state"] == "retired"
 
@@ -348,12 +383,18 @@ class TestActiveVersion:
         assert registry.active_path() is None
 
     def test_active_version_returns_entry_after_promote(self, registry, artifact):
+        bind_trades(registry._path, artifact)
         registry.register(
             name="v1",
             file_path=artifact,
             oos_accuracy=0.70,
             oos_p_value=0.001,
             sharpe_gate_passed=True,
+            n_trades=700,
+            sharpe=1.5,
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         with (
             patch.object(registry, "_update_symlink"),
@@ -366,12 +407,18 @@ class TestActiveVersion:
         assert entry["name"] == "v1"
 
     def test_active_path_returns_path_after_promote(self, registry, artifact):
+        bind_trades(registry._path, artifact)
         registry.register(
             name="v1",
             file_path=artifact,
             oos_accuracy=0.70,
             oos_p_value=0.001,
             sharpe_gate_passed=True,
+            n_trades=700,
+            sharpe=1.5,
+            **_BEATS_BASE_RATE,
+            data_end=_FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
         )
         with (
             patch.object(registry, "_update_symlink"),
@@ -400,7 +447,7 @@ class TestManifestIO:
         assert manifest["versions"] == {}
 
     def test_save_is_atomic(self, registry, artifact):
-        registry.register(name="v1", file_path=artifact)
+        registry.register(name="v1", file_path=artifact, data_end=_FRESH_DATA_END)
         # Verify the file exists and is valid JSON
         data = json.loads(registry._path.read_text())
         assert "v1" in data["versions"]
@@ -428,7 +475,7 @@ class TestBootstrapFromMeta:
             "oos_accuracy": 0.68,
             "oos_auc": 0.73,
             "oos_p_value": 0.002,
-            "sharpe_gate": {"gate_passed": True, "n_trades": 700},
+            "sharpe_gate": {"gate_passed": True, "n_trades": 700, "sharpe": 1.5},
             "feature_count": 40,
         }
         meta_path = tmp_path / "meta.json"
@@ -444,7 +491,7 @@ class TestBootstrapFromMeta:
         assert result["oos_accuracy"] == pytest.approx(0.68)
 
     def test_bootstrap_is_noop_when_already_registered(self, registry, artifact, tmp_path):
-        registry.register(name="v1", file_path=artifact)
+        registry.register(name="v1", file_path=artifact, data_end=_FRESH_DATA_END)
         result = registry.bootstrap_from_meta(
             meta_path=tmp_path / "meta.json",
             model_path=artifact,
@@ -467,11 +514,15 @@ class TestBootstrapFromMeta:
         assert result is not None
 
     def test_bootstrap_with_promote_true(self, registry, artifact, tmp_path):
+        bind_trades(registry._path, artifact)
         meta = {
             "oos_accuracy": 0.70,
             "oos_auc": 0.73,
             "oos_p_value": 0.001,
-            "sharpe_gate": {"gate_passed": True, "n_trades": 700},
+            "sharpe_gate": {"gate_passed": True, "n_trades": 700, "sharpe": 1.5},
+            **_BEATS_BASE_RATE,
+            "data_end": _FRESH_DATA_END,
+            **_SERVING_PROVENANCE,
             "feature_count": 40,
         }
         meta_path = tmp_path / "meta.json"
@@ -492,7 +543,7 @@ class TestBootstrapFromMeta:
             )
 
         assert result is not None
-        assert result["state"] == "production"
+        assert result["state"] == "active"  # A0: was "production"; see STATE_ACTIVE
 
 
 # ── sha256_file ───────────────────────────────────────────────────────────────

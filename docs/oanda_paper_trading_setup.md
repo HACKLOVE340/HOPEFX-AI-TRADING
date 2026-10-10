@@ -72,10 +72,10 @@ Then restart the app before proceeding.
 
 ## Step 3 — Configure HOPEFX
 
-Copy `.env.example` to `.env` if you haven't already:
+Generate `.env` if you haven't already:
 
 ```bash
-cp .env.example .env
+python scripts/bootstrap_dev.py   # writes .env with every secret generated (docs/LOCAL_DEVELOPMENT.md)
 ```
 
 Set these values in `.env`:
@@ -133,7 +133,9 @@ The app will:
 - Connect to OANDA practice API on startup
 - Poll live XAU_USD prices every second
 - Execute AI signals as real OANDA practice orders
-- Log every order, fill, and rejection to `logs/paper_trading.log`
+- Log every order, fill, and rejection to `logs/hopefx_all.log` (with a JSON
+  mirror in `logs/hopefx_events.jsonl`) — `scripts/enable_live_trading.py`
+  reads these when it counts errors and measures the 30-day period
 
 Monitor progress at:
 - Dashboard: `http://localhost:8000/app`
@@ -154,8 +156,7 @@ Let the system run continuously for 30 days. Track:
 | Daily loss limit triggers | Logged correctly |
 | Drawdown protection | Fires at 80% / 95% / 99% thresholds |
 
-After 30 days of clean paper trading with zero execution failures,
-you can enable live trading (Task 22).
+After 30 days of clean paper trading, live trading is still not automatic. Fresh model-promotion evidence, broker reconciliation, restart recovery, security checks, conservative risk limits, and explicit operator approval must also pass. See [the live-trading gate](live_trading_gate.md).
 
 ---
 
