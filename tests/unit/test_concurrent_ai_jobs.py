@@ -42,6 +42,18 @@ def _clean():
 # ── concurrency ───────────────────────────────────────────────────────────────
 
 
+def test_configured_pool_capacity_is_explicit_and_bounded(monkeypatch):
+    from ai.jobs.runner import DEFAULT_MAX_CONCURRENT, configured_max_concurrent
+
+    monkeypatch.delenv("HOPEFX_AI_MAX_CONCURRENT", raising=False)
+    assert configured_max_concurrent() == DEFAULT_MAX_CONCURRENT
+    monkeypatch.setenv("HOPEFX_AI_MAX_CONCURRENT", "24")
+    assert configured_max_concurrent() == 24
+    for invalid in ("0", "25", "unlimited"):
+        monkeypatch.setenv("HOPEFX_AI_MAX_CONCURRENT", invalid)
+        assert configured_max_concurrent() == DEFAULT_MAX_CONCURRENT
+
+
 @pytest.mark.asyncio
 async def test_several_jobs_run_at_the_same_time():
     """The requirement, stated as a test.

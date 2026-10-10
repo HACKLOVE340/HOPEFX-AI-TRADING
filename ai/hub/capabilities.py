@@ -608,6 +608,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "live",
         "frontend/src/hub/intent.ts",
         "Local, instant, deterministic; unrecognised falls through.",
+        consumer_evidence="frontend/src/components/ai/PresencePanel.tsx:readIntent",
     ),
     _c(
         "workspace.history_snapshots",

@@ -476,7 +476,11 @@ async def submit_generation(
 
         report("contacting the model")
         client = GatewayClient(providers)
-        request = ModelRequest(role=body.role, prompt=body.prompt)
+        from ai.gateway.task_routing import select_generation_role
+
+        resolved_role = select_generation_role(body.role, body.prompt)
+        report(f"routing via {resolved_role} chain")
+        request = ModelRequest(role=resolved_role, prompt=body.prompt)
 
         # Streamed, so the panel fills in as the model speaks rather than
         # staying blank until it stops. `kind="output"` is what keeps the answer
@@ -506,6 +510,7 @@ async def submit_generation(
             "model": str(finished.get("model", "") or ""),
             "cost_usd": float(finished.get("cost_usd", 0.0) or 0.0),
             "cached": bool(finished.get("cached", False)),
+            "route_role": resolved_role,
             "latency_ms": round(float(finished.get("latency_ms", 0.0) or 0.0), 1),
         }
 
@@ -774,7 +779,7 @@ class GenerateRequest(BaseModel):
     """One generation, to run alongside others."""
 
     prompt: str = Field(min_length=1, max_length=20_000)
-    role: str = Field(default="reasoning", pattern="^(reasoning|fast|vision)$")
+    role: str = Field(default="reasoning", pattern="^(reasoning|fast|vision|auto)$")
     label: str = Field(default="", max_length=80)
 
 
@@ -921,16 +926,19 @@ async def create_supervisor_task(
 
 
 @router.get("/supervisor/tasks")
-async def list_supervisor_tasks(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
-    return {"items": list(reversed(copy.deepcopy(_TASKS))), "side_effects": "blocked_until_human_approval"}
+async def list_supervisor_tasks(user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+    # Task prompts and tool results belong to their creator. Legacy records
+    # without ownership cannot be safely shown to any operator.
+    mine = [task for task in _TASKS if task.get("created_by") == user.sub]
+    return {"items": list(reversed(copy.deepcopy(mine))), "side_effects": "blocked_until_human_approval"}
 
 
 @router.post("/supervisor/tasks/{task_id}/cancel")
 async def cancel_supervisor_task(task_id: str, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
-    task = next((item for item in _TASKS if item["id"] == task_id), None)
+    task = next((item for item in _TASKS if item["id"] == task_id and item.get("created_by") == user.sub), None)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    if task.get("status") in {"completed_reviewable_run", "cancelled"}:
+    if task.get("status") in {"completed_reviewable_run", "incomplete_reviewable_run", "cancelled"}:
         raise HTTPException(status_code=409, detail="Task cannot be cancelled in its current state")
     task["status"] = "cancelled"
     task.setdefault("events", []).append(
@@ -951,7 +959,7 @@ async def model_health(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
 
 @router.post("/supervisor/tasks/plan")
 async def plan_supervisor_task(request: TaskPlanRequest, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
-    task = next((item for item in _TASKS if item["id"] == request.task_id), None)
+    task = next((item for item in _TASKS if item["id"] == request.task_id and item.get("created_by") == user.sub), None)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     if not request.requires_approval:
@@ -983,7 +991,7 @@ async def plan_supervisor_task(request: TaskPlanRequest, user: TokenPayload = De
 
 @router.post("/supervisor/tasks/{task_id}/approve")
 async def approve_supervisor_task(task_id: str, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
-    task = next((item for item in _TASKS if item["id"] == task_id), None)
+    task = next((item for item in _TASKS if item["id"] == task_id and item.get("created_by") == user.sub), None)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     if task.get("status") != "awaiting_human_review":
@@ -1001,7 +1009,7 @@ async def approve_supervisor_task(task_id: str, user: TokenPayload = Depends(_ad
 
 @router.post("/supervisor/tasks/delegate")
 async def delegate_supervisor_task(request: DelegationRequest, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
-    task = next((item for item in _TASKS if item["id"] == request.task_id), None)
+    task = next((item for item in _TASKS if item["id"] == request.task_id and item.get("created_by") == user.sub), None)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     available = {agent["id"]: agent for agent in _AGENTS}
@@ -1035,11 +1043,11 @@ async def delegate_supervisor_task(request: DelegationRequest, user: TokenPayloa
 @router.post("/research/request")
 async def request_external_research(request: ResearchRequest, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     await _enforce_rate_limit(user)
-    await _consume_research_budget(user)
-    _reject_untrusted_instructions(request.query)
-    task = next((item for item in _TASKS if item["id"] == request.task_id), None)
+    task = next((item for item in _TASKS if item["id"] == request.task_id and item.get("created_by") == user.sub), None)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
+    await _consume_research_budget(user)
+    _reject_untrusted_instructions(request.query)
     connector = (
         next((item for item in _INTEGRATIONS if item["id"] == request.connector_id), None)
         if request.connector_id
@@ -1076,7 +1084,7 @@ async def request_external_research(request: ResearchRequest, user: TokenPayload
 async def execute_supervisor_task(
     request: TaskExecutionRequest, user: TokenPayload = Depends(_superadmin_2fa)
 ) -> dict[str, Any]:
-    task = next((item for item in _TASKS if item["id"] == request.task_id), None)
+    task = next((item for item in _TASKS if item["id"] == request.task_id and item.get("created_by") == user.sub), None)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     if task.get("status") != "approved_for_restricted_execution":
@@ -1100,7 +1108,7 @@ async def execute_supervisor_task(
         "id": _id("execution", [request.task_id, datetime.now(UTC).isoformat()]),
         "task_id": request.task_id,
         "mode": request.mode,
-        "status": "completed_read_only_run",
+        "status": "completed_read_only_run" if not runtime["errors"] and runtime["results"].get("complete") else "incomplete_read_only_run",
         "tool_calls": runtime["results"],
         "errors": runtime["errors"],
         "tracking": runtime["tracking"],
@@ -1113,7 +1121,7 @@ async def execute_supervisor_task(
         "executed_by": user.sub,
         "executed_at": datetime.now(UTC).isoformat(),
     }
-    task["status"] = "completed_reviewable_run"
+    task["status"] = "completed_reviewable_run" if execution["status"] == "completed_read_only_run" else "incomplete_reviewable_run"
     task.setdefault("events", []).append(
         {"type": "restricted_execution", "actor": user.sub, "execution_id": execution["id"], "mode": request.mode}
     )
@@ -1122,7 +1130,7 @@ async def execute_supervisor_task(
     return {
         "task": copy.deepcopy(task),
         "execution": execution,
-        "message": "Approved read-only orchestration completed through the real tool and task-graph path.",
+        "message": "Approved read-only orchestration finished; inspect the task's result and errors before treating it as complete.",
     }
 
 

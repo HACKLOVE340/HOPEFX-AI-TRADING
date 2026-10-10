@@ -12,6 +12,7 @@ surfaces.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -21,15 +22,22 @@ from ai.agent import orchestrator
 from ai.agent.orchestrator import Step
 from ai.bus.agent_bus import get_agent_bus
 from ai.departments import build_tool_bus
+from ai.jobs.read_pool import ReadCapacityFull, ReadPool
 
 
 class OrchestrationRefused(RuntimeError):
     """The declared plan is incomplete or unsafe to execute."""
 
 
-_MAX_PARALLEL = 8
+_MAX_PARALLEL = 24
+_MAX_QUEUED = 16
 _MIN_DEADLINE_S = 0.5
 _MAX_DEADLINE_S = 120.0
+
+# Shared across requests: the default asyncio executor also serves market data.
+# A worker reservation stays held until the physical call returns, even if its
+# caller times out and discards the result.
+_READ_POOL = ReadPool(_MAX_PARALLEL, _MAX_QUEUED)
 
 
 @dataclass(frozen=True)
@@ -88,18 +96,25 @@ def execute(
             assignment = assignments[task_id]
             step = steps[task_id]
             qualified = f"{assignment.department}.{assignment.action}"
-            return tool_bus.invoke(
-                qualified,
-                operator=operator,
-                allowed_actions={qualified},
-                **dict(step.params),
-            )
+            context = contextvars.copy_context()
+            return _READ_POOL.submit(
+                lambda: context.run(
+                    tool_bus.invoke,
+                    qualified,
+                    operator=operator,
+                    allowed_actions={qualified},
+                    **dict(step.params),
+                )
+            ).result()
 
         with ThreadPoolExecutor(
             max_workers=min(max_parallel, len(ready)),
             thread_name_prefix="hopefx-ai-orchestrator",
         ) as pool:
-            futures = {pool.submit(_invoke, task_id): task_id for task_id in ready}
+            futures = {
+                pool.submit(contextvars.copy_context().run, _invoke, task_id): task_id
+                for task_id in ready
+            }
             for future in as_completed(futures):
                 task_id = futures[future]
                 try:
@@ -110,7 +125,7 @@ def execute(
                     orchestrator.track(plan, task_id, "failed", bus=agent_bus, operator=operator)
                     continue
 
-                if not getattr(tool_result, "allowed", False):
+                if getattr(tool_result, "allowed", False) is not True:
                     plan.graph.completed(task_id, "failed")
                     failures[task_id] = "tool_refused"
                     orchestrator.track(plan, task_id, "failed", bus=agent_bus, operator=operator)
@@ -139,9 +154,14 @@ async def execute_read_only(
     operator: str,
     deadline_s: float = 30.0,
     params: dict[str, dict[str, Any]] | None = None,
+    max_parallel: int = 24,
 ) -> dict[str, Any]:
+    if not operator or not operator.strip():
+        raise ValueError("orchestration needs an operator scope")
     if not tools:
         raise OrchestrationRefused("the approved plan has no executable tools")
+    if type(max_parallel) is not int or not 1 <= max_parallel <= _MAX_PARALLEL:
+        raise ValueError(f"max_parallel must be between 1 and {_MAX_PARALLEL}")
     if not _MIN_DEADLINE_S <= float(deadline_s) <= _MAX_DEADLINE_S:
         raise ValueError("deadline_s must be between 0.5 and 120 seconds")
 
@@ -173,30 +193,56 @@ async def execute_read_only(
     deliveries: list[dict[str, Any]] = []
     started = time.monotonic()
     deadline = started + float(deadline_s)
+    # A graph can have more ready nodes than there are workers. Bound physical
+    # calls within this run while preserving the graph's declared dependencies.
+    slots = asyncio.Semaphore(max_parallel)
 
     async def run_one(task_id: str) -> tuple[str, bool, Any]:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            return task_id, False, "deadline_exhausted"
-        assignment = assignment_by_id[task_id]
-        step = step_by_id[task_id]
-        qualified = f"{assignment.department}.{assignment.action}"
-        try:
-            value = await asyncio.wait_for(
-                asyncio.to_thread(
-                    tool_bus.invoke,
+        async with slots:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return task_id, False, "deadline_exhausted"
+            assignment = assignment_by_id[task_id]
+            step = step_by_id[task_id]
+            qualified = f"{assignment.department}.{assignment.action}"
+
+            def invoke() -> Any:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("deadline_exhausted")
+                return tool_bus.invoke(
                     qualified,
                     operator=operator,
                     allowed_actions={qualified},
                     **dict(step.params),
-                ),
-                timeout=remaining,
-            )
-            return task_id, True, getattr(value, "value", value)
-        except TimeoutError:
-            return task_id, False, "deadline_exhausted"
-        except Exception as exc:
-            return task_id, False, f"{type(exc).__name__}: {exc}"
+                )
+
+            try:
+                context = contextvars.copy_context()
+                physical = _READ_POOL.submit(lambda: context.run(invoke))
+                call = asyncio.wrap_future(physical)
+            except ReadCapacityFull:
+                return task_id, False, "agent_capacity_full"
+            except Exception as exc:
+                return task_id, False, f"{type(exc).__name__}: {exc}"
+            # A timed-out waiter discards the eventual result; read it anyway
+            # so a late failure does not become an unhandled Future warning.
+            call.add_done_callback(lambda future: future.exception() if not future.cancelled() else None)
+            try:
+                value = await asyncio.wait_for(
+                    asyncio.shield(call),
+                    timeout=remaining,
+                )
+                if getattr(value, "allowed", False) is not True:
+                    return task_id, False, "tool_refused"
+                return task_id, True, getattr(value, "value", None)
+            except asyncio.CancelledError:
+                physical.cancel()
+                raise
+            except TimeoutError:
+                physical.cancel()
+                return task_id, False, "deadline_exhausted"
+            except Exception as exc:
+                return task_id, False, f"{type(exc).__name__}: {exc}"
 
     while True:
         ready = plan.graph.ready()
@@ -242,6 +288,8 @@ async def execute_read_only(
         "tracking": deliveries,
         "elapsed_s": round(time.monotonic() - started, 4),
         "deadline_s": float(deadline_s),
+        "max_parallel": max_parallel,
+        "max_queued": _MAX_QUEUED,
         "read_only_enforced": True,
     }
 

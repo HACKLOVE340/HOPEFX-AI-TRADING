@@ -57,7 +57,7 @@ export interface PresenceInputs {
   riskHeadroom: number | null;
   alert: PresenceAlert | null;
   /** How many model vendors this deployment can actually reach. */
-  providersReachable: number;
+  providersReachable: number | null;
 }
 
 /**
@@ -158,13 +158,22 @@ export function derivePresence(input: PresenceInputs): Presence {
   // 4 — Degradation, below conversation. A stale price does not stop it hearing
   //     you, and degrading the microphone because a chart is old would be the
   //     tail wagging the dog.
+  if (input.providersReachable === null) {
+    return {
+      ...base,
+      state: 'degraded',
+      tone: 'warn',
+      intensity: 0.2,
+      reason: 'Model reachability has not been measured yet. Ask a question to check the assistant route.',
+    };
+  }
   if (input.providersReachable <= 0) {
     return {
       ...base,
       state: 'degraded',
       tone: 'warn',
       intensity: 0.2,
-      reason: 'No model vendor is reachable, so I cannot answer. Prices and risk limits are unaffected.',
+      reason: 'No model vendor is reachable. The offline platform reference may still answer. Prices and risk limits are unaffected.',
     };
   }
   if (input.feedStale) {

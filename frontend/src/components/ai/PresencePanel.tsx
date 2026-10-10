@@ -45,6 +45,7 @@ import {
 import { useViewportWidth } from '../../hub/useViewportWidth';
 import { useStore, selectAiJobs, selectKillSwitch } from '../../store';
 import { useVoice } from '../../hooks/useVoice';
+import { aiAssistantApi } from '../../hooks/useApi';
 import { markFocusedReviewableSurface } from '../../hub/reviewTracking';
 
 export interface PresencePanelProps {
@@ -115,7 +116,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
           text: 'The kill switch is tripped. Trading is halted until it is cleared.',
         }
       : null,
-    providersReachable: providersReachable ?? 1,
+    providersReachable: providersReachable ?? null,
   };
 
   const presence = derivePresence(inputs);
@@ -174,8 +175,55 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
   }, [turn, voice.listening, voice.transcript]);
 
   const onStop = useCallback(() => {
+    chatAbortRef.current?.abort();
+    chatAbortRef.current = null;
     turn.dispose();
     setTranscript([...turn.transcript]);
+  }, [turn]);
+
+  // The head shares the Assistant's authenticated gateway and keeps its own
+  // history. Local plane commands never spend a model call; an ordinary
+  // question does. Stop/unmount cancels the request and cannot speak a late
+  // answer into a different conversation.
+  const chatAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    chatAbortRef.current?.abort();
+    chatAbortRef.current = null;
+  }, []);
+  const answerQuestion = useCallback(async (phrase: string) => {
+    if (chatAbortRef.current) {
+      turn.say('I am still answering the previous question. Stop it before asking another.');
+      setTranscript([...turn.transcript]);
+      return;
+    }
+    const controller = new AbortController();
+    chatAbortRef.current = controller;
+    try {
+      const result = await aiAssistantApi.send(phrase, 'presence', undefined, undefined, controller.signal);
+      if (controller.signal.aborted) return;
+      const data = result.data as { response?: string; mode?: string; provider?: string | null; model?: string | null; notice?: string | null };
+      const answer = data.response?.trim();
+      const provenance = data.mode === 'offline'
+        ? 'No model answered; this is the platform reference.'
+        : data.provider
+          ? `Answered by ${[data.provider, data.model].filter(Boolean).join(' ')}.`
+          : 'The answering model was not identified.';
+      turn.say([answer || 'The assistant returned no answer.', provenance, data.notice].filter(Boolean).join(' '));
+      setTranscript([...turn.transcript]);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const status = (error as { response?: { status?: number } })?.response?.status;
+      turn.say(status === 401
+        ? 'Your session has expired. Sign in again to ask the assistant.'
+        : status === 403
+          ? 'Your account does not have permission to use the assistant.'
+        : status === 429
+          ? 'The AI usage limit has been reached. Try again later.'
+          : 'The assistant could not answer. Check the AI Core model status and try again.');
+      setTranscript([...turn.transcript]);
+    } finally {
+      if (chatAbortRef.current === controller) chatAbortRef.current = null;
+    }
   }, [turn]);
 
   // The plane. One engine for the life of the panel — rebuilding it would wipe
@@ -599,10 +647,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
       } else if (named) {
         turn.say(named === 'auto' ? 'Back to the default arrangement.' : `${named.replace('_', ' ')} layout.`);
       } else if (intent.unhandled) {
-        turn.say(
-          "I can put things on the plane — try \u201cshow me everything affecting gold\u201d, \u201cfocus on risk\u201d or \u201csimplify this\u201d. " +
-            'Answering that question needs a model, and none is reachable from here yet.',
-        );
+        void answerQuestion(phrase);
       } else if (intent.clear && intent.open.length === 0) {
         turn.say('Cleared.');
       } else if (intent.open.length > 0) {
@@ -611,7 +656,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
       }
       setTranscript([...turn.transcript]);
     },
-    [turn, workspace, syncWorkspace, onHistory, surfaces, layers, focusedId, positions,
+    [turn, workspace, syncWorkspace, onHistory, answerQuestion, surfaces, layers, focusedId, positions,
      presence.state, viewportWidth],
   );
 
