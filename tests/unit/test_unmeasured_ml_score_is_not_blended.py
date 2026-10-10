@@ -44,10 +44,14 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import numpy as np
 import pandas as pd
 import pytest
 
 import core.signal_engine as se
+from ml.feature_set import FEATURE_SET_VERSION, MODEL_ATTR
+from ml.live_inference import AdvancedModelPredictor
+from ml.model_eligibility import ModelEligibility
 
 pytestmark = pytest.mark.unit
 
@@ -131,6 +135,22 @@ class _PredictAdvancedHarness:
         prob = se._apply_deep_ensemble_blend(prob, model_df, "XAUUSD")
         prob = se._apply_lstm_signal_blend(prob, model_df, None, "XAUUSD")
         return prob, "advanced_oos_v1"
+
+
+def _market_frame(n: int = 320, seed: int = 11) -> pd.DataFrame:
+    """A frame long enough for the feature builder to actually produce features."""
+    rng = np.random.default_rng(seed)
+    close = 1800 + np.cumsum(rng.normal(0.4, 6, n))
+    return pd.DataFrame(
+        {
+            "open": close + rng.normal(0, 1, n),
+            "high": close + rng.uniform(2, 9, n),
+            "low": close - rng.uniform(2, 9, n),
+            "close": close,
+            "volume": rng.uniform(1e3, 5e3, n),
+        },
+        index=pd.bdate_range("2021-01-04", periods=n),
+    )
 
 
 # ── the discriminator ───────────────────────────────────────────────────────
@@ -218,3 +238,56 @@ def test_the_refusal_comes_from_the_repair(monkeypatch):
     guarded, guarded_source = h.run(use_guard=True)
     assert h.calls == [], "and the repair stops them"
     assert guarded == 0.5 and guarded_source == "none"
+
+
+# ── a model that raises is not a model that scored ────────────────────────────
+
+
+@pytest.fixture
+def _eligible(monkeypatch):
+    """Eligibility is not under test here; it has its own suite."""
+    monkeypatch.setattr(
+        "ml.model_eligibility.active_model_eligibility",
+        lambda *a, **k: ModelEligibility(allowed=True, code="eligible", reason="fixture", model="v"),
+    )
+
+
+class _NoCache:
+    def get(self, *_a, **_k):
+        return None
+
+    def set(self, *_a, **_k):
+        return None
+
+
+class _RaisingModel:
+    """A model that fails part-way through being asked for a number."""
+
+    feature_names_in_ = pd.Index(["rvol_20"])
+
+    def predict_proba(self, X):
+        raise RuntimeError("model raised during scoring")
+
+
+setattr(_RaisingModel, MODEL_ATTR, FEATURE_SET_VERSION)
+
+
+def test_a_model_that_raises_is_not_reported_as_measured(_eligible):
+    """An exception during scoring leaves no measurement behind.
+
+    `predict_proba` assigned `_last_scored_features` immediately before
+    calling the model, so a model that raised returned 0.5 while still
+    claiming to have scored — and the guard in `_predict_advanced` read
+    that claim and blended the number. The flag has to mean "the model
+    returned a probability", not "we got as far as calling it".
+    """
+    p = AdvancedModelPredictor(cache=_NoCache())
+    p._model = _RaisingModel()
+    p._load = lambda: True  # type: ignore[method-assign]
+    p.min_bars = 10
+
+    prob = p.predict_proba(_market_frame(), symbol="TEST")
+
+    assert prob == 0.5, "a model that raised has no probability to report"
+    assert p.last_scored_features is None, "and must not claim to have scored"
+    assert se._model_score_was_measured(p) is False, "so the guard refuses to blend it"

@@ -577,10 +577,24 @@ class AdvancedModelPredictor:
                 return 0.5
             X = numeric_X
 
-            # Record only the exact finite matrix that was actually scored.
-            self._last_scored_features = X.copy()
             proba = self._model.predict_proba(X)
             prob_up = float(proba[0][1]) if proba.shape[1] > 1 else float(proba[0][0])
+            # Record only the exact finite matrix that was actually scored —
+            # assigned AFTER the model returns, not before it is called.
+            #
+            # Set before the call, this line claimed a measurement that had not
+            # happened: a model that raised part-way through left the flag set
+            # while `predict_proba` returned 0.5, so `last_scored_features` was
+            # non-None for a call that produced nothing. Downstream in
+            # `core/signal_engine._model_score_was_measured` that is read as
+            # "the model scored", and an unmeasured 0.5 is then blended into a
+            # direction. The flag has to mean "the model returned a
+            # probability", not "we got as far as asking it".
+            #
+            # Every failure path above and below still leaves it clear, which
+            # is what the drift guard relies on (S4-01: it must not check the
+            # previous call's vector after a call that did not score).
+            self._last_scored_features = X.copy()
             return float(np.clip(prob_up, 0.0, 1.0))
         except Exception as exc:
             logger.warning("Model predict_proba failed: %s", exc)
