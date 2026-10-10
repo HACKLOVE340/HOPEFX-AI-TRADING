@@ -149,6 +149,10 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     # passes every invocation through ToolBus; it is not arbitrary execution.
     "execute_safe_tool": _PROPOSE,
     "presence_capabilities": _VIEW,
+    "catalog": _VIEW,
+    "submit": _PROPOSE,
+    "get_job": _VIEW,
+    "cancel": Capability(APPROVE, "admin"),
     # ── propose / plan: an admin may ask, and may not act ─────────────────────
     # Pure evaluation of a multi-agent disagreement: returns side_effects "none"
     # and writes nothing, so it sits at the read tier, not the propose tier.

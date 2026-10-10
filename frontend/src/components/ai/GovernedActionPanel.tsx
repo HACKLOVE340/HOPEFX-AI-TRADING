@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, Bot, CheckCircle2, Headphones, Radio, Save, ShieldCheck, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Activity, Bot, CheckCircle2, Headphones, Radio, Save, ShieldCheck, Volume2, VolumeX, Zap, XCircle } from 'lucide-react';
 import { aiCoreApi } from '../../hooks/useApi';
+import { useStore } from '../../store';
 import { readPresentationForm, writePresentationForm, type PresentationForm, PRESENTATION_FORM_LABEL } from '../../hub/presentationForm';
 import type { DefensiveIntelligenceData } from './DefensiveIntelligencePanel';
 
@@ -18,12 +19,16 @@ export const GovernedActionPanel: React.FC<{ data?: DefensiveIntelligenceData }>
   const [explanation, setExplanation] = useState<{ text: string; provider?: string; model?: string } | null>(null);
   const [task, setTask] = useState<any>(null);
   const [tool, setTool] = useState<any>(null);
+  const [job, setJob] = useState<any>(null);
+  const [jobType, setJobType] = useState<'report' | 'backtest' | 'walk_forward' | 'monte_carlo' | 'test_suite' | 'docs_check'>('report');
+  const [approvalRef, setApprovalRef] = useState('');
   const [presence, setPresence] = useState<any>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [speak, setSpeak] = useState(false);
   const [haptics, setHaptics] = useState(false);
   const [form, setForm] = useState<PresentationForm>(() => readPresentationForm());
+  const operatorId = useStore((state) => state.user?.id ?? '');
   const rationale = useMemo(() => data ? `Review ${data.status} defensive evidence with ${data.unmeasured.length} unmeasured value(s).` : 'Review the latest defensive evidence.', [data]);
 
   useEffect(() => {
@@ -33,6 +38,11 @@ export const GovernedActionPanel: React.FC<{ data?: DefensiveIntelligenceData }>
     if (typeof aiCoreApi.presenceCapabilities !== 'function') return;
     void aiCoreApi.presenceCapabilities().then((response) => setPresence(response.data)).catch(() => setPresence(null));
   }, []);
+  useEffect(() => {
+    if (!job?.job_id || !['queued', 'running'].includes(job.status) || typeof aiCoreApi.getJob !== 'function') return;
+    const timer = window.setInterval(() => { void aiCoreApi.getJob(job.job_id).then((response) => setJob(response.data)).catch(() => undefined); }, 4000);
+    return () => window.clearInterval(timer);
+  }, [job?.job_id, job?.status]);
 
   const pulse = () => { if (haptics && 'vibrate' in navigator) navigator.vibrate?.(18); };
   const speakText = (text: string) => {
@@ -59,6 +69,18 @@ export const GovernedActionPanel: React.FC<{ data?: DefensiveIntelligenceData }>
     {task && <div style={card} aria-label="Review task"><div style={label}>Review task created · {task.status}</div><p style={{ margin: '7px 0', color: 'var(--text-strong)' }}>{task.title}</p><div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}><button type="button" style={button} onClick={() => void run('decision', async () => { const response = await aiCoreApi.decideReviewTask(task.id, { decision: 'accepted', note: 'Reviewed in AI Core.' }); setTask(response.data.task); })}><CheckCircle2 size={15} aria-hidden /> Accept review</button><button type="button" style={button} onClick={() => void run('decision', async () => { const response = await aiCoreApi.decideReviewTask(task.id, { decision: 'deferred', note: 'Need more evidence.' }); setTask(response.data.task); })}>Defer review</button><button type="button" style={button} onClick={() => void run('decision', async () => { const response = await aiCoreApi.decideReviewTask(task.id, { decision: 'rejected', note: 'Not actionable with current evidence.' }); setTask(response.data.task); })}>Reject review</button></div></div>}
 
     {tool && <div style={card} aria-label="Tool result"><div style={label}>ToolBus result · {tool.tool}</div><p style={{ margin: '7px 0', color: tool.allowed ? 'var(--ok)' : 'var(--failed)' }}>{tool.allowed ? 'Permission granted; read-only result returned.' : `Refused: ${(tool.reason_codes || []).join(', ')}`}</p><pre style={{ maxHeight: 180, overflow: 'auto', color: 'var(--text-dim)', whiteSpace: 'pre-wrap' }}>{JSON.stringify(tool.value ?? tool, null, 2)}</pre></div>}
+
+    <div style={card} aria-label="Large job console">
+      <div style={label}>Large job console · fixed catalog</div>
+      <p style={{ margin: '7px 0 12px', color: 'var(--text-dim)', lineHeight: 1.5 }}>Submit a signed, approved job to the private runner. This is a catalog, not a terminal: there is no command input, arbitrary argument field, credential access, or live broker action.</p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'end' }}>
+        <label style={{ color: 'var(--text-dim)' }}>Job<select value={jobType} onChange={(event) => setJobType(event.target.value as typeof jobType)} style={{ display: 'block', minHeight: 38, marginTop: 5, background: 'var(--raised)', color: 'var(--text-strong)', border: '1px solid var(--border)', borderRadius: 7 }}><option value="report">Report</option><option value="backtest">Paper backtest</option><option value="walk_forward">Walk-forward</option><option value="monte_carlo">Monte Carlo</option><option value="test_suite">Test suite</option><option value="docs_check">Docs check</option></select></label>
+        <label style={{ color: 'var(--text-dim)' }}>Approval reference<input value={approvalRef} onChange={(event) => setApprovalRef(event.target.value)} placeholder="approval-…" style={{ display: 'block', minHeight: 36, marginTop: 5, background: 'var(--raised)', color: 'var(--text-strong)', border: '1px solid var(--border)', borderRadius: 7, padding: '0 8px' }} /></label>
+        <button type="button" style={primary} disabled={!approvalRef || !operatorId || busy !== null || typeof aiCoreApi.submitJob !== 'function'} onClick={() => void run('job', async () => { const response = await aiCoreApi.submitJob({ job_type: jobType, approval_ref: approvalRef, requested_by: operatorId, profile: 'smoke' }); setJob(response.data); })}>Submit approved job</button>
+        {job?.job_id && <button type="button" style={button} disabled={busy !== null || typeof aiCoreApi.cancelJob !== 'function'} onClick={() => void run('cancel-job', async () => { const response = await aiCoreApi.cancelJob(job.job_id); setJob({ ...job, ...response.data, status: response.data.cancelled ? 'cancelled' : job.status }); })}><XCircle size={15} aria-hidden /> Cancel</button>}
+      </div>
+      {job && <div style={{ marginTop: 12, padding: 10, borderRadius: 8, background: 'var(--raised)', color: 'var(--text-dim)' }}><strong style={{ color: 'var(--text-strong)' }}>{job.job_type || 'job'} · {job.status}</strong><div>Job ID: {job.job_id}</div>{job.refusal_reason && <div style={{ color: 'var(--failed)' }}>Refused: {job.refusal_reason}</div>}{job.artifacts?.length > 0 && <div>Artifacts: {job.artifacts.map((item: any) => `${item.name} (${item.sha256.slice(0, 12)}…)`).join(', ')}</div>}{job.output_tail && <pre style={{ maxHeight: 120, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{job.output_tail}</pre>}</div>}
+    </div>
 
     <div style={card}>
       <div style={label}>Presence behavior</div>
