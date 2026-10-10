@@ -1359,3 +1359,12 @@
 
 a.stat-tile:hover { background: var(--surface-hover); }
 a.stat-tile[data-tier="3"]:hover { background: var(--surface); }
+
+/* Throwaway review surface: retained only while the transparent-operator prototype is under review. */
+.transparent-operator-grid { min-width: 0; }
+@media (max-width: 760px) {
+  .transparent-operator-grid { grid-template-columns: minmax(0, 1fr) !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-prototype="transparent-operator"] * { scroll-behavior: auto !important; transition-duration: 0ms !important; animation-duration: 0ms !important; }
+}

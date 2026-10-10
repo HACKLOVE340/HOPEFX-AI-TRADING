@@ -38,6 +38,7 @@ import { PanelSkeleton } from '../components/ui/Skeleton';
 import { DefensiveIntelligencePanel, type DefensiveIntelligenceData } from '../components/ai/DefensiveIntelligencePanel';
 import { BoundedAgentTrace } from '../components/ai/BoundedAgentTrace';
 import { DefenderContextPanel } from '../components/ai/DefenderContextPanel';
+import { TransparentOperatorPrototype } from '../components/ai/TransparentOperatorPrototype';
 import { aiCoreApi } from '../hooks/useApi';
 
 // ── shared visual language (matches the intelligence workspaces) ──────────────
@@ -216,6 +217,9 @@ const TABS: { key: Tab; label: string }[] = [
 ];
 
 export const AICore: React.FC = () => {
+  const transparentOperatorPrototype = import.meta.env.DEV
+    && typeof window !== 'undefined'
+    && new URLSearchParams(window.location.search).get('prototype') === 'transparent-operator';
   // What this page opens on.
   //
   // It used to land on Overview, and a comment here said that promoting another
@@ -328,7 +332,9 @@ export const AICore: React.FC = () => {
           it owns live state the read-only panels do not, and because a page
           that already renders six report sections should not also grow a job
           queue inline. */}
-      {tab === 'Presence' && <PresencePanel providersReachable={s?.providers_reachable?.length} ready={!summary.isLoading} onExit={() => setTab('Overview')} />}
+      {tab === 'Presence' && (transparentOperatorPrototype
+        ? <TransparentOperatorPrototype />
+        : <PresencePanel providersReachable={s?.providers_reachable?.length} ready={!summary.isLoading} onExit={() => setTab('Overview')} />)}
 
       {tab === 'Workbench' && <GenerationWorkbench />}
 

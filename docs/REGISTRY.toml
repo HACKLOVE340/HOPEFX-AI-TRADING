@@ -2031,3 +2031,9 @@ path = "docs/audit/AI_CORE_TRANSPARENT_OPERATOR_RECOMMENDATION_2026-10-10.md"
 tier = "T3"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_TRANSPARENT_OPERATOR_PROTOTYPE_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
