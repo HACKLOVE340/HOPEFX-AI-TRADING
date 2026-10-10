@@ -100,7 +100,7 @@ These change live trading, auth or ML safety behaviour, so they need an owner de
 2. `LEAKAGE_CONTAMINATED` live-model block.
 3. Unmeasured signals can be executed.
 4. Live `_build_features` lacks `ret_1` (route to retrain; xfail in place).
-5. `real_time_price_engine._validate_ohlcv_list` returns the original unvalidated bars when validation drops every row (`validated if validated else bars`). Fail-open.
+5. ~~`real_time_price_engine._validate_ohlcv_list` returns the original unvalidated bars when validation drops every row (`validated if validated else bars`). Fail-open.~~ **FIXED 2026-10-10** — validation that rejects every bar now returns none and logs it, rather than handing back the input. Evidence: `tests/unit/test_price_engine_ohlcv_validation_refusal.py`, gate `ohlcv_validation_rejects_every_bar`. One fixture repair was required: `tests/unit/test_price_engine_resolution_order.py` built every bar at a price of 10.0, outside XAUUSD's [500, 10000] bound, so those tests were unknowingly exercising the all-invalid path. **A second fail-open on the same method is still open:** the `except Exception: return bars` around the whole block returns unvalidated data whenever validation itself raises — including when a dependency is missing, which is how all validation was silently disabled for a period. Owner decision.
 6. `_flush_ticks` drops ticks on DB failure (logged as lost).
 7. `WebSocketPriceFeed.active` stays True after the stream ends without `disconnect()`.
 8. `ShadowDataValidator._emit` only notifies handlers during the 60 s cooldown window.

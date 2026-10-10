@@ -1220,7 +1220,25 @@ class RealTimePriceEngine:
                             volume=row["volume"],
                         )
                     )
-            return validated if validated else bars
+            if not validated:
+                # Every bar failed validation.
+                #
+                # This used to be `return validated if validated else bars`,
+                # which handed back the unvalidated input whenever validation
+                # removed everything. A caller cannot distinguish "these bars
+                # passed" from "these bars were so bad that all of them were
+                # removed, so here they are anyway", and they go on to feed
+                # strategies that place orders. A check that returns exactly
+                # what it rejected is worse than no check at all, because the
+                # caller believes the data was examined.
+                logger.warning(
+                    "OHLCV validation rejected every bar for %s (%d rows) — "
+                    "returning none rather than passing through unvalidated data",
+                    symbol,
+                    len(bars),
+                )
+                return []
+            return validated
         except Exception:  # nosec B110 — validation is non-fatal for live feed
             return bars
 

@@ -798,3 +798,10 @@ kind = "runtime_guard"
 runs = "security/authorized_scan/anomalies.py:detect; security/authorized_scan/anomalies.py:_robust_sigma; security/authorized_scan/anomalies.py:validate_symbols; security/authorized_scan/api.py:get_anomalies"
 evidence = "tests/unit/test_authorized_scan_anomalies.py"
 injected = "Plant a 40% jump in a quiet series: detected. Raise sigma above the observed z and the same series is clean, proving the threshold produced the finding. Order and authentication bursts behave the same way under their own thresholds. Two defects found by this pairing and fixed: (1) a plain mean/stdev baseline let the spike widen the standard deviation it was measured against, giving z=4.98 under a threshold of 6 so the most obvious anomaly in the series was missed — replaced with a MAD-based robust scale plus a leave-one-out fallback; (2) the symbol pattern ^[A-Z0-9._/-]{1,32}$ accepted '../../etc/passwd', because a character class constrains characters and not their arrangement — replaced with segmented alnum form. Unreachable sources report status='unmeasured' per section, so a dead tick store cannot hide an order burst."
+
+[[gate]]
+id = "ohlcv_validation_rejects_every_bar"
+kind = "runtime_guard"
+runs = "data/real_time_price_engine.py:RealTimePriceEngine._validate_ohlcv_list"
+evidence = "tests/unit/test_price_engine_ohlcv_validation_refusal.py"
+injected = "Restore `return validated if validated else bars` and the refusal disappears: three bars with high below low are handed straight back to the caller, impossible prices included. Control tests confirm the repair is not a blanket refusal — valid bars still pass through unchanged, a mixed batch returns only the good rows, and empty input stays empty. Safety finding 2.5. A related fail-open is recorded and left for the owner: the surrounding `except Exception: return bars` also returns unvalidated data when validation itself raises, and that path is what silently disabled all validation while a dependency was missing."
