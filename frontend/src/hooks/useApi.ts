@@ -637,6 +637,15 @@ export const aiCoreApi = {
   evals:        ()               => api.get('/ai-core/evals'),
   /** Live, read-only defensive evidence envelope for the AI Core workspace. */
   defensiveIntelligence: () => api.get('/ai-core/defensive-intelligence'),
+  explanation:    (payload: { focus?: 'overall' | 'detectors' | 'capabilities' | 'unknowns'; task_id?: string }) =>
+    api.post('/ai-core/explanation', payload),
+  reviewTasks:   ()               => api.get('/ai-core/review-tasks'),
+  createReviewTask: (payload: { title: string; rationale: string; source?: string; evidence_digest?: string | null }) =>
+    api.post('/ai-core/review-tasks', payload),
+  decideReviewTask: (taskId: string, payload: { decision: 'accepted' | 'rejected' | 'deferred'; note?: string }) =>
+    api.post(`/ai-core/review-tasks/${taskId}/decision`, payload),
+  safeTool:      (tool: string) => api.post(`/ai-core/tools/${tool}`, {}),
+  presenceCapabilities: ()      => api.get('/ai-core/presence-capabilities'),
   /** Which models each vendor currently serves. `provider` narrows it to one. */
   models:       (provider?: string) =>
     api.get('/ai-core/models', provider ? { params: { provider } } : undefined),

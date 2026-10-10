@@ -39,6 +39,7 @@ import { DefensiveIntelligencePanel, type DefensiveIntelligenceData } from '../c
 import { BoundedAgentTrace } from '../components/ai/BoundedAgentTrace';
 import { DefenderContextPanel } from '../components/ai/DefenderContextPanel';
 import { EvidenceExplanationPanel } from '../components/ai/EvidenceExplanationPanel';
+import { GovernedActionPanel } from '../components/ai/GovernedActionPanel';
 import { TransparentOperatorPrototype } from '../components/ai/TransparentOperatorPrototype';
 import { aiCoreApi } from '../hooks/useApi';
 
@@ -473,6 +474,16 @@ export const AICore: React.FC = () => {
           note="Curated defensive references keep AI reasoning grounded without turning conceptual offensive material into an operational control."
         >
           <DefenderContextPanel />
+        </Section>
+      )}
+
+      {tab === 'Overview' && (
+        <Section
+          title="Governed explanation and review loop"
+          icon={ShieldCheck}
+          note="Model output is grounded on an allowlisted evidence projection. Writes create only operator-scoped review records; tools are fixed read-only ToolBus actions; speech, haptics, and avatar form are opt-in presentation controls."
+        >
+          <GovernedActionPanel data={defensiveIntelligence.data} />
         </Section>
       )}
 

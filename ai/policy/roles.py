@@ -141,6 +141,14 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     "ai_core_departments": _VIEW,
     # Aggregated, read-only defensive intelligence evidence for the AI Core.
     "ai_core_defensive_intelligence": _VIEW,
+    "generate_explanation": _PROPOSE,
+    "list_review_tasks": _VIEW,
+    "create_review_task": _PROPOSE,
+    "decide_review_task": Capability(APPROVE, "admin"),
+    # This endpoint is restricted to a fixed read-only allowlist and still
+    # passes every invocation through ToolBus; it is not arbitrary execution.
+    "execute_safe_tool": _PROPOSE,
+    "presence_capabilities": _VIEW,
     # ── propose / plan: an admin may ask, and may not act ─────────────────────
     # Pure evaluation of a multi-agent disagreement: returns side_effects "none"
     # and writes nothing, so it sits at the read tier, not the propose tier.
