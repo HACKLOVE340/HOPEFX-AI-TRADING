@@ -20,6 +20,7 @@ The audit established unsafe code paths and control defects; it did **not** esta
 4. **Fail closed.** Unknown broker outcomes, unavailable audit or risk state, invalid model provenance, uncalibrated scores, missing required features, a corrupt findings store, or a failed authorization decision block the dependent action.
 5. **No live external effects during development.** Use deterministic fakes and isolated disposable infrastructure. No live broker, production database, real provider key, production model activation, or VPS deployment is part of local implementation.
 6. **No wholesale branch merge.** Mainline remains authoritative. Review individual fixes from PR #370 and the newer `arena/79d3ab22-hopefx-ai-trading` branch; do not treat either tip as merged or deployed. Do not wire the runner until its source and container contract are reviewable.
+7. **Preserve files and capabilities.** Do not delete application files, features, history, or user data. Correct unsafe behavior in place; where safety is unproven, keep the feature present but explicitly disabled/refusing with an actionable reason. No capability retirement without separate owner governance.
 
 ## Deployment target and runner network
 
@@ -55,11 +56,11 @@ Regression surface includes `execution/`, `risk/`, `core/signal_engine.py`, `ml/
 
 ## Ordered implementation plan
 
-Implementation begins only after the private-disclosure/process gate below is resolved. Use short-lived branches, one concern per branch, and separate commits for coherent fixes. For each behavior, write the regression test first, prove it fails against the vulnerable behavior, implement the smallest fix, then rerun focused and cross-flow checks.
+The user authorized local remediation to begin on 2026-10-10 while advisory-write access remains unavailable. Keep implementation on an **un-pushed local security branch** until the private-disclosure gate is resolved. This does not replace the advisory process: do not open a public issue, push, open a PR, deploy, or wire the inaccessible runner while the relevant access/source gate is unresolved. Preserve files and capabilities as locked above. Use short-lived branches, one concern per branch, and separate commits for coherent fixes. For each behavior, write the regression test first, prove it fails against the vulnerable behavior, implement the smallest in-place fix, then rerun focused and cross-flow checks.
 
 ### Phase 0 — Disclosure, source, and baseline gate
 
-- Follow `CONTRIBUTING.md`: report security vulnerabilities through a **private GitHub Security Advisory**, not a public issue. The advisory endpoint returned `404` in this session, so verify/enable the repository's private advisory workflow or use an existing authorized private advisory. Do not publish exploit detail publicly. No security-sensitive implementation starts before the repository-required issue/disclosure discussion is available.
+- Follow `CONTRIBUTING.md`: report security vulnerabilities through a **private GitHub Security Advisory**, not a public issue. The advisory endpoint returned `404` in this session, and the active connection still lacks `Repository security advisories: write`; no advisory has been submitted. The user has authorized local fixes while this is resolved, but do not push, open a PR, or publish exploit detail until a private advisory is available or an existing authorized advisory ID is provided.
 - Obtain reviewable access to the private runner source. Record its immutable commit/image provenance, dependencies, entrypoints, job allowlist, ports, secret flow, mounts, capabilities, resource limits, and network behavior.
 - Preserve main as the base. Recheck PR #370's current head and review comments before selecting any changes. The audit's latest relevant inline comment was `4235869121` on authorized-scan kill-switch clear/audit ordering; the latest general thread comment reported was `issuecomment-6092201264`. These are review context, not accepted fixes.
 - Re-run the repository status scripts and capture a clean baseline. Baseline inspection already ran `backlog_report.py` and `gate_evidence.py --check`; the latter reported all discovered gates had evidence. These reports are not substitutes for behavior tests.
@@ -67,7 +68,7 @@ Implementation begins only after the private-disclosure/process gate below is re
 ### Phase 1 — Order-routing and durable risk state (P1 release blockers)
 
 - Make paper mode terminal: a missing/failed paper broker rejects, alerts, and trips the appropriate stop; prove zero calls to OANDA/FIX/live adapters even when live credentials/configuration are present in a fake test fixture.
-- Remove automatic FIX-to-REST submission after ambiguous timeouts. Use a durable client-order ID and one idempotency identity; enter `unknown/reconciliation` and block replacements until venue absence/rejection is proven.
+- Block automatic FIX-to-REST submission after ambiguous timeouts while preserving explicit/manual REST support. Use a durable client-order ID and one idempotency identity; enter `unknown/reconciliation` and block replacements until venue absence/rejection is proven.
 - Require a durable order intent before live submission; make intent/fill/risk publication atomic where possible, and reconcile unresolved intents and broker positions before new entries after restart.
 - Treat risk-position notification/bookkeeping failure as a refusal to accept further entries until authoritative position reconciliation succeeds.
 - Tests inject paper broker absence and exception, accepted-but-lost FIX acknowledgement, journal outage/crash, restart with unresolved intent, and position-state publication failure. Assertions cover no real call, no duplicate, no untracked fill, and no subsequent entry while state is unknown.
@@ -80,7 +81,7 @@ Implementation begins only after the private-disclosure/process gate below is re
 - Quarantine the known-contaminated active registry entry and make readiness report **no eligible model**. Do not select, retrain, register, or deploy a replacement model until MASTER_OUTSTANDING §A0 owner-only data-source and promotion prerequisites are satisfied. Do not loosen the age or quality gates to make startup green.
 - Tests inject prediction exceptions, raw-only probabilities, missing/invalid calibrator, one-class/reversed labels, feature-group failure, wrong schema, drift evidence loss, and contaminated registry state. Verify every such case abstains and cannot be blended into an order score.
 
-### Phase 3 — Remove the backdoor-shaped code-execution path; isolate the fixed runner
+### Phase 3 — Disable the unsafe code-execution path in place; isolate the fixed runner
 
 - Disable/restrict any path that imports or executes model-authored strategy source in the privileged API/trading process. Preserve safe proposal/draft behavior and require explicit human review for source changes. A passing dry run is not permission to execute untrusted code in-process.
 - Keep only fixed, enumerated admin jobs under the existing superadmin-2FA and audit workflow. Validate job IDs and enumerated values server-side; reject shell carriers, unknown fields, paths, URLs, and arguments. No chat/tool call can start a command unless it maps to a reviewed fixed job with explicit authorization.
