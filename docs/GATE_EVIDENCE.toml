@@ -791,3 +791,10 @@ kind = "runtime_guard"
 runs = "security/authorized_scan/checks.py:Budget; security/authorized_scan/checks.py:Probe._guard"
 evidence = "tests/unit/test_authorized_scan.py"
 injected = "Run with a three-request budget: the run stops and the checks that never ran are reported as 'Not run', not as clean. Inject a generous budget and the same run completes, proving the stop came from the budget. The probe re-checks the kill switch on every request, so a stop applies mid-run rather than only at start."
+
+[[gate]]
+id = "authorized_scan_anomaly_detection"
+kind = "runtime_guard"
+runs = "security/authorized_scan/anomalies.py:detect; security/authorized_scan/anomalies.py:_robust_sigma; security/authorized_scan/anomalies.py:validate_symbols; security/authorized_scan/api.py:get_anomalies"
+evidence = "tests/unit/test_authorized_scan_anomalies.py"
+injected = "Plant a 40% jump in a quiet series: detected. Raise sigma above the observed z and the same series is clean, proving the threshold produced the finding. Order and authentication bursts behave the same way under their own thresholds. Two defects found by this pairing and fixed: (1) a plain mean/stdev baseline let the spike widen the standard deviation it was measured against, giving z=4.98 under a threshold of 6 so the most obvious anomaly in the series was missed — replaced with a MAD-based robust scale plus a leave-one-out fallback; (2) the symbol pattern ^[A-Z0-9._/-]{1,32}$ accepted '../../etc/passwd', because a character class constrains characters and not their arrangement — replaced with segmented alnum form. Unreachable sources report status='unmeasured' per section, so a dead tick store cannot hide an order burst."

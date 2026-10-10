@@ -30,7 +30,7 @@ from pydantic import BaseModel, Field
 from api.auth import TokenPayload
 from api.superadmin._shared import require_superadmin_2fa
 
-from . import approvals, checks as checks_mod, findings as findings_mod, runner, scope
+from . import anomalies, approvals, checks as checks_mod, findings as findings_mod, runner, scope
 from .store import ScanStore
 
 UTC = timezone.utc
@@ -348,6 +348,28 @@ async def update_finding(
 
 
 # ── Audit ────────────────────────────────────────────────────────────────────
+
+
+@router.get("/scans/anomalies")
+async def get_anomalies(
+    symbols: str | None = Query(None, description="Comma-separated symbols to check for tick anomalies"),
+    window_hours: int = Query(anomalies.DEFAULT_WINDOW_HOURS, ge=1, le=168),
+    user: TokenPayload = Depends(require_superadmin_2fa),
+) -> dict:
+    """Defensive anomaly detection across ticks, orders and account activity.
+
+    Read-only and side-effect free. Sections that cannot be measured are named
+    in ``unmeasured_sections`` rather than returning an empty anomaly list that
+    would read as "nothing is wrong".
+    """
+    try:
+        requested = anomalies.validate_symbols(symbol.strip() for symbol in (symbols or "").split(","))[:20]
+    except anomalies.SymbolRejected as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    report = anomalies.detect(requested, window_hours=window_hours)
+    report["total"] = anomalies.count_anomalies(report)
+    report["unmeasured_sections"] = anomalies.unmeasured_sections(report)
+    return report
 
 
 @router.get("/scans/audit")

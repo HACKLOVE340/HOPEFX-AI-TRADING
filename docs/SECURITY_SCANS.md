@@ -59,6 +59,31 @@ requests. A run that exhausts its budget **stops** and reports the checks that
 never ran as `Not run`. Redirects are reported and not followed — following one
 would take the probe to a host that was never in scope.
 
+## Defensive anomaly detection
+
+The inward-looking half: not "is the host configured safely?" but "is the
+platform *behaving* unusually?". Read-only; it reports and a human decides.
+`GET /api/superadmin/scans/anomalies?symbols=XAUUSD`.
+
+| Section | What it flags |
+|---|---|
+| `ticks` | Returns improbable against the series' own volatility (default 6 robust sigma) |
+| `orders` | Accounts whose order count in the window reaches the burst threshold (default 50) |
+| `accounts` | Source addresses generating authentication failures past the threshold (default 20) |
+
+Two details worth knowing:
+
+- **The tick baseline is robust.** A plain mean and standard deviation let a
+  spike inflate the very deviation it is measured against: with 39 quiet
+  returns and one 40% jump the z-score comes out at 4.98, *under* a threshold
+  of 6, so the most obvious anomaly in the series is missed. The scale is a
+  median absolute deviation, which a single point cannot move.
+- **A spike is two anomalies, not one.** It is an edge in a return series:
+  one going up into it, one coming back down.
+
+Sections are independent. A dead tick store reports `unmeasured` and does not
+hide an order burst found in the same request.
+
 ## Unmeasured is absent, not zero
 
 A check that cannot complete reports `status="unmeasured"` with a reason. It
@@ -116,7 +141,8 @@ append-only JSONL file, fsync'd per entry.
 
 ## Evidence
 
-Nine rows in `docs/GATE_EVIDENCE.toml` (`authorized_scan_*`) name the injected
-defect for each control. Tests: `tests/unit/test_authorized_scan.py` — 38 tests,
-each control tested both for the refusal and, by injecting the defect away, for
-proof that the refusal came from that control.
+Ten rows in `docs/GATE_EVIDENCE.toml` (`authorized_scan_*`) name the injected
+defect for each control. Tests: `tests/unit/test_authorized_scan.py` (38) and
+`tests/unit/test_authorized_scan_anomalies.py` (16) — 54 in total. Each control
+is tested both for the refusal and, by injecting the defect away, for proof
+that the refusal came from that control.
