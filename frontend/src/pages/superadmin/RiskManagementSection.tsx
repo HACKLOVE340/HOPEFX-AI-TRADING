@@ -24,30 +24,30 @@ const fmtDate = (iso: string | null) =>
 /** Fallback for an unrecognised key. Named so it is not itself an
     index access, which `noUncheckedIndexedAccess` types as possibly
     undefined (audit #38). Value is unchanged. */
-const CB_COLORS_DEFAULT = { color: 'var(--gain)', bg: '#052e16' };
+const CB_COLORS_DEFAULT = { color: 'var(--gain)', bg: 'var(--gain)' };
 
 const CB_COLORS: Record<string, { color: string; bg: string }> = {
   closed: CB_COLORS_DEFAULT,
-  open:      { color: 'var(--loss)', bg: '#450a0a' },
-  half_open: { color: 'var(--warn)', bg: '#78350f' },
+  open:      { color: 'var(--loss)', bg: 'var(--loss)' },
+  half_open: { color: 'var(--warn)', bg: 'var(--warn)' },
 };
 
 /** Fallback for an unrecognised key. Named so it is not itself an
     index access, which `noUncheckedIndexedAccess` types as possibly
     undefined (audit #38). Value is unchanged. */
-const BREACH_SEVERITY_COLORS_DEFAULT = { color: 'var(--warn)', bg: '#78350f' };
+const BREACH_SEVERITY_COLORS_DEFAULT = { color: 'var(--warn)', bg: 'var(--warn)' };
 
 const BREACH_SEVERITY_COLORS: Record<string, { color: string; bg: string }> = {
   warning: BREACH_SEVERITY_COLORS_DEFAULT,
-  breach:       { color: 'var(--loss)', bg: '#450a0a' },
-  disqualified: { color: '#dc2626', bg: '#7f1d1d' },
+  breach:       { color: 'var(--loss)', bg: 'var(--loss)' },
+  disqualified: { color: 'var(--loss)', bg: 'var(--loss)' },
 };
 
 const BREACH_STATUS_COLORS: Record<string, string> = {
   open:         'var(--loss)',
   reviewed:     'var(--warn)',
   resolved:     'var(--gain)',
-  disqualified: '#dc2626',
+  disqualified: 'var(--loss)',
 };
 
 type RiskTab = 'overview' | 'circuit-breakers' | 'stress-tests' | 'prop-breaches' | 'drawdown';
@@ -173,12 +173,12 @@ const RiskManagementSection: React.FC = () => {
       {/* VaR KPI strip — always visible */}
       {varMetrics && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20 }}>
-          <KpiTile label="VaR 95%"          value={fmtMoney(varMetrics.var_95, varMetrics.currency)}           icon={<TrendingDown size={18} aria-hidden />} accent="#ef4444" />
-          <KpiTile label="VaR 99%"          value={fmtMoney(varMetrics.var_99, varMetrics.currency)}           icon={<TrendingDown size={18} aria-hidden />} accent="#dc2626" />
-          <KpiTile label="Expected Shortfall" value={fmtMoney(varMetrics.expected_shortfall, varMetrics.currency)} icon={<AlertTriangle size={18} aria-hidden />} accent="#f59e0b" />
-          <KpiTile label="Max Drawdown"     value={fmtPct(varMetrics.max_drawdown)}                            icon={<BarChart3 size={18} aria-hidden />} accent="#f87171" />
+          <KpiTile label="VaR 95%"          value={fmtMoney(varMetrics.var_95, varMetrics.currency)}           icon={<TrendingDown size={18} aria-hidden />} accent="var(--loss)" />
+          <KpiTile label="VaR 99%"          value={fmtMoney(varMetrics.var_99, varMetrics.currency)}           icon={<TrendingDown size={18} aria-hidden />} accent="var(--loss)" />
+          <KpiTile label="Expected Shortfall" value={fmtMoney(varMetrics.expected_shortfall, varMetrics.currency)} icon={<AlertTriangle size={18} aria-hidden />} accent="var(--warn)" />
+          <KpiTile label="Max Drawdown"     value={fmtPct(varMetrics.max_drawdown)}                            icon={<BarChart3 size={18} aria-hidden />} accent="var(--loss)" />
           <KpiTile label="Current Drawdown" value={fmtPct(varMetrics.current_drawdown)}                        icon={<BarChart3 size={18} aria-hidden />} accent={varMetrics.current_drawdown > 5 ? '#ef4444' : '#22c55e'} />
-          <KpiTile label="Sharpe Ratio"     value={varMetrics.sharpe_ratio.toFixed(2)}                         icon={<Star size={18} aria-hidden />} accent="#3b82f6" />
+          <KpiTile label="Sharpe Ratio"     value={varMetrics.sharpe_ratio.toFixed(2)}                         icon={<Star size={18} aria-hidden />} accent='var(--link)' />
           <KpiTile label="Open Breakers"    value={openBreakers}                                               icon={<Zap size={18} aria-hidden />} accent={openBreakers > 0 ? '#ef4444' : '#22c55e'} />
           <KpiTile label="Prop Breaches"    value={propBreaches.filter(b => b.status === 'open').length}       icon={<Shield size={18} aria-hidden />} accent={propBreaches.filter(b => b.status === 'open').length > 0 ? '#f59e0b' : '#22c55e'} />
         </div>
@@ -189,7 +189,7 @@ const RiskManagementSection: React.FC = () => {
         {TABS.map(t => (
           <button key={t.id} onClick={() => setTab(t.id)} style={{
             background: tab === t.id ? 'var(--raised)' : 'transparent',
-            border: `1px solid ${tab === t.id ? '#475569' : '#1e293b'}`,
+            border: `1px solid ${tab === t.id ? 'var(--text-muted)' : 'var(--raised)'}`,
             borderRadius: 8, color: tab === t.id ? 'var(--text-strong)' : 'var(--text-muted)',
             padding: '7px 14px', fontSize: 'var(--fs-body)', cursor: 'pointer',
             display: 'flex', alignItems: 'center', gap: 6,
@@ -201,7 +201,7 @@ const RiskManagementSection: React.FC = () => {
 
       {/* ── Overview ── */}
       {tab === 'overview' && varMetrics && (
-        <SectionCard title="Risk Overview" icon={<BarChart3 size={18} aria-hidden />} accent="#f97316" subtitle="Platform-wide risk metrics">
+        <SectionCard title="Risk Overview" icon={<BarChart3 size={18} aria-hidden />} accent="var(--warn)" subtitle="Platform-wide risk metrics">
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
             {[
               { label: 'Portfolio Value',    value: fmtMoney(varMetrics.portfolio_value, varMetrics.currency), color: '#22c55e' },
@@ -210,9 +210,9 @@ const RiskManagementSection: React.FC = () => {
               { label: 'Expected Shortfall', value: fmtMoney(varMetrics.expected_shortfall, varMetrics.currency), color: '#f59e0b' },
               { label: 'Max Drawdown',       value: fmtPct(varMetrics.max_drawdown),                           color: '#f87171' },
               { label: 'Current Drawdown',   value: fmtPct(varMetrics.current_drawdown),                       color: varMetrics.current_drawdown > 5 ? '#ef4444' : '#4ade80' },
-              { label: 'Sharpe Ratio',       value: varMetrics.sharpe_ratio.toFixed(2),                        color: '#3b82f6' },
-              { label: 'Sortino Ratio',      value: varMetrics.sortino_ratio.toFixed(2),                       color: '#8b5cf6' },
-              { label: 'Calmar Ratio',       value: varMetrics.calmar_ratio.toFixed(2),                        color: '#06b6d4' },
+              { label: 'Sharpe Ratio',       value: varMetrics.sharpe_ratio.toFixed(2),                        color: 'var(--link)' },
+              { label: 'Sortino Ratio',      value: varMetrics.sortino_ratio.toFixed(2),                       color: 'var(--accent)' },
+              { label: 'Calmar Ratio',       value: varMetrics.calmar_ratio.toFixed(2),                        color: 'var(--link)' },
             ].map(m => (
               <div key={m.label} style={{ background: 'var(--raised)', borderRadius: 8, padding: '14px 16px' }}>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{m.label}</div>
@@ -225,11 +225,11 @@ const RiskManagementSection: React.FC = () => {
 
       {/* ── Circuit Breakers ── */}
       {tab === 'circuit-breakers' && (
-        <SectionCard title="Circuit Breakers" icon={<Zap size={18} aria-hidden />} accent="#ef4444"
+        <SectionCard title="Circuit Breakers" icon={<Zap size={18} aria-hidden />} accent="var(--loss)"
           subtitle={`${openBreakers} open · ${breakers.length} total`}
           actions={<ActionBtn label="Refresh" onClick={load} icon={<RefreshCw size={18} aria-hidden />} size="sm" />}>
           {openBreakers > 0 && (
-            <div style={{ background: '#450a0a', border: '1px solid #dc2626', borderRadius: 8, padding: '10px 14px', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 10 }}>
               <OctagonAlert size={16} aria-hidden />
               <span style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', fontWeight: 600 }}>{openBreakers} circuit breaker{openBreakers > 1 ? 's' : ''} OPEN — affected services are failing fast</span>
             </div>
@@ -274,7 +274,7 @@ const RiskManagementSection: React.FC = () => {
 
       {/* ── Stress Tests ── */}
       {tab === 'stress-tests' && (
-        <SectionCard title="Stress Testing" icon={<Microscope size={18} aria-hidden />} accent="#8b5cf6"
+        <SectionCard title="Stress Testing" icon={<Microscope size={18} aria-hidden />} accent='var(--accent)'
           subtitle="On-demand scenario analysis — results update in ~3s">
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
             {[
@@ -325,7 +325,7 @@ const RiskManagementSection: React.FC = () => {
 
       {/* ── Prop Firm Breaches ── */}
       {tab === 'prop-breaches' && (
-        <SectionCard title="Prop Firm Breach Tracker" icon={<Shield size={18} aria-hidden />} accent="#f59e0b"
+        <SectionCard title="Prop Firm Breach Tracker" icon={<Shield size={18} aria-hidden />} accent="var(--warn)"
           subtitle={`${propBreaches.filter(b => b.status === 'open').length} open breaches · ${propBreaches.length} total`}
           actions={<ActionBtn label="Refresh" onClick={load} icon={<RefreshCw size={18} aria-hidden />} size="sm" />}>
 
@@ -342,7 +342,7 @@ const RiskManagementSection: React.FC = () => {
             ].map(f => (
               <button key={f.value} onClick={() => setBreachFilter(f.value)} style={{
                 background: breachFilter === f.value ? 'var(--raised)' : 'transparent',
-                border: `1px solid ${breachFilter === f.value ? '#475569' : '#1e293b'}`,
+                border: `1px solid ${breachFilter === f.value ? 'var(--text-muted)' : 'var(--raised)'}`,
                 borderRadius: 6, color: breachFilter === f.value ? 'var(--text-strong)' : 'var(--text-muted)',
                 padding: '5px 12px', fontSize: 'var(--fs-body)', cursor: 'pointer',
               }}>
@@ -403,17 +403,17 @@ const RiskManagementSection: React.FC = () => {
 
       {/* ── Drawdown Tracker ── */}
       {tab === 'drawdown' && (
-        <SectionCard title="Drawdown Tracker" icon={<TrendingDown size={18} aria-hidden />} accent="#f97316"
+        <SectionCard title="Drawdown Tracker" icon={<TrendingDown size={18} aria-hidden />} accent="var(--warn)"
           subtitle="Platform-wide drawdown statistics"
           actions={<ActionBtn label="Refresh" onClick={load} icon={<RefreshCw size={18} aria-hidden />} size="sm" />}>
           {drawdown ? (
             <>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 12, marginBottom: 20 }}>
                 <KpiTile label="Current Drawdown"     value={fmtPct(drawdown.current_drawdown_pct)}                                                  icon={<TrendingDown size={18} aria-hidden />} accent={drawdown.current_drawdown_pct > 10 ? '#ef4444' : drawdown.current_drawdown_pct > 5 ? '#f59e0b' : '#22c55e'} />
-                <KpiTile label="Max Drawdown"         value={fmtPct(drawdown.max_drawdown_pct)}                                                      icon={<BarChart3 size={18} aria-hidden />} accent="#f87171" />
-                <KpiTile label="Peak Equity"          value={fmtMoney(drawdown.peak_equity)}                                                         icon={<Mountain size={18} aria-hidden />} accent="#22c55e" />
-                <KpiTile label="Trough Equity"        value={fmtMoney(drawdown.trough_equity)}                                                       icon={<CircleOff size={18} aria-hidden />} accent="#f87171" />
-                <KpiTile label="Accounts in Drawdown" value={drawdown.accounts_in_drawdown}                                                          icon={<Users size={18} aria-hidden />} accent="#f59e0b" />
+                <KpiTile label="Max Drawdown"         value={fmtPct(drawdown.max_drawdown_pct)}                                                      icon={<BarChart3 size={18} aria-hidden />} accent="var(--loss)" />
+                <KpiTile label="Peak Equity"          value={fmtMoney(drawdown.peak_equity)}                                                         icon={<Mountain size={18} aria-hidden />} accent="var(--gain)" />
+                <KpiTile label="Trough Equity"        value={fmtMoney(drawdown.trough_equity)}                                                       icon={<CircleOff size={18} aria-hidden />} accent="var(--loss)" />
+                <KpiTile label="Accounts in Drawdown" value={drawdown.accounts_in_drawdown}                                                          icon={<Users size={18} aria-hidden />} accent="var(--warn)" />
                 <KpiTile label="Near Limit"           value={drawdown.accounts_near_limit}                                                           icon={<AlertTriangle size={18} aria-hidden />} accent={drawdown.accounts_near_limit > 0 ? '#ef4444' : '#22c55e'} />
               </div>
 

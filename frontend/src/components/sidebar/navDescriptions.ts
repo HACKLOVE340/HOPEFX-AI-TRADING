@@ -74,6 +74,8 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/trade': 'Place, size and close a position, with the risk it costs shown before you commit.',
   '/portfolio': 'Everything you are holding, what it is worth now, and what it has cost you.',
   '/watchlist': 'The instruments you are tracking, with the levels you said mattered.',
+  '/orders': 'Every order you have sent — working, filled, cancelled — with the cancel control still live on the working ones.',
+  '/bot': 'The trading bot at a glance: running state, uptime, and the controls to start, pause, or stop it.',
   '/alerts': 'Price and condition alerts you have set, and the ones that have fired.',
   '/terminal': 'The full trading terminal: chart, book, ticket and positions on one surface.',
   '/journal': 'Why you took each trade, written down while it is still true.',

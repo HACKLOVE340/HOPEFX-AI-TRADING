@@ -181,15 +181,15 @@ const GDPRSection: React.FC = () => {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
         <KpiTile label="Pending Requests"  value={pending}           icon={<Hourglass size={18} aria-hidden />} accent={pending > 0 ? '#fbbf24' : '#22c55e'} />
-        <KpiTile label="Total Requests"    value={requests.length}   icon={<ClipboardList size={18} aria-hidden />} accent="#60a5fa" />
-        <KpiTile label="Erasure Requests"  value={erasures}          icon={<Trash2 size={18} aria-hidden />} accent="#f87171" />
-        <KpiTile label="Retention Policies" value={policies.length}  icon={<Calendar size={18} aria-hidden />} accent="#a78bfa" />
+        <KpiTile label="Total Requests"    value={requests.length}   icon={<ClipboardList size={18} aria-hidden />} accent='var(--focus)' />
+        <KpiTile label="Erasure Requests"  value={erasures}          icon={<Trash2 size={18} aria-hidden />} accent="var(--loss)" />
+        <KpiTile label="Retention Policies" value={policies.length}  icon={<Calendar size={18} aria-hidden />} accent="var(--ai-model)" />
       </div>
 
       {/* Tabs */}
       <div style={{ display: 'flex', gap: 4, marginBottom: 16 }}>
         {(['requests', 'policies', 'consent'] as const).map(t => (
-          <button key={t} onClick={() => setTab(t)} style={{ background: tab === t ? 'var(--raised)' : 'transparent', border: `1px solid ${tab === t ? '#475569' : '#1e293b'}`, borderRadius: 8, color: tab === t ? 'var(--text-strong)' : 'var(--text-muted)', padding: '7px 16px', fontSize: 'var(--fs-body)', cursor: 'pointer' }}>
+          <button key={t} onClick={() => setTab(t)} style={{ background: tab === t ? 'var(--raised)' : 'transparent', border: `1px solid ${tab === t ? 'var(--text-muted)' : 'var(--raised)'}`, borderRadius: 8, color: tab === t ? 'var(--text-strong)' : 'var(--text-muted)', padding: '7px 16px', fontSize: 'var(--fs-body)', cursor: 'pointer' }}>
             {{ requests: 'Data Subject Requests', policies: 'Retention Policies', consent: 'Consent Log' }[t]}
           </button>
         ))}
@@ -199,7 +199,7 @@ const GDPRSection: React.FC = () => {
       {tab === 'requests' && (
         <>
           {/* Manual Erasure */}
-          <SectionCard title="Manual Erasure (Art. 17)" icon={<Trash2 size={18} aria-hidden />} accent="#f87171"
+          <SectionCard title="Manual Erasure (Art. 17)" icon={<Trash2 size={18} aria-hidden />} accent="var(--loss)"
             subtitle="Directly erase a user's PII without a formal request">
             <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
               <div style={{ flex: 1, minWidth: 200 }}>
@@ -208,7 +208,7 @@ const GDPRSection: React.FC = () => {
               <div style={{ flex: 2, minWidth: 240 }}>
                 <Input label="Reason" placeholder="Regulatory order, user request…" value={eraseReason} onChange={e => setEraseReason(e.target.value)} />
               </div>
-              <ActionBtn label="Erase User" onClick={() => setEraseConfirm(true)} loading={busy === 'erase'} accent="#f87171" disabled={!eraseUserId.trim()} />
+              <ActionBtn label="Erase User" onClick={() => setEraseConfirm(true)} loading={busy === 'erase'} accent="var(--loss)" disabled={!eraseUserId.trim()} />
             </div>
           </SectionCard>
 
@@ -220,7 +220,7 @@ const GDPRSection: React.FC = () => {
               options={[{ value: '', label: 'All types' }, { value: 'export', label: 'Export (Art. 15)' }, { value: 'erasure', label: 'Erasure (Art. 17)' }, { value: 'rectification', label: 'Rectification (Art. 16)' }, { value: 'portability', label: 'Portability (Art. 20)' }]} />
           </div>
 
-          <SectionCard title="Data Subject Requests" icon={<ClipboardList size={18} aria-hidden />} accent="#60a5fa" noPad>
+          <SectionCard title="Data Subject Requests" icon={<ClipboardList size={18} aria-hidden />} accent='var(--focus)' noPad>
             {requests.length === 0 ? (
               <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 32 }}>No requests match this filter</div>
             ) : (
@@ -250,12 +250,12 @@ const GDPRSection: React.FC = () => {
                       <td style={{ padding: '10px 16px' }}>
                         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                           {r.request_type === 'export' && (
-                            <ActionBtn label="Export Data" onClick={() => exportUserData(r.user_id)} loading={busy === `export-${r.user_id}`} accent="#60a5fa" size="sm" />
+                            <ActionBtn label="Export Data" onClick={() => exportUserData(r.user_id)} loading={busy === `export-${r.user_id}`} accent='var(--focus)' size="sm" />
                           )}
                           {r.status === 'pending' && (
                             <>
-                              <ActionBtn label="Approve" onClick={() => setConfirm({ id: r.request_id, action: 'approve', label: 'Approve Request' })} loading={busy === r.request_id} accent="#22c55e" size="sm" />
-                              <ActionBtn label="Reject"  onClick={() => setConfirm({ id: r.request_id, action: 'reject',  label: 'Reject Request'  })} loading={busy === r.request_id} accent="#f87171" size="sm" />
+                              <ActionBtn label="Approve" onClick={() => setConfirm({ id: r.request_id, action: 'approve', label: 'Approve Request' })} loading={busy === r.request_id} accent="var(--gain)" size="sm" />
+                              <ActionBtn label="Reject"  onClick={() => setConfirm({ id: r.request_id, action: 'reject',  label: 'Reject Request'  })} loading={busy === r.request_id} accent="var(--loss)" size="sm" />
                             </>
                           )}
                         </div>
@@ -271,7 +271,7 @@ const GDPRSection: React.FC = () => {
 
       {/* ── TAB: Retention Policies ── */}
       {tab === 'policies' && (
-        <SectionCard title="Data Retention Policies" icon={<Calendar size={18} aria-hidden />} accent="#a78bfa"
+        <SectionCard title="Data Retention Policies" icon={<Calendar size={18} aria-hidden />} accent="var(--ai-model)"
           subtitle="GDPR Art. 5(1)(e) — data minimisation and storage limitation. Edit retention days and save per row.">
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
             <thead>
@@ -306,7 +306,7 @@ const GDPRSection: React.FC = () => {
                       onClick={() => savePolicy(p.data_type)}
                       loading={busy === `policy-${p.data_type}`}
                       disabled={(policyEdits[p.data_type] ?? p.retention_days) === p.retention_days}
-                      accent="#a78bfa"
+                      accent="var(--ai-model)"
                       size="sm"
                     />
                   </td>
@@ -319,7 +319,7 @@ const GDPRSection: React.FC = () => {
 
       {/* ── TAB: Consent Log ── */}
       {tab === 'consent' && (
-        <SectionCard title="Consent Log" icon={<CheckCircle2 size={18} aria-hidden />} accent="#22c55e"
+        <SectionCard title="Consent Log" icon={<CheckCircle2 size={18} aria-hidden />} accent="var(--gain)"
           subtitle="GDPR Art. 7 — audit trail of all consent events"
           actions={
             <div style={{ display: 'flex', gap: 8 }}>

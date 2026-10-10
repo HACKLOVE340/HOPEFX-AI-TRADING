@@ -67,7 +67,7 @@ describe('(A) a subtree can ask for the dark palette', () => {
   it('gives that scope the dark values, not an empty block', () => {
     // The scope must carry the same custom properties the root dark set does,
     // or a subtree opting into it would inherit light from the document.
-    const match = CSS.match(/\[data-theme="dark"\][^{]*\{([\s\S]*?)\n  \}/);
+    const match = CSS.match(/\[data-theme="dark"\][^{]*\{([\s\S]*?)\n {2}\}/);
     expect(match, 'the dark scope exists but its block could not be read').toBeTruthy();
     const block = match![1];
     for (const token of ['--bg', '--surface', '--text', '--text-strong', '--accent', '--border']) {

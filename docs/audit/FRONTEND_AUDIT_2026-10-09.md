@@ -32,16 +32,16 @@ drill-down affordance". Baseline adopted 2026-10-09: **9 display-only,
 
 ## 1. Findings, ranked by what costs the user most
 
-### FA-01 · HIGH — News displays but never extends (the owner's exact example)
-`frontend/src/pages/NewsSentiment.tsx` renders headline + `summary` only
-(lines 96–104). The frontend `Article` interface already carries
-`url`, `source`, `published_at`, `sentiment`, `impact`, `nuclear_score`
-(line 19–21), and the backend sends `url` (`news/providers.py:186`).
-Nothing renders any of it. The page's only interactive control is **Refresh**
-(line 67). A user who wants the full story of an item cannot get it.
-**Extend:** per-article expansion (drawer or inline) showing full summary,
-source, published time, sentiment/impact breakdown, and an open-source link;
-per-symbol filter already exists — wire it to the active watchlist symbol.
+### FA-01 · HIGH — News never extends in-app (the owner's exact example)
+`frontend/src/pages/NewsSentiment.tsx` rendered each article as an external
+anchor plus headline + `summary`; the richer fields the backend sends and the
+frontend types — `source`, `published_at`, `sentiment`, `impact`,
+`nuclear_score` (interface line 19–21, `news/providers.py:186`) — were never
+shown, and nothing expanded in-app: clicking a story left the platform.
+The page's only other control was **Refresh** (line 67).
+**Fixed 2026-10-09 (build phase):** each article is now an expandable card
+(aria-expanded) revealing source / published / sentiment / impact / nuclear
+score in a detail grid, with the external "Read at source" link kept.
 
 ### FA-02 · HIGH — The most tappable thing on screen is inert: live price rows
 `frontend/src/components/panels/LivePriceTicker.tsx` — **0** onClick / Link /

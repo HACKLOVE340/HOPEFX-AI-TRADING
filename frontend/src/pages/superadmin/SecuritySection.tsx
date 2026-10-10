@@ -150,15 +150,15 @@ const SecuritySection: React.FC = () => {
 
       {/* KPIs */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20 }}>
-        <KpiTile label="Total Events"    value={events.length}    icon={<Search size={18} aria-hidden />} accent="#3b82f6" />
-        <KpiTile label="Critical"        value={criticalCount}    icon={<Siren size={18} aria-hidden />} accent="#ef4444" />
-        <KpiTile label="High Severity"   value={highCount}        icon={<AlertTriangle size={18} aria-hidden />} accent="#f59e0b" />
-        <KpiTile label="Blocked IPs"     value={blocked.length}   icon={<Ban size={18} aria-hidden />} accent="#8b5cf6" />
-        <KpiTile label="Active Sessions" value={sessions.length}  icon={<Link2 size={18} aria-hidden />} accent="#06b6d4" />
+        <KpiTile label="Total Events"    value={events.length}    icon={<Search size={18} aria-hidden />} accent='var(--link)' />
+        <KpiTile label="Critical"        value={criticalCount}    icon={<Siren size={18} aria-hidden />} accent="var(--loss)" />
+        <KpiTile label="High Severity"   value={highCount}        icon={<AlertTriangle size={18} aria-hidden />} accent="var(--warn)" />
+        <KpiTile label="Blocked IPs"     value={blocked.length}   icon={<Ban size={18} aria-hidden />} accent='var(--accent)' />
+        <KpiTile label="Active Sessions" value={sessions.length}  icon={<Link2 size={18} aria-hidden />} accent='var(--link)' />
       </div>
 
       {/* Security events */}
-      <SectionCard title="Security Events" icon={<Shield size={18} aria-hidden />} accent="#ef4444"
+      <SectionCard title="Security Events" icon={<Shield size={18} aria-hidden />} accent="var(--loss)"
         subtitle="Real-time threat and anomaly log"
         actions={
           <div style={{ display: 'flex', gap: 8 }}>
@@ -208,7 +208,7 @@ const SecuritySection: React.FC = () => {
       </SectionCard>
 
       {/* Block IP */}
-      <SectionCard title="IP Blocklist" icon={<Ban size={18} aria-hidden />} accent="#8b5cf6"
+      <SectionCard title="IP Blocklist" icon={<Ban size={18} aria-hidden />} accent='var(--accent)'
         subtitle={`${blocked.length} IPs currently blocked`}>
         <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
           <Input placeholder="IP address (e.g. 1.2.3.4)" value={newIP} onChange={e => setNewIP(e.target.value)} style={{ width: 200 }} />
@@ -252,7 +252,7 @@ const SecuritySection: React.FC = () => {
       </SectionCard>
 
       {/* Active sessions */}
-      <SectionCard title="Active Sessions" icon={<Link2 size={18} aria-hidden />} accent="#06b6d4"
+      <SectionCard title="Active Sessions" icon={<Link2 size={18} aria-hidden />} accent='var(--link)'
         subtitle={`${sessions.length} sessions active`}>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>

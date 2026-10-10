@@ -129,7 +129,7 @@ const SessionRow: React.FC<{
       <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)', display: 'flex', alignItems: 'center', gap: 8 }}>
         {session.device_name || 'Unknown Device'}
         {session.is_current && (
-          <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--gain)', background: '#14532d', border: '1px solid #166534', borderRadius: 4, padding: '1px 6px', fontWeight: 700 }}>
+          <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--gain)', background: 'var(--gain)', border: '1px solid #166534', borderRadius: 4, padding: '1px 6px', fontWeight: 700 }}>
             Current
           </span>
         )}
@@ -146,7 +146,7 @@ const SessionRow: React.FC<{
       title={session.is_current ? 'Cannot revoke current session' : 'Revoke this session'}
       style={{
         background: 'transparent',
-        border: `1px solid ${session.is_current ? '#1e293b' : '#7f1d1d'}`,
+        border: `1px solid ${session.is_current ? 'var(--raised)' : 'var(--loss)'}`,
         borderRadius: 7, color: session.is_current ? 'var(--text-faint)' : 'var(--loss)',
         cursor: session.is_current ? 'not-allowed' : 'pointer',
         fontSize: 'var(--fs-body)', padding: '5px 12px', flexShrink: 0,
@@ -285,7 +285,7 @@ const MobilePage: React.FC = () => {
             <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               <span style={{
                 width: 20, height: 20, borderRadius: '50%',
-                background: '#14532d', border: '1px solid #166534',
+                background: 'var(--gain)', border: '1px solid #166534',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 'var(--fs-micro)', color: 'var(--gain)', flexShrink: 0, fontWeight: 700,
               }}><Check size="1em" aria-hidden /></span>
@@ -320,9 +320,9 @@ const MobilePage: React.FC = () => {
             onClick={handleRegisterPushToken}
             disabled={registering || !pushToken.trim()}
             style={{
-              background: pushToken.trim() ? '#1d4ed8' : 'var(--raised)',
-              border: `1px solid ${pushToken.trim() ? '#3b82f6' : '#334155'}`,
-              borderRadius: 8, color: pushToken.trim() ? '#93c5fd' : 'var(--text-faint)',
+              background: pushToken.trim() ? 'var(--accent)' : 'var(--raised)',
+              border: `1px solid ${pushToken.trim() ? 'var(--link)' : 'var(--border-strong)'}`,
+              borderRadius: 8, color: pushToken.trim() ? 'var(--focus)' : 'var(--text-faint)',
               cursor: pushToken.trim() ? 'pointer' : 'not-allowed',
               fontSize: 'var(--fs-body)', fontWeight: 600, padding: '9px 18px',
               display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0,
@@ -334,8 +334,8 @@ const MobilePage: React.FC = () => {
         {tokenMsg && (
           <div style={{
             marginTop: 10, fontSize: 'var(--fs-body)', padding: '8px 12px', borderRadius: 7,
-            background: tokenOk ? '#052e16' : '#450a0a',
-            border: `1px solid ${tokenOk ? '#166534' : '#7f1d1d'}`,
+            background: tokenOk ? 'var(--gain)' : 'var(--loss)',
+            border: `1px solid ${tokenOk ? '#166534' : 'var(--loss)'}`,
             color: tokenOk ? 'var(--gain)' : 'var(--loss)',
           }}>
             {tokenMsg}
@@ -381,7 +381,7 @@ const MobilePage: React.FC = () => {
       <CrossLinkBar title="Related" links={[
         { label: 'Security',      href: '/settings?tab=security', icon: ShieldCheck, color: '#f87171' },
         { label: 'Notifications', href: '/notifications',         icon: Bell, color: '#f59e0b' },
-        { label: 'Profile',       href: '/profile',               icon: User, color: '#60a5fa' },
+        { label: 'Profile',       href: '/profile',               icon: User, color: 'var(--focus)' },
         { label: 'Settings',      href: '/settings',              icon: Settings, color: '#94a3b8' },
         { label: 'Dashboard',     href: '/dashboard',             icon: BarChart3, color: '#4ade80' },
       ]} />

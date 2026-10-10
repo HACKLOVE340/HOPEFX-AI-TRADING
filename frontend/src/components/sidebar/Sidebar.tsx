@@ -51,7 +51,7 @@ const PlanBadge: React.FC<{ plan: Plan; role: string }> = ({ plan, role }) => {
     return (
       <span style={{
         fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '2px 6px', borderRadius: 4,
-        background: '#1e3a5f', color: 'var(--link)', border: '1px solid #1e3a5f',
+        background: 'var(--accent-soft)', color: 'var(--link)', border: '1px solid #1e3a5f',
         textTransform: 'uppercase', letterSpacing: '0.05em',
       }}>
         ADMIN
@@ -270,7 +270,7 @@ const NavItemRow: React.FC<NavItemRowProps> = ({
         {item.path === '/notifications' && unreadCount > 0 && (
           <span style={{
             minWidth: 16, height: 16, borderRadius: 8,
-            background: '#ef4444', color: '#fff',
+            background: 'var(--loss)', color: '#fff',
             fontSize: 'var(--fs-micro)', fontWeight: 800, lineHeight: '16px',
             textAlign: 'center', padding: '0 4px', flexShrink: 0,
           }}>
@@ -300,7 +300,7 @@ const NavItemRow: React.FC<NavItemRowProps> = ({
       <span style={{
         position: 'absolute', top: 4, right: 4,
         width: 8, height: 8, borderRadius: '50%',
-        background: '#ef4444',
+        background: 'var(--loss)',
       }} />
     )}
   </NavLink>
@@ -534,14 +534,14 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
         {collapsed
           ? (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: '#3b82f6' }}>H</span>
+              <span style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--link)' }}>H</span>
               <TradingModeBadge collapsed={true} />
             </div>
           )
           : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
               <span style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5, flexShrink: 0 }}>
-                HOPE<span style={{ color: '#3b82f6' }}>FX</span>
+                HOPE<span style={{ color: 'var(--link)' }}>FX</span>
               </span>
               <TradingModeBadge collapsed={false} />
             </div>
@@ -784,7 +784,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
               <button
                 onClick={() => navigate('/login')}
                 style={{
-                  background: '#1e3a5f', border: 'none', borderRadius: 6,
+                  background: 'var(--accent-soft)', border: 'none', borderRadius: 6,
                   color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer',
                   padding: '6px 10px', fontWeight: 600,
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,

@@ -308,8 +308,8 @@ const TwoFactorSetup: React.FC = () => {
       {/* Status banner */}
       <div style={{
         ...s.statusBanner,
-        background: status.enabled ? '#14532d' : 'var(--raised)',
-        border: '1px solid ' + (status.enabled ? '#166534' : '#334155'),
+        background: status.enabled ? 'var(--gain)' : 'var(--raised)',
+        border: '1px solid ' + (status.enabled ? '#166534' : 'var(--border-strong)'),
       }}>
         <span style={{ fontSize: 'var(--fs-head)'}}>{status.enabled ? <Lock size="1em" aria-label="Two-factor enabled" /> : <LockOpen size="1em" aria-label="Two-factor disabled" />}</span>
         <div style={{ flex: 1 }}>
@@ -444,7 +444,7 @@ const TwoFactorSetup: React.FC = () => {
             Store them somewhere safe — each code can only be used once.
           </p>
           <button onClick={handleGetBackupCodes} disabled={loading}
-            style={{ ...s.btn, background: '#1d4ed8' }}>
+            style={{ ...s.btn, background: 'var(--accent)' }}>
             {loading ? 'Generating…' : 'Generate Backup Codes'}
           </button>
           <button onClick={() => setStep('idle')} style={{ ...s.btnSecondary, marginTop: 8 }}>
@@ -457,7 +457,7 @@ const TwoFactorSetup: React.FC = () => {
       {step === 'backup' && backupCodes.length > 0 && (
         <div style={s.card}>
           <h2 style={s.cardTitle}>Backup Codes</h2>
-          <div style={{ background: '#451a03', border: '1px solid #92400e', borderRadius: 8,
+          <div style={{ background: '#451a03', border: '1px solid var(--warn)', borderRadius: 8,
             padding: '10px 14px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--warn)' }}>
             <AlertTriangle size="1em" aria-hidden /> Save these codes now. They will not be shown again.
             Each code can only be used once.
@@ -470,7 +470,7 @@ const TwoFactorSetup: React.FC = () => {
           <div style={{ display: 'flex', gap: 10, marginTop: 20, flexWrap: 'wrap' }}>
             <button
               onClick={() => downloadBackupCodes(backupCodes, user?.id ?? user?.email ?? 'user')}
-              style={{ ...s.btn, flex: 1, background: '#1d4ed8' }}
+              style={{ ...s.btn, flex: 1, background: 'var(--accent)' }}
             >
               <ArrowDownToLine size="1em" aria-hidden /> Download codes
             </button>
@@ -491,7 +491,7 @@ const TwoFactorSetup: React.FC = () => {
 
       {/* ── DISABLE 2FA ── */}
       {status.enabled && step !== 'active' && step !== 'backup' && (
-        <div style={{ ...s.card, border: '1px solid #7f1d1d', marginTop: 8 }}>
+        <div style={{ ...s.card, border: '1px solid var(--loss)', marginTop: 8 }}>
           <h2 style={{ ...s.cardTitle, color: 'var(--loss)' }}>Disable 2FA</h2>
           <p style={s.cardText}>
             Enter your current authenticator code to disable 2FA. This will remove all
@@ -502,7 +502,7 @@ const TwoFactorSetup: React.FC = () => {
           <button
             onClick={handleDisable}
             disabled={loading || disableCode.length !== 6}
-            style={{ ...s.btn, background: '#dc2626', opacity: disableCode.length !== 6 ? 0.5 : 1 }}
+            style={{ ...s.btn, background: 'var(--loss)', opacity: disableCode.length !== 6 ? 0.5 : 1 }}
           >
             {loading ? 'Disabling…' : 'Disable 2FA'}
           </button>
@@ -516,7 +516,7 @@ const TwoFactorSetup: React.FC = () => {
       )}
 
       <CrossLinkBar title="Related" style={{ marginTop: 24 }} links={[
-        { label: 'Settings', icon: Settings,  href: '/settings',  color: '#60a5fa' },
+        { label: 'Settings', icon: Settings,  href: '/settings',  color: 'var(--focus)' },
         { label: 'Profile', icon: User,   href: '/profile',   color: 'var(--ai-model)' },
         { label: 'API Keys', icon: Key,  href: '/settings?tab=api-keys', color: '#fbbf24' },
         { label: 'Dashboard', icon: BarChart3, href: '/dashboard', color: '#34d399' },
@@ -535,7 +535,7 @@ const s: Record<string, React.CSSProperties> = {
     padding: 24, marginBottom: 16 },
   cardTitle:    { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 10px' },
   cardText:     { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', margin: '0 0 20px', lineHeight: 1.6 },
-  btn:          { display: 'block', width: '100%', background: '#3b82f6', border: 'none',
+  btn:          { display: 'block', width: '100%', background: 'var(--link)', border: 'none',
     borderRadius: 8, color: '#fff', fontSize: 'var(--fs-value)', fontWeight: 600, cursor: 'pointer',
     padding: '12px 0', transition: 'opacity 0.15s' },
   btnSecondary: { display: 'block', width: '100%', background: 'var(--surface-hover)', border: 'none',
@@ -554,7 +554,7 @@ const s: Record<string, React.CSSProperties> = {
   backupCode:   { background: 'var(--surface)', border: '1px solid #1e3a5f', borderRadius: 6,
     padding: '10px 12px', fontSize: 'var(--fs-value)', color: 'var(--text-dim)', textAlign: 'center',
     letterSpacing: 3, fontFamily: 'monospace' },
-  errorBox:     { background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8,
+  errorBox:     { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8,
     padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
   appLink:      { fontSize: 'var(--fs-body)', color: 'var(--link)', textDecoration: 'none',
     padding: '4px 10px', border: '1px solid #1e3a5f', borderRadius: 6,

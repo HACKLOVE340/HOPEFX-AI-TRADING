@@ -9,12 +9,13 @@
  */
 
 import React from 'react';
+import { Link } from 'react-router-dom';
 import type { EngineSignal, SignalStrength } from '../../types';
 import { Clock, Settings, TrendingUp } from 'lucide-react';
 
 // ── Strength styling ──────────────────────────────────────────────────────────
 const STRENGTH_META: Record<SignalStrength, { label: string; color: string }> = {
-  very_strong: { label: 'Very Strong', color: '#22c55e' },
+  very_strong: { label: 'Very Strong', color: 'var(--gain)' },
   strong:      { label: 'Strong',      color: 'var(--gain)' },
   moderate:    { label: 'Moderate',    color: 'var(--warn)' },
   weak:        { label: 'Weak',        color: '#fb923c' },
@@ -103,7 +104,7 @@ export const SignalIntelligenceCard: React.FC<{ signal: EngineSignal }> = ({ sig
         }}>
           {strength.label}
         </span>
-        {stale && <Chip color="#f87171" title="Signal past its expiry">expired</Chip>}
+        {stale && <Chip color="var(--loss)" title="Signal past its expiry">expired</Chip>}
         <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>
           {signal.timeframe} · {new Date(signal.timestamp).toLocaleTimeString()}
         </span>
@@ -128,7 +129,7 @@ export const SignalIntelligenceCard: React.FC<{ signal: EngineSignal }> = ({ sig
         ))}
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 700 }}>R:R</div>
-          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: signal.risk_reward_ratio >= 1.5 ? '#22c55e' : 'var(--warn)' }}>
+          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: signal.risk_reward_ratio >= 1.5 ? 'var(--gain)' : 'var(--warn)' }}>
             {num(signal.risk_reward_ratio, 2)}
           </div>
         </div>
@@ -140,12 +141,12 @@ export const SignalIntelligenceCard: React.FC<{ signal: EngineSignal }> = ({ sig
           <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 700 }}>
             Model consensus
           </span>
-          <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: '#93c5fd' }}>
+          <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--focus)' }}>
             {signal.strategies_agreeing.length}/{signal.total_strategies} agree
           </span>
         </div>
         <div style={{ height: 5, borderRadius: 3, background: 'var(--raised)', overflow: 'hidden' }}>
-          <div style={{ width: `${consensus * 100}%`, height: '100%', background: '#3b82f6' }} />
+          <div style={{ width: `${consensus * 100}%`, height: '100%', background: 'var(--link)' }} />
         </div>
         {signal.strategies_agreeing.length > 0 && (
           <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 6 }}>
@@ -154,11 +155,27 @@ export const SignalIntelligenceCard: React.FC<{ signal: EngineSignal }> = ({ sig
         )}
       </div>
 
+      {/* Act on it — a signal you cannot act on or audit is decoration */}
+      <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+        <Link
+          to={`/trade?symbol=${encodeURIComponent(String(signal.symbol).replace('_', '/'))}${signal.direction === 'sell' ? '&side=sell' : signal.direction === 'buy' ? '&side=buy' : ''}`}
+          style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--link)', textDecoration: 'none' }}
+        >
+          Act on it in the trade ticket →
+        </Link>
+        <Link
+          to="/journal"
+          style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textDecoration: 'none' }}
+        >
+          Your outcomes on signals like this →
+        </Link>
+      </div>
+
       {/* Context chips */}
       <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
         {signal.regime  && <Chip title="Market regime at signal time"><TrendingUp size="1em" aria-hidden /> {signal.regime}</Chip>}
         {signal.session && <Chip title="Trading session"><Clock size="1em" aria-hidden /> {signal.session}</Chip>}
-        {modelVersion   && <Chip title="Model version that produced this signal" color="#93c5fd"><Settings size="1em" aria-hidden /> {modelVersion}</Chip>}
+        {modelVersion   && <Chip title="Model version that produced this signal" color='var(--focus)'><Settings size="1em" aria-hidden /> {modelVersion}</Chip>}
       </div>
     </div>
   );

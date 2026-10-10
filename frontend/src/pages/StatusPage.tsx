@@ -91,17 +91,17 @@ const STATUS_COLOR: Record<string, string> = {
 };
 
 const STATUS_BG: Record<string, string> = {
-  healthy:   '#14532d',
-  degraded:  '#451a03',
-  unhealthy: '#450a0a',
-  unknown:   '#1e293b',
+  healthy:   'var(--gain)',
+  degraded:  'var(--warn)',
+  unhealthy: 'var(--loss)',
+  unknown:   'var(--raised)',
 };
 
 const STATUS_BORDER: Record<string, string> = {
-  healthy:   '#16a34a',
-  degraded:  '#d97706',
-  unhealthy: '#dc2626',
-  unknown:   '#334155',
+  healthy:   'var(--gain)',
+  degraded:  'var(--warn)',
+  unhealthy: 'var(--loss)',
+  unknown:   'var(--text-muted)',
 };
 
 const STATUS_ICON: Record<string, LucideIcon> = {
@@ -254,7 +254,7 @@ const StatusPage: React.FC = () => {
   if (error || !data) {
     return (
       <PageShell {...shell}>
-        <div style={{ ...styles.banner, background: '#450a0a', border: '1px solid #dc2626' }}>
+        <div style={{ ...styles.banner, background: 'var(--loss)', border: '1px solid var(--loss)' }}>
           <span style={{ fontSize: 32 }}><XCircle size="1em" aria-hidden /></span>
           <div>
             <div style={styles.bannerTitle}>Status unavailable</div>
@@ -557,7 +557,7 @@ const StatusPage: React.FC = () => {
       <div style={styles.footer}>
         Last refreshed: {lastRefresh.toLocaleTimeString()} &nbsp;·&nbsp;
         Auto-refreshes every 60s &nbsp;·&nbsp;
-        <a href="/api/status/json" style={{ color: '#3b82f6' }}>JSON API</a>
+        <a href="/api/status/json" style={{ color: 'var(--link)' }}>JSON API</a>
       </div>
     </PageShell>
   );

@@ -27,9 +27,9 @@ import { useStore } from '../store';
 import { CrossLinkBar } from '../components/CrossLinkBar';
 
 const TD_CROSS_LINKS = [
-  { label: 'Trade',           href: '/trade',           icon: Zap, color: '#3b82f6' },
-  { label: 'Portfolio',       href: '/portfolio',       icon: BarChart3, color: '#8b5cf6' },
-  { label: 'Performance',     href: '/performance',     icon: TrendingUp, color: '#06b6d4' },
+  { label: 'Trade',           href: '/trade',           icon: Zap, color: 'var(--link)' },
+  { label: 'Portfolio',       href: '/portfolio',       icon: BarChart3, color: 'var(--accent)' },
+  { label: 'Performance',     href: '/performance',     icon: TrendingUp, color: 'var(--link)' },
   { label: 'AI Strategy',     href: '/ai-strategy',     icon: Bot, color: '#f59e0b' },
   { label: 'Journal',         href: '/journal',         icon: NotebookPen, color: '#10b981' },
   { label: 'Risk Calculator', href: '/risk-calculator', icon: Shield,  color: '#ec4899' },
@@ -54,9 +54,9 @@ const QuickActionBar: React.FC = () => {
   const pnlColor = unrealisedPnl >= 0 ? '#22c55e' : '#ef4444';
 
   const actions = [
-    { label: 'Trade', icon: Zap,           path: '/trade',           color: '#3b82f6' },
-    { label: 'Portfolio', icon: BarChart3,       path: '/portfolio',       color: '#8b5cf6' },
-    { label: 'Analytics', icon: TrendingUp,       path: '/performance',     color: '#06b6d4' },
+    { label: 'Trade', icon: Zap,           path: '/trade',           color: 'var(--link)' },
+    { label: 'Portfolio', icon: BarChart3,       path: '/portfolio',       color: 'var(--accent)' },
+    { label: 'Analytics', icon: TrendingUp,       path: '/performance',     color: 'var(--link)' },
     { label: 'AI Strategy', icon: Brain,     path: '/ai-strategy',     color: '#f59e0b' },
     { label: 'Geopolitical', icon: Globe,    path: '/geopolitical',    color: '#f97316' },
     { label: 'Journal', icon: NotebookPen,         path: '/journal',         color: '#10b981' },
@@ -71,7 +71,7 @@ const QuickActionBar: React.FC = () => {
       display: 'flex', alignItems: 'center', gap: 8,
       padding: '4px 8px',
       background: 'rgba(6,13,24,0.8)',
-      borderBottom: '1px solid #1a2e4a',
+      borderBottom: '1px solid var(--raised)',
       overflowX: 'auto', flexShrink: 0,
     }}>
       {/* Breadcrumb */}
@@ -84,7 +84,7 @@ const QuickActionBar: React.FC = () => {
         >
           HOME
         </Link>
-        <span style={{ fontSize: 'var(--fs-micro)', color: '#1e293b' }}>›</span>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--raised)' }}>›</span>
         <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', fontWeight: 600, letterSpacing: 0.5 }}>TERMINAL</span>
       </div>
 
@@ -256,7 +256,7 @@ function DashboardInner() {
       <CrossLinkBar
         links={TD_CROSS_LINKS}
         title="Quick Nav"
-        style={{ padding: '8px 8px 10px', margin: 0, borderTop: '1px solid #1a2e4a', background: 'rgba(6,13,24,0.8)', flexShrink: 0 }}
+        style={{ padding: '8px 8px 10px', margin: 0, borderTop: '1px solid var(--raised)', background: 'rgba(6,13,24,0.8)', flexShrink: 0 }}
       />
     </div>
   );

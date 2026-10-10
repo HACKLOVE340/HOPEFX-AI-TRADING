@@ -64,10 +64,10 @@ const CONDITION_LABELS: Record<string, string> = {
 
 const STATUS_COLOR: Record<string, string> = {
   active:    'var(--gain)',
-  triggered: '#f97316',
+  triggered: 'var(--warn)',
   paused:    'var(--text-dim)',
-  expired:   '#475569',
-  cancelled: '#475569',
+  expired:   'var(--text-muted)',
+  cancelled: 'var(--text-muted)',
 };
 
 const SYMBOLS   = ['XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'BTCUSD', 'ETHUSD'];
@@ -261,7 +261,7 @@ const PriceAlerts: React.FC = () => {
         </button>
         <button onClick={() => setTab('live')} style={{ ...s.tab, ...(tab === 'live' ? s.tabActive : {}) }}>
           Live Triggers {wsTriggered.length > 0 && (
-            <span style={{ marginLeft: 6, background: '#f97316', color: '#fff', borderRadius: 10, fontSize: 'var(--fs-micro)', padding: '1px 6px', fontWeight: 700 }}>
+            <span style={{ marginLeft: 6, background: 'var(--warn)', color: '#fff', borderRadius: 10, fontSize: 'var(--fs-micro)', padding: '1px 6px', fontWeight: 700 }}>
               {wsTriggered.length}
             </span>
           )}
@@ -287,7 +287,7 @@ const PriceAlerts: React.FC = () => {
         ) :
         alerts.map((alert) => (
           <div key={alert.id} style={s.alertRow}>
-            <div style={{ ...s.statusDot, background: STATUS_COLOR[alert.status] ?? '#475569' }} />
+            <div style={{ ...s.statusDot, background: STATUS_COLOR[alert.status] ?? 'var(--text-muted)' }} />
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 600, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{alert.name}</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
@@ -327,7 +327,7 @@ const PriceAlerts: React.FC = () => {
             feedLive
               ? <div style={s.empty}>No live triggers yet. Alerts fire here in real-time via WebSocket.</div>
               : (
-                <div style={{ ...s.empty, color: '#ffb800' }} role="status" aria-live="polite">
+                <div style={{ ...s.empty, color: 'var(--warn)' }} role="status" aria-live="polite">
                   <AlertTriangle size="1em" aria-hidden /> Live trigger feed is not connected. Alerts may have fired
                   without appearing here — check the Trigger History tab.
                 </div>
@@ -335,7 +335,7 @@ const PriceAlerts: React.FC = () => {
           )
           : wsTriggered.map((t) => (
             <div key={t.id} style={{ ...s.historyRow, background: 'var(--raised)', borderRadius: 8, padding: '10px 14px', marginBottom: 6 }}>
-              <span style={{ color: '#f97316', fontSize: 'var(--fs-value)'}}><Zap size="1em" aria-hidden /></span>
+              <span style={{ color: 'var(--warn)', fontSize: 'var(--fs-value)'}}><Zap size="1em" aria-hidden /></span>
               <div style={{ flex: 1 }}>
                 <span style={{ fontWeight: 600, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{t.symbol}</span>
                 <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', marginLeft: 8 }}>{t.condition}</span>
@@ -346,7 +346,7 @@ const PriceAlerts: React.FC = () => {
               </span>
               <button
                 onClick={() => navigate('/trade', { state: { signal: { symbol: toSlashSymbol(t.symbol) } } })}
-                style={{ background: 'rgba(249,115,22,0.15)', border: '1px solid rgba(249,115,22,0.4)', borderRadius: 5, color: '#f97316', fontSize: 'var(--fs-label)', fontWeight: 800, padding: '4px 10px', cursor: 'pointer', marginLeft: 8 }}
+                style={{ background: 'rgba(249,115,22,0.15)', border: '1px solid rgba(249,115,22,0.4)', borderRadius: 5, color: 'var(--warn)', fontSize: 'var(--fs-label)', fontWeight: 800, padding: '4px 10px', cursor: 'pointer', marginLeft: 8 }}
               >
                 <Zap size="1em" aria-hidden /> Trade Now
               </button>
@@ -359,7 +359,7 @@ const PriceAlerts: React.FC = () => {
         history.length === 0 ? <div style={s.empty}>No triggers yet.</div> :
         history.slice(0, 50).map((t, i) => (
           <div key={i} style={s.historyRow}>
-            <span style={{ color: '#f97316', fontSize: 'var(--fs-body)'}}><Zap size="1em" aria-hidden /></span>
+            <span style={{ color: 'var(--warn)', fontSize: 'var(--fs-body)'}}><Zap size="1em" aria-hidden /></span>
             <div style={{ flex: 1 }}>
               <span style={{ fontWeight: 600, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{t.alert_name}</span>
               <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', marginLeft: 8 }}>
@@ -383,7 +383,7 @@ const s: Record<string, React.CSSProperties> = {
   header:           { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
   title:            { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
   subtitle:         { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
-  createBtn:        { background: '#3b82f6', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 18px' },
+  createBtn:        { background: 'var(--link)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 18px' },
   card:             { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24, marginBottom: 20 },
   cardTitle:        { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 16px' },
   formGrid:         { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 },
@@ -392,16 +392,16 @@ const s: Record<string, React.CSSProperties> = {
   select:           { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)'},
   channelRow:       { display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' },
   channelBtn:       { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', cursor: 'pointer', padding: '6px 14px', fontSize: 'var(--fs-body)'},
-  channelBtnActive: { background: '#1e3a5f', border: '1px solid #3b82f6', color: 'var(--link)' },
-  saveBtn:          { background: '#059669', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 24px', marginTop: 8 },
+  channelBtnActive: { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
+  saveBtn:          { background: 'var(--gain)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 24px', marginTop: 8 },
   tabs:             { display: 'flex', gap: 8, marginBottom: 16 },
   tab:              { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', padding: '8px 16px', fontSize: 'var(--fs-body)'},
-  tabActive:        { background: '#1e3a5f', border: '1px solid #3b82f6', color: 'var(--link)' },
+  tabActive:        { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
   alertRow:         { display: 'flex', alignItems: 'center', gap: 12, background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '12px 16px', marginBottom: 8 },
   statusDot:        { width: 8, height: 8, borderRadius: '50%', flexShrink: 0 },
   iconBtn:          { background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: 'var(--fs-value)', cursor: 'pointer', padding: '4px 6px' },
   historyRow:       { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderBottom: '1px solid var(--border)' },
-  errorBox:         { background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
+  errorBox:         { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
   empty:            { textAlign: 'center', color: 'var(--text-faint)', padding: 40 },
 };
 

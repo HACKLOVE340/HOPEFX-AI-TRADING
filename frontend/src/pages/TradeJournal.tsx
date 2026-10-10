@@ -348,7 +348,7 @@ const TradeJournal: React.FC = () => {
               {/* Header row */}
               <div style={s.tradeHeader}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ ...s.sideBadge, background: entry.side === 'long' ? '#14532d' : '#450a0a', color: entry.side === 'long' ? 'var(--gain)' : 'var(--loss)' }}>
+                  <span style={{ ...s.sideBadge, background: entry.side === 'long' ? 'var(--gain)' : 'var(--loss)', color: entry.side === 'long' ? 'var(--gain)' : 'var(--loss)' }}>
                     {entry.side.toUpperCase()}
                   </span>
                   <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>{entry.symbol}</span>
@@ -503,20 +503,20 @@ const TradeJournal: React.FC = () => {
             : (
               <>
                 {/* Summary banner */}
-                <div style={{ background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, padding: '12px 16px', marginBottom: 16, display: 'flex', gap: 24 }}>
+                <div style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px', marginBottom: 16, display: 'flex', gap: 24 }}>
                   <div>
                     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--loss)', marginBottom: 2 }}>TOTAL DEVIATIONS</div>
-                    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: '#fca5a5' }}>{mistakes.length}</div>
+                    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--loss)' }}>{mistakes.length}</div>
                   </div>
                   <div>
                     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--loss)', marginBottom: 2 }}>COST OF MISTAKES</div>
-                    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: '#fca5a5' }}>
+                    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--loss)' }}>
                       ${Math.abs(mistakes.reduce((sum, m) => sum + (m.pnl ?? 0), 0)).toFixed(2)}
                     </div>
                   </div>
                   <div>
                     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--loss)', marginBottom: 2 }}>WIN RATE ON MISTAKES</div>
-                    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: '#fca5a5' }}>
+                    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--loss)' }}>
                       {mistakes.length > 0
                         ? `${((mistakes.filter(m => (m.pnl ?? 0) > 0).length / mistakes.length) * 100).toFixed(0)}%`
                         : '—'}
@@ -524,10 +524,10 @@ const TradeJournal: React.FC = () => {
                   </div>
                 </div>
                 {mistakes.map((entry) => (
-                  <div key={entry.trade_id} style={{ ...s.tradeCard, border: '1px solid #7f1d1d' }}>
+                  <div key={entry.trade_id} style={{ ...s.tradeCard, border: '1px solid var(--loss)' }}>
                     <div style={s.tradeHeader}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span style={{ ...s.sideBadge, background: '#450a0a', color: 'var(--loss)' }}>{entry.side.toUpperCase()}</span>
+                        <span style={{ ...s.sideBadge, background: 'var(--loss)', color: 'var(--loss)' }}>{entry.side.toUpperCase()}</span>
                         <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>{entry.symbol}</span>
                         <span style={s.deviationBadge}><AlertTriangle size="1em" aria-hidden /> {entry.rule_deviation ?? 'Rule deviation'}</span>
                         {entry.emotion && <span style={{ ...s.emotionBadge, color: EMOTION_TONE[entry.emotion] ?? 'var(--text-muted)' }}>{entry.emotion}</span>}
@@ -594,13 +594,13 @@ const s: Record<string, React.CSSProperties> = {
   subtitle:        { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   tabs:            { display: 'flex', gap: 8, marginBottom: 20 },
   tab:             { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', padding: '8px 16px', fontSize: 'var(--fs-body)'},
-  tabActive:       { background: '#1e3a5f', border: '1px solid #3b82f6', color: 'var(--link)' },
+  tabActive:       { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
   filterRow:       { marginBottom: 16 },
   select:          { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)'},
   tradeCard:       { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px', marginBottom: 10 },
   tradeHeader:     { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   sideBadge:       { borderRadius: 4, fontSize: 'var(--fs-label)', fontWeight: 700, padding: '2px 8px' },
-  deviationBadge:  { background: '#450a0a', color: 'var(--loss)', fontSize: 'var(--fs-label)', padding: '2px 8px', borderRadius: 4 },
+  deviationBadge:  { background: 'var(--loss)', color: 'var(--loss)', fontSize: 'var(--fs-label)', padding: '2px 8px', borderRadius: 4 },
   emotionBadge:    { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 4, fontSize: 'var(--fs-label)', fontWeight: 600, padding: '1px 6px', textTransform: 'capitalize' as const },
   priceRow:        { display: 'flex', gap: 16, marginBottom: 8 },
   priceItem:       { fontSize: 'var(--fs-body)', color: 'var(--text-muted)' },
@@ -614,8 +614,8 @@ const s: Record<string, React.CSSProperties> = {
   input:           { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)', boxSizing: 'border-box' },
   tagPicker:       { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 },
   tagPickerBtn:    { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '4px 10px' },
-  tagPickerBtnActive: { background: '#1e3a5f', border: '1px solid #3b82f6', color: 'var(--link)' },
-  saveBtn:         { background: '#059669', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '8px 20px', marginTop: 8 },
+  tagPickerBtnActive: { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
+  saveBtn:         { background: 'var(--gain)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '8px 20px', marginTop: 8 },
   saveErrBox:      { background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 6, padding: '6px 10px', fontSize: 'var(--fs-body)', color: 'var(--loss)', marginTop: 8 },
   statsGrid:       { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 12, marginBottom: 24 },
   statCard:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '12px 16px' },

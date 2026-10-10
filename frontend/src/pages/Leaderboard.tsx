@@ -39,7 +39,7 @@ interface Trader {
 // Rank badges. Emoji medals render differently on every OS and cannot inherit
 // the colour map below; a single Lucide medal tinted per rank does (F170).
 const MEDAL_LABEL: Record<number, string> = { 1: 'First place', 2: 'Second place', 3: 'Third place' };
-const MEDAL_COLORS: Record<number, string> = { 1: '#eab308', 2: 'var(--text-dim)', 3: '#b45309' };
+const MEDAL_COLORS: Record<number, string> = { 1: '#eab308', 2: 'var(--text-dim)', 3: 'var(--warn)' };
 
 // ── Podium card ───────────────────────────────────────────────────────────────
 
@@ -52,7 +52,7 @@ const PodiumCard: React.FC<{ trader: Trader; tall?: boolean }> = ({ trader, tall
     <div className={`flex-1 rounded-xl p-5 flex flex-col items-center gap-2 border transition-all hover:scale-[1.02] ${tall ? 'mt-0' : 'mt-6'}`}
       style={{ background: 'var(--raised)', borderColor: color + '55' }}>
       <div className="w-9 h-9 rounded-full flex items-center justify-center font-black text-sm"
-        style={{ background: color, color: '#0f172a' }}>
+        style={{ background: color, color: 'var(--sunken)' }}>
         {trader.rank}
       </div>
       <div className="text-base font-bold text-slate-100 text-center">{trader.name}</div>
@@ -69,7 +69,7 @@ const PodiumCard: React.FC<{ trader: Trader; tall?: boolean }> = ({ trader, tall
       <div className="flex gap-2 w-full mt-1">
         <Link to={copyTo}
           className="flex-1 text-center py-1.5 rounded-lg font-bold text-xs no-underline transition-colors"
-          style={{ background: color, color: '#0f172a' }}>
+          style={{ background: color, color: 'var(--sunken)' }}>
           <Repeat size="1em" aria-hidden /> Copy
         </Link>
         {trader.user_id && (
@@ -319,7 +319,7 @@ const Leaderboard: React.FC = () => {
       <CrossLinkBar title="Related" className="mt-6" links={[
         { label: 'Copy Trading', icon: Repeat, href: '/copy-trading', color: '#34d399' },
         { label: 'Signal Feed', icon: RadioTower,  href: '/signals',      color: '#a78bfa' },
-        { label: 'Marketplace', icon: ShoppingCart,  href: '/marketplace',  color: '#60a5fa' },
+        { label: 'Marketplace', icon: ShoppingCart,  href: '/marketplace',  color: 'var(--focus)' },
         { label: 'Affiliate', icon: Handshake,    href: '/affiliate',    color: '#4ade80' },
         { label: 'Chat', icon: MessageSquare,         href: '/chat',         color: '#fbbf24' },
         { label: 'Performance', icon: BarChart3,  href: '/performance',  color: '#f97316' },

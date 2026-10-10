@@ -79,32 +79,32 @@ interface Testimonial {
 
 const FEATURES: Feature[] = [
   {
-    icon: <Brain size={22} />, accent: '#00d4ff',
+    icon: <Brain size={22} />, accent: 'var(--link)',
     title: 'AI Signal Engine',
     desc: 'LSTM, XGBoost, and Random Forest models trained on OHLCV + macro data (DXY, US yields, CPI) generate directional signals with confidence scores.',
   },
   {
-    icon: <BarChart2 size={22} />, accent: '#a855f7',
+    icon: <BarChart2 size={22} />, accent: 'var(--accent)',
     title: 'Strategy Marketplace',
     desc: 'Browse, subscribe to, and deploy community strategies. Publish your own and earn recurring commissions.',
   },
   {
-    icon: <Shield size={22} />, accent: '#00ff88',
+    icon: <Shield size={22} />, accent: 'var(--gain)',
     title: 'Institutional Risk Mgmt',
     desc: 'Per-trade position sizing, daily loss limits, max drawdown circuit breakers, and a kill switch — all configurable without code.',
   },
   {
-    icon: <Activity size={22} />, accent: '#ffb800',
+    icon: <Activity size={22} />, accent: 'var(--warn)',
     title: 'Backtesting + PDF Reports',
     desc: 'Run historical simulations with look-ahead bias prevention. Export results as a PDF report with one click.',
   },
   {
-    icon: <Bell size={22} />, accent: '#ff3b5c',
+    icon: <Bell size={22} />, accent: 'var(--loss)',
     title: 'Multi-Channel Alerts',
     desc: 'Trade notifications via Discord, Slack, Telegram, or email. Configure exactly which events trigger alerts.',
   },
   {
-    icon: <Globe size={22} />, accent: '#06b6d4',
+    icon: <Globe size={22} />, accent: 'var(--link)',
     title: 'Macro Data Integration',
     desc: 'Live DXY, 10Y/2Y yield spread, and CPI from FRED feed directly into the ML feature matrix.',
   },
@@ -119,7 +119,7 @@ const FEATURES: Feature[] = [
     desc: 'Earn 10–25% recurring commissions by referring traders. Bronze to Platinum tiers.',
   },
   {
-    icon: <Cpu size={22} />, accent: '#8b5cf6',
+    icon: <Cpu size={22} />, accent: 'var(--accent)',
     title: 'Mobile Ready',
     desc: 'Responsive dashboard works on any device. Monitor positions and manage risk from anywhere.',
   },
@@ -752,7 +752,7 @@ function HowItWorksSection() {
               <div className="flex flex-col items-center text-center relative">
                 <motion.div
                   className="w-16 h-16 rounded-2xl bg-surface border border-edge flex items-center justify-center mb-5 relative z-10"
-                  whileHover={{ scale: 1.08, borderColor: '#00d4ff' }}
+                  whileHover={{ scale: 1.08, borderColor: 'var(--link)' }}
                   transition={{ duration: 0.2 }}
                 >
                   <div className="text-accent">{step.icon}</div>

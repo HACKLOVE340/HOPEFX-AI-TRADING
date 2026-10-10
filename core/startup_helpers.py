@@ -272,3 +272,49 @@ def mount_gateway(fastapi_app) -> None:
             logger.info("APIGateway mounted at /gateway")
     except Exception as exc:
         logger.warning("APIGateway mount failed (non-fatal): %s", exc)
+
+
+def seed_subscriptions_from_user_plans() -> None:
+    """Rebuild in-memory subscription records from persisted ``users.plan``.
+
+    The monetization SubscriptionManager keeps subscriptions in a module-level
+    dict only, so every process restart wiped active tiers and the SPA's plan
+    gates (driven by GET /api/billing/subscription) fell back to ``free`` even
+    though ``users.plan`` — the only durable plan record — said otherwise.
+    Seeding here keeps the two stores aligned across restarts.  Live
+    subscriptions already present in the manager are never touched, and any
+    failure is logged and swallowed: startup must not crash on this.
+    """
+    try:
+        from database.connection import SessionLocal
+        from database.user_models import User
+        from monetization.subscription import (
+            SubscriptionStatus,
+            SubscriptionTier,
+            subscription_manager,
+        )
+
+        with SessionLocal() as session:
+            rows = session.query(User.id, User.plan).all()
+        seeded = 0
+        for user_id, plan in rows:
+            tier_name = (plan or "").strip().lower()
+            if tier_name in ("", "free"):
+                continue
+            if subscription_manager.get_user_subscription(user_id) is not None:
+                continue
+            try:
+                tier = SubscriptionTier(tier_name)
+            except ValueError:
+                logger.warning("Unknown plan %r for user %s — not seeded", tier_name, user_id)
+                continue
+            sub = subscription_manager.create_subscription(user_id, tier, duration_days=365)
+            # create_subscription leaves paid tiers PENDING (awaiting payment
+            # confirmation); a persisted plan means the account is entitled,
+            # so promote it to ACTIVE exactly like the trial flow does.
+            sub.status = SubscriptionStatus.ACTIVE
+            seeded += 1
+        if seeded:
+            logger.info("Seeded %d subscription record(s) from persisted user plans", seeded)
+    except Exception as exc:  # pragma: no cover - defensive: never break boot
+        logger.warning("Subscription seed skipped: %s", exc)

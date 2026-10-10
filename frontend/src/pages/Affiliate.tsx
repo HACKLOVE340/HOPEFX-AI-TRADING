@@ -17,7 +17,7 @@ interface Commission { commission_id: string; referral_id: string; amount: numbe
 interface LeaderboardEntry { rank: number; affiliate_id: string; code: string; level: string; total_commissions: number; converted_referrals: number; }
 type Tab = 'overview'|'referrals'|'commissions'|'leaderboard';
 
-const LEVEL_COLORS: Record<string,string> = { bronze:'#cd7f32', silver:'var(--text-dim)', gold:'#f59e0b', platinum:'var(--ai-model)' };
+const LEVEL_COLORS: Record<string,string> = { bronze:'#cd7f32', silver:'var(--text-dim)', gold:'var(--warn)', platinum:'var(--ai-model)' };
 const LEVEL_RATES: Record<string,string>  = { bronze:'10%', silver:'15%', gold:'20%', platinum:'25%' };
 /** Stated on the panel and now enforced before the request is sent. */
 const MIN_WITHDRAWAL = 50;
@@ -25,7 +25,7 @@ const MIN_WITHDRAWAL = 50;
 const fmt = (n:number|null|undefined,d=2) => (n == null || !Number.isFinite(n)) ? '—' : n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 const fmtUSD = (n:number|null|undefined) => (n == null || !Number.isFinite(n)) ? '—' : '$'+fmt(n);
 
-const statusBadge=(s:string)=>{ const m:Record<string,{bg:string;color:string}>={pending:{bg:'#1e3a5f',color:'#60a5fa'},converted:{bg:'#14532d',color:'#4ade80'},paid:{bg:'#1a2e1a',color:'#22c55e'},expired:{bg:'#2d1b1b',color:'#f87171'},cancelled:{bg:'#2d1b1b',color:'#f87171'},active:{bg:'#14532d',color:'#4ade80'}}; const c=m[s]??{bg:'#1e293b',color:'#94a3b8'}; return <span style={{...st.badge,background:c.bg,color:c.color}}>{s}</span>; };
+const statusBadge=(s:string)=>{ const m:Record<string,{bg:string;color:string}>={pending:{bg:'var(--accent-soft)',color:'var(--focus)'},converted:{bg:'#14532d',color:'#4ade80'},paid:{bg:'#1a2e1a',color:'#22c55e'},expired:{bg:'#2d1b1b',color:'#f87171'},cancelled:{bg:'#2d1b1b',color:'#f87171'},active:{bg:'#14532d',color:'#4ade80'}}; const c=m[s]??{bg:'#1e293b',color:'#94a3b8'}; return <span style={{...st.badge,background:c.bg,color:c.color}}>{s}</span>; };
 const MetricCard:React.FC<{label:string;value:string;sub?:string}>=({label,value,sub})=>(<div style={st.metricCard}><div style={st.metricValue}>{value}</div><div style={st.metricLabel}>{label}</div>{sub&&<div style={st.metricSub}>{sub}</div>}</div>);
 
 /**
@@ -266,7 +266,7 @@ const Affiliate:React.FC=()=>{
           {subErrors.leaderboard&&<div style={st.subError}>{subErrors.leaderboard}</div>}
           {!subErrors.leaderboard&&(
             <table style={st.table}><thead><tr><th style={st.th}>#</th><th style={st.th}>Code</th><th style={st.th}>Level</th><th style={st.th}>Conversions</th><th style={st.th}>Earned</th></tr></thead>
-            <tbody>{leaderboard.map(e=>(<tr key={e.affiliate_id} style={{...st.tr,background:e.affiliate_id===account.affiliate_id?'#1e3a5f':undefined}}><td style={st.td}><RankBadge rank={e.rank} /></td><td style={{...st.td,fontFamily:'monospace',color:'var(--text)'}}>{e.code}</td><td style={{...st.td,color:LEVEL_COLORS[e.level]??'var(--text-dim)',textTransform:'capitalize'}}>{e.level}</td><td style={st.td}>{e.converted_referrals}</td><td style={{...st.td,color:'var(--gain)'}}>{fmtUSD(e.total_commissions)}</td></tr>))}</tbody></table>
+            <tbody>{leaderboard.map(e=>(<tr key={e.affiliate_id} style={{...st.tr,background:e.affiliate_id===account.affiliate_id?'var(--accent-soft)':undefined}}><td style={st.td}><RankBadge rank={e.rank} /></td><td style={{...st.td,fontFamily:'monospace',color:'var(--text)'}}>{e.code}</td><td style={{...st.td,color:LEVEL_COLORS[e.level]??'var(--text-dim)',textTransform:'capitalize'}}>{e.level}</td><td style={st.td}>{e.converted_referrals}</td><td style={{...st.td,color:'var(--gain)'}}>{fmtUSD(e.total_commissions)}</td></tr>))}</tbody></table>
           )}
         </div>
       )}
@@ -283,15 +283,15 @@ const st:Record<string,React.CSSProperties>={
   enrollCard:{background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:12,padding:'32px 28px',maxWidth:600},
   tierGrid:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(140px,1fr))',gap:12},
   tierCard:{background:'var(--surface)',borderRadius:8,padding:'14px 10px',textAlign:'center'},
-  primaryBtn:{padding:'10px 24px',background:'#3b82f6',color:'#fff',border:'none',borderRadius:8,fontSize: 'var(--fs-body)',fontWeight:600,cursor:'pointer'},
+  primaryBtn:{padding:'10px 24px',background:'var(--link)',color:'#fff',border:'none',borderRadius:8,fontSize: 'var(--fs-body)',fontWeight:600,cursor:'pointer'},
   linkCard:{background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:10,padding:'16px 20px',marginBottom:24},
   linkLabel:{fontSize: 'var(--fs-body)',color:'var(--text-muted)',marginBottom:8,textTransform:'uppercase',letterSpacing:0.5},
   linkRow:{display:'flex',alignItems:'center',gap:12},
-  linkCode:{flex:1,background:'var(--surface)',border:'1px solid var(--border-strong)',borderRadius:6,padding:'8px 12px',fontSize: 'var(--fs-body)',color:'#93c5fd',wordBreak:'break-all'},
-  copyBtn:{padding:'8px 16px',background:'#3b82f6',color:'#fff',border:'none',borderRadius:6,fontSize: 'var(--fs-body)',cursor:'pointer',whiteSpace:'nowrap'},
+  linkCode:{flex:1,background:'var(--surface)',border:'1px solid var(--border-strong)',borderRadius:6,padding:'8px 12px',fontSize: 'var(--fs-body)',color:'var(--focus)',wordBreak:'break-all'},
+  copyBtn:{padding:'8px 16px',background:'var(--link)',color:'#fff',border:'none',borderRadius:6,fontSize: 'var(--fs-body)',cursor:'pointer',whiteSpace:'nowrap'},
   tabs:{display:'flex',gap:4,marginBottom:20,borderBottom:'1px solid var(--border)'},
   tab:{padding:'10px 20px',background:'transparent',border:'none',color:'var(--text-muted)',fontSize: 'var(--fs-body)',cursor:'pointer',borderBottom:'2px solid transparent',fontWeight:500},
-  tabActive:{color:'#3b82f6',borderBottom:'2px solid #3b82f6'},
+  tabActive:{color:'var(--link)',borderBottom:'2px solid #3b82f6'},
   metricsGrid:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12,marginBottom:20},
   metricCard:{background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:10,padding:'16px 18px'},
   metricValue:{fontSize: 'var(--fs-hero)',fontWeight:700,color:'var(--text-strong)',marginBottom:4},
@@ -301,8 +301,8 @@ const st:Record<string,React.CSSProperties>={
   cardTitle:{fontSize: 'var(--fs-value)',fontWeight:600,color:'var(--text)',marginBottom:16,marginTop:0},
   input:{background:'var(--surface)',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-strong)',padding:'9px 12px',fontSize: 'var(--fs-body)',width:180,outline:'none'},
   subError:{background:'rgba(248,113,113,0.1)',border:'1px solid var(--loss)',borderRadius:6,padding:'8px 12px',fontSize: 'var(--fs-body)',color:'var(--loss)',marginBottom:12},
-  errorBox:{background:'#450a0a',border:'1px solid #dc2626',borderRadius:10,padding:'20px 24px',color:'#fca5a5'},
-  retryBtn:{marginLeft:16,background:'transparent',border:'1px solid #dc2626',color:'#fca5a5',borderRadius:6,padding:'4px 12px',cursor:'pointer'},
+  errorBox:{background:'var(--loss)',border:'1px solid var(--loss)',borderRadius:10,padding:'20px 24px',color:'var(--loss)'},
+  retryBtn:{marginLeft:16,background:'transparent',border:'1px solid var(--loss)',color:'var(--loss)',borderRadius:6,padding:'4px 12px',cursor:'pointer'},
   howList:{color:'var(--text-dim)',fontSize: 'var(--fs-body)',lineHeight:2,paddingLeft:20,margin:0},
   table:{width:'100%',borderCollapse:'collapse'},
   th:{textAlign:'left',fontSize: 'var(--fs-body)',color:'var(--text-muted)',textTransform:'uppercase',letterSpacing:0.5,padding:'8px 12px',borderBottom:'1px solid var(--border-strong)'},

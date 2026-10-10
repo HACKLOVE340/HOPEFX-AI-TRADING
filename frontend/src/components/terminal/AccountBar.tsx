@@ -55,7 +55,7 @@ function NotificationBell() {
         <span style={{
           position: 'absolute', top: 0, right: 2,
           minWidth: 14, height: 14, borderRadius: 7,
-          background: '#ef4444', color: '#fff',
+          background: 'var(--loss)', color: '#fff',
           fontSize: 'var(--fs-micro)', fontWeight: 800, lineHeight: '14px',
           textAlign: 'center', padding: '0 3px',
         }}>
@@ -88,7 +88,7 @@ export function AccountBar() {
   // for null/undefined — this file just wasn't using them for every field.
   const marginColor =
     marginLevelIsSafe(account.margin_level) ? 'var(--bull)' :
-    (account.margin_level ?? 0) > 100 ? '#ffb800' : '#ff3b5c';
+    (account.margin_level ?? 0) > 100 ? 'var(--warn)' : 'var(--loss)';
 
   return (
     <div className="flex items-center gap-6 px-5 py-2.5 bg-[var(--surface)] border-b border-[var(--border)] overflow-x-auto scrollbar-terminal shrink-0">
@@ -152,7 +152,7 @@ export function AccountBar() {
         to="/performance"
         toHint="the drawdown curve"
         value={fmtPct(account.max_drawdown, 1)}
-        valueColor="#ff3b5c"
+        valueColor='var(--loss)'
         compact
       />
       <div className="w-px h-6 bg-[var(--border)] shrink-0" />

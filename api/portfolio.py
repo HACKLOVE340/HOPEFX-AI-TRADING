@@ -524,6 +524,27 @@ async def factor_risk_report(
 
 
 @router.get(
+    "/",
+    summary="Portfolio document (alias of /summary)",
+    tags=["Portfolio"],
+)
+@router.get(
+    "",
+    include_in_schema=False,
+    tags=["Portfolio"],
+)
+async def portfolio_root(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
+    """Serve the portfolio document at the collection root.
+
+    REST consumers (and health probes) hitting ``GET /api/portfolio`` used to
+    receive a 404 because only sub-paths like ``/summary`` were registered.
+    Delegate to :func:`portfolio_summary` so the root returns the same
+    document — additive only, no existing route is altered.
+    """
+    return await portfolio_summary(user)
+
+
+@router.get(
     "/summary",
     summary="Portfolio summary",
     tags=["Portfolio"],

@@ -31,7 +31,7 @@ const SubscriptionGate: React.FC<Props> = ({ featureKey, children }) => {
       }}>
         <div style={{
           width: 28, height: 28, borderRadius: '50%',
-          border: '3px solid var(--border)', borderTopColor: '#3b82f6',
+          border: '3px solid var(--border)', borderTopColor: 'var(--link)',
           animation: 'spin 0.7s linear infinite',
         }} />
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>

@@ -47,14 +47,14 @@ function EventRow({ event, onPlanTrade }: { event: MacroEvent; onPlanTrade?: () 
   const hasSurprise = event.surprise_pct != null;
   const surpriseColor =
     hasSurprise && event.surprise_pct! > 0  ? 'var(--bull)' :
-    hasSurprise && event.surprise_pct! < 0  ? 'var(--bear)' : '#ffb800';
+    hasSurprise && event.surprise_pct! < 0  ? 'var(--bear)' : 'var(--warn)';
 
   return (
     <div
       className={cn(
         'flex flex-col gap-1.5 py-2.5 px-4 border-b border-[var(--border)] last:border-0 transition-colors',
         isPast      && 'opacity-50',
-        isImminent  && 'bg-[#ffb800]/5 border-l-2 border-l-[#ffb800]',
+        isImminent  && 'bg-warn border-l-2 border-l-[#ffb800]',
       )}
     >
       {/* Top row: time + impact badge */}
@@ -63,7 +63,7 @@ function EventRow({ event, onPlanTrade }: { event: MacroEvent; onPlanTrade?: () 
           <span
             className={cn(
               'font-mono tabular-nums text-[10px]',
-              isImminent ? 'text-[#ffb800] font-semibold' : 'text-slate-500',
+              isImminent ? 'text-warn font-semibold' : 'text-slate-500',
             )}
           >
             {fmtDateTime(event.scheduled_at)}
@@ -75,7 +75,7 @@ function EventRow({ event, onPlanTrade }: { event: MacroEvent; onPlanTrade?: () 
             <button
               onClick={onPlanTrade}
               className="text-[9px] font-bold px-1.5 py-0.5 rounded"
-              style={{ background: 'rgba(255,184,0,0.12)', border: '1px solid rgba(255,184,0,0.3)', color: '#ffb800', cursor: 'pointer' }}
+              style={{ background: 'rgba(255,184,0,0.12)', border: '1px solid rgba(255,184,0,0.3)', color: 'var(--warn)', cursor: 'pointer' }}
             >
               <Zap size={10} aria-hidden style={{ verticalAlign: '-1px' }} /> Plan
             </button>
@@ -129,7 +129,7 @@ export function MacroCalendar() {
   const headerRight = (
     <div className="flex items-center gap-3">
       {isBlackout && (
-        <span className="text-[10px] font-semibold text-[#ff3b5c] uppercase tracking-wider animate-pulse">
+        <span className="text-[10px] font-semibold text-loss uppercase tracking-wider animate-pulse">
           <AlertTriangle size={11} aria-hidden style={{ verticalAlign: '-1px' }} /> BLACKOUT
         </span>
       )}
@@ -150,8 +150,8 @@ export function MacroCalendar() {
       <div className="flex flex-col h-full overflow-y-auto scrollbar-terminal">
         {/* Blackout banner */}
         {isBlackout && (
-          <div className="flex items-center gap-2 px-4 py-2 bg-[#ff3b5c]/10 border-b border-[#ff3b5c]/20">
-            <span className="text-[10px] text-[#ff3b5c] font-semibold">
+          <div className="flex items-center gap-2 px-4 py-2 bg-loss border-b border-loss">
+            <span className="text-[10px] text-loss font-semibold">
               Trading blackout window active — high-impact event imminent
             </span>
           </div>
