@@ -253,6 +253,7 @@ async def ai_core_calibration(user: TokenPayload = Depends(_viewer)) -> dict[str
         "minimum_sample": calibration.MIN_SAMPLE,
         "tolerance": calibration.TOLERANCE,
         "agents": records,
+        "storage": calibration.storage_status(),
         "note": (
             "Calibration annotates a stated confidence; it never rewrites one. "
             f"An agent needs {calibration.MIN_SAMPLE} resolved predictions in a "

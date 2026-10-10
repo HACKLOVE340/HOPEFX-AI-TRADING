@@ -3185,6 +3185,7 @@ async def init_reconciler(s: Any) -> Any:
     r = PositionReconciler(
         session_factory=s.db_session_factory,
         broker=getattr(s, "broker", None),
+        risk_manager=getattr(s, "risk_manager", None),
         ws_manager=getattr(s, "ws_manager", None),
         interval_seconds=interval,
     )
