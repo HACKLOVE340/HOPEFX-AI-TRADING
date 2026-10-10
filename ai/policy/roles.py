@@ -139,6 +139,8 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     # at what risk tier, and which actions are actually implemented. Reporting
     # only — invoking an action is the tool bus, behind its own two gates.
     "ai_core_departments": _VIEW,
+    # Aggregated, read-only defensive intelligence evidence for the AI Core.
+    "ai_core_defensive_intelligence": _VIEW,
     # ── propose / plan: an admin may ask, and may not act ─────────────────────
     # Pure evaluation of a multi-agent disagreement: returns side_effects "none"
     # and writes nothing, so it sits at the read tier, not the propose tier.

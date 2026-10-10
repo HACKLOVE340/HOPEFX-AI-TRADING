@@ -635,6 +635,8 @@ export const aiCoreApi = {
   cache:        ()               => api.get('/ai-core/cache'),
   /** The latest eval report and what the promotion gate would do with it. */
   evals:        ()               => api.get('/ai-core/evals'),
+  /** Live, read-only defensive evidence envelope for the AI Core workspace. */
+  defensiveIntelligence: () => api.get('/ai-core/defensive-intelligence'),
   /** Which models each vendor currently serves. `provider` narrows it to one. */
   models:       (provider?: string) =>
     api.get('/ai-core/models', provider ? { params: { provider } } : undefined),

@@ -607,6 +607,126 @@ async def ai_core_review_status(_: TokenPayload = Depends(_viewer)) -> dict[str,
     return get_tracker().report()
 
 
+
+def _defensive_status(*, measured: int, unmeasured: int, discrepancies: int) -> str:
+    """Collapse evidence counts without turning unknowns into a healthy value."""
+    if measured == 0:
+        return "unmeasured"
+    if unmeasured or discrepancies:
+        return "degraded"
+    return "measured"
+
+
+@router.get("/defensive-intelligence")
+async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+    """One live, read-only evidence envelope for the defensive AI workspace.
+
+    This endpoint composes existing owners rather than inventing a second
+    detector registry. It deliberately returns unknown where a subsystem has
+    not measured a value, and it exposes the refusal boundary without adding a
+    tool invocation path.
+    """
+    from ai import telemetry
+    from ai.hub import capabilities as capability_hub
+
+    retrieved_at = time.time()
+    try:
+        telemetry_snapshot = telemetry.snapshot(runner=_job_runner())
+    except Exception as exc:  # reporting must not take the page down
+        logger.warning("ai_core: defensive telemetry unavailable (%s)", exc)
+        telemetry_snapshot = {"unmeasured": {"telemetry": "snapshot_unavailable"}}
+
+    try:
+        readiness = capability_hub.readiness_report()
+        coverage = capability_hub.coverage()
+    except Exception as exc:  # reporting must not take the page down
+        logger.warning("ai_core: defensive capability evidence unavailable (%s)", exc)
+        readiness = {}
+        coverage = {"total": 0, "live": 0, "staged": 0, "planned": 0, "verified": 0,
+                    "checked": 0, "discrepancies": [], "readiness_measured": 0,
+                    "readiness_unknown_reachability": 0}
+
+    unmeasured = [
+        {"metric": str(metric), "reason": str(reason)}
+        for metric, reason in (telemetry_snapshot.get("unmeasured") or {}).items()
+    ]
+    unmeasured.extend(
+        {"metric": f"capability:{capability_id}.production_reachability", "reason": "consumer evidence is not registered"}
+        for capability_id, vector in readiness.items()
+        if vector.get("production_reachability") == "unknown"
+    )
+
+    detectors: list[dict[str, Any]] = []
+    for capability_id, vector in sorted(readiness.items()):
+        production = vector.get("production_reachability")
+        status = "healthy" if production == "pass" and vector.get("implementation") == "pass" else (
+            "blocked" if vector.get("implementation") == "fail" else "unmeasured"
+        )
+        detectors.append({
+            "id": capability_id,
+            "label": capability_id.replace(".", " / "),
+            "status": status,
+            "quality_gate": vector.get("implementation"),
+            "drift": "unmeasured",
+            "calibration": "unmeasured",
+            "served": production == "pass",
+            "reason": ("consumer evidence is not registered" if production == "unknown" else None),
+        })
+
+    measured = sum(1 for row in detectors if row["status"] in {"healthy", "blocked"})
+    evidence_status = _defensive_status(
+        measured=measured,
+        unmeasured=len(unmeasured),
+        discrepancies=len(coverage.get("discrepancies") or []),
+    )
+
+    return {
+        "status": evidence_status,
+        "evidence": {
+            "source": "ai-core-live-read-surface",
+            "observed_at": retrieved_at,
+            "retrieved_at": retrieved_at,
+            "freshness": "request-time",
+            "digest": None,
+            "confidence": "measured" if evidence_status == "measured" else "bounded",
+            "status": evidence_status,
+        },
+        "detectors": detectors,
+        "capabilities": {
+            "total": coverage.get("total", 0),
+            "live": coverage.get("live", 0),
+            "staged": coverage.get("staged", 0),
+            "planned": coverage.get("planned", 0),
+            "verified": coverage.get("verified", 0),
+            "checked": coverage.get("checked", 0),
+            "discrepancies": coverage.get("discrepancies", []),
+            "readiness_measured": coverage.get("readiness_measured", 0),
+            "readiness_unknown_reachability": coverage.get("readiness_unknown_reachability", 0),
+        },
+        "agent": {
+            "scope": "read-only AI Core evidence and review planning",
+            "tools": ["inspect_evidence", "correlate_incident", "create_review_task"],
+            "external_execution": "refused",
+            "human_approval_required": True,
+            "max_steps": None,
+            "timeout_s": None,
+            "limits_status": "unmeasured",
+        },
+        "decisions": {
+            "side_effects": "none",
+            "promotion": "separate gated workflow",
+            "refusal_boundary": "no external target execution, credential access, or payload generation",
+        },
+        "unmeasured": unmeasured,
+        "proof": {
+            "automated": ["capability_registry", "readiness_vectors", "telemetry_snapshot"],
+            "static": ["admin_viewer_gate", "read_only_router"],
+            "runtime": [],
+            "unverified": ["detector usefulness in production traffic", "live drift and calibration without owner measurements"],
+        },
+    }
+
+
 def _job_runner() -> Any:
     """The live job pool, or None when there is not one to observe.
 

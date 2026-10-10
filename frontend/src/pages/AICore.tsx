@@ -35,6 +35,7 @@ import { GenerationWorkbench } from '../components/ai/GenerationWorkbench';
 import { PresencePanel } from '../components/ai/PresencePanel';
 import { hubEnabled } from '../hub/flag';
 import { PanelSkeleton } from '../components/ui/Skeleton';
+import { DefensiveIntelligencePanel, type DefensiveIntelligenceData } from '../components/ai/DefensiveIntelligencePanel';
 import { aiCoreApi } from '../hooks/useApi';
 
 // ── shared visual language (matches the intelligence workspaces) ──────────────
@@ -259,10 +260,16 @@ export const AICore: React.FC = () => {
     queryKey: ['ai-core', 'capabilities'],
     queryFn: async () => (await aiCoreApi.capabilities()).data,
   });
+  const defensiveIntelligence = useQuery<DefensiveIntelligenceData>({
+    queryKey: ['ai-core', 'defensive-intelligence'],
+    queryFn: async () => (await aiCoreApi.defensiveIntelligence()).data,
+    refetchInterval: REFETCH_MS,
+  });
 
   const refreshAll = () => {
     void summary.refetch(); void chain.refetch(); void budget.refetch();
     void calls.refetch(); void cache.refetch(); void evals.refetch(); void capabilities.refetch();
+    void defensiveIntelligence.refetch();
   };
 
   const s = summary.data;
@@ -409,6 +416,21 @@ export const AICore: React.FC = () => {
               </>
             )}
           </PanelState>
+        </Section>
+      )}
+
+      {tab === 'Overview' && (
+        <Section
+          title="Defensive intelligence"
+          icon={ShieldCheck}
+          note="Live evidence from the capability registry and telemetry owners. Unknown stays unknown; this workspace reports, correlates, and creates review context but never executes against an external target."
+        >
+          <DefensiveIntelligencePanel
+            data={defensiveIntelligence.data}
+            isLoading={defensiveIntelligence.isLoading}
+            isError={defensiveIntelligence.isError}
+            onRetry={() => void defensiveIntelligence.refetch()}
+          />
         </Section>
       )}
 

@@ -34,6 +34,7 @@ const callsMock = vi.fn();
 const cacheMock = vi.fn();
 const evalsMock = vi.fn();
 const capabilitiesMock = vi.fn();
+const defensiveIntelligenceMock = vi.fn();
 
 vi.mock('../hooks/useApi', () => ({
   aiCoreApi: {
@@ -44,6 +45,7 @@ vi.mock('../hooks/useApi', () => ({
     cache: () => cacheMock(),
     evals: () => evalsMock(),
     capabilities: () => capabilitiesMock(),
+    defensiveIntelligence: () => defensiveIntelligenceMock(),
   },
 }));
 
@@ -95,6 +97,16 @@ function setDefaults() {
   cacheMock.mockReturnValue(ok({ enabled: false, entries: 0, hits: 0, misses: 0, hit_rate: 0, detail: 'no shared response cache is installed; every call reaches a provider' }));
   evalsMock.mockReturnValue(ok({ report: null, promotion_allowed: false, promotion_detail: 'no_eval_report', gate_target: 'canary' }));
   capabilitiesMock.mockReturnValue(ok(CAPABILITIES));
+  defensiveIntelligenceMock.mockReturnValue(ok({
+    status: 'degraded',
+    evidence: { source: 'test', observed_at: 0, retrieved_at: 0, freshness: 'request-time', digest: null, confidence: 'bounded', status: 'degraded' },
+    detectors: [],
+    capabilities: { total: 0, live: 0, staged: 0, planned: 0, verified: 0, checked: 0, discrepancies: [], readiness_measured: 0, readiness_unknown_reachability: 0 },
+    agent: { scope: 'read-only', tools: [], external_execution: 'refused', human_approval_required: true, max_steps: null, timeout_s: null, limits_status: 'unmeasured' },
+    decisions: { side_effects: 'none', promotion: 'separate gated workflow', refusal_boundary: 'no external execution' },
+    unmeasured: [{ metric: 'test', reason: 'fixture' }],
+    proof: { automated: [], static: [], runtime: [], unverified: [] },
+  }));
 }
 
 function renderPage() {
