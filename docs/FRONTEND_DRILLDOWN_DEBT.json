@@ -1,30 +1,5 @@
 {
  "_comment": "Lists rendered without drill-down. May only fall; delete a line when its file reaches zero affordance debt. display-only rows are hand-verified in docs/audit/FRONTEND_AUDIT_2026-10-09.md \u2014 interactivity can live in a child component, so measure first, then read.",
- "display_only": {
-  "frontend/src/pages/Hub.tsx": {
-   "class": "display-only",
-   "lists": 1
-  },
-  "frontend/src/pages/settings/AccessibilitySection.tsx": {
-   "class": "display-only",
-   "lists": 1
-  },
-  "frontend/src/pages/superadmin/EngineFillHistory.tsx": {
-   "class": "display-only",
-   "lists": 3
-  },
-  "frontend/src/components/intelligence/ModelHealthWorkspace.tsx": {
-   "class": "display-only",
-   "lists": 6
-  },
-  "frontend/src/components/intelligence/SignalDistribution.tsx": {
-   "class": "display-only",
-   "lists": 5
-  },
-  "frontend/src/components/intelligence/SignalIntelligenceCard.tsx": {
-   "class": "display-only",
-   "lists": 2
-  }
- },
+ "display_only": {},
  "thin": {}
 }

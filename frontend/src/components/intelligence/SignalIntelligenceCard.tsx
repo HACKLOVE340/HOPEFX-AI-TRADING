@@ -9,6 +9,7 @@
  */
 
 import React from 'react';
+import { Link } from 'react-router-dom';
 import type { EngineSignal, SignalStrength } from '../../types';
 import { Clock, Settings, TrendingUp } from 'lucide-react';
 
@@ -152,6 +153,22 @@ export const SignalIntelligenceCard: React.FC<{ signal: EngineSignal }> = ({ sig
             {signal.strategies_agreeing.map((s) => <Chip key={s}>{s}</Chip>)}
           </div>
         )}
+      </div>
+
+      {/* Act on it — a signal you cannot act on or audit is decoration */}
+      <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+        <Link
+          to={`/trade?symbol=${encodeURIComponent(String(signal.symbol).replace('_', '/'))}${signal.direction === 'sell' ? '&side=sell' : signal.direction === 'buy' ? '&side=buy' : ''}`}
+          style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--link)', textDecoration: 'none' }}
+        >
+          Act on it in the trade ticket →
+        </Link>
+        <Link
+          to="/journal"
+          style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textDecoration: 'none' }}
+        >
+          Your outcomes on signals like this →
+        </Link>
       </div>
 
       {/* Context chips */}

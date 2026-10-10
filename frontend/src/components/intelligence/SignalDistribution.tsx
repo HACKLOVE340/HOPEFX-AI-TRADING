@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import type { SignalAnalyticsReport } from '../../types';
 
 const Panel: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
@@ -43,6 +44,7 @@ const STRENGTH_COLOR: Record<StrengthTier, string> = {
 const DIR_COLOR: Record<Direction, string> = { buy: 'var(--gain)', sell: 'var(--loss)', hold: 'var(--text-dim)' };
 
 export const SignalDistribution: React.FC<{ analytics: SignalAnalyticsReport }> = ({ analytics }) => {
+  const navigate = useNavigate();
   const strengthMax = Math.max(1, ...Object.values(analytics.signals_by_strength ?? {}));
   const dirMax      = Math.max(1, ...Object.values(analytics.signals_by_direction ?? {}));
 
@@ -84,8 +86,19 @@ export const SignalDistribution: React.FC<{ analytics: SignalAnalyticsReport }> 
           <>
             <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)', margin: '12px 0 8px' }}>Top symbols</div>
             {topSymbols.map(([sym, count]) => (
-              <Bar key={sym} label={sym} value={count} max={symMax} color='var(--link)' />
+              <button
+                key={sym}
+                type="button"
+                onClick={() => navigate(`/trade?symbol=${encodeURIComponent(sym.replace('_', '/'))}`)}
+                title={`Open ${sym} in the trade ticket`}
+                style={{ display: 'block', width: '100%', background: 'transparent', border: 'none', padding: 0, cursor: 'pointer' }}
+              >
+                <Bar label={sym} value={count} max={symMax} color='var(--link)' />
+              </button>
             ))}
+            <Link to="/performance" style={{ display: 'inline-block', marginTop: 8, fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none' }}>
+              How these signals performed →
+            </Link>
           </>
         )}
       </Panel>

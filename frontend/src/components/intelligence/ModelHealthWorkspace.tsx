@@ -15,6 +15,7 @@
  */
 
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 
 /** GET /api/ml/engine-health — what the live inference engine reports. */
@@ -160,19 +161,19 @@ export const ModelHealthWorkspace: React.FC = () => {
             <>
               <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
                 {[
-                  { k: 'Model version',   v: engine.model_version ?? '—' },
-                  { k: 'Features',        v: engine.feature_count != null ? String(engine.feature_count) : '—' },
-                  { k: 'OOS accuracy',    v: engine.oos_accuracy != null ? `${(engine.oos_accuracy * 100).toFixed(2)}%` : '—' },
+                  { k: 'Model version',   v: engine.model_version ?? '—', to: '/transparency' },
+                  { k: 'Features',        v: engine.feature_count != null ? String(engine.feature_count) : '—', to: '/indicators' },
+                  { k: 'OOS accuracy',    v: engine.oos_accuracy != null ? `${(engine.oos_accuracy * 100).toFixed(2)}%` : '—', to: '/performance' },
                   // Same rule as MlSafetyStrip: show the date the freshness gate
                   // measured (sha256-bound, from registry.json), falling back to
                   // the meta file's. The two disagree by nearly three months on
                   // the committed artifact — see MODEL-PROVENANCE-DISAGREES.
-                  { k: 'Last trained',    v: (engine.model_provenance_at ?? engine.last_trained_at) ? new Date((engine.model_provenance_at ?? engine.last_trained_at) as string).toLocaleDateString() : '—' },
-                ].map(({ k, v }) => (
-                  <div key={k} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px' }}>
+                  { k: 'Last trained',    v: (engine.model_provenance_at ?? engine.last_trained_at) ? new Date((engine.model_provenance_at ?? engine.last_trained_at) as string).toLocaleDateString() : '—', to: '/walk-forward' },
+                ].map(({ k, v, to }) => (
+                  <Link key={k} to={to} title="Open the page behind this number" style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px', display: 'block', textDecoration: 'none', color: 'inherit' }}>
                     <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-faint)' }}>{k}</div>
                     <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', fontFamily: 'ui-monospace, monospace', marginTop: 3 }}>{v}</div>
-                  </div>
+                  </Link>
                 ))}
               </div>
 
@@ -246,6 +247,14 @@ export const ModelHealthWorkspace: React.FC = () => {
                     serverNote={drift?.message ?? null}
                   />
                 )}
+                <div style={{ marginTop: 8, display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                  <Link to="/walk-forward" style={{ fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none', fontWeight: 700 }}>
+                    Does it survive out of sample? Walk-forward →
+                  </Link>
+                  <Link to="/indicators" style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textDecoration: 'none' }}>
+                    The inputs this model reads →
+                  </Link>
+                </div>
               </div>
             </>
           ) : (

@@ -1,4 +1,5 @@
 // settings/AccessibilitySection.tsx — Motion, contrast, font size, color-blind modes
+import { useNavigate } from 'react-router-dom';
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../../hooks/useApi';
 import type { AccessibilitySettings } from './types';
@@ -27,6 +28,7 @@ function applyAccessibility(s: AccessibilitySettings) {
 }
 
 const AccessibilitySection: React.FC = () => {
+  const navigate = useNavigate();
   const [form, setForm] = useState<AccessibilitySettings>(() => {
     try {
       const cached = localStorage.getItem(STORAGE_KEY);
@@ -122,6 +124,13 @@ const AccessibilitySection: React.FC = () => {
           />
         </Field>
         {/* Color preview swatches */}
+        <button
+          type="button"
+          onClick={() => { void handleSave(); navigate('/dashboard'); }}
+          style={{ marginTop: 8, padding: '4px 12px', borderRadius: 7, cursor: 'pointer', background: 'var(--accent-soft)', border: '1px solid var(--accent-edge)', color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700 }}
+        >
+          Save and preview these colors on the dashboard →
+        </button>
         <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
           {[
             { label: 'Profit', color: form.color_blind_mode === 'none' ? '#22c55e' : form.color_blind_mode === 'deuteranopia' ? '#0077bb' : form.color_blind_mode === 'protanopia' ? '#0077bb' : '#009988' },
