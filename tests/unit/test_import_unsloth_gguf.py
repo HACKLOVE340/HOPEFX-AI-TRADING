@@ -45,3 +45,13 @@ def test_import_rejects_bad_name_and_missing_or_wrong_format(tmp_path):
     fake.write_bytes(b"not a GGUF")
     with pytest.raises(ValueError):
         _module.modelfile_for(fake)
+
+
+def test_batch_specs_are_data_not_shell_commands(tmp_path):
+    name, path = _module.parse_model_spec(f"assistant:trial={tmp_path / 'model one.gguf'}")
+    assert name == "assistant:trial"
+    assert path.name == "model one.gguf"
+    with pytest.raises(ValueError):
+        _module.parse_model_spec("bad;command=/tmp/model.gguf")
+    with pytest.raises(ValueError):
+        _module.parse_model_spec("missing-path=")
