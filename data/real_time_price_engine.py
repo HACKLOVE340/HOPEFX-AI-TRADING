@@ -277,6 +277,23 @@ class WebSocketPriceFeed(PriceFeedBase):
             ...  # nosec B110
         except Exception as e:
             logger.error("Receive loop error: %s", e)
+        finally:
+            # A stream that ends is not an active feed.
+            #
+            # `async for` returns silently when the server closes the socket
+            # cleanly — no exception, no error path — so without this the flag
+            # stayed True until someone called disconnect(), and nothing calls
+            # disconnect() when the *other* end goes away. Health output and
+            # every "is the feed up?" check read this flag, so a dead feed was
+            # indistinguishable from a live one in exactly the window those
+            # checks exist to catch.
+            #
+            # The reconnect loop in connect() sets it back to True once a new
+            # connection is established, so this does not fight reconnection —
+            # it only stops the interim from being reported as healthy.
+            if self.active:
+                logger.warning("WebSocket receive loop ended; marking feed inactive")
+            self.active = False
 
     async def _process_message(self, data: dict):
         """Process incoming message"""
