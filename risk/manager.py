@@ -2706,18 +2706,16 @@ class RiskManager:
         two directions agree on which switch they mean; falls back to the module
         singleton for a process that never built the FastAPI app.
         """
-        try:
-            import app as _app  # late import to avoid a circular dependency
-
+        # Never import app.py from a risk decision: app import performs startup
+        # validation and may terminate a bare worker/test process. Reuse its
+        # switch only when the application is already loaded; otherwise use the
+        # module singleton.
+        import sys
+        _app = sys.modules.get("app")
+        if _app is not None:
             switch = getattr(_app, "kill_switch", None)
             if switch is not None:
                 return switch
-        except Exception as exc:
-            # Expected in a bare process (engine, CLI, tests) where the FastAPI
-            # app was never built. Not a failure: the module singleton below is
-            # the answer. The genuine failure — neither source resolving — logs
-            # at ERROR, and _kill_switch_refusal treats it as engaged.
-            logger.debug("RiskManager: app kill switch unavailable (%s); using the module singleton", exc)
         try:
             from kill_switch import kill_switch as switch
 
