@@ -65,8 +65,8 @@ export function Panel({
                   lineHeight: 1, borderRadius: 4,
                   transition: 'color 0.15s ease',
                 }}
-                onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.color = '#60a5fa'; }}
-                onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.color = maximized ? '#60a5fa' : '#334155'; }}
+                onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--focus)'; }}
+                onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.color = maximized ? 'var(--focus)' : '#334155'; }}
               >
                 {maximized ? '⊡' : '⊞'}
               </button>

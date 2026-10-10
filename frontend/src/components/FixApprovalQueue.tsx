@@ -206,7 +206,7 @@ const FixRow: React.FC<FixRowProps> = ({
         <div style={expandedStyle}>
           <div style={diffSectionStyle}>
             <div style={diffLabelStyle}>Original (vulnerable)</div>
-            <pre style={{ ...codeStyle, borderLeft: '3px solid #ef4444' }}>{fix.original}</pre>
+            <pre style={{ ...codeStyle, borderLeft: '3px solid var(--loss)' }}>{fix.original}</pre>
           </div>
           <div style={diffSectionStyle}>
             <div style={diffLabelStyle}>LLM Fix</div>
@@ -274,7 +274,7 @@ const badgeStyle = (hasPending: boolean): React.CSSProperties => ({
 
 const errorStyle: React.CSSProperties = {
   background: '#ef444422',
-  border: '1px solid #ef4444',
+  border: '1px solid var(--loss)',
   borderRadius: 6,
   color: 'var(--loss)',
   fontSize: 'var(--fs-body)',

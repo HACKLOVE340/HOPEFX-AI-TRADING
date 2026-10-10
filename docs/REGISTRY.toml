@@ -28,6 +28,14 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "AI_CONCERNS_AUDIT.md"
+tier = "T3"
+subject = "ai_concerns_audit_2026_10_10"
+owner = "hacklove340"
+state = "active"
+note = "Branch-aware static AI safety audit; no production execution or incident occurrence was verified."
+
+[[document]]
 path = "ARCHITECTURE.md"
 tier = "T2"
 subject = "architecture_module_map"
@@ -1673,6 +1681,14 @@ path = "docs/audit/plans/2026-09-24-a0-model-retrain.md"
 tier = "T4"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/audit/plans/2026-10-10-ai-risk-and-runner-remediation.md"
+tier = "T3"
+subject = "ai_risk_and_runner_remediation_plan"
+owner = "hacklove340"
+state = "active"
+note = "Provider-neutral security remediation sequence; planning only until private-disclosure and runner-source gates are resolved."
 
 [[document]]
 path = "docs/ci_cd_pipeline.md"

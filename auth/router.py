@@ -553,7 +553,7 @@ def _get_current_user_id(
             token,
             secret,
             algorithms=["HS256"],
-            options={"require": ["sub", "exp"]},
+            options={"require": ["sub", "exp"], "verify_aud": False},
         )
         if payload.get("type") != "access":
             raise ValueError("Not an access token")

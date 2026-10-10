@@ -46,6 +46,25 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+# The online learner is trained on a fixed H1 contract: 24 completed bars of
+# context predict the direction of the immediately following completed bar.
+_ONLINE_BAR_INTERVAL = pd.Timedelta(hours=1)
+_ONLINE_FEATURE_WINDOW_BARS = 24
+_ONLINE_TARGET_HORIZON_BARS = 1
+_ONLINE_FEATURE_SCHEMA_VERSION = 2
+_ONLINE_OHLCV_COLUMNS = ("open", "high", "low", "close", "volume")
+_ONLINE_FEATURE_SCHEMA_NAMES = tuple(
+    [f"bar_{bar:02d}_{column}" for bar in range(_ONLINE_FEATURE_WINDOW_BARS) for column in _ONLINE_OHLCV_COLUMNS]
+    + [f"log_return_{lag:02d}" for lag in range(20)]
+    + ["return_volatility_20", "news_sentiment_score", "micro_ofi", "macro_impact_score_now", "macro_is_blackout"]
+)
+_ONLINE_FEATURE_SCHEMA_HASH = hashlib.sha256(
+    (f"v{_ONLINE_FEATURE_SCHEMA_VERSION}|h{_ONLINE_TARGET_HORIZON_BARS}|" + "|".join(_ONLINE_FEATURE_SCHEMA_NAMES)).encode(
+        "utf-8"
+    )
+).hexdigest()
+_ONLINE_FEATURE_COUNT = len(_ONLINE_FEATURE_SCHEMA_NAMES)
+
 
 class EWCRegularizer:
     """
@@ -360,13 +379,18 @@ class SklearnOnlineLearner:
         self,
         symbol: str = "XAU_USD",
         persist_path: str | None = None,
-        n_features: int = 176,
+        n_features: int = _ONLINE_FEATURE_COUNT,
         ewc_lambda: float = 0.10,
     ) -> None:
         self.symbol = symbol
         self.persist_path = persist_path
         self.n_features = n_features
         self.ewc_lambda = ewc_lambda  # L2 anchor strength (0 = disabled)
+        self.feature_schema_version = _ONLINE_FEATURE_SCHEMA_VERSION
+        self.feature_schema_names = _ONLINE_FEATURE_SCHEMA_NAMES
+        self.feature_schema_hash = _ONLINE_FEATURE_SCHEMA_HASH
+        self.target_horizon_bars = _ONLINE_TARGET_HORIZON_BARS
+        self._last_observation_timestamp: str | None = None
 
         self._fitted = False
         self._update_count = 0
@@ -425,41 +449,59 @@ class SklearnOnlineLearner:
         except ImportError:
             logger.warning("sklearn not available — SklearnOnlineLearner is a no-op")
 
+    def _completed_bars(self, bars: pd.DataFrame, *, now: pd.Timestamp | None = None) -> pd.DataFrame | None:
+        """Return unique, ascending H1 bars whose full interval has elapsed.
+
+        Production callers provide either a DatetimeIndex or a ``timestamp``
+        column. Untimestamped data cannot prove ordering, uniqueness, or bar
+        completion and is therefore not eligible for online fitting/scoring.
+        Timestamps are interpreted as bar-open times, matching the H1 sources.
+        """
+        if not isinstance(bars, pd.DataFrame) or bars.empty:
+            return None
+        try:
+            frame = bars.copy()
+            if "timestamp" in frame.columns:
+                timestamps = pd.to_datetime(frame.pop("timestamp"), utc=True, errors="coerce")
+            elif isinstance(frame.index, pd.DatetimeIndex):
+                timestamps = pd.to_datetime(frame.index, utc=True, errors="coerce")
+            else:
+                return None
+            valid = ~pd.isna(timestamps)
+            frame = frame.loc[valid].copy()
+            frame.index = pd.DatetimeIndex(timestamps[valid], name="timestamp")
+            frame = frame.sort_index(kind="mergesort")
+            frame = frame.loc[~frame.index.duplicated(keep="last")]
+            cutoff = pd.Timestamp.now(tz="UTC") if now is None else pd.Timestamp(now)
+            cutoff = cutoff.tz_localize("UTC") if cutoff.tzinfo is None else cutoff.tz_convert("UTC")
+            return frame.loc[frame.index + _ONLINE_BAR_INTERVAL <= cutoff]
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            logger.warning("SklearnOnlineLearner[%s]: invalid bar timestamps: %s", self.symbol, exc)
+            return None
+
     def _extract_features(self, bars: pd.DataFrame) -> np.ndarray | None:
         """
         Extract feature vector from OHLCV bars.
 
-        Features (in order):
-          - Flattened OHLCV values (open/high/low/close/volume)
-          - Log returns (close pct_change)
-          - Rolling volatility (std of last 10 returns)
-          - 4 data layer scalars: sentiment, OFI, macro_impact, blackout
-
-        All values are padded/truncated to ``n_features``.
-
-        Schema contract
-        ---------------
-        When the raw feature count differs from ``n_features``, a WARNING is
-        emitted describing the delta.  Silent truncation destroys the positional
-        meaning of every feature beyond the truncation point; silent padding
-        introduces artificial zero-valued features that corrupt model weights.
-        Operators MUST reconcile the mismatch by retraining or adjusting
-        ``n_features`` rather than relying on this fallback indefinitely.
+        Features follow ``feature_schema_names``: OHLCV for the 24-bar input
+        window in chronological order, the latest 20 log returns, return
+        volatility, then four data-layer scalars. No padding or truncation is
+        permitted; an incompatible configured width refuses the sample.
         """
         try:
-            cols = [c for c in ["open", "high", "low", "close", "volume"] if c in bars.columns]
-            if not cols:
+            if self.n_features != _ONLINE_FEATURE_COUNT or not set(_ONLINE_OHLCV_COLUMNS).issubset(bars.columns):
+                return None
+            if len(bars) < _ONLINE_FEATURE_WINDOW_BARS:
                 return None
 
-            # ffill propagates the last known value forward (causal).
-            # fillna(0.0) handles any leading NaNs at the start of the window
-            # without back-filling from future bars (no look-ahead bias).
-            ohlcv_vals = bars[cols].ffill().fillna(0.0).values.astype(float)
+            window = bars.loc[:, list(_ONLINE_OHLCV_COLUMNS)].tail(_ONLINE_FEATURE_WINDOW_BARS)
+            # Forward-fill is causal; leading gaps become explicit zero values.
+            ohlcv_vals = window.ffill().fillna(0.0).values.astype(float)
             flat = ohlcv_vals.flatten()
 
             # Log returns (last 20 bars)
             if "close" in bars.columns:
-                closes = bars["close"].values.astype(float)
+                closes = window["close"].values.astype(float)
                 log_ret = np.nan_to_num(np.diff(np.log(np.maximum(closes, 1e-9))), nan=0.0, posinf=0.0, neginf=0.0)[
                     -20:
                 ]
@@ -481,35 +523,15 @@ class SklearnOnlineLearner:
 
             flat = np.concatenate([flat, dl_extra])
 
-            # ── Feature count validation ──────────────────────────────────────
-            # Pad or truncate to n_features, but ALWAYS log when the raw count
-            # differs from the expected schema.  Silent truncation/padding is a
-            # known source of model degradation and must never go unnoticed.
-            raw_len = len(flat)
-            if raw_len != self.n_features:
-                delta = raw_len - self.n_features
-                if raw_len < self.n_features:
-                    logger.warning(
-                        "SklearnOnlineLearner[%s]: feature count mismatch — got %d, expected %d "
-                        "(padding %d zeros at tail). Retrain model to fix feature schema.",
-                        self.symbol,
-                        raw_len,
-                        self.n_features,
-                        self.n_features - raw_len,
-                    )
-                    flat = np.pad(flat, (0, self.n_features - raw_len))
-                else:
-                    logger.warning(
-                        "SklearnOnlineLearner[%s]: feature count mismatch — got %d, expected %d "
-                        "(truncating %d tail features). Positional feature semantics beyond index %d "
-                        "are LOST. Retrain model to fix feature schema.",
-                        self.symbol,
-                        raw_len,
-                        self.n_features,
-                        delta,
-                        self.n_features,
-                    )
-                    flat = flat[: self.n_features]
+            if len(flat) != len(self.feature_schema_names) or len(flat) != self.n_features:
+                logger.warning(
+                    "SklearnOnlineLearner[%s]: feature schema mismatch — got %d, expected %d (schema v%d)",
+                    self.symbol,
+                    len(flat),
+                    self.n_features,
+                    self.feature_schema_version,
+                )
+                return None
 
             # Replace inf/nan
             flat = np.where(np.isfinite(flat), flat, 0.0)
@@ -519,10 +541,14 @@ class SklearnOnlineLearner:
             return None
 
     def _extract_label(self, bars: pd.DataFrame) -> np.ndarray | None:
-        """Binary label: 1 if last close > first close, else 0."""
+        """Binary one-bar label: target close above the immediately prior close."""
         try:
-            closes = bars["close"].values
-            return np.array([1 if closes[-1] > closes[0] else 0])
+            if "close" not in bars.columns or len(bars) != 2:
+                return None
+            closes = pd.to_numeric(bars["close"], errors="coerce").to_numpy(dtype=float)
+            if not np.all(np.isfinite(closes)):
+                return None
+            return np.array([1 if closes[1] > closes[0] else 0])
         except Exception:  # pylint: disable=broad-exception-caught
             return None
 
@@ -652,8 +678,18 @@ class SklearnOnlineLearner:
     def _partial_fit_locked(self, bars: pd.DataFrame) -> bool:
         """Model update — must be called with self._lock held."""
         try:
-            X = self._extract_features(bars)
-            y = self._extract_label(bars)
+            completed = self._completed_bars(bars)
+            if completed is None or len(completed) < _ONLINE_FEATURE_WINDOW_BARS + _ONLINE_TARGET_HORIZON_BARS:
+                return False
+            target_timestamp = completed.index[-1]
+            target_key = target_timestamp.isoformat()
+            if self._last_observation_timestamp is not None and target_key <= self._last_observation_timestamp:
+                logger.debug("SklearnOnlineLearner[%s]: duplicate or stale target bar %s", self.symbol, target_key)
+                return False
+
+            sample = completed.iloc[-(_ONLINE_FEATURE_WINDOW_BARS + 1) :]
+            X = self._extract_features(sample.iloc[:-_ONLINE_TARGET_HORIZON_BARS])
+            y = self._extract_label(sample.iloc[-(_ONLINE_TARGET_HORIZON_BARS + 1) :])
             if X is None or y is None:
                 return False
 
@@ -691,7 +727,10 @@ class SklearnOnlineLearner:
                 ...  # nosec B110
 
             if self.persist_path:
+                self._last_observation_timestamp = target_key
                 self._save()
+            else:
+                self._last_observation_timestamp = target_key
 
             logger.debug(
                 "SklearnOnlineLearner[%s] partial_fit #%d OK (acc=%.3f resets=%d)",
@@ -707,7 +746,7 @@ class SklearnOnlineLearner:
 
     def predict_proba(self, bars: pd.DataFrame) -> float | None:
         """
-        Return P(up) for the given bars, or None if not yet fitted.
+        Return P(up) for the next H1 bar, or None if not yet fitted.
 
         Returns a float in [0, 1] representing the probability that the
         next bar closes higher than the current bar.
@@ -716,7 +755,10 @@ class SklearnOnlineLearner:
             return None
         with self._lock:
             try:
-                X = self._extract_features(bars)
+                completed = self._completed_bars(bars)
+                if completed is None or len(completed) < _ONLINE_FEATURE_WINDOW_BARS:
+                    return None
+                X = self._extract_features(completed.tail(_ONLINE_FEATURE_WINDOW_BARS))
                 if X is None:
                     return None
                 X_scaled = self._scaler.transform(X)
@@ -748,6 +790,10 @@ class SklearnOnlineLearner:
             "persist_path": self.persist_path,
             "prob_window_size": len(self._prob_window),
             "has_anchor": self._anchor_coef is not None,
+            "target_horizon_bars": self.target_horizon_bars,
+            "feature_schema_version": self.feature_schema_version,
+            "feature_schema_hash": self.feature_schema_hash,
+            "last_observation_timestamp": self._last_observation_timestamp,
         }
 
     def _save(self) -> None:
@@ -779,7 +825,17 @@ class SklearnOnlineLearner:
                 "HOPEFX_ALLOW_TRUSTED_MODEL_LOAD=1 only in fully trusted deployments."
             )
         _verify_model_signature(_safe_path)
-        return _jl.load(_safe_path)  # nosec B301
+        learner = _jl.load(_safe_path)  # nosec B301
+        if not isinstance(learner, cls):
+            raise RuntimeError("Persisted online learner has an unexpected type")
+        if (
+            getattr(learner, "feature_schema_version", None) != _ONLINE_FEATURE_SCHEMA_VERSION
+            or getattr(learner, "feature_schema_names", None) != _ONLINE_FEATURE_SCHEMA_NAMES
+            or getattr(learner, "feature_schema_hash", None) != _ONLINE_FEATURE_SCHEMA_HASH
+            or getattr(learner, "target_horizon_bars", None) != _ONLINE_TARGET_HORIZON_BARS
+        ):
+            raise RuntimeError("Persisted online learner feature schema or target horizon is missing or mismatched")
+        return learner
 
 
 # ── Path-confinement helper ───────────────────────────────────────────────────

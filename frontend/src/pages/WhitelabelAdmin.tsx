@@ -61,7 +61,7 @@ const CreateModal: React.FC<{
   const [name,         setName]         = useState('');
   const [email,        setEmail]        = useState('');
   const [trialDays,    setTrialDays]    = useState('0');
-  const [color,        setColor]        = useState('#3b82f6');
+  const [color,        setColor]        = useState('var(--link)');
   const [logoUrl,      setLogoUrl]      = useState('');
   const [features,     setFeatures]     = useState<string[]>(['trading', 'risk_management']);
   const [saving,       setSaving]       = useState(false);
@@ -322,7 +322,7 @@ const WhitelabelAdmin: React.FC = () => {
             <Zap size="1em" aria-hidden /> Trade
           </button>
           <button onClick={() => navigate('/performance')}
-            style={{ padding: '7px 14px', background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)', borderRadius: 7, color: '#8b5cf6', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)', borderRadius: 7, color: 'var(--accent)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <BarChart3 size="1em" aria-hidden /> Performance
           </button>
           <button style={s.createBtn} onClick={() => setCreating(true)}>+ New Tenant</button>
@@ -419,7 +419,7 @@ const s: Record<string, React.CSSProperties> = {
   title:    { fontSize: 'var(--fs-hero)', fontWeight: 700, margin: 0 },
   subtitle: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 },
   createBtn: {
-    background: '#3b82f6', border: 'none', borderRadius: 8,
+    background: 'var(--link)', border: 'none', borderRadius: 8,
     color: '#fff', padding: '10px 20px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
   },
   statsRow: { display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' },
@@ -490,7 +490,7 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-label)', padding: '2px 8px', borderRadius: 4,
   },
   saveBtn: {
-    flex: 1, background: '#3b82f6', border: 'none', borderRadius: 8,
+    flex: 1, background: 'var(--link)', border: 'none', borderRadius: 8,
     color: '#fff', padding: '10px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
   },
   cancelBtn: {

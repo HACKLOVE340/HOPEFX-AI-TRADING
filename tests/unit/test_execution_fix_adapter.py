@@ -1639,8 +1639,9 @@ class TestSendingAnOrderAndAwaitingTheFill:
         not even a message it then fails to match to a fill."""
         adapter = FIXAdapter()
         adapter.circuit_breaker.record_latency(500.0)
-        with pytest.raises(RuntimeError, match="circuit breaker is OPEN"):
+        with pytest.raises(RuntimeError, match="circuit breaker is OPEN") as caught:
             asyncio.run(adapter.send_order(FIXOrder(symbol="XAUUSD", side=FIXSide.BUY, quantity=1.0)))
+        assert type(caught.value).__name__ == "FIXOrderNotSent"
         assert adapter._pending == {}
 
     def test_simulation_resolves_with_a_synthetic_fill(self) -> None:
@@ -1691,6 +1692,7 @@ class TestSendingAnOrderAndAwaitingTheFill:
     def test_the_quickfix_backend_is_used_when_selected(self, monkeypatch) -> None:
         monkeypatch.setattr(fa, "_FIX_BACKEND", "quickfix")
         adapter = FIXAdapter()
+        adapter._session_id = "test-session"
         order = FIXOrder(symbol="XAUUSD", side=FIXSide.BUY, quantity=1.0, cl_ord_id="CL-1")
         sent: list[FIXOrder] = []
 
@@ -1708,6 +1710,7 @@ class TestSendingAnOrderAndAwaitingTheFill:
     def test_the_pyfixmsg_backend_is_used_when_selected(self, monkeypatch) -> None:
         monkeypatch.setattr(fa, "_FIX_BACKEND", "pyfixmsg")
         adapter = FIXAdapter()
+        adapter._pyfixmsg_sock = object()
         sent: list[FIXOrder] = []
 
         def _send(o: FIXOrder) -> None:
@@ -1724,6 +1727,7 @@ class TestSendingAnOrderAndAwaitingTheFill:
     def test_a_rejection_reaches_the_caller_as_an_exception(self, monkeypatch) -> None:
         monkeypatch.setattr(fa, "_FIX_BACKEND", "quickfix")
         adapter = FIXAdapter()
+        adapter._session_id = "test-session"
 
         def _send(o: FIXOrder) -> None:
             adapter._dispatch_exec_report(
@@ -1738,6 +1742,7 @@ class TestSendingAnOrderAndAwaitingTheFill:
                     0.0,
                     0.0,
                     text="Account not authorised",
+                    raw=object(),
                 )
             )
 
@@ -1751,6 +1756,7 @@ class TestSendingAnOrderAndAwaitingTheFill:
         retried ClOrdID is not answered by the abandoned future."""
         monkeypatch.setattr(fa, "_FIX_BACKEND", "quickfix")
         adapter = FIXAdapter()
+        adapter._session_id = "test-session"
         monkeypatch.setattr(adapter, "_send_quickfix", lambda o: None)
 
         async def _immediate_timeout(awaitable: Any, timeout: float) -> Any:
@@ -1759,8 +1765,10 @@ class TestSendingAnOrderAndAwaitingTheFill:
 
         monkeypatch.setattr(fa.asyncio, "wait_for", _immediate_timeout)
         order = FIXOrder(symbol="XAUUSD", side=FIXSide.BUY, quantity=1.0, cl_ord_id="CL-STUCK")
-        with pytest.raises(TimeoutError, match="CL-STUCK"):
+        with pytest.raises(RuntimeError, match="CL-STUCK") as caught:
             asyncio.run(adapter.send_order(order))
+        assert type(caught.value).__name__ == "FIXOrderOutcomeUnknown"
+        assert caught.value.cl_ord_id == "CL-STUCK"
         assert adapter._pending == {}
 
 
@@ -1787,7 +1795,19 @@ class TestResolvingTheCallersFuture:
             loop = asyncio.get_running_loop()
             adapter, future = self._adapter_with_pending("CL-1", loop)
             adapter._dispatch_exec_report(
-                FIXFillReport("CL-1", "", FIXExecType.REJECTED, "", FIXSide.BUY, 0.0, 0.0, 0.0, 0.0, text="no")
+                FIXFillReport(
+                    "CL-1",
+                    "",
+                    FIXExecType.REJECTED,
+                    "",
+                    FIXSide.BUY,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    text="no",
+                    raw=object(),
+                )
             )
             with pytest.raises(RuntimeError, match="rejected by broker"):
                 await future
@@ -1989,7 +2009,7 @@ class TestAMalformedReportReachesTheCallerNotTheTimeout:
 
             adapter._app._handle_exec_report(_exec_report_message(drop=[6]))
 
-            with pytest.raises(RuntimeError, match="rejected by broker"):
+            with pytest.raises(RuntimeError, match="outcome unknown"):
                 await asyncio.wait_for(future, timeout=5.0)
 
         asyncio.run(_run())
@@ -2006,7 +2026,7 @@ class TestAMalformedReportReachesTheCallerNotTheTimeout:
 
             adapter._app._handle_order_cancel_reject(_FakeMessage({11: "CL-1", 102: "1"}))
 
-            with pytest.raises(RuntimeError, match="rejected by broker"):
+            with pytest.raises(RuntimeError, match="outcome unknown"):
                 await asyncio.wait_for(future, timeout=5.0)
 
         asyncio.run(_run())

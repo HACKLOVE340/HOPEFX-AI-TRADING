@@ -199,7 +199,7 @@ function HighlightMatch({ text, query }: { text: string; query: string }) {
   return (
     <>
       {text.slice(0, idx)}
-      <mark style={{ background: 'rgba(59,130,246,0.35)', color: '#93c5fd', borderRadius: 2, padding: '0 1px' }}>
+      <mark style={{ background: 'rgba(59,130,246,0.35)', color: 'var(--focus)', borderRadius: 2, padding: '0 1px' }}>
         {text.slice(idx, idx + q.length)}
       </mark>
       {text.slice(idx + q.length)}
@@ -345,7 +345,7 @@ export const CommandPalette: React.FC = () => {
 
         {/* Search input */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
-          <SearchIcon size={16} strokeWidth={2} color="#475569" style={{ flexShrink: 0 }} aria-hidden="true" />
+          <SearchIcon size={16} strokeWidth={2} color="var(--text-muted)" style={{ flexShrink: 0 }} aria-hidden="true" />
           <input aria-label="Search pages, actions, settings"
             ref={inputRef}
             value={query}

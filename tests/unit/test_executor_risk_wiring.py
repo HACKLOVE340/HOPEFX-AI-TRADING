@@ -117,6 +117,36 @@ class TestOpenPositionAccounting:
         )
         assert ok.quantity > 0.0
 
+    def test_position_state_unknown_blocks_entries_until_reconciliation(self):
+        """A bookkeeping failure must block the next entry."""
+        from risk.manager import RiskManager
+        from risk.pre_trade_gate import GateOrder, PreTradeGate, TradeBlockedError
+
+        rm = RiskManager(initial_balance=100_000.0)
+        rm.mark_position_state_unknown("position notification failed after fill")
+
+        with pytest.raises(TradeBlockedError, match="POSITION_STATE_UNKNOWN"):
+            PreTradeGate(rm).check(
+                GateOrder(symbol="XAU_USD", side="BUY", quantity=1.0, price=3300.0)
+            )
+
+        rm.clear_position_state_unknown([{"symbol": "XAU_USD", "quantity": 1.0}])
+        assert rm.position_state_unknown() == (False, "")
+
+    def test_position_state_unknown_survives_restart_until_reconciled(self, tmp_path):
+        """Restart must not silently resume with unverified exposure."""
+        from risk.manager import RiskManager
+
+        state_file = tmp_path / "risk-state.json"
+        first = RiskManager(initial_balance=100_000.0, halt_state_file=state_file)
+        first.mark_position_state_unknown("broker snapshot unavailable")
+
+        restarted = RiskManager(initial_balance=100_000.0, halt_state_file=state_file)
+        assert restarted.position_state_unknown() == (True, "broker snapshot unavailable")
+
+        restarted.clear_position_state_unknown([])
+        assert restarted.position_state_unknown() == (False, "")
+
 
 @pytest.mark.unit
 class TestRiskApprovalTokenNotForged:

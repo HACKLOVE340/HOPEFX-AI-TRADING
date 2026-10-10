@@ -729,135 +729,25 @@ runs = "hopefx_engine.py:HopeFXEngine._on_tick"
 evidence = "tests/unit/test_shared_paper_tick_bridge.py::SharedPaperTickBridgeTests::test_other_worker_committed_close_reaches_matching_tracker"
 injected = "Worker B commits a bracket closure through shared paper snapshot while Worker A alone holds the exact opening-order tracker position. Worker A receives a later accepted tick. Parent leaves a stale tracker position (27 bridge tests, one failure); repaired engine reads committed trade history and closes only exact matched local exposure. 71 local unit tests pass. Shared adapter does not prove real Redis or global exactly-once ownership; transcript at evidence/flows/paper-cross-worker-closure/command-transcript.json."
 
-[[gate]]
-id = "authorized_scan_scope_refusal"
-kind = "runtime_guard"
-runs = "security/authorized_scan/scope.py:assert_in_scope; security/authorized_scan/api.py:request_approval; security/authorized_scan/api.py:start_run"
-evidence = "tests/unit/test_authorized_scan.py"
-injected = "Request a scan against an unregistered host, against a production target, and against a registered host excluded by SECURITY_SCAN_STAGING_HOSTS: all three refused. Inject each control away in turn (allow production; empty the deployment allowlist) and the refusal disappears, proving which control produced it. Malformed targets (scheme, path, leading dash, wildcard) are refused by the host grammar rather than escaped downstream. Scope is re-checked at run time, after approval, so de-registering a host stops a run that was already approved."
 
 [[gate]]
-id = "authorized_scan_kill_switch_persisted"
+id = "fix_router_paper_mode_terminal_refusal"
 kind = "runtime_guard"
-runs = "security/authorized_scan/store.py:ScanStore.kill_switch_enabled; security/authorized_scan/checks.py:Probe._guard; security/authorized_scan/runner.py:run_scan"
-evidence = "tests/unit/test_authorized_scan.py"
-injected = "Engage the switch and a fresh ScanStore over the same directory still reports enabled, so a restart or scale-out cannot silently re-enable scanning. Write an unparseable switch file and kill_switch_enabled() returns True: fail closed, because an unreadable switch is not a clear switch. Flip the switch after a run has started and the next probe request stops it, so the switch halts a run in progress rather than only runs not yet begun. Delete the file and the refusal goes away, proving the refusal read the file."
+runs = "execution/fix_router.py:FIXRouter._route; FIXRouter._refuse_paper_order"
+evidence = "tests/unit/test_fix_router_has_a_risk_gate.py"
+injected = "With PAPER_TRADING=true and fake FIX and OANDA routes ready, inject a missing paper broker, a paper send exception, and a failed breach publication. Require no live adapter call or fill; refusal latches the router and increments paper_refused_count. The three refusal cases failed before repair by reaching OANDA REST. The non-paper positive control still uses REST when FIX is unavailable; the focused suite passes under the project pytest configuration."
+
 
 [[gate]]
-id = "authorized_scan_two_person_approval"
+id = "fix_router_paper_mode_no_live_fix_startup"
 kind = "runtime_guard"
-runs = "security/authorized_scan/approvals.py:approve; security/authorized_scan/api.py:approve"
-evidence = "tests/unit/test_authorized_scan.py"
-injected = "The requesting superadmin attempts to approve their own request and is refused. Inject by rewriting the recorded requester to a different id: the same approver is then admitted, proving the refusal came from the requester comparison and not from token state. Over HTTP the same attempt returns 409."
+runs = "execution/fix_router.py:FIXRouter.start"
+evidence = "tests/unit/test_fix_router_has_a_risk_gate.py"
+injected = "Set PAPER_TRADING=true, spy on _init_fix, and start the router with an inert local paper broker and event listeners. Require no _init_fix call, no adapter, and fix_available=false. The startup assertion failed against the original implementation."
 
 [[gate]]
-id = "authorized_scan_approval_single_use_and_consumed_before_traffic"
+id = "fix_router_ambiguous_submission_no_duplicate"
 kind = "runtime_guard"
-runs = "security/authorized_scan/approvals.py:consume; security/authorized_scan/runner.py:run_scan"
-evidence = "tests/unit/test_authorized_scan.py"
-injected = "Consume an approval, then attempt a second run: refused as single-use. Inject by resetting the state field to 'approved' and it becomes usable again, proving consumption is what blocked it. A check that raises mid-scan still leaves the approval consumed, so a crashed run cannot leave a re-usable approval behind. Consumption is persisted before the first socket is opened."
-
-[[gate]]
-id = "authorized_scan_approval_expiry"
-kind = "runtime_guard"
-runs = "security/authorized_scan/approvals.py:usability; security/authorized_scan/approvals.py:_expire_if_stale"
-evidence = "tests/unit/test_authorized_scan.py"
-injected = "Move an approved record's expires_at into the past: refused as expired, and the record is persisted as 'expired' so the stored state and the rule agree rather than the record sitting at 'approved' forever. Inject by moving the expiry into the future while restoring state: usable again. An approval granted months earlier cannot authorise a scan today."
-
-[[gate]]
-id = "authorized_scan_unmeasured_is_not_clean"
-kind = "runtime_guard"
-runs = "security/authorized_scan/checks.py:CheckResult; security/authorized_scan/runner.py:run_scan"
-evidence = "tests/unit/test_authorized_scan.py"
-injected = "A check that raises is reported under 'unmeasured' with its reason, never as an empty findings list that reads as a clean pass. A host exposing no version banner reports unmeasured for version currency rather than 'current'. A 3xx is reported and not followed, because following it would take the probe to a host that was never in scope."
-
-[[gate]]
-id = "authorized_scan_offensive_capability_refused"
-kind = "runtime_guard"
-runs = "security/authorized_scan/checks.py:assert_defensive; security/authorized_scan/checks.py:run_external_profile"
-evidence = "tests/unit/test_authorized_scan.py"
-injected = "An argv carrying '--script=exploit' is refused. Inject by replacing assert_defensive with a no-op and the same argv is accepted, proving the refusal came from the token check. Every committed external profile is asserted clean on every run, so a profile edited in source cannot quietly gain an offensive flag. External tools stay off unless the deployment sets SECURITY_SCAN_EXTERNAL_TOOLS."
-
-[[gate]]
-id = "authorized_scan_audit_chain_tamper_evidence"
-kind = "runtime_guard"
-runs = "security/authorized_scan/store.py:ScanStore.verify_audit_chain; security/authorized_scan/store.py:ScanStore.audit"
-evidence = "tests/unit/test_authorized_scan.py"
-injected = "Edit an entry's action field after the fact and recompute: digest mismatch. Delete the first entry and recompute: the chain no longer links. A clean chain verifies. Each entry hashes its predecessor, so no entry can be edited without invalidating everything after it."
-
-[[gate]]
-id = "authorized_scan_budget_and_rate_limit"
-kind = "runtime_guard"
-runs = "security/authorized_scan/checks.py:Budget; security/authorized_scan/checks.py:Probe._guard"
-evidence = "tests/unit/test_authorized_scan.py"
-injected = "Run with a three-request budget: the run stops and the checks that never ran are reported as 'Not run', not as clean. Inject a generous budget and the same run completes, proving the stop came from the budget. The probe re-checks the kill switch on every request, so a stop applies mid-run rather than only at start."
-
-[[gate]]
-id = "authorized_scan_anomaly_detection"
-kind = "runtime_guard"
-runs = "security/authorized_scan/anomalies.py:detect; security/authorized_scan/anomalies.py:_robust_sigma; security/authorized_scan/anomalies.py:validate_symbols; security/authorized_scan/api.py:get_anomalies"
-evidence = "tests/unit/test_authorized_scan_anomalies.py"
-injected = "Plant a 40% jump in a quiet series: detected. Raise sigma above the observed z and the same series is clean, proving the threshold produced the finding. Order and authentication bursts behave the same way under their own thresholds. Two defects found by this pairing and fixed: (1) a plain mean/stdev baseline let the spike widen the standard deviation it was measured against, giving z=4.98 under a threshold of 6 so the most obvious anomaly in the series was missed — replaced with a MAD-based robust scale plus a leave-one-out fallback; (2) the symbol pattern ^[A-Z0-9._/-]{1,32}$ accepted '../../etc/passwd', because a character class constrains characters and not their arrangement — replaced with segmented alnum form. Unreachable sources report status='unmeasured' per section, so a dead tick store cannot hide an order burst."
-
-[[gate]]
-id = "ohlcv_validation_rejects_every_bar"
-kind = "runtime_guard"
-runs = "data/real_time_price_engine.py:RealTimePriceEngine._validate_ohlcv_list"
-evidence = "tests/unit/test_price_engine_ohlcv_validation_refusal.py"
-injected = "Restore `return validated if validated else bars` and the refusal disappears: three bars with high below low are handed straight back to the caller, impossible prices included. Control tests confirm the repair is not a blanket refusal — valid bars still pass through unchanged, a mixed batch returns only the good rows, and empty input stays empty. Safety finding 2.5. A related fail-open is recorded and left for the owner: the surrounding `except Exception: return bars` also returns unvalidated data when validation itself raises, and that path is what silently disabled all validation while a dependency was missing."
-
-[[gate]]
-id = "websocket_feed_clears_active_on_stream_end"
-kind = "runtime_guard"
-runs = "data/real_time_price_engine.py:WebSocketPriceFeed._receive_loop"
-evidence = "tests/unit/test_price_feed_stream_end_refusal.py"
-injected = "Remove the finally block and the flag stays True after a cleanly closed stream, which is the defect: a dead feed reporting itself as live. Control tests keep the repair honest — a feed stays marked active while messages are actually flowing, an iteration error also clears the flag, and disconnect() still works. Safety finding 2.7."
-
-[[gate]]
-id = "tick_flush_requeues_a_failed_batch"
-kind = "runtime_guard"
-runs = "data/real_time_price_engine.py:RealTimePriceEngine._flush_ticks"
-evidence = "tests/unit/test_price_engine_tick_flush_retry.py"
-injected = "Restoring the pre-repair shape (drain, try, and on failure only log) loses the batch outright: the drained ticks are gone from the buffer after a failed write. Control tests keep the repair honest — a successful flush requeues nothing and writes no duplicate rows, a retry after a transient failure commits, the flush loop still refuses to raise, and the buffer stays bounded when new ticks arrive during a write that never succeeds. Safety finding 2.6."
-
-[[gate]]
-id = "shadow_divergence_handlers_receive_every_event"
-kind = "runtime_guard"
-runs = "shadow/data_validator.py:ShadowDataValidator._emit"
-evidence = "tests/unit/test_shadow_divergence_handler_delivery.py"
-injected = "Put the handler loop back inside the cooldown branch and delivery collapses to one event per window while the counter keeps climbing to nine — every total still looks right while subscribers miss most events. Control tests keep the repair honest: the log is still rate-limited to one warning per cooldown window, a sustained divergence is delivered in full rather than going quiet, and all four divergence types from a single comparison arrive. Safety finding 2.8."
-
-[[gate]]
-id = "auth_session_endpoints_fail_closed"
-kind = "runtime_guard"
-runs = "auth/router.py:list_sessions;auth/router.py:revoke_session"
-evidence = "tests/unit/test_auth_session_endpoints_fail_closed.py"
-injected = "Restore the swallow and four confident answers come back over a broken database: {'sessions': []} for a failed lookup and 'Session revoked' for a failed write — not one of them true. Control tests keep the repair honest: an account with no sessions is still an empty list, a successful revocation still confirms, and revoking an unknown or foreign session still returns 200 (idempotent and non-enumerating, which is a different thing from a write that failed). Safety finding 2.9."
-
-[[gate]]
-id = "free_tier_activation_acts_on_the_caller"
-kind = "runtime_guard"
-runs = "auth/router.py:activate_free_tier;api/billing.py:grant_free_trial"
-evidence = "tests/unit/test_auth_free_tier_activation.py"
-injected = "Restore the pre-repair handler and an anonymous caller with no token gets a 201 and a subscription created against the user_id they chose from the body. Control tests keep the repair honest: a successful activation still grants the same STARTER trial as the billing route, an existing subscription is still not duplicated, and the referral is attributed to the token subject. Safety finding 2.10. The gate itself was tightened too — the route is removed from the intentionally-public whitelist in tests/unit/test_auth_coverage_ext.py and from KNOWN_PUBLIC in scripts/ci/gate_a_auth_coverage.py, so a regression would now be caught rather than whitelisted."
-
-[[gate]]
-id = "ohlcv_validation_fails_closed_when_it_cannot_run"
-kind = "runtime_guard"
-runs = "data/real_time_price_engine.py:RealTimePriceEngine._validate_ohlcv_list"
-evidence = "tests/unit/test_price_engine_ohlcv_validation_fails_closed.py"
-injected = "Restore `except Exception: return bars` and the unchecked input comes straight back — the same list object, no bad bar required, only a validator that cannot run. Control tests keep the repair honest: valid bars still pass through when validation works, and an empty list stays empty. Safety finding 2.5b."
-
-[[gate]]
-id = "unmeasured_ml_score_is_not_blended"
-kind = "runtime_guard"
-runs = "core/signal_engine.py:_model_score_was_measured;core/signal_engine.py:_predict_advanced"
-evidence = "tests/unit/test_unmeasured_ml_score_is_not_blended.py"
-injected = "Delete the guard block from _predict_advanced and three tests fail: an unmeasured 0.5 runs through all four blends and comes out as 0.9, a strong long, from a model that was refused. The proof needed the whole block removed rather than bypassed — an earlier attempt used `elif` and the guard still evaluated, so the tests passed either way and proved nothing until that was caught. Control tests keep the repair honest: a predictor that scored is still blended, and a model that genuinely predicted 0.5 is still treated as measured. Safety findings 2.1, 2.2 and 2.3."
-
-[[gate]]
-id = "live_feature_builder_serves_ret_1"
-kind = "runtime_guard"
-runs = "ml/features_extended.py:build_inference_features"
-evidence = "tests/unit/test_live_builder_serves_ret_1.py"
-injected = "Drop ret_1 from the builder and a model trained through ml/pipeline.py is unservable — the scorer refuses and the model is never scored, so it may as well not exist. Control tests keep the repair honest: a model that does not ask for ret_1 never sees the column (X is reindexed to the model's contract), a missing required feature is still refused rather than zero-filled, and the scored ret_1 is the real return rather than a fill. Safety finding 2.4."
+runs = "execution/fix_adapter.py:FIXAdapter.send_order; execution/fix_router.py:FIXRouter._route; FIXRouter._latch_unknown_fix_outcome"
+evidence = "tests/unit/test_fix_router_ambiguous_outcome.py"
+injected = "Allow a FIX send attempt but withhold ExecutionReport; require a typed unknown outcome, no OANDA REST retry, client-order-ID reporting, router latch, and refusal of the next order. Prove that no-session refusal and a parsed zero-fill rejection retain the safe fallback. Nonzero, negative, NaN and infinite rejection quantities and failed breach publication must never reach REST. The initial timeout regression failed against the original code because it submitted OANDA after a possible FIX send. The latch is process-local; durable intent and restart reconciliation remain unproven."

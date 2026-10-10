@@ -2612,8 +2612,9 @@ async def init_trade_executor(s: Any) -> Any:
     # Share the PositionManager's Redis store so order intents are journalled
     # before submission. Without it, a crash between the broker ack and
     # add_position leaves a live position nothing local ever recorded — see
-    # docs/HARDENING_BACKLOG.md S7-02. None in dev/paper, which the executor
-    # reports at WARNING rather than refusing to trade.
+    # docs/HARDENING_BACKLOG.md S7-02. None in dev/paper, which may operate
+    # without journalling; configured live broker mode fails closed if no
+    # durable intent journal is available.
     state_store = None
     try:
         from execution.position_manager import position_manager as _pm
@@ -3185,6 +3186,7 @@ async def init_reconciler(s: Any) -> Any:
     r = PositionReconciler(
         session_factory=s.db_session_factory,
         broker=getattr(s, "broker", None),
+        risk_manager=getattr(s, "risk_manager", None),
         ws_manager=getattr(s, "ws_manager", None),
         interval_seconds=interval,
     )

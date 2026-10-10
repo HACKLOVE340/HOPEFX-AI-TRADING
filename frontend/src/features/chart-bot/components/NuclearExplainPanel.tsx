@@ -71,13 +71,13 @@ const RLDecisionCard = memo(({ nuclear }: { nuclear: NuclearState }) => {
         </div>
         <div style={s.decisionCell}>
           <span style={s.cellLabel}>AGENT</span>
-          <span style={{ ...s.cellValue, color: nuclear.rl_agent_loaded ? '#00ff88' : 'var(--warn)' }}>
+          <span style={{ ...s.cellValue, color: nuclear.rl_agent_loaded ? 'var(--gain)' : 'var(--warn)' }}>
             {nuclear.rl_agent_loaded ? 'PPO RL' : 'RULES'}
           </span>
         </div>
         <div style={s.decisionCell}>
           <span style={s.cellLabel}>PAUSED</span>
-          <span style={{ ...s.cellValue, color: nuclear.trading_paused ? '#ff0033' : '#00ff88' }}>
+          <span style={{ ...s.cellValue, color: nuclear.trading_paused ? 'var(--loss)' : 'var(--gain)' }}>
             {nuclear.trading_paused ? 'YES' : 'NO'}
           </span>
         </div>
@@ -154,7 +154,7 @@ const MatchedTerms = memo(({ nuclear }: { nuclear: NuclearState }) => {
 // ─── Risk metrics ─────────────────────────────────────────────────────────────
 
 const RiskMetricsCard = memo(({ risk }: { risk: NuclearRiskData }) => (
-  <div style={{ ...s.card, borderColor: risk.kill_switch_active ? '#ff0033' : '#1a2e4a' }}>
+  <div style={{ ...s.card, borderColor: risk.kill_switch_active ? 'var(--loss)' : 'var(--raised)' }}>
     <div style={s.cardHeader}>
       <span style={s.cardTitle}>RISK METRICS</span>
       {risk.kill_switch_active && (
@@ -177,7 +177,7 @@ const RiskMetricsCard = memo(({ risk }: { risk: NuclearRiskData }) => (
 const RiskRow = memo(({ label, value, danger }: { label: string; value: string; danger: boolean }) => (
   <div style={s.riskRow}>
     <span style={s.riskLabel}>{label}</span>
-    <span style={{ ...s.riskValue, color: danger ? '#ef4444' : 'var(--text-dim)' }}>{value}</span>
+    <span style={{ ...s.riskValue, color: danger ? 'var(--loss)' : 'var(--text-dim)' }}>{value}</span>
   </div>
 ));
 
@@ -262,13 +262,13 @@ const s: Record<string, React.CSSProperties> = {
   panel: {
     width: 300, flexShrink: 0,
     background: '#060d18',
-    borderLeft: '1px solid #1a2e4a',
+    borderLeft: '1px solid var(--raised)',
     display: 'flex', flexDirection: 'column',
     height: '100%', overflow: 'hidden',
   },
   panelHeader: {
     padding: '12px 16px',
-    borderBottom: '1px solid #1a2e4a',
+    borderBottom: '1px solid var(--raised)',
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
     flexShrink: 0,
   },
@@ -284,7 +284,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   explainBox: {
     background: 'rgba(255,255,255,0.03)',
-    border: '1px solid #1a2e4a',
+    border: '1px solid var(--raised)',
     borderRadius: 6, padding: '10px 12px',
   },
   explainLabel: {
@@ -295,7 +295,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   card: {
     background: 'rgba(255,255,255,0.02)',
-    border: '1px solid #1a2e4a',
+    border: '1px solid var(--raised)',
     borderRadius: 6, padding: '10px 12px',
     transition: 'border-color 0.4s ease',
   },
@@ -336,7 +336,7 @@ const s: Record<string, React.CSSProperties> = {
     textTransform: 'capitalize',
   },
   featureTrack: {
-    flex: 1, height: 4, background: '#1a2e4a', borderRadius: 2, overflow: 'hidden',
+    flex: 1, height: 4, background: 'var(--raised)', borderRadius: 2, overflow: 'hidden',
   },
   featureFill: {
     height: '100%', borderRadius: 2, transition: 'width 0.4s ease',
@@ -374,7 +374,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   riskRow: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-    padding: '3px 0', borderBottom: '1px solid #0a1628',
+    padding: '3px 0', borderBottom: '1px solid var(--bg)',
   },
   riskLabel: {
     fontSize: 'var(--fs-micro)', color: 'var(--text-faint)',
@@ -383,15 +383,15 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-label)', fontFamily: 'monospace', fontWeight: 600,
   },
   killBadge: {
-    fontSize: 'var(--fs-micro)', fontWeight: 800, color: '#ff0033',
-    border: '1px solid #ff0033', borderRadius: 3,
+    fontSize: 'var(--fs-micro)', fontWeight: 800, color: 'var(--loss)',
+    border: '1px solid var(--loss)', borderRadius: 3,
     padding: '1px 6px', letterSpacing: 1,
   },
   eventList: {
     display: 'flex', flexDirection: 'column', gap: 8,
   },
   eventRow: {
-    padding: '6px 0', borderBottom: '1px solid #0a1628',
+    padding: '6px 0', borderBottom: '1px solid var(--bg)',
   },
   eventHeader: {
     display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3,

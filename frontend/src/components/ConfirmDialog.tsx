@@ -52,9 +52,9 @@ export function useConfirm(): (opts: ConfirmOptions) => Promise<boolean> {
 // ── Variant styles ────────────────────────────────────────────────────────────
 
 const CONFIRM_BTN: Record<string, React.CSSProperties> = {
-  default: { background: '#1d4ed8', border: '1px solid #3b82f6', color: '#fff' },
-  danger:  { background: '#7f1d1d', border: '1px solid #ef4444', color: '#fca5a5' },
-  warning: { background: '#78350f', border: '1px solid #f59e0b', color: '#fde68a' },
+  default: { background: 'var(--accent)', border: '1px solid #3b82f6', color: '#fff' },
+  danger:  { background: 'var(--loss)', border: '1px solid var(--loss)', color: 'var(--loss)' },
+  warning: { background: 'var(--warn)', border: '1px solid var(--warn)', color: '#fde68a' },
 };
 
 // ── Dialog component ──────────────────────────────────────────────────────────
@@ -177,8 +177,8 @@ export const ConfirmDialogProvider: React.FC<{ children: React.ReactNode }> = ({
             {/* Icon */}
             <div style={{
               width: 44, height: 44, borderRadius: 12, marginBottom: 16,
-              background: variant === 'danger' ? '#450a0a' : variant === 'warning' ? '#431407' : '#1e3a5f',
-              border: `1px solid ${variant === 'danger' ? '#7f1d1d' : variant === 'warning' ? '#92400e' : '#1d4ed8'}`,
+              background: variant === 'danger' ? 'var(--loss)' : variant === 'warning' ? '#431407' : 'var(--accent-soft)',
+              border: `1px solid ${variant === 'danger' ? 'var(--loss)' : variant === 'warning' ? 'var(--warn)' : 'var(--accent)'}`,
               display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-head)',
             }}>
               {variant === 'danger' ? <Trash2 size="1em" aria-hidden="true" /> : variant === 'warning' ? <AlertTriangle size="1em" aria-hidden="true" /> : <HelpCircle size="1em" aria-hidden="true" />}

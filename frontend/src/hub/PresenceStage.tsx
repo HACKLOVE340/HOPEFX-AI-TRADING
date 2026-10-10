@@ -58,7 +58,7 @@ const C = {
   text: '#e7edf7',
   dim: '#a7b5c9',
   quiet: '#70809a',
-  core: '#73a7ff',
+  core: 'var(--link)',
   bad: 'var(--failed)',
 } as const;
 

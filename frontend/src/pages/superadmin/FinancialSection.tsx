@@ -67,7 +67,7 @@ const Flash: React.FC<{ msg: string; ok: boolean; onClear: () => void }> = ({ ms
     <div style={{
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
       padding: '11px 16px', borderRadius: 8, marginBottom: 12,
-      background: isErr ? '#450a0a' : '#052e16',
+      background: isErr ? 'var(--loss)' : 'var(--gain)',
       color: isErr ? 'var(--loss)' : 'var(--gain)',
       fontSize: 'var(--fs-body)', fontWeight: 600, border: `1px solid ${isErr ? '#dc262633' : '#16a34a33'}`,
     }}>
@@ -173,7 +173,7 @@ const ChargebacksPanel: React.FC = () => {
     <SectionCard
       title="Chargebacks"
       icon={<RefreshCw size={18} aria-hidden />}
-      accent="#f97316"
+      accent="var(--warn)"
       subtitle={`${items.length} total · ${openCount} open · ${fmtMoney(totalAtRisk)} at risk`}
       actions={
         <Select
@@ -209,7 +209,7 @@ const ChargebacksPanel: React.FC = () => {
                   <td style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: 'var(--fs-body)'}}>{c.provider}</td>
                   <td style={{ padding: '10px 12px', color: 'var(--text-dim)', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.reason}</td>
                   <td style={{ padding: '10px 12px' }}>
-                    <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: CB_COLOR[c.status] ?? 'var(--text-dim)', background: `${CB_COLOR[c.status] ?? '#475569'}22`, borderRadius: 4, padding: '2px 8px' }}>
+                    <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: CB_COLOR[c.status] ?? 'var(--text-dim)', background: `${CB_COLOR[c.status] ?? 'var(--text-muted)'}22`, borderRadius: 4, padding: '2px 8px' }}>
                       {c.status.replace(/_/g, ' ')}
                     </span>
                   </td>
@@ -298,7 +298,7 @@ const TaxReportsPanel: React.FC = () => {
     <SectionCard
       title="Tax Reports"
       icon={<Files size={18} aria-hidden />}
-      accent="#60a5fa"
+      accent='var(--focus)'
       subtitle={`${reports.length} reports · ${overdueCount} overdue · ${fmtMoney(totalOwed)} total owed`}
       actions={
         <ActionBtn label="+ New Report" onClick={() => setCreating(v => !v)} variant="primary" size="sm" />
@@ -334,7 +334,7 @@ const TaxReportsPanel: React.FC = () => {
                   <td style={{ padding: '10px 12px', fontWeight: 700, color: r.status === 'overdue' ? 'var(--loss)' : 'var(--warn)' }}>{fmtMoney(r.tax_owed, r.currency)}</td>
                   <td style={{ padding: '10px 12px', color: r.status === 'overdue' ? 'var(--loss)' : 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>{fmtDateShort(r.due_date)}</td>
                   <td style={{ padding: '10px 12px' }}>
-                    <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: TAX_COLOR[r.status] ?? 'var(--text-dim)', background: `${TAX_COLOR[r.status] ?? '#475569'}22`, borderRadius: 4, padding: '2px 8px' }}>
+                    <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: TAX_COLOR[r.status] ?? 'var(--text-dim)', background: `${TAX_COLOR[r.status] ?? 'var(--text-muted)'}22`, borderRadius: 4, padding: '2px 8px' }}>
                       {r.status}
                     </span>
                   </td>
@@ -432,7 +432,7 @@ const ReconciliationPanel: React.FC = () => {
     <SectionCard
       title="Payment Reconciliation"
       icon={<Scale size={18} aria-hidden />}
-      accent="#a78bfa"
+      accent="var(--ai-model)"
       subtitle={`${records.length} records · ${discrepancies.length} discrepancies · ${fmtMoney(totalDiscrepancy)} variance`}
       actions={
         <div style={{ display: 'flex', gap: 8 }}>
@@ -476,7 +476,7 @@ const ReconciliationPanel: React.FC = () => {
                     {r.discrepancy > 0 ? '+' : ''}{fmtMoney(r.discrepancy, r.currency)}
                   </td>
                   <td style={{ padding: '10px 12px' }}>
-                    <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: RECON_COLOR[r.status] ?? 'var(--text-dim)', background: `${RECON_COLOR[r.status] ?? '#475569'}22`, borderRadius: 4, padding: '2px 8px' }}>
+                    <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: RECON_COLOR[r.status] ?? 'var(--text-dim)', background: `${RECON_COLOR[r.status] ?? 'var(--text-muted)'}22`, borderRadius: 4, padding: '2px 8px' }}>
                       {r.status}
                     </span>
                   </td>
@@ -531,21 +531,21 @@ const AffiliatePanel: React.FC = () => {
   // Refresh every 60 s — compliance and financial data is not real-time.
   usePolling(load, 60_000);
 
-  if (loading) return <SectionCard title="Affiliate Programme" icon={<Handshake size={18} aria-hidden />} accent="#22c55e"><LoadingRows rows={4} /></SectionCard>;
-  if (error)   return <SectionCard title="Affiliate Programme" icon={<Handshake size={18} aria-hidden />} accent="#22c55e"><ErrorState message={error} onRetry={load} /></SectionCard>;
+  if (loading) return <SectionCard title="Affiliate Programme" icon={<Handshake size={18} aria-hidden />} accent="var(--gain)"><LoadingRows rows={4} /></SectionCard>;
+  if (error)   return <SectionCard title="Affiliate Programme" icon={<Handshake size={18} aria-hidden />} accent="var(--gain)"><ErrorState message={error} onRetry={load} /></SectionCard>;
   if (!stats)  return null;
 
   return (
-    <SectionCard title="Affiliate Programme" icon={<Handshake size={18} aria-hidden />} accent="#22c55e"
+    <SectionCard title="Affiliate Programme" icon={<Handshake size={18} aria-hidden />} accent="var(--gain)"
       subtitle={`${stats.active_affiliates} active / ${stats.total_affiliates} total affiliates`}>
       {/* KPI row */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20 }}>
-        <KpiTile label="Total Affiliates"    value={stats.total_affiliates}                                           icon={<Users size={18} aria-hidden />} accent="#22c55e" />
-        <KpiTile label="Active Affiliates"   value={stats.active_affiliates}                                          icon={<CheckCircle2 size={18} aria-hidden />} accent="#4ade80" />
-        <KpiTile label="Commissions Paid"    value={fmtMoney(stats.total_commissions_paid, stats.currency)}           icon={<Send size={18} aria-hidden />} accent="#f59e0b" />
-        <KpiTile label="Commissions Pending" value={fmtMoney(stats.commissions_pending, stats.currency)}             icon={<Hourglass size={18} aria-hidden />} accent="#fbbf24" />
-        <KpiTile label="Total Referrals"     value={stats.total_referrals}                                            icon={<Link2 size={18} aria-hidden />} accent="#06b6d4" />
-        <KpiTile label="Conversions MTD"     value={stats.conversions_mtd}                                            icon={<Target size={18} aria-hidden />} accent="#8b5cf6" />
+        <KpiTile label="Total Affiliates"    value={stats.total_affiliates}                                           icon={<Users size={18} aria-hidden />} accent="var(--gain)" />
+        <KpiTile label="Active Affiliates"   value={stats.active_affiliates}                                          icon={<CheckCircle2 size={18} aria-hidden />} accent="var(--gain)" />
+        <KpiTile label="Commissions Paid"    value={fmtMoney(stats.total_commissions_paid, stats.currency)}           icon={<Send size={18} aria-hidden />} accent="var(--warn)" />
+        <KpiTile label="Commissions Pending" value={fmtMoney(stats.commissions_pending, stats.currency)}             icon={<Hourglass size={18} aria-hidden />} accent="var(--warn)" />
+        <KpiTile label="Total Referrals"     value={stats.total_referrals}                                            icon={<Link2 size={18} aria-hidden />} accent='var(--link)' />
+        <KpiTile label="Conversions MTD"     value={stats.conversions_mtd}                                            icon={<Target size={18} aria-hidden />} accent='var(--accent)' />
       </div>
 
       {/* Top affiliates */}
@@ -566,13 +566,13 @@ const AffiliatePanel: React.FC = () => {
               <tbody>
                 {stats.top_affiliates.map((a, idx) => (
                   <tr key={a.affiliate_id} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)' }}>
-                    <td style={{ padding: '10px 12px', textAlign: 'center', color: idx === 0 ? 'var(--warn)' : idx === 1 ? 'var(--text-dim)' : '#78350f', fontWeight: 700 }}>
+                    <td style={{ padding: '10px 12px', textAlign: 'center', color: idx === 0 ? 'var(--warn)' : idx === 1 ? 'var(--text-dim)' : 'var(--warn)', fontWeight: 700 }}>
                       {idx + 1}
                     </td>
                     <td style={{ padding: '10px 12px', fontWeight: 600, color: 'var(--text-strong)' }}>{a.username}</td>
                     <td style={{ padding: '10px 12px', color: 'var(--text-dim)' }}>{a.referrals.toLocaleString()}</td>
                     <td style={{ padding: '10px 12px', color: 'var(--gain)', fontWeight: 600 }}>{a.conversions.toLocaleString()}</td>
-                    <td style={{ padding: '10px 12px', fontWeight: 700, color: '#f59e0b' }}>{fmtMoney(a.commission_earned, stats.currency)}</td>
+                    <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--warn)' }}>{fmtMoney(a.commission_earned, stats.currency)}</td>
                     <td style={{ padding: '10px 12px', color: 'var(--warn)' }}>{fmtMoney(a.commission_pending, stats.currency)}</td>
                   </tr>
                 ))}
@@ -656,17 +656,17 @@ const RefundPolicyPanel: React.FC = () => {
   const dirty = selected !== saved && selected !== '';
 
   if (loading) {
-    return <SectionCard title="Refund Policy" icon={<Scale size={16} />} accent="#f59e0b"><LoadingRows rows={3} /></SectionCard>;
+    return <SectionCard title="Refund Policy" icon={<Scale size={16} />} accent="var(--warn)"><LoadingRows rows={3} /></SectionCard>;
   }
   if (error) {
-    return <SectionCard title="Refund Policy" icon={<Scale size={16} />} accent="#f59e0b"><ErrorState message={error} onRetry={load} /></SectionCard>;
+    return <SectionCard title="Refund Policy" icon={<Scale size={16} />} accent="var(--warn)"><ErrorState message={error} onRetry={load} /></SectionCard>;
   }
 
   return (
     <SectionCard
       title="Refund Policy"
       icon={<Scale size={16} />}
-      accent="#f59e0b"
+      accent="var(--warn)"
       subtitle="Where a creator's money comes from when a settled sale is refunded"
     >
       <div
@@ -676,7 +676,7 @@ const RefundPolicyPanel: React.FC = () => {
           background: '#f59e0b14', border: '1px solid #f59e0b3a', borderRadius: 10,
         }}
       >
-        <AlertTriangle size={16} color="#f59e0b" style={{ flexShrink: 0, marginTop: 1 }} aria-hidden="true" />
+        <AlertTriangle size={16} color="var(--warn)" style={{ flexShrink: 0, marginTop: 1 }} aria-hidden="true" />
         <div style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.6 }}>
           Once a payout has settled a sale, the creator&rsquo;s share has left the platform.
           If that sale is then refunded, this setting decides where the money comes back from.
@@ -708,7 +708,7 @@ const RefundPolicyPanel: React.FC = () => {
                   // not just the radio dot.
                   minHeight: 44, padding: '14px 16px',
                   background: active ? '#f59e0b14' : 'var(--surface)',
-                  border: `1px solid ${active ? '#f59e0b66' : '#1e293b'}`,
+                  border: `1px solid ${active ? '#f59e0b66' : 'var(--raised)'}`,
                   borderRadius: 10, cursor: 'pointer',
                   transition: 'background 200ms, border-color 200ms',
                 }}
@@ -723,7 +723,7 @@ const RefundPolicyPanel: React.FC = () => {
                   onChange={() => setSelected(opt.value)}
                   style={{
                     width: 18, height: 18, marginTop: 2, flexShrink: 0,
-                    accentColor: '#f59e0b', cursor: 'pointer',
+                    accentColor: 'var(--warn)', cursor: 'pointer',
                   }}
                 />
                 <div style={{ minWidth: 0 }}>
@@ -732,7 +732,7 @@ const RefundPolicyPanel: React.FC = () => {
                     {opt.recommended === 'true' && (
                       <span style={{
                         fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase',
-                        color: '#22c55e', background: '#22c55e1a', border: '1px solid #22c55e3a',
+                        color: 'var(--gain)', background: '#22c55e1a', border: '1px solid #22c55e3a',
                         borderRadius: 999, padding: '2px 8px',
                       }}>
                         Recommended
@@ -774,7 +774,7 @@ const RefundPolicyPanel: React.FC = () => {
         {msg && (
           <span
             role={msgOk ? 'status' : 'alert'}
-            style={{ fontSize: 12.5, color: msgOk ? '#22c55e' : '#ef4444' }}
+            style={{ fontSize: 12.5, color: msgOk ? 'var(--gain)' : 'var(--loss)' }}
           >
             {msg}
           </span>
@@ -866,7 +866,7 @@ const FinancialSection: React.FC = () => {
       )}
 
       {/* ── Tab bar ── */}
-      <div style={{ display: 'flex', gap: 4, marginBottom: 20, background: '#0a1628', border: '1px solid var(--border)', borderRadius: 10, padding: 6, overflowX: 'auto' }}>
+      <div style={{ display: 'flex', gap: 4, marginBottom: 20, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 10, padding: 6, overflowX: 'auto' }}>
         {FIN_TABS.map(t => (
           <button
             key={t.id}
@@ -916,30 +916,30 @@ const FinancialSection: React.FC = () => {
               {revenue && (
                 <>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 12, marginBottom: 20 }}>
-                    <KpiTile label="MRR"           value={fmtMoney(revenue.mrr, revenue.currency)}           icon={<TrendingUp size={18} aria-hidden />} accent="#22c55e" />
-                    <KpiTile label="ARR"           value={fmtMoney(revenue.arr, revenue.currency)}           icon={<Trophy size={18} aria-hidden />} accent="#3b82f6" />
-                    <KpiTile label="Revenue Today" value={fmtMoney(revenue.revenue_today, revenue.currency)} icon={<Banknote size={18} aria-hidden />} accent="#f59e0b" />
-                    <KpiTile label="Revenue MTD"   value={fmtMoney(revenue.revenue_mtd, revenue.currency)}   icon={<BarChart3 size={18} aria-hidden />} accent="#8b5cf6" />
-                    <KpiTile label="New Subs MTD"  value={revenue.new_subs_mtd}                              icon={<Plus size={18} aria-hidden />} accent="#06b6d4" />
-                    <KpiTile label="Cancelled MTD" value={revenue.cancelled_mtd}                             icon={<Minus size={18} aria-hidden />} accent="#ef4444" />
-                    <KpiTile label="Churn Rate"    value={`${Number.isFinite(revenue.churn_rate_pct) ? revenue.churn_rate_pct.toFixed(2) : '—'}%`}           icon={<TrendingDown size={18} aria-hidden />} accent="#f87171" />
-                    <KpiTile label="Avg LTV"       value={fmtMoney(revenue.ltv_avg, revenue.currency)}       icon={<Star size={18} aria-hidden />} accent="#fbbf24" />
+                    <KpiTile label="MRR"           value={fmtMoney(revenue.mrr, revenue.currency)}           icon={<TrendingUp size={18} aria-hidden />} accent="var(--gain)" />
+                    <KpiTile label="ARR"           value={fmtMoney(revenue.arr, revenue.currency)}           icon={<Trophy size={18} aria-hidden />} accent='var(--link)' />
+                    <KpiTile label="Revenue Today" value={fmtMoney(revenue.revenue_today, revenue.currency)} icon={<Banknote size={18} aria-hidden />} accent="var(--warn)" />
+                    <KpiTile label="Revenue MTD"   value={fmtMoney(revenue.revenue_mtd, revenue.currency)}   icon={<BarChart3 size={18} aria-hidden />} accent='var(--accent)' />
+                    <KpiTile label="New Subs MTD"  value={revenue.new_subs_mtd}                              icon={<Plus size={18} aria-hidden />} accent='var(--link)' />
+                    <KpiTile label="Cancelled MTD" value={revenue.cancelled_mtd}                             icon={<Minus size={18} aria-hidden />} accent="var(--loss)" />
+                    <KpiTile label="Churn Rate"    value={`${Number.isFinite(revenue.churn_rate_pct) ? revenue.churn_rate_pct.toFixed(2) : '—'}%`}           icon={<TrendingDown size={18} aria-hidden />} accent="var(--loss)" />
+                    <KpiTile label="Avg LTV"       value={fmtMoney(revenue.ltv_avg, revenue.currency)}       icon={<Star size={18} aria-hidden />} accent="var(--warn)" />
                   </div>
 
                   {/* Subscription KPIs */}
                   {subStats && (
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 12, marginBottom: 20 }}>
-                      <KpiTile label="Active Subscriptions" value={subStats.total_active}    icon={<CheckCircle2 size={18} aria-hidden />} accent="#22c55e" />
-                      <KpiTile label="Trials"               value={subStats.trial_count}     icon={<FlaskConical size={18} aria-hidden />} accent="#06b6d4" />
-                      <KpiTile label="Expiring Soon"        value={subStats.expiring_soon}   icon={<Hourglass size={18} aria-hidden />} accent="#f59e0b" />
-                      <KpiTile label="Cancelled"            value={subStats.cancelled_count} icon={<XCircle size={18} aria-hidden />} accent="#ef4444" />
+                      <KpiTile label="Active Subscriptions" value={subStats.total_active}    icon={<CheckCircle2 size={18} aria-hidden />} accent="var(--gain)" />
+                      <KpiTile label="Trials"               value={subStats.trial_count}     icon={<FlaskConical size={18} aria-hidden />} accent='var(--link)' />
+                      <KpiTile label="Expiring Soon"        value={subStats.expiring_soon}   icon={<Hourglass size={18} aria-hidden />} accent="var(--warn)" />
+                      <KpiTile label="Cancelled"            value={subStats.cancelled_count} icon={<XCircle size={18} aria-hidden />} accent="var(--loss)" />
                     </div>
                   )}
 
-                  <SectionCard title="Revenue by Plan" icon={<CreditCard size={18} aria-hidden />} accent="#8b5cf6">
+                  <SectionCard title="Revenue by Plan" icon={<CreditCard size={18} aria-hidden />} accent='var(--accent)'>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12 }}>
                       {Object.entries(revenue.plan_breakdown).map(([plan, amount]) => (
-                        <div key={plan} style={{ background: 'var(--raised)', borderRadius: 8, padding: '14px 16px', borderLeft: `3px solid ${PLAN_COLORS[plan as Plan] ?? '#475569'}` }}>
+                        <div key={plan} style={{ background: 'var(--raised)', borderRadius: 8, padding: '14px 16px', borderLeft: `3px solid ${PLAN_COLORS[plan as Plan] ?? 'var(--text-muted)'}` }}>
                           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{PLAN_LABELS[plan as Plan] ?? plan}</div>
                           <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: PLAN_COLORS[plan as Plan] ?? 'var(--text-dim)' }}>{fmtMoney(amount, revenue.currency)}</div>
                         </div>
@@ -950,7 +950,7 @@ const FinancialSection: React.FC = () => {
               )}
 
               {/* Payments table */}
-              <SectionCard title="Payment History" icon={<ReceiptText size={18} aria-hidden />} accent="#3b82f6" subtitle={`${payments.length} transactions`}>
+              <SectionCard title="Payment History" icon={<ReceiptText size={18} aria-hidden />} accent='var(--link)' subtitle={`${payments.length} transactions`}>
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
                     <thead>

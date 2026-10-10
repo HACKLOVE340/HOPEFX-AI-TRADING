@@ -70,6 +70,7 @@ class PositionReconciler:
         self,
         session_factory,
         broker=None,
+        risk_manager=None,
         ws_manager=None,
         alert_engine=None,
         interval_seconds: int = 10,
@@ -78,6 +79,7 @@ class PositionReconciler:
     ):
         self._sf = session_factory
         self._broker = broker
+        self._risk_manager = risk_manager
         self._ws = ws_manager
         self._alert_engine = alert_engine
         self._interval = interval_seconds
@@ -115,15 +117,9 @@ class PositionReconciler:
         except ImportError:
             return
 
-        with self._sf() as session:
-            db_positions = session.query(DBPosition).filter_by(status="open").all()
-
-        if not db_positions:
-            return
-
-        # Fetch broker positions if available. Keep fetch success separate from
-        # mapping truthiness: an honest empty broker book must detect DB-only
-        # positions, while a failed fetch must remain an unknown state.
+        # The broker snapshot is the authority for exposure.  A successful
+        # snapshot, including an honest empty list, is the only event allowed
+        # to clear the RiskManager's restart-persistent unknown-state latch.
         broker_positions: dict = {}
         broker_snapshot_available = False
         if self._broker and hasattr(self._broker, "get_positions"):
@@ -133,18 +129,33 @@ class PositionReconciler:
                     raw = await raw
                 if raw is None:
                     raise RuntimeError("broker returned no position snapshot")
-                broker_positions = {}
-                for position in raw or []:
-                    if isinstance(position, dict):  # noqa: SIM108 — explicit branch is audit-critical
+                raw_positions = list(raw)
+                for position in raw_positions:
+                    if isinstance(position, dict):  # noqa: SIM108 — audit-critical branch
                         symbol = position.get("symbol")
                     else:
                         symbol = getattr(position, "symbol", None)
-
                     if symbol:
                         broker_positions[str(symbol)] = position
                 broker_snapshot_available = True
+                if self._risk_manager is not None:
+                    self._risk_manager.clear_position_state_unknown(raw_positions)
             except Exception as exc:
                 logger.warning("Could not fetch broker positions: %s", exc)
+                if self._risk_manager is not None:
+                    self._risk_manager.mark_position_state_unknown(
+                        f"authoritative broker position snapshot unavailable: {exc}",
+                    )
+        elif self._risk_manager is not None:
+            self._risk_manager.mark_position_state_unknown(
+                "authoritative broker position source is not configured",
+            )
+
+        with self._sf() as session:
+            db_positions = session.query(DBPosition).filter_by(status="open").all()
+
+        if not db_positions:
+            return
 
         # Fetch latest prices and update unrealized P&L
         updated = 0
@@ -282,9 +293,9 @@ class PositionReconciler:
                 )
                 logger.critical("RECONCILE_KILL: %s", reason)
                 try:
-                    from kill_switch import KillSwitch
+                    from kill_switch import get_kill_switch
 
-                    KillSwitch().activate(reason)
+                    get_kill_switch().activate(reason)
                 except Exception as ks_exc:
                     logger.error("Could not activate kill switch on reconciliation breach: %s", ks_exc)
         except Exception as exc:

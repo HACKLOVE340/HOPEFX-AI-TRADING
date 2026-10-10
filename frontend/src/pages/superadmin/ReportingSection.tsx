@@ -117,14 +117,14 @@ const ReportingSection: React.FC = () => {
       <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
-        <KpiTile label="Total Reports" value={reports.length} icon={<BarChart3 size={18} aria-hidden />} accent="#60a5fa" />
-        <KpiTile label="Completed" value={completed} icon={<CheckCircle2 size={18} aria-hidden />} accent="#22c55e" />
+        <KpiTile label="Total Reports" value={reports.length} icon={<BarChart3 size={18} aria-hidden />} accent='var(--focus)' />
+        <KpiTile label="Completed" value={completed} icon={<CheckCircle2 size={18} aria-hidden />} accent="var(--gain)" />
         <KpiTile label="Generating" value={generating} icon={<Hourglass size={18} aria-hidden />} accent={generating > 0 ? '#fbbf24' : '#475569'} />
-        <KpiTile label="Total Size" value={`${(totalSizeKb / 1024).toFixed(1)} MB`} icon={<Save size={18} aria-hidden />} accent="#a78bfa" />
+        <KpiTile label="Total Size" value={`${(totalSizeKb / 1024).toFixed(1)} MB`} icon={<Save size={18} aria-hidden />} accent="var(--ai-model)" />
       </div>
 
       {/* Generate */}
-      <SectionCard title="Generate Report" icon={<TrendingUp size={18} aria-hidden />} accent="#60a5fa"
+      <SectionCard title="Generate Report" icon={<TrendingUp size={18} aria-hidden />} accent='var(--focus)'
         subtitle="Trigger on-demand report generation">
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div style={{ width: 180 }}>
@@ -153,15 +153,15 @@ const ReportingSection: React.FC = () => {
             label="Generate Report"
             onClick={generate}
             loading={busy === 'generate'}
-            accent="#60a5fa"
+            accent='var(--focus)'
           />
         </div>
       </SectionCard>
 
       {/* Report list */}
-      <SectionCard title="Generated Reports" icon={<ClipboardList size={18} aria-hidden />} accent="#a78bfa" noPad
+      <SectionCard title="Generated Reports" icon={<ClipboardList size={18} aria-hidden />} accent="var(--ai-model)" noPad
         actions={
-          <ActionBtn label="Refresh" onClick={load} accent="#475569" size="sm" />
+          <ActionBtn label="Refresh" onClick={load} accent="var(--text-muted)" size="sm" />
         }>
         {reports.length === 0 ? (
           <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 32 }}>
@@ -205,14 +205,14 @@ const ReportingSection: React.FC = () => {
                           label="Download"
                           onClick={() => download(r)}
                           loading={busy === r.report_id}
-                          accent="#22c55e"
+                          accent="var(--gain)"
                           size="sm"
                         />
                       )}
                       <ActionBtn
                         label="Delete"
                         onClick={() => setDeleteConfirm(r.report_id)}
-                        accent="#f87171"
+                        accent="var(--loss)"
                         size="sm"
                       />
                     </div>

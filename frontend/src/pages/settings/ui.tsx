@@ -65,7 +65,7 @@ export const Toggle: React.FC<ToggleProps> = ({ id, label, description, checked,
                  focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)]"
       style={{
         width: 44, height: 24, borderRadius: 12, flexShrink: 0, marginLeft: 16,
-        background: checked ? '#22c55e' : '#374151',
+        background: checked ? 'var(--gain)' : '#374151',
         position: 'relative', cursor: disabled ? 'not-allowed' : 'pointer',
         transition: 'background 0.2s',
       }}
@@ -140,7 +140,7 @@ export const Input: React.FC<InputProps> = ({ icon, style, ...props }) => (
         transition: 'border-color 0.15s',
         ...style,
       }}
-      onFocus={(e) => { e.currentTarget.style.borderColor = '#3b82f6'; props.onFocus?.(e); }}
+      onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--link)'; props.onFocus?.(e); }}
       onBlur={(e) => { e.currentTarget.style.borderColor = '#334155'; props.onBlur?.(e); }}
     />
   </div>
@@ -182,7 +182,7 @@ interface CardProps {
 export const Card: React.FC<CardProps> = ({ children, style, danger }) => (
   <div style={{
     background: 'var(--raised)',
-    border: `1px solid ${danger ? '#7f1d1d' : '#334155'}`,
+    border: `1px solid ${danger ? 'var(--loss)' : 'var(--border-strong)'}`,
     borderRadius: 12, padding: '20px 24px', marginBottom: 16,
     ...style,
   }}>
@@ -226,7 +226,7 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 export const Button: React.FC<ButtonProps> = ({
   variant = 'primary', size = 'md', loading, children, style, disabled, ...props
 }) => {
-  const bg = variant === 'primary' ? '#3b82f6'
+  const bg = variant === 'primary' ? 'var(--link)'
     : variant === 'danger' ? '#dc2626'
     : variant === 'secondary' ? '#1e293b'
     : 'transparent';
@@ -278,7 +278,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, label }) => {
     ok:      { bg: '#052e16', border: '#166534', text: '#22c55e' },
     error:   { bg: '#450a0a', border: '#7f1d1d', text: '#f87171' },
     warning: { bg: '#451a03', border: '#78350f', text: '#fbbf24' },
-    info:    { bg: '#0c1a2e', border: '#1e3a5f', text: '#60a5fa' },
+    info:    { bg: '#0c1a2e', border: 'var(--accent-soft)', text: 'var(--focus)' },
   }[status];
   return (
     <span style={{
@@ -318,7 +318,7 @@ export const SaveBar: React.FC<SaveBarProps> = ({ onSave, saving, saved, error }
       </span>
     )}
     {saved && !saving && (
-      <span role="status" style={{ fontSize: 'var(--fs-body)', color: '#22c55e', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <span role="status" style={{ fontSize: 'var(--fs-body)', color: 'var(--gain)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
         <Check size={14} strokeWidth={2.5} aria-hidden /> Saved
       </span>
     )}

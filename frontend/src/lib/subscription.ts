@@ -205,9 +205,9 @@ export const PLAN_LABELS: Record<Plan, string> = {
 
 export const PLAN_COLORS: Record<Plan, string> = {
   free:         '#475569',
-  starter:      '#3b82f6',
-  professional: '#8b5cf6',
-  enterprise:   '#06b6d4',
+  starter:      'var(--link)',
+  professional: 'var(--accent)',
+  enterprise:   'var(--link)',
   elite:        '#f59e0b',
 };
 
@@ -225,14 +225,14 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 
 export const ROLE_COLORS: Record<UserRole, string> = {
   user:       '#475569',
-  trader:     '#3b82f6',
-  admin:      '#8b5cf6',
+  trader:     'var(--link)',
+  admin:      'var(--accent)',
   superadmin: '#ef4444',
 };
 
 export const ROLE_BADGE_STYLES: Record<UserRole, { bg: string; color: string; border: string }> = {
   user:       { bg: '#1e293b', color: '#94a3b8', border: '#334155' },
-  trader:     { bg: '#1e3a5f', color: '#60a5fa', border: '#1d4ed8' },
+  trader:     { bg: 'var(--accent-soft)', color: 'var(--focus)', border: 'var(--accent)' },
   admin:      { bg: '#2e1065', color: '#c084fc', border: '#7c3aed' },
   superadmin: { bg: '#450a0a', color: '#fca5a5', border: '#dc2626' },
 };

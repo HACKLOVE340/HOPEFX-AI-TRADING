@@ -216,7 +216,7 @@ const s: Record<string, React.CSSProperties> = {
     transition: 'color 0.4s ease',
   },
   gaugeTrack: {
-    position: 'relative', height: 6, background: '#1a2e4a',
+    position: 'relative', height: 6, background: 'var(--raised)',
     borderRadius: 3, overflow: 'visible',
   },
   gaugeFill: {

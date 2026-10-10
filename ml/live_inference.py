@@ -46,7 +46,9 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-_SAVED = Path(__file__).parent / "saved_models"
+from ml.model_paths import model_dir as _model_dir
+
+_SAVED = _model_dir()
 _MIN_BARS = 100  # minimum bars for reliable feature computation
 _CACHE_TTL = int(os.getenv("FEATURE_CACHE_TTL_SECONDS", "60"))  # 1-minute default
 _CACHE_PREFIX = "hopefx:features:"
@@ -577,25 +579,34 @@ class AdvancedModelPredictor:
                 return 0.5
             X = numeric_X
 
-            proba = self._model.predict_proba(X)
-            prob_up = float(proba[0][1]) if proba.shape[1] > 1 else float(proba[0][0])
-            # Record only the exact finite matrix that was actually scored —
-            # assigned AFTER the model returns, not before it is called.
-            #
-            # Set before the call, this line claimed a measurement that had not
-            # happened: a model that raised part-way through left the flag set
-            # while `predict_proba` returned 0.5, so `last_scored_features` was
-            # non-None for a call that produced nothing. Downstream in
-            # `core/signal_engine._model_score_was_measured` that is read as
-            # "the model scored", and an unmeasured 0.5 is then blended into a
-            # direction. The flag has to mean "the model returned a
-            # probability", not "we got as far as asking it".
-            #
-            # Every failure path above and below still leaves it clear, which
-            # is what the drift guard relies on (S4-01: it must not check the
-            # previous call's vector after a call that did not score).
+            # Resolve the positive-class column from the fitted estimator's
+            # declared classes. Assuming column 1 is P(1) silently reverses a
+            # valid classifier with classes_ == [1, 0], while accepting a
+            # one-class output invents a probability for an unknown contract.
+            classes = getattr(self._model, "classes_", None)
+            if classes is None and hasattr(self._model, "steps") and self._model.steps:
+                classes = getattr(self._model.steps[-1][1], "classes_", None)
+            labels = np.asarray(classes).tolist() if classes is not None else None
+            if (
+                not isinstance(labels, list)
+                or len(labels) != 2
+                or any(isinstance(label, (bool, np.bool_)) or not isinstance(label, (int, np.integer)) for label in labels)
+                or set(int(label) for label in labels) != {0, 1}
+            ):
+                raise ValueError("model classes_ must declare the exact binary label set {0, 1}")
+
+            proba = np.asarray(self._model.predict_proba(X), dtype=float)
+            if proba.shape != (1, 2):
+                raise ValueError(f"predict_proba returned shape {proba.shape}, expected (1, 2)")
+            positive_index = labels.index(1)
+            prob_up = float(proba[0, positive_index])
+            if not np.isfinite(prob_up) or not 0.0 <= prob_up <= 1.0:
+                raise ValueError("positive-class probability is not finite and within [0, 1]")
+
+            # Publish the exact feature matrix only after a valid score exists.
+            # InferenceEngine treats None as an abstention marker.
             self._last_scored_features = X.copy()
-            return float(np.clip(prob_up, 0.0, 1.0))
+            return prob_up
         except Exception as exc:
             logger.warning("Model predict_proba failed: %s", exc)
             return 0.5
@@ -647,8 +658,8 @@ class AdvancedModelPredictor:
 _predictor: AdvancedModelPredictor | None = None
 
 
-def _install_advanced_predictor(predictor: AdvancedModelPredictor) -> None:
-    """Install a verified hot-reload candidate into the module singleton."""
+def _install_advanced_predictor(predictor: AdvancedModelPredictor | None) -> None:
+    """Install a verified hot-reload candidate, or clear a refused singleton."""
     global _predictor
     _predictor = predictor
 

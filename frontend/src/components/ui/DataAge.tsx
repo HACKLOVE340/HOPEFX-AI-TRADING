@@ -46,7 +46,7 @@ export function DataAge({
       style={{
         fontSize: 'var(--fs-label)',
         fontFamily: 'monospace',
-        color: stale ? '#ffb800' : 'var(--text-muted)',
+        color: stale ? 'var(--warn)' : 'var(--text-muted)',
       }}
     >
       {label ? `${label} ` : ''}

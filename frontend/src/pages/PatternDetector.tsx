@@ -110,9 +110,9 @@ const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) =
         </div>
         <span style={{
           fontSize: 'var(--fs-label)', fontWeight: 700, padding: '3px 8px', borderRadius: 20,
-          background: neutral ? 'var(--raised)' : bullish ? '#14532d' : '#450a0a',
+          background: neutral ? 'var(--raised)' : bullish ? 'var(--gain)' : 'var(--loss)',
           color: dirColor,
-          border: `1px solid ${neutral ? '#334155' : bullish ? '#166534' : '#7f1d1d'}`,
+          border: `1px solid ${neutral ? 'var(--border-strong)' : bullish ? '#166534' : 'var(--loss)'}`,
           textTransform: 'uppercase',
           letterSpacing: '0.05em',
         }}>
@@ -321,7 +321,7 @@ const PatternDetector: React.FC = () => {
               step={0.1}
               value={minConf}
               onChange={e => setMinConf(parseFloat(e.target.value))}
-              style={{ width: 140, accentColor: '#3b82f6', cursor: 'pointer' }}
+              style={{ width: 140, accentColor: 'var(--link)', cursor: 'pointer' }}
             />
           </div>
 
@@ -362,7 +362,7 @@ const PatternDetector: React.FC = () => {
             /* Detection never ran — say so, rather than reporting a clean negative. */
             <div style={s.center}>
               <span style={{ fontSize: 32, marginBottom: 12 }}><TrendingDown size="1em" aria-hidden /></span>
-              <p style={{ color: '#facc15', fontSize: 'var(--fs-body)', textAlign: 'center', maxWidth: 460, lineHeight: 1.7 }}>
+              <p style={{ color: 'var(--warn)', fontSize: 'var(--fs-body)', textAlign: 'center', maxWidth: 460, lineHeight: 1.7 }}>
                 Insufficient price history for{' '}
                 <strong style={{ color: '#fde68a' }}>{data.symbol}</strong> / {timeframe}
                 {typeof data.bars === 'number' ? ` — only ${data.bars} bar${data.bars === 1 ? '' : 's'}` : ''}.
@@ -445,10 +445,10 @@ const s: Record<string, React.CSSProperties> = {
     color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: '5px 9px', cursor: 'pointer',
     fontWeight: 500,
   },
-  tfBtnActive: { background: '#3b82f6', border: '1px solid #3b82f6', color: '#fff' },
+  tfBtnActive: { background: 'var(--link)', border: '1px solid #3b82f6', color: '#fff' },
 
   scanBtn: {
-    background: '#3b82f6', border: 'none', borderRadius: 8,
+    background: 'var(--link)', border: 'none', borderRadius: 8,
     color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600,
     padding: '9px 22px', cursor: 'pointer', whiteSpace: 'nowrap',
   },
@@ -471,7 +471,7 @@ const s: Record<string, React.CSSProperties> = {
   spinner: {
     width: 32, height: 32,
     border: '3px solid var(--border-strong)',
-    borderTopColor: '#3b82f6',
+    borderTopColor: 'var(--link)',
     borderRadius: '50%',
     animation: 'spin 0.8s linear infinite',
   },

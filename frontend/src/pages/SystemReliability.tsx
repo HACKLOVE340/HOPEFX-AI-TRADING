@@ -19,7 +19,7 @@ const SR_CROSS_LINKS = [
   { label: 'Auto-Heal',           href: '/auto-heal',          icon: Stethoscope, color: '#34d399' },
   { label: 'Security Dashboard',  href: '/security',           icon: Shield, color: '#f59e0b' },
   { label: 'Audit Log',           href: '/audit',              icon: Search, color: 'var(--ai-model)' },
-  { label: 'Admin Panel',         href: '/admin',              icon: Wrench, color: '#60a5fa' },
+  { label: 'Admin Panel',         href: '/admin',              icon: Wrench, color: 'var(--focus)' },
 ];
 
 const SystemReliabilitySection = lazy(
@@ -34,7 +34,7 @@ const Fallback: React.FC = () => (
   }}>
     <div style={{
       width: 20, height: 20, border: '2px solid var(--border-strong)',
-      borderTopColor: '#3b82f6', borderRadius: '50%',
+      borderTopColor: 'var(--link)', borderRadius: '50%',
       animation: 'spin 0.7s linear infinite',
     }} />
     Loading System Reliability Dashboard…

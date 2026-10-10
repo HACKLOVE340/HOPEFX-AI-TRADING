@@ -855,7 +855,7 @@ const TabBar: React.FC<{ active: string; onChange: (t: string) => void }> = ({ a
         style={{
           padding: '7px 14px', borderRadius: 8, border: 'none', cursor: 'pointer',
           fontSize: 'var(--fs-body)', fontWeight: active === t.id ? 700 : 500,
-          background: active === t.id ? '#1e3a5f' : 'var(--raised)',
+          background: active === t.id ? 'var(--accent-soft)' : 'var(--raised)',
           color: active === t.id ? 'var(--link)' : 'var(--text-dim)',
           transition: 'all 0.15s',
         }}
@@ -1313,8 +1313,8 @@ const PaperTradingTab: React.FC<{ cfg: PlatformConfig; set: (p: Partial<Platform
 const KillSwitchTab: React.FC<{ cfg: PlatformConfig; set: (p: Partial<PlatformConfig>) => void }> = ({ cfg, set }) => (
   <Card danger>
     <SectionHeader icon={<OctagonAlert size={18} aria-hidden />} title="Global Kill Switch" desc="kill_switch.py — immediately halts all trading across all pods" />
-    <div style={{ marginBottom: 12, background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, padding: '12px 16px' }}>
-      <div style={{ fontSize: 'var(--fs-body)', color: '#fca5a5', fontWeight: 600 }}>
+    <div style={{ marginBottom: 12, background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px' }}>
+      <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', fontWeight: 600 }}>
         <AlertTriangle size="1em" aria-hidden /> Activating the kill switch immediately stops all live trading, cancels pending orders, and blocks new order submission across all running pods.
       </div>
     </div>
@@ -1331,8 +1331,8 @@ const KillSwitchTab: React.FC<{ cfg: PlatformConfig; set: (p: Partial<PlatformCo
 // ── Auto-Healing & Self-Repair section ────────────────────────────────────────
 
 const TEST_CATEGORY_META: { key: string; label: string; desc: string; accent: string }[] = [
-  { key: 'unit',        label: 'Unit Tests',        desc: 'Fast isolated tests for individual functions and classes', accent: '#3b82f6' },
-  { key: 'api',         label: 'API Tests',         desc: 'FastAPI endpoint integration tests', accent: '#8b5cf6' },
+  { key: 'unit',        label: 'Unit Tests',        desc: 'Fast isolated tests for individual functions and classes', accent: 'var(--link)' },
+  { key: 'api',         label: 'API Tests',         desc: 'FastAPI endpoint integration tests', accent: 'var(--accent)' },
   { key: 'broker',      label: 'Broker Tests',      desc: 'Broker connector and order routing tests', accent: '#f59e0b' },
   { key: 'risk',        label: 'Risk Tests',        desc: 'Risk manager, gatekeeper, and drawdown tests', accent: '#ef4444' },
   { key: 'ml',          label: 'ML / AI Tests',     desc: 'Model inference, training pipeline, and signal filter tests', accent: '#10b981' },
@@ -1906,7 +1906,7 @@ const ChainLegRow: React.FC<{
       <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
         {index === 0 ? 'Primary' : `Fallback ${index}`}
       </div>
-      <div style={{ fontSize: 'var(--fs-label)', color: reachable === undefined ? 'var(--text-faint)' : reachable ? '#22c55e' : 'var(--loss)', marginTop: 2 }}>
+      <div style={{ fontSize: 'var(--fs-label)', color: reachable === undefined ? 'var(--text-faint)' : reachable ? 'var(--gain)' : 'var(--loss)', marginTop: 2 }}>
         {reachable === undefined ? 'unknown' : reachable ? 'credential present' : 'no credential'}
       </div>
     </div>
@@ -2267,7 +2267,7 @@ const SmtpTab: React.FC<{ cfg: PlatformConfig; set: (p: Partial<PlatformConfig>)
             {testing ? 'Testing…' : <><Plug size="1em" aria-hidden /> Test SMTP Connection</>}
           </Button>
           {testResult && (
-            <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: testResult === 'ok' ? '#22c55e' : '#ef4444' }}>
+            <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: testResult === 'ok' ? 'var(--gain)' : 'var(--loss)' }}>
               {testResult === 'ok' ? <CircleCheck size="1em" aria-hidden /> : <CircleX size="1em" aria-hidden />} {testMsg}
             </span>
           )}
@@ -2493,7 +2493,7 @@ const InfrastructureTab: React.FC = () => {
             role="alertdialog"
             aria-label="Confirm full cache flush"
             style={{
-              background: '#450a0a', border: '1px solid #dc2626', borderRadius: 8,
+              background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8,
               padding: '12px 14px', marginBottom: 12,
             }}
           >
@@ -2674,8 +2674,8 @@ const DiagnosticsTab: React.FC = () => {
         <Card>
           <SectionHeader icon={<AlertTriangle size={18} aria-hidden />} title="Top Issues" />
           {(summary.top_issues as Array<Record<string,string>>).map((issue, i) => (
-            <div key={i} style={{ padding: '10px 14px', borderRadius: 8, background: '#450a0a', border: '1px solid #dc262633', marginBottom: 8 }}>
-              <div style={{ fontWeight: 600, fontSize: 'var(--fs-body)', color: '#fca5a5' }}>{issue.check_name}</div>
+            <div key={i} style={{ padding: '10px 14px', borderRadius: 8, background: 'var(--loss)', border: '1px solid #dc262633', marginBottom: 8 }}>
+              <div style={{ fontWeight: 600, fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>{issue.check_name}</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 }}>{issue.message}</div>
               {issue.remediation && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 4 }}>Fix: {issue.remediation}</div>}
             </div>
@@ -2692,14 +2692,14 @@ const DiagnosticsTab: React.FC = () => {
             <div key={i} style={{
               display: 'flex', justifyContent: 'space-between', alignItems: 'center',
               padding: '8px 12px', borderRadius: 6, marginBottom: 4,
-              background: r.status === 'ok' ? '#052e16' : r.status === 'warning' ? '#451a03' : '#450a0a',
+              background: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? '#451a03' : 'var(--loss)',
               border: `1px solid ${r.status === 'ok' ? '#16a34a33' : r.status === 'warning' ? '#d9770633' : '#dc262633'}`,
             }}>
               <div>
                 <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{r.check_name}</span>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>{r.message}</div>
               </div>
-              <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: r.status === 'ok' ? '#22c55e' : r.status === 'warning' ? '#f59e0b' : '#ef4444', textTransform: 'uppercase', flexShrink: 0, marginLeft: 12 }}>
+              <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? 'var(--warn)' : 'var(--loss)', textTransform: 'uppercase', flexShrink: 0, marginLeft: 12 }}>
                 {r.status}
               </span>
             </div>
@@ -2866,7 +2866,7 @@ const PlatformConfiguration: React.FC = () => {
 
   if (loading) return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: 32 }}>
-      <div style={{ width: 20, height: 20, border: '2px solid var(--border-strong)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+      <div style={{ width: 20, height: 20, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       Loading platform configuration…
     </div>
   );
@@ -2905,8 +2905,8 @@ const PlatformConfiguration: React.FC = () => {
       {validationResult && (
         <div style={{
           marginBottom: 16, padding: '12px 16px', borderRadius: 10,
-          background: validationResult.valid ? '#052e16' : '#450a0a',
-          border: `1px solid ${validationResult.valid ? '#16a34a' : '#dc2626'}`,
+          background: validationResult.valid ? 'var(--gain)' : 'var(--loss)',
+          border: `1px solid ${validationResult.valid ? 'var(--gain)' : 'var(--loss)'}`,
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: validationResult.issues.length > 0 ? 10 : 0 }}>
             <span style={{ fontWeight: 700, fontSize: 'var(--fs-body)', color: validationResult.valid ? 'var(--gain)' : 'var(--loss)' }}>
@@ -2919,7 +2919,7 @@ const PlatformConfiguration: React.FC = () => {
           {validationResult.issues.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {validationResult.issues.map((issue, i) => (
-                <div key={i} style={{ fontSize: 'var(--fs-body)', color: issue.severity === 'error' ? '#fca5a5' : '#fde68a' }}>
+                <div key={i} style={{ fontSize: 'var(--fs-body)', color: issue.severity === 'error' ? 'var(--loss)' : '#fde68a' }}>
                   <span style={{ fontWeight: 700, textTransform: 'uppercase', marginRight: 6 }}>[{issue.severity}]</span>
                   <span style={{ color: 'var(--text-dim)', marginRight: 4 }}>{issue.field}:</span>
                   {issue.message}

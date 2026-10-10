@@ -35,7 +35,7 @@ const SECTIONS: DocSection[] = [
     id: 'getting-started',
     icon: <Zap size={18} />,
     title: 'Getting Started',
-    color: '#00d4ff',
+    color: 'var(--link)',
     entries: [
       { label: 'Installation',              href: `${GITHUB_BASE}/INSTALLATION.md`,              external: true },
       { label: 'Quick Start',               href: `${GITHUB_BASE}/QUICKSTART.md`,                external: true },
@@ -48,7 +48,7 @@ const SECTIONS: DocSection[] = [
     id: 'trading',
     icon: <BarChart2 size={18} />,
     title: 'Trading & Strategies',
-    color: '#a855f7',
+    color: 'var(--accent)',
     entries: [
       { label: 'Sample Strategies',     href: `${GITHUB_BASE}/SAMPLE_STRATEGIES.md`,      external: true },
       { label: 'Order Flow Guide',      href: `${GITHUB_BASE}/ORDER_FLOW_GUIDE.md`,        external: true },
@@ -61,7 +61,7 @@ const SECTIONS: DocSection[] = [
     id: 'ml',
     icon: <Brain size={18} />,
     title: 'ML & AI',
-    color: '#00ff88',
+    color: 'var(--gain)',
     entries: [
       { label: 'Model Performance', href: `${GITHUB_BASE}/model_performance.md`, external: true },
       { label: 'ML Guide',          href: `${GITHUB_BASE}/ML_GUIDE.md`,          external: true },
@@ -72,7 +72,7 @@ const SECTIONS: DocSection[] = [
     id: 'risk',
     icon: <Shield size={18} />,
     title: 'Risk & Live Trading',
-    color: '#ff3b5c',
+    color: 'var(--loss)',
     entries: [
       { label: 'Risk Management',  href: `${GITHUB_BASE}/RISK_MANAGEMENT.md`,  external: true },
       { label: 'Live Trading Gate', href: `${GITHUB_BASE}/live_trading_gate.md`, external: true },
@@ -95,7 +95,7 @@ const SECTIONS: DocSection[] = [
     id: 'ops',
     icon: <Settings size={18} />,
     title: 'Operations',
-    color: '#06b6d4',
+    color: 'var(--link)',
     entries: [
       { label: 'Deployment',     href: `${GITHUB_BASE}/DEPLOYMENT.md`,     external: true },
       { label: 'Grafana Setup',  href: `${GITHUB_BASE}/GRAFANA_SETUP.md`,  external: true },
@@ -121,7 +121,7 @@ const SECTIONS: DocSection[] = [
     id: 'platform',
     icon: <Users size={18} />,
     title: 'Platform Status',
-    color: '#8b5cf6',
+    color: 'var(--accent)',
     entries: [
       { label: 'System Status',  href: '/status' },
       { label: 'Terms of Service', href: '/terms' },
@@ -252,7 +252,7 @@ const DocsPage: React.FC = () => {
               <span style={{
                 display: 'inline-flex', alignItems: 'center', gap: 6,
                 background: '#00ff8810', border: '1px solid #00ff8830',
-                color: '#00ff88', fontSize: 'var(--fs-body)', fontWeight: 600,
+                color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600,
                 padding: '4px 12px', borderRadius: 20,
               }}>
                 <Activity size={11} />
@@ -378,7 +378,7 @@ const DocsPage: React.FC = () => {
 
         {/* Quick navigation */}
         <CrossLinkBar title="Quick Links" style={{ marginBottom: 32 }} links={[
-          { label: 'Dashboard',    href: '/dashboard',  icon: BarChart3, color: '#3b82f6' },
+          { label: 'Dashboard',    href: '/dashboard',  icon: BarChart3, color: 'var(--link)' },
           { label: 'Trade',        href: '/trade',      icon: Zap, color: '#4ade80' },
           { label: 'Pricing',      href: '/pricing',    icon: Banknote, color: '#f59e0b' },
           { label: 'Status',       href: '/status',     icon: CircleDot, color: '#22c55e' },
