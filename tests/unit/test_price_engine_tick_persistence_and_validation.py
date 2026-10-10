@@ -119,7 +119,16 @@ def test_validation_of_an_empty_list_returns_it_unchanged():
     assert _engine()._validate_ohlcv_list([], "BTC-USD") == []
 
 
-def test_validation_falls_back_to_the_input_when_the_validator_is_unavailable(monkeypatch):
+def test_validation_returns_nothing_when_the_validator_is_unavailable(monkeypatch):
+    """Renamed and inverted for safety finding 2.5b.
+
+    This asserted `is bars` — the input handed straight back — on the reasoning
+    that a validator that cannot run is "non-fatal for the live feed". It is
+    non-fatal; it is not harmless. Returning the input means the caller cannot
+    tell checked data from unchecked data, and this is the branch that silently
+    disabled all OHLCV validation while a dependency was missing. Bars that
+    were never examined are now absent rather than acceptable.
+    """
     from data_layer import validation
 
     def _boom(*a, **k):
@@ -127,4 +136,7 @@ def test_validation_falls_back_to_the_input_when_the_validator_is_unavailable(mo
 
     monkeypatch.setattr(validation, "validate_ohlcv", _boom)
     bars = [OHLCV(timestamp=1, open=10, high=12, low=9, close=11, volume=5)]
-    assert _engine()._validate_ohlcv_list(bars, "BTC-USD") is bars
+    eng = _engine()
+
+    assert eng._validate_ohlcv_list(bars, "BTC-USD") == []
+    assert eng._ohlcv_validation_failures == 1, "and the omission is counted, not just logged"

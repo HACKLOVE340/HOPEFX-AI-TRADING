@@ -840,3 +840,10 @@ kind = "runtime_guard"
 runs = "auth/router.py:activate_free_tier;api/billing.py:grant_free_trial"
 evidence = "tests/unit/test_auth_free_tier_activation.py"
 injected = "Restore the pre-repair handler and an anonymous caller with no token gets a 201 and a subscription created against the user_id they chose from the body. Control tests keep the repair honest: a successful activation still grants the same STARTER trial as the billing route, an existing subscription is still not duplicated, and the referral is attributed to the token subject. Safety finding 2.10. The gate itself was tightened too — the route is removed from the intentionally-public whitelist in tests/unit/test_auth_coverage_ext.py and from KNOWN_PUBLIC in scripts/ci/gate_a_auth_coverage.py, so a regression would now be caught rather than whitelisted."
+
+[[gate]]
+id = "ohlcv_validation_fails_closed_when_it_cannot_run"
+kind = "runtime_guard"
+runs = "data/real_time_price_engine.py:RealTimePriceEngine._validate_ohlcv_list"
+evidence = "tests/unit/test_price_engine_ohlcv_validation_fails_closed.py"
+injected = "Restore `except Exception: return bars` and the unchecked input comes straight back — the same list object, no bad bar required, only a validator that cannot run. Control tests keep the repair honest: valid bars still pass through when validation works, and an empty list stays empty. Safety finding 2.5b."

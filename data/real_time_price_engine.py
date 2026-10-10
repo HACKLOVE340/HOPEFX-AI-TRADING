@@ -645,6 +645,13 @@ class RealTimePriceEngine:
         self._tick_buffer: deque = deque(maxlen=self._tick_batch_size * 4)
         self._tick_buffer_lock = asyncio.Lock()
 
+        # How many times OHLCV validation could not run at all. Kept as a
+        # counter rather than left to the logs alone because a log line nobody
+        # reads is not observability: this is checkable, and a non-zero value
+        # means the engine has been handing out no bars instead of unchecked
+        # ones, which an operator needs to be able to see.
+        self._ohlcv_validation_failures: int = 0
+
     async def start(self):
         """Start price engine"""
         logger.info("Starting price engine for %s symbols", len(self.symbols))
@@ -1237,7 +1244,10 @@ class RealTimePriceEngine:
         Validate a list of OHLCV namedtuples/objects.
 
         Converts to DataFrame, runs validate_ohlcv, then converts back.
-        Returns the original list unchanged if validation is unavailable.
+        Returns an empty list if validation is unavailable or fails: bars
+        that were never checked are not handed to a caller that will
+        trade on them. `self._ohlcv_validation_failures` counts how often
+        that happened, so the condition is observable rather than silent.
         """
         if not bars:
             return bars
@@ -1293,8 +1303,36 @@ class RealTimePriceEngine:
                 )
                 return []
             return validated
-        except Exception:  # nosec B110 — validation is non-fatal for live feed
-            return bars
+        except ImportError as exc:
+            # Validation could not run at all — a missing dependency, most
+            # likely. It is tempting to treat that as "non-fatal for the live
+            # feed" and carry on with the unchecked bars, and that is exactly
+            # what this branch used to do. It is how OHLCV validation was
+            # silently disabled for a period: the import failed, every bar was
+            # returned unverified, and the tests still passed because they were
+            # no longer exercising anything.
+            #
+            # The comment was half right — a validation crash should not take
+            # the feed down. It was wrong about the remedy. Not crashing is not
+            # the same as passing along data that was never checked.
+            self._ohlcv_validation_failures += 1
+            logger.critical(
+                "OHLCV validation unavailable for %s (%s) — returning no bars rather than %d unvalidated ones",
+                symbol,
+                exc,
+                len(bars),
+            )
+            return []
+        except Exception as exc:
+            self._ohlcv_validation_failures += 1
+            logger.error(
+                "OHLCV validation failed for %s (%s: %s) — returning no bars rather than %d unvalidated ones",
+                symbol,
+                type(exc).__name__,
+                exc,
+                len(bars),
+            )
+            return []
 
     async def _monitor_loop(self):
         """Monitor feed health"""
