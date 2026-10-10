@@ -36,6 +36,8 @@ import { PresencePanel } from '../components/ai/PresencePanel';
 import { hubEnabled } from '../hub/flag';
 import { PanelSkeleton } from '../components/ui/Skeleton';
 import { DefensiveIntelligencePanel, type DefensiveIntelligenceData } from '../components/ai/DefensiveIntelligencePanel';
+import { BoundedAgentTrace } from '../components/ai/BoundedAgentTrace';
+import { DefenderContextPanel } from '../components/ai/DefenderContextPanel';
 import { aiCoreApi } from '../hooks/useApi';
 
 // ── shared visual language (matches the intelligence workspaces) ──────────────
@@ -431,6 +433,26 @@ export const AICore: React.FC = () => {
             isError={defensiveIntelligence.isError}
             onRetry={() => void defensiveIntelligence.refetch()}
           />
+        </Section>
+      )}
+
+      {tab === 'Overview' && (
+        <Section
+          title="Bounded agent trace"
+          icon={Brain}
+          note="The AI can perceive, correlate, plan a review, and retain audit context. The executor stage is deliberately limited to safe review-task context; external execution remains refused."
+        >
+          <BoundedAgentTrace data={defensiveIntelligence.data} />
+        </Section>
+      )}
+
+      {tab === 'Overview' && (
+        <Section
+          title="Defensive context"
+          icon={ShieldCheck}
+          note="Curated defensive references keep AI reasoning grounded without turning conceptual offensive material into an operational control."
+        >
+          <DefenderContextPanel />
         </Section>
       )}
 
