@@ -1,10 +1,23 @@
 from __future__ import annotations
 
-"""Versioned, fail-closed permissions for AI skills and tools."""
+"""Versioned, fail-closed permissions for AI skills and tools.
 
+Approval is an authority decision, not a boolean supplied beside a tool call.
+For approval-gated actions the registry issues an opaque, single-process approval
+reference and verifies that its binding still matches the exact action,
+JSON-safe parameters, requester, and scope. A bare ``approved=True`` is never
+accepted for an approval-gated permission.
+"""
+
+import hashlib
+import hmac
+import json
+import math
+import secrets
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Iterable
+from typing import Any, Iterable
 
 
 class ToolRisk(StrEnum):
@@ -12,6 +25,108 @@ class ToolRisk(StrEnum):
     PAPER_TRADING = "paper_trading"
     LIVE_TRADING = "live_trading"
     IRREVERSIBLE = "irreversible"
+
+
+@dataclass(frozen=True)
+class ApprovalRef:
+    """Opaque server-issued approval bound to one exact invocation.
+
+    ``binding_hash`` is a digest of the action, canonical parameter digest,
+    requester, and scope. The random ``ref`` is also tracked by the issuing
+    registry, so an attacker cannot forge a valid approval by calculating the
+    public digest alone.
+    """
+
+    ref: str
+    action: str
+    parameters_hash: str
+    requester: str
+    scope: str
+    binding_hash: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.ref, str) or not self.ref or len(self.ref) > 128:
+            raise ValueError("approval ref must be a bounded opaque value")
+        if not isinstance(self.action, str) or not self.action.strip():
+            raise ValueError("approval action is required")
+        if not isinstance(self.parameters_hash, str) or len(self.parameters_hash) != 64:
+            raise ValueError("approval parameter hash is invalid")
+        if not isinstance(self.binding_hash, str) or len(self.binding_hash) != 64:
+            raise ValueError("approval binding hash is invalid")
+        if any(c not in "0123456789abcdef" for c in self.parameters_hash + self.binding_hash):
+            raise ValueError("approval hashes must be lowercase hexadecimal")
+        for value, label in ((self.requester, "requester"), (self.scope, "scope")):
+            if not isinstance(value, str) or len(value) > 128:
+                raise ValueError(f"approval {label} is invalid")
+        if not self.requester.strip():
+            raise ValueError("approval requester is required")
+
+
+# A descriptive alias for callers that use the domain term rather than the
+# transport term. Both names refer to the same immutable, validated object.
+ApprovalBinding = ApprovalRef
+
+
+def _canonical_json(value: object) -> str:
+    """Return deterministic JSON or refuse data that cannot be safely hashed."""
+
+    def validate(item: object, path: str = "parameters") -> None:
+        if item is None or isinstance(item, (str, bool, int)):
+            return
+        if isinstance(item, float):
+            if not math.isfinite(item):
+                raise ValueError(f"{path} contains a non-finite number")
+            return
+        if isinstance(item, Mapping):
+            for key, child in item.items():
+                if not isinstance(key, str):
+                    raise TypeError(f"{path} contains a non-string key")
+                validate(child, f"{path}.{key}")
+            return
+        if isinstance(item, (list, tuple)):
+            for index, child in enumerate(item):
+                validate(child, f"{path}[{index}]")
+            return
+        raise TypeError(f"{path} contains unsupported {type(item).__name__}")
+
+    def plain(item: object) -> object:
+        if isinstance(item, Mapping):
+            return {key: plain(child) for key, child in item.items()}
+        if isinstance(item, (list, tuple)):
+            return [plain(child) for child in item]
+        return item
+
+    validate(value)
+    return json.dumps(plain(value), sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+
+
+def parameters_hash(parameters: Mapping[str, Any]) -> str:
+    """Hash only canonical, JSON-safe parameters; never hash repr()."""
+    if not isinstance(parameters, Mapping):
+        raise TypeError("parameters must be a mapping")
+    return hashlib.sha256(_canonical_json(parameters).encode("utf-8")).hexdigest()
+
+
+def authorization_binding_hash(
+    action: str,
+    parameters: Mapping[str, Any],
+    requester: str,
+    scope: str,
+) -> str:
+    """Digest the complete authority tuple with domain-separated fields."""
+    if not isinstance(action, str) or not action.strip():
+        raise ValueError("action is required")
+    if not isinstance(requester, str) or not requester.strip():
+        raise ValueError("requester is required")
+    if not isinstance(scope, str):
+        raise TypeError("scope must be text")
+    payload = {
+        "action": action,
+        "parameters_hash": parameters_hash(parameters),
+        "requester": requester,
+        "scope": scope,
+    }
+    return hashlib.sha256(("hopefx-approval-v1:" + _canonical_json(payload)).encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -36,24 +151,119 @@ class ToolPermissionRegistry:
             raise ValueError("permission registry version is required")
         self._version = version
         self._permissions = {permission.tool_name: permission for permission in permissions}
+        self._issued_approvals: dict[str, ApprovalRef] = {}
 
     @property
     def version(self) -> str:
         return self._version
 
-    def review(self, tool_name: str, *, approved: bool = False, live_mode: bool = False) -> ToolReview:
+    def issue_approval(
+        self,
+        tool_name: str,
+        *,
+        parameters: Mapping[str, Any],
+        requester: str,
+        scope: str,
+    ) -> ApprovalRef:
+        """Issue a registry-owned approval for one exact invocation."""
+        permission = self._permissions.get(tool_name)
+        if permission is None:
+            raise ValueError("cannot approve an unregistered tool")
+        if not permission.enabled:
+            raise ValueError("cannot approve a disabled tool")
+        if not self._requires_approval(permission):
+            raise ValueError("tool does not require approval")
+        ref = ApprovalRef(
+            ref=secrets.token_urlsafe(32),
+            action=tool_name,
+            parameters_hash=parameters_hash(parameters),
+            requester=requester,
+            scope=scope,
+            binding_hash=authorization_binding_hash(tool_name, parameters, requester, scope),
+        )
+        self._issued_approvals[ref.ref] = ref
+        return ref
+
+    def verify_approval(
+        self,
+        tool_name: str,
+        *,
+        parameters: Mapping[str, Any],
+        requester: str,
+        scope: str,
+        approval: ApprovalRef | None,
+    ) -> bool:
+        """Verify ownership and constant-time equality of every binding field."""
+        if type(approval) is not ApprovalRef:
+            return False
+        issued = self._issued_approvals.get(approval.ref)
+        if issued is None:
+            return False
+        expected_params = parameters_hash(parameters)
+        expected_binding = authorization_binding_hash(tool_name, parameters, requester, scope)
+        return (
+            hmac.compare_digest(issued.ref, approval.ref)
+            and hmac.compare_digest(issued.action, tool_name)
+            and hmac.compare_digest(issued.parameters_hash, expected_params)
+            and hmac.compare_digest(issued.requester, requester)
+            and hmac.compare_digest(issued.scope, scope)
+            and hmac.compare_digest(issued.binding_hash, expected_binding)
+            and hmac.compare_digest(approval.binding_hash, issued.binding_hash)
+        )
+
+    @staticmethod
+    def _requires_approval(permission: ToolPermission) -> bool:
+        return permission.requires_approval or permission.risk in {ToolRisk.LIVE_TRADING, ToolRisk.IRREVERSIBLE}
+
+    def review(
+        self,
+        tool_name: str,
+        *,
+        approved: bool | ApprovalRef = False,
+        live_mode: bool = False,
+        parameters: Mapping[str, Any] | None = None,
+        requester: str | None = None,
+        scope: str | None = None,
+    ) -> ToolReview:
         permission = self._permissions.get(tool_name)
         if permission is None:
             return ToolReview(False, ("tool_not_registered",), self._version)
         if not permission.enabled:
             return ToolReview(False, ("tool_disabled",), self._version)
-        if permission.risk in {ToolRisk.LIVE_TRADING, ToolRisk.IRREVERSIBLE} and not approved:
-            return ToolReview(False, ("human_approval_required",), self._version)
+
+        requires_approval = self._requires_approval(permission)
+        if requires_approval:
+            # Compatibility callers may still pass approved=True, but that is
+            # deliberately not authority. Only a registry-issued, bound ref is.
+            if not isinstance(approved, ApprovalRef):
+                return ToolReview(False, ("human_approval_required",), self._version)
+            if parameters is None or requester is None or scope is None:
+                return ToolReview(False, ("approval_binding_required",), self._version)
+            try:
+                valid = self.verify_approval(
+                    tool_name,
+                    parameters=parameters,
+                    requester=requester,
+                    scope=scope,
+                    approval=approved,
+                )
+            except (TypeError, ValueError):
+                valid = False
+            if not valid:
+                return ToolReview(False, ("approval_binding_mismatch",), self._version)
+
         if permission.risk is ToolRisk.LIVE_TRADING and not live_mode:
             return ToolReview(False, ("live_tool_requires_live_mode",), self._version)
-        if permission.risk is ToolRisk.IRREVERSIBLE and not approved:
-            return ToolReview(False, ("irreversible_action_blocked",), self._version)
         return ToolReview(True, ("permission_granted",), self._version)
 
 
-__all__ = ["ToolPermission", "ToolPermissionRegistry", "ToolReview", "ToolRisk"]
+__all__ = [
+    "ApprovalBinding",
+    "ApprovalRef",
+    "ToolPermission",
+    "ToolPermissionRegistry",
+    "ToolReview",
+    "ToolRisk",
+    "authorization_binding_hash",
+    "parameters_hash",
+]

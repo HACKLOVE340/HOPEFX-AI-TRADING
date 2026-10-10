@@ -65,7 +65,10 @@ spec:
 
       containers:
         - name: api
-          image: ghcr.io/hacklove340/hopefx-api:latest
+          # Release manifests use an explicit version tag; release.yml verifies
+          # that tag's immutable digest and its BuildKit provenance/SBOM before
+          # a deployment may consume it.
+          image: ghcr.io/hacklove340/hopefx-api:11.0.0
           imagePullPolicy: Always
           ports:
             - containerPort: 8000

@@ -130,11 +130,63 @@ jobs:
         run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
 
       - name: Build and push
+        id: build
         # Pinned to SHA for supply-chain safety (tag: v5)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
           push: true
+          # Keep the version tag and compatibility latest tag, but make the
+          # pushed manifest carry attestations that can be checked below.
+          provenance: mode=max
+          sbom: true
           tags: |
             hopefx/ai-trading:${{ steps.get_version.outputs.VERSION }}
             hopefx/ai-trading:latest
+
+      - name: Verify published image digest
+        env:
+          IMAGE: hopefx/ai-trading
+          VERSION: ${{ steps.get_version.outputs.VERSION }}
+          PUSHED_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          if ! command -v docker >/dev/null 2>&1; then
+            echo "::error::docker is required to verify the published image digest" >&2
+            exit 127
+          fi
+          if ! command -v jq >/dev/null 2>&1; then
+            echo "::error::jq is required to verify image attestations" >&2
+            exit 127
+          fi
+          case "${PUSHED_DIGEST}" in
+            sha256:????????????????????????????????????????????????????????????????) ;;
+            *) echo "::error::build-push did not return a sha256 image digest" >&2; exit 1 ;;
+          esac
+          resolved="$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest.Digest}}' | tr -d '"[:space:]')"
+          if [ "${resolved}" != "${PUSHED_DIGEST}" ]; then
+            echo "::error::version tag resolved to ${resolved}, expected ${PUSHED_DIGEST}" >&2
+            exit 1
+          fi
+          printf 'Published immutable digest: %s\n' "${PUSHED_DIGEST}"
+
+      - name: Verify provenance and SBOM attestations
+        env:
+          IMAGE: hopefx/ai-trading
+          PUSHED_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          if ! command -v docker >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+            echo "::error::docker Buildx and jq are required to inspect provenance/SBOM attestations" >&2
+            exit 127
+          fi
+          raw="$(docker buildx imagetools inspect "${IMAGE}@${PUSHED_DIGEST}" --raw)"
+          # BuildKit emits attestation manifests for both `provenance: mode=max`
+          # and `sbom: true`. Refuse a registry response that contains no
+          # attestation manifest instead of treating an unmeasured result as OK.
+          jq -e '[.manifests[]? | select(.annotations["vnd.docker.reference.type"] == "attestation-manifest")] | length > 0' <<<"${raw}" >/dev/null || {
+            echo "::error::published image has no BuildKit attestation manifest (provenance/SBOM)" >&2
+            exit 1
+          }
+          printf '%s\n' "${raw}" > image-index.json
+          echo "Verified provenance/SBOM attestation manifest for ${IMAGE}@${PUSHED_DIGEST}"

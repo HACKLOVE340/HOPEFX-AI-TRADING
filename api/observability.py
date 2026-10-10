@@ -13,7 +13,6 @@ Connected to: tracing/opentelemetry_setup.py, core/health.py
 from __future__ import annotations
 
 import logging
-import time
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Query
@@ -45,6 +44,25 @@ def _get_telemetry():
         return None
 
 
+def _unavailable_metric_response(period: str, reason: str, cpu_percent: float | None = None) -> dict:
+    """Return partial metrics without turning an unavailable value into zero."""
+    return {
+        "cpu_percent": cpu_percent,
+        "memory_percent": None,
+        "request_rate": None,
+        "error_rate": None,
+        "latency_p50_ms": None,
+        "latency_p95_ms": None,
+        "latency_p99_ms": None,
+        "active_connections": None,
+        "period": period,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "availability": "unavailable",
+        "measurement_status": "partial",
+        "unavailable_reason": reason,
+    }
+
+
 @router.get("/traces")
 async def get_traces(
     limit: int = Query(50, ge=1, le=500),
@@ -57,13 +75,18 @@ async def get_traces(
     """
     telemetry = _get_telemetry()
     traces = []
+    availability = "unavailable"
+    unavailable_reason = "telemetry_not_configured"
 
     if telemetry:
         try:
             raw_traces = await telemetry.get_recent_traces(limit=limit)
             traces = raw_traces if raw_traces else []
+            availability = "measured"
+            unavailable_reason = None
         except Exception as e:
             logger.warning(f"Trace retrieval failed: {e}")
+            unavailable_reason = "telemetry_read_failed"
 
     # Filter by service
     if service:
@@ -73,7 +96,10 @@ async def get_traces(
     if min_duration_ms:
         traces = [t for t in traces if t.get("duration_ms", 0) >= min_duration_ms]
 
-    return {"traces": traces[:limit], "total": len(traces)}
+    response = {"traces": traces[:limit], "total": len(traces), "availability": availability}
+    if unavailable_reason:
+        response["unavailable_reason"] = unavailable_reason
+    return response
 
 
 @router.get("/metrics")
@@ -86,36 +112,32 @@ async def get_metrics(
     """
     telemetry = _get_telemetry()
     metrics = {}
+    telemetry_reason = "telemetry_not_configured"
 
     if telemetry:
         try:
             metrics = await telemetry.get_metrics(period=period)
+            if metrics:
+                metrics = dict(metrics)
+                metrics.setdefault("availability", "measured")
+                metrics.setdefault("measurement_status", "measured")
+                return metrics
+            telemetry_reason = "telemetry_returned_no_measurement"
         except Exception as e:
             logger.warning(f"Metrics retrieval failed: {e}")
+            telemetry_reason = "telemetry_read_failed"
 
-    if not metrics:
-        # Provide live system metrics as fallback
-        import os
+    # Keep the local CPU fallback, but never use zero as a sentinel for values
+    # that require the unavailable telemetry backend.
+    import os
 
-        try:
-            load_avg = os.getloadavg()
-        except (AttributeError, OSError):
-            load_avg = (0, 0, 0)
+    try:
+        load_avg = os.getloadavg()
+        cpu_percent = load_avg[0] * 100 / (os.cpu_count() or 1)
+    except (AttributeError, OSError):
+        cpu_percent = None
 
-        metrics = {
-            "cpu_percent": load_avg[0] * 100 / (os.cpu_count() or 1),
-            "memory_percent": 0,
-            "request_rate": 0,
-            "error_rate": 0,
-            "latency_p50_ms": 0,
-            "latency_p95_ms": 0,
-            "latency_p99_ms": 0,
-            "active_connections": 0,
-            "period": period,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        }
-
-    return metrics
+    return _unavailable_metric_response(period, telemetry_reason, cpu_percent)
 
 
 @router.get("/alerts")
@@ -126,12 +148,14 @@ async def get_observability_alerts(
     """
     Retrieve active observability alerts (latency spikes, error bursts, etc.).
     """
+    alerts_available = True
     try:
         from core.app_state import app_state
 
         alerts = getattr(app_state, "observability_alerts", [])
     except Exception:
         alerts = []
+        alerts_available = False
 
     entries = list(alerts) if alerts else []
 
@@ -139,7 +163,12 @@ async def get_observability_alerts(
         entries = [a for a in entries if a.get("severity") == severity]
 
     entries.sort(key=lambda a: a.get("timestamp", ""), reverse=True)
-    return {"alerts": entries[:limit], "total": len(entries)}
+    return {
+        "alerts": entries[:limit],
+        "total": len(entries),
+        "availability": "measured" if alerts_available else "unavailable",
+        "unavailable_reason": None if alerts_available else "app_state_unavailable",
+    }
 
 
 @router.get("/services")
@@ -147,6 +176,7 @@ async def get_services():
     """
     Retrieve the list of all registered services and their health status.
     """
+    app_state = None
     try:
         from core.app_state import app_state
 
@@ -171,7 +201,8 @@ async def get_services():
         except Exception as e:
             logger.warning(f"Service listing failed: {e}")
 
-    # Always include core services
+    # Keep the local catalogue useful, but do not claim a service is active
+    # when the component registry did not provide a measurement.
     core_services = [
         "decision_engine",
         "risk_manager",
@@ -184,18 +215,22 @@ async def get_services():
     ]
     existing_names = {s["name"] for s in services}
     for svc in core_services:
-        if svc not in existing_names:
+        if svc not in existing_names and app_state is not None:
             services.append(
                 {
                     "name": svc,
-                    "status": "active",
-                    "uptime_seconds": int(time.time() - getattr(app_state, "_start_time", time.time())),
-                    "last_heartbeat": datetime.now(timezone.utc).isoformat(),
-                    "version": "1.0.0",
+                    "status": "unavailable",
+                    "uptime_seconds": None,
+                    "last_heartbeat": None,
+                    "version": "unknown",
                 }
             )
 
-    return {"services": services}
+    return {
+        "services": services,
+        "availability": "measured" if registry is not None else "unavailable",
+        "unavailable_reason": None if registry is not None else "component_registry_not_configured",
+    }
 
 
 @router.get("/latency-histogram")
@@ -211,14 +246,20 @@ async def get_latency_histogram(
         try:
             histogram = await telemetry.get_latency_histogram(service=service, period=period)
             if histogram:
+                histogram = dict(histogram)
+                histogram.setdefault("availability", "measured")
+                histogram.setdefault("measurement_status", "measured")
                 return histogram
         except Exception as _exc:
             logger.debug("latency histogram fetch failed: %s", _exc)
 
     return {
         "buckets": [],
-        "p50": 0,
-        "p95": 0,
-        "p99": 0,
+        "p50": None,
+        "p95": None,
+        "p99": None,
         "period": period,
+        "availability": "unavailable",
+        "measurement_status": "unmeasured",
+        "unavailable_reason": "telemetry_not_configured_or_read_failed",
     }
