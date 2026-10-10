@@ -77,3 +77,19 @@ def test_calibration_observations_are_shared_and_idempotent(tmp_path):
         calibration.configure_storage(None)
         calibration.reset_for_testing()
         engine.dispose()
+
+
+def test_trading_pause_store_failure_blocks_order():
+    from fastapi import HTTPException
+    from api import trading
+    from core.config_store import config_store
+
+    original = config_store.get
+    config_store.get = lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("redis down"))
+    try:
+        with pytest.raises(HTTPException) as exc:
+            trading._check_trading_paused()
+        assert exc.value.status_code == 503
+        assert "pause state unavailable" in str(exc.value.detail)
+    finally:
+        config_store.get = original

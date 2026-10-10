@@ -123,8 +123,12 @@ def _check_trading_paused() -> None:
             )
     except HTTPException:
         raise
-    except Exception:  # nosec B110 — config store unavailable; do not hard-block on a read error
-        logger.debug("Engine pause check skipped — config store unavailable")
+    except Exception as exc:  # nosec B110 — an unavailable pause store is unsafe to treat as unpaused
+        logger.error("Trading pause check unavailable — blocking order: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Trading halted — pause state unavailable",
+        ) from exc
 
 
 # ---------------------------------------------------------------------------
