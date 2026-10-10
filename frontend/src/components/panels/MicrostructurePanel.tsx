@@ -5,6 +5,7 @@
  */
 
 import React, { useEffect, useRef } from 'react'
+import { Link } from 'react-router-dom';
 import { tokenColor } from '../../lib/tokenColor';
 import { createChart, AreaSeries } from 'lightweight-charts';
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
@@ -69,35 +70,58 @@ function MicroRow({
   color,
   bar,
   barColor,
+  note,
 }: {
   label:     string;
   value:     string;
   color?:    string;
   bar?:      number;   // 0–1 for optional bar
   barColor?: string;
+  note?:     string;   // what this metric means — the row expands to explain itself
 }) {
+  const [open, setOpen] = React.useState(false);
   return (
-    <div className="flex items-center justify-between py-1.5 border-b border-[var(--border)] last:border-0">
-      <span className="text-[10px] text-slate-500 uppercase tracking-wider w-28 shrink-0">{label}</span>
-      <div className="flex items-center gap-2 flex-1 justify-end">
-        {bar != null && (
-          <div className="w-16 h-1 bg-[var(--border)] rounded-full overflow-hidden">
-            <div
-              className="h-full rounded-full transition-all duration-300"
-              style={{ width: `${Math.min(Math.abs(bar) * 100, 100)}%`, backgroundColor: barColor ?? 'var(--accent)' }}
-            />
-          </div>
-        )}
-        <span
-          className="font-mono tabular-nums text-xs font-semibold w-20 text-right"
-          style={color ? { color } : undefined}
-        >
-          {value}
-        </span>
-      </div>
+    <div className="py-1.5 border-b border-[var(--border)] last:border-0">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        title={note ? 'What does this mean?' : undefined}
+        className="flex items-center justify-between w-full bg-transparent border-0 cursor-pointer text-inherit font-[inherit]" style={{ padding: 0 }}
+      >
+        <span className="text-[10px] text-slate-500 uppercase tracking-wider w-28 shrink-0 text-left">{label}</span>
+        <div className="flex items-center gap-2 flex-1 justify-end">
+          {bar != null && (
+            <div className="w-16 h-1 bg-[var(--border)] rounded-full overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{ width: `${Math.min(Math.abs(bar) * 100, 100)}%`, backgroundColor: barColor ?? 'var(--accent)' }}
+              />
+            </div>
+          )}
+          <span
+            className="font-mono tabular-nums text-xs font-semibold w-20 text-right"
+            style={color ? { color } : undefined}
+          >
+            {value}
+          </span>
+        </div>
+      </button>
+      {open && note && (
+        <p className="mt-s1 mb-0 text-label leading-relaxed text-slate-400">{note}</p>
+      )}
     </div>
   );
 }
+
+const MICRO_NOTES: Record<string, string> = {
+  OFI: 'Order-flow imbalance: the signed share of market-order flow. Persistently positive OFI tends to precede upward pressure; it is the flow behind the price, not the price itself.',
+  'Vol Delta': 'Volume delta: aggressive buys minus aggressive sells over the window. A price rise on negative delta is a move the flow does not agree with.',
+  'Trade Press': 'Trade pressure: where prints land inside the spread. Prints at the ask mean takers are paying up; at the bid, they are hitting down.',
+  'Depth Imbal': 'Depth imbalance: resting bid size against ask size. Heavy bid depth is support the book is offering — until it is pulled.',
+  'Bid Depth': 'Estimated resting bid quantity near the touch, from the microstructure engine.',
+  'Ask Depth': 'Estimated resting ask quantity near the touch, from the microstructure engine.',
+};
 
 // ── Delta history mini-chart (LWC AreaSeries) ─────────────────────────────────
 
@@ -257,11 +281,13 @@ export function MicrostructurePanel() {
             color={ofiColor}
             bar={Math.abs(ofi)}
             barColor={ofiColor}
+            note={MICRO_NOTES.OFI}
           />
           <MicroRow
             label="Vol Delta"
             value={`${delta >= 0 ? '+' : ''}${delta.toFixed(0)}`}
             color={delta >= 0 ? tokenColor('--bull') : tokenColor('--bear')}
+            note={MICRO_NOTES['Vol Delta']}
           />
           <MicroRow
             label="Trade Press"
@@ -269,6 +295,7 @@ export function MicrostructurePanel() {
             color={micro.trade_pressure >= 0 ? tokenColor('--bull') : tokenColor('--bear')}
             bar={Math.min(Math.abs(micro.trade_pressure), 1)}
             barColor={micro.trade_pressure >= 0 ? tokenColor('--bull') : tokenColor('--bear')}
+            note={MICRO_NOTES['Trade Press']}
           />
           <MicroRow
             label="Depth Imbal"
@@ -276,17 +303,36 @@ export function MicrostructurePanel() {
             color={(micro.depth_imbalance ?? 0) >= 0 ? tokenColor('--bull') : tokenColor('--bear')}
             bar={micro.depth_imbalance != null ? Math.abs(micro.depth_imbalance) : undefined}
             barColor={(micro.depth_imbalance ?? 0) >= 0 ? tokenColor('--bull') : tokenColor('--bear')}
+            note={MICRO_NOTES['Depth Imbal']}
           />
           <MicroRow
             label="Bid Depth"
             value={micro.bid_depth?.toFixed(0) ?? '—'}
             color={tokenColor('--bull')}
+            note={MICRO_NOTES['Bid Depth']}
           />
           <MicroRow
             label="Ask Depth"
             value={micro.ask_depth?.toFixed(0) ?? '—'}
             color={tokenColor('--bear')}
+            note={MICRO_NOTES['Ask Depth']}
           />
+        </div>
+
+        {/* Act on the read — the panel explains itself and then goes somewhere */}
+        <div className="px-card py-row border-t border-[var(--border)] flex items-center gap-s4">
+          <Link
+            to="/trade?symbol=XAU%2FUSD"
+            className="text-label font-semibold text-[var(--link)] no-underline"
+          >
+            Act on this read in the trade ticket →
+          </Link>
+          <Link
+            to="/tca"
+            className="text-label text-slate-400 no-underline hover:text-[var(--link)]"
+          >
+            How was execution? TCA →
+          </Link>
         </div>
       </div>
     </Panel>

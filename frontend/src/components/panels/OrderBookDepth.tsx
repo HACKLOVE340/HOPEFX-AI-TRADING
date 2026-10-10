@@ -14,6 +14,7 @@
  */
 
 import React, { useMemo } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useStore } from '../../store';
 import { Panel } from '../ui/Panel';
 import { fmtPrice, cn } from '../../lib/utils';
@@ -27,17 +28,24 @@ interface DepthRowProps {
   maxSize:  number;
   side:     'bid' | 'ask';
   isBest?:  boolean;
+  /** A depth level is a price somebody might trade — clicking opens the ticket. */
+  onPick?:  (price: number, side: 'bid' | 'ask') => void;
 }
 
-function DepthRow({ price, size, maxSize, side, isBest }: DepthRowProps) {
+function DepthRow({ price, size, maxSize, side, isBest, onPick }: DepthRowProps) {
   const pct   = maxSize > 0 ? (size / maxSize) * 100 : 0;
   const color = side === 'bid' ? 'var(--bull)' : 'var(--bear)';
   const bgColor = side === 'bid' ? 'rgba(0,230,118,0.08)' : 'rgba(255,23,68,0.08)';
 
   return (
-    <div
+    <button
+      type="button"
+      onClick={onPick ? () => onPick(price, side) : undefined}
+      aria-label={onPick ? `Open the trade ticket near ${fmtPrice(price)} on the ${side} side` : undefined}
+      title={onPick ? 'Trade near this level' : undefined}
       className={cn(
-        'relative flex items-center justify-between px-3 py-0.5 text-[10px] font-mono tabular-nums',
+        'relative flex items-center justify-between px-3 py-0.5 text-[10px] font-mono tabular-nums w-full bg-transparent border-0 font-[inherit]',
+        onPick && 'cursor-pointer',
         isBest && 'bg-[var(--border)]/40',
       )}
     >
@@ -62,7 +70,7 @@ function DepthRow({ price, size, maxSize, side, isBest }: DepthRowProps) {
           <span className="relative z-10" style={{ color }}>{fmtPrice(price)}</span>
         </>
       )}
-    </div>
+    </button>
   );
 }
 
@@ -119,6 +127,9 @@ function buildLevels(
 export function OrderBookDepth() {
   const micro = useStore((s) => s.microstructure);
   const tick  = useStore((s) => s.prices['XAU/USD'] as PriceTick | undefined);
+  const navigate = useNavigate();
+  const pick = (price: number, side: 'bid' | 'ask') =>
+    navigate(`/trade?symbol=XAU%2FUSD&side=${side === 'bid' ? 'buy' : 'sell'}`);
 
   // Explicit parentheses: ?? has lower precedence than ?: so without them
   // `tick?.mid ?? micro ? ... : 0` would parse as `(tick?.mid ?? micro) ? ... : 0`.
@@ -181,6 +192,7 @@ export function OrderBookDepth() {
                     maxSize={maxSize}
                     side="ask"
                     isBest={i === 0}
+                    onPick={pick}
                   />
                 </div>
               </div>
@@ -214,6 +226,7 @@ export function OrderBookDepth() {
                     maxSize={maxSize}
                     side="bid"
                     isBest={i === 0}
+                    onPick={pick}
                   />
                 </div>
                 <div className="w-1/2">
@@ -225,6 +238,14 @@ export function OrderBookDepth() {
 
           {/* Depth imbalance */}
           <DepthImbalanceBar imbalance={imbalance} />
+          <div className="px-card py-row border-t border-[var(--border)] flex items-center gap-s4">
+            <Link to="/trade?symbol=XAU%2FUSD" className="text-label font-semibold text-[var(--link)] no-underline">
+              Trade XAU/USD →
+            </Link>
+            <Link to="/docs" className="text-label text-slate-500 no-underline hover:text-[var(--link)]">
+              How this depth is estimated
+            </Link>
+          </div>
         </div>
       )}
     </Panel>

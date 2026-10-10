@@ -473,10 +473,13 @@ const Trade: React.FC = () => {
   );
 
   // Deep link (price-ticker drill-down): arriving with ?symbol= while already
-  // mounted must still switch the instrument.
+  // mounted must still switch the instrument. ?side= (order-book level pick)
+  // pre-selects the side the way the B/S keys do — it never places an order.
   useEffect(() => {
     if (SYMBOLS.includes(urlSymbol)) setSelectedSymbol(urlSymbol);
-  }, [urlSymbol]);
+    const urlSide = (searchParams.get('side') || '').toLowerCase();
+    if (urlSide === 'buy' || urlSide === 'sell') setPendingSide(urlSide);
+  }, [urlSymbol, searchParams]);
   const [closingAll, setClosingAll]         = useState(false);
   const [pendingSide, setPendingSide]       = useState<'buy' | 'sell' | null>(null);
   const prices      = useStore((s) => s.prices);

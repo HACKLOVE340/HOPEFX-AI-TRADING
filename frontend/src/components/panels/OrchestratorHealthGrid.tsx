@@ -8,6 +8,7 @@
  */
 
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { dataLayerApi } from '../../hooks/useApi';
 import { Panel } from '../ui/Panel';
@@ -328,6 +329,19 @@ function OrchestratorHealthGridInner() {
             )}
           </>
         )}
+
+        {/* Every list above leads somewhere — the grid is a doorway, not a wall */}
+        <div className="flex items-center gap-s4 pt-row border-t border-[var(--border)]">
+          <Link to="/status" className="text-label font-semibold text-[var(--link)] no-underline">
+            Full status report →
+          </Link>
+          <Link to="/news" className="text-label text-slate-400 no-underline hover:text-[var(--link)]">
+            What the news feeds produce →
+          </Link>
+          <Link to="/trade?symbol=XAU%2FUSD" className="text-label text-slate-400 no-underline hover:text-[var(--link)]">
+            Trade the instrument these feeds price →
+          </Link>
+        </div>
       </div>
     </Panel>
   );

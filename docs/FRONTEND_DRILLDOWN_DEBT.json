@@ -13,14 +13,6 @@
    "class": "display-only",
    "lists": 3
   },
-  "frontend/src/components/panels/MicrostructurePanel.tsx": {
-   "class": "display-only",
-   "lists": 2
-  },
-  "frontend/src/components/panels/OrderBookDepth.tsx": {
-   "class": "display-only",
-   "lists": 3
-  },
   "frontend/src/components/intelligence/ModelHealthWorkspace.tsx": {
    "class": "display-only",
    "lists": 6
@@ -34,21 +26,5 @@
    "lists": 2
   }
  },
- "thin": {
-  "frontend/src/pages/Observability.tsx": {
-   "class": "thin",
-   "lists": 3,
-   "affordances": 1
-  },
-  "frontend/src/pages/Transparency.tsx": {
-   "class": "thin",
-   "lists": 3,
-   "affordances": 1
-  },
-  "frontend/src/components/panels/OrchestratorHealthGrid.tsx": {
-   "class": "thin",
-   "lists": 5,
-   "affordances": 1
-  }
- }
+ "thin": {}
 }
