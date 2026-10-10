@@ -111,6 +111,7 @@ class TradeExecutor:
         risk_manager: Any,
         position_tracker: Any,
         state_store: Any = None,
+        require_durable_intent: bool | None = None,
     ) -> None:
         self.broker = broker
         self.risk_manager = risk_manager
@@ -122,6 +123,14 @@ class TradeExecutor:
         self.state_store = state_store
         # Resolved lazily on first use when not injected — see _resolve_store().
         self._store_lookup_done = state_store is not None
+        if require_durable_intent is None:
+            paper_marker = getattr(broker, "is_paper", None)
+            if isinstance(paper_marker, bool):
+                require_durable_intent = not paper_marker
+            else:
+                broker_mode = (os.getenv("BROKER_TYPE") or os.getenv("BROKER") or "paper").strip().lower()
+                require_durable_intent = broker_mode not in {"paper", "simulation", "backtest"}
+        self._require_durable_intent = bool(require_durable_intent)
         if state_store is None:
             logger.info(
                 "TradeExecutor: no state_store injected — will resolve the "
@@ -132,6 +141,9 @@ class TradeExecutor:
         self._pending_orders: dict[str, dict[str, Any]] = {}
         self._execution_callbacks: list[Callable[..., Any]] = []
         self._lock = asyncio.Lock()
+        # Serialise the unresolved-intent check and write-ahead write so two
+        # concurrent entries cannot both observe an empty journal and submit.
+        self._intent_lock = asyncio.Lock()
         # position_ids whose close is currently in-flight — idempotency guard
         # against concurrent/duplicate close_position() calls (double close).
         self._closing_positions: set[str] = set()
@@ -443,7 +455,9 @@ class TradeExecutor:
         # broker diff consumes. See docs/HARDENING_BACKLOG.md S7-02 / S7-05.
         client_order_id = f"hopefx-{uuid.uuid4().hex[:16]}"
         signal["client_order_id"] = client_order_id
-        await self._journal_intent(client_order_id, symbol, side, size, signal)
+        async with self._intent_lock:
+            await self._refuse_if_unresolved_intent()
+            await self._journal_intent(client_order_id, symbol, side, size, signal)
 
         order = await self.broker.place_market_order(
             symbol=symbol,
@@ -546,6 +560,11 @@ class TradeExecutor:
                     symbol,
                     _notify_exc,
                 )
+                mark_unknown = getattr(self.risk_manager, "mark_position_state_unknown", None)
+                if callable(mark_unknown):
+                    mark_unknown(
+                        f"risk bookkeeping failed after confirmed fill {order_ref}: {_notify_exc}"
+                    )
 
             # A market order that only partially filled leaves an unfilled
             # remainder that is NOT resubmitted here. Surface it explicitly so
@@ -619,29 +638,38 @@ class TradeExecutor:
     ) -> None:
         """Write-ahead record of an order we are about to submit (S7-02).
 
-        Best-effort by design: if the journal is unavailable we log and trade
-        anyway. Refusing to trade because Redis is down would convert a
-        recovery-visibility gap into an outage, and the paper path has no store
-        at all. The cost of the failure is recorded rather than hidden.
+        Live submission requires a readable, writable durable journal. Paper
+        and development callers may continue without one, but any unresolved
+        intent in an available journal still blocks replacement entries.
         """
         store = self._resolve_store()
         if store is None:
+            if self._require_durable_intent:
+                raise RuntimeError("Durable order-intent journal unavailable; live order refused")
             return
+        intent = {
+            "id": client_order_id,
+            "client_order_id": client_order_id,
+            "symbol": symbol,
+            "side": side,
+            "quantity": float(size),
+            "status": "intent",
+            "stop_loss": signal.get("stop_loss"),
+            "take_profit": signal.get("take_profit"),
+            "decision_id": signal.get("decision_id"),
+            "risk_approval_token": signal.get("risk_approval_token"),
+        }
         try:
-            await store.save_order(
-                {
-                    "id": client_order_id,
-                    "client_order_id": client_order_id,
-                    "symbol": symbol,
-                    "side": side,
-                    "quantity": float(size),
-                    "status": "intent",
-                    "stop_loss": signal.get("stop_loss"),
-                    "take_profit": signal.get("take_profit"),
-                    "decision_id": signal.get("decision_id"),
-                    "risk_approval_token": signal.get("risk_approval_token"),
-                }
-            )
+            await store.save_order(intent)
+            if self._require_durable_intent:
+                persisted = await store.load_orders()
+                if not any(
+                    (item.get("client_order_id") or item.get("id")) == client_order_id
+                    and str(item.get("status", "")).lower() == "intent"
+                    for item in persisted
+                    if isinstance(item, dict)
+                ):
+                    raise RuntimeError("Order-intent journal did not confirm the durable write")
         except Exception as exc:
             logger.error(
                 "TradeExecutor: could not journal order intent %s for %s: %s — "
@@ -650,6 +678,39 @@ class TradeExecutor:
                 symbol,
                 exc,
             )
+            if self._require_durable_intent:
+                raise RuntimeError("Durable order-intent write failed; live order refused") from exc
+
+    async def _refuse_if_unresolved_intent(self) -> None:
+        """Fail closed rather than replacing an order with an unknown outcome."""
+        store = self._resolve_store()
+        if store is None:
+            if self._require_durable_intent:
+                raise RuntimeError("Durable order-intent journal unavailable; live order refused")
+            return
+
+        load_orders = getattr(store, "load_orders", None)
+        if not callable(load_orders):
+            if self._require_durable_intent:
+                raise RuntimeError("Order-intent journal cannot be reconciled; live order refused")
+            return
+        try:
+            orders = await load_orders()
+        except Exception as exc:
+            raise RuntimeError("Cannot verify prior order outcomes; replacement order refused") from exc
+        if not isinstance(orders, list):
+            raise RuntimeError("Order-intent journal returned invalid state; replacement order refused")
+
+        unresolved = {"intent", "unknown", "uncertain", "submitted", "pending", "open"}
+        for order in orders:
+            if not isinstance(order, dict):
+                raise RuntimeError("Order-intent journal contains invalid state; replacement order refused")
+            status = str(order.get("status", "")).strip().lower()
+            if status in unresolved:
+                client_order_id = order.get("client_order_id") or order.get("id") or "unknown"
+                raise RuntimeError(
+                    f"Unresolved order {client_order_id}; reconcile with the broker before a replacement entry"
+                )
 
     async def _clear_intent(self, client_order_id: str, broker_order_id: str | None = None) -> None:
         """Drop the write-ahead record once the position is tracked (S7-02)."""

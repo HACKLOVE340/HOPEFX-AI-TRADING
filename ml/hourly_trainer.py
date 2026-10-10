@@ -18,8 +18,8 @@ Full retraining every N hours is expensive. This pipeline uses a two-tier
 approach:
 
   Tier 1 — Online update (every hour, ~2 seconds):
-    Feeds the last 24 bars to the OnlineLearner (SGD-based incremental
-    model). No disk I/O beyond appending to the rolling buffer.
+    Feeds 24 context bars plus the next completed bar to the OnlineLearner
+    (SGD-based incremental model). No disk I/O beyond persisting learner state.
 
   Tier 2 — Full retrain (every FULL_RETRAIN_HOURS hours, default 24):
     Runs run_training.run_pipeline() on the full H1 CSV. Saves new weights
@@ -166,7 +166,7 @@ class HourlyTrainer:
         now = time.time()
         for symbol in self.symbols:
             try:
-                bars = await self._fetch_recent_bars(symbol, n=24)
+                bars = await self._fetch_recent_bars(symbol, n=25)
                 fresh, reason = self._training_data_fresh(bars)
                 if not fresh:
                     logger.warning("HourlyTrainer: deferring %s cycle — %s", symbol, reason)
@@ -200,7 +200,7 @@ class HourlyTrainer:
 
     async def _online_update(self, symbol: str, *, bars=None) -> None:
         """
-        Feed the last 24 H1 bars to the OnlineLearner.
+        Feed 24 H1 context bars plus the next completed target bar.
 
         This is a lightweight incremental update (~2 seconds) that keeps
         the model current without a full retrain.
@@ -213,7 +213,7 @@ class HourlyTrainer:
                 return
 
             if bars is None:
-                bars = await self._fetch_recent_bars(symbol, n=24)
+                bars = await self._fetch_recent_bars(symbol, n=25)
             if bars is None or len(bars) < 5:
                 logger.debug(
                     "OnlineUpdate %s: insufficient bars (%s)",

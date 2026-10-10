@@ -30,14 +30,10 @@ nowhere.
 The fix is one resolver, `ml.model_paths.model_dir()`, used by readers and
 writers alike.
 
-**Readers search, they do not switch.** `ML_MODEL_DIR` is preferred, and the
-packaged `ml/saved_models` remains the fallback. Switching outright would mean
-a deployment whose `ML_MODEL_DIR` points at an empty volume — a fresh pod
-before the first retrain, a bad mount — would find no model at all, turning a
-configuration mistake into an outage or, worse, a silent degradation on a
-system that moves money. Searching means a configured directory with fresh
-models wins, and a misconfigured one degrades to exactly today's behaviour
-while logging that it did.
+**An explicit path is authoritative.** `ML_MODEL_DIR` is used exclusively when
+set; packaged `ml/saved_models` is the default only when the variable is unset.
+A configured-but-empty mount is a readiness refusal, never permission to serve
+an older packaged artifact.
 """
 
 from __future__ import annotations
@@ -77,7 +73,7 @@ class TestTheResolverExists:
         assert model_dir() == packaged_model_dir()
 
 
-class TestReadersSearchRatherThanSwitch:
+class TestReadersUseOnlyTheSelectedDirectory:
     def test_a_file_in_the_configured_directory_wins(self, monkeypatch, tmp_path):
         from ml.model_paths import find_model_file
 
@@ -86,20 +82,14 @@ class TestReadersSearchRatherThanSwitch:
 
         assert find_model_file("registry.json") == tmp_path / "registry.json"
 
-    def test_it_falls_back_to_the_packaged_directory(self, monkeypatch, tmp_path):
-        """An empty ML_MODEL_DIR must degrade to today's behaviour, not to nothing.
-
-        A fresh pod before its first retrain, or a bad volume mount, would
-        otherwise leave a money-moving system with no model at all.
-        """
+    def test_an_absent_configured_artifact_never_falls_back_to_packaged(self, monkeypatch, tmp_path):
         from ml.model_paths import find_model_file, packaged_model_dir
 
         monkeypatch.setenv("ML_MODEL_DIR", str(tmp_path))
-        packaged = packaged_model_dir()
-        existing = next((p.name for p in packaged.glob("*.json")), None)
+        existing = next((p.name for p in packaged_model_dir().glob("*.json")), None)
         assert existing, "expected the repository to ship at least one packaged artifact"
 
-        assert find_model_file(existing) == packaged / existing
+        assert find_model_file(existing) is None
 
     def test_a_name_in_neither_place_returns_none(self, monkeypatch, tmp_path):
         from ml.model_paths import find_model_file
@@ -108,8 +98,7 @@ class TestReadersSearchRatherThanSwitch:
 
         assert find_model_file("definitely-not-a-real-artifact.pkl") is None
 
-    def test_the_fallback_is_logged_when_the_variable_was_set(self, monkeypatch, tmp_path, caplog):
-        """Silent fallback is how this went unnoticed for so long."""
+    def test_missing_configured_artifact_logs_a_refusal(self, monkeypatch, tmp_path, caplog):
         import logging
 
         from ml.model_paths import find_model_file, packaged_model_dir
@@ -118,9 +107,10 @@ class TestReadersSearchRatherThanSwitch:
         existing = next((p.name for p in packaged_model_dir().glob("*.json")), None)
 
         with caplog.at_level(logging.WARNING, logger="ml.model_paths"):
-            find_model_file(existing)
+            resolved = find_model_file(existing)
 
-        assert any("ML_MODEL_DIR" in r.message for r in caplog.records)
+        assert resolved is None
+        assert any("refusing to substitute" in r.message for r in caplog.records)
 
     def test_no_warning_when_the_variable_was_never_set(self, monkeypatch, caplog):
         import logging
@@ -306,17 +296,15 @@ class TestRedirectingSavedIsHonoured:
         finally:
             ml_pkg._SAVED = original
 
-    def test_the_env_configured_directory_still_falls_back(self, tmp_path, monkeypatch):
-        """The production property this whole change exists for."""
+    def test_env_configured_directory_does_not_reach_the_packaged_copy(self, tmp_path, monkeypatch):
         import importlib
 
         monkeypatch.setenv("ML_MODEL_DIR", str(tmp_path))
         ml_pkg = importlib.reload(importlib.import_module("ml"))
         try:
             resolved = ml_pkg._saved("registry.json")
-            assert resolved.parent == ml_pkg._PACKAGED, (
-                "an empty ML_MODEL_DIR must degrade to the packaged models, not to nothing"
-            )
+            assert resolved.parent == tmp_path
+            assert not resolved.exists()
         finally:
             monkeypatch.delenv("ML_MODEL_DIR", raising=False)
             importlib.reload(importlib.import_module("ml"))

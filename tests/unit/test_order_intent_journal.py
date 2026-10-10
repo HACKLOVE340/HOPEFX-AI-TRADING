@@ -93,7 +93,7 @@ def _passing_risk_manager():
     return rm
 
 
-def _make_executor(store=None, *, fill_status="filled"):
+def _make_executor(store=None, *, fill_status="filled", require_durable_intent=False):
     from execution.trade_executor import TradeExecutor
 
     order = MagicMock()
@@ -116,7 +116,13 @@ def _make_executor(store=None, *, fill_status="filled"):
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr("infrastructure.metrics.get_metrics_registry", MagicMock(return_value=MagicMock()))
-        ex = TradeExecutor(broker, rm, pt, state_store=store)
+        ex = TradeExecutor(
+            broker,
+            rm,
+            pt,
+            state_store=store,
+            require_durable_intent=require_durable_intent,
+        )
     return ex, broker, pt
 
 
@@ -355,3 +361,74 @@ async def test_lazy_resolution_failure_is_not_fatal():
 
     assert result.success
     pt.add_position.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_live_order_is_refused_when_durable_journal_is_missing():
+    ex, broker, _ = _make_executor(None, require_durable_intent=True)
+
+    result = await ex.execute_signal(_signal())
+
+    assert not result.success
+    assert result.status.value == "error"
+    broker.place_market_order.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_configured_live_broker_mode_requires_durable_journal(monkeypatch):
+    monkeypatch.setenv("BROKER_TYPE", "oanda")
+    ex, broker, _ = _make_executor(None, require_durable_intent=None)
+
+    result = await ex.execute_signal(_signal())
+
+    assert not result.success
+    broker.place_market_order.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_live_order_is_refused_when_journal_write_is_not_durable():
+    class _NonPersistingStore(_FakeStore):
+        async def save_order(self, order):
+            self.save_calls.append(order)
+            # Simulates a persistence layer that swallowed a write failure.
+
+    store = _NonPersistingStore()
+    ex, broker, _ = _make_executor(store, require_durable_intent=True)
+
+    result = await ex.execute_signal(_signal())
+
+    assert not result.success
+    assert "write failed" in result.message.lower()
+    broker.place_market_order.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_broker_timeout_is_not_retried_as_a_replacement_order():
+    store = _FakeStore()
+    ex, broker, _ = _make_executor(store, require_durable_intent=True)
+    broker.place_market_order = AsyncMock(side_effect=TimeoutError("acknowledgement lost"))
+
+    first = await ex.execute_signal(_signal())
+    second = await ex.execute_signal(_signal())
+
+    assert not first.success
+    assert not second.success
+    assert broker.place_market_order.await_count == 1
+    assert len(store.orders) == 1
+    assert next(iter(store.orders.values()))["status"] == "intent"
+    assert "reconcile with the broker" in second.message.lower()
+
+
+@pytest.mark.asyncio
+async def test_journal_read_failure_blocks_replacement_submission():
+    class _UnreadableStore(_FakeStore):
+        async def load_orders(self):
+            raise OSError("journal unavailable")
+
+    ex, broker, _ = _make_executor(_UnreadableStore(), require_durable_intent=True)
+
+    result = await ex.execute_signal(_signal())
+
+    assert not result.success
+    assert "cannot verify prior order outcomes" in result.message.lower()
+    broker.place_market_order.assert_not_awaited()

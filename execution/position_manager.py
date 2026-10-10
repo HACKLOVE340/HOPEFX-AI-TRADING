@@ -696,11 +696,10 @@ class PositionManager:
     async def audit_order_intents(self, restored: dict[str, Position] | None = None) -> list[dict]:
         """Report order intents that were never completed (S7-02).
 
-        Returns the orphaned intent records so a caller can act on them. An
-        intent whose symbol *is* now open was most likely completed and simply
-        not cleared; one whose symbol is **not** open is the dangerous case —
-        either the order never reached the broker, or it filled and we have no
-        local record of it.
+        Returns unresolved intent records so a caller can act on them. A broker
+        position with the same symbol is not sufficient evidence that this
+        client order ID filled: it may predate the intent or belong to another
+        order. Without venue-level order-ID reconciliation, never clear it.
         """
         if self._redis_store is None:
             return []
@@ -721,30 +720,19 @@ class PositionManager:
         for intent in intents:
             symbol = intent.get("symbol")
             order_id = intent.get("client_order_id") or intent.get("id")
-
-            if symbol in open_symbols:
-                # _reconcile_with_broker has already dropped every persisted
-                # position the broker does not hold, so a symbol still open here
-                # was confirmed by the broker itself. The order completed; only
-                # the journal write did not. Resolved — clear it, or this line
-                # repeats at CRITICAL on every boot forever and buries the
-                # intents that actually matter.
-                await self._resolve_intent(order_id, symbol)
-                continue
-
-            # The dangerous case: either the order never reached the broker, or
-            # it filled and there is no local record. Never auto-cleared.
             aged = await self._age_intent(intent)
             orphans.append(aged)
+            position_now_open = symbol in open_symbols
             logger.critical(
                 "UNRECONCILED ORDER INTENT | client_order_id=%s symbol=%s side=%s qty=%s "
-                "position_now_open=False first_seen=%s boots_survived=%s — this order was "
-                "submitted but never fully recorded. If it filled while the process was "
-                "down, the position may be live and unmanaged. Verify against the broker.",
+                "position_now_open=%s first_seen=%s boots_survived=%s — client-order outcome "
+                "is not proven. A same-symbol position does not identify this order; verify "
+                "the client order ID against the venue before clearing or replacing it.",
                 order_id,
                 symbol,
                 intent.get("side"),
                 intent.get("quantity"),
+                position_now_open,
                 aged.get("first_seen_at"),
                 aged.get("boots_survived"),
             )

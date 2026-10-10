@@ -72,6 +72,71 @@ class CalibrationReport:
 
 _LOCK = threading.Lock()
 _HISTORY: dict[str, dict[str, _Prediction]] = {}
+_SESSION_FACTORY: Any | None = None
+_STORAGE_STATUS = "unconfigured"
+_STORAGE_ERROR = ""
+
+
+def configure_storage(session_factory: Any | None) -> None:
+    """Configure the shared SQLAlchemy session factory used by calibration."""
+    global _SESSION_FACTORY, _STORAGE_STATUS, _STORAGE_ERROR
+    with _LOCK:
+        _SESSION_FACTORY = session_factory
+        _STORAGE_STATUS = "configured" if session_factory is not None else "unconfigured"
+        _STORAGE_ERROR = ""
+
+
+def _session_factory() -> Any | None:
+    if _SESSION_FACTORY is not None:
+        return _SESSION_FACTORY
+    try:
+        from core.app_state import app_state
+
+        return getattr(app_state, "db_session_factory", None)
+    except Exception:
+        return None
+
+
+def storage_status() -> dict[str, str]:
+    with _LOCK:
+        return {
+            "status": _STORAGE_STATUS,
+            "scope": "shared_database" if _STORAGE_STATUS == "available" else "process_local",
+            "error": _STORAGE_ERROR,
+        }
+
+
+def _storage_error(exc: Exception) -> None:
+    global _STORAGE_STATUS, _STORAGE_ERROR
+    with _LOCK:
+        _STORAGE_STATUS = "unavailable"
+        _STORAGE_ERROR = f"{type(exc).__name__}: {exc}"
+
+
+def _hydrate(agent: str) -> None:
+    factory = _session_factory()
+    if factory is None:
+        return
+    try:
+        from database.models import CalibrationObservation
+
+        with factory() as session:
+            rows = session.query(CalibrationObservation).filter_by(agent=agent).all()
+        with _LOCK:
+            history = _HISTORY.setdefault(agent, {})
+            for row in rows:
+                history.setdefault(
+                    row.prediction_key,
+                    _Prediction(
+                        stated=float(row.stated),
+                        at=(row.predicted_at or row.created_at).isoformat(),
+                        correct=row.correct,
+                    ),
+                )
+            global _STORAGE_STATUS, _STORAGE_ERROR
+            _STORAGE_STATUS, _STORAGE_ERROR = "available", ""
+    except Exception as exc:
+        _storage_error(exc)
 
 
 def record(agent: str, *, key: str, stated: float, at: datetime | None = None) -> bool:
@@ -83,13 +148,42 @@ def record(agent: str, *, key: str, stated: float, at: datetime | None = None) -
     """
     if not 0.0 <= stated <= 1.0:
         raise ValueError(f"confidence {stated} is not a probability")
+    _hydrate(agent)
+    timestamp = at or datetime.now(UTC)
+    factory = _session_factory()
+    if factory is not None:
+        try:
+            from database.models import CalibrationObservation
+
+            with factory() as session:
+                existing = (
+                    session.query(CalibrationObservation)
+                    .filter_by(agent=agent, prediction_key=key)
+                    .one_or_none()
+                )
+                if existing is not None:
+                    return False
+                session.add(
+                    CalibrationObservation(
+                        agent=agent,
+                        prediction_key=key,
+                        stated=stated,
+                        predicted_at=timestamp,
+                    )
+                )
+                session.commit()
+            global _STORAGE_STATUS, _STORAGE_ERROR
+            with _LOCK:
+                _STORAGE_STATUS, _STORAGE_ERROR = "available", ""
+        except Exception as exc:
+            _storage_error(exc)
+            return False
     with _LOCK:
         agent_history = _HISTORY.setdefault(agent, {})
         if key in agent_history:
             return False
-        agent_history[key] = _Prediction(stated=stated, at=(at or datetime.now(UTC)).isoformat())
+        agent_history[key] = _Prediction(stated=stated, at=timestamp.isoformat())
         if len(agent_history) > MAX_HISTORY:
-            # Oldest first. Insertion order is the order they were made.
             for stale in list(agent_history)[: len(agent_history) - MAX_HISTORY]:
                 agent_history.pop(stale, None)
         return True
@@ -102,6 +196,29 @@ def resolve(agent: str, *, key: str, correct: bool) -> bool:
     twice toward an agent's apparent accuracy, and the second call is usually a
     retry rather than a second fact.
     """
+    _hydrate(agent)
+    factory = _session_factory()
+    if factory is not None:
+        try:
+            from database.models import CalibrationObservation
+
+            with factory() as session:
+                prediction = (
+                    session.query(CalibrationObservation)
+                    .filter_by(agent=agent, prediction_key=key)
+                    .one_or_none()
+                )
+                if prediction is None or prediction.correct is not None:
+                    return False
+                prediction.correct = correct
+                prediction.resolved_at = datetime.now(UTC)
+                session.commit()
+            global _STORAGE_STATUS, _STORAGE_ERROR
+            with _LOCK:
+                _STORAGE_STATUS, _STORAGE_ERROR = "available", ""
+        except Exception as exc:
+            _storage_error(exc)
+            return False
     with _LOCK:
         prediction = _HISTORY.get(agent, {}).get(key)
         if prediction is None or prediction.correct is not None:
@@ -112,6 +229,7 @@ def resolve(agent: str, *, key: str, correct: bool) -> bool:
 
 def assess(agent: str, *, stated: float) -> CalibrationReport:
     """How this agent's stated confidences have actually held up."""
+    _hydrate(agent)
     with _LOCK:
         history = list(_HISTORY.get(agent, {}).values())
 
@@ -132,6 +250,7 @@ def assess(agent: str, *, stated: float) -> CalibrationReport:
                 f"{stated:.0%} from {agent}, and {MIN_SAMPLE} are needed before a rate means anything. "
                 "Read it as the author's judgement, not as a measured frequency."
             ),
+            meta={"storage": storage_status()},
         )
 
     observed = sum(1 for p in band if p.correct) / resolved
@@ -161,6 +280,7 @@ def assess(agent: str, *, stated: float) -> CalibrationReport:
         resolved=resolved,
         calibrated=True,
         note=verdict,
+        meta={"storage": storage_status()},
     )
 
 
@@ -188,8 +308,10 @@ __all__ = [
     "TOLERANCE",
     "CalibrationReport",
     "assess",
+    "configure_storage",
     "record",
     "reset_for_testing",
     "resolve",
     "summary",
+    "storage_status",
 ]

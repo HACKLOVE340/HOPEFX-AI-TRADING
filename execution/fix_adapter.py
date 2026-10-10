@@ -131,6 +131,31 @@ class FIXFillReport:
     raw: Any = field(default=None, repr=False)
 
 
+class FIXOrderNotSent(RuntimeError):
+    """The adapter can prove that no FIX order was submitted."""
+
+    def __init__(self, cl_ord_id: str, reason: str) -> None:
+        self.cl_ord_id = cl_ord_id
+        super().__init__(f"FIX order not sent: cl_ord_id={cl_ord_id} reason={reason}")
+
+
+class FIXOrderRejected(RuntimeError):
+    """The venue explicitly rejected an order and reported its filled quantity."""
+
+    def __init__(self, cl_ord_id: str, text: str, cum_qty: float) -> None:
+        self.cl_ord_id = cl_ord_id
+        self.cum_qty = cum_qty
+        super().__init__(f"FIX order rejected by broker: cl_ord_id={cl_ord_id} text={text!r}")
+
+
+class FIXOrderOutcomeUnknown(RuntimeError):
+    """A send may have reached the venue, but no trustworthy outcome was received."""
+
+    def __init__(self, cl_ord_id: str, reason: str) -> None:
+        self.cl_ord_id = cl_ord_id
+        super().__init__(f"FIX order outcome unknown: cl_ord_id={cl_ord_id} reason={reason}")
+
+
 # ---------------------------------------------------------------------------
 # Circuit breaker
 # ---------------------------------------------------------------------------
@@ -942,7 +967,17 @@ class FIXAdapter:
         Raises RuntimeError if the circuit breaker is open.
         Raises TimeoutError if no fill arrives within 30 s.
         """
-        self.circuit_breaker.check()
+        try:
+            self.circuit_breaker.check()
+        except Exception as exc:
+            raise FIXOrderNotSent(order.cl_ord_id, f"{type(exc).__name__}: {exc}") from exc
+
+        # Failures proven to precede the wire send may use the router's existing
+        # alternate route. Once a sender is entered, its exception is ambiguous.
+        if _FIX_BACKEND == "quickfix" and self._session_id is None:
+            raise FIXOrderNotSent(order.cl_ord_id, "FIX session is not established")
+        if _FIX_BACKEND == "pyfixmsg" and self._pyfixmsg_sock is None:
+            raise FIXOrderNotSent(order.cl_ord_id, "FIX socket is not connected")
 
         loop = asyncio.get_running_loop()
         future: asyncio.Future[FIXFillReport] = loop.create_future()
@@ -950,10 +985,13 @@ class FIXAdapter:
         with self._pending_lock:
             self._pending[order.cl_ord_id] = future
 
+        send_attempted = False
         try:
             if _FIX_BACKEND == "quickfix":
+                send_attempted = True
                 await loop.run_in_executor(None, self._send_quickfix, order)
             elif _FIX_BACKEND == "pyfixmsg":
+                send_attempted = True
                 await loop.run_in_executor(None, self._send_pyfixmsg, order)
             else:
                 # Simulation: resolve immediately with a synthetic fill
@@ -962,10 +1000,16 @@ class FIXAdapter:
 
             return await asyncio.wait_for(future, timeout=30.0)
 
-        except TimeoutError:
-            raise TimeoutError(
-                f"FIX ExecutionReport not received within 30 s for {order.cl_ord_id}",
-            ) from None
+        except (FIXOrderNotSent, FIXOrderRejected, FIXOrderOutcomeUnknown):
+            raise
+        except TimeoutError as exc:
+            if not send_attempted:
+                raise
+            raise FIXOrderOutcomeUnknown(order.cl_ord_id, "ExecutionReport timed out") from exc
+        except Exception as exc:
+            if not send_attempted:
+                raise
+            raise FIXOrderOutcomeUnknown(order.cl_ord_id, "send or report processing failed") from exc
 
         finally:
             # Free the slot however this call ended.  _dispatch_exec_report
@@ -1116,9 +1160,18 @@ class FIXAdapter:
             try:
                 loop = future.get_loop() if hasattr(future, "get_loop") else asyncio.get_running_loop()
                 if report.exec_type == FIXExecType.REJECTED:
-                    exc = RuntimeError(
-                        f"FIX order rejected by broker: cl_ord_id={report.cl_ord_id} text={report.text!r}",
-                    )
+                    if report.raw is None:
+                        exc = FIXOrderOutcomeUnknown(
+                            report.cl_ord_id,
+                            "rejection report was not a parsed venue response",
+                        )
+                    elif any(value != 0.0 for value in (report.filled_qty, report.cum_qty, report.leaves_qty)):
+                        exc = FIXOrderOutcomeUnknown(
+                            report.cl_ord_id,
+                            "rejection report has nonzero or invalid fill quantities",
+                        )
+                    else:
+                        exc = FIXOrderRejected(report.cl_ord_id, report.text, report.cum_qty)
                     loop.call_soon_threadsafe(future.set_exception, exc)
                 else:
                     loop.call_soon_threadsafe(future.set_result, report)

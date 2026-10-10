@@ -728,3 +728,26 @@ kind = "runtime_guard"
 runs = "hopefx_engine.py:HopeFXEngine._on_tick"
 evidence = "tests/unit/test_shared_paper_tick_bridge.py::SharedPaperTickBridgeTests::test_other_worker_committed_close_reaches_matching_tracker"
 injected = "Worker B commits a bracket closure through shared paper snapshot while Worker A alone holds the exact opening-order tracker position. Worker A receives a later accepted tick. Parent leaves a stale tracker position (27 bridge tests, one failure); repaired engine reads committed trade history and closes only exact matched local exposure. 71 local unit tests pass. Shared adapter does not prove real Redis or global exactly-once ownership; transcript at evidence/flows/paper-cross-worker-closure/command-transcript.json."
+
+
+[[gate]]
+id = "fix_router_paper_mode_terminal_refusal"
+kind = "runtime_guard"
+runs = "execution/fix_router.py:FIXRouter._route; FIXRouter._refuse_paper_order"
+evidence = "tests/unit/test_fix_router_has_a_risk_gate.py"
+injected = "With PAPER_TRADING=true and fake FIX and OANDA routes ready, inject a missing paper broker, a paper send exception, and a failed breach publication. Require no live adapter call or fill; refusal latches the router and increments paper_refused_count. The three refusal cases failed before repair by reaching OANDA REST. The non-paper positive control still uses REST when FIX is unavailable; the focused suite passes under the project pytest configuration."
+
+
+[[gate]]
+id = "fix_router_paper_mode_no_live_fix_startup"
+kind = "runtime_guard"
+runs = "execution/fix_router.py:FIXRouter.start"
+evidence = "tests/unit/test_fix_router_has_a_risk_gate.py"
+injected = "Set PAPER_TRADING=true, spy on _init_fix, and start the router with an inert local paper broker and event listeners. Require no _init_fix call, no adapter, and fix_available=false. The startup assertion failed against the original implementation."
+
+[[gate]]
+id = "fix_router_ambiguous_submission_no_duplicate"
+kind = "runtime_guard"
+runs = "execution/fix_adapter.py:FIXAdapter.send_order; execution/fix_router.py:FIXRouter._route; FIXRouter._latch_unknown_fix_outcome"
+evidence = "tests/unit/test_fix_router_ambiguous_outcome.py"
+injected = "Allow a FIX send attempt but withhold ExecutionReport; require a typed unknown outcome, no OANDA REST retry, client-order-ID reporting, router latch, and refusal of the next order. Prove that no-session refusal and a parsed zero-fill rejection retain the safe fallback. Nonzero, negative, NaN and infinite rejection quantities and failed breach publication must never reach REST. The initial timeout regression failed against the original code because it submitted OANDA after a possible FIX send. The latch is process-local; durable intent and restart reconciliation remain unproven."

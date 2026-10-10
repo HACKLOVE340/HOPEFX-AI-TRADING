@@ -48,7 +48,7 @@ _PROTECTED = {
     "xgb_horizon5_v3": {
         "sha256": INCUMBENT_SHA,
         "file": "ml/saved_models/advanced_oos.pkl",
-        "state": "active",
+        "state": "quarantined",
         "n_trades": 2016,
         "sharpe": 1.52,
     },

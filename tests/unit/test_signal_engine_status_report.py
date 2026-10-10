@@ -843,7 +843,7 @@ class TestComputeMlProbability:
         se._ML_AVAILABLE = False
         try:
             prob, ver = se._compute_ml_probability(_make_data(), "XAUUSD", 0.65)
-            assert prob == pytest.approx(0.65)
+            assert prob == pytest.approx(0.5)
             assert ver == "none"
         finally:
             se._ML_AVAILABLE = original
@@ -892,7 +892,7 @@ class TestComputeMlProbability:
             patch("core.signal_engine.get_model_version", return_value="none"),
         ):
             prob, ver = se._compute_ml_probability(_make_data(), "XAUUSD", 0.65)
-        assert prob == pytest.approx(0.65)
+        assert prob == pytest.approx(0.5)
 
     def test_exception_returns_base_confidence(self):
         with (
@@ -900,7 +900,7 @@ class TestComputeMlProbability:
             patch("core.signal_engine.get_advanced_predictor", side_effect=RuntimeError("ml error")),
         ):
             prob, ver = se._compute_ml_probability(_make_data(), "XAUUSD", 0.65)
-        assert prob == pytest.approx(0.65)
+        assert prob == pytest.approx(0.5)
         assert ver == "none"
 
 
@@ -1211,6 +1211,7 @@ class TestExecuteIfApproved:
             "confidence": 0.75,
             "probability": 0.72,
             "model_version": "v1",
+            "prediction_measured": True,
             "entry_price": 2000.0,
             "stop_loss": 1950.0,
             "take_profit": 2100.0,
@@ -1234,6 +1235,20 @@ class TestExecuteIfApproved:
             with patch("core.signal_engine._check_live_trading_gate", return_value=False):
                 app_state = _make_app_state(broker=MagicMock())
                 await se._execute_if_approved(app_state, "XAUUSD", self._payload())
+        finally:
+            se._AUTO_TRADE = original
+
+    async def test_unmeasured_prediction_is_blocked_before_live_gate(self):
+        original = se._AUTO_TRADE
+        se._AUTO_TRADE = True
+        try:
+            payload = self._payload()
+            payload["prediction_measured"] = False
+            with patch("core.signal_engine._check_live_trading_gate") as live_gate:
+                broker = MagicMock()
+                await se._execute_if_approved(_make_app_state(broker=broker), "XAUUSD", payload)
+            live_gate.assert_not_called()
+            broker.place_market_order.assert_not_called()
         finally:
             se._AUTO_TRADE = original
 
@@ -1502,6 +1517,7 @@ class TestPredictAdvanced:
         adv = MagicMock()
         adv.version = version
         adv.predict_proba.return_value = prob
+        adv.last_scored_features = pd.DataFrame({"scored": [1.0]})
         return adv
 
     def _no_resample_agg(self):

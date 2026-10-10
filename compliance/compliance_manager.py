@@ -170,7 +170,7 @@ class ComplianceManager:
     def log_trade(self, user_id: str, trade_data: dict[str, Any]) -> None:
         self._log_audit("ORDER", user_id, "trade_executed", trade_data)
 
-    def log_ai_call(self, entry: dict[str, Any]) -> None:
+    def log_ai_call(self, entry: dict[str, Any]) -> bool:
         """Record one AI gateway model call in the tamper-evident chain.
 
         The gateway kept its own 500-entry in-memory list and nothing else, so
@@ -188,7 +188,9 @@ class ComplianceManager:
         before it hands the record over, and this must not become the layer that
         starts retaining prompt text.
         """
-        self._log_audit("AI_GATEWAY", str(entry.get("operator") or "unknown"), "model_call", entry)
+        # Return the writer's acknowledgement so the gateway can distinguish
+        # a committed row from the manager's legacy memory-only fallback.
+        return self._log_audit("AI_GATEWAY", str(entry.get("operator") or "unknown"), "model_call", entry)
 
     def log_ai_strategy_request(self, actor: str, data: dict[str, Any]) -> None:
         """Record one AI strategy-generation request in the tamper-evident chain.

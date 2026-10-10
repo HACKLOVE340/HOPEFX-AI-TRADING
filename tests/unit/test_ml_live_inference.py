@@ -225,6 +225,7 @@ class TestAdvancedModelPredictor:
     def test_predict_proba_returns_float_on_success(self, tmp_path):
         p = self._make(tmp_path)
         mock_model = MagicMock()
+        mock_model.classes_ = np.array([0, 1])
         mock_model.predict_proba.return_value = np.array([[0.3, 0.7]])
         p._model = mock_model
         X = pd.DataFrame(np.random.randn(1, 5), columns=[f"f{i}" for i in range(5)])
@@ -245,6 +246,7 @@ class TestAdvancedModelPredictor:
     def test_predict_proba_aligns_features_to_model(self, tmp_path):
         p = self._make(tmp_path)
         mock_model = MagicMock()
+        mock_model.classes_ = np.array([0, 1])
         mock_model.predict_proba.return_value = np.array([[0.4, 0.6]])
         mock_model.feature_names_in_ = np.array(["f0", "f1", "f2"])
         p._model = mock_model
@@ -295,6 +297,7 @@ class TestAdvancedModelPredictor:
     def test_predict_proba_scores_only_complete_finite_required_vector(self, tmp_path):
         p = self._make(tmp_path)
         mock_model = MagicMock()
+        mock_model.classes_ = np.array([0, 1])
         mock_model.feature_names_in_ = np.array(["f0", "f1"])
         mock_model.predict_proba.return_value = np.array([[0.3, 0.7]])
         p._model = mock_model
@@ -313,9 +316,44 @@ class TestAdvancedModelPredictor:
         assert np.isfinite(scored.to_numpy(dtype=float)).all()
         assert p.last_scored_features is not None
 
+    def test_predict_proba_resolves_positive_class_from_reversed_labels(self, tmp_path):
+        p = self._make(tmp_path)
+        model = MagicMock()
+        model.classes_ = np.array([1, 0])
+        model.predict_proba.return_value = np.array([[0.7, 0.3]])
+        p._model = model
+        X = pd.DataFrame({"f0": [1.0]})
+
+        with (
+            patch.object(p, "_build_features", return_value=X),
+            patch(
+                "ml.model_eligibility.active_model_eligibility",
+                return_value=MagicMock(allowed=True),
+            ),
+        ):
+            probability = p.predict_proba(_ohlcv(120))
+
+        assert probability == pytest.approx(0.7)
+        assert p.last_scored_features is not None
+
+    def test_predict_proba_refuses_one_class_output_without_measurement(self, tmp_path):
+        p = self._make(tmp_path)
+        model = MagicMock()
+        model.classes_ = np.array([1])
+        model.predict_proba.return_value = np.array([[1.0]])
+        p._model = model
+        X = pd.DataFrame({"f0": [1.0]})
+
+        with patch.object(p, "_build_features", return_value=X):
+            probability = p.predict_proba(_ohlcv(120))
+
+        assert probability == pytest.approx(0.5)
+        assert p.last_scored_features is None
+
     def test_predict_proba_with_mtf_features(self, tmp_path):
         p = self._make(tmp_path)
         mock_model = MagicMock()
+        mock_model.classes_ = np.array([0, 1])
         mock_model.predict_proba.return_value = np.array([[0.3, 0.7]])
         p._model = mock_model
         X = pd.DataFrame(np.random.randn(1, 5), columns=[f"f{i}" for i in range(5)])

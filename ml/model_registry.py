@@ -104,7 +104,9 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
-_SAVED = Path(__file__).parent / "saved_models"
+from ml.model_paths import model_dir as _model_dir
+
+_SAVED = _model_dir()
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _REGISTRY_FILE = _SAVED / "registry.json"
 _SYMLINK_NAME = "current.pkl"

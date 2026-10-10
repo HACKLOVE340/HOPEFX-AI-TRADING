@@ -459,7 +459,7 @@ Re-measured after `tests/unit/test_enable_live_trading_gate.py` added 22 tests.*
 
 *The line previously read "20,385 fast Python tests + 2,594 frontend tests", measured
 2026-09-08, and before that "2,560+ tests". **The frontend figure is no longer stated
-here:** it cannot be re-measured in an environment without `frontend/node_modules`,
+here:** it cannot be re-measured in an environment without frontend dependencies installed,
 so quoting it again would repeat a number nobody in that session measured. Restore it
 only from a run of the frontend suite.)*
 

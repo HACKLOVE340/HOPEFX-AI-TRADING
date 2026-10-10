@@ -108,6 +108,8 @@ class TokenPayload(BaseModel):
     iat: int | None = None
     jti: str | None = None  # JWT ID — used for blacklist revocation on logout
     type: str | None = None  # "access" discriminator checked by _decode_token
+    iss: str | None = None
+    aud: str | list[str] | None = None
     email: str | None = None
     username: str | None = None
     two_factor_verified: bool = False  # True only when TOTP 2FA was completed at login
@@ -130,15 +132,29 @@ def _get_jwt_secret() -> str:
     return _jwt_get_secret()
 
 
-def _decode_token(token: str) -> TokenPayload:
-    """Decode and validate a JWT bearer token, checking type claim and revocation blacklist."""
+def _decode_token(token: str, *, require_gateway_claims: bool = False) -> TokenPayload:
+    """Decode an access token; the gateway opts into its stricter canonical claim contract."""
     try:
+        from auth.jwt import JWT_AUDIENCE, JWT_ISSUER
+
         secret = _get_jwt_secret()
+        decode_options = {"require": ["sub", "exp"]}
+        decode_args = {}
+        if require_gateway_claims:
+            decode_args = {"issuer": JWT_ISSUER, "audience": JWT_AUDIENCE}
+            decode_options = {
+                "require": ["sub", "exp", "iat", "jti", "type", "iss", "aud"],
+            }
+        else:
+            # General API callers retain their existing contract while tokens
+            # with an audience claim remain decodable by PyJWT.
+            decode_options["verify_aud"] = False
         payload = jwt.decode(
             token,
             secret,
             algorithms=["HS256"],
-            options={"require": ["sub", "exp"]},
+            options=decode_options,
+            **decode_args,
         )
 
         # Enforce access-token type — reject refresh tokens used as access tokens.
