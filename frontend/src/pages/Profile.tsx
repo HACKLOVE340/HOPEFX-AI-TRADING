@@ -236,7 +236,7 @@ const Profile: React.FC = () => {
             <Zap size="1em" aria-hidden /> Trade
           </button>
           <button onClick={() => navigate('/leaderboard')}
-            style={{ padding: '7px 14px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 7, color: '#f59e0b', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <Trophy size="1em" aria-hidden /> Leaderboard
           </button>
           {isOwn ? (
@@ -253,7 +253,7 @@ const Profile: React.FC = () => {
               <button onClick={()=>setEditing(!editing)} style={s.editBtn}>{editing ? 'Cancel' : 'Edit Profile'}</button>
             </>
           ) : (
-            <button onClick={handleFollow} disabled={followLoading} style={{...s.followBtn, background: following ? 'var(--surface-hover)' : '#3b82f6'}}>
+            <button onClick={handleFollow} disabled={followLoading} style={{...s.followBtn, background: following ? 'var(--surface-hover)' : 'var(--link)'}}>
               {followLoading ? '…' : following ? 'Unfollow' : 'Follow'}
             </button>
           )}
@@ -304,7 +304,7 @@ const Profile: React.FC = () => {
               <div key={str.strategy_id} style={s.stratRow}>
                 <span style={{fontWeight:600,color:'var(--text-strong)'}}>{str.name}</span>
                 <span style={{fontSize: 'var(--fs-body)',color:'var(--text-muted)'}}>{str.subscribers ?? 0} subscribers</span>
-                <span style={{fontSize: 'var(--fs-body)',color:'#f59e0b',display:'inline-flex',alignItems:'center',gap:4}}>
+                <span style={{fontSize: 'var(--fs-body)',color:'var(--warn)',display:'inline-flex',alignItems:'center',gap:4}}>
                   <span style={{display:'inline-flex',gap:1}} aria-hidden="true">
                     {Array.from({length: str.rating != null && Number.isFinite(str.rating) ? Math.max(0, Math.min(5, Math.round(str.rating))) : 0}).map((_, i) => <Star key={i} size="1em" fill="currentColor" stroke="none" />)}
                   </span>
@@ -344,7 +344,7 @@ const s: Record<string,React.CSSProperties> = {
   header:{display:'flex',gap:20,alignItems:'flex-start',marginBottom:28,background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:12,padding:'24px'},
   avatarWrap:{position:'relative',flexShrink:0},
   avatar:{width:80,height:80,borderRadius:'50%',objectFit:'cover',border:'2px solid var(--border-strong)'},
-  avatarPlaceholder:{width:80,height:80,borderRadius:'50%',background:'#1e3a5f',border:'2px solid var(--border-strong)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'var(--fs-display-sm)',fontWeight:700,color:'var(--link)'},
+  avatarPlaceholder:{width:80,height:80,borderRadius:'50%',background:'var(--accent-soft)',border:'2px solid var(--border-strong)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'var(--fs-display-sm)',fontWeight:700,color:'var(--link)'},
   avatarEditBtn:{position:'absolute',bottom:0,right:0,background:'var(--surface-hover)',border:'none',borderRadius:'50%',width:26,height:26,cursor:'pointer',fontSize: 'var(--fs-body)',display:'flex',alignItems:'center',justifyContent:'center'},
   headerInfo:{flex:1},
   name:{fontSize: 'var(--fs-head)',fontWeight:700,color:'var(--text-strong)',margin:'0 0 4px'},
@@ -362,7 +362,7 @@ const s: Record<string,React.CSSProperties> = {
   textarea:{width:'100%',background:'var(--surface)',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-strong)',padding:'9px 12px',fontSize: 'var(--fs-body)',outline:'none',boxSizing:'border-box',resize:'vertical',fontFamily:'inherit'},
   inlineError:{background:'rgba(248,113,113,0.1)',border:'1px solid var(--loss)',borderRadius:6,padding:'6px 10px',fontSize: 'var(--fs-body)',color:'var(--loss)',marginTop:8},
   successMsg:{background:'rgba(74,222,128,0.1)',border:'1px solid var(--gain)',borderRadius:6,padding:'6px 10px',fontSize: 'var(--fs-body)',color:'var(--gain)',marginTop:8},
-  saveBtn:{background:'#3b82f6',border:'none',borderRadius:8,color:'#fff',cursor:'pointer',fontSize: 'var(--fs-body)',fontWeight:600,padding:'9px 20px'},
+  saveBtn:{background:'var(--link)',border:'none',borderRadius:8,color:'#fff',cursor:'pointer',fontSize: 'var(--fs-body)',fontWeight:600,padding:'9px 20px'},
   cancelBtn:{background:'transparent',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-dim)',cursor:'pointer',fontSize: 'var(--fs-body)',padding:'9px 16px'},
   statsGrid:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(140px,1fr))',gap:12,marginBottom:20},
   statCard:{background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:8,padding:'12px 16px'},
@@ -372,8 +372,8 @@ const s: Record<string,React.CSSProperties> = {
   th:{textAlign:'left',fontSize: 'var(--fs-body)',color:'var(--text-muted)',textTransform:'uppercase',letterSpacing:0.5,padding:'8px 12px',borderBottom:'1px solid var(--border-strong)'},
   tr:{borderBottom:'1px solid var(--border)'},
   td:{padding:'10px 12px',fontSize: 'var(--fs-body)',color:'var(--text-dim)'},
-  errorBox:{background:'#450a0a',border:'1px solid #dc2626',borderRadius:10,padding:'20px 24px',color:'#fca5a5'},
-  retryBtn:{marginLeft:16,background:'transparent',border:'1px solid #dc2626',color:'#fca5a5',borderRadius:6,padding:'4px 12px',cursor:'pointer'},
+  errorBox:{background:'var(--loss)',border:'1px solid var(--loss)',borderRadius:10,padding:'20px 24px',color:'var(--loss)'},
+  retryBtn:{marginLeft:16,background:'transparent',border:'1px solid var(--loss)',color:'var(--loss)',borderRadius:6,padding:'4px 12px',cursor:'pointer'},
 };
 
 export default Profile;

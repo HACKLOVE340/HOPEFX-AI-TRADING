@@ -43,7 +43,7 @@ const AutoHealingSection     = lazy(() => import('./superadmin/AutoHealingSectio
 const SystemReliabilitySection = lazy(() => import('./superadmin/SystemReliabilitySection'));
 
 const SA_CROSS_LINKS = [
-  { label: 'Admin Panel',        href: '/admin',              icon: Wrench, color: '#60a5fa' },
+  { label: 'Admin Panel',        href: '/admin',              icon: Wrench, color: 'var(--focus)' },
   { label: 'Audit Log',          href: '/audit',              icon: Search, color: '#a78bfa' },
   { label: 'Security Dashboard', href: '/security',           icon: Shield, color: '#f59e0b' },
   { label: 'Auto-Heal',          href: '/auto-heal',          icon: Stethoscope, color: '#4ade80' },
@@ -56,32 +56,32 @@ interface TabDef { id: SuperAdminTab; label: string; icon: React.ReactNode; desc
 
 /** The tab shown when `activeTab` matches nothing. Named so the fallback is not
     itself an index access (audit #38). */
-const OVERVIEW_TAB: TabDef = { id: 'overview', label: 'Overview', icon: <Globe size={16} aria-hidden />, description: 'Platform health & KPIs', accent: '#3b82f6', group: 'core' };
+const OVERVIEW_TAB: TabDef = { id: 'overview', label: 'Overview', icon: <Globe size={16} aria-hidden />, description: 'Platform health & KPIs', accent: 'var(--link)', group: 'core' };
 
 const TABS: TabDef[] = [
   OVERVIEW_TAB,
   { id: 'users',             label: 'Users',          icon: <Users size={16} aria-hidden />, description: 'User management & roles',         accent: '#22c55e', group: 'core' },
-  { id: 'platform',          label: 'Platform',       icon: <Settings size={16} aria-hidden />, description: 'Config, maintenance, banners',    accent: '#8b5cf6', group: 'core' },
+  { id: 'platform',          label: 'Platform',       icon: <Settings size={16} aria-hidden />, description: 'Config, maintenance, banners',    accent: 'var(--accent)', group: 'core' },
   { id: 'ml-ai',             label: 'ML / AI',        icon: <Brain size={16} aria-hidden />, description: 'Models, RL agent, metrics',       accent: '#a78bfa', group: 'core' },
   { id: 'trading-engine',    label: 'Trading Engine', icon: <TrendingUp size={16} aria-hidden />, description: 'Engine, kill switch, risk',       accent: '#ef4444', group: 'core' },
   { id: 'financial',         label: 'Financial',      icon: <Banknote size={16} aria-hidden />, description: 'Revenue, payments, refunds',      accent: '#f59e0b', group: 'core' },
   { id: 'security',          label: 'Security',       icon: <Shield size={16} aria-hidden />, description: 'Events, IPs, sessions',           accent: '#dc2626', group: 'core' },
-  { id: 'logs',              label: 'Logs',           icon: <ClipboardList size={16} aria-hidden />, description: 'System logs & log levels',        accent: '#06b6d4', group: 'core' },
+  { id: 'logs',              label: 'Logs',           icon: <ClipboardList size={16} aria-hidden />, description: 'System logs & log levels',        accent: 'var(--link)', group: 'core' },
   { id: 'feature-flags',     label: 'Feature Flags',  icon: <Flag size={16} aria-hidden />, description: 'Global flags & overrides',        accent: '#f59e0b', group: 'core' },
   { id: 'compliance',        label: 'Compliance',     icon: <Scale size={16} aria-hidden />, description: 'KYC, AML, sanctions',             accent: '#fbbf24', group: 'compliance' },
   { id: 'audit-trail',       label: 'Audit Trail',    icon: <Link2 size={16} aria-hidden />, description: 'Immutable hash-chained log',      accent: '#a78bfa', group: 'compliance' },
-  { id: 'gdpr',              label: 'GDPR',           icon: <Lock size={16} aria-hidden />, description: 'Data subject requests, erasure',  accent: '#60a5fa', group: 'compliance' },
+  { id: 'gdpr',              label: 'GDPR',           icon: <Lock size={16} aria-hidden />, description: 'Data subject requests, erasure',  accent: 'var(--focus)', group: 'compliance' },
   { id: 'risk-management',   label: 'Risk',           icon: <Zap size={16} aria-hidden />, description: 'Circuit breakers, VaR, stress',   accent: '#f97316', group: 'risk' },
   { id: 'nuclear-controls',  label: 'Nuclear',        icon: <OctagonAlert size={16} aria-hidden />, description: 'Emergency halt, hedge, override', accent: '#ef4444', group: 'risk' },
   { id: 'broker-management', label: 'Brokers',        icon: <Landmark size={16} aria-hidden />, description: 'Health, TCA, routing',            accent: '#22c55e', group: 'risk' },
-  { id: 'whitelabel',        label: 'White-Label',    icon: <Building2 size={16} aria-hidden />, description: 'Tenants, branding, API keys',     accent: '#8b5cf6', group: 'ops' },
+  { id: 'whitelabel',        label: 'White-Label',    icon: <Building2 size={16} aria-hidden />, description: 'Tenants, branding, API keys',     accent: 'var(--accent)', group: 'ops' },
   { id: 'alerting',          label: 'Alerting',       icon: <Bell size={16} aria-hidden />, description: 'Alert rules, Prometheus',         accent: '#fbbf24', group: 'ops' },
-  { id: 'rate-limiting',     label: 'Rate Limits',    icon: <Lock size={16} aria-hidden />, description: 'Per-endpoint throttling',         accent: '#60a5fa', group: 'ops' },
+  { id: 'rate-limiting',     label: 'Rate Limits',    icon: <Lock size={16} aria-hidden />, description: 'Per-endpoint throttling',         accent: 'var(--focus)', group: 'ops' },
   { id: 'reporting',         label: 'Reporting',      icon: <BarChart3 size={16} aria-hidden />, description: 'Generate & download reports',     accent: '#22c55e', group: 'ops' },
   { id: 'security-infra',    label: 'Sec. Infra',     icon: <Wrench size={16} aria-hidden />, description: 'SelfHealer, HSM, Antivirus',      accent: '#f97316', group: 'ops' },
-  { id: 'system-health',     label: 'System Health',  icon: <Laptop size={16} aria-hidden />, description: 'Services, backups, jobs',         accent: '#06b6d4', group: 'ops' },
+  { id: 'system-health',     label: 'System Health',  icon: <Laptop size={16} aria-hidden />, description: 'Services, backups, jobs',         accent: 'var(--link)', group: 'ops' },
   { id: 'auto-healing',      label: 'Auto Healing',   icon: <Shield size={16} aria-hidden />, description: 'Autonomous healing engine',       accent: '#22c55e', group: 'ops' },
-  { id: 'reliability',       label: 'Reliability',    icon: <Microscope size={16} aria-hidden />, description: 'E2E connectivity & health probes', accent: '#06b6d4', group: 'ops' },
+  { id: 'reliability',       label: 'Reliability',    icon: <Microscope size={16} aria-hidden />, description: 'E2E connectivity & health probes', accent: 'var(--link)', group: 'ops' },
 ];
 
 const GROUP_LABELS: Record<string, string> = {
@@ -286,7 +286,7 @@ const SuperAdminDashboard: React.FC = () => {
     // Still resolving user from store — show spinner instead of blank
     return (
       <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ width: 32, height: 32, borderRadius: '50%', border: '3px solid var(--border)', borderTopColor: '#3b82f6', animation: 'spin 0.7s linear infinite' }} />
+        <div style={{ width: 32, height: 32, borderRadius: '50%', border: '3px solid var(--border)', borderTopColor: 'var(--link)', animation: 'spin 0.7s linear infinite' }} />
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
       </div>
     );
@@ -406,11 +406,11 @@ const SuperAdminDashboard: React.FC = () => {
               </div>
 
               {/* Page header card */}
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-[#0a1628] border border-[#1e293b] border-t-2 border-t-red-600 rounded-xl p-4 sm:p-5 mb-5">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-[var(--bg)] border border-[var(--raised)] border-t-2 border-t-red-600 rounded-xl p-4 sm:p-5 mb-5">
                 {/* Left: icon + title */}
                 <div className="flex items-center gap-3">
                   <div className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl flex-shrink-0"
-                    style={{ background: 'linear-gradient(135deg,#450a0a,#7f1d1d)', border: '2px solid #dc2626' }}>
+                    style={{ background: 'linear-gradient(135deg,var(--loss),var(--loss))', border: '2px solid var(--loss)' }}>
                     <Zap size="1em" aria-hidden />
                   </div>
                   <div>
@@ -488,7 +488,7 @@ const SuperAdminDashboard: React.FC = () => {
             <div className="lg:hidden mb-4">
               <button
                 onClick={() => setMobileNavOpen(v => !v)}
-                className="w-full flex items-center justify-between px-4 py-3 bg-[#0a1628] border border-[#1e293b] rounded-xl text-sm font-medium text-slate-200 cursor-pointer"
+                className="w-full flex items-center justify-between px-4 py-3 bg-[var(--bg)] border border-[var(--raised)] rounded-xl text-sm font-medium text-slate-200 cursor-pointer"
               >
                 <span className="flex items-center gap-2">
                   <span>{activeTabDef.icon}</span>
@@ -497,7 +497,7 @@ const SuperAdminDashboard: React.FC = () => {
                 <span className="text-slate-500 text-xs">{mobileNavOpen ? '▲' : '▼'} {TABS.length} sections</span>
               </button>
               {mobileNavOpen && (
-                <div className="mt-1 bg-[#0a1628] border border-[#1e293b] rounded-xl overflow-hidden max-h-[60vh] overflow-y-auto">
+                <div className="mt-1 bg-[var(--bg)] border border-[var(--raised)] rounded-xl overflow-hidden max-h-[60vh] overflow-y-auto">
                   {navContent}
                 </div>
               )}
@@ -506,14 +506,14 @@ const SuperAdminDashboard: React.FC = () => {
             {/* Desktop layout: sidebar + content */}
             <div className="flex gap-5 items-start">
               {/* Sidebar — hidden on mobile, visible lg+ */}
-              <nav className="hidden lg:block w-52 flex-shrink-0 bg-[#0a1628] border border-[#1e293b] rounded-xl sticky top-6 max-h-[calc(100vh-80px)] overflow-y-auto">
+              <nav className="hidden lg:block w-52 flex-shrink-0 bg-[var(--bg)] border border-[var(--raised)] rounded-xl sticky top-6 max-h-[calc(100vh-80px)] overflow-y-auto">
                 {navContent}
               </nav>
 
               {/* Content area */}
               <main className="flex-1 min-w-0">
                 {/* Section header */}
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-[#0a1628] border border-[#1e293b] rounded-xl px-4 py-3 mb-4">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-[var(--bg)] border border-[var(--raised)] rounded-xl px-4 py-3 mb-4">
                   <div className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-lg flex items-center justify-center text-lg flex-shrink-0"
                       style={{ background: `${activeTabDef.accent}22`, border: `1px solid ${activeTabDef.accent}44` }}>

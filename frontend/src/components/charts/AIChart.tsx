@@ -17,7 +17,8 @@
 
 import React, {
   useEffect, useRef, useState, useCallback, useMemo,
-} from 'react';
+} from 'react'
+import { tokenColor } from '../../lib/tokenColor';
 import {
   createChart, IChartApi, ISeriesApi,
   CandlestickSeries, LineSeries, HistogramSeries, LineStyle,
@@ -69,22 +70,22 @@ function apiSym(s: string) { return s.replace('/', '_'); }
 
 
 function regimeColor(r?: string): string {
-  if (!r) return '#64748b';
+  if (!r) return tokenColor('--text-muted');
   const l = r.toLowerCase();
-  if (l.includes('bull') || l.includes('trend_up'))   return '#00e676';
-  if (l.includes('bear') || l.includes('trend_down')) return '#ff1744';
+  if (l.includes('bull') || l.includes('trend_up'))   return tokenColor('--bull');
+  if (l.includes('bear') || l.includes('trend_down')) return tokenColor('--bear');
   if (l.includes('range') || l.includes('chop'))      return '#ffb800';
-  return '#00d4ff';
+  return tokenColor('--accent');
 }
 
 function dirColor(d?: string): string {
-  if (d === 'long')  return '#00e676';
-  if (d === 'short') return '#ff1744';
-  return '#64748b';
+  if (d === 'long')  return tokenColor('--bull');
+  if (d === 'short') return tokenColor('--bear');
+  return tokenColor('--text-muted');
 }
 
 function confColor(c: number): string {
-  if (c >= 0.75) return '#00e676';
+  if (c >= 0.75) return tokenColor('--bull');
   if (c >= 0.55) return '#ffb800';
   return '#ff6b35';
 }
@@ -183,30 +184,30 @@ export function AIChart({
     if (!containerRef.current) return;
 
     const chart = createChart(containerRef.current, {
-      layout:    { background: { color: '#060d18' }, textColor: '#64748b' },
-      grid:      { vertLines: { color: '#0d1421' }, horzLines: { color: '#0d1421' } },
-      rightPriceScale: { borderColor: '#1e2d3d' },
-      timeScale: { borderColor: '#1e2d3d', timeVisible: true, secondsVisible: false },
+      layout:    { background: { color: '#060d18' }, textColor: tokenColor('--text-muted') },
+      grid:      { vertLines: { color: tokenColor('--surface') }, horzLines: { color: tokenColor('--surface') } },
+      rightPriceScale: { borderColor: tokenColor('--border') },
+      timeScale: { borderColor: tokenColor('--border'), timeVisible: true, secondsVisible: false },
       crosshair: { mode: 1 },
       width:  containerRef.current.clientWidth,
       height,
     });
 
     const candle = chart.addSeries(CandlestickSeries, {
-      upColor: '#00e676', downColor: '#ff1744',
-      borderUpColor: '#00e676', borderDownColor: '#ff1744',
-      wickUpColor: '#00e676', wickDownColor: '#ff1744',
+      upColor: tokenColor('--bull'), downColor: tokenColor('--bear'),
+      borderUpColor: tokenColor('--bull'), borderDownColor: tokenColor('--bear'),
+      wickUpColor: tokenColor('--bull'), wickDownColor: tokenColor('--bear'),
     });
 
     const vol = chart.addSeries(HistogramSeries, {
-      color: '#1e2d3d',
+      color: tokenColor('--border'),
       priceFormat: { type: 'volume' },
       priceScaleId: 'vol',
     });
     chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });
 
     const ma = chart.addSeries(LineSeries, {
-      color: '#3b82f6',
+      color: tokenColor('--link'),
       lineWidth: 1,
       priceLineVisible: false,
     });
@@ -370,8 +371,8 @@ export function AIChart({
       priceLinesRef.current.push(pl);
     };
 
-    if (aiResult.stop_loss)   addLine(aiResult.stop_loss,   '#ff1744', 'SL');
-    if (aiResult.take_profit) addLine(aiResult.take_profit, '#00e676', 'TP');
+    if (aiResult.stop_loss)   addLine(aiResult.stop_loss,   tokenColor('--bear'), 'SL');
+    if (aiResult.take_profit) addLine(aiResult.take_profit, tokenColor('--bull'), 'TP');
 
     if (aiResult.entry_zone) {
       addLine(aiResult.entry_zone[0], '#ffb800', 'Entry Lo', LineStyle.Dotted);
@@ -379,7 +380,7 @@ export function AIChart({
     }
 
     aiResult.key_levels?.forEach((lvl, i) => {
-      addLine(lvl, '#475569', `L${i + 1}`, LineStyle.Dotted);
+      addLine(lvl, tokenColor('--text-muted'), `L${i + 1}`, LineStyle.Dotted);
     });
   }, [aiResult]);
 
@@ -466,8 +467,8 @@ export function AIChart({
             'flex items-center gap-1 px-2 py-1 rounded text-[10px] font-bold border transition-colors',
             'disabled:opacity-40 disabled:cursor-not-allowed',
             analyzing
-              ? 'bg-[#1e3a5f]/60 border-[#3b82f6]/40 text-[var(--link)] animate-pulse'
-              : 'bg-[#1e3a5f]/40 border-[#3b82f6]/30 text-[var(--link)] hover:bg-[#1e3a5f]/70',
+              ? 'bg-accent-soft border-accent text-[var(--link)] animate-pulse'
+              : 'bg-accent-soft border-accent text-[var(--link)] hover:bg-[#1e3a5f]/70',
           )}
         >
           {analyzing ? <><Zap size="1em" aria-hidden="true" /> …</> : <><Zap size="1em" aria-hidden="true" /> AI</>}
@@ -524,7 +525,7 @@ export function AIChart({
             {aiResult.entry_zone && (
               <span className="text-slate-600">
                 Entry{' '}
-                <span className="text-[#ffb800] font-semibold">
+                <span className="text-warn font-semibold">
                   {fmtPrice(aiResult.entry_zone[0])} – {fmtPrice(aiResult.entry_zone[1])}
                 </span>
               </span>
@@ -540,7 +541,7 @@ export function AIChart({
                 return (
                   <span className="text-slate-600">
                     R:R{' '}
-                    <span className={cn('font-semibold', rr >= 2 ? 'text-[var(--bull)]' : 'text-[#ffb800]')}>
+                    <span className={cn('font-semibold', rr >= 2 ? 'text-[var(--bull)]' : 'text-warn')}>
                       1:{rr.toFixed(1)}
                     </span>
                   </span>

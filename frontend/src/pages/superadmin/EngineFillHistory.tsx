@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../../hooks/useApi';
 import { usePolling } from '../../hooks/usePolling';
 import { extractApiError } from '../../lib/utils';
@@ -29,6 +30,13 @@ export const EngineFillHistory: React.FC = () => {
 
   return <SectionCard title="Shared engine fills">
     <p>This is the deployment engine's account, separate from your personal trading history. Latest 100 persisted fills, newest first.</p>
+    <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
+      <button type="button" onClick={() => void load()} style={{ padding: '4px 12px', borderRadius: 7, cursor: 'pointer', background: 'var(--accent-soft)', border: '1px solid var(--accent-edge)', color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700 }}>
+        ↻ Refresh
+      </button>
+      <Link to="/transparency" style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textDecoration: 'none' }}>Decision audit behind these fills →</Link>
+      <Link to="/performance" style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textDecoration: 'none' }}>Engine performance →</Link>
+    </div>
     {error ? <ErrorBanner message={error} /> : loading ? <p>Loading engine fills…</p>
       : fills.length === 0 ? <p>No persisted engine fills.</p>
       : <div style={{ overflowX: 'auto' }}><table>

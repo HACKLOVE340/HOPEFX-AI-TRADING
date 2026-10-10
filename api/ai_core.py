@@ -253,6 +253,7 @@ async def ai_core_calibration(user: TokenPayload = Depends(_viewer)) -> dict[str
         "minimum_sample": calibration.MIN_SAMPLE,
         "tolerance": calibration.TOLERANCE,
         "agents": records,
+        "storage": calibration.storage_status(),
         "note": (
             "Calibration annotates a stated confidence; it never rewrites one. "
             f"An agent needs {calibration.MIN_SAMPLE} resolved predictions in a "
@@ -548,6 +549,9 @@ async def ai_core_summary(user: TokenPayload = Depends(_viewer)) -> dict[str, An
         "durability": {
             "budget_shared": budget.store_is_shared(),
             "audit_durable": audit.durable_sink_installed(),
+            # Keep the legacy configured-sink boolean for response compatibility;
+            # this richer observation distinguishes configured from acknowledged.
+            "audit_health": audit.sink_health(),
             "eval_report_shared": eval_store.store_is_shared(),
             # None means the schedule is off, which is the default and a
             # legitimate choice — every eval case is a paid model call.

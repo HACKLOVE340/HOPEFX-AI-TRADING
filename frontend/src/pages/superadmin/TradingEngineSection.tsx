@@ -184,7 +184,7 @@ const TradingEngineSection: React.FC = () => {
                 fontSize: 'var(--fs-label)', fontWeight: 800, padding: '2px 8px', borderRadius: 4,
                 background: status.last_signal_direction === 'buy' ? '#052e1688' : '#450a0a88',
                 color: status.last_signal_direction === 'buy' ? 'var(--gain)' : 'var(--loss)',
-                border: `1px solid ${status.last_signal_direction === 'buy' ? '#16a34a' : '#dc2626'}`,
+                border: `1px solid ${status.last_signal_direction === 'buy' ? 'var(--gain)' : 'var(--loss)'}`,
                 textTransform: 'uppercase' as const,
               }}>
                 {status.last_signal_direction === 'buy' ? '▲' : '▼'} {status.last_signal_direction}
@@ -236,7 +236,7 @@ const TradingEngineSection: React.FC = () => {
       {/* Kill switch banner */}
       {cfg.kill_switch_active && (
         <div style={{
-          background: '#450a0a', border: '1px solid #dc2626', borderRadius: 10,
+          background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 10,
           padding: '14px 18px', marginBottom: 20,
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         }}>
@@ -244,7 +244,7 @@ const TradingEngineSection: React.FC = () => {
             <span style={{ fontSize: 'var(--fs-head)'}}><OctagonAlert size="1em" aria-hidden /></span>
             <div>
               <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--loss)' }}>KILL SWITCH ACTIVE</div>
-              <div style={{ fontSize: 'var(--fs-body)', color: '#fca5a5' }}>All trading is halted across the entire platform</div>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>All trading is halted across the entire platform</div>
             </div>
           </div>
           <ActionBtn label="Resume Trading" onClick={() => setConfirm('kill')} variant="success" icon={<Play size={18} aria-hidden />} loading={saving} />
@@ -254,19 +254,19 @@ const TradingEngineSection: React.FC = () => {
       {/* Metrics */}
       {metrics && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 12, marginBottom: 20 }}>
-          <KpiTile label="Trades Today"      value={metrics.trades_today}                    icon={<BarChart3 size={18} aria-hidden />} accent="#3b82f6" />
-          <KpiTile label="Open Positions"    value={metrics.open_positions}                  icon={<TrendingUp size={18} aria-hidden />} accent="#22c55e" />
+          <KpiTile label="Trades Today"      value={metrics.trades_today}                    icon={<BarChart3 size={18} aria-hidden />} accent='var(--link)' />
+          <KpiTile label="Open Positions"    value={metrics.open_positions}                  icon={<TrendingUp size={18} aria-hidden />} accent="var(--gain)" />
           <KpiTile label="PnL Today"         value={`$${metrics.pnl_today.toFixed(2)}`}      icon={<Banknote size={18} aria-hidden />} accent={metrics.pnl_today >= 0 ? '#22c55e' : '#ef4444'} />
-          <KpiTile label="Win Rate"          value={`${(metrics.win_rate_today * 100).toFixed(1)}%`} icon={<Target size={18} aria-hidden />} accent="#8b5cf6" />
-          <KpiTile label="Avg Execution"     value={`${metrics.avg_execution_ms}ms`}         icon={<Zap size={18} aria-hidden />} accent="#f59e0b" />
-          <KpiTile label="Rejected Orders"   value={metrics.rejected_orders}                 icon={<Ban size={18} aria-hidden />} accent="#ef4444" />
-          <KpiTile label="Kill Triggers"     value={metrics.kill_switch_triggers}            icon={<OctagonAlert size={18} aria-hidden />} accent="#dc2626" />
-          <KpiTile label="Uptime"            value={`${metrics.uptime_hours.toFixed(1)}h`}   icon={<Timer size={18} aria-hidden />} accent="#06b6d4" />
+          <KpiTile label="Win Rate"          value={`${(metrics.win_rate_today * 100).toFixed(1)}%`} icon={<Target size={18} aria-hidden />} accent='var(--accent)' />
+          <KpiTile label="Avg Execution"     value={`${metrics.avg_execution_ms}ms`}         icon={<Zap size={18} aria-hidden />} accent="var(--warn)" />
+          <KpiTile label="Rejected Orders"   value={metrics.rejected_orders}                 icon={<Ban size={18} aria-hidden />} accent="var(--loss)" />
+          <KpiTile label="Kill Triggers"     value={metrics.kill_switch_triggers}            icon={<OctagonAlert size={18} aria-hidden />} accent="var(--loss)" />
+          <KpiTile label="Uptime"            value={`${metrics.uptime_hours.toFixed(1)}h`}   icon={<Timer size={18} aria-hidden />} accent='var(--link)' />
         </div>
       )}
 
       {/* Engine status + controls */}
-      <SectionCard title="Engine Controls" icon={<Settings size={18} aria-hidden />} accent="#ef4444"
+      <SectionCard title="Engine Controls" icon={<Settings size={18} aria-hidden />} accent="var(--loss)"
         subtitle={`Status: ${cfg.engine_status} · Broker: ${cfg.broker_type}`}>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
           <StatusBadge status={cfg.engine_status} />
@@ -283,14 +283,14 @@ const TradingEngineSection: React.FC = () => {
           }
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <Toggle label="Paper Trading Mode"   checked={cfg.paper_trading_mode}    onChange={v => set('paper_trading_mode', v)} accent="#f59e0b" />
-          <Toggle label="Live Trading Enabled" checked={cfg.live_trading_enabled}  onChange={v => set('live_trading_enabled', v)} accent="#22c55e" />
+          <Toggle label="Paper Trading Mode"   checked={cfg.paper_trading_mode}    onChange={v => set('paper_trading_mode', v)} accent="var(--warn)" />
+          <Toggle label="Live Trading Enabled" checked={cfg.live_trading_enabled}  onChange={v => set('live_trading_enabled', v)} accent="var(--gain)" />
           <Toggle label="Auto-Trade Enabled"   checked={cfg.auto_trade_enabled}    onChange={v => set('auto_trade_enabled', v)} />
         </div>
       </SectionCard>
 
       {/* Risk parameters */}
-      <SectionCard title="Risk Parameters" icon={<Shield size={18} aria-hidden />} accent="#f59e0b"
+      <SectionCard title="Risk Parameters" icon={<Shield size={18} aria-hidden />} accent="var(--warn)"
         actions={<ActionBtn label={saving ? 'Saving…' : 'Save'} onClick={save} variant="primary" loading={saving} size="sm" />}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
           <Input label="Max Open Positions"        value={cfg.max_open_positions}           onChange={e => set('max_open_positions', Number(e.target.value))}           type="number" />
@@ -374,7 +374,7 @@ const DecisionEnginePanel: React.FC = () => {
 
   return (
     <>
-      <SectionCard title="Decision Engine Pipeline" icon={<Zap size={18} aria-hidden />} accent="#f59e0b">
+      <SectionCard title="Decision Engine Pipeline" icon={<Zap size={18} aria-hidden />} accent="var(--warn)">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>5-phase HOPEFXDecisionEngine — runs on every market tick</div>
           <button onClick={load} disabled={loading} style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid var(--border-strong)', background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
@@ -385,7 +385,7 @@ const DecisionEnginePanel: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {phases.map(p => (
             <div key={p.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '10px 14px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--border)' }}>
-              <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#1e3a5f', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', fontWeight: 800, color: 'var(--link)', flexShrink: 0 }}>
+              <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'var(--accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', fontWeight: 800, color: 'var(--link)', flexShrink: 0 }}>
                 {p.id}
               </div>
               <div>
@@ -407,7 +407,7 @@ const DecisionEnginePanel: React.FC = () => {
         )}
       </SectionCard>
 
-      <SectionCard title="Gatekeeper Checks (11)" icon={<Shield size={18} aria-hidden />} accent="#22c55e">
+      <SectionCard title="Gatekeeper Checks (11)" icon={<Shield size={18} aria-hidden />} accent="var(--gain)">
         <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 12 }}>
           Reference list of the checks the gatekeeper applies — all 11 must pass before any trade is
           executed, and failures are logged to the audit trail. This panel does not report live check

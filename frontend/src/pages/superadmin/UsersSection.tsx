@@ -139,7 +139,7 @@ const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({ user: initialUser, 
         />
       )}
       <div style={{ position: 'fixed', inset: 0, zIndex: 800, background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(3px)' }} onClick={onClose} />
-      <div style={{ position: 'fixed', right: 0, top: 0, bottom: 0, zIndex: 801, width: 460, background: '#0a1628', borderLeft: '1px solid var(--border)', overflowY: 'auto', padding: 24, animation: 'sa-fadein 0.2s ease' }}>
+      <div style={{ position: 'fixed', right: 0, top: 0, bottom: 0, zIndex: 801, width: 460, background: 'var(--bg)', borderLeft: '1px solid var(--border)', overflowY: 'auto', padding: 24, animation: 'sa-fadein 0.2s ease' }}>
 
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
@@ -158,7 +158,7 @@ const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({ user: initialUser, 
         {/* Tabs */}
         <div style={{ display: 'flex', gap: 4, marginBottom: 18 }}>
           {(['overview', 'edit', 'activity'] as const).map(t => (
-            <button key={t} onClick={() => setTab(t)} style={{ background: tab === t ? 'var(--raised)' : 'transparent', border: `1px solid ${tab === t ? '#475569' : '#1e293b'}`, borderRadius: 7, color: tab === t ? 'var(--text-strong)' : 'var(--text-muted)', padding: '6px 14px', fontSize: 'var(--fs-body)', cursor: 'pointer' }}>
+            <button key={t} onClick={() => setTab(t)} style={{ background: tab === t ? 'var(--raised)' : 'transparent', border: `1px solid ${tab === t ? 'var(--text-muted)' : 'var(--raised)'}`, borderRadius: 7, color: tab === t ? 'var(--text-strong)' : 'var(--text-muted)', padding: '6px 14px', fontSize: 'var(--fs-body)', cursor: 'pointer' }}>
               {{ overview: 'Overview', edit: 'Edit', activity: 'Activity' }[t]}
             </button>
           ))}
@@ -249,7 +249,7 @@ const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({ user: initialUser, 
             ) : (
               activity.map((a, i) => (
                 <div key={i} style={{ display: 'flex', gap: 10, padding: '10px 0', borderBottom: '1px solid var(--hairline)', alignItems: 'flex-start' }}>
-                  <div style={{ width: 7, height: 7, borderRadius: '50%', background: '#3b82f6', marginTop: 5, flexShrink: 0 }} />
+                  <div style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--link)', marginTop: 5, flexShrink: 0 }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{a.action}</div>
                     {a.details && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>{a.details}</div>}
@@ -265,7 +265,7 @@ const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({ user: initialUser, 
         )}
 
         {msg && (
-          <div style={{ marginTop: 14, padding: '10px 14px', borderRadius: 8, background: msg === 'Done' ? '#052e16' : '#450a0a', color: msg === 'Done' ? 'var(--gain)' : 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600 }}>
+          <div style={{ marginTop: 14, padding: '10px 14px', borderRadius: 8, background: msg === 'Done' ? 'var(--gain)' : 'var(--loss)', color: msg === 'Done' ? 'var(--gain)' : 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600 }}>
             {msg === 'Done' ? <><CheckCircle2 size="1em" aria-hidden="true" /> Action completed successfully</> : <><XCircle size="1em" aria-hidden="true" /> {msg}</>}
           </div>
         )}
@@ -279,7 +279,7 @@ const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({ user: initialUser, 
 const BulkResultToast: React.FC<{ result: BulkUserResult; onClose: () => void }> = ({ result, onClose }) => (
   <div style={{
     position: 'fixed', bottom: 24, right: 24, zIndex: 900,
-    background: '#0a1628', border: '1px solid var(--border)', borderRadius: 12,
+    background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 12,
     padding: '16px 20px', minWidth: 280, boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
     animation: 'sa-fadein 0.2s ease',
   }}>
@@ -417,7 +417,7 @@ const UsersSection: React.FC = () => {
       <SectionCard
         title="User Management"
         icon={<Users size={18} aria-hidden />}
-        accent="#3b82f6"
+        accent='var(--link)'
         subtitle={`${users.length} users loaded`}
         actions={<ActionBtn label="Refresh" onClick={load} icon={<RefreshCw size={18} aria-hidden />} size="sm" />}
       >
@@ -459,7 +459,7 @@ const UsersSection: React.FC = () => {
             background: '#0f1f35', border: '1px solid #1e3a5f',
             borderRadius: 8, padding: '10px 14px', marginBottom: 12,
           }}>
-            <span style={{ fontSize: 'var(--fs-body)', color: '#93c5fd', fontWeight: 600 }}>
+            <span style={{ fontSize: 'var(--fs-body)', color: 'var(--focus)', fontWeight: 600 }}>
               {checkedIds.size} selected
             </span>
             <div style={{ flex: 1 }} />
@@ -483,7 +483,7 @@ const UsersSection: React.FC = () => {
                       checked={allChecked}
                       ref={el => { if (el) el.indeterminate = someChecked; }}
                       onChange={toggleAll}
-                      style={{ cursor: 'pointer', accentColor: '#3b82f6' }}
+                      style={{ cursor: 'pointer', accentColor: 'var(--link)' }}
                     />
                   </th>
                   {['User', 'Role', 'Plan', 'Status', 'Trades', 'Last Login', 'Joined', ''].map(h => (
@@ -503,7 +503,7 @@ const UsersSection: React.FC = () => {
                         {/* Named by its row. Twenty checkboxes all announced
                             "checkbox" is a list nobody can act on. */}
                         <input type="checkbox" aria-label={`Select ${u.username ?? u.email}`}
-                          checked={isChecked} onChange={() => toggleOne(u.user_id)} style={{ cursor: 'pointer', accentColor: '#3b82f6' }} />
+                          checked={isChecked} onChange={() => toggleOne(u.user_id)} style={{ cursor: 'pointer', accentColor: 'var(--link)' }} />
                       </td>
                       {/* The row's ONE keyboard path. Eight cells carry the same
                           onClick for mouse convenience, but a <td> is not
@@ -543,7 +543,7 @@ const UsersSection: React.FC = () => {
                       <td style={{ padding: '10px 12px', color: 'var(--text-dim)', cursor: 'pointer' }} onClick={() => setSelected(u)}>{u.total_trades.toLocaleString()}</td>
                       <td style={{ padding: '10px 12px', color: 'var(--text-muted)', fontSize: 'var(--fs-body)', cursor: 'pointer' }} onClick={() => setSelected(u)}>{timeAgo(u.last_login)}</td>
                       <td style={{ padding: '10px 12px', color: 'var(--text-muted)', fontSize: 'var(--fs-body)', cursor: 'pointer' }} onClick={() => setSelected(u)}>{fmtDate(u.created_at)}</td>
-                      <td style={{ padding: '10px 12px', cursor: 'pointer' }} onClick={() => setSelected(u)}><span style={{ fontSize: 'var(--fs-label)', color: '#3b82f6' }}>View →</span></td>
+                      <td style={{ padding: '10px 12px', cursor: 'pointer' }} onClick={() => setSelected(u)}><span style={{ fontSize: 'var(--fs-label)', color: 'var(--link)' }}>View →</span></td>
                     </tr>
                   );
                 })}

@@ -19,7 +19,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { useLocation, Navigate } from 'react-router-dom';
+import { Link, useLocation, Navigate } from 'react-router-dom';
 
 import { PageShell } from '../components/system/PageShell';
 import { Surface, SurfaceBody } from '../components/system/Surface';
@@ -104,6 +104,15 @@ const Hub: React.FC = () => {
                 bought cannot tell you what buying would give you — and the
                 sidebar's lock badges have always taken this view. */}
             <SubPageGrid items={toCards(locked)} label={`${groupLabel} pages on a higher plan`} />
+
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 14 }}>
+        <Link to="/pricing" style={{ fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none', fontWeight: 700 }}>
+          What the locked cards unlock — plans →
+        </Link>
+        <Link to="/docs" style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textDecoration: 'none' }}>
+          Documentation for every page in this hub →
+        </Link>
+      </div>
           </SurfaceBody>
         </Surface>
       )}

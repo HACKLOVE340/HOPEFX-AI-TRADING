@@ -143,6 +143,49 @@ def test_a_failed_call_is_audited_too() -> None:
     assert audit_mod.records()[0]["served_by"] is None
 
 
+def test_strict_request_refuses_before_provider_dispatch_when_sink_is_missing() -> None:
+    from ai.gateway.audit import AuditPersistenceUnavailable
+
+    provider = _ok("answer")
+    client = GatewayClient(providers={"anthropic": provider})
+    with pytest.raises(AuditPersistenceUnavailable):
+        client.call_sync(_request(require_durable_audit=True), operator="op-1")
+    assert provider.calls == 0
+
+
+def test_strict_request_withholds_answer_when_sink_does_not_acknowledge() -> None:
+    from ai.gateway.audit import AuditPersistenceUnavailable
+
+    audit_mod.set_durable_sink(lambda _entry: False)
+    provider = _ok("answer")
+    client = GatewayClient(providers={"anthropic": provider})
+    with pytest.raises(AuditPersistenceUnavailable):
+        client.call_sync(_request(require_durable_audit=True), operator="op-1")
+    assert provider.calls == 1
+    assert audit_mod.sink_health()["state"] == "unhealthy"
+
+
+def test_strict_request_returns_only_after_sink_acknowledges() -> None:
+    written = []
+    audit_mod.set_durable_sink(lambda entry: written.append(entry) or True)
+    client = GatewayClient(providers={"anthropic": _ok("answer")})
+    response = client.call_sync(_request(require_durable_audit=True), operator="op-1")
+    assert response.text == "answer"
+    assert len(written) == 1
+    assert audit_mod.sink_health()["state"] == "healthy"
+
+
+def test_strict_stream_withholds_partial_output_until_audit_acknowledgment() -> None:
+    from ai.gateway.audit import AuditPersistenceUnavailable
+
+    audit_mod.set_durable_sink(lambda _entry: None)
+    client = GatewayClient(providers={"anthropic": _ok("answer")})
+    emitted = []
+    with pytest.raises(AuditPersistenceUnavailable):
+        emitted.extend(client.stream_sync(_request(require_durable_audit=True), operator="op-1"))
+    assert emitted == []
+
+
 # ── the boundary itself ───────────────────────────────────────────────────────
 
 

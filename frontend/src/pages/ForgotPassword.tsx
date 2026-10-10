@@ -45,14 +45,14 @@ const ForgotPassword: React.FC = () => {
       <div style={s.card}>
         {/* Logo */}
         <Link to="/" style={s.logoLink}>
-          <div style={s.logoIcon}><Activity size={14} color="#3b82f6" /></div>
-          <span style={s.logo}>HOPE<span style={{ color: '#3b82f6' }}>FX</span></span>
+          <div style={s.logoIcon}><Activity size={14} color='var(--link)' /></div>
+          <span style={s.logo}>HOPE<span style={{ color: 'var(--link)' }}>FX</span></span>
         </Link>
 
         {submitted ? (
           <div style={{ textAlign: 'center', padding: '8px 0' }}>
             <div style={s.successIcon}>
-              <CheckCircle2 size={32} color="#22c55e" />
+              <CheckCircle2 size={32} color="var(--gain)" />
             </div>
             <h2 style={s.heading}>Check your inbox</h2>
             <p style={s.subtext}>
@@ -81,7 +81,7 @@ const ForgotPassword: React.FC = () => {
                   onBlur={() => setFocused(false)}
                   style={{
                     ...s.input,
-                    border:    `1px solid ${focused ? '#3b82f6' : '#334155'}`,
+                    border:    `1px solid ${focused ? 'var(--link)' : 'var(--border-strong)'}`,
                     boxShadow: focused ? '0 0 0 3px rgba(59,130,246,0.15)' : 'none',
                   }}
                   placeholder="trader@hopefx.io"

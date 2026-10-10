@@ -74,15 +74,15 @@ const StepIndicator: React.FC<{ current: number; total: number }> = ({ current, 
             width: 36, height: 36, borderRadius: '50%',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             fontSize: 'var(--fs-body)', fontWeight: 700,
-            background: done ? '#f59e0b' : active ? 'transparent' : 'transparent',
-            border: `2px solid ${done ? '#f59e0b' : active ? '#f59e0b' : '#334155'}`,
-            color: done ? '#0f172a' : active ? 'var(--warn)' : 'var(--text-faint)',
+            background: done ? 'var(--warn)' : active ? 'transparent' : 'transparent',
+            border: `2px solid ${done ? 'var(--warn)' : active ? 'var(--warn)' : 'var(--border-strong)'}`,
+            color: done ? 'var(--sunken)' : active ? 'var(--warn)' : 'var(--text-faint)',
             flexShrink: 0,
           }}>
             {done ? <Check size="1em" aria-hidden="true" /> : STEPS[i]?.icon ?? ''}
           </div>
           {i < total - 1 && (
-            <div style={{ flex: 1, height: 2, background: i < current ? '#f59e0b' : 'var(--surface-hover)' }} />
+            <div style={{ flex: 1, height: 2, background: i < current ? 'var(--warn)' : 'var(--surface-hover)' }} />
           )}
         </React.Fragment>
       );
@@ -107,7 +107,7 @@ const Step1Broker: React.FC<{ state: WizardState; setState: (s: WizardState) => 
           <button key={b.id} onClick={() => setState({ ...state, broker: b.id })}
             style={{
               ...s.optionBtn,
-              border: `1px solid ${state.broker === b.id ? '#f59e0b' : '#334155'}`,
+              border: `1px solid ${state.broker === b.id ? 'var(--warn)' : 'var(--border-strong)'}`,
               background: state.broker === b.id ? '#1c1a0a' : 'var(--raised)',
             }}>
             <div style={{ fontWeight: 600, color: 'var(--text-strong)', textAlign: 'left' }}>{b.name}</div>
@@ -148,7 +148,7 @@ const Step2Risk: React.FC<{ state: WizardState; setState: (s: WizardState) => vo
           <button key={l.id} onClick={() => setState({ ...state, riskLevel: l.id })}
             style={{
               ...s.optionBtn,
-              border: `1px solid ${state.riskLevel === l.id ? '#f59e0b' : '#334155'}`,
+              border: `1px solid ${state.riskLevel === l.id ? 'var(--warn)' : 'var(--border-strong)'}`,
               background: state.riskLevel === l.id ? '#1c1a0a' : 'var(--raised)',
             }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -187,7 +187,7 @@ const Step3PropFirm: React.FC<{ state: WizardState; setState: (s: WizardState) =
           <button key={f.id} onClick={() => setState({ ...state, propFirm: f.id })}
             style={{
               ...s.optionBtn,
-              border: `1px solid ${state.propFirm === f.id ? '#f59e0b' : '#334155'}`,
+              border: `1px solid ${state.propFirm === f.id ? 'var(--warn)' : 'var(--border-strong)'}`,
               background: state.propFirm === f.id ? '#1c1a0a' : 'var(--raised)',
             }}>
             <div style={{ fontWeight: 600, color: 'var(--text-strong)', textAlign: 'left' }}>{f.name}</div>
@@ -303,11 +303,11 @@ const Step5Paper: React.FC<{ state: WizardState; setState: (s: WizardState) => v
       {paperErr && <div style={s.errorBox}>{paperErr}</div>}
       {!state.paperStarted ? (
         <button onClick={startPaper} disabled={starting}
-          style={{ ...s.primaryBtn, background: '#059669', opacity: starting ? 0.6 : 1 }}>
+          style={{ ...s.primaryBtn, background: 'var(--gain)', opacity: starting ? 0.6 : 1 }}>
           {starting ? '⟳ Starting…' : <><TrendingUp size="1em" aria-hidden="true" /> Launch Paper Trading</>}
         </button>
       ) : (
-        <div style={{ ...s.resultBox, border: '1px solid #14532d', background: '#052e16' }}>
+        <div style={{ ...s.resultBox, border: '1px solid var(--gain)', background: 'var(--gain)' }}>
           <div style={{ color: 'var(--gain)', fontWeight: 600 }}><Check size="1em" aria-hidden /> Paper trading active!</div>
           <div style={{ fontSize: 'var(--fs-body)', color: '#86efac', marginTop: 4 }}>
             Head to the Dashboard to watch your first AI signals.
@@ -431,7 +431,7 @@ const Onboarding: React.FC = () => {
               Next ›
             </button>
           ) : (
-            <button onClick={finish} style={{ ...s.nextBtn, background: '#059669' }}>
+            <button onClick={finish} style={{ ...s.nextBtn, background: 'var(--gain)' }}>
               Go to Dashboard ›
             </button>
           )}
@@ -450,14 +450,14 @@ const s: Record<string, React.CSSProperties> = {
   stepTitle:  { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 8px' },
   stepSub:    { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: '0 0 20px' },
   optionBtn:  { width: '100%', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px', cursor: 'pointer', transition: 'border-color 0.15s' },
-  infoBox:    { background: '#0c1a2e', border: '1px solid #1e3a5f', borderRadius: 8, padding: '10px 14px', fontSize: 'var(--fs-body)', color: '#93c5fd', marginTop: 12 },
+  infoBox:    { background: '#0c1a2e', border: '1px solid #1e3a5f', borderRadius: 8, padding: '10px 14px', fontSize: 'var(--fs-body)', color: 'var(--focus)', marginTop: 12 },
   code:       { background: 'var(--raised)', borderRadius: 4, padding: '1px 5px', fontFamily: 'monospace', fontSize: 'var(--fs-body)'},
-  primaryBtn: { width: '100%', background: '#f59e0b', border: 'none', borderRadius: 8, color: '#0f172a', fontSize: 'var(--fs-value)', fontWeight: 700, cursor: 'pointer', padding: '14px 0' },
+  primaryBtn: { width: '100%', background: 'var(--warn)', border: 'none', borderRadius: 8, color: 'var(--sunken)', fontSize: 'var(--fs-value)', fontWeight: 700, cursor: 'pointer', padding: '14px 0' },
   resultBox:  { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: 16 },
   errorBox:   { background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 6, padding: '8px 12px', fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: 12 },
   skipBtn:    { background: 'transparent', border: 'none', color: 'var(--text-faint)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '4px 8px' },
   navBtn:     { background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '8px 12px' },
-  nextBtn:    { background: '#f59e0b', border: 'none', borderRadius: 8, color: '#0f172a', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', padding: '10px 24px' },
+  nextBtn:    { background: 'var(--warn)', border: 'none', borderRadius: 8, color: 'var(--sunken)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', padding: '10px 24px' },
 };
 
 export default Onboarding;

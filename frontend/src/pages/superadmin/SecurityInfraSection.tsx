@@ -193,7 +193,7 @@ const SecurityInfraSection: React.FC = () => {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
         <KpiTile label="Self-Healer" value={healer?.status ?? 'unknown'} icon={<Wrench size={18} aria-hidden />} accent={STATUS_COLOR(healer?.status ?? '')} />
-        <KpiTile label="Tracked Files" value={healer?.tracked_files ?? 0} icon={<Folder size={18} aria-hidden />} accent="#60a5fa" />
+        <KpiTile label="Tracked Files" value={healer?.tracked_files ?? 0} icon={<Folder size={18} aria-hidden />} accent='var(--focus)' />
         <KpiTile label="AV Threats" value={av?.threats_found ?? 0} icon={<Bug size={18} aria-hidden />} accent={av?.threats_found ? '#f87171' : '#22c55e'} />
         <KpiTile label="HSM Keys" value={hsm?.key_count ?? 0} icon={<KeyRound size={18} aria-hidden />} accent="var(--ai-model)" />
       </div>
@@ -202,7 +202,7 @@ const SecurityInfraSection: React.FC = () => {
         {(['healer', 'av', 'hsm', 'log', 'threat'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)} style={{
             background: tab === t ? 'var(--raised)' : 'transparent',
-            border: `1px solid ${tab === t ? '#475569' : '#1e293b'}`,
+            border: `1px solid ${tab === t ? 'var(--text-muted)' : 'var(--raised)'}`,
             borderRadius: 8, color: tab === t ? 'var(--text-strong)' : 'var(--text-muted)',
             padding: '7px 14px', fontSize: 'var(--fs-body)', cursor: 'pointer',
           }}>
@@ -213,15 +213,15 @@ const SecurityInfraSection: React.FC = () => {
 
       {tab === 'healer' && healer && (
         <>
-          <SectionCard title="File Integrity Monitor" icon={<Wrench size={18} aria-hidden />} accent="#22c55e"
+          <SectionCard title="File Integrity Monitor" icon={<Wrench size={18} aria-hidden />} accent="var(--gain)"
             subtitle="SHA-256 hash-chain integrity monitoring with auto-patch and rollback"
             actions={
-              <ActionBtn label="Run Scan Now" onClick={() => triggerScan('integrity')} loading={busy === 'integrity'} accent="#22c55e" size="sm" />
+              <ActionBtn label="Run Scan Now" onClick={() => triggerScan('integrity')} loading={busy === 'integrity'} accent="var(--gain)" size="sm" />
             }>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
               {[
                 { label: 'Status',          value: healer.status,                    color: STATUS_COLOR(healer.status) },
-                { label: 'Tracked Files',   value: healer.tracked_files,             color: '#60a5fa' },
+                { label: 'Tracked Files',   value: healer.tracked_files,             color: 'var(--focus)' },
                 { label: 'Last Scan',       value: fmtDate(healer.last_scan),        color: '#94a3b8' },
                 { label: 'Patches Applied', value: healer.patches_applied,           color: 'var(--ai-model)' },
                 { label: 'Quarantined',     value: healer.quarantined?.length ?? 0,  color: healer.quarantined?.length ? '#f87171' : '#22c55e' },
@@ -237,7 +237,7 @@ const SecurityInfraSection: React.FC = () => {
               <div>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--loss)', marginBottom: 8 }}><AlertTriangle size="1em" aria-hidden /> Integrity Violations</div>
                 {healer.violations.map((v, i) => (
-                  <div key={i} style={{ background: 'rgba(248,113,113,0.05)', border: '1px solid #7f1d1d', borderRadius: 6, padding: '8px 12px', marginBottom: 6 }}>
+                  <div key={i} style={{ background: 'rgba(248,113,113,0.05)', border: '1px solid var(--loss)', borderRadius: 6, padding: '8px 12px', marginBottom: 6 }}>
                     <div style={{ fontSize: 'var(--fs-body)', fontFamily: 'monospace', color: 'var(--loss)' }}>{v.file}</div>
                     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', marginTop: 2 }}>{v.reason} · {fmtDate(v.detected_at)}</div>
                   </div>
@@ -249,16 +249,16 @@ const SecurityInfraSection: React.FC = () => {
       )}
 
       {tab === 'av' && av && (
-        <SectionCard title="Antivirus Scanner" icon={<Bug size={18} aria-hidden />} accent="#f97316"
+        <SectionCard title="Antivirus Scanner" icon={<Bug size={18} aria-hidden />} accent="var(--warn)"
           subtitle="YARA rules + ClamAV + entropy analysis + suspicious pattern detection"
           actions={
-            <ActionBtn label="Run Full Scan" onClick={() => triggerScan('av')} loading={busy === 'av'} accent="#f97316" size="sm" />
+            <ActionBtn label="Run Full Scan" onClick={() => triggerScan('av')} loading={busy === 'av'} accent="var(--warn)" size="sm" />
           }>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
             {[
               { label: 'Status',          value: av.status,                                    color: STATUS_COLOR(av.status) },
               { label: 'Last Scan',       value: fmtDate(av.last_scan),                        color: '#94a3b8' },
-              { label: 'Files Scanned',   value: (av.files_scanned ?? 0).toLocaleString(),     color: '#60a5fa' },
+              { label: 'Files Scanned',   value: (av.files_scanned ?? 0).toLocaleString(),     color: 'var(--focus)' },
               { label: 'Threats Found',   value: av.threats_found ?? 0,                        color: av.threats_found ? '#f87171' : '#22c55e' },
               { label: 'ClamAV',          value: av.clamav_available ? 'Available' : 'N/A',   color: av.clamav_available ? '#22c55e' : '#64748b' },
               /* Rendered the literal string "undefined": the API never sent
@@ -312,7 +312,7 @@ const SecurityInfraSection: React.FC = () => {
                         label="Rotate"
                         onClick={() => setRotateConfirm(k.key_id)}
                         loading={busy === k.key_id}
-                        accent="#fbbf24"
+                        accent="var(--warn)"
                         size="sm"
                       />
                     </td>
@@ -325,7 +325,7 @@ const SecurityInfraSection: React.FC = () => {
       )}
 
       {tab === 'log' && (
-        <SectionCard title="Security Infrastructure Log" icon={<ClipboardList size={18} aria-hidden />} accent="#64748b">
+        <SectionCard title="Security Infrastructure Log" icon={<ClipboardList size={18} aria-hidden />} accent="var(--text-muted)">
           {infraLog.length === 0 ? (
             <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 24 }}>No log entries</div>
           ) : (
@@ -349,7 +349,7 @@ const SecurityInfraSection: React.FC = () => {
 
       {/* ── TAB: Threat Intelligence ── */}
       {tab === 'threat' && (
-        <SectionCard title="Threat Intelligence" icon={<Shield size={18} aria-hidden />} accent="#ef4444"
+        <SectionCard title="Threat Intelligence" icon={<Shield size={18} aria-hidden />} accent="var(--loss)"
           subtitle="Live IOC feed — blocked IPs, malicious domains, hash signatures"
           actions={<ActionBtn label="Refresh" onClick={() => {
             setThreatLoading(true);

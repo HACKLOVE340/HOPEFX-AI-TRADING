@@ -19,7 +19,7 @@ const SIZE_PX: Record<NonNullable<SpinnerProps['size']>, number> = {
 
 export const Spinner: React.FC<SpinnerProps> = ({
   size = 'md',
-  color = '#3b82f6',
+  color = 'var(--link)',
   style,
 }) => {
   const px = SIZE_PX[size];

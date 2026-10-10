@@ -39,7 +39,7 @@ function ConfirmDialog({
       <div className="flex gap-2 shrink-0">
         <button
           onClick={onCancel}
-          className="px-2.5 py-1 rounded text-[11px] font-semibold border border-[#334155] text-slate-400 hover:text-slate-200 transition-colors"
+          className="px-2.5 py-1 rounded text-[11px] font-semibold border border-[var(--border-strong)] text-slate-400 hover:text-slate-200 transition-colors"
         >
           Cancel
         </button>
@@ -121,7 +121,7 @@ function CloseBtn({
         'disabled:opacity-40 disabled:cursor-not-allowed',
         danger
           ? 'border-[var(--bear)]/40 text-[var(--bear)] hover:bg-[var(--bear)]/10'
-          : 'border-[#334155] text-slate-400 hover:text-slate-200 hover:border-[#475569]',
+          : 'border-[var(--border-strong)] text-slate-400 hover:text-slate-200 hover:border-[var(--text-muted)]',
       )}
     >
       {loading ? '…' : label}
@@ -155,7 +155,7 @@ function EmptyPositions({
     return (
       <div className="flex flex-col items-center justify-center py-10 gap-2 px-4 text-center">
         <span className="text-2xl opacity-40"><AlertTriangle size="1em" aria-hidden /></span>
-        <span className="text-[12px] text-[#ffb800]">Can&apos;t confirm positions</span>
+        <span className="text-[12px] text-warn">Can&apos;t confirm positions</span>
         <span className="text-[11px] text-slate-500">
           The live feed is not up to date, so this list may be incomplete. Check your
           broker directly before acting.
@@ -167,7 +167,7 @@ function EmptyPositions({
     return (
       <div className="flex flex-col items-center justify-center py-10 gap-2 px-4 text-center">
         <span className="text-2xl opacity-40"><Hourglass size="1em" aria-hidden /></span>
-        <span className="text-[12px] text-[#ffb800]">Broker initialising</span>
+        <span className="text-[12px] text-warn">Broker initialising</span>
         <span className="text-[11px] text-slate-500">
           The paper trading engine is starting up. Positions will appear here once ready.
         </span>

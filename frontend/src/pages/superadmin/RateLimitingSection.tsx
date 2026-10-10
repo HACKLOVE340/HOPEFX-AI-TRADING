@@ -174,9 +174,9 @@ const RateLimitingSection: React.FC = () => {
       <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
-        <KpiTile label="Active Rules" value={rules.filter(r => r.enabled).length} icon={<Lock size={18} aria-hidden />} accent="#60a5fa" />
-        <KpiTile label="Total Requests" value={stats.total_requests.toLocaleString()} icon={<BarChart3 size={18} aria-hidden />} accent="#22c55e" />
-        <KpiTile label="Blocked Requests" value={stats.blocked_requests.toLocaleString()} icon={<Ban size={18} aria-hidden />} accent="#f87171" />
+        <KpiTile label="Active Rules" value={rules.filter(r => r.enabled).length} icon={<Lock size={18} aria-hidden />} accent='var(--focus)' />
+        <KpiTile label="Total Requests" value={stats.total_requests.toLocaleString()} icon={<BarChart3 size={18} aria-hidden />} accent="var(--gain)" />
+        <KpiTile label="Blocked Requests" value={stats.blocked_requests.toLocaleString()} icon={<Ban size={18} aria-hidden />} accent="var(--loss)" />
         <KpiTile label="Block Rate" value={`${blockRate}%`} icon={<TrendingDown size={18} aria-hidden />} accent={parseFloat(blockRate) > 5 ? '#f87171' : '#22c55e'} />
       </div>
 
@@ -184,7 +184,7 @@ const RateLimitingSection: React.FC = () => {
         {(['rules', 'violations'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)} style={{
             background: tab === t ? 'var(--raised)' : 'transparent',
-            border: `1px solid ${tab === t ? '#475569' : '#1e293b'}`,
+            border: `1px solid ${tab === t ? 'var(--text-muted)' : 'var(--raised)'}`,
             borderRadius: 8, color: tab === t ? 'var(--text-strong)' : 'var(--text-muted)',
             padding: '7px 16px', fontSize: 'var(--fs-body)', cursor: 'pointer',
           }}>
@@ -192,14 +192,14 @@ const RateLimitingSection: React.FC = () => {
           </button>
         ))}
         {tab === 'rules' && (
-          <ActionBtn label="+ New Rule" onClick={() => setShowCreate(s => !s)} accent="#3b82f6" size="sm" style={{ marginLeft: 'auto' }} />
+          <ActionBtn label="+ New Rule" onClick={() => setShowCreate(s => !s)} accent='var(--link)' size="sm" style={{ marginLeft: 'auto' }} />
         )}
       </div>
 
       {tab === 'rules' && (
         <>
           {showCreate && (
-            <SectionCard title="Create Rate Limit Rule" icon={<Plus size={18} aria-hidden />} accent="#3b82f6">
+            <SectionCard title="Create Rate Limit Rule" icon={<Plus size={18} aria-hidden />} accent='var(--link)'>
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
                 <div style={{ flex: 2, minWidth: 200 }}>
                   <Input label="Endpoint pattern" placeholder="/api/trading/orders or *" value={newRule.endpoint} onChange={e => setNewRule(p => ({ ...p, endpoint: e.target.value }))} />
@@ -214,12 +214,12 @@ const RateLimitingSection: React.FC = () => {
                   <Select label="Scope" value={newRule.scope} onChange={e => setNewRule(p => ({ ...p, scope: e.target.value }))}
                     options={[{ value: 'per_user', label: 'Per User' }, { value: 'per_ip', label: 'Per IP' }, { value: 'global', label: 'Global' }]} />
                 </div>
-                <ActionBtn label="Create" onClick={createRule} loading={busy === 'create'} accent="#22c55e" disabled={!newRule.endpoint} />
+                <ActionBtn label="Create" onClick={createRule} loading={busy === 'create'} accent="var(--gain)" disabled={!newRule.endpoint} />
               </div>
             </SectionCard>
           )}
 
-          <SectionCard title="Rate Limit Rules" icon={<Lock size={18} aria-hidden />} accent="#60a5fa" noPad>
+          <SectionCard title="Rate Limit Rules" icon={<Lock size={18} aria-hidden />} accent='var(--focus)' noPad>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
               <thead>
                 <tr>
@@ -284,13 +284,13 @@ const RateLimitingSection: React.FC = () => {
                         <div style={{ display: 'flex', gap: 6 }}>
                           {draft ? (
                             <>
-                              <ActionBtn label="Save" onClick={() => saveEdit(rule.rule_id)} loading={busy === rule.rule_id} accent="#22c55e" size="sm" />
-                              <ActionBtn label="Cancel" onClick={() => setEditing(p => { const n = { ...p }; delete n[rule.rule_id]; return n; })} accent="#64748b" size="sm" />
+                              <ActionBtn label="Save" onClick={() => saveEdit(rule.rule_id)} loading={busy === rule.rule_id} accent="var(--gain)" size="sm" />
+                              <ActionBtn label="Cancel" onClick={() => setEditing(p => { const n = { ...p }; delete n[rule.rule_id]; return n; })} accent="var(--text-muted)" size="sm" />
                             </>
                           ) : (
                             <>
-                              <ActionBtn label="Edit" onClick={() => setEditing(p => ({ ...p, [rule.rule_id]: { limit: String(rule.limit), window_seconds: String(rule.window_seconds) } }))} accent="#60a5fa" size="sm" />
-                              <ActionBtn label="Delete" onClick={() => setDeleteConfirm(rule.rule_id)} accent="#f87171" size="sm" />
+                              <ActionBtn label="Edit" onClick={() => setEditing(p => ({ ...p, [rule.rule_id]: { limit: String(rule.limit), window_seconds: String(rule.window_seconds) } }))} accent='var(--focus)' size="sm" />
+                              <ActionBtn label="Delete" onClick={() => setDeleteConfirm(rule.rule_id)} accent="var(--loss)" size="sm" />
                             </>
                           )}
                         </div>
@@ -305,7 +305,7 @@ const RateLimitingSection: React.FC = () => {
       )}
 
       {tab === 'violations' && (
-        <SectionCard title="Rate Limit Violations" icon={<Ban size={18} aria-hidden />} accent="#f87171" noPad>
+        <SectionCard title="Rate Limit Violations" icon={<Ban size={18} aria-hidden />} accent="var(--loss)" noPad>
           {violations.length === 0 ? (
             <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 32 }}>No violations recorded</div>
           ) : (

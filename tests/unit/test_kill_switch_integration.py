@@ -162,3 +162,33 @@ def test_amber_warning_fires_before_halt(tmp_path, caplog):
     assert rm._amber_warned is True, "Amber flag should be set"
     assert rm._trading_halted is False, "Trading should NOT be halted at amber level"
     assert any("AMBER" in r.message for r in caplog.records), "Expected AMBER warning in log"
+
+
+def test_reconciliation_breach_activates_the_canonical_switch(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    import invariants.enforcement as enforcement
+    import kill_switch as kill_switch_module
+    from core.position_reconciler import PositionReconciler
+
+    shared_calls = []
+    fresh_calls = []
+    shared_switch = SimpleNamespace(activate=lambda reason: shared_calls.append(reason))
+    monkeypatch.setattr(kill_switch_module, "get_kill_switch", lambda: shared_switch)
+    monkeypatch.setattr(
+        kill_switch_module,
+        "KillSwitch",
+        lambda: SimpleNamespace(activate=lambda reason: fresh_calls.append(reason)),
+    )
+    monkeypatch.setattr(
+        enforcement,
+        "enforce_reconciliation",
+        lambda **_kwargs: SimpleNamespace(should_halt=True, reason="injected mismatch"),
+    )
+
+    reconciler = PositionReconciler(session_factory=lambda: None)
+    asyncio.run(reconciler._enforce_reconciliation(100.0, 200.0))
+
+    assert shared_calls and "injected mismatch" in shared_calls[0]
+    assert fresh_calls == []

@@ -11,7 +11,7 @@ import { authApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 
 /** The zero-score entry, named so the fallback is not itself an index access. */
-const NO_STRENGTH = { score: 0, label: '', color: '#334155' };
+const NO_STRENGTH = { score: 0, label: '', color: 'var(--border-strong)' };
 
 function measureStrength(pw: string): { score: number; label: string; color: string } {
   if (!pw) return { score: 0, label: '', color: '#334155' };
@@ -26,7 +26,7 @@ function measureStrength(pw: string): { score: number; label: string; color: str
     NO_STRENGTH,
     { score: 1, label: 'Weak',   color: '#ef4444' },
     { score: 2, label: 'Fair',   color: '#f59e0b' },
-    { score: 3, label: 'Good',   color: '#3b82f6' },
+    { score: 3, label: 'Good',   color: 'var(--link)' },
     { score: 4, label: 'Strong', color: '#22c55e' },
   ];
   // Clamp rather than index blind: an out-of-range score reports the
@@ -61,12 +61,12 @@ const ResetPassword: React.FC = () => {
       <div style={s.page}>
         <div style={s.card}>
           <Link to="/" style={s.logoLink}>
-            <div style={s.logoIcon}><Activity size={14} color="#3b82f6" /></div>
-            <span style={s.logo}>HOPE<span style={{ color: '#3b82f6' }}>FX</span></span>
+            <div style={s.logoIcon}><Activity size={14} color='var(--link)' /></div>
+            <span style={s.logo}>HOPE<span style={{ color: 'var(--link)' }}>FX</span></span>
           </Link>
           <div style={{ textAlign: 'center', padding: '8px 0' }}>
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
-              <AlertCircle size={32} color="#f87171" />
+              <AlertCircle size={32} color="var(--loss)" />
             </div>
             <h2 style={s.heading}>Invalid reset link</h2>
             <p style={s.subtext}>
@@ -106,7 +106,7 @@ const ResetPassword: React.FC = () => {
 
   const inputStyle = (field: string): React.CSSProperties => ({
     ...s.input,
-    border:    `1px solid ${focusField === field ? '#3b82f6' : '#334155'}`,
+    border:    `1px solid ${focusField === field ? 'var(--link)' : '#334155'}`,
     boxShadow: focusField === field ? '0 0 0 3px rgba(59,130,246,0.15)' : 'none',
   });
 
@@ -114,14 +114,14 @@ const ResetPassword: React.FC = () => {
     <div style={s.page}>
       <div style={s.card}>
         <Link to="/" style={s.logoLink}>
-          <div style={s.logoIcon}><Activity size={14} color="#3b82f6" /></div>
-          <span style={s.logo}>HOPE<span style={{ color: '#3b82f6' }}>FX</span></span>
+          <div style={s.logoIcon}><Activity size={14} color='var(--link)' /></div>
+          <span style={s.logo}>HOPE<span style={{ color: 'var(--link)' }}>FX</span></span>
         </Link>
 
         {success ? (
           <div style={{ textAlign: 'center', padding: '8px 0' }}>
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
-              <CheckCircle2 size={32} color="#22c55e" />
+              <CheckCircle2 size={32} color="var(--gain)" />
             </div>
             <h2 style={s.heading}>Password updated</h2>
             <p style={s.subtext}>
@@ -155,7 +155,7 @@ const ResetPassword: React.FC = () => {
                   />
                   <button type="button" onClick={() => setShowPass(v => !v)} style={s.eyeBtn} tabIndex={-1}
                     aria-label={showPass ? 'Hide password' : 'Show password'}>
-                    {showPass ? <EyeOff size={16} color="#64748b" /> : <Eye size={16} color="#64748b" />}
+                    {showPass ? <EyeOff size={16} color="var(--text-muted)" /> : <Eye size={16} color="var(--text-muted)" />}
                   </button>
                 </div>
                 {/* Strength bar */}
@@ -194,7 +194,7 @@ const ResetPassword: React.FC = () => {
                           ? 'rgba(248,113,113,0.5)'
                           : confirm && confirm === password
                             ? 'rgba(34,197,94,0.5)'
-                            : focusField === 'confirm' ? '#3b82f6' : '#334155'
+                            : focusField === 'confirm' ? 'var(--link)' : 'var(--border-strong)'
                       }`,
                     }}
                     placeholder="Repeat password"
@@ -202,11 +202,11 @@ const ResetPassword: React.FC = () => {
                   />
                   <button type="button" onClick={() => setShowConf(v => !v)} style={s.eyeBtn} tabIndex={-1}
                     aria-label={showConf ? 'Hide password' : 'Show password'}>
-                    {showConf ? <EyeOff size={16} color="#64748b" /> : <Eye size={16} color="#64748b" />}
+                    {showConf ? <EyeOff size={16} color="var(--text-muted)" /> : <Eye size={16} color="var(--text-muted)" />}
                   </button>
                 </div>
                 {confirm && confirm === password && (
-                  <span style={{ fontSize: 'var(--fs-label)', color: '#22c55e', marginTop: 4 }}><Check size={12} aria-hidden style={{ verticalAlign: '-1px' }} /> Passwords match</span>
+                  <span style={{ fontSize: 'var(--fs-label)', color: 'var(--gain)', marginTop: 4 }}><Check size={12} aria-hidden style={{ verticalAlign: '-1px' }} /> Passwords match</span>
                 )}
               </div>
 

@@ -192,12 +192,12 @@ const MLAISection: React.FC = () => {
 
       {/* ── ML System Status banner ── */}
       {mlStatus && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20, padding: '14px 18px', background: mlStatus.status === 'healthy' ? '#052e16' : '#450a0a', borderRadius: 12, border: `1px solid ${mlStatus.status === 'healthy' ? '#16a34a44' : '#dc262644'}` }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20, padding: '14px 18px', background: mlStatus.status === 'healthy' ? 'var(--sunken)' : 'var(--sunken)', borderRadius: 12, border: `1px solid ${mlStatus.status === 'healthy' ? 'var(--border-strong)' : 'var(--border-strong)'}` }}>
           {[
             { label: 'ML System',        value: mlStatus.status.toUpperCase(),                   color: mlStatus.status === 'healthy' ? 'var(--ok)' : 'var(--failed)', icon: <Brain size={16} aria-hidden /> },
             { label: 'Active Model',     value: mlStatus.active_model,                           color: 'var(--ai-model)', icon: <Package size={16} aria-hidden /> },
             { label: 'Latency',          value: `${mlStatus.inference_latency_ms.toFixed(0)}ms`, color: mlStatus.inference_latency_ms < 50 ? 'var(--ok)' : 'var(--warn)', icon: <Zap size={16} aria-hidden /> },
-            { label: 'Predictions Today', value: mlStatus.predictions_today.toLocaleString(),    color: '#60a5fa', icon: <BarChart3 size={16} aria-hidden /> },
+            { label: 'Predictions Today', value: mlStatus.predictions_today.toLocaleString(),    color: 'var(--focus)', icon: <BarChart3 size={16} aria-hidden /> },
             { label: 'Training OOS Accuracy', value: mlStatus.accuracy_measured ? `${mlStatus.accuracy_7d.toFixed(1)}%` : 'not measured', color: !mlStatus.accuracy_measured ? '#64748b' : mlStatus.accuracy_7d >= 65 ? 'var(--ok)' : 'var(--failed)', icon: <Target size={16} aria-hidden /> },
             // Never renders a number the backend did not measure: an
             // unreachable drift monitor reads "not measured", in grey, not a
@@ -216,7 +216,7 @@ const MLAISection: React.FC = () => {
       {Object.keys(metrics).length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 12, marginBottom: 20 }}>
           {Object.entries(metrics).slice(0, 6).map(([k, v]) => (
-            <KpiTile key={k} label={k.replace(/_/g, ' ')} value={typeof v === 'number' ? v.toFixed(2) : String(v)} accent="#8b5cf6" />
+            <KpiTile key={k} label={k.replace(/_/g, ' ')} value={typeof v === 'number' ? v.toFixed(2) : String(v)} accent='var(--accent)' />
           ))}
         </div>
       )}
@@ -249,7 +249,7 @@ const MLAISection: React.FC = () => {
       )}
 
       {/* Models table */}
-      <SectionCard title="ML Models" icon={<Brain size={18} aria-hidden />} accent="#8b5cf6"
+      <SectionCard title="ML Models" icon={<Brain size={18} aria-hidden />} accent='var(--accent)'
         subtitle={`${models.length} models registered`}
         actions={<ActionBtn label="Refresh" onClick={load} icon={<RefreshCw size={18} aria-hidden />} size="sm" />}>
         <div style={{ overflowX: 'auto' }}>
@@ -394,7 +394,7 @@ const MLSubsystemsPanel: React.FC = () => {
             padding: '5px 12px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 'var(--fs-body)',
             fontWeight: tab === t.id ? 700 : 500,
             background: tab === t.id ? '#2e1065' : 'var(--raised)',
-            color: tab === t.id ? '#c084fc' : 'var(--text-dim)',
+            color: tab === t.id ? 'var(--ai-model)' : 'var(--text-dim)',
           }}><t.icon size="1em" aria-hidden /> {t.label}</button>
         ))}
         <button onClick={load} disabled={loading} style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid var(--border-strong)', background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
@@ -409,7 +409,7 @@ const MLSubsystemsPanel: React.FC = () => {
           {Object.entries(filterStats as Record<string, unknown>).filter(([, v]) => typeof v !== 'object').map(([key, val]) => (
             <div key={key} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
               <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4, textTransform: 'uppercase' }}>{key.replace(/_/g, ' ')}</div>
-              <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: '#c084fc' }}>{String(val)}</div>
+              <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--ai-model)' }}>{String(val)}</div>
             </div>
           ))}
         </div>

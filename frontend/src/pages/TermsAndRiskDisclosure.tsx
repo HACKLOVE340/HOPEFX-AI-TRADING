@@ -198,7 +198,7 @@ const TermsAndRiskDisclosure: React.FC = () => {
       <header style={s.header}>
         <div style={s.headerInner}>
           <Link to="/" style={{...s.logo, textDecoration:'none', cursor:'pointer'}}>
-            HOPE<span style={{ color: '#3b82f6' }}>FX</span>
+            HOPE<span style={{ color: 'var(--link)' }}>FX</span>
           </Link>
           <nav style={s.nav}>
             <Link to="/login" style={{...s.navLink, textDecoration:'none'}}>Sign In</Link>
@@ -332,7 +332,7 @@ const s: Record<string, React.CSSProperties> = {
     transition: 'color 0.2s',
   },
   navBtn: {
-    background: '#3b82f6',
+    background: 'var(--link)',
     border: 'none',
     color: '#fff',
     fontSize: 'var(--fs-body)',
@@ -413,7 +413,7 @@ const s: Record<string, React.CSSProperties> = {
     gap: 12,
   },
   footerText: { fontSize: 'var(--fs-body)', color: 'var(--text-faint)', margin: 0 },
-  footerLink: { color: '#3b82f6', textDecoration: 'none' },
+  footerLink: { color: 'var(--link)', textDecoration: 'none' },
   footerLinks: { display: 'flex', gap: 12, alignItems: 'center' },
   footerNavLink: {
     background: 'none',

@@ -117,14 +117,14 @@ const NotificationsSection: React.FC = () => {
       >
         Send test
       </Button>
-      {testStatus[channel] === 'ok' && <span style={{ fontSize: 'var(--fs-body)', color: '#22c55e' }}><CheckCircle2 size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> Delivered</span>}
+      {testStatus[channel] === 'ok' && <span style={{ fontSize: 'var(--fs-body)', color: 'var(--gain)' }}><CheckCircle2 size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> Delivered</span>}
       {testStatus[channel] === 'fail' && <span style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)' }}><XCircle size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> Failed — check credentials</span>}
     </div>
   );
 
   if (loading) return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: 20 }}>
-      <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+      <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       Loading notification settings…
     </div>
   );

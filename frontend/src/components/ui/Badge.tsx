@@ -19,8 +19,8 @@ const STYLES: Record<Variant, string> = {
   bull:     'bg-[var(--bull)]/10 text-[var(--bull)] border-[var(--bull)]/20',
   bear:     'bg-[var(--bear)]/10 text-[var(--bear)] border-[var(--bear)]/20',
   neutral:  'bg-slate-800 text-slate-400 border-slate-700',
-  high:     'bg-[#ff3b5c]/10 text-[#ff3b5c] border-[#ff3b5c]/20',
-  medium:   'bg-[#ffb800]/10 text-[#ffb800] border-[#ffb800]/20',
+  high:     'bg-loss text-loss border-loss',
+  medium:   'bg-warn text-warn border-warn',
   low:      'bg-[var(--accent)]/10 text-[var(--accent)] border-[var(--accent)]/20',
   active:   'bg-[var(--bull)]/10 text-[var(--bull)] border-[var(--bull)]/20',
   expired:  'bg-slate-800 text-slate-500 border-slate-700',
@@ -41,8 +41,8 @@ export function Badge({ variant = 'default', children, className, dot }: BadgePr
         <span className={cn('w-1 h-1 rounded-full', {
           'bg-[var(--bull)]': variant === 'bull' || variant === 'active',
           'bg-[var(--bear)]': variant === 'bear',
-          'bg-[#ffb800]': variant === 'medium',
-          'bg-[#ff3b5c]': variant === 'high',
+          'bg-warn': variant === 'medium',
+          'bg-loss': variant === 'high',
           'bg-[var(--accent)]': variant === 'low',
           'bg-slate-500': variant === 'neutral' || variant === 'expired' || variant === 'default',
         })} />

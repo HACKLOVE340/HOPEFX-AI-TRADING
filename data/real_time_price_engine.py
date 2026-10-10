@@ -277,6 +277,23 @@ class WebSocketPriceFeed(PriceFeedBase):
             ...  # nosec B110
         except Exception as e:
             logger.error("Receive loop error: %s", e)
+        finally:
+            # A stream that ends is not an active feed.
+            #
+            # `async for` returns silently when the server closes the socket
+            # cleanly — no exception, no error path — so without this the flag
+            # stayed True until someone called disconnect(), and nothing calls
+            # disconnect() when the *other* end goes away. Health output and
+            # every "is the feed up?" check read this flag, so a dead feed was
+            # indistinguishable from a live one in exactly the window those
+            # checks exist to catch.
+            #
+            # The reconnect loop in connect() sets it back to True once a new
+            # connection is established, so this does not fight reconnection —
+            # it only stops the interim from being reported as healthy.
+            if self.active:
+                logger.warning("WebSocket receive loop ended; marking feed inactive")
+            self.active = False
 
     async def _process_message(self, data: dict):
         """Process incoming message"""
@@ -628,6 +645,13 @@ class RealTimePriceEngine:
         self._tick_buffer: deque = deque(maxlen=self._tick_batch_size * 4)
         self._tick_buffer_lock = asyncio.Lock()
 
+        # How many times OHLCV validation could not run at all. Kept as a
+        # counter rather than left to the logs alone because a log line nobody
+        # reads is not observability: this is checkable, and a non-zero value
+        # means the engine has been handing out no bars instead of unchecked
+        # ones, which an operator needs to be able to see.
+        self._ohlcv_validation_failures: int = 0
+
     async def start(self):
         """Start price engine"""
         logger.info("Starting price engine for %s symbols", len(self.symbols))
@@ -877,7 +901,44 @@ class RealTimePriceEngine:
             await loop.run_in_executor(None, self._persist_tick_batch, batch)
             logger.debug("Tick flush: persisted %d ticks to DB", len(batch))
         except Exception as exc:
-            logger.error("Tick flush: DB write failed (%s) — %d ticks lost", exc, len(batch))
+            requeued, dropped = self._requeue_failed_batch(batch)
+            logger.error(
+                "Tick flush: DB write failed (%s) — %d ticks requeued for retry, %d lost (buffer full)",
+                exc,
+                requeued,
+                dropped,
+            )
+
+    def _requeue_failed_batch(self, batch: list) -> tuple[int, int]:
+        """Put a batch whose write failed back at the head of the buffer.
+
+        The batch has already been drained, so without this a failed write
+        loses it outright: popped from the buffer, handed to an insert that
+        raised, gone. A failed insert is usually transient — a locked table,
+        a reconnect in progress, a disk that clears — and the retry one flush
+        interval later succeeds. Discarding the batch treats every blip as
+        permanent, and the cost is not visible where it happens: a gap in the
+        tick table is indistinguishable from a market that did not trade, and
+        every backfill and OHLCV rollup built on that table inherits it
+        silently.
+
+        Returns ``(requeued, dropped)``. The buffer is finite, so an outage
+        that never clears cannot grow it without bound; when the batch will
+        not fit, the *oldest* ticks are the ones dropped, because of two ticks
+        that cannot both be kept the recent one is worth more. That same
+        bound is what stops a permanently unwritable row from wedging the
+        flush: new ticks keep evicting the old head, so the buffer stays a
+        moving window of the newest ticks rather than a backlog that never
+        drains.
+        """
+        capacity = self._tick_buffer.maxlen
+        combined = list(batch) + list(self._tick_buffer)  # oldest first
+        kept = combined[-capacity:] if capacity else combined
+        dropped = len(combined) - len(kept)
+
+        self._tick_buffer.clear()
+        self._tick_buffer.extend(kept)
+        return len(kept), dropped
 
     def _persist_tick_batch(self, batch: list) -> None:
         """
@@ -1183,7 +1244,10 @@ class RealTimePriceEngine:
         Validate a list of OHLCV namedtuples/objects.
 
         Converts to DataFrame, runs validate_ohlcv, then converts back.
-        Returns the original list unchanged if validation is unavailable.
+        Returns an empty list if validation is unavailable or fails: bars
+        that were never checked are not handed to a caller that will
+        trade on them. `self._ohlcv_validation_failures` counts how often
+        that happened, so the condition is observable rather than silent.
         """
         if not bars:
             return bars
@@ -1220,9 +1284,55 @@ class RealTimePriceEngine:
                             volume=row["volume"],
                         )
                     )
-            return validated if validated else bars
-        except Exception:  # nosec B110 — validation is non-fatal for live feed
-            return bars
+            if not validated:
+                # Every bar failed validation.
+                #
+                # This used to be `return validated if validated else bars`,
+                # which handed back the unvalidated input whenever validation
+                # removed everything. A caller cannot distinguish "these bars
+                # passed" from "these bars were so bad that all of them were
+                # removed, so here they are anyway", and they go on to feed
+                # strategies that place orders. A check that returns exactly
+                # what it rejected is worse than no check at all, because the
+                # caller believes the data was examined.
+                logger.warning(
+                    "OHLCV validation rejected every bar for %s (%d rows) — "
+                    "returning none rather than passing through unvalidated data",
+                    symbol,
+                    len(bars),
+                )
+                return []
+            return validated
+        except ImportError as exc:
+            # Validation could not run at all — a missing dependency, most
+            # likely. It is tempting to treat that as "non-fatal for the live
+            # feed" and carry on with the unchecked bars, and that is exactly
+            # what this branch used to do. It is how OHLCV validation was
+            # silently disabled for a period: the import failed, every bar was
+            # returned unverified, and the tests still passed because they were
+            # no longer exercising anything.
+            #
+            # The comment was half right — a validation crash should not take
+            # the feed down. It was wrong about the remedy. Not crashing is not
+            # the same as passing along data that was never checked.
+            self._ohlcv_validation_failures += 1
+            logger.critical(
+                "OHLCV validation unavailable for %s (%s) — returning no bars rather than %d unvalidated ones",
+                symbol,
+                exc,
+                len(bars),
+            )
+            return []
+        except Exception as exc:
+            self._ohlcv_validation_failures += 1
+            logger.error(
+                "OHLCV validation failed for %s (%s: %s) — returning no bars rather than %d unvalidated ones",
+                symbol,
+                type(exc).__name__,
+                exc,
+                len(bars),
+            )
+            return []
 
     async def _monitor_loop(self):
         """Monitor feed health"""

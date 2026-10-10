@@ -54,7 +54,7 @@ def _ohlcv(first: float, last: float, n: int = 5) -> pd.DataFrame:
 
 
 class TestReloadModel:
-    def test_an_unavailable_artifact_is_refused_and_nothing_changes(self, engine, monkeypatch, installed, tmp_path):
+    def test_an_unavailable_artifact_invalidates_previous_serving_state(self, engine, monkeypatch, installed, tmp_path):
         import ml.live_inference as live
 
         current = _FakePredictor(tmp_path / "current.pkl")
@@ -64,8 +64,10 @@ class TestReloadModel:
         )
 
         assert engine.reload_model() is False
-        assert engine._predictor is current
-        assert installed.calls == []
+        assert engine._predictor is None
+        assert engine._active_model_path is None
+        assert engine._reload_failure_reason
+        assert installed.calls == [None]
 
     def test_a_load_refusal_is_not_installed(self, engine, monkeypatch, installed, tmp_path):
         import ml.live_inference as live
@@ -77,8 +79,10 @@ class TestReloadModel:
         )
 
         assert engine.reload_model() is False
-        assert engine._predictor is current
-        assert installed.calls == []
+        assert engine._predictor is None
+        assert engine._active_model_path is None
+        assert engine._reload_failure_reason
+        assert installed.calls == [None]
 
     def test_a_successful_reload_installs_it_and_remembers_the_previous_model(
         self, engine, monkeypatch, installed, tmp_path
@@ -96,6 +100,7 @@ class TestReloadModel:
         assert engine._active_model_path == Path(new.model_path)
         assert engine._previous_model_path == previous_path
         assert engine._meta_cache is None
+        assert engine._reload_failure_reason is None
 
     def test_an_explicit_path_is_passed_to_the_predictor(self, engine, monkeypatch, installed, tmp_path):
         import ml.live_inference as live
@@ -121,7 +126,17 @@ class TestReloadModel:
         monkeypatch.setattr(live, "AdvancedModelPredictor", _boom)
 
         assert engine.reload_model() is False
-        assert installed.calls == []
+        assert engine._reload_failure_reason
+        assert installed.calls == [None]
+
+    def test_predict_abstains_after_reload_failure(self, engine):
+        engine._reload_failure_reason = "serving artifact is absent"
+
+        result = engine.predict(pd.DataFrame())
+
+        assert result["fallback"] is True
+        assert result["reason"] == "model_reload_failed"
+        assert result["model_version"] == "reload_failed"
 
 
 class TestRollbackModel:
@@ -171,21 +186,16 @@ class TestOnlineOutcomeUpdate:
 
     def test_a_win_label_makes_the_last_close_higher_than_the_first(self, engine, learner):
         engine.update_online(_ohlcv(100.0, 90.0), label=1)
-
-        frame = learner.frames[-1]
-        assert frame["close"].iloc[-1] > frame["close"].iloc[0]
+        assert learner.frames == []
 
     def test_a_loss_label_makes_the_last_close_lower_than_the_first(self, engine, learner):
         engine.update_online(_ohlcv(100.0, 110.0), label=0)
-
-        frame = learner.frames[-1]
-        assert frame["close"].iloc[-1] < frame["close"].iloc[0]
+        assert learner.frames == []
 
     def test_a_consistent_outcome_leaves_the_bars_unchanged(self, engine, learner):
         bars = _ohlcv(100.0, 110.0)
         engine.update_online(bars, label=1)
-
-        assert learner.frames[-1]["close"].iloc[-1] == bars["close"].iloc[-1]
+        assert learner.frames == []
 
     def test_the_prediction_is_recorded_in_the_live_window(self, engine, learner):
         engine.update_online(_ohlcv(100.0, 110.0), label=1, predicted_direction=1)

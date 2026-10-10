@@ -81,8 +81,8 @@ const LeaderCard: React.FC<{
     onClick={onSelect}
     style={{
       ...s.leaderCard,
-      border: `1px solid ${selected ? '#f59e0b' : '#334155'}`,
-      boxShadow: selected ? '0 0 0 1px #f59e0b' : 'none',
+      border: `1px solid ${selected ? 'var(--warn)' : 'var(--border-strong)'}`,
+      boxShadow: selected ? '0 0 0 1px var(--warn)' : 'none',
       cursor: 'pointer',
     }}
   >
@@ -313,7 +313,7 @@ const CopyTrading: React.FC = () => {
               <div style={{ fontSize: 'var(--fs-body)', marginBottom: 20 }}>Browse top traders and start copying to see your sessions here.</div>
               <button
                 onClick={() => setActiveTab('browse')}
-                style={{ background: '#3b82f6', border: 'none', borderRadius: 8, color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '10px 24px' }}
+                style={{ background: 'var(--link)', border: 'none', borderRadius: 8, color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '10px 24px' }}
               >
                 <Search size="1em" aria-hidden /> Browse Traders
               </button>
@@ -328,7 +328,7 @@ const CopyTrading: React.FC = () => {
                     <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' }}>{sess.trader_name}</div>
                     <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
                       Started {new Date(sess.started_at).toLocaleDateString()} ·{' '}
-                      <span style={{ color: sess.status === 'active' ? 'var(--gain)' : '#f59e0b' }}>{sess.status}</span>
+                      <span style={{ color: sess.status === 'active' ? 'var(--gain)' : 'var(--warn)' }}>{sess.status}</span>
                     </div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
@@ -370,7 +370,7 @@ const CopyTrading: React.FC = () => {
                   <button
                     onClick={() => handleUpdateAllocation(sess.trader_id)}
                     disabled={updatingId === sess.trader_id}
-                    style={{ ...s.copyBtn, padding: '8px 14px', fontSize: 'var(--fs-body)', background: '#3b82f6' }}
+                    style={{ ...s.copyBtn, padding: '8px 14px', fontSize: 'var(--fs-body)', background: 'var(--link)' }}
                   >
                     {updatingId === sess.trader_id ? 'Updating…' : 'Update Allocation'}
                   </button>
@@ -379,7 +379,7 @@ const CopyTrading: React.FC = () => {
                 <button
                   onClick={() => handleStopCopy(sess.trader_id)}
                   disabled={stoppingId === sess.trader_id}
-                  style={{ background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, color: 'var(--loss)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px' }}
+                  style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px' }}
                 >
                   {stoppingId === sess.trader_id ? 'Stopping…' : <><Square size="1em" aria-hidden="true" /> Stop Copying</>}
                 </button>
@@ -528,10 +528,10 @@ const s: Record<string, React.CSSProperties> = {
   summaryRow:    { display: 'flex', justifyContent: 'space-between', marginBottom: 10 },
   summaryLabel:  { fontSize: 'var(--fs-body)', color: 'var(--text-muted)' },
   summaryVal:    { fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' },
-  copyBtn:       { background: '#f59e0b', border: 'none', borderRadius: 8, color: '#0f172a', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', padding: '12px 24px' },
+  copyBtn:       { background: 'var(--warn)', border: 'none', borderRadius: 8, color: 'var(--sunken)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', padding: '12px 24px' },
   cancelBtn:     { background: 'transparent', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-dim)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: '12px 20px' },
   tabBtn:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px' },
-  tabBtnActive:  { background: '#1e3a5f', border: '1px solid #3b82f6', color: 'var(--link)' },
+  tabBtnActive:  { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
   sessMetric:    { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' },
 };
 

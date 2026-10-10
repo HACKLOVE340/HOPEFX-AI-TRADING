@@ -176,7 +176,7 @@ const AlertingSection: React.FC = () => {
       <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
-        <KpiTile label="Active Rules" value={rules.filter(r => r.enabled).length} icon={<Bell size={18} aria-hidden />} accent="#60a5fa" />
+        <KpiTile label="Active Rules" value={rules.filter(r => r.enabled).length} icon={<Bell size={18} aria-hidden />} accent='var(--focus)' />
         <KpiTile label="Fired (24h)" value={fired.length} icon={<Siren size={18} aria-hidden />} accent={fired.length > 0 ? '#fbbf24' : '#22c55e'} />
         <KpiTile label="Critical Firing" value={criticalFired} icon={<Circle size={18} aria-hidden />} accent={criticalFired > 0 ? '#ef4444' : '#22c55e'} />
         <KpiTile label="Prometheus" value={promStatus?.available ? 'Connected' : 'Offline'} icon={<Radio size={18} aria-hidden />} accent={promStatus?.available ? '#22c55e' : '#f87171'} />
@@ -185,7 +185,7 @@ const AlertingSection: React.FC = () => {
       {/* Prometheus status */}
       {promStatus && (
         <div style={{
-          background: 'var(--surface)', border: `1px solid ${promStatus.available ? '#16a34a' : '#7f1d1d'}`,
+          background: 'var(--surface)', border: `1px solid ${promStatus.available ? 'var(--gain)' : 'var(--loss)'}`,
           borderRadius: 10, padding: '12px 16px', marginBottom: 16,
           display: 'flex', alignItems: 'center', gap: 12, fontSize: 'var(--fs-body)',
         }}>
@@ -205,7 +205,7 @@ const AlertingSection: React.FC = () => {
         {(['rules', 'fired'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)} style={{
             background: tab === t ? 'var(--raised)' : 'transparent',
-            border: `1px solid ${tab === t ? '#475569' : '#1e293b'}`,
+            border: `1px solid ${tab === t ? 'var(--text-muted)' : 'var(--raised)'}`,
             borderRadius: 8, color: tab === t ? 'var(--text-strong)' : 'var(--text-muted)',
             padding: '7px 16px', fontSize: 'var(--fs-body)', cursor: 'pointer',
           }}>
@@ -213,14 +213,14 @@ const AlertingSection: React.FC = () => {
           </button>
         ))}
         {tab === 'rules' && (
-          <ActionBtn label="+ New Rule" onClick={() => setShowCreate(s => !s)} accent="#3b82f6" size="sm" style={{ marginLeft: 'auto' }} />
+          <ActionBtn label="+ New Rule" onClick={() => setShowCreate(s => !s)} accent='var(--link)' size="sm" style={{ marginLeft: 'auto' }} />
         )}
       </div>
 
       {tab === 'rules' && (
         <>
           {showCreate && (
-            <SectionCard title="Create Alert Rule" icon={<Plus size={18} aria-hidden />} accent="#3b82f6">
+            <SectionCard title="Create Alert Rule" icon={<Plus size={18} aria-hidden />} accent='var(--link)'>
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
                 <div style={{ flex: 1, minWidth: 160 }}>
                   <Input label="Rule name" placeholder="High CPU Usage" value={newRule.name} onChange={e => setNewRule(p => ({ ...p, name: e.target.value }))} />
@@ -235,12 +235,12 @@ const AlertingSection: React.FC = () => {
                 <div style={{ flex: 1, minWidth: 160 }}>
                   <Input label="Channels (comma-sep)" placeholder="slack,email" value={newRule.channels} onChange={e => setNewRule(p => ({ ...p, channels: e.target.value }))} />
                 </div>
-                <ActionBtn label="Create" onClick={createRule} loading={busy === 'create'} accent="#22c55e" disabled={!newRule.name || !newRule.condition} />
+                <ActionBtn label="Create" onClick={createRule} loading={busy === 'create'} accent="var(--gain)" disabled={!newRule.name || !newRule.condition} />
               </div>
             </SectionCard>
           )}
 
-          <SectionCard title="Alert Rules" icon={<Bell size={18} aria-hidden />} accent="#60a5fa" noPad>
+          <SectionCard title="Alert Rules" icon={<Bell size={18} aria-hidden />} accent='var(--focus)' noPad>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
               <thead>
                 <tr>
@@ -263,8 +263,8 @@ const AlertingSection: React.FC = () => {
                     </td>
                     <td style={{ padding: '10px 16px' }}>
                       <div style={{ display: 'flex', gap: 6 }}>
-                        <ActionBtn label="Silence" onClick={() => setSilenceId(rule.rule_id)} accent="#fbbf24" size="sm" />
-                        <ActionBtn label="Delete" onClick={() => setDeleteConfirm(rule.rule_id)} accent="#f87171" size="sm" />
+                        <ActionBtn label="Silence" onClick={() => setSilenceId(rule.rule_id)} accent="var(--warn)" size="sm" />
+                        <ActionBtn label="Delete" onClick={() => setDeleteConfirm(rule.rule_id)} accent="var(--loss)" size="sm" />
                       </div>
                     </td>
                   </tr>
@@ -276,7 +276,7 @@ const AlertingSection: React.FC = () => {
       )}
 
       {tab === 'fired' && (
-        <SectionCard title="Fired Alerts" icon={<Siren size={18} aria-hidden />} accent="#fbbf24" noPad>
+        <SectionCard title="Fired Alerts" icon={<Siren size={18} aria-hidden />} accent="var(--warn)" noPad>
           {fired.length === 0 ? (
             <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 32 }}>No alerts fired recently</div>
           ) : (

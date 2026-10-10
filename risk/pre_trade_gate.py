@@ -188,6 +188,13 @@ class PreTradeGate:
             fn=self._check_trading_halted,
             checks_passed=checks_passed,
         )
+        # A confirmed fill whose risk bookkeeping failed makes exposure
+        # unknown. Only authoritative broker reconciliation may clear it.
+        self._run_check(
+            name="position_state",
+            fn=self._check_position_state,
+            checks_passed=checks_passed,
+        )
 
         # ── 3. Daily loss limit ───────────────────────────────────────────────
         self._run_check(
@@ -365,6 +372,24 @@ class PreTradeGate:
                 reason_code="TRADING_HALTED",
                 detail=detail,
                 checks_failed=["trading_halted"],
+            )
+
+    def _check_position_state(self) -> None:
+        """Refuse entries while broker exposure cannot be trusted."""
+        # Resolve the contract on the class rather than through ``getattr`` on
+        # arbitrary mocks: MagicMock manufactures every missing attribute and
+        # would otherwise turn unrelated tests/callers into a type error.
+        status = getattr(type(self._rm), "position_state_unknown", None)
+        if not callable(status):
+            return
+        unknown, reason = status(self._rm)
+        if unknown:
+            detail = reason or "authoritative broker position reconciliation is required"
+            logger.warning("PRE-TRADE BLOCKED [POSITION_STATE_UNKNOWN] %s", detail)
+            raise TradeBlockedError(
+                reason_code="POSITION_STATE_UNKNOWN",
+                detail=detail,
+                checks_failed=["position_state"],
             )
 
     def _check_daily_loss(self) -> None:

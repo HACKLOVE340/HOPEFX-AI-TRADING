@@ -785,6 +785,7 @@ class AuthService:
                     old_access_token,
                     _get_secret(),
                     algorithms=[ALGORITHM],
+                    options={"verify_aud": False},
                 )
                 jti = payload.get("jti")
                 exp = payload.get("exp", 0)
@@ -832,6 +833,7 @@ class AuthService:
                     access_token,
                     _get_secret(),
                     algorithms=[ALGORITHM],
+                    options={"verify_aud": False},
                 )
                 jti = payload.get("jti")
                 exp = payload.get("exp", 0)
@@ -953,6 +955,8 @@ class AuthService:
     # ── Helpers ───────────────────────────────────────────────────────────────
 
     def _create_access_token(self, user, two_factor_verified: bool = False) -> str:
+        from auth.jwt import JWT_AUDIENCE, JWT_ISSUER
+
         now = _now()
         payload = {
             "sub": user.id,
@@ -965,6 +969,8 @@ class AuthService:
                 (now + timedelta(minutes=_access_token_expire_minutes())).timestamp(),
             ),
             "type": "access",
+            "iss": JWT_ISSUER,
+            "aud": JWT_AUDIENCE,
             "two_factor_verified": two_factor_verified,
         }
         return jwt.encode(payload, _get_secret(), algorithm=ALGORITHM)

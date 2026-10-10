@@ -107,8 +107,11 @@ describe('qualityIsMeaningful — S9-02', () => {
 
 describe('LivePriceTicker — S9-02 end to end', () => {
   const renderTicker = async () => {
-    const { LivePriceTicker } = await import('../components/panels/LivePriceTicker');
-    return render(<LivePriceTicker />);
+  const { LivePriceTicker } = await import('../components/panels/LivePriceTicker');
+  // Ticker cells are live controls that route to /trade on activation, so the
+  // component needs a router context even in a standalone render.
+  const { MemoryRouter } = await import('react-router-dom');
+  return render(<MemoryRouter><LivePriceTicker /></MemoryRouter>);
   };
 
   it('paints the quality score green when the feed is live', async () => {

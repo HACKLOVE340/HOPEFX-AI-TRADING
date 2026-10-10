@@ -317,7 +317,7 @@ class TestTheModuleContract:
         import subprocess  # nosec B404 - fixed args, repo grep
 
         result = subprocess.run(  # nosec B603 B607
-            ["git", "grep", "-l", "train_rl_nuclear", "--", "*.py"],
+            ["git", "-c", "color.ui=false", "grep", "-l", "train_rl_nuclear", "--", "*.py"],
             cwd=REPO,
             capture_output=True,
             text=True,

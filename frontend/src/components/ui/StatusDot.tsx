@@ -17,11 +17,11 @@ interface StatusDotProps {
 const COLOR: Record<string, string> = {
   connected:    'bg-[var(--bull)]',
   ok:           'bg-[var(--bull)]',
-  connecting:   'bg-[#ffb800]',
-  degraded:     'bg-[#ffb800]',
-  disconnected: 'bg-[#475569]',
-  offline:      'bg-[#475569]',
-  error:        'bg-[#ff3b5c]',
+  connecting:   'bg-warn',
+  degraded:     'bg-warn',
+  disconnected: 'bg-[var(--text-muted)]',
+  offline:      'bg-[var(--text-muted)]',
+  error:        'bg-loss',
 };
 
 const PULSE: Record<string, boolean> = {
@@ -32,7 +32,7 @@ const PULSE: Record<string, boolean> = {
 };
 
 export function StatusDot({ status, label, size = 'sm', className }: StatusDotProps) {
-  const color = COLOR[status] ?? 'bg-[#475569]';
+  const color = COLOR[status] ?? 'bg-[var(--text-muted)]';
   const pulse = PULSE[status] ?? false;
   const dim   = size === 'md' ? 'w-2.5 h-2.5' : 'w-1.5 h-1.5';
 
