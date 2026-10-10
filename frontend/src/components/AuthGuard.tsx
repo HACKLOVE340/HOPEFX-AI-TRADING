@@ -156,7 +156,7 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children, requiredRole }) 
       }}>
         <div style={{
           width: 32, height: 32, borderRadius: '50%',
-          border: '3px solid var(--border)', borderTopColor: '#3b82f6',
+          border: '3px solid var(--border)', borderTopColor: 'var(--link)',
           animation: 'spin 0.7s linear infinite',
         }} />
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
@@ -188,10 +188,10 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children, requiredRole }) 
           }}
         >
           <Lock size={40} strokeWidth={1.5} aria-hidden />
-          <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: 'var(--text-strong)' }}>
+          <h2 style={{ margin: 0, fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)' }}>
             Access Denied
           </h2>
-          <p style={{ margin: 0, fontSize: 14, color: 'var(--text-dim)', textAlign: 'center', maxWidth: 360 }}>
+          <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: 'var(--text-dim)', textAlign: 'center', maxWidth: 360 }}>
             This page requires the{' '}
             <span style={{ color: 'var(--link)', fontWeight: 600 }}>{requiredRole}</span>{' '}
             role. Your current role (<span style={{ color: 'var(--text-dim)', fontWeight: 600 }}>{user.role}</span>)

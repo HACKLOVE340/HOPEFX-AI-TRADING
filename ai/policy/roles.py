@@ -95,6 +95,10 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     # than about any operator's data — but it stays behind _VIEW like every other
     # row here, because "which controls are not built yet" is a map of the gaps.
     "ai_core_capability_registry": _VIEW,
+    # Per-capability readiness dimensions (api/ai_core.py). Reporting only, and
+    # _VIEW like its sibling registry row: which capabilities are not ready is a
+    # map of the gaps. Declared here so the route table has no unclassified door.
+    "ai_core_capability_readiness": _VIEW,
     # §22. What the platform can measure about itself, and what it cannot.
     # Reporting only, and _VIEW like every other row here: "which probes are
     # blind" is a map of where the monitoring is not looking.
@@ -136,6 +140,9 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     # only — invoking an action is the tool bus, behind its own two gates.
     "ai_core_departments": _VIEW,
     # ── propose / plan: an admin may ask, and may not act ─────────────────────
+    # Pure evaluation of a multi-agent disagreement: returns side_effects "none"
+    # and writes nothing, so it sits at the read tier, not the propose tier.
+    "resolve_supervisor_conflict": _VIEW,
     "create_supervisor_task": _PROPOSE,
     "cancel_supervisor_task": _PROPOSE,
     "plan_supervisor_task": _PROPOSE,

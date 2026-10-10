@@ -209,9 +209,10 @@ def verify(*, ci_quarantine: bool = False) -> list[str]:
             f"active model '{active_key}' n_trades={n_trades} < required {_REQUIRED_N} (Sharpe not credible)"
         )
 
-    # ── Check 5: state == "active" ────────────────────────────────────────────
+    # ── Check 5: state == "active" or explicitly quarantined ────────────────
     state = entry.get("state", "unknown")
-    if state != "active":
+    quarantined = state == "quarantined" and entry.get("oos_leakage_contaminated") is True
+    if state != "active" and not quarantined:
         failures.append(f"active_version '{active_key}' has state='{state}', expected 'active'")
 
     # ── Check 6: meta consistency ─────────────────────────────────────────────

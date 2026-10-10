@@ -61,7 +61,11 @@ omit =
     */venv/*
     */.venv/*
     */site-packages/*
-    */setup.py
+    # setup.py was omitted, which made the gate report it as unmeasurable and
+    # hid the packaging metadata from coverage. Lifted 2026-10-09: it is now
+    # measured by tests/unit/test_setup_py_metadata.py, which runs the real file
+    # with setuptools.setup captured (name, version, Python range, console
+    # scripts, requirements, long description).
     */conftest.py
     */__pycache__/*
     # The four broker files here were excluded as "live-only — require real

@@ -55,6 +55,7 @@ def _make_data(n: int = 30, close: float = 2000.0) -> dict:
         "low": min(prices),
         "volume": 100.0,
         "prices": prices,
+        "opens": prices.copy(),
         "highs": [p + 1.0 for p in prices],
         "lows": [p - 1.0 for p in prices],
         "volumes": [100.0] * n,
@@ -429,72 +430,72 @@ class TestPredictBasic:
 
 
 class TestComputeMlProbability:
-    def test_returns_base_confidence_when_ml_unavailable(self):
+    def test_returns_neutral_without_model_probability_when_ml_unavailable(self):
         from core.signal_engine import _compute_ml_probability
 
         with patch("core.signal_engine._ML_AVAILABLE", False):
             prob, ver = _compute_ml_probability(_make_data(), "XAUUSD", 0.66)
-        assert prob == 0.66
+        assert prob == 0.5
         assert ver == "none"
 
-    def test_uses_advanced_predictor_when_available(self):
+    def test_uses_authoritative_quality_gated_gateway(self):
         from core.signal_engine import _compute_ml_probability
 
-        adv = MagicMock()
-        adv.is_available = True
-        adv.version = "advanced_oos_v1"
-        adv.predict_proba.return_value = 0.71
+        gateway = MagicMock()
+        gateway.predict.return_value = {
+            "fallback": False,
+            "probability": 0.71,
+            "model_version": "advanced_oos_v1",
+            "evidence": {"model_quality_passed": True},
+        }
 
         with (
             patch("core.signal_engine._ML_AVAILABLE", True),
-            patch("core.signal_engine.get_advanced_predictor", return_value=adv),
+            patch("ml.inference_engine.get_inference_engine", return_value=gateway),
         ):
             prob, _ = _compute_ml_probability(_make_data(n=120), "XAUUSD", 0.5)
-        # We got a prob from the advanced path
-        assert 0.0 <= prob <= 1.0
+        assert prob == pytest.approx(0.71)
+        gateway.predict.assert_called_once()
 
-    def test_falls_back_to_basic_when_advanced_unavailable(self):
+    def test_refuses_failed_quality_evidence(self):
         from core.signal_engine import _compute_ml_probability
 
-        import numpy as np
-
-        adv = MagicMock()
-        adv.is_available = False
-
-        active = MagicMock()
-        active.predict_proba.return_value = np.array([[0.4, 0.6]])
+        gateway = MagicMock()
+        gateway.predict.return_value = {
+            "fallback": False,
+            "probability": 0.91,
+            "model_version": "candidate",
+            "evidence": {"model_quality_passed": False},
+        }
 
         with (
             patch("core.signal_engine._ML_AVAILABLE", True),
-            patch("core.signal_engine.get_advanced_predictor", return_value=adv),
-            patch("core.signal_engine.get_active_model", return_value=active),
-            patch("core.signal_engine.get_model_version", return_value="basic_v1"),
+            patch("ml.inference_engine.get_inference_engine", return_value=gateway),
         ):
             prob, ver = _compute_ml_probability(_make_data(), "XAUUSD", 0.5)
-        assert abs(prob - 0.6) < 1e-9
-        assert ver == "basic_v1"
+        assert (prob, ver) == (0.5, "none")
 
-    def test_returns_base_confidence_when_no_model(self):
+    def test_no_model_result_does_not_substitute_strategy_confidence(self):
         from core.signal_engine import _compute_ml_probability
 
+        gateway = MagicMock()
+        gateway.predict.return_value = {"fallback": True, "model_version": "fallback", "reason": "no_model"}
         with (
             patch("core.signal_engine._ML_AVAILABLE", True),
-            patch("core.signal_engine.get_advanced_predictor", return_value=None),
-            patch("core.signal_engine.get_active_model", return_value=None),
-            patch("core.signal_engine.get_model_version", return_value="none"),
+            patch("ml.inference_engine.get_inference_engine", return_value=gateway),
         ):
             prob, _ = _compute_ml_probability(_make_data(), "XAUUSD", 0.55)
-        assert prob == 0.55
+        assert prob == 0.5
 
-    def test_exception_returns_base_confidence(self):
+    def test_exception_returns_neutral_abstention(self):
         from core.signal_engine import _compute_ml_probability
 
         with (
             patch("core.signal_engine._ML_AVAILABLE", True),
-            patch("core.signal_engine.get_advanced_predictor", side_effect=RuntimeError("model error")),
+            patch("ml.inference_engine.get_inference_engine", side_effect=RuntimeError("model error")),
         ):
             prob, ver = _compute_ml_probability(_make_data(), "XAUUSD", 0.58)
-        assert prob == 0.58
+        assert prob == 0.5
         assert ver == "none"
 
 
@@ -687,7 +688,6 @@ class TestGetSignalEngineStatus:
         with patch("core.signal_engine._get_anomaly_store", return_value=store):
             status = get_signal_engine_status()
         assert status["phase2_anomaly"]["fitted"] is True
-
 
 
 def test_tick_has_one_factor_attribution_path():

@@ -88,9 +88,15 @@ def test_startup_uses_the_module_singleton():
     assert "get_continuous_learning_pipeline()" in src
 
 
-def test_the_started_instance_is_the_one_the_api_reads():
-    """End to end: start via the factory, observe via the accessor."""
+def test_the_started_instance_is_the_one_the_api_reads(tmp_path):
+    """End to end: start via the factory, observe via the accessor.
+
+    The factory refuses to start without the real ModelRegistry and EventBus
+    (startup always wires both), so the state carries the real singletons.
+    """
     import ml.continuous_learning as cl
+    from core.event_bus import bus
+    from ml.model_registry import ModelRegistry
 
     cl._pipeline = None  # fresh module state for this test
     try:
@@ -98,7 +104,8 @@ def test_the_started_instance_is_the_one_the_api_reads():
 
         class _State:
             inference_engine = None
-            model_registry = None
+            model_registry = ModelRegistry(tmp_path / "registry.json")
+            event_bus = bus
 
         state = _State()
         started = asyncio.run(init_continuous_learning(state))

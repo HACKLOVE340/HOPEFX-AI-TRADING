@@ -96,7 +96,7 @@ function NumInput({
       className={cn(
         'w-full bg-[var(--surface)] border border-[var(--border)] rounded px-2.5 py-1.5',
         'text-[12px] text-slate-200 placeholder-slate-600',
-        'focus:outline-none focus:border-[#3b82f6] transition-colors',
+        'focus:outline-none focus:border-accent transition-colors',
         'disabled:opacity-40 disabled:cursor-not-allowed',
         '[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none',
       )}
@@ -149,7 +149,7 @@ function RiskPreview({
       {rr && (
         <div className="flex flex-col gap-0.5">
           <span className="text-slate-500">R:R</span>
-          <span className={cn('font-semibold', parseFloat(rr) >= 2 ? 'text-[var(--bull)]' : 'text-[#ffb800]')}>
+          <span className={cn('font-semibold', parseFloat(rr) >= 2 ? 'text-[var(--bull)]' : 'text-warn')}>
             1:{rr}
           </span>
         </div>
@@ -418,9 +418,9 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
           The backend PreTradeGate will also block the order, but we disable
           the form here so the trader gets immediate feedback before submitting. */}
       {isBlackout && (
-        <div className="flex items-center gap-2 px-3 py-2 mb-2 rounded bg-[#ff3b5c]/10 border border-[#ff3b5c]/30">
-          <AlertTriangle size={14} aria-hidden className="text-[#ff3b5c]" />
-          <span className="text-[11px] text-[#ff3b5c] font-semibold">
+        <div className="flex items-center gap-2 px-3 py-2 mb-2 rounded bg-loss border border-loss">
+          <AlertTriangle size={14} aria-hidden className="text-loss" />
+          <span className="text-[11px] text-loss font-semibold">
             Trading paused — high-impact event blackout active
           </span>
         </div>
@@ -434,7 +434,7 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
               id={`${uid}-sym`}
               value={symbol}
               onChange={(e) => setSymbol(e.target.value)}
-              className="w-full bg-[var(--surface)] border border-[var(--border)] rounded px-2.5 py-1.5 text-[12px] text-slate-200 focus:outline-none focus:border-[#3b82f6]"
+              className="w-full bg-[var(--surface)] border border-[var(--border)] rounded px-2.5 py-1.5 text-[12px] text-slate-200 focus:outline-none focus:border-accent"
             >
               {symbols.map((s) => (
                 <option key={s} value={s}>{s}</option>
@@ -487,7 +487,7 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
                   ? 'bg-[var(--bull)]/15 border-[var(--bull)]/50 text-[var(--bull)]'
                   : side === s && s === 'sell'
                   ? 'bg-[var(--bear)]/15 border-[var(--bear)]/50 text-[var(--bear)]'
-                  : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[#334155]',
+                  : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[var(--border-strong)]',
               )}
             >
               {s === 'buy' ? '▲ Buy' : '▼ Sell'}
@@ -509,8 +509,8 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
               className={cn(
                 'flex-1 py-1 rounded text-[11px] font-semibold border transition-colors',
                 orderType === value
-                  ? 'bg-[#1e3a5f] border-[#3b82f6] text-[var(--link)]'
-                  : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[#334155]',
+                  ? 'bg-accent-soft border-accent text-[var(--link)]'
+                  : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[var(--border-strong)]',
               )}
             >
               {label}

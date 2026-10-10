@@ -37,6 +37,10 @@ def _clean():
 
 
 def _record(**over):
+    return audit.record_call(**_record_kwargs(**over))
+
+
+def _record_kwargs(**over):
     kwargs = {
         "operator": "owner",
         "role": "reasoning",
@@ -50,7 +54,7 @@ def _record(**over):
         "tokens_out": 20,
     }
     kwargs.update(over)
-    return audit.record_call(**kwargs)
+    return kwargs
 
 
 def test_a_recorded_call_reaches_the_durable_sink():
@@ -104,6 +108,56 @@ def test_a_sink_failure_does_not_fail_the_call_but_is_logged_loudly(caplog):
     assert any(r.levelno >= logging.ERROR for r in caplog.records), (
         "a failed durable audit write was not reported at ERROR"
     )
+    health = audit.sink_health()
+    assert health["state"] == "unhealthy"
+    assert health["write_failures"] == 1
+
+
+def test_a_sink_that_returns_false_is_not_misreported_as_durable(caplog):
+    """Callback presence is not a persistence acknowledgment."""
+    audit.set_durable_sink(lambda _entry: False)
+
+    with caplog.at_level(logging.ERROR):
+        _record()
+
+    health = audit.sink_health()
+    assert audit.durable_sink_installed() is True  # compatibility: configured
+    assert health["configured"] is True
+    assert health["state"] == "unhealthy"
+    assert health["last_write_acknowledged"] is False
+    assert health["last_failure"] == "not_acknowledged"
+    assert any("NOT ACKNOWLEDGED" in r.getMessage() for r in caplog.records)
+
+
+def test_health_is_unknown_until_a_sink_acknowledges_and_reports_bounded_retention():
+    audit.set_durable_sink(lambda _entry: True)
+    initial = audit.sink_health()
+    assert initial["state"] == "unknown"
+    assert initial["process_sequence"] == 0
+
+    _record()
+
+    health = audit.sink_health()
+    assert health["state"] == "healthy"
+    assert health["last_write_acknowledged"] is True
+    assert health["process_sequence"] == 1
+    assert health["retained_records"] == 1
+    assert health["retention_limit"] == 500
+
+
+def test_strict_records_require_literal_sink_ack_but_legacy_calls_remain_best_effort():
+    from ai.gateway.audit import AuditPersistenceUnavailable
+
+    assert _record()["operator"] == "owner"
+    with pytest.raises(AuditPersistenceUnavailable):
+        audit.record_call(**_record_kwargs(), require_durable=True)
+
+    audit.set_durable_sink(lambda _entry: None)
+    with pytest.raises(AuditPersistenceUnavailable):
+        audit.record_call(**_record_kwargs(), require_durable=True)
+
+    audit.set_durable_sink(lambda _entry: True)
+    assert audit.record_call(**_record_kwargs(), require_durable=True)["operator"] == "owner"
 
 
 def test_the_in_memory_ring_still_serves_reads():

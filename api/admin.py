@@ -298,9 +298,9 @@ async def pause_trading(user: TokenPayload = Depends(require_role("admin"))):
     switch, which every trading pipeline respects (via the shared flag file/Redis).
     """
     try:
-        from kill_switch import KillSwitch
+        from kill_switch import get_kill_switch
 
-        KillSwitch().activate(reason=f"Admin pause by {user.sub}")
+        get_kill_switch().activate(reason=f"Admin pause by {user.sub}")
     except Exception as exc:  # pragma: no cover - defensive
         logger.error("pause_trading: kill switch activate failed: %s", exc)
         raise HTTPException(status_code=503, detail="Trading pause unavailable") from exc
@@ -322,9 +322,9 @@ async def resume_trading(user: TokenPayload = Depends(require_role("admin"))):
     try:
         import os
 
-        from kill_switch import KillSwitch
+        from kill_switch import get_kill_switch
 
-        KillSwitch().deactivate(token=os.environ.get("HOPEFX_KILL_SWITCH_TOKEN"))
+        get_kill_switch().deactivate(token=os.environ.get("HOPEFX_KILL_SWITCH_TOKEN"))
     except Exception as exc:
         logger.error("resume_trading: kill switch deactivate failed: %s", exc)
         raise HTTPException(
@@ -1036,9 +1036,9 @@ def get_admin_alerts(user: TokenPayload = Depends(require_role("admin"))) -> dic
 
     # Check kill switch
     try:
-        from kill_switch import KillSwitch
+        from kill_switch import get_kill_switch
 
-        ks = KillSwitch()
+        ks = get_kill_switch()
         if ks.is_active():
             alerts.append(
                 {

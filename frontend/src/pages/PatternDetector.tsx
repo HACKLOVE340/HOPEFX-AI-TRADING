@@ -105,14 +105,14 @@ const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) =
     <div style={s.card}>
       {/* Header row */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-        <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-strong)' }}>
+        <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' }}>
           {formatPatternName(pattern.pattern_type)}
         </div>
         <span style={{
           fontSize: 'var(--fs-label)', fontWeight: 700, padding: '3px 8px', borderRadius: 20,
-          background: neutral ? 'var(--raised)' : bullish ? '#14532d' : '#450a0a',
+          background: neutral ? 'var(--raised)' : bullish ? 'var(--gain)' : 'var(--loss)',
           color: dirColor,
-          border: `1px solid ${neutral ? '#334155' : bullish ? '#166534' : '#7f1d1d'}`,
+          border: `1px solid ${neutral ? 'var(--border-strong)' : bullish ? '#166534' : 'var(--loss)'}`,
           textTransform: 'uppercase',
           letterSpacing: '0.05em',
         }}>
@@ -321,7 +321,7 @@ const PatternDetector: React.FC = () => {
               step={0.1}
               value={minConf}
               onChange={e => setMinConf(parseFloat(e.target.value))}
-              style={{ width: 140, accentColor: '#3b82f6', cursor: 'pointer' }}
+              style={{ width: 140, accentColor: 'var(--link)', cursor: 'pointer' }}
             />
           </div>
 
@@ -342,11 +342,11 @@ const PatternDetector: React.FC = () => {
       {loading ? (
         <div style={s.center}>
           <div style={s.spinner} />
-          <span style={{ color: 'var(--text-dim)', fontSize: 14, marginTop: 12 }}>Scanning patterns…</span>
+          <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', marginTop: 12 }}>Scanning patterns…</span>
         </div>
       ) : error ? (
         <div style={{ ...s.center, gap: 12 }}>
-          <span style={{ color: 'var(--loss)', fontSize: 14 }}><AlertTriangle size="1em" aria-hidden /> {error}</span>
+          <span style={{ color: 'var(--loss)', fontSize: 'var(--fs-body)'}}><AlertTriangle size="1em" aria-hidden /> {error}</span>
           <div style={{ display: 'flex', gap: 8 }}>
             <button onClick={scan} style={s.retryBtn}>Retry</button>
             {alternatives.map((tf) => (
@@ -362,7 +362,7 @@ const PatternDetector: React.FC = () => {
             /* Detection never ran — say so, rather than reporting a clean negative. */
             <div style={s.center}>
               <span style={{ fontSize: 32, marginBottom: 12 }}><TrendingDown size="1em" aria-hidden /></span>
-              <p style={{ color: '#facc15', fontSize: 14, textAlign: 'center', maxWidth: 460, lineHeight: 1.7 }}>
+              <p style={{ color: 'var(--warn)', fontSize: 'var(--fs-body)', textAlign: 'center', maxWidth: 460, lineHeight: 1.7 }}>
                 Insufficient price history for{' '}
                 <strong style={{ color: '#fde68a' }}>{data.symbol}</strong> / {timeframe}
                 {typeof data.bars === 'number' ? ` — only ${data.bars} bar${data.bars === 1 ? '' : 's'}` : ''}.
@@ -388,7 +388,7 @@ const PatternDetector: React.FC = () => {
           ) : (
             <div style={s.center}>
               <span style={{ fontSize: 32, marginBottom: 12 }}><Search size="1em" aria-hidden /></span>
-              <p style={{ color: 'var(--text-muted)', fontSize: 14, textAlign: 'center', maxWidth: 420, lineHeight: 1.7 }}>
+              <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', textAlign: 'center', maxWidth: 420, lineHeight: 1.7 }}>
                 No patterns detected above{' '}
                 <strong style={{ color: 'var(--text-dim)' }}>{Math.round(minConf * 100)}%</strong>{' '}
                 confidence threshold. Try lowering the threshold or switching timeframe.
@@ -428,7 +428,7 @@ const s: Record<string, React.CSSProperties> = {
   page:    { minHeight: '100vh', background: 'var(--surface)', color: 'var(--text-strong)', fontFamily: "'Inter',system-ui,sans-serif", padding: 24 },
   header:  { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 28, flexWrap: 'wrap', gap: 20 },
   title:   { fontSize: 'var(--fs-hero)', fontWeight: 700, margin: 0 },
-  subtitle:{ fontSize: 14, color: 'var(--text-dim)', marginTop: 4 },
+  subtitle:{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 },
 
   controls: { display: 'flex', alignItems: 'flex-end', gap: 20, flexWrap: 'wrap' },
   controlGroup: { display: 'flex', flexDirection: 'column', gap: 6 },
@@ -445,11 +445,11 @@ const s: Record<string, React.CSSProperties> = {
     color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: '5px 9px', cursor: 'pointer',
     fontWeight: 500,
   },
-  tfBtnActive: { background: '#3b82f6', border: '1px solid #3b82f6', color: '#fff' },
+  tfBtnActive: { background: 'var(--link)', border: '1px solid #3b82f6', color: '#fff' },
 
   scanBtn: {
-    background: '#3b82f6', border: 'none', borderRadius: 8,
-    color: '#fff', fontSize: 14, fontWeight: 600,
+    background: 'var(--link)', border: 'none', borderRadius: 8,
+    color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600,
     padding: '9px 22px', cursor: 'pointer', whiteSpace: 'nowrap',
   },
   scanBtnDisabled: { opacity: 0.6, cursor: 'not-allowed' },
@@ -465,13 +465,13 @@ const s: Record<string, React.CSSProperties> = {
 
   priceCell:  { background: 'var(--surface)', borderRadius: 8, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 4 },
   priceLabel: { fontSize: 'var(--fs-label)', color: 'var(--text-faint)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' },
-  priceVal:   { fontSize: 14, fontWeight: 700 },
+  priceVal:   { fontSize: 'var(--fs-body)', fontWeight: 700 },
 
   center: { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 64, gap: 8 },
   spinner: {
     width: 32, height: 32,
     border: '3px solid var(--border-strong)',
-    borderTopColor: '#3b82f6',
+    borderTopColor: 'var(--link)',
     borderRadius: '50%',
     animation: 'spin 0.8s linear infinite',
   },

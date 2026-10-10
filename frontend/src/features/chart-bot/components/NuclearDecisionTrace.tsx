@@ -24,7 +24,7 @@ interface FeatureScore {
 const ImportanceBar = memo(({ feature }: { feature: FeatureScore }) => {
   const pct   = Math.round(feature.importance * 100);
   const color = feature.direction === 'bearish' ? '#ef4444'
-              : feature.direction === 'bullish' ? '#00ff88'
+              : feature.direction === 'bullish' ? 'var(--gain)'
               : '#64748b';
   const [hovered, setHovered] = React.useState(false);
 
@@ -60,14 +60,14 @@ const DecisionTrace = memo(({ steps }: { steps: string[] }) => (
           style={{
             ...s.traceStep,
             borderLeftColor: isDecision
-              ? (isWarning ? '#ff0033' : '#00ff88')
-              : '#1a2e4a',
+              ? (isWarning ? 'var(--loss)' : 'var(--gain)')
+              : 'var(--raised)',
             background: isDecision ? 'rgba(255,255,255,0.03)' : 'transparent',
           }}
         >
           <span style={{
             ...s.traceText,
-            color: isDecision ? (isWarning ? '#fca5a5' : '#86efac') : 'var(--text-dim)',
+            color: isDecision ? (isWarning ? 'var(--loss)' : '#86efac') : 'var(--text-dim)',
             fontWeight: isDecision ? 700 : 400,
           }}>
             {step}
@@ -88,7 +88,7 @@ const ConfidenceBreakdown = memo(({ breakdown }: { breakdown: Record<string, num
       {entries.map(([key, val]) => (
         <div key={key} style={s.confCell}>
           <span style={s.confLabel}>{key.replace(/_/g, ' ')}</span>
-          <span style={{ ...s.confValue, color: val > 0.5 ? '#ef4444' : 'var(--text-muted)' }}>
+          <span style={{ ...s.confValue, color: val > 0.5 ? 'var(--loss)' : 'var(--text-muted)' }}>
             {(val * 100).toFixed(0)}%
           </span>
         </div>
@@ -177,29 +177,29 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', flexDirection: 'column', gap: 6,
   },
   sectionTitle: {
-    fontSize: 9, color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 4,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 4,
   },
   featureRow: {
     display: 'flex', alignItems: 'center', gap: 6,
     position: 'relative', cursor: 'default',
   },
   featureName: {
-    fontSize: 9, color: 'var(--text-muted)', width: 80, flexShrink: 0,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', width: 80, flexShrink: 0,
     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
     fontFamily: 'monospace',
   },
   barTrack: {
-    flex: 1, height: 4, background: '#1a2e4a', borderRadius: 2, overflow: 'hidden',
+    flex: 1, height: 4, background: 'var(--raised)', borderRadius: 2, overflow: 'hidden',
   },
   barFill: {
     height: '100%', borderRadius: 2, transition: 'width 0.4s ease',
   },
   featurePct: {
-    fontSize: 9, fontFamily: 'monospace', width: 28, textAlign: 'right', flexShrink: 0,
+    fontSize: 'var(--fs-micro)', fontFamily: 'monospace', width: 28, textAlign: 'right', flexShrink: 0,
   },
   tooltip: {
     position: 'absolute', bottom: '100%', left: 0, right: 0,
-    background: '#0f1f35', border: '1px solid #1a2e4a',
+    background: '#0f1f35', border: '1px solid var(--raised)',
     borderRadius: 4, padding: '6px 8px',
     fontSize: 'var(--fs-micro)', color: 'var(--text-dim)', lineHeight: 1.5,
     zIndex: 10, pointerEvents: 'none',

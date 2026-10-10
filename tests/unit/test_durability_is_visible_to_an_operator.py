@@ -48,13 +48,16 @@ class _FakeRedis:
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch):
     from ai.evals import store
+    from ai.gateway import audit
     import api.safe_agent_platform as sp
 
     monkeypatch.delenv("AI_EVAL_SCHEDULE_HOURS", raising=False)
     store.set_store(None)
+    audit.reset_for_testing()
     sp.set_eval_report(None)
     yield
     store.set_store(None)
+    audit.reset_for_testing()
     sp.set_eval_report(None)
 
 
@@ -107,6 +110,34 @@ async def test_the_summary_says_whether_each_durable_store_is_actually_installed
     assert durability is not None, "nothing reports whether the AI's state survives a restart"
     for key in ("budget_shared", "audit_durable", "eval_report_shared", "eval_schedule_hours"):
         assert key in durability, f"durability does not report {key!r}"
+    assert durability["audit_health"]["state"] == "not_configured"
+
+
+@pytest.mark.asyncio
+async def test_the_summary_distinguishes_configured_sink_from_acknowledged_write():
+    from ai.gateway import audit
+    from api.ai_core import ai_core_summary
+
+    audit.set_durable_sink(lambda _entry: False)
+    configured = (await ai_core_summary(_viewer_token()))["durability"]
+    assert configured["audit_durable"] is True  # legacy configured flag remains compatible
+    assert configured["audit_health"]["state"] == "unknown"
+
+    audit.record_call(
+        operator="owner",
+        role="reasoning",
+        prompt="health-check",
+        attempts=[],
+        served_by=None,
+        model=None,
+        latency_ms=0,
+        cost_usd=0,
+        tokens_in=0,
+        tokens_out=0,
+    )
+    failed = (await ai_core_summary(_viewer_token()))["durability"]["audit_health"]
+    assert failed["state"] == "unhealthy"
+    assert failed["write_failures"] == 1
 
 
 @pytest.mark.asyncio

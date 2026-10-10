@@ -38,7 +38,7 @@ export const Toggle: React.FC<ToggleProps> = ({ id, label, description, checked,
     }}
   >
     <div>
-      <div id={`${id}-label`} style={{ fontSize: 14, color: 'var(--text)', fontWeight: 500 }}>{label}</div>
+      <div id={`${id}-label`} style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 500 }}>{label}</div>
       {description && (
         <div id={`${id}-desc`} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>{description}</div>
       )}
@@ -65,7 +65,7 @@ export const Toggle: React.FC<ToggleProps> = ({ id, label, description, checked,
                  focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)]"
       style={{
         width: 44, height: 24, borderRadius: 12, flexShrink: 0, marginLeft: 16,
-        background: checked ? '#22c55e' : '#374151',
+        background: checked ? 'var(--gain)' : '#374151',
         position: 'relative', cursor: disabled ? 'not-allowed' : 'pointer',
         transition: 'background 0.2s',
       }}
@@ -128,7 +128,7 @@ export const Input: React.FC<InputProps> = ({ icon, style, ...props }) => (
     {icon && (
       <span style={{
         position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)',
-        fontSize: 14, pointerEvents: 'none',
+        fontSize: 'var(--fs-body)', pointerEvents: 'none',
       }}>{icon}</span>
     )}
     <input
@@ -136,11 +136,11 @@ export const Input: React.FC<InputProps> = ({ icon, style, ...props }) => (
       style={{
         width: '100%', padding: icon ? '10px 12px 10px 36px' : '10px 12px',
         background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8,
-        color: 'var(--text-strong)', fontSize: 14, boxSizing: 'border-box', outline: 'none',
+        color: 'var(--text-strong)', fontSize: 'var(--fs-body)', boxSizing: 'border-box', outline: 'none',
         transition: 'border-color 0.15s',
         ...style,
       }}
-      onFocus={(e) => { e.currentTarget.style.borderColor = '#3b82f6'; props.onFocus?.(e); }}
+      onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--link)'; props.onFocus?.(e); }}
       onBlur={(e) => { e.currentTarget.style.borderColor = '#334155'; props.onBlur?.(e); }}
     />
   </div>
@@ -158,7 +158,7 @@ export const Select: React.FC<SelectProps> = ({ options, style, ...props }) => (
     style={{
       width: '100%', padding: '10px 12px',
       background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8,
-      color: 'var(--text-strong)', fontSize: 14, boxSizing: 'border-box', outline: 'none',
+      color: 'var(--text-strong)', fontSize: 'var(--fs-body)', boxSizing: 'border-box', outline: 'none',
       cursor: 'pointer', appearance: 'none',
       backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2394a3b8' d='M6 8L1 3h10z'/%3E%3C/svg%3E")`,
       backgroundRepeat: 'no-repeat', backgroundPosition: 'right 12px center',
@@ -182,7 +182,7 @@ interface CardProps {
 export const Card: React.FC<CardProps> = ({ children, style, danger }) => (
   <div style={{
     background: 'var(--raised)',
-    border: `1px solid ${danger ? '#7f1d1d' : '#334155'}`,
+    border: `1px solid ${danger ? 'var(--loss)' : 'var(--border-strong)'}`,
     borderRadius: 12, padding: '20px 24px', marginBottom: 16,
     ...style,
   }}>
@@ -206,11 +206,11 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({ title, description
   const subtitle = description ?? desc;
   return (
     <div style={{ marginBottom: 24 }}>
-      <h2 style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-strong)', margin: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
-        {icon && <span style={{ fontSize: 22 }}>{icon}</span>}
+      <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
+        {icon && <span style={{ fontSize: 'var(--fs-head)'}}>{icon}</span>}
         {title}
       </h2>
-      {subtitle && <p style={{ fontSize: 14, color: 'var(--text-muted)', marginTop: 6, marginBottom: 0 }}>{subtitle}</p>}
+      {subtitle && <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 6, marginBottom: 0 }}>{subtitle}</p>}
     </div>
   );
 };
@@ -226,7 +226,7 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 export const Button: React.FC<ButtonProps> = ({
   variant = 'primary', size = 'md', loading, children, style, disabled, ...props
 }) => {
-  const bg = variant === 'primary' ? '#3b82f6'
+  const bg = variant === 'primary' ? 'var(--link)'
     : variant === 'danger' ? '#dc2626'
     : variant === 'secondary' ? '#1e293b'
     : 'transparent';
@@ -278,7 +278,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, label }) => {
     ok:      { bg: '#052e16', border: '#166534', text: '#22c55e' },
     error:   { bg: '#450a0a', border: '#7f1d1d', text: '#f87171' },
     warning: { bg: '#451a03', border: '#78350f', text: '#fbbf24' },
-    info:    { bg: '#0c1a2e', border: '#1e3a5f', text: '#60a5fa' },
+    info:    { bg: '#0c1a2e', border: 'var(--accent-soft)', text: 'var(--focus)' },
   }[status];
   return (
     <span style={{
@@ -318,7 +318,7 @@ export const SaveBar: React.FC<SaveBarProps> = ({ onSave, saving, saved, error }
       </span>
     )}
     {saved && !saving && (
-      <span role="status" style={{ fontSize: 'var(--fs-body)', color: '#22c55e', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <span role="status" style={{ fontSize: 'var(--fs-body)', color: 'var(--gain)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
         <Check size={14} strokeWidth={2.5} aria-hidden /> Saved
       </span>
     )}

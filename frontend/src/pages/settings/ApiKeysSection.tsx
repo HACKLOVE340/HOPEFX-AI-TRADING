@@ -108,10 +108,10 @@ const ApiKeysSection: React.FC = () => {
       {/* Revealed key banner */}
       {revealedKey && (
         <div style={{
-          padding: '16px 20px', background: '#052e16', border: '1px solid #166534',
+          padding: '16px 20px', background: 'var(--gain)', border: '1px solid #166534',
           borderRadius: 12, marginBottom: 20,
         }}>
-          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: '#22c55e', marginBottom: 8 }}>
+          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--gain)', marginBottom: 8 }}>
             <CheckCircle2 size="1em" aria-hidden /> API key created — copy it now. It will not be shown again.
           </div>
           <div style={{
@@ -163,8 +163,8 @@ const ApiKeysSection: React.FC = () => {
                 style={{
                   padding: '6px 14px', borderRadius: 20, fontSize: 'var(--fs-body)', fontWeight: 600,
                   cursor: 'pointer', transition: 'all 0.15s',
-                  background: newKeyScopes.includes(scope) ? '#1e3a5f' : 'var(--surface)',
-                  border: `1px solid ${newKeyScopes.includes(scope) ? '#3b82f6' : '#334155'}`,
+                  background: newKeyScopes.includes(scope) ? 'var(--accent-soft)' : 'var(--surface)',
+                  border: `1px solid ${newKeyScopes.includes(scope) ? 'var(--link)' : 'var(--border-strong)'}`,
                   color: newKeyScopes.includes(scope) ? 'var(--link)' : 'var(--text-muted)',
                 }}
               >
@@ -202,7 +202,7 @@ const ApiKeysSection: React.FC = () => {
             }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>{key.name}</span>
+                  <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>{key.name}</span>
                   <StatusBadge status="info" label={key.scopes.join(', ')} />
                 </div>
                 <div style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 2 }}>

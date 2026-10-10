@@ -317,7 +317,7 @@ class TestTheModuleContract:
         import subprocess  # nosec B404 - fixed args, repo grep
 
         result = subprocess.run(  # nosec B603 B607
-            ["git", "grep", "-l", "train_rl_nuclear", "--", "*.py"],
+            ["git", "-c", "color.ui=false", "grep", "-l", "train_rl_nuclear", "--", "*.py"],
             cwd=REPO,
             capture_output=True,
             text=True,
@@ -401,36 +401,50 @@ class TestTheModuleContract:
 class TestTrainingRefusesWithoutItsLibraries:
     """CI has neither gymnasium nor stable-baselines3, so this is the only
     branch of `train()` that runs there. It must refuse loudly and return —
-    not raise, and above all not proceed to write a model file."""
+    not raise, and above all not proceed to write a model file.
 
-    def test_train_refuses_and_says_what_to_install(self, caplog) -> None:
+    The refusal is forced here by switching the availability flags off, not
+    by relying on the environment. A developer machine has the libraries, and
+    without the flags forced these tests really trained and overwrote the
+    tracked production model files in `ml/rl_models/`. The `chdir` keeps any
+    write a refusal failed to prevent inside `tmp_path`."""
+
+    @pytest.fixture
+    def no_libraries(self, monkeypatch, tmp_path):
         import ml.train_rl_nuclear as real
+
+        monkeypatch.setattr(real, "_GYM_AVAILABLE", False)
+        monkeypatch.setattr(real, "_SB3_AVAILABLE", False)
+        monkeypatch.chdir(tmp_path)
+        return real
+
+    def test_train_refuses_and_says_what_to_install(self, no_libraries, caplog) -> None:
+        real = no_libraries
 
         with caplog.at_level(logging.ERROR, logger="ml.train_rl_nuclear"):
             assert real.train() is None
         assert "pip install gymnasium stable-baselines3" in caplog.text
 
-    def test_walk_forward_refuses_too(self, caplog) -> None:
-        import ml.train_rl_nuclear as real
+    def test_walk_forward_refuses_too(self, no_libraries, caplog) -> None:
+        real = no_libraries
 
         with caplog.at_level(logging.ERROR, logger="ml.train_rl_nuclear"):
             assert real.walk_forward_train() is None
         assert "required" in caplog.text
 
-    def test_a_refusal_writes_nothing(self, tmp_path, monkeypatch) -> None:
+    def test_a_refusal_writes_nothing(self, no_libraries, tmp_path) -> None:
         """The failure that would matter: a refused training run that still
         touches the production model path."""
-        import ml.train_rl_nuclear as real
+        real = no_libraries
 
-        monkeypatch.chdir(tmp_path)
         real.train()
         real.walk_forward_train()
         assert not (tmp_path / "ml").exists()
 
-    def test_a_refusal_does_not_raise_into_the_shell(self) -> None:
+    def test_a_refusal_does_not_raise_into_the_shell(self, no_libraries) -> None:
         """`scripts/retrain.sh` reads exit codes. A traceback and a clean
         refusal are different things to a shell script."""
-        import ml.train_rl_nuclear as real
+        real = no_libraries
 
         assert real.train(total_timesteps=1) is None
 

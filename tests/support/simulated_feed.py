@@ -4,9 +4,14 @@
 # All modifications must be shared under the same license.
 # No commercial use without explicit permission.
 """
-data_feed/simulated_feed.py
-============================
-SimulatedPriceFeed — a last-resort, clearly-labelled live tick feed.
+tests/support/simulated_feed.py
+===============================
+SimulatedPriceFeed — a DEV/TEST-ONLY, clearly-labelled tick generator.
+
+Status (owner decision D1, 2026-10-09): this module is no longer part of the
+runtime price path. The price engine does not import it. A dev or test harness
+injects an instance through ``RealTimePriceEngine(..., simulated_feed=...)``.
+It is never a fallback for production prices.
 
 Why this exists
 ---------------
@@ -31,11 +36,12 @@ Honesty rules (non-negotiable)
 1. Every tick carries ``source="simulated"``.  It is persisted with that
    source, exposed in engine status, and broadcast on the WebSocket so the
    UI can badge it.  Nothing downstream may present these prices as live.
-2. The feed only runs when no real source is producing ticks (auto mode), or
-   when an operator explicitly forces it (``PRICE_FEED_MODE=simulated``).
-   When a real feed starts delivering, the feed stands down.
-3. ``PRICE_FEED_MODE=off`` disables it entirely — the operator can always get
-   the old static-seed behaviour back.
+2. Only a harness that injects the feed can run it. Inside an injected engine,
+   auto mode runs it when no real source is producing ticks, and forced mode
+   runs it unconditionally. When a real feed starts delivering, the feed
+   stands down.
+3. The default ``PRICE_FEED_MODE`` is ``off``. With no injected feed, every
+   mode is a logged no-op.
 
 It is a *simulation*, not a data vendor: results produced against it cannot
 validate performance (the same rule the paper broker already documents for
@@ -171,7 +177,7 @@ class SimulatedPriceFeed:
             self._task.cancel()
             try:
                 await self._task
-            except (asyncio.CancelledError, Exception):  # noqa: BLE001
+            except (asyncio.CancelledError, Exception):
                 pass
             self._task = None
 
@@ -243,7 +249,7 @@ class SimulatedPriceFeed:
                     self._emit_tick(sym, now)
             except asyncio.CancelledError:
                 break
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.error("Simulated feed tick loop error: %s", exc)
                 await asyncio.sleep(self._interval)
 
@@ -270,7 +276,7 @@ class SimulatedPriceFeed:
         for cb in list(self._callbacks):
             try:
                 cb(tick)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.error("Simulated feed callback error: %s", exc)
 
     # ── candle aggregation ───────────────────────────────────────────────────
@@ -368,9 +374,7 @@ class SimulatedPriceFeed:
         # Backfill the tick ring so on-demand aggregation agrees with the bars.
         ring = self._tick_ring[sym]
         for b in bars[-500:]:
-            ring.append(
-                type("T", (), {"timestamp": float(b.timestamp), "mid": b.close, "volume": b.volume})()
-            )
+            ring.append(type("T", (), {"timestamp": float(b.timestamp), "mid": b.close, "volume": b.volume})())
 
     # ── reads ────────────────────────────────────────────────────────────────
 

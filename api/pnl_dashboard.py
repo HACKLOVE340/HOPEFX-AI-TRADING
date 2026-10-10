@@ -345,9 +345,13 @@ async def _trade_log_from_db(
         if _async_pool is None:
             raise RuntimeError("Async DB pool not initialised")
         async with _async_pool.session() as _db:
-            repo = _TR(_db)
-            trades = await repo.get_by_user(
-                user_id=None,
+            # TradeRepository is stateless and its platform-wide read is get_recent.
+            # The previous `_TR(_db).get_by_user(user_id=None, status=...)` matched no
+            # signature, raised, and was swallowed below, so the trade log was empty
+            # whenever the engine was offline.
+            repo = _TR()
+            trades = await repo.get_recent(
+                _db,
                 status="closed",
                 symbol=symbol.upper() if symbol else None,
                 limit=limit,

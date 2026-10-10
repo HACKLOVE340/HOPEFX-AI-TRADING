@@ -665,11 +665,33 @@ async def activate_free_tier(
     - Tracks referral if ref_code is present
     - Returns tier info shown in the post-signup banner
     """
+    return await grant_free_trial(user.sub, body.ref_code)
+
+
+async def grant_free_trial(user_id: str, ref_code: str | None = None) -> dict:
+    """Grant the new-user Starter trial to *user_id* and attribute *ref_code*.
+
+    Plain coroutine, no FastAPI dependencies, because two routers need it:
+    `/api/billing/auth/activate-free-tier` and `/api/auth/activate-free-tier`.
+    They used to be separate implementations, and they disagreed — STARTER
+    trial here, a bare FREE tier there — so which product a new account got
+    depended on which URL the client happened to call.
+
+    The reason they were separate is worth recording: `auth/router.py` tried to
+    delegate by calling this router's handler directly, and a FastAPI handler
+    only resolves `Depends(...)` when FastAPI dispatches it. Called by hand,
+    `user` stayed a `Depends` object and `user.sub` raised `AttributeError`, so
+    that delegation failed on every request and the caller's fallback ran
+    instead. The failure was silent because the fallback caught everything.
+
+    Sharing one function is what stops the two routes drifting again, and it
+    is also what makes the grant testable without a FastAPI app.
+    """
     from monetization.subscription import SubscriptionStatus, SubscriptionTier
 
     mgr = _get_subscription_manager()
 
-    existing = mgr.get_user_subscription(user.sub)
+    existing = mgr.get_user_subscription(user_id)
     if existing:
         tier_val = existing.tier.value if hasattr(existing.tier, "value") else str(existing.tier)
         return {
@@ -682,7 +704,7 @@ async def activate_free_tier(
     # Create a STARTER trial — gives access to journal, performance, alerts, wallet
     # without requiring a credit card.  Reverts to FREE after _TRIAL_DAYS.
     sub = mgr.create_subscription(
-        user.sub,
+        user_id,
         SubscriptionTier.STARTER,
         duration_days=_TRIAL_DAYS,
     )
@@ -698,12 +720,12 @@ async def activate_free_tier(
     # genuinely expire needs a real subscriptions table.
     sub.status = SubscriptionStatus.TRIAL
 
-    if body.ref_code:
+    if ref_code:
         try:
             aff_mgr = _get_affiliate_manager()
             aff_mgr.create_referral(
-                affiliate_code=body.ref_code,
-                referred_user_id=user.sub,
+                affiliate_code=ref_code,
+                referred_user_id=user_id,
             )
         except Exception as exc:
             logger.debug("Referral tracking skipped: %s", exc)

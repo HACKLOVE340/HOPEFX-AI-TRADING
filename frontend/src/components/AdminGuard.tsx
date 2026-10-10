@@ -35,7 +35,7 @@ const AdminGuard: React.FC<Props> = ({ children }) => {
       }}>
         <div style={{
           width: 32, height: 32, borderRadius: '50%',
-          border: '3px solid var(--border)', borderTopColor: '#3b82f6',
+          border: '3px solid var(--border)', borderTopColor: 'var(--link)',
           animation: 'spin 0.7s linear infinite',
         }} />
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
@@ -52,29 +52,29 @@ const AdminGuard: React.FC<Props> = ({ children }) => {
     }}>
       <div style={{
         maxWidth: 420, textAlign: 'center',
-        background: 'var(--raised)', border: '1px solid #7f1d1d',
+        background: 'var(--raised)', border: '1px solid var(--loss)',
         borderRadius: 16, padding: '40px 36px',
       }}>
         <div style={{
           width: 56, height: 56, borderRadius: '50%',
-          background: '#450a0a', border: '2px solid #7f1d1d',
+          background: 'var(--loss)', border: '2px solid var(--loss)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           margin: '0 auto 20px', fontSize: 'var(--fs-hero)',
         }}>
           <ShieldAlert size={26} strokeWidth={1.75} aria-hidden />
         </div>
-        <h2 style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 10px' }}>
+        <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 10px' }}>
           Admin access required
         </h2>
-        <p style={{ fontSize: 14, color: 'var(--text-muted)', margin: '0 0 28px', lineHeight: 1.6 }}>
+        <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: '0 0 28px', lineHeight: 1.6 }}>
           This area is restricted to administrators only.
           Your current role does not have permission to view this page.
         </p>
         <button
           onClick={() => navigate('/dashboard')}
           style={{
-            background: '#1e3a5f', border: '1px solid #1e3a5f', borderRadius: 8,
-            color: 'var(--link)', cursor: 'pointer', fontSize: 14, fontWeight: 600,
+            background: 'var(--accent-soft)', border: '1px solid #1e3a5f', borderRadius: 8,
+            color: 'var(--link)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
             padding: '10px 24px',
           }}
         >

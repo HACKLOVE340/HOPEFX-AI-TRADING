@@ -307,7 +307,10 @@ class TestRollback:
 
         with (
             patch.dict("sys.modules", {"ml.model_registry": MagicMock(get_registry=mock_get_registry)}),
-            patch("ml.inference_engine.get_inference_engine", return_value=MagicMock(reload_model=MagicMock(return_value=True))),
+            patch(
+                "ml.inference_engine.get_inference_engine",
+                return_value=MagicMock(reload_model=MagicMock(return_value=True)),
+            ),
             patch.object(m, "_fire_rollback_alert"),
         ):
             await m._rollback("v2", "v1", "test reason")

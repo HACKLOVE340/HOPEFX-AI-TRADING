@@ -232,8 +232,10 @@
 #
 # Those figures are what the gate said on 2026-09-10 and are left as measured.
 # Three have since been raised and have left this file: core/health.py 0% -> 100%,
-# execution/execution.py 18% -> 82%, execution/fix_adapter.py 35% -> 98%. The
-# other eleven still stand. Read the list above as a record of that day's lift
+# execution/execution.py 18% -> 82%, execution/fix_adapter.py 35% -> 98%. On
+# 2026-10-10, execution/fix_router.py also cleared the gate at 90%; its active
+# entry is marked resolved below. The other ten still stand. Read the list above
+# as a record of that day's lift
 # rather than as today's state — `python scripts/pre_commit_coverage.py <module>`
 # is today's state.
 ai/core/depth.py
@@ -245,7 +247,6 @@ api/accounts.py
 api/advanced_orders.py
 api/advanced_trading.py
 api/ai_core.py
-api/ai_memory.py
 api/ai_notifications.py
 api/alerts.py
 api/analysis.py
@@ -369,7 +370,6 @@ charting/websocket_server.py
 config/settings.py
 config/vault.py
 core/__init__.py
-core/account_registry.py
 core/background_tasks.py
 core/decision/HOPEFXDecisionEngine.py
 core/email_webhook.py
@@ -398,13 +398,12 @@ database/optimization.py
 enhanced_backtest_engine.py
 execution/__init__.py
 execution/_prom_metrics.py
-execution/fix_router.py
+# RESOLVED 2026-10-10: execution/fix_router.py — 90% under gate-selected tests.
 execution/hopefx_engine.py
 execution/legacy.py
 market_data/validation.py
 ml/__init__.py
 ml/hourly_trainer.py
-ml/inference_engine.py
 ml/regime.py
 ml/rl_agent.py
 ml/run_training.py

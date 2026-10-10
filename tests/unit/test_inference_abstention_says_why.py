@@ -80,11 +80,22 @@ class TestAnAbstentionCarriesItsReason:
             f"reached Prometheus. Got: {out.get('reason')!r}"
         )
 
-    def test_too_few_daily_bars_after_resampling_says_so(self, engine) -> None:
-        # 300 hourly bars is ~12 daily. This is the exact case that surfaced it.
+    def test_hourly_bars_abstain_with_a_reason(self, engine) -> None:
+        # 300 hourly bars. Hourly bars are not resampled into daily bars without a
+        # proven session boundary (ml/daily_aggregator.ensure_daily), so the
+        # serving timeframe is refused: `timeframe_contract_unproven`. The bar
+        # count is not the cause here.
         out = engine.predict(_bars(300), symbol="XAU_USD")
         assert out["fallback"] is True
-        assert out.get("reason") == "insufficient_daily_bars"
+        assert out.get("reason") == "timeframe_contract_unproven"
+
+    def test_too_few_bars_on_a_proven_daily_cadence_says_so(self, engine) -> None:
+        # Daily cadence (one bar per day) passes the timeframe contract, so the
+        # only failing check is the bar count. That is `insufficient_bars`, not the
+        # broader `timeframe_contract_unproven` (register §4.11).
+        out = engine.predict(_bars(30, freq="D"), symbol="XAU_USD")
+        assert out["fallback"] is True
+        assert out.get("reason") == "insufficient_bars"
 
     def test_the_reason_is_always_present_when_falling_back(self, engine) -> None:
         # Whatever the path, `fallback: True` without a reason is the defect.

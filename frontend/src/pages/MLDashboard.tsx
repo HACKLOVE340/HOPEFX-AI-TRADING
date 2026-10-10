@@ -186,7 +186,7 @@ const MLDashboard: React.FC = () => {
       {msg && <div style={{ padding: '10px 14px', background: '#0c1a2e', border: '1px solid #1e3a5f', borderRadius: 8, color: 'var(--link)', marginBottom: 16 }}>{msg}</div>}
       {loading && <div style={{ color: 'var(--text-muted)', padding: 20 }}>Loading pipeline…</div>}
       {!loading && err && (
-        <div style={{ padding: '12px 16px', background: '#2a1215', border: '1px solid #7f1d1d', borderRadius: 8, color: '#fca5a5', marginBottom: 16 }}>
+        <div style={{ padding: '12px 16px', background: '#2a1215', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>
           <div style={{ fontWeight: 700, marginBottom: failedParts.length ? 4 : 0 }}>{err}</div>
           {/* Name the parts. A partial outage used to render no banner at all,
               and the tiles it fed simply went blank with no explanation. */}
@@ -204,12 +204,12 @@ const MLDashboard: React.FC = () => {
             {tiles.map((t) => (
               <div key={t.label} style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' }}>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>{t.label}</div>
-                <div style={{ fontSize: 18, fontWeight: 700 }}>{t.value}</div>
+                <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700 }}>{t.value}</div>
               </div>
             ))}
           </div>
 
-          <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Shadow Models</h2>
+          <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Shadow Models</h2>
           <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12, marginBottom: 20 }}>
             {Object.keys(shadows).length === 0 ? (
               <div style={{ color: 'var(--text-muted)', padding: 8 }}>No shadow deployments.</div>
@@ -228,7 +228,7 @@ const MLDashboard: React.FC = () => {
             )}
           </div>
 
-          <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Retrain / Promotion History</h2>
+          <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Retrain / Promotion History</h2>
           <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12 }}>
             {history.length === 0 ? (
               <div style={{ color: 'var(--text-muted)', padding: 8 }}>No retrain history yet.</div>

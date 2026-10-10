@@ -240,7 +240,7 @@ const AIStrategyGenerator: React.FC = () => {
             Patterns
           </button>
           <button onClick={() => navigate('/ab-testing')}
-            style={{ padding: '6px 13px', background: 'rgba(52,211,153,0.12)', border: '1px solid rgba(52,211,153,0.35)', borderRadius: 7, color: '#34d399', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '6px 13px', background: 'rgba(52,211,153,0.12)', border: '1px solid rgba(52,211,153,0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             A/B Test
           </button>
         </>
@@ -253,7 +253,7 @@ const AIStrategyGenerator: React.FC = () => {
         </div>
       )}
       {llmStatus === 'unavailable' && (
-        <div style={{ background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: '#fca5a5' }}>
+        <div style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
           <strong>AI backend not configured.</strong>{' '}
           {llmDetail
             ? <span>{llmDetail}</span>
@@ -262,7 +262,7 @@ const AIStrategyGenerator: React.FC = () => {
         </div>
       )}
       {llmStatus === 'ok' && llmBackend && (
-        <div style={{ background: '#052e16', border: '1px solid #166534', borderRadius: 8, padding: '8px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: '#86efac' }}>
+        <div style={{ background: 'var(--gain)', border: '1px solid #166534', borderRadius: 8, padding: '8px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: '#86efac' }}>
           AI backend: <strong>{llmBackend}</strong>{llmModel ? ` · ${llmModel}` : ''} — ready
         </div>
       )}
@@ -270,7 +270,7 @@ const AIStrategyGenerator: React.FC = () => {
       {activeTab === 'history' && (
         <div style={s.card}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-strong)', margin: 0 }}>Strategy History</h3>
+            <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: 0 }}>Strategy History</h3>
             <button onClick={loadHistory} disabled={histLoading} style={{ ...s.btn, width: 'auto', padding: '6px 14px', fontSize: 'var(--fs-body)'}}>
               {histLoading ? '⟳' : '↻'} Refresh
             </button>
@@ -284,7 +284,7 @@ const AIStrategyGenerator: React.FC = () => {
           {history.map(str => (
             <div key={str.strategy_id} style={{ ...s.histRow }}>
               <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 700, color: 'var(--text-strong)', fontSize: 14 }}>{str.strategy_name}</div>
+                <div style={{ fontWeight: 700, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{str.strategy_name}</div>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
                   {str.symbol} · {str.timeframe} · {new Date(str.created_at).toLocaleDateString()}
                 </div>
@@ -301,7 +301,7 @@ const AIStrategyGenerator: React.FC = () => {
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <span style={{
                   fontSize: 'var(--fs-label)', padding: '2px 8px', borderRadius: 4,
-                  background: str.status === 'active' ? '#14532d' : 'var(--raised)',
+                  background: str.status === 'active' ? 'var(--gain)' : 'var(--raised)',
                   color: str.status === 'active' ? 'var(--gain)' : 'var(--text-muted)',
                 }}>
                   {str.status}
@@ -424,7 +424,7 @@ const AIStrategyGenerator: React.FC = () => {
                     style={{
                       background: copied ? 'rgba(34,197,94,0.1)' : 'rgba(59,130,246,0.1)',
                       border: `1px solid ${copied ? '#22c55e40' : '#3b82f640'}`,
-                      borderRadius: 5, color: copied ? '#22c55e' : 'var(--link)',
+                      borderRadius: 5, color: copied ? 'var(--gain)' : 'var(--link)',
                       fontSize: 'var(--fs-label)', fontWeight: 700, cursor: 'pointer', padding: '3px 10px',
                       fontFamily: 'inherit', transition: 'all 0.2s',
                     }}
@@ -458,7 +458,7 @@ const AIStrategyGenerator: React.FC = () => {
                   <TrendingUp size="1em" aria-hidden /> Walk-Forward Validate
                 </button>
                 {deployMsg && (
-                  <span style={{ color: deployMsg.startsWith('Deploy failed') ? 'var(--loss)' : 'var(--gain)', fontSize: 14 }}>
+                  <span style={{ color: deployMsg.startsWith('Deploy failed') ? 'var(--loss)' : 'var(--gain)', fontSize: 'var(--fs-body)'}}>
                     {deployMsg}
                   </span>
                 )}
@@ -483,7 +483,7 @@ const AIStrategyGenerator: React.FC = () => {
 const MetricCard: React.FC<{ label: string; value: string; positive: boolean }> = ({ label, value, positive }) => (
   <div style={s.metricCard}>
     <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 4 }}>{label}</div>
-    <div style={{ fontSize: 20, fontWeight: 700, color: positive ? 'var(--gain)' : 'var(--loss)' }}>{value}</div>
+    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: positive ? 'var(--gain)' : 'var(--loss)' }}>{value}</div>
 
   </div>
 );
@@ -493,32 +493,32 @@ const MetricCard: React.FC<{ label: string; value: string; positive: boolean }> 
 const s: Record<string, React.CSSProperties> = {
   page:          { padding: '24px', maxWidth: 900, margin: '0 auto' },
   header:        { marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 },
-  title:         { fontSize: 24, fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 8px' },
-  subtitle:      { fontSize: 14, color: 'var(--text-muted)', margin: 0 },
+  title:         { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 8px' },
+  subtitle:      { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   card:          { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24, marginBottom: 20 },
   row:           { display: 'flex', gap: 16, marginBottom: 16 },
   label:         { display: 'block', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 6, fontWeight: 500 },
-  select:        { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 14 },
-  textarea:      { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '10px 12px', fontSize: 14, resize: 'vertical', boxSizing: 'border-box', fontFamily: 'inherit' },
+  select:        { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)'},
+  textarea:      { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '10px 12px', fontSize: 'var(--fs-body)', resize: 'vertical', boxSizing: 'border-box', fontFamily: 'inherit' },
   examples:      { display: 'flex', flexDirection: 'column', gap: 6, margin: '12px 0 16px' },
   examplesLabel: { fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginBottom: 4 },
   exampleBtn:    { background: 'transparent', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: '6px 10px', textAlign: 'left' },
-  btn:           { background: '#3b82f6', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-value)', fontWeight: 600, cursor: 'pointer', padding: '12px 24px', width: '100%' },
+  btn:           { background: 'var(--link)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-value)', fontWeight: 600, cursor: 'pointer', padding: '12px 24px', width: '100%' },
   resultHeader:  { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 },
-  strategyName:  { fontSize: 18, fontWeight: 700, color: 'var(--text-strong)' },
+  strategyName:  { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)' },
   badge:         { background: '#166534', color: 'var(--gain)', fontSize: 'var(--fs-body)', padding: '3px 10px', borderRadius: 20 },
   metricsGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 12, marginBottom: 20 },
   metricCard:    { background: 'var(--surface)', border: '1px solid #1e3a5f', borderRadius: 8, padding: '12px 16px' },
   codeDetails:   { marginBottom: 20 },
-  codeSummary:   { cursor: 'pointer', color: 'var(--link)', fontSize: 14, padding: '8px 0' },
+  codeSummary:   { cursor: 'pointer', color: 'var(--link)', fontSize: 'var(--fs-body)', padding: '8px 0' },
   code:          { background: 'var(--surface)', border: '1px solid #1e3a5f', borderRadius: 8, padding: 16, fontSize: 'var(--fs-body)', color: 'var(--text-dim)', overflowX: 'auto', marginTop: 8 },
   deployRow:     { display: 'flex', alignItems: 'center', gap: 16 },
-  deployBtn:     { background: '#059669', border: 'none', borderRadius: 8, color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', padding: '10px 20px' },
-  errorBox:      { background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, padding: 16, color: 'var(--loss)' },
+  deployBtn:     { background: 'var(--gain)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 20px' },
+  errorBox:      { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: 16, color: 'var(--loss)' },
   tabBtn:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px' },
-  tabBtnActive:  { background: '#1e3a5f', border: '1px solid #3b82f6', color: 'var(--link)' },
+  tabBtnActive:  { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
   histRow:       { display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--border)' },
-  delBtn:        { background: 'transparent', border: '1px solid #7f1d1d', borderRadius: 6, color: 'var(--loss)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '4px 10px' },
+  delBtn:        { background: 'transparent', border: '1px solid var(--loss)', borderRadius: 6, color: 'var(--loss)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '4px 10px' },
 };
 
 export default AIStrategyGenerator;

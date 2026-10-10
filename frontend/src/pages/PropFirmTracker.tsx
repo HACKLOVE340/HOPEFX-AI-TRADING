@@ -9,7 +9,8 @@
 
 import { AlertTriangle, Bot, Calendar, ChartBar, Check, CheckCircle2, CircleX, ClipboardList, Shield, Siren, TrendingUp, Trophy, Zap } from 'lucide-react';
 import { PageShell } from '../components/system/PageShell';
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react'
+import { tokenColor } from '../lib/tokenColor';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { createChart, HistogramSeries } from 'lightweight-charts';
@@ -74,16 +75,16 @@ const DailyPnlChart: React.FC<{ data: DailyStat[] }> = ({ data }) => {
   useEffect(() => {
     if (!containerRef.current) return;
     const chart = createChart(containerRef.current, {
-      layout:    { background: { color: '#0d1421' }, textColor: '#64748b' },
-      grid:      { vertLines: { color: '#1e293b' }, horzLines: { color: '#1e293b' } },
-      rightPriceScale: { borderColor: '#1e293b' },
-      timeScale: { borderColor: '#1e293b', timeVisible: false },
+      layout:    { background: { color: tokenColor('--surface') }, textColor: tokenColor('--text-muted') },
+      grid:      { vertLines: { color: tokenColor('--raised') }, horzLines: { color: tokenColor('--raised') } },
+      rightPriceScale: { borderColor: tokenColor('--raised') },
+      timeScale: { borderColor: tokenColor('--raised'), timeVisible: false },
       height: 200,
       width:  containerRef.current.clientWidth,
     });
 
     const series = chart.addSeries(HistogramSeries, {
-      color: '#4ade80',
+      color: tokenColor('--gain'),
       priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
     });
 
@@ -116,7 +117,7 @@ const DailyPnlChart: React.FC<{ data: DailyStat[] }> = ({ data }) => {
       .map(d => ({
         time:  d.date as Time,
         value: d.pnl,
-        color: d.pnl >= 0 ? '#4ade80' : '#f87171',
+        color: d.pnl >= 0 ? tokenColor('--gain') : tokenColor('--loss'),
       }));
     seriesRef.current.setData(barData);
     chartApiRef.current?.timeScale().fitContent();
@@ -144,8 +145,8 @@ const ProgressBar: React.FC<{
   const danger   = !invert && pct >= 95;
   const warn     = !invert && pct >= 80;
 
-  const barColor   = achieved ? '#22c55e' : danger ? '#ef4444' : warn ? '#f59e0b' : invert ? '#22c55e' : '#3b82f6';
-  const labelColor = achieved ? '#4ade80' : danger ? '#f87171' : warn ? '#fbbf24' : '#cbd5e1';
+  const barColor   = achieved ? tokenColor('--gain') : danger ? tokenColor('--loss') : warn ? tokenColor('--warn') : invert ? tokenColor('--gain') : tokenColor('--link');
+  const labelColor = achieved ? tokenColor('--gain') : danger ? tokenColor('--loss') : warn ? tokenColor('--warn') : tokenColor('--text');
 
   return (
     <div style={{ marginBottom: 20 }}>
@@ -155,7 +156,7 @@ const ProgressBar: React.FC<{
           {amount ?? `${(value * 100).toFixed(2)}% / ${(limit * 100).toFixed(0)}%`}
         </span>
       </div>
-      <div style={{ width: '100%', background: '#334155', borderRadius: 6, height: 12, overflow: 'hidden' }}>
+      <div style={{ width: '100%', background: 'var(--border-strong)', borderRadius: 6, height: 12, overflow: 'hidden' }}>
         <div style={{
           width: `${pct}%`, height: '100%', borderRadius: 6,
           background: barColor, transition: 'width 0.5s ease',
@@ -236,11 +237,11 @@ const PropFirmTracker: React.FC = () => {
     : <CheckCircle2 size="1em" aria-label="Within limits" />;
 
   const bannerStyle: React.CSSProperties = !status ? {} : {
-    background: status.kill_switch_active ? '#450a0a'
+    background: status.kill_switch_active ? tokenColor('--loss')
       : status.paused ? '#431407'
-      : '#052e16',
-    border: `1px solid ${status.kill_switch_active ? '#7f1d1d' : status.paused ? '#92400e' : '#14532d'}`,
-    color: status.kill_switch_active ? '#fca5a5'
+      : tokenColor('--gain'),
+    border: `1px solid ${status.kill_switch_active ? tokenColor('--loss') : status.paused ? tokenColor('--warn') : tokenColor('--gain')}`,
+    color: status.kill_switch_active ? tokenColor('--loss')
       : status.paused ? '#fcd34d'
       : '#86efac',
   };
@@ -292,12 +293,12 @@ const PropFirmTracker: React.FC = () => {
       {/* ── History Tab ── */}
       {activeTab === 'history' && (
         <div style={s.progressCard}>
-          <h3 style={{ fontSize: 16, fontWeight: 700, color: '#f1f5f9', margin: '0 0 16px' }}>Challenge History</h3>
+          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 16px' }}>Challenge History</h3>
           {historyQ.isLoading && <div style={s.loading}>Loading…</div>}
           {!historyQ.isLoading && (historyQ.data ?? []).length === 0 && (
             <div style={{ textAlign: 'center', padding: 32, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
               <div style={{ fontSize: 32 }}><Trophy size="1em" aria-hidden /></div>
-              <div style={{ color: 'var(--text-dim)', fontSize: 14, fontWeight: 600 }}>No challenge history yet</div>
+              <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 600 }}>No challenge history yet</div>
               <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>Complete a challenge phase to see your history here.</div>
               <button onClick={() => navigate('/trade')}
                 style={{ padding: '6px 16px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
@@ -306,13 +307,13 @@ const PropFirmTracker: React.FC = () => {
             </div>
           )}
           {(historyQ.data ?? []).map(ch => (
-            <div key={ch.challenge_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #1e293b' }}>
+            <div key={ch.challenge_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--raised)' }}>
               <div>
-                <div style={{ fontWeight: 600, color: '#f1f5f9', fontSize: 14 }}>Phase {ch.phase} — ${fmtPrice(ch.account_size, 0)}</div>
+                <div style={{ fontWeight: 600, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>Phase {ch.phase} — ${fmtPrice(ch.account_size, 0)}</div>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>{new Date(ch.started_at).toLocaleDateString()} {ch.ended_at ? `→ ${new Date(ch.ended_at).toLocaleDateString()}` : '(active)'}</div>
               </div>
               <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: ch.result === 'passed' ? 'var(--gain)' : ch.result === 'failed' ? 'var(--loss)' : '#f59e0b' }}>
+                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: ch.result === 'passed' ? 'var(--gain)' : ch.result === 'failed' ? 'var(--loss)' : 'var(--warn)' }}>
                   {ch.result.toUpperCase()}
                 </div>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>P&L: {fmtPctRaw(ch.profit_pct)} · DD: {fmtPctRaw(ch.max_drawdown_pct)}</div>
@@ -325,13 +326,13 @@ const PropFirmTracker: React.FC = () => {
       {/* ── Alerts Tab ── */}
       {activeTab === 'alerts' && (
         <div style={s.progressCard}>
-          <h3 style={{ fontSize: 16, fontWeight: 700, color: '#f1f5f9', margin: '0 0 16px' }}>Breach Alerts</h3>
+          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 16px' }}>Breach Alerts</h3>
           {alertsQ.isLoading && <div style={s.loading}>Loading…</div>}
           {!alertsQ.isLoading && (alertsQ.data ?? []).length === 0 && (
             <div style={{ color: 'var(--gain)', textAlign: 'center', padding: 32 }}><CheckCircle2 size="1em" aria-hidden /> No breach alerts. All limits within bounds.</div>
           )}
           {(alertsQ.data ?? []).map(alert => (
-            <div key={alert.alert_id} style={{ background: alert.severity === 'critical' ? '#450a0a' : '#431407', border: `1px solid ${alert.severity === 'critical' ? '#7f1d1d' : '#92400e'}`, borderRadius: 8, padding: '12px 16px', marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div key={alert.alert_id} style={{ background: alert.severity === 'critical' ? 'var(--loss)' : '#431407', border: `1px solid ${alert.severity === 'critical' ? 'var(--loss)' : 'var(--warn)'}`, borderRadius: 8, padding: '12px 16px', marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: alert.severity === 'critical' ? 'var(--loss)' : 'var(--warn)', marginBottom: 4 }}>
                   {alert.severity === 'critical' ? <Siren size="1em" aria-hidden /> : <AlertTriangle size="1em" aria-hidden />} {alert.alert_type}
@@ -341,7 +342,7 @@ const PropFirmTracker: React.FC = () => {
               </div>
               {!alert.acknowledged && (
                 <button onClick={() => handleAcknowledge(alert.alert_id)} disabled={ackingId === alert.alert_id}
-                  style={{ background: '#334155', border: 'none', borderRadius: 6, color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '4px 10px', flexShrink: 0, marginLeft: 12 }}>
+                  style={{ background: 'var(--border-strong)', border: 'none', borderRadius: 6, color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '4px 10px', flexShrink: 0, marginLeft: 12 }}>
                   {ackingId === alert.alert_id ? '…' : 'Acknowledge'}
                 </button>
               )}
@@ -354,12 +355,12 @@ const PropFirmTracker: React.FC = () => {
       {/* ── Daily Stats Tab ── */}
       {activeTab === 'daily' && (
         <div style={s.progressCard}>
-          <h3 style={{ fontSize: 16, fontWeight: 700, color: '#f1f5f9', margin: '0 0 16px' }}>Daily P&L Stats</h3>
+          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 16px' }}>Daily P&L Stats</h3>
           {dailyQ.isLoading && <div style={s.loading}>Loading…</div>}
           {!dailyQ.isLoading && (dailyQ.data ?? []).length === 0 && (
             <div style={{ textAlign: 'center', padding: 32, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
               <div style={{ fontSize: 32 }}><TrendingUp size="1em" aria-hidden /></div>
-              <div style={{ color: 'var(--text-dim)', fontSize: 14, fontWeight: 600 }}>No daily stats yet</div>
+              <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 600 }}>No daily stats yet</div>
               <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>Trade to start building your daily P&amp;L record.</div>
               <button onClick={() => navigate('/trade')}
                 style={{ padding: '6px 16px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
@@ -371,7 +372,7 @@ const PropFirmTracker: React.FC = () => {
             <DailyPnlChart data={dailyQ.data ?? []} />
           )}
           {(dailyQ.data ?? []).map(d => (
-            <div key={d.date} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #1e293b', fontSize: 'var(--fs-body)'}}>
+            <div key={d.date} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--raised)', fontSize: 'var(--fs-body)'}}>
               <span style={{ color: 'var(--text-dim)' }}>{d.date}</span>
               <span style={{ color: d.pnl >= 0 ? 'var(--gain)' : 'var(--loss)', fontWeight: 600 }}>{fmtPnl(d.pnl)}</span>
               <span style={{ color: 'var(--text-muted)' }}>{d.trades} trades</span>
@@ -439,14 +440,14 @@ const PropFirmTracker: React.FC = () => {
             <div style={{ marginBottom: 8 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
                 <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}><Calendar size="1em" aria-hidden /> Trading Days</span>
-                <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, fontFamily: 'monospace', color: '#cbd5e1' }}>
+                <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, fontFamily: 'monospace', color: tokenColor('--text') }}>
                   {status.trading_days_completed} / {status.trading_days_required}
                 </span>
               </div>
-              <div style={{ width: '100%', background: '#334155', borderRadius: 6, height: 12, overflow: 'hidden' }}>
+              <div style={{ width: '100%', background: 'var(--border-strong)', borderRadius: 6, height: 12, overflow: 'hidden' }}>
                 <div style={{
                   width: `${Math.min((status.trading_days_completed / status.trading_days_required) * 100, 100)}%`,
-                  height: '100%', borderRadius: 6, background: '#3b82f6', transition: 'width 0.5s ease',
+                  height: '100%', borderRadius: 6, background: tokenColor('--link'), transition: 'width 0.5s ease',
                 }} />
               </div>
             </div>
@@ -454,9 +455,9 @@ const PropFirmTracker: React.FC = () => {
 
           {/* P&L summary */}
           <div style={s.pnlRow}>
-            <span style={{ fontSize: 14, color: 'var(--text-dim)' }}><TrendingUp size="1em" aria-hidden /> P&L:</span>
+            <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}><TrendingUp size="1em" aria-hidden /> P&L:</span>
             <span style={{
-              fontSize: 16, fontWeight: 700,
+              fontSize: 'var(--fs-value)', fontWeight: 700,
               color: status.profit_target_amount >= 0 ? 'var(--gain)' : 'var(--loss)',
             }}>
               {fmtPnl(status.profit_target_amount)}
@@ -476,14 +477,14 @@ const s: Record<string, React.CSSProperties> = {
   page:        { padding: 24, maxWidth: 700, margin: '0 auto' },
   header:      { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 },
   title:       { fontSize: 22, fontWeight: 700, color: '#f1f5f9', margin: 0, flex: 1 },
-  loading:     { textAlign: 'center', color: '#475569', padding: 48 },
-  errorBox:    { background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, color: '#fca5a5', padding: '12px 16px', marginBottom: 16, fontSize: 13 },
+  loading:     { textAlign: 'center', color: tokenColor('--text-muted'), padding: 48 },
+  errorBox:    { background: tokenColor('--loss'), border: '1px solid #7f1d1d', borderRadius: 8, color: tokenColor('--loss'), padding: '12px 16px', marginBottom: 16, fontSize: 13 },
   banner:      { borderRadius: 8, padding: '12px 16px', marginBottom: 20, fontSize: 14, fontWeight: 500 },
   equityGrid:  { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 },
-  equityCard:  { background: '#1e293b', border: '1px solid #334155', borderRadius: 10, padding: '14px 16px' },
-  equityLabel: { fontSize: 11, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 },
+  equityCard:  { background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 10, padding: '14px 16px' },
+  equityLabel: { fontSize: 11, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 },
   equityValue: { fontSize: 22, fontWeight: 700, fontFamily: 'monospace', color: '#f1f5f9' },
-  progressCard:{ background: '#1e293b', border: '1px solid #334155', borderRadius: 12, padding: '20px 24px', marginBottom: 16 },
+  progressCard:{ background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 12, padding: '20px 24px', marginBottom: 16 },
   pnlRow:      { display: 'flex', alignItems: 'center', gap: 10, padding: '12px 0' },
 };
 

@@ -39,6 +39,13 @@ def _make_data(close=2000.0, n=20):
         "highs": highs,
         "lows": lows,
         "volumes": [1000.0] * n,
+        # `_fetch_market_data` always supplies the bar history; `_build_ohlcv_df`
+        # refuses to invent it (owner rule: no fabricated history). The fixture
+        # was written before that rule and must carry the same shape.
+        "bars": [
+            {"open": p, "high": h, "low": lo, "close": p, "volume": 1000.0}
+            for p, h, lo in zip(prices, highs, lows, strict=True)
+        ],
         "timestamp": datetime.now(UTC).isoformat(),
     }
 
@@ -124,15 +131,22 @@ class TestBuildOhlcvDf:
         for col in ("open", "high", "low", "close", "volume"):
             assert col in df.columns
 
-    def test_last_bar_overwritten(self):
+    def test_last_bar_comes_from_history_not_top_level_fields(self):
+        """Owner decision (2026-10-09): bar history is the single source of truth.
+
+        Top-level close/high/low are a summary of the same last bar, not a second
+        input. When they disagree, the frame keeps the history; it never silently
+        substitutes the summary for the bar the model was fed.
+        """
         data = _make_data(close=2000.0)
+        last_close, last_high, last_low = data["prices"][-1], data["highs"][-1], data["lows"][-1]
         data["close"] = 2050.0
         data["high"] = 2060.0
         data["low"] = 1990.0
         df = se._build_ohlcv_df(data)
-        assert df["close"].iloc[-1] == pytest.approx(2050.0)
-        assert df["high"].iloc[-1] == pytest.approx(2060.0)
-        assert df["low"].iloc[-1] == pytest.approx(1990.0)
+        assert df["close"].iloc[-1] == pytest.approx(last_close)
+        assert df["high"].iloc[-1] == pytest.approx(last_high)
+        assert df["low"].iloc[-1] == pytest.approx(last_low)
 
     def test_single_bar(self):
         data = _make_data(n=1)
@@ -829,7 +843,7 @@ class TestComputeMlProbability:
         se._ML_AVAILABLE = False
         try:
             prob, ver = se._compute_ml_probability(_make_data(), "XAUUSD", 0.65)
-            assert prob == pytest.approx(0.65)
+            assert prob == pytest.approx(0.5)
             assert ver == "none"
         finally:
             se._ML_AVAILABLE = original
@@ -878,7 +892,7 @@ class TestComputeMlProbability:
             patch("core.signal_engine.get_model_version", return_value="none"),
         ):
             prob, ver = se._compute_ml_probability(_make_data(), "XAUUSD", 0.65)
-        assert prob == pytest.approx(0.65)
+        assert prob == pytest.approx(0.5)
 
     def test_exception_returns_base_confidence(self):
         with (
@@ -886,7 +900,7 @@ class TestComputeMlProbability:
             patch("core.signal_engine.get_advanced_predictor", side_effect=RuntimeError("ml error")),
         ):
             prob, ver = se._compute_ml_probability(_make_data(), "XAUUSD", 0.65)
-        assert prob == pytest.approx(0.65)
+        assert prob == pytest.approx(0.5)
         assert ver == "none"
 
 
@@ -1197,6 +1211,7 @@ class TestExecuteIfApproved:
             "confidence": 0.75,
             "probability": 0.72,
             "model_version": "v1",
+            "prediction_measured": True,
             "entry_price": 2000.0,
             "stop_loss": 1950.0,
             "take_profit": 2100.0,
@@ -1220,6 +1235,20 @@ class TestExecuteIfApproved:
             with patch("core.signal_engine._check_live_trading_gate", return_value=False):
                 app_state = _make_app_state(broker=MagicMock())
                 await se._execute_if_approved(app_state, "XAUUSD", self._payload())
+        finally:
+            se._AUTO_TRADE = original
+
+    async def test_unmeasured_prediction_is_blocked_before_live_gate(self):
+        original = se._AUTO_TRADE
+        se._AUTO_TRADE = True
+        try:
+            payload = self._payload()
+            payload["prediction_measured"] = False
+            with patch("core.signal_engine._check_live_trading_gate") as live_gate:
+                broker = MagicMock()
+                await se._execute_if_approved(_make_app_state(broker=broker), "XAUUSD", payload)
+            live_gate.assert_not_called()
+            broker.place_market_order.assert_not_called()
         finally:
             se._AUTO_TRADE = original
 
@@ -1488,6 +1517,7 @@ class TestPredictAdvanced:
         adv = MagicMock()
         adv.version = version
         adv.predict_proba.return_value = prob
+        adv.last_scored_features = pd.DataFrame({"scored": [1.0]})
         return adv
 
     def _no_resample_agg(self):
@@ -1540,7 +1570,8 @@ class TestPredictAdvanced:
         with patch.dict("sys.modules", {"ml.daily_aggregator": mock_agg}):
             prob, ver = se._predict_advanced(adv, _make_data(), "XAUUSD", None)
         assert prob == pytest.approx(0.5)
-        assert ver == "adv_v1"
+        # An abstention scored by no model carries no model version ("none").
+        assert ver == "none"
 
     def test_resampling_module_unavailable_skips_gracefully(self):
         """ImportError on daily_aggregator → resampling skipped, model still runs."""
@@ -1861,7 +1892,11 @@ class TestFetchMtfDf:
 
 class TestPlaceOrderAndNotify:
     def _order(self, fill_price=2001.0, order_id="ORD1"):
+        # A confirmed fill: `_place_order_and_notify` records nothing for an
+        # acknowledgement that is not `filled` with a numeric quantity.
         order = MagicMock()
+        order.status = "filled"
+        order.filled_quantity = 1.0
         order.average_fill_price = fill_price
         order.id = order_id
         return order
@@ -1893,7 +1928,10 @@ class TestPlaceOrderAndNotify:
             patch("core.signal_engine._notify_online_learner") as mock_ol,
         ):
             await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload())
-        broker.place_market_order.assert_called_once_with(symbol="XAUUSD", side="buy", quantity=1.0)
+        # The signal's stop and target travel with the order (1950 / 2100 in _payload).
+        broker.place_market_order.assert_called_once_with(
+            symbol="XAUUSD", side="buy", quantity=1.0, stop_loss=1950.0, take_profit=2100.0
+        )
         compliance.log_trade.assert_called_once()
         ws.broadcast_trade.assert_called_once()
         mock_gate.assert_called_once()
@@ -1946,7 +1984,9 @@ class TestPlaceOrderAndNotify:
         payload["direction"] = "SELL"
         with patch("core.signal_engine._record_paper_gate_fill"), patch("core.signal_engine._notify_online_learner"):
             await se._place_order_and_notify(broker, app_state, "XAUUSD", "SELL", 2.0, payload)
-        broker.place_market_order.assert_called_once_with(symbol="XAUUSD", side="sell", quantity=2.0)
+        broker.place_market_order.assert_called_once_with(
+            symbol="XAUUSD", side="sell", quantity=2.0, stop_loss=1950.0, take_profit=2100.0
+        )
 
     async def test_no_compliance_manager_skips_log(self):
         order = self._order()

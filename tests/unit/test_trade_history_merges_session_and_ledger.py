@@ -66,9 +66,7 @@ def _install_db(monkeypatch, rows, recorder):
 
     class _Repo:
         async def get_by_user(self, session, user_id, since=None, limit=200, symbol=None, offset=0):
-            recorder.append(
-                {"user_id": user_id, "symbol": symbol, "limit": limit, "offset": offset}
-            )
+            recorder.append({"user_id": user_id, "symbol": symbol, "limit": limit, "offset": offset})
             return list(rows)
 
     class _SessionCtx:
@@ -119,8 +117,7 @@ class TestMerge:
         assert [t.trade_id for t in merged] == ["new", "mid", "old"]
 
     def test_naive_and_aware_entry_times_sort_together(self):
-        naive = SimpleNamespace(trade_id="naive", symbol="XAUUSD",
-                                entry_time=datetime(2026, 10, 8, 11, 0))  # naive
+        naive = SimpleNamespace(trade_id="naive", symbol="XAUUSD", entry_time=datetime(2026, 10, 8, 11, 0))  # naive
         aware = _trade("aware", minutes_ago=30)  # aware, 11:30
         merged = _merge_trade_sources([naive], [aware], None, 100, 0)
         assert [t.trade_id for t in merged] == ["aware", "naive"]

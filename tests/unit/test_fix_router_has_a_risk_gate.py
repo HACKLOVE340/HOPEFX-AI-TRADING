@@ -140,3 +140,144 @@ def test_a_router_built_with_no_gate_gets_the_loud_one():
     from execution.fix_router import FIXRouter
 
     assert isinstance(FIXRouter()._gate, AlwaysAllowGate)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "paper_broker,paper_error",
+    [(None, None), (object(), RuntimeError("paper broker unavailable"))],
+    ids=["broker_missing", "paper_send_failed"],
+)
+async def test_paper_mode_failure_never_falls_through_to_live_adapters(monkeypatch, paper_broker, paper_error):
+    """A paper-mode failure is terminal even when fake live routes are ready."""
+    from execution.fix_router import FIXRouter
+
+    monkeypatch.setattr("execution.fix_router._PAPER_MODE", True)
+    router = FIXRouter(gate=_Gate(GateDecision(True, "ok", quantity=3.0)))
+    router._paper_broker = paper_broker
+    router._fix_available = True
+    router._adapter = object()
+
+    paper_attempts = []
+    live_attempts = []
+    fills = []
+    breaches = []
+
+    async def _paper_send(symbol, direction, units, request):
+        paper_attempts.append((symbol, direction, units))
+        if paper_error is not None:
+            raise paper_error
+        return {"type": "fill_confirmation", "source": "paper_trading"}
+
+    async def _fix_send(*_args, **_kwargs):
+        live_attempts.append("fix")
+        return {"type": "fill_confirmation", "source": "fix"}
+
+    async def _rest_send(*_args, **_kwargs):
+        live_attempts.append("oanda_rest")
+        return {"type": "fill_confirmation", "source": "oanda_rest_fallback"}
+
+    async def _record_fill(fill):
+        fills.append(fill)
+
+    async def _publish_breach(event):
+        breaches.append(event)
+
+    monkeypatch.setattr(router, "_send_paper", _paper_send)
+    monkeypatch.setattr(router, "_send_fix", _fix_send)
+    monkeypatch.setattr(router._fallback, "send", _rest_send)
+    monkeypatch.setattr(router, "_on_fill", _record_fill)
+    monkeypatch.setattr("execution.fix_router.bus.publish_breach", _publish_breach)
+
+    await router._route({"symbol": "XAU/USD", "direction": "BUY", "units": 3.0})
+
+    assert live_attempts == [], "paper failure reached a live-capable adapter"
+    assert fills == [], "a refused paper order was published as a fill"
+    assert len(breaches) == 1 and breaches[0]["reason"] == "paper_route_failure"
+    assert router.metrics()["paper_refused_count"] == 1
+    assert len(paper_attempts) == (0 if paper_broker is None else 1)
+
+
+@pytest.mark.asyncio
+async def test_paper_refusal_stays_terminal_when_breach_delivery_fails(monkeypatch):
+    """Failure to report a paper refusal must not turn it into a live order."""
+    from execution.fix_router import FIXRouter
+
+    monkeypatch.setattr("execution.fix_router._PAPER_MODE", True)
+    router = FIXRouter(gate=_Gate(GateDecision(True, "ok", quantity=1.0)))
+    router._paper_broker = None
+    live_attempts = []
+
+    async def _rest_send(*_args, **_kwargs):
+        live_attempts.append("oanda_rest")
+        return {"type": "fill_confirmation", "source": "oanda_rest_fallback"}
+
+    async def _lost_breach(_event):
+        raise OSError("breach channel unavailable")
+
+    monkeypatch.setattr(router._fallback, "send", _rest_send)
+    monkeypatch.setattr("execution.fix_router.bus.publish_breach", _lost_breach)
+
+    await router._route({"symbol": "XAU/USD", "direction": "BUY", "units": 1.0})
+
+    assert live_attempts == [], "a failed refusal alert enabled the OANDA fallback"
+    assert router.metrics()["paper_refused_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_non_paper_mode_retains_explicit_rest_fallback(monkeypatch):
+    """The paper safety fix must not remove the separate non-paper route."""
+    from execution.fix_router import FIXRouter
+
+    monkeypatch.setattr("execution.fix_router._PAPER_MODE", False)
+    router = FIXRouter(gate=_Gate(GateDecision(True, "ok", quantity=2.0)))
+    router._fix_available = False
+    fills = []
+    rest_calls = []
+    fill = {"type": "fill_confirmation", "source": "oanda_rest_fallback"}
+
+    async def _rest_send(symbol, direction, units):
+        rest_calls.append((symbol, direction, units))
+        return fill
+
+    async def _record_fill(actual_fill):
+        fills.append(actual_fill)
+
+    monkeypatch.setattr(router._fallback, "send", _rest_send)
+    monkeypatch.setattr(router, "_on_fill", _record_fill)
+
+    await router._route({"symbol": "XAU/USD", "direction": "BUY", "units": 99.0})
+
+    assert rest_calls == [("XAU/USD", "BUY", 2.0)]
+    assert fills == [fill]
+
+
+@pytest.mark.asyncio
+async def test_paper_mode_does_not_initialize_live_fix_session(monkeypatch):
+    """Paper mode must not establish a live FIX session, even before an order arrives."""
+    from execution.fix_router import FIXRouter
+
+    monkeypatch.setattr("execution.fix_router._PAPER_MODE", True)
+    monkeypatch.setattr(FIXRouter, "_init_paper_broker", lambda _self: object())
+    router = FIXRouter(gate=_Gate(GateDecision(True, "ok", quantity=1.0)))
+    fix_initializations = []
+
+    def _init_fix():
+        fix_initializations.append("attempted")
+        raise AssertionError("paper mode attempted live FIX initialization")
+
+    async def _no_breach_listener():
+        return None
+
+    async def _no_order_consumer():
+        return None
+
+    monkeypatch.setattr(router, "_init_fix", _init_fix)
+    monkeypatch.setattr(router, "_breach_listener", _no_breach_listener)
+    monkeypatch.setattr(router, "_order_consumer", _no_order_consumer)
+
+    await router.start()
+
+    assert fix_initializations == []
+    assert router._fix_available is False
+    assert router._adapter is None

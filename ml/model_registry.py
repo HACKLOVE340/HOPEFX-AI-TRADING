@@ -104,7 +104,9 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
-_SAVED = Path(__file__).parent / "saved_models"
+from ml.model_paths import model_dir as _model_dir
+
+_SAVED = _model_dir()
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _REGISTRY_FILE = _SAVED / "registry.json"
 _SYMLINK_NAME = "current.pkl"
@@ -215,6 +217,12 @@ def sha256_file(path: Path, chunk: int = 1 << 20) -> str:
 
 
 # ── ModelRegistry ─────────────────────────────────────────────────────────────
+
+
+#: Prefix of every ``verify`` message whose bytes differ from the recorded digest.
+#: Callers that must fail closed on tampering test for this, not for a message
+#: fragment they might not match.
+CHECKSUM_MISMATCH_MARKER = "SHA-256 MISMATCH"
 
 
 class ModelRegistry:
@@ -830,7 +838,7 @@ class ModelRegistry:
 
         actual = sha256_file(artifact)
         if actual != expected:
-            return False, (f"SHA-256 MISMATCH for '{name}': expected {expected[:16]}… got {actual[:16]}…")
+            return False, (f"{CHECKSUM_MISMATCH_MARKER} for '{name}': expected {expected[:16]}… got {actual[:16]}…")
         return True, f"Integrity OK: {name}  sha256={actual[:16]}…"
 
     def verify_active(self) -> tuple[bool, str]:

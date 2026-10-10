@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Palette options — prototype (2026-10-09)</title>
+<style>
+  body { margin:0; font:14px/1.5 system-ui, sans-serif; background:#0b0d12; color:#e6e9ef; padding:24px; }
+  h1 { font-size:20px; margin:0 0 6px; }
+  .lead { color:#9aa3b2; max-width:920px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:18px; }
+  .opt { background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:16px; }
+  .opt h2 { font-size:15px; margin:0 0 4px; color:var(--text-strong); }
+  .note { color:var(--text-dim); font-size:12.5px; margin:0 0 12px; }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:12px; }
+  .row { display:flex; align-items:center; gap:12px; padding:7px 0; border-bottom:1px solid var(--hairline); }
+  .row:last-child { border-bottom:0; }
+  .ttl { flex:1; color:var(--text-dim); }
+  .px { font-variant-numeric:tabular-nums; color:var(--text-strong); }
+  .up { color:var(--gain); } .dn { color:var(--loss); }
+  a { color:var(--link); text-decoration:none; }
+  .chips { display:flex; gap:8px; margin:12px 0; flex-wrap:wrap; }
+  .chip { padding:2px 9px; border-radius:999px; font-size:12px; border:1px solid currentColor; }
+  .chip.gain { color:var(--gain); } .chip.loss { color:var(--loss); }
+  .chip.warn { color:var(--warn); } .chip.info { color:var(--info); }
+  .btns { display:flex; gap:8px; }
+  button { font:inherit; padding:6px 12px; border-radius:6px; border:1px solid var(--border); cursor:pointer; }
+  button.pri { background:var(--accent); color:var(--accent-ink, #111); border-color:transparent; }
+  button.sec { background:var(--raised); color:var(--text); }
+  table { border-collapse:collapse; margin-top:24px; width:100%; font-size:12.5px; }
+  th, td { text-align:left; padding:6px 10px; border-bottom:1px solid #222a36; vertical-align:middle; }
+  th { color:#9aa3b2; font-weight:600; }
+  code { font-family:ui-monospace, Menlo, monospace; font-size:12px; }
+  .sw { display:inline-block; width:14px; height:14px; border-radius:3px; vertical-align:middle; margin-right:6px; border:1px solid #0006; }
+  .verdict { margin-top:22px; padding:14px 16px; border:1px solid #2a3442; border-radius:8px; max-width:920px; background:#11151d; }
+</style></head>
+<body>
+<h1>Palette options — which colours should the app use?</h1>
+<p class="lead">The design tokens in <code>frontend/src/index.css</code> were retuned after the
+migration table in <code>scripts/frontend_token_codemod.py</code> was written, so 19 of its 34 entries
+are stale. The other 15 already match and are safe under either option. Two ways to finish the colour migration are shown below. Both panels use the same
+components; only the colour values differ. This is a static prototype: it was not captured from the
+running app, because no browser binary can be downloaded in this sandbox.</p>
+
+<div class="grid">
+
+<section class="opt" style="  --bg: #05070d;
+  --surface: #0a0e18;
+  --raised: #0f1523;
+  --sunken: #020408;
+  --border: #1b2433;
+  --border-strong: #2a3648;
+  --hairline: #121926;
+  --surface-hover: #131a28;
+  --text: #dbe3ee;
+  --text-strong: #f7f9fc;
+  --text-dim: #93a1b5;
+  --text-muted: #7286a0;
+  --text-faint: #5b6d86;
+  --accent: #f0b429;
+  --link: #7cc0ff;
+  --focus: #58b6ff;
+  --info: #7dd3fc;
+  --bull: #00e676;
+  --bear: #ff1744;
+  --gain: #3ddc97;
+  --loss: #ff5c6c;
+  --warn: #f5b84b;
+  --ok: #42d392;
+  --degraded: #f5b84b;
+  --failed: #f36d78;
+  --ai-model: #a78bfa;
+  --q-waiting: #ffab00;
+  --q-theirs: #7c8db5;
+  --q-done: #4a5a72;
+  --q-urgent: #ff4d6d;
+  --q-urgent-bg: #25000c;
+  --q-urgent-text: #ffc7d1;
+  --q-selected-bg: #0a1a24;
+  --q-accent-edge: #06404f;">
+  <h2>Option A — migrate to the current tokens (recommended)</h2>
+  <p class="note">Literals are replaced by the design-system tokens. Accent becomes the gold token, not the old cyan. The light theme now follows the toggle.</p>
+  <div class="card">
+    <div class="row"><span class="ttl">XAU/USD</span><span class="px">2,340.12</span>
+      <span class="chg up">+0.84%</span></div>
+    <div class="row"><span class="ttl">EUR/USD</span><span class="px">1.0850</span>
+      <span class="chg dn">-0.21%</span></div>
+    <div class="row"><span class="ttl">Accent link</span><a href="#">View positions</a></div>
+    <div class="chips">
+      <span class="chip gain">Gain</span><span class="chip loss">Loss</span>
+      <span class="chip warn">Degraded</span><span class="chip info">Notice</span>
+    </div>
+    <div class="btns"><button class="pri">Place order</button><button class="sec">Cancel</button></div>
+  </div>
+</section>
+
+<section class="opt" style="  --bg: #080c14;
+  --surface: #0d1421;
+  --raised: #111827;
+  --sunken: #05070c;
+  --border: #1e2d3d;
+  --border-strong: #2b3f56;
+  --hairline: #16222f;
+  --surface-hover: #141c2b;
+  --text: #e2e8f0;
+  --text-strong: #f8fafc;
+  --text-dim: #94a3b8;
+  --text-muted: #64748b;
+  --text-faint: #56627a;
+  --accent: #00d4ff;
+  --link: #60a5fa;
+  --focus: #38bdf8;
+  --info: #7dd3fc;
+  --bull: #00e676;
+  --bear: #ff1744;
+  --gain: #4ade80;
+  --loss: #f87171;
+  --warn: #fbbf24;
+  --ok: #42d392;
+  --degraded: #f5b84b;
+  --failed: #f36d78;
+  --ai-model: #a78bfa;
+  --q-waiting: #ffab00;
+  --q-theirs: #7c8db5;
+  --q-done: #4a5a72;
+  --q-urgent: #ff4d6d;
+  --q-urgent-bg: #25000c;
+  --q-urgent-text: #ffc7d1;
+  --q-selected-bg: #0a1a24;
+  --q-accent-edge: #06404f;">
+  <h2>Option B — keep the old literal look</h2>
+  <p class="note">The tokens are re-pinned to the old literal values. Dark mode looks as it does today. The light theme still cannot change, because literals do not respond to data-theme.</p>
+  <div class="card">
+    <div class="row"><span class="ttl">XAU/USD</span><span class="px">2,340.12</span>
+      <span class="chg up">+0.84%</span></div>
+    <div class="row"><span class="ttl">EUR/USD</span><span class="px">1.0850</span>
+      <span class="chg dn">-0.21%</span></div>
+    <div class="row"><span class="ttl">Accent link</span><a href="#">View positions</a></div>
+    <div class="chips">
+      <span class="chip gain">Gain</span><span class="chip loss">Loss</span>
+      <span class="chip warn">Degraded</span><span class="chip info">Notice</span>
+    </div>
+    <div class="btns"><button class="pri">Place order</button><button class="sec">Cancel</button></div>
+  </div>
+</section>
+</div>
+
+<div class="verdict">
+<strong>What differs.</strong> Option A changes the dark look: the accent and several status
+colours move to the retuned token values. Option B keeps today's dark look but undoes the design
+retune, and the light/dark toggle keeps doing nothing for the literal colours.
+<br><br><strong>Needs your decision:</strong> A or B. This choice is required before any colour
+literal can be migrated.
+</div>
+
+<h2 style="margin-top:26px;font-size:15px">Token values, from index.css</h2>
+<table>
+<tr><th>Literal in the codemod table</th><th>Token</th><th>Dark value now</th><th>Light value now</th></tr>
+<tr><td><span class="sw" style="background:#080c14"></span><code>#080c14</code></td><td><code>--bg</code></td><td><span class="sw" style="background:#05070d"></span><code>#05070d</code></td><td><span class="sw" style="background:#f6f7fa"></span><code>#f6f7fa</code></td></tr>
+<tr><td><span class="sw" style="background:#0d1421"></span><code>#0d1421</code></td><td><code>--surface</code></td><td><span class="sw" style="background:#0a0e18"></span><code>#0a0e18</code></td><td><span class="sw" style="background:#ffffff"></span><code>#ffffff</code></td></tr>
+<tr><td><span class="sw" style="background:#111827"></span><code>#111827</code></td><td><code>--raised</code></td><td><span class="sw" style="background:#0f1523"></span><code>#0f1523</code></td><td><span class="sw" style="background:#ffffff"></span><code>#ffffff</code></td></tr>
+<tr><td><span class="sw" style="background:#05070c"></span><code>#05070c</code></td><td><code>--sunken</code></td><td><span class="sw" style="background:#020408"></span><code>#020408</code></td><td><span class="sw" style="background:#eef1f6"></span><code>#eef1f6</code></td></tr>
+<tr><td><span class="sw" style="background:#1e2d3d"></span><code>#1e2d3d</code></td><td><code>--border</code></td><td><span class="sw" style="background:#1b2433"></span><code>#1b2433</code></td><td><span class="sw" style="background:#d8dee8"></span><code>#d8dee8</code></td></tr>
+<tr><td><span class="sw" style="background:#2b3f56"></span><code>#2b3f56</code></td><td><code>--border-strong</code></td><td><span class="sw" style="background:#2a3648"></span><code>#2a3648</code></td><td><span class="sw" style="background:#b8c2d0"></span><code>#b8c2d0</code></td></tr>
+<tr><td><span class="sw" style="background:#16222f"></span><code>#16222f</code></td><td><code>--hairline</code></td><td><span class="sw" style="background:#121926"></span><code>#121926</code></td><td><span class="sw" style="background:#e6eaf1"></span><code>#e6eaf1</code></td></tr>
+<tr><td><span class="sw" style="background:#141c2b"></span><code>#141c2b</code></td><td><code>--surface-hover</code></td><td><span class="sw" style="background:#131a28"></span><code>#131a28</code></td><td><span class="sw" style="background:#f1f4f9"></span><code>#f1f4f9</code></td></tr>
+<tr><td><span class="sw" style="background:#e2e8f0"></span><code>#e2e8f0</code></td><td><code>--text</code></td><td><span class="sw" style="background:#dbe3ee"></span><code>#dbe3ee</code></td><td><span class="sw" style="background:#1f2937"></span><code>#1f2937</code></td></tr>
+<tr><td><span class="sw" style="background:#f8fafc"></span><code>#f8fafc</code></td><td><code>--text-strong</code></td><td><span class="sw" style="background:#f7f9fc"></span><code>#f7f9fc</code></td><td><span class="sw" style="background:#0b1220"></span><code>#0b1220</code></td></tr>
+<tr><td><span class="sw" style="background:#94a3b8"></span><code>#94a3b8</code></td><td><code>--text-dim</code></td><td><span class="sw" style="background:#93a1b5"></span><code>#93a1b5</code></td><td><span class="sw" style="background:#4a5768"></span><code>#4a5768</code></td></tr>
+<tr><td><span class="sw" style="background:#64748b"></span><code>#64748b</code></td><td><code>--text-muted</code></td><td><span class="sw" style="background:#7286a0"></span><code>#7286a0</code></td><td><span class="sw" style="background:#5b6b7a"></span><code>#5b6b7a</code></td></tr>
+<tr><td><span class="sw" style="background:#56627a"></span><code>#56627a</code></td><td><code>--text-faint</code></td><td><span class="sw" style="background:#5b6d86"></span><code>#5b6d86</code></td><td><span class="sw" style="background:#6b7a8c"></span><code>#6b7a8c</code></td></tr>
+<tr><td><span class="sw" style="background:#00d4ff"></span><code>#00d4ff</code></td><td><code>--accent</code></td><td><span class="sw" style="background:#f0b429"></span><code>#f0b429</code></td><td><span class="sw" style="background:#8a5a00"></span><code>#8a5a00</code></td></tr>
+<tr><td><span class="sw" style="background:#60a5fa"></span><code>#60a5fa</code></td><td><code>--link</code></td><td><span class="sw" style="background:#7cc0ff"></span><code>#7cc0ff</code></td><td><span class="sw" style="background:#1d4ed8"></span><code>#1d4ed8</code></td></tr>
+<tr><td><span class="sw" style="background:#38bdf8"></span><code>#38bdf8</code></td><td><code>--focus</code></td><td><span class="sw" style="background:#58b6ff"></span><code>#58b6ff</code></td><td><span class="sw" style="background:#1d4ed8"></span><code>#1d4ed8</code></td></tr>
+<tr><td><span class="sw" style="background:#7dd3fc"></span><code>#7dd3fc</code></td><td><code>--info</code></td><td><span class="sw" style="background:#7dd3fc"></span><code>#7dd3fc</code></td><td><span class="sw" style="background:#0369a1"></span><code>#0369a1</code></td></tr>
+<tr><td><span class="sw" style="background:#00e676"></span><code>#00e676</code></td><td><code>--bull</code></td><td><span class="sw" style="background:#00e676"></span><code>#00e676</code></td><td><span class="sw" style="background:#0b8f5a"></span><code>#0b8f5a</code></td></tr>
+<tr><td><span class="sw" style="background:#ff1744"></span><code>#ff1744</code></td><td><code>--bear</code></td><td><span class="sw" style="background:#ff1744"></span><code>#ff1744</code></td><td><span class="sw" style="background:#c22f2f"></span><code>#c22f2f</code></td></tr>
+<tr><td><span class="sw" style="background:#4ade80"></span><code>#4ade80</code></td><td><code>--gain</code></td><td><span class="sw" style="background:#3ddc97"></span><code>#3ddc97</code></td><td><span class="sw" style="background:#047857"></span><code>#047857</code></td></tr>
+<tr><td><span class="sw" style="background:#f87171"></span><code>#f87171</code></td><td><code>--loss</code></td><td><span class="sw" style="background:#ff5c6c"></span><code>#ff5c6c</code></td><td><span class="sw" style="background:#b91c1c"></span><code>#b91c1c</code></td></tr>
+<tr><td><span class="sw" style="background:#fbbf24"></span><code>#fbbf24</code></td><td><code>--warn</code></td><td><span class="sw" style="background:#f5b84b"></span><code>#f5b84b</code></td><td><span class="sw" style="background:#92620a"></span><code>#92620a</code></td></tr>
+<tr><td><span class="sw" style="background:#42d392"></span><code>#42d392</code></td><td><code>--ok</code></td><td><span class="sw" style="background:#42d392"></span><code>#42d392</code></td><td><span class="sw" style="background:#0f8b5f"></span><code>#0f8b5f</code></td></tr>
+<tr><td><span class="sw" style="background:#f5b84b"></span><code>#f5b84b</code></td><td><code>--degraded</code></td><td><span class="sw" style="background:#f5b84b"></span><code>#f5b84b</code></td><td><span class="sw" style="background:#9a6206"></span><code>#9a6206</code></td></tr>
+<tr><td><span class="sw" style="background:#f36d78"></span><code>#f36d78</code></td><td><code>--failed</code></td><td><span class="sw" style="background:#f36d78"></span><code>#f36d78</code></td><td><span class="sw" style="background:#c0303c"></span><code>#c0303c</code></td></tr>
+<tr><td><span class="sw" style="background:#a78bfa"></span><code>#a78bfa</code></td><td><code>--ai-model</code></td><td><span class="sw" style="background:#a78bfa"></span><code>#a78bfa</code></td><td><span class="sw" style="background:#6d43d6"></span><code>#6d43d6</code></td></tr>
+<tr><td><span class="sw" style="background:#ffab00"></span><code>#ffab00</code></td><td><code>--q-waiting</code></td><td><span class="sw" style="background:#ffab00"></span><code>#ffab00</code></td><td><span class="sw" style="background:#a96b00"></span><code>#a96b00</code></td></tr>
+<tr><td><span class="sw" style="background:#7c8db5"></span><code>#7c8db5</code></td><td><code>--q-theirs</code></td><td><span class="sw" style="background:#7c8db5"></span><code>#7c8db5</code></td><td><span class="sw" style="background:#5b6b8a"></span><code>#5b6b8a</code></td></tr>
+<tr><td><span class="sw" style="background:#4a5a72"></span><code>#4a5a72</code></td><td><code>--q-done</code></td><td><span class="sw" style="background:#4a5a72"></span><code>#4a5a72</code></td><td><span class="sw" style="background:#8d99ad"></span><code>#8d99ad</code></td></tr>
+<tr><td><span class="sw" style="background:#ff4d6d"></span><code>#ff4d6d</code></td><td><code>--q-urgent</code></td><td><span class="sw" style="background:#ff4d6d"></span><code>#ff4d6d</code></td><td><span class="sw" style="background:#c01b3c"></span><code>#c01b3c</code></td></tr>
+<tr><td><span class="sw" style="background:#25000c"></span><code>#25000c</code></td><td><code>--q-urgent-bg</code></td><td><span class="sw" style="background:#25000c"></span><code>#25000c</code></td><td><span class="sw" style="background:#fdeaee"></span><code>#fdeaee</code></td></tr>
+<tr><td><span class="sw" style="background:#ffc7d1"></span><code>#ffc7d1</code></td><td><code>--q-urgent-text</code></td><td><span class="sw" style="background:#ffc7d1"></span><code>#ffc7d1</code></td><td><span class="sw" style="background:#7a0c22"></span><code>#7a0c22</code></td></tr>
+<tr><td><span class="sw" style="background:#0a1a24"></span><code>#0a1a24</code></td><td><code>--q-selected-bg</code></td><td><span class="sw" style="background:#0a1a24"></span><code>#0a1a24</code></td><td><span class="sw" style="background:#e8f1fd"></span><code>#e8f1fd</code></td></tr>
+<tr><td><span class="sw" style="background:#06404f"></span><code>#06404f</code></td><td><code>--q-accent-edge</code></td><td><span class="sw" style="background:#06404f"></span><code>#06404f</code></td><td><span class="sw" style="background:#a9cdf5"></span><code>#a9cdf5</code></td></tr>
+</table>
+</body></html>

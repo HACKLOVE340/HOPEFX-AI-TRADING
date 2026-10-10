@@ -146,8 +146,8 @@ function MetricTile({
 function FeatureBar({ name, importance, max }: { name: string; importance: number; max: number }) {
   const pct = max > 0 ? (importance / max) * 100 : 0;
   const color =
-    pct > 66 ? '#00e676' :
-    pct > 33 ? '#ffb800' : '#60a5fa';
+    pct > 66 ? 'var(--gain)' :
+    pct > 33 ? 'var(--warn)' : 'var(--focus)';
 
   return (
     <div className="flex items-center gap-2 group">
@@ -201,7 +201,7 @@ function TabBar({
   featureCount?: number;
 }) {
   const tabs: { id: Tab; icon: React.ReactNode; label: string; badge?: number; color: string }[] = [
-    { id: 'metrics',  icon: <BarChart3 size={16} aria-hidden />, label: 'Metrics',  color: '#60a5fa' },
+    { id: 'metrics',  icon: <BarChart3 size={16} aria-hidden />, label: 'Metrics',  color: 'var(--focus)' },
     { id: 'features', icon: <Dna size={16} aria-hidden />, label: 'Features', badge: featureCount, color: '#a78bfa' },
     { id: 'models',   icon: <Bot size={16} aria-hidden />, label: 'Models',   badge: modelCount,   color: '#34d399' },
   ];
@@ -232,7 +232,7 @@ function TabBar({
             <span style={{ textTransform: 'uppercase' }}>{label}</span>
             {badge !== undefined && badge > 0 && (
               <span style={{
-                fontSize: 9, fontWeight: 800,
+                fontSize: 'var(--fs-micro)', fontWeight: 800,
                 background: isActive ? `${color}25` : 'var(--border)',
                 color: isActive ? color : 'var(--text-muted)',
                 padding: '0px 4px', borderRadius: 8, lineHeight: '14px',
@@ -337,28 +337,28 @@ function MLModelPanelInner() {
                     to="/intelligence"
                     toHint="model intelligence"
                     value={`${(acc.accuracy * 100).toFixed(1)}%`}
-                    color={acc.accuracy >= t.accuracy_good ? 'text-[var(--bull)]' : acc.accuracy >= t.accuracy_warn ? 'text-[#ffb800]' : 'text-[var(--bear)]'}
+                    color={acc.accuracy >= t.accuracy_good ? 'text-[var(--bull)]' : acc.accuracy >= t.accuracy_warn ? 'text-warn' : 'text-[var(--bear)]'}
                   />
                   <MetricTile
                     label="Win Rate"
                     to="/journal"
                     toHint="the trades behind it"
                     value={`${(acc.win_rate * 100).toFixed(1)}%`}
-                    color={acc.win_rate >= t.win_rate_good ? 'text-[var(--bull)]' : 'text-[#ffb800]'}
+                    color={acc.win_rate >= t.win_rate_good ? 'text-[var(--bull)]' : 'text-warn'}
                   />
                   <MetricTile
                     label="Sharpe"
                     to="/performance"
                     toHint="risk-adjusted performance"
                     value={acc.sharpe.toFixed(2)}
-                    color={acc.sharpe >= t.sharpe_good ? 'text-[var(--bull)]' : acc.sharpe >= t.sharpe_warn ? 'text-[#ffb800]' : 'text-[var(--bear)]'}
+                    color={acc.sharpe >= t.sharpe_good ? 'text-[var(--bull)]' : acc.sharpe >= t.sharpe_warn ? 'text-warn' : 'text-[var(--bear)]'}
                   />
                   <MetricTile
                     label="F1 Score"
                     to="/intelligence"
                     toHint="model intelligence"
                     value={acc.f1.toFixed(3)}
-                    color={acc.f1 >= t.f1_good ? 'text-[var(--bull)]' : 'text-[#ffb800]'}
+                    color={acc.f1 >= t.f1_good ? 'text-[var(--bull)]' : 'text-warn'}
                   />
                   <MetricTile
                     label="Precision"
@@ -398,7 +398,7 @@ function MLModelPanelInner() {
                 </div>
 
                 {acc.note && (
-                  <div className="px-2.5 py-2 rounded bg-[#78350f]/20 border border-[#92400e]/30 text-[10px] text-[var(--warn)]">
+                  <div className="px-2.5 py-2 rounded bg-[var(--warn)]/20 border border-[var(--warn)]/30 text-[10px] text-[var(--warn)]">
                     {acc.note}
                   </div>
                 )}
@@ -468,7 +468,7 @@ function MLModelPanelInner() {
                   >
                     <span className={cn(
                       'w-2 h-2 rounded-full shrink-0',
-                      m.available ? 'bg-[var(--bull)]' : 'bg-[#334155]',
+                      m.available ? 'bg-[var(--bull)]' : 'bg-[var(--border-strong)]',
                     )} />
                     <div className="flex-1 min-w-0">
                       <div className="text-[11px] font-semibold text-slate-200 truncate">{m.name}</div>

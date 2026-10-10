@@ -106,23 +106,19 @@ def _read_through_the_app(engine, row_id: str) -> str | None:
         sa.Column("totp_secret", EncryptedString(64)),
     )
     with engine.connect() as conn:
-        return conn.execute(
-            sa.select(table.c.totp_secret).where(table.c.id == row_id)
-        ).scalar()
+        return conn.execute(sa.select(table.c.totp_secret).where(table.c.id == row_id)).scalar()
 
 
 def _raw(engine, row_id: str) -> str | None:
     with engine.connect() as conn:
-        return conn.execute(
-            sa.text("SELECT totp_secret FROM users WHERE id = :id"), {"id": row_id}
-        ).scalar()
+        return conn.execute(sa.text("SELECT totp_secret FROM users WHERE id = :id"), {"id": row_id}).scalar()
 
 
 class TestTheHeadlineGuarantee:
     def test_an_existing_totp_secret_is_readable_after_rotation(self, users_db, monkeypatch):
         """The defect this script exists for: an existing secret survives the rotation."""
         rot = _rot()
-        secret = "JBSWY3DPEHPK3PXP"  # a TOTP secret in the shape the app stores
+        secret = "JBSWY3DPEHPK3PXP"  # a TOTP secret in the shape the app stores  # pragma: allowlist secret
         _insert_totp(users_db, "u1", rot.encrypt_value(OLD_KEY_BYTES, secret))
 
         # Before: the app reads it with the old key in the environment...

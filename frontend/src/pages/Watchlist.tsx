@@ -58,7 +58,7 @@ const Sparkline: React.FC<{ history: number[] }> = ({ history }) => {
     // Not enough data — render a neutral flat line
     return (
       <svg width={60} height={32} style={{ display: 'block' }}>
-        <line x1={0} y1={16} x2={60} y2={16} stroke="#475569" strokeWidth={1.5} />
+        <line x1={0} y1={16} x2={60} y2={16} stroke="var(--text-muted)" strokeWidth={1.5} />
       </svg>
     );
   }

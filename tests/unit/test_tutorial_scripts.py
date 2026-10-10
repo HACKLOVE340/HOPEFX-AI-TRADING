@@ -83,8 +83,7 @@ def test_the_document_and_the_catalogue_describe_the_same_series() -> None:
         title = scripts.episode_title(number)
         if title is not None:
             assert title == episode["title"], (
-                f"episode {number} is {episode['title']!r} in the catalogue "
-                f"and {title!r} in the document"
+                f"episode {number} is {episode['title']!r} in the catalogue and {title!r} in the document"
             )
 
 

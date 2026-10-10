@@ -138,14 +138,14 @@ const BrokerManagementSection: React.FC = () => {
 
       {/* KPIs */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20 }}>
-        <KpiTile label="Connected"    value={connectedCount}    icon={<CircleDot size={18} aria-hidden />} accent="#22c55e" />
-        <KpiTile label="Degraded"     value={degradedCount}     icon={<Circle size={18} aria-hidden />} accent="#f59e0b" />
-        <KpiTile label="Disconnected" value={disconnectedCount} icon={<Circle size={18} aria-hidden />} accent="#ef4444" />
-        <KpiTile label="Avg Latency"  value={`${avgLatency}ms`} icon={<Zap size={18} aria-hidden />} accent="#3b82f6" />
+        <KpiTile label="Connected"    value={connectedCount}    icon={<CircleDot size={18} aria-hidden />} accent="var(--gain)" />
+        <KpiTile label="Degraded"     value={degradedCount}     icon={<Circle size={18} aria-hidden />} accent="var(--warn)" />
+        <KpiTile label="Disconnected" value={disconnectedCount} icon={<Circle size={18} aria-hidden />} accent="var(--loss)" />
+        <KpiTile label="Avg Latency"  value={`${avgLatency}ms`} icon={<Zap size={18} aria-hidden />} accent='var(--link)' />
       </div>
 
       {/* Broker health cards */}
-      <SectionCard title="Broker Connections" icon={<Landmark size={18} aria-hidden />} accent="#3b82f6"
+      <SectionCard title="Broker Connections" icon={<Landmark size={18} aria-hidden />} accent='var(--link)'
         subtitle="Real-time connection health per broker"
         actions={<ActionBtn label="Refresh" onClick={load} icon={<RefreshCw size={18} aria-hidden />} size="sm" />}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 14 }}>
@@ -156,7 +156,7 @@ const BrokerManagementSection: React.FC = () => {
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-strong)' }}>{b.name}</div>
+                  <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{b.name}</div>
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>{b.type} · {b.broker_id}</div>
                 </div>
                 <StatusBadge status={b.status} size="sm" />
@@ -199,7 +199,7 @@ const BrokerManagementSection: React.FC = () => {
       </SectionCard>
 
       {/* TCA Table */}
-      <SectionCard title="Transaction Cost Analysis" icon={<BarChart3 size={18} aria-hidden />} accent="#8b5cf6"
+      <SectionCard title="Transaction Cost Analysis" icon={<BarChart3 size={18} aria-hidden />} accent='var(--accent)'
         subtitle="Execution quality comparison across brokers">
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>

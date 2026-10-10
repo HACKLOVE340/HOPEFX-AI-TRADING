@@ -73,27 +73,13 @@ _PACKAGED = _packaged_model_dir()
 
 
 def _saved(name: str) -> Path:
-    """Resolve artifact *name* under `_SAVED`, falling back to the packaged copy.
+    """Resolve artifact *name* under `_SAVED` only.
 
     `_SAVED` is a seam callers reassign to isolate a directory; the fallback
-    applies only while it is still the environment-configured value. See the
-    fuller note on `ml.__init__._saved`.
+    from a packaged directory could silently substitute different artifact
+    bytes when the selected path is absent, so it is deliberately not used.
     """
-    candidate = _SAVED / name
-    if candidate.exists():
-        return candidate
-
-    if _SAVED == _ENV_RESOLVED and _SAVED != _PACKAGED:
-        fallback = _PACKAGED / name
-        if fallback.exists():
-            logger.warning(
-                "%r is not in the configured model directory %s; using the packaged copy.",
-                name,
-                _SAVED,
-            )
-            return fallback
-
-    return candidate
+    return _SAVED / name
 
 
 _MIN_BARS = 100
@@ -142,10 +128,12 @@ _MIN_DATA_QUALITY = float(os.getenv("MIN_DATA_QUALITY", "0.3"))
 # absent, so every prediction today is served uncalibrated. Defaulting to 0.0
 # keeps that tolerated and *recorded* rather than silently unnoticed.
 _MIN_CALIBRATION = float(os.getenv("MIN_CALIBRATION", "0.0"))
-# Advisory by default, exactly like _DRIFT_BLOCK. Wiring a gate in must not
-# silently change when this system declines to trade; that is the owner's
-# decision, and it is tracked with the DRIFT_BLOCK default.
-_MODEL_QUALITY_BLOCK = os.getenv("MODEL_QUALITY_BLOCK", "false").lower() == "true"
+# Live/production-like serving fails closed by default. Local/test environments
+# retain an explicit advisory default for development, while core.signal_engine
+# independently requires a passing quality snapshot before its order gate.
+_LOCAL_QUALITY_ENVIRONMENTS = frozenset({"development", "dev", "test", "testing", "local"})
+_QUALITY_BLOCK_DEFAULT = "false" if os.getenv("APP_ENV", "development").strip().lower() in _LOCAL_QUALITY_ENVIRONMENTS else "true"
+_MODEL_QUALITY_BLOCK = os.getenv("MODEL_QUALITY_BLOCK", _QUALITY_BLOCK_DEFAULT).lower() == "true"
 # Rolling window of recent feature vectors for drift detection
 _DRIFT_WINDOW = int(os.getenv("DRIFT_WINDOW", "50"))
 # Fraction of the live feature vector that must be present in the training
@@ -300,6 +288,24 @@ _PROM = _init_prometheus()
 _PROVENANCE_FUTURE_TOLERANCE_S = 300.0
 
 
+def _contract_refusal_reason(ohlcv: pd.DataFrame) -> str:
+    """Why `ensure_daily` refused: too few bars, or an unproven timeframe.
+
+    `ensure_daily` returns None for both. Probing it with `min_bars=0` separates
+    them: if the timeframe contract passes, the only failing check is the bar
+    count, so the reason is `insufficient_bars`. Otherwise the contract itself is
+    unproven (intraday cadence, no timestamps, invalid cadence).
+    """
+    try:
+        from ml.daily_aggregator import ensure_daily
+
+        if ensure_daily(ohlcv, min_bars=0) is not None:
+            return "insufficient_bars"
+    except Exception as exc:
+        logger.debug("contract probe failed: %s", exc)
+    return "timeframe_contract_unproven"
+
+
 @functools.lru_cache(maxsize=32)
 def _model_sha256(path_str: str, size: int, mtime_ns: int) -> str:
     """The artifact's digest, cached.
@@ -435,6 +441,7 @@ class InferenceEngine:
         self._active_model_path: Path | None = None
         self._previous_model_path: Path | None = None
         self._rollback_count: int = 0
+        self._reload_failure_reason: str | None = None
 
         # ── Stale model detection ──────────────────────────────────────────
         # Cached result of the last staleness check (re-evaluated each call).
@@ -472,6 +479,8 @@ class InferenceEngine:
     # ── Lazy loaders ──────────────────────────────────────────────────────────
 
     def _get_predictor(self):
+        if self._reload_failure_reason:
+            return None
         try:
             from ml.live_inference import get_advanced_predictor
 
@@ -885,9 +894,12 @@ class InferenceEngine:
         predicted_direction: int | None = None,
     ) -> None:
         """
-        Update the online learner with a confirmed fill outcome.
+        Record a confirmed fill outcome for live-accuracy monitoring.
 
         Called by the broker callback when a paper/live trade closes.
+        A profitability label is not the learner's one-bar market-direction
+        target, and this callback does not carry a timestamped realized next
+        bar. It must not be converted into synthetic price data for training.
 
         Parameters
         ----------
@@ -901,30 +913,10 @@ class InferenceEngine:
             self._live_pred_window.append((predicted_direction, label))
             self._check_live_accuracy_degradation()
 
-        learner = self._get_online_learner()
-        if learner is None:
-            return
-        try:
-            # SklearnOnlineLearner.partial_fit() accepts raw OHLCV bars and
-            # derives its own label from close[0] vs close[-1].  When we have
-            # an explicit outcome label we override by constructing a synthetic
-            # two-row frame where the last close is higher (label=1) or lower
-            # (label=0) than the first.
-            if label == 1:
-                # Ensure last close > first close so the learner sees a win
-                bars = ohlcv.copy()
-                if "close" in bars.columns and bars["close"].iloc[-1] <= bars["close"].iloc[0]:
-                    bars.loc[bars.index[-1], "close"] = bars["close"].iloc[0] * 1.001
-            else:
-                bars = ohlcv.copy()
-                if "close" in bars.columns and bars["close"].iloc[-1] >= bars["close"].iloc[0]:
-                    bars.loc[bars.index[-1], "close"] = bars["close"].iloc[0] * 0.999
-
-            ok = learner.partial_fit(bars)
-            if ok:
-                logger.debug("InferenceEngine: online learner updated with label=%d", label)
-        except Exception as exc:
-            logger.debug("Online learner update failed: %s", exc)
+        logger.debug(
+            "InferenceEngine: recorded fill outcome label=%d; skipping online fit because no realized next-bar target was supplied",
+            label,
+        )
 
     def _check_live_accuracy_degradation(self) -> None:
         """Compare rolling live accuracy against training OOS baseline; warn if degraded."""
@@ -1167,10 +1159,7 @@ class InferenceEngine:
             return False
         try:
             bar_ts = pd.Timestamp(ohlcv.index[-1])
-            if bar_ts.tzinfo is None:
-                bar_ts = bar_ts.tz_localize("UTC")
-            else:
-                bar_ts = bar_ts.tz_convert("UTC")
+            bar_ts = bar_ts.tz_localize("UTC") if bar_ts.tzinfo is None else bar_ts.tz_convert("UTC")
             bar_close = float(ohlcv["close"].iloc[-1])
         except Exception:
             return False
@@ -1557,6 +1546,10 @@ class InferenceEngine:
             "online_active": False,
         }
 
+        if self._reload_failure_reason:
+            base_result["model_version"] = "reload_failed"
+            return _abstain(base_result, "model_reload_failed", self._reload_failure_reason)
+
         if len(ohlcv) < _MIN_BARS:
             return _abstain(base_result, "insufficient_bars", f"{len(ohlcv)} < {_MIN_BARS}")
 
@@ -1579,11 +1572,13 @@ class InferenceEngine:
             return _abstain(base_result, "timeframe_alignment_failed", str(_resample_exc)[:120])
 
         if aligned_ohlcv is None:
+            reason = _contract_refusal_reason(ohlcv)
             logger.warning(
-                "InferenceEngine: serving timeframe for %s is unproven or insufficient; abstaining",
+                "InferenceEngine: serving timeframe for %s refused (%s); abstaining",
                 sym_label,
+                reason,
             )
-            return _abstain(base_result, "timeframe_contract_unproven")
+            return _abstain(base_result, reason)
         if aligned_ohlcv is not ohlcv or len(aligned_ohlcv) != len(ohlcv):
             logger.debug(
                 "InferenceEngine: aligned %d input bars → %d serving bars for %s",
@@ -2215,7 +2210,7 @@ class InferenceEngine:
         signal_filter        : dict — EV gate stats from SignalFilter
         checked_at           : str  — ISO timestamp of this health call
         """
-        predictor = self._get_predictor()
+        predictor = None if self._reload_failure_reason else self._get_predictor()
         model_available = predictor is not None and getattr(predictor, "is_available", False)
 
         # ── Fallback rate ─────────────────────────────────────────────────────
@@ -2351,6 +2346,7 @@ class InferenceEngine:
             "signal_filter": signal_filter_stats,
             "rollback_count": self._rollback_count,
             "active_model_path": str(self._active_model_path) if self._active_model_path else None,
+            "model_reload_failure": self._reload_failure_reason,
             # ── Stale model ────────────────────────────────────────────────
             "stale_model": self._model_stale,
             "model_age_days": self._model_age_days,
@@ -2375,6 +2371,19 @@ class InferenceEngine:
 
     # ── Model reload / rollback ───────────────────────────────────────────────
 
+    def _refuse_after_reload_failure(self, reason: str) -> None:
+        """Invalidate cached serving state after an explicit reload refusal."""
+        self._reload_failure_reason = reason
+        self._predictor = None
+        self._active_model_path = None
+        self._meta_cache = None
+        try:
+            from ml.live_inference import _install_advanced_predictor
+
+            _install_advanced_predictor(None)
+        except Exception as exc:
+            logger.error("Could not clear cached live predictor after reload refusal: %s", exc)
+
     def reload_model(self, model_path: Path | None = None) -> bool:
         """Hot-reload the registry-active model or an explicit local test path.
 
@@ -2386,13 +2395,12 @@ class InferenceEngine:
             from ml.live_inference import AdvancedModelPredictor, _install_advanced_predictor
 
             new_predictor = (
-                AdvancedModelPredictor()
-                if model_path is None
-                else AdvancedModelPredictor(model_path=Path(model_path))
+                AdvancedModelPredictor() if model_path is None else AdvancedModelPredictor(model_path=Path(model_path))
             )
             target = Path(new_predictor.model_path)
             if not new_predictor.is_available:
                 logger.error("reload_model: serving artifact does not exist: %s", target)
+                self._refuse_after_reload_failure(f"serving artifact is absent: {target}")
                 return False
 
             if not new_predictor._load():
@@ -2401,6 +2409,7 @@ class InferenceEngine:
                     new_predictor.version,
                     target,
                 )
+                self._refuse_after_reload_failure(f"serving artifact failed verification or load: {target}")
                 return False
 
             if self._predictor is not None:
@@ -2412,6 +2421,7 @@ class InferenceEngine:
             self._predictor = new_predictor
             self._active_model_path = target
             self._meta_cache = None
+            self._reload_failure_reason = None
             logger.info(
                 "reload_model: loaded registry version %s from %s",
                 new_predictor.version,
@@ -2421,6 +2431,7 @@ class InferenceEngine:
             return True
         except Exception as exc:
             logger.error("reload_model: failed: %s", exc)
+            self._refuse_after_reload_failure(f"model reload failed: {exc}")
             return False
 
     def rollback_model(self) -> bool:

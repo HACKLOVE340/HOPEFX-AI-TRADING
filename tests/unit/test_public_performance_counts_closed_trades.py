@@ -45,8 +45,7 @@ class TestOneClosedTrade:
     def test_counts_one_not_zero(self):
         stats = _compute_public_stats(_curve_for([-0.0028814681129097153]))
         assert stats.total_trades == 1, (
-            "One closed trade produced zero — the first trade is being dropped "
-            "again by the returns-length derivation."
+            "One closed trade produced zero — the first trade is being dropped again by the returns-length derivation."
         )
 
     def test_the_curve_starts_at_the_opening_balance(self):

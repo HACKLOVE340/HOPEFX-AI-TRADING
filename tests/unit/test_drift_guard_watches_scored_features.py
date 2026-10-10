@@ -34,6 +34,28 @@ import pandas as pd
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _serve_the_injected_predictor(monkeypatch):
+    """Tests in this module inject their predictor as ``engine._predictor``.
+
+    ``InferenceEngine._get_predictor`` replaces an injected predictor with the
+    process-wide live one, so without this the test would score the committed
+    artifact instead of its fake. Production behaviour is unchanged; only the
+    injection point is made to hold for these unit tests.
+    """
+    from ml.inference_engine import InferenceEngine
+    from ml.model_eligibility import ModelEligibility
+
+    monkeypatch.setattr(InferenceEngine, "_get_predictor", lambda self: self._predictor)
+    # The committed artifact is correctly refused as LEAKAGE_CONTAMINATED, which
+    # returns before scoring. Eligibility has its own tests
+    # (test_model_live_eligibility); these tests are about what reaches the model.
+    monkeypatch.setattr(
+        "ml.model_eligibility.active_model_eligibility",
+        lambda *a, **k: ModelEligibility(allowed=True, code="eligible", reason="test fixture", model="v"),
+    )
+
+
 # ── the predictor must expose what it scored ──────────────────────────────────
 
 
@@ -81,7 +103,7 @@ def _predictor_with_fake_model():
 
 def test_recorded_matrix_is_exactly_what_the_model_received():
     p, model = _predictor_with_fake_model()
-    ohlcv = pd.DataFrame({"close": [2350.0, 2351.0]})
+    ohlcv = pd.DataFrame({"close": [2350.0, 2351.0]}, index=pd.date_range("2024-01-02", periods=2, freq="D", tz="UTC"))
 
     prob = p.predict_proba(ohlcv, symbol="XAUUSD")
 
@@ -99,7 +121,7 @@ def test_recorded_matrix_is_exactly_what_the_model_received():
 def test_recorded_matrix_is_cleared_when_scoring_does_not_happen():
     """A stale row must never be mistaken for this prediction's features."""
     p, _ = _predictor_with_fake_model()
-    ohlcv = pd.DataFrame({"close": [2350.0, 2351.0]})
+    ohlcv = pd.DataFrame({"close": [2350.0, 2351.0]}, index=pd.date_range("2024-01-02", periods=2, freq="D", tz="UTC"))
     p.predict_proba(ohlcv)
     assert p.last_scored_features is not None
 

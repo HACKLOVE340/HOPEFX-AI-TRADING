@@ -186,8 +186,10 @@ def test_a_runaway_strategy_is_killed_and_refused():
     from backtesting.strategy_dry_run import DryRunPolicy
 
     started = time.monotonic()
-    report = _dry(RUNAWAY, policy=DryRunPolicy.from_env().with_timeout(15.0))
-    assert time.monotonic() - started < 60
+    # A short budget is enough: the runaway never finishes on its own, so the kill
+    # path is exercised at any budget. A small one keeps the suite inside the gate.
+    report = _dry(RUNAWAY, policy=DryRunPolicy.from_env().with_timeout(2.0))
+    assert time.monotonic() - started < 30
     assert not report.passed
     assert report.reason_code == "TIMEOUT", report.reason
 
@@ -257,11 +259,11 @@ def test_a_sane_strategy_passes_on_the_real_held_out_history():
 
 
 def test_the_registry_can_compile_a_class_at_all():
-    """Pre-fix: NameError: __build_class__ not found — for every class."""
+    """Model-authored Python cannot compile in the trading process."""
     from strategies.dynamic_registry import DynamicStrategyRegistry
 
-    instance = DynamicStrategyRegistry()._compile_strategy("Gen", SANE)
-    assert hasattr(instance, "generate_signal")
+    with pytest.raises(RuntimeError, match="DYNAMIC_STRATEGY_EXECUTION_DISABLED"):
+        DynamicStrategyRegistry()._compile_strategy("Gen", SANE)
 
 
 def test_register_refuses_before_any_in_process_execution(monkeypatch):
@@ -282,6 +284,7 @@ def test_register_refuses_before_any_in_process_execution(monkeypatch):
     assert executed == [], "model code reached the trading process although its dry run failed"
     [version] = registry.get_all_versions("Broken")
     assert version.state is StrategyState.FAILED
+    assert version.dry_run and version.dry_run["reason_code"] == "RAISED"
 
 
 def test_register_records_the_passing_dry_run_on_the_version(monkeypatch):
@@ -293,10 +296,9 @@ def test_register_records_the_passing_dry_run_on_the_version(monkeypatch):
         registry.register_strategy(name="Sane", source_code=SANE, symbol="XAU_USD", timeframe="D1", author_id="t")
     )
     version = registry._versions[version_id]
-    assert version.state is StrategyState.VALIDATED
+    assert version.state is StrategyState.DRAFT
     assert version.dry_run and version.dry_run["passed"] is True
-    assert version.dry_run["source_sha256"] == version.source_hash
-    assert version.performance_metrics["orders"] >= 1
+    assert "DYNAMIC_STRATEGY_EXECUTION_DISABLED" in version.validation_errors[0]
 
 
 # ── The route ──────────────────────────────────────────────────────────────────
@@ -364,7 +366,7 @@ def test_deploy_allows_a_sane_strategy_after_its_dry_run_passes(deploy):
     from strategies.dynamic_registry import get_dynamic_registry
 
     body = deploy(SANE).json()
-    assert body["success"] is True, body
-    assert body["status"] == "active"
-    assert body["dry_run"]["passed"] is True
-    assert list(get_dynamic_registry().get_active_strategies()) == ["Gen"]
+    assert body["success"] is False, body
+    assert body["status"] == "validated_not_activated"
+    assert body.get("dry_run") is None
+    assert list(get_dynamic_registry().get_active_strategies()) == []

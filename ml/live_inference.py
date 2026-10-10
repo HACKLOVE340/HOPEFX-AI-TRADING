@@ -46,7 +46,9 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-_SAVED = Path(__file__).parent / "saved_models"
+from ml.model_paths import model_dir as _model_dir
+
+_SAVED = _model_dir()
 _MIN_BARS = 100  # minimum bars for reliable feature computation
 _CACHE_TTL = int(os.getenv("FEATURE_CACHE_TTL_SECONDS", "60"))  # 1-minute default
 _CACHE_PREFIX = "hopefx:features:"
@@ -62,6 +64,7 @@ def _active_registry_identity() -> tuple[Path, str, int | None] | None:
     """Return the exact active artifact, version, and target horizon."""
     try:
         from ml.model_registry import get_registry, resolve_target_horizon_bars
+
         registry = get_registry()
         active = registry.active_version()
         if not active:
@@ -576,11 +579,34 @@ class AdvancedModelPredictor:
                 return 0.5
             X = numeric_X
 
-            # Record only the exact finite matrix that was actually scored.
+            # Resolve the positive-class column from the fitted estimator's
+            # declared classes. Assuming column 1 is P(1) silently reverses a
+            # valid classifier with classes_ == [1, 0], while accepting a
+            # one-class output invents a probability for an unknown contract.
+            classes = getattr(self._model, "classes_", None)
+            if classes is None and hasattr(self._model, "steps") and self._model.steps:
+                classes = getattr(self._model.steps[-1][1], "classes_", None)
+            labels = np.asarray(classes).tolist() if classes is not None else None
+            if (
+                not isinstance(labels, list)
+                or len(labels) != 2
+                or any(isinstance(label, (bool, np.bool_)) or not isinstance(label, (int, np.integer)) for label in labels)
+                or set(int(label) for label in labels) != {0, 1}
+            ):
+                raise ValueError("model classes_ must declare the exact binary label set {0, 1}")
+
+            proba = np.asarray(self._model.predict_proba(X), dtype=float)
+            if proba.shape != (1, 2):
+                raise ValueError(f"predict_proba returned shape {proba.shape}, expected (1, 2)")
+            positive_index = labels.index(1)
+            prob_up = float(proba[0, positive_index])
+            if not np.isfinite(prob_up) or not 0.0 <= prob_up <= 1.0:
+                raise ValueError("positive-class probability is not finite and within [0, 1]")
+
+            # Publish the exact feature matrix only after a valid score exists.
+            # InferenceEngine treats None as an abstention marker.
             self._last_scored_features = X.copy()
-            proba = self._model.predict_proba(X)
-            prob_up = float(proba[0][1]) if proba.shape[1] > 1 else float(proba[0][0])
-            return float(np.clip(prob_up, 0.0, 1.0))
+            return prob_up
         except Exception as exc:
             logger.warning("Model predict_proba failed: %s", exc)
             return 0.5
@@ -632,8 +658,8 @@ class AdvancedModelPredictor:
 _predictor: AdvancedModelPredictor | None = None
 
 
-def _install_advanced_predictor(predictor: AdvancedModelPredictor) -> None:
-    """Install a verified hot-reload candidate into the module singleton."""
+def _install_advanced_predictor(predictor: AdvancedModelPredictor | None) -> None:
+    """Install a verified hot-reload candidate, or clear a refused singleton."""
     global _predictor
     _predictor = predictor
 

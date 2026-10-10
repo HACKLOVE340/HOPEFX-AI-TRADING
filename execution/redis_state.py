@@ -128,9 +128,7 @@ class RedisStateStore:
         un-namespaced key layout.
     """
 
-    def __init__(
-        self, redis_client: Any, namespace: str = "", state_ttl: int | None = _ORDER_TTL
-    ) -> None:
+    def __init__(self, redis_client: Any, namespace: str = "", state_ttl: int | None = _ORDER_TTL) -> None:
         self._r = redis_client
         self._state_ttl = state_ttl
         (
@@ -261,9 +259,12 @@ class RedisStateStore:
             try:
                 ts, equity = json.loads(raw)
                 if (
-                    isinstance(ts, bool) or isinstance(equity, bool)
-                    or not isinstance(ts, (int, float)) or not isinstance(equity, (int, float))
-                    or not math.isfinite(ts) or not math.isfinite(equity)
+                    isinstance(ts, bool)
+                    or isinstance(equity, bool)
+                    or not isinstance(ts, (int, float))
+                    or not isinstance(equity, (int, float))
+                    or not math.isfinite(ts)
+                    or not math.isfinite(equity)
                 ):
                     raise ValueError("Invalid paper equity point")
                 out.append((float(ts), float(equity)))
@@ -286,9 +287,7 @@ class RedisStateStore:
         of view a fresh account is a perfectly ordinary thing to be.
         """
         try:
-            self._r.set(
-                self._balance_key, json.dumps({"balance": float(balance), "_saved_at": _now_iso()})
-            )
+            self._r.set(self._balance_key, json.dumps({"balance": float(balance), "_saved_at": _now_iso()}))
         except (OSError, ValueError, TypeError) as exc:
             logger.error("RedisStateStore.save_balance error: %s", exc)
 
@@ -412,8 +411,7 @@ class RedisStateStore:
         """Check the durable position index before doing full work on a feed tick."""
         normalized = str(symbol).replace("/", "").replace("_", "").upper()
         return any(
-            (s.decode() if isinstance(s, bytes) else str(s))
-            .replace("/", "").replace("_", "").upper() == normalized
+            (s.decode() if isinstance(s, bytes) else str(s)).replace("/", "").replace("_", "").upper() == normalized
             for s in self._r.smembers(self._position_index)
         )
 
@@ -475,9 +473,7 @@ class AsyncRedisStateStore:
     async def save_balance(self, balance: float) -> None:
         """See :meth:`RedisStateStore.save_balance`."""
         try:
-            await self._r.set(
-                self._balance_key, json.dumps({"balance": float(balance), "_saved_at": _now_iso()})
-            )
+            await self._r.set(self._balance_key, json.dumps({"balance": float(balance), "_saved_at": _now_iso()}))
         except (OSError, ValueError, TypeError) as exc:
             logger.error("AsyncRedisStateStore.save_balance error: %s", exc)
 
@@ -516,6 +512,8 @@ class AsyncRedisStateStore:
 
     async def load_orders(self) -> list[dict[str, Any]]:
         orders: list[dict[str, Any]] = []
+        # An unreachable index raises: reporting [] here would look like "no open
+        # orders" while Redis is down (owner decision, 2026-10-09).
         order_ids = await self._r.smembers(self._order_index)
         for oid in order_ids:
             raw = await self._r.get(
@@ -553,6 +551,7 @@ class AsyncRedisStateStore:
 
     async def load_positions(self) -> list[dict[str, Any]]:
         positions: list[dict[str, Any]] = []
+        # Raises when the index is unreachable, for the same reason as load_orders.
         symbols = await self._r.smembers(self._position_index)
         for sym in symbols:
             raw = await self._r.get(
@@ -605,4 +604,3 @@ def create_state_store(
     if async_client:
         return AsyncRedisStateStore(redis_client, namespace=namespace)
     return RedisStateStore(redis_client, namespace=namespace)
-

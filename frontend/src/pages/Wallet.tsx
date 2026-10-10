@@ -319,7 +319,7 @@ const Wallet: React.FC = () => {
 
       <CrossLinkBar links={[
         { label: 'Affiliate', icon: Handshake, href: '/affiliate', color: '#4ade80' },
-        { label: 'KYC', icon: IdCard,       href: '/kyc',        color: '#60a5fa' },
+        { label: 'KYC', icon: IdCard,       href: '/kyc',        color: 'var(--focus)' },
         { label: 'Settings', icon: Settings, href: '/settings',   color: '#a78bfa' },
         { label: 'Pricing', icon: ClipboardList,   href: '/pricing',    color: '#fbbf24' },
         { label: 'Portfolio', icon: Briefcase, href: '/portfolio',  color: '#34d399' },
@@ -623,7 +623,7 @@ const Wallet: React.FC = () => {
 
       <CrossLinkBar title="Related" className="mt-8" links={[
         { label: 'Affiliate', icon: Handshake, href: '/affiliate', color: '#4ade80' },
-        { label: 'KYC', icon: IdCard,       href: '/kyc',        color: '#60a5fa' },
+        { label: 'KYC', icon: IdCard,       href: '/kyc',        color: 'var(--focus)' },
         { label: 'Upgrade', icon: Star,   href: '/pricing',    color: '#fbbf24' },
         { label: 'Portfolio', icon: Briefcase, href: '/portfolio',  color: '#34d399' },
         { label: 'Settings', icon: Settings, href: '/settings',   color: '#94a3b8' },

@@ -150,16 +150,16 @@ const DiffModal: React.FC<{ patch: PatchRecord; onClose: () => void }> = ({ patc
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
         <div>
-          <div style={{ fontWeight: 700, color: 'var(--text-strong)', fontSize: 14 }}>Patch Diff — {patch.file}</div>
+          <div style={{ fontWeight: 700, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>Patch Diff — {patch.file}</div>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
             {patch.endpoint} · {new Date(patch.applied_at).toLocaleString()}
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ fontSize: 'var(--fs-body)', padding: '2px 8px', borderRadius: 4, background: patch.success ? '#14532d' : '#450a0a', color: patch.success ? 'var(--gain)' : 'var(--loss)' }}>
+          <span style={{ fontSize: 'var(--fs-body)', padding: '2px 8px', borderRadius: 4, background: patch.success ? 'var(--gain)' : 'var(--loss)', color: patch.success ? 'var(--gain)' : 'var(--loss)' }}>
             {patch.success ? <><CheckCircle2 size="1em" aria-hidden /> Applied</> : <><XCircle size="1em" aria-hidden /> Failed</>}
           </span>
-          <button onClick={onClose} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 20, lineHeight: 1 }}>×</button>
+          <button onClick={onClose} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-head)', lineHeight: 1 }}>×</button>
         </div>
       </div>
       <div style={{ overflowY: 'auto', padding: '16px 20px', flex: 1 }}>
@@ -208,7 +208,7 @@ const PatchTable: React.FC<{ patches: PatchRecord[]; loading: boolean }> = ({ pa
               <span style={successBadgeStyle(p.success)}>{p.success ? <><CheckCircle2 size="1em" aria-hidden /> applied</> : <><XCircle size="1em" aria-hidden /> failed</>}</span>
               <span style={monoStyle}>{p.file}</span>
               <span style={{ ...timeStyle, marginLeft: 'auto' }}>{new Date(p.applied_at).toLocaleTimeString()}</span>
-              <span style={{ fontSize: 'var(--fs-label)', color: '#3b82f6', marginLeft: 8 }}>View diff →</span>
+              <span style={{ fontSize: 'var(--fs-label)', color: 'var(--link)', marginLeft: 8 }}>View diff →</span>
             </div>
           ))}
         </div>
@@ -375,7 +375,7 @@ const AutoHealDashboard: React.FC = () => {
           </button>
           {scanning && (
             <div style={{ position: 'relative', width: '100%', background: 'var(--raised)', borderRadius: 4, height: 4, overflow: 'hidden' }}>
-              <div style={{ position: 'absolute', top: 0, height: '100%', background: '#3b82f6', borderRadius: 4, animation: 'indeterminate 1.1s ease-in-out infinite' }} />
+              <div style={{ position: 'absolute', top: 0, height: '100%', background: 'var(--link)', borderRadius: 4, animation: 'indeterminate 1.1s ease-in-out infinite' }} />
             </div>
           )}
         </div>
@@ -383,12 +383,12 @@ const AutoHealDashboard: React.FC = () => {
           {rebuilding ? 'Rebuilding…' : <><Ruler size="1em" aria-hidden /> Rebuild Baseline</>}
         </button>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <button style={{ ...actionBtnStyle, background: '#7c3aed' }} onClick={handleAvScan} disabled={avScanning}>
+          <button style={{ ...actionBtnStyle, background: 'var(--accent)' }} onClick={handleAvScan} disabled={avScanning}>
             <Shield size="1em" aria-hidden /> {avScanning ? 'AV Scan…' : 'AV Full Scan'}
           </button>
           {avScanning && (
             <div style={{ position: 'relative', width: '100%', background: 'var(--raised)', borderRadius: 4, height: 4, overflow: 'hidden' }}>
-              <div style={{ position: 'absolute', top: 0, height: '100%', background: '#7c3aed', borderRadius: 4, animation: 'indeterminate 1.1s ease-in-out infinite' }} />
+              <div style={{ position: 'absolute', top: 0, height: '100%', background: 'var(--accent)', borderRadius: 4, animation: 'indeterminate 1.1s ease-in-out infinite' }} />
             </div>
           )}
         </div>
@@ -485,7 +485,7 @@ const AutoHealDashboard: React.FC = () => {
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const errorBannerStyle: React.CSSProperties = {
-  background: '#f9731622', border: '1px solid #f97316',
+  background: '#f9731622', border: '1px solid var(--warn)',
   borderRadius: 8, color: '#fdba74', fontSize: 'var(--fs-body)', padding: '10px 16px',
 };
 
@@ -494,7 +494,7 @@ const actionBarStyle: React.CSSProperties = {
 };
 
 const actionBtnStyle: React.CSSProperties = {
-  background: '#1d4ed8', border: 'none', borderRadius: 6,
+  background: 'var(--accent)', border: 'none', borderRadius: 6,
   color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)',
   fontWeight: 700, padding: '8px 16px',
 };
@@ -563,7 +563,7 @@ const diffStyle: React.CSSProperties = {
 };
 
 const DRIFT_COLOURS: Record<string, string> = {
-  modified: '#f97316', deleted: '#ef4444', new_file: '#22c55e',
+  modified: 'var(--warn)', deleted: 'var(--loss)', new_file: 'var(--gain)',
 };
 
 function typeBadgeStyle(type: string): React.CSSProperties {
@@ -584,7 +584,7 @@ function successBadgeStyle(ok: boolean): React.CSSProperties {
 }
 
 const SEVERITY_COLOURS: Record<string, string> = {
-  critical: '#dc2626', high: '#f97316', medium: '#facc15', low: '#22c55e',
+  critical: 'var(--loss)', high: 'var(--warn)', medium: 'var(--warn)', low: 'var(--gain)',
 };
 
 function severityBadgeStyle(sev: string): React.CSSProperties {
@@ -597,7 +597,7 @@ function severityBadgeStyle(sev: string): React.CSSProperties {
 }
 
 const quarantineBtnStyle: React.CSSProperties = {
-  background: '#7c3aed22', border: '1px solid #7c3aed', borderRadius: 6,
+  background: '#7c3aed22', border: '1px solid var(--accent)', borderRadius: 6,
   color: 'var(--ai-model)', cursor: 'pointer', fontSize: 'var(--fs-label)',
   fontWeight: 700, padding: '3px 10px', flexShrink: 0,
 };

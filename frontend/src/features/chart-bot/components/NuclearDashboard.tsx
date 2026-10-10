@@ -70,7 +70,7 @@ function injectDashboardCSS() {
 
 const WsStatusBar = memo(({ status }: { status: string }) => {
   const color =
-    status === 'connected'     ? '#00ff88' :
+    status === 'connected'     ? 'var(--gain)' :
     status === 'connecting'    ? '#fbbf24' :
     status === 'error'         ? '#ff0033' :
     status === 'unavailable'   ? '#f97316' : '#475569';
@@ -88,7 +88,7 @@ const WsStatusBar = memo(({ status }: { status: string }) => {
       />
       <span style={{ ...s.wsLabel, color }}>NUCLEAR WS: {label}</span>
       {status === 'unavailable'
-        ? <span style={{ ...s.wsNote, color: '#f97316' }}>Nuclear engine not loaded — restart server</span>
+        ? <span style={{ ...s.wsNote, color: 'var(--warn)' }}>Nuclear engine not loaded — restart server</span>
         : <span style={s.wsNote}>XAU/USD · OANDA · Paper Mode</span>
       }
     </div>
@@ -159,7 +159,7 @@ const NuclearDashboard = memo(() => {
           style={{
             padding: '4px 12px', borderRadius: 4,
             background: showExplainPanel ? 'rgba(139,92,246,0.15)' : 'rgba(255,255,255,0.04)',
-            border: `1px solid ${showExplainPanel ? '#8b5cf6' : '#1e293b'}`,
+            border: `1px solid ${showExplainPanel ? 'var(--accent)' : 'var(--raised)'}`,
             color: showExplainPanel ? 'var(--ai-model)' : 'var(--text-muted)',
             fontSize: 'var(--fs-label)', cursor: 'pointer', fontFamily: 'monospace',
             display: 'flex', alignItems: 'center', gap: 6,
@@ -206,7 +206,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', alignItems: 'center', gap: 8,
     padding: '4px 16px',
     background: '#060d18',
-    borderBottom: '1px solid #0a1628',
+    borderBottom: '1px solid var(--bg)',
     flexShrink: 0,
   },
   wsDot: {
@@ -224,12 +224,12 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', alignItems: 'center', gap: 10,
     padding: '8px 20px',
     background: 'rgba(255,0,51,0.15)',
-    borderBottom: '2px solid #ff0033',
+    borderBottom: '2px solid var(--loss)',
     flexShrink: 0,
   },
-  protectedIcon: { fontSize: 16 },
+  protectedIcon: { fontSize: 'var(--fs-value)'},
   protectedText: {
-    fontSize: 'var(--fs-body)', color: '#fca5a5', fontWeight: 700, letterSpacing: 0.5,
+    fontSize: 'var(--fs-body)', color: 'var(--loss)', fontWeight: 700, letterSpacing: 0.5,
   },
   contentArea: {
     flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0,
@@ -241,7 +241,7 @@ const s: Record<string, React.CSSProperties> = {
     width: 260,
     flexShrink: 0,
     overflowY: 'auto',
-    borderLeft: '1px solid #1a2e4a',
+    borderLeft: '1px solid var(--raised)',
     background: 'rgba(6,13,24,0.97)',
   },
 };

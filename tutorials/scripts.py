@@ -138,7 +138,7 @@ def parse(text: str) -> dict[int, dict[str, Any]]:
         number = int(match.group(1))
         title = match.group(2).strip()
         end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
-        body = text[match.end():end]
+        body = text[match.end() : end]
 
         # Split the episode body at its `### ` subsections.
         sections = list(_SECTION_RE.finditer(body))
@@ -148,7 +148,7 @@ def parse(text: str) -> dict[int, dict[str, Any]]:
             if name not in CONTENT_SECTIONS:
                 continue
             stop = sections[j + 1].start() if j + 1 < len(sections) else len(body)
-            section_body = body[section.end():stop]
+            section_body = body[section.end() : stop]
             # A `---` rule separating episodes is not part of any section.
             section_body = section_body.split("\n---", 1)[0]
             inner = _blocks(section_body)

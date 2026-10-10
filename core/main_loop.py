@@ -333,7 +333,12 @@ def _verify_model_registry() -> None:
             # artifact is fatal: we must not trade with an unverified model.
             _app_env = os.getenv("APP_ENV", "development").lower()
             _paper = os.getenv("PAPER_TRADING", "false").lower() in ("1", "true", "yes")
-            if _app_env == "production" and not _paper:
+            # A digest mismatch means the bytes are not the approved bytes. Paper mode
+            # may tolerate an artifact that is missing; it must never serve a tampered one.
+            from ml.model_registry import CHECKSUM_MISMATCH_MARKER
+
+            _mismatch = CHECKSUM_MISMATCH_MARKER in msg
+            if _app_env == "production" and (_mismatch or not _paper):
                 logger.critical(
                     "ModelRegistry: INTEGRITY FAILURE — %s. "
                     "The model artifact may be corrupted or tampered with. "

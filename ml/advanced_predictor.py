@@ -74,7 +74,9 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 # ── Constants ─────────────────────────────────────────────────────────────────
-_SAVED = Path(__file__).parent / "saved_models"
+from ml.model_paths import model_dir as _model_dir
+
+_SAVED = _model_dir()
 _MODEL_FILE = _SAVED / "advanced_oos.pkl"
 _META_FILE = _SAVED / "advanced_oos_meta.json"
 _SCALER_FILE = _SAVED / "feature_scaler.pkl"
@@ -206,7 +208,7 @@ class AdvancedPredictor:
         model_path: Path | None = None,
         min_bars: int = MIN_BARS,
     ) -> None:
-        self._model_path = model_path or _MODEL_FILE
+        self._model_path = model_path if model_path is not None else _MODEL_FILE
         self._min_bars = min_bars
         self._model: Any | None = None
         self._feature_names: list | None = None
@@ -325,8 +327,9 @@ class AdvancedPredictor:
 
     def _load_meta(self) -> None:
         try:
-            if _META_FILE.exists():
-                with Path(_META_FILE).open(encoding="utf-8") as f:
+            meta_file = self._model_path.parent / _META_FILE.name
+            if meta_file.exists():
+                with meta_file.open(encoding="utf-8") as f:
                     self._meta = json.load(f)
                 logger.debug(
                     "Model meta loaded: OOS accuracy=%.4f, AUC=%.4f",
@@ -615,12 +618,17 @@ class AdvancedPredictor:
         # A model trained on feature definitions that have since changed is
         # refused before any column is built or zero-filled.
         try:
-            from ml.feature_set import assert_feature_set_compatible
+            from ml.feature_set import FeatureSetMismatchError, assert_feature_set_compatible
 
             assert_feature_set_compatible(self._model)
-        except Exception as fs_exc:  # FeatureSetMismatchError — a refusal, reported
+        except FeatureSetMismatchError as fs_exc:
             logger.error("AdvancedPredictor: REFUSING %s — %s", symbol, fs_exc)
             return self._neutral(ohlcv, reason="feature_set_mismatch", t0=t0)
+        except Exception as fs_exc:
+            # Fail closed on any other error in the check itself: an unverifiable
+            # feature set is not scored either.
+            logger.error("AdvancedPredictor: feature-set check failed for %s — %s", symbol, fs_exc)
+            return self._neutral(ohlcv, reason="feature_set_check_error", t0=t0)
 
         if len(ohlcv) < self._min_bars:
             return self._neutral(

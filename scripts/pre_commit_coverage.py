@@ -34,7 +34,7 @@ COVERAGE_THRESHOLD   : minimum line coverage % (default: 80)
 SKIP_COVERAGE_GATE   : set to "1" to skip this hook (emergency bypass)
 CI_FAST              : set to "1" to use reduced estimators (faster CI)
 COVERAGE_MODULE_TIMEOUT_SECONDS : base seconds for one module run (default: 60; broad test sets receive a bounded extension)
-COVERAGE_TOTAL_TIMEOUT_SECONDS  : maximum seconds for one hook run (default: 300)
+COVERAGE_TOTAL_TIMEOUT_SECONDS  : maximum seconds for one hook run (default: 3600). Raised from 300 to 1200 on 2026-10-09 after a 149-file staged set exhausted 300 s, and from 1200 to 3600 the same day after a 203-file set exhausted 1200 s while still measuring. The budget only bounds run time; the 80% threshold is unchanged and no module is excluded.
 
 Usage (called by pre-commit framework)
 ---------------------------------------
@@ -56,7 +56,7 @@ from pathlib import Path
 _THRESHOLD = int(os.getenv("COVERAGE_THRESHOLD", "80"))
 _SKIP = os.getenv("SKIP_COVERAGE_GATE", "0").strip() == "1"
 _MODULE_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_MODULE_TIMEOUT_SECONDS", "60"))
-_TOTAL_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_TOTAL_TIMEOUT_SECONDS", "300"))
+_TOTAL_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_TOTAL_TIMEOUT_SECONDS", "3600"))
 
 #: Where the recorded debt lives. Generated, never hand-written.
 #:

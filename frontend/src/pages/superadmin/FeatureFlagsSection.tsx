@@ -100,7 +100,7 @@ const FeatureFlagsSection: React.FC = () => {
       {/* Summary */}
       <div style={{ display: 'flex', gap: 12, marginBottom: 20 }}>
         {[
-          { label: 'Total Flags',  value: flags.length,   color: '#3b82f6' },
+          { label: 'Total Flags',  value: flags.length,   color: 'var(--link)' },
           { label: 'Enabled',      value: enabledCount,   color: '#22c55e' },
           { label: 'Disabled',     value: disabledCount,  color: '#64748b' },
           { label: 'With Overrides', value: flags.filter(f => f.user_overrides > 0).length, color: '#f59e0b' },
@@ -110,13 +110,13 @@ const FeatureFlagsSection: React.FC = () => {
             borderTop: `3px solid ${s.color}`, borderRadius: 10, padding: '14px 16px',
           }}>
             <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>{s.label}</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: s.color, marginTop: 4 }}>{s.value}</div>
+            <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: s.color, marginTop: 4 }}>{s.value}</div>
           </div>
         ))}
       </div>
 
       {/* Global flags */}
-      <SectionCard title="Global Feature Flags" icon={<Flag size={18} aria-hidden />} accent="#3b82f6"
+      <SectionCard title="Global Feature Flags" icon={<Flag size={18} aria-hidden />} accent='var(--link)'
         subtitle="Changes take effect immediately for all users"
         actions={<ActionBtn label="Refresh" onClick={load} icon={<RefreshCw size={18} aria-hidden />} size="sm" />}>
         {flags.map(flag => (
@@ -130,7 +130,7 @@ const FeatureFlagsSection: React.FC = () => {
                 {flag.user_overrides > 0 && (
                   <span style={{
                     fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--warn)',
-                    background: '#78350f', border: '1px solid #d97706',
+                    background: 'var(--warn)', border: '1px solid #d97706',
                     borderRadius: 4, padding: '1px 6px',
                   }}>
                     {flag.user_overrides} override{flag.user_overrides !== 1 ? 's' : ''}
@@ -139,7 +139,7 @@ const FeatureFlagsSection: React.FC = () => {
                 {flag.rollout_pct < 100 && flag.enabled && (
                   <span style={{
                     fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--link)',
-                    background: '#1e3a5f', border: '1px solid #1d4ed8',
+                    background: 'var(--accent-soft)', border: '1px solid #1d4ed8',
                     borderRadius: 4, padding: '1px 6px',
                   }}>
                     {flag.rollout_pct}% rollout
@@ -162,7 +162,7 @@ const FeatureFlagsSection: React.FC = () => {
                 onKeyDown={e => !busy && (e.key === 'Enter' || e.key === ' ') && toggleFlag(flag.name, !flag.enabled)}
                 style={{
                   width: 44, height: 24, borderRadius: 12, flexShrink: 0,
-                  background: flag.enabled ? '#22c55e' : '#374151',
+                  background: flag.enabled ? 'var(--gain)' : '#374151',
                   position: 'relative', cursor: busy ? 'not-allowed' : 'pointer',
                   transition: 'background 0.2s', opacity: busy === flag.name ? 0.5 : 1,
                 }}
@@ -184,7 +184,7 @@ const FeatureFlagsSection: React.FC = () => {
       </SectionCard>
 
       {/* Per-user overrides */}
-      <SectionCard title="Per-User Flag Overrides" icon={<User size={18} aria-hidden />} accent="#f59e0b"
+      <SectionCard title="Per-User Flag Overrides" icon={<User size={18} aria-hidden />} accent="var(--warn)"
         subtitle="Override global flags for a specific user">
         <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
           <Input
@@ -234,7 +234,7 @@ const FeatureFlagsSection: React.FC = () => {
                     onKeyDown={e => !busy && (e.key === 'Enter' || e.key === ' ') && setUserOverride(flag.name, !effectiveValue)}
                     style={{
                       width: 44, height: 24, borderRadius: 12, flexShrink: 0,
-                      background: effectiveValue ? '#f59e0b' : '#374151',
+                      background: effectiveValue ? 'var(--warn)' : '#374151',
                       position: 'relative', cursor: 'pointer', transition: 'background 0.2s',
                       opacity: busy === `user-${flag.name}` ? 0.5 : 1,
                     }}

@@ -94,9 +94,7 @@ class _Redis:
 
 
 def _save(store):
-    store.save_account_snapshot(
-        balance=12000, orders=[], positions=[], trades=[], equity_history=[]
-    )
+    store.save_account_snapshot(balance=12000, orders=[], positions=[], trades=[], equity_history=[])
 
 
 def test_expired_lease_cannot_commit_a_paper_account_snapshot():

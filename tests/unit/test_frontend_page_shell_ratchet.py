@@ -28,6 +28,8 @@ from pathlib import Path
 
 import pytest
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "frontend_page_shell_ratchet.py"
 
@@ -352,3 +354,23 @@ def test_the_real_pages_still_measure_the_same_way():
     baseline = json.loads((Path(__file__).resolve().parents[2] / "docs" / "FRONTEND_PAGE_SHELL_DEBT.json").read_text())
     recorded = set(baseline.get("files", baseline))
     assert set(mod.measure()) == recorded
+
+
+def test_academy_renders_the_shell_and_the_checker_sees_it() -> None:
+    """Regression, 2026-10-09. `pages/Academy.tsx` imports PageShell and renders
+    `<PageShell>` at line 434, but the regex checker recorded it as off the
+    shell: a regex literal holding a backtick (line 81) and a backtick inside a
+    comment made the stripper read a template literal across the file, so the
+    element was blanked. The check now parses the TSX. This test reads the real
+    page, so it fails on the regex implementation (which returned False here).
+    """
+    academy = REPO_ROOT / "frontend" / "src" / "pages" / "Academy.tsx"
+    text = academy.read_text(encoding="utf-8")
+    assert "<PageShell" in text, "fixture is stale: Academy no longer renders PageShell"
+    assert _on_shell(text)
+
+
+def test_a_page_that_only_mentions_the_shell_in_a_string_is_still_off_it() -> None:
+    """The AST check requires a rendered element, not a word in a string."""
+    page = "const s = '<PageShell>';\nexport default function P() { return <div>{s}</div>; }\n"
+    assert not _on_shell(page)

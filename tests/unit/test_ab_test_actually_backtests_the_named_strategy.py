@@ -108,13 +108,23 @@ def test_an_unknown_strategy_name_says_what_is_available():
     assert "rsi" in str(exc.value)
 
 
-def test_a_dict_only_strategy_is_refused_with_a_reason_not_as_unknown():
-    """ "Exists but cannot be backtested" and "no such strategy" are different."""
+def test_an_unsupported_strategy_is_refused_with_a_reason_not_as_unknown(monkeypatch):
+    """ "Exists but cannot be backtested" and "no such strategy" are different.
+
+    The refusal mechanism is pinned with a synthetic UNSUPPORTED entry. The three
+    dict-analysis strategies (MovingAverageCrossover, SMCICTStrategy, ITS8OSStrategy)
+    are no longer refused: they are registered and reach the engine through
+    BacktestStrategyAdapter (see test_strategy_input_contracts). The earlier premise
+    that they were refused predates that adapter.
+    """
+    from strategies import registry
     from strategies.registry import UnknownStrategyError, build
 
+    monkeypatch.setitem(registry.UNSUPPORTED, "syntheticonly", "no bar-driven analysis path")
     with pytest.raises(UnknownStrategyError) as exc:
-        build("MovingAverageCrossover", "XAUUSD")
+        build("syntheticonly", "XAUUSD")
     assert "not backtestable" in str(exc.value)
+    assert "no bar-driven analysis path" in str(exc.value)
 
 
 def test_name_normalisation_accepts_the_forms_a_user_would_type():
@@ -131,6 +141,8 @@ def test_adapter_translates_a_dict_signal_into_an_engine_signal():
     from backtesting.strategy_adapter import BacktestStrategyAdapter
 
     class _AlwaysBuy:
+        # The adapter refuses a strategy with no declared input contract.
+        input_contract = "ohlcv_frame"
         name = "always-buy"
 
         def generate_signal(self, frame):
@@ -152,6 +164,9 @@ def test_adapter_does_not_pyramid_on_a_repeated_condition():
     from backtesting.strategy_adapter import BacktestStrategyAdapter
 
     class _AlwaysBuy:
+        # The adapter refuses a strategy with no declared input contract.
+        input_contract = "ohlcv_frame"
+
         def generate_signal(self, frame):
             return {"type": "BUY", "confidence": 0.9}
 
@@ -167,6 +182,9 @@ def test_adapter_marks_exits_so_the_whole_position_is_closed():
     from backtesting.strategy_adapter import BacktestStrategyAdapter
 
     class _Flip:
+        # The adapter refuses a strategy with no declared input contract.
+        input_contract = "ohlcv_frame"
+
         def __init__(self):
             self.calls = 0
 
@@ -189,6 +207,9 @@ def test_adapter_ignores_a_sell_while_flat_rather_than_shorting():
     from backtesting.strategy_adapter import BacktestStrategyAdapter
 
     class _AlwaysSell:
+        # The adapter refuses a strategy with no declared input contract.
+        input_contract = "ohlcv_frame"
+
         def generate_signal(self, frame):
             return {"type": "SELL", "confidence": 0.9}
 
@@ -213,6 +234,9 @@ def test_adapter_records_a_raising_strategy_instead_of_swallowing_it():
     from backtesting.strategy_adapter import BacktestStrategyAdapter
 
     class _Broken:
+        # The adapter refuses a strategy with no declared input contract.
+        input_contract = "ohlcv_frame"
+
         def generate_signal(self, frame):
             raise RuntimeError("boom")
 

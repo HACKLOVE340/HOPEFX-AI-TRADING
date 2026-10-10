@@ -29,6 +29,14 @@ All four now go through ``_cookies_require_secure()``, which reads ``APP_ENV``
 and falls back to ``ENVIRONMENT`` — the precedence ``api/admin.py`` and
 ``api/trading.py`` already use. (``login`` sets two cookies from one
 assignment, which is why five cookies come from four call sites.)
+
+Later, the cookie sites moved to ``_cookie_flags(request)``, which returns
+``(secure, samesite)``: behind an HTTPS-terminating proxy it emits
+``SameSite=None; Secure`` (required for cross-site iframe embedding), and on
+direct HTTP it uses the ``lax`` default from ``_cookie_samesite()``. ``Secure``
+still comes from ``_cookies_require_secure()`` — so the S-07 single-source-of-
+truth property is retained. The full policy and its behavioural tests are in
+``tests/unit/test_auth_cookie_policy_hybrid.py``.
 """
 
 from __future__ import annotations
@@ -124,17 +132,29 @@ class TestEverySetCookieUsesTheOneHelper:
             assert "secure" in names, f"set_cookie at line {call.lineno} sets no secure flag"
 
     def test_every_secure_assignment_comes_from_the_helper(self):
-        """Four assignments feed the five cookies — login sets two from one.
+        """The cookie sites feed from the helpers — never inline computation.
 
-        The helper is now ``_cookie_secure()`` (which wraps
-        ``_cookies_require_secure()`` and additionally forces Secure when
-        SameSite=None is requested — browsers reject None without it).
+        Two sanctioned helpers, one policy chain:
+          * ``_cookies_require_secure()`` — the original S-07 fix (env-based).
+          * ``_cookie_flags(request)`` — returns ``(secure, samesite)`` and
+            itself delegates to ``_cookies_require_secure()`` for the
+            direct-HTTP case; behind an HTTPS proxy it upgrades to
+            ``SameSite=None; Secure`` so embedded (cross-site iframe)
+            deployments keep working. Tuple-assigned as
+            ``_secure, _samesite = _cookie_flags(request)``.
         """
+
+        def _is_secure_target(t: ast.expr) -> bool:
+            if isinstance(t, ast.Name):
+                return t.id in ("secure", "_secure")
+            if isinstance(t, ast.Tuple):
+                return any(isinstance(e, ast.Name) and e.id in ("secure", "_secure") for e in t.elts)
+            return False
+
         assignments = [
             node
             for node in ast.walk(self._tree())
-            if isinstance(node, ast.Assign)
-            and any(isinstance(t, ast.Name) and t.id in ("secure", "_secure") for t in node.targets)
+            if isinstance(node, ast.Assign) and any(_is_secure_target(t) for t in node.targets)
         ]
         assert assignments, "no `secure = ...` assignment found — file restructured?"
         for node in assignments:
@@ -142,12 +162,23 @@ class TestEverySetCookieUsesTheOneHelper:
             assert (
                 isinstance(call, ast.Call)
                 and isinstance(call.func, ast.Name)
-                and call.func.id == "_cookie_secure"
+                and call.func.id in ("_cookies_require_secure", "_cookie_flags")
             ), (
                 f"the secure flag at line {node.lineno} is computed inline instead "
-                "of via _cookie_secure(); that divergence is exactly what "
-                "dropped Secure on refresh (S-07)."
+                "of via _cookies_require_secure()/_cookie_flags(); that divergence "
+                "is exactly what dropped Secure on refresh (S-07)."
             )
+
+    def test_cookie_flags_delegates_to_the_env_helper(self):
+        """_cookie_flags must not bypass _cookies_require_secure on plain HTTP."""
+        source = _ROUTER.read_text(encoding="utf-8")
+        start = source.index("def _cookie_flags(")
+        end = source.index("def _cookies_require_secure(", start)
+        body = source[start:end]
+        assert "_cookies_require_secure()" in body, (
+            "_cookie_flags must fall back to _cookies_require_secure() for "
+            "non-HTTPS requests so the S-07 env policy stays the single source."
+        )
 
 
 @pytest.mark.unit

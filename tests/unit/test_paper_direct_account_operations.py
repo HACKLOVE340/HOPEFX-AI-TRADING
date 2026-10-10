@@ -41,8 +41,7 @@ class _Snapshot:
     def has_open_position_for_symbol(self, symbol):
         normalized = symbol.replace("/", "").replace("_", "").upper()
         return any(
-            pos["symbol"].replace("/", "").replace("_", "").upper() == normalized
-            for pos in self.state["positions"]
+            pos["symbol"].replace("/", "").replace("_", "").upper() == normalized for pos in self.state["positions"]
         )
 
 
@@ -106,9 +105,7 @@ def test_feed_callback_restores_exposure_before_bracket_close(monkeypatch):
     assert stale_worker.positions == {}
     registry = AccountRegistry()
     registry._brokers["same-user"] = stale_worker
-    registry._on_price_tick(
-        SimpleNamespace(symbol="XAUUSD", bid=3410, ask=3410, mid=3410, timestamp=time.time())
-    )
+    registry._on_price_tick(SimpleNamespace(symbol="XAUUSD", bid=3410, ask=3410, mid=3410, timestamp=time.time()))
 
     assert store.state["positions"] == []
     assert len(store.state["trades"]) == 1
@@ -122,9 +119,7 @@ def test_feed_tick_does_not_snapshot_an_unexposed_account(monkeypatch):
     broker._redis_state = store
     registry = AccountRegistry()
     registry._brokers["same-user"] = broker
-    registry._on_price_tick(
-        SimpleNamespace(symbol="XAUUSD", bid=3410, ask=3410, mid=3410, timestamp=time.time())
-    )
+    registry._on_price_tick(SimpleNamespace(symbol="XAUUSD", bid=3410, ask=3410, mid=3410, timestamp=time.time()))
     assert store.saves == 0
 
 

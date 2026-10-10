@@ -74,7 +74,7 @@ const fmtMoney = (n: number, cur = 'USD') => {
 const fmtPct = (n: number) => (Number.isFinite(n) ? `${n.toFixed(1)}%` : '—');
 
 interface GaugeBarProps { label: string; value: number; max?: number; color?: string; unit?: string }
-const GaugeBar: React.FC<GaugeBarProps> = ({ label, value, max = 100, color = '#3b82f6', unit = '%' }) => {
+const GaugeBar: React.FC<GaugeBarProps> = ({ label, value, max = 100, color = 'var(--link)', unit = '%' }) => {
   const pct = Math.min((value / max) * 100, 100);
   const barColor = pct > 85 ? '#ef4444' : pct > 65 ? '#f59e0b' : color;
   return (
@@ -96,7 +96,7 @@ const GaugeBar: React.FC<GaugeBarProps> = ({ label, value, max = 100, color = '#
 interface AlertRowProps { level: 'info' | 'warn' | 'critical'; message: string }
 const AlertRow: React.FC<AlertRowProps> = ({ level, message }) => {
   const colors = {
-    info:     { bg: '#0c1a2e', border: '#1d4ed8', icon: <Info size={16} aria-hidden />, color: '#60a5fa' },
+    info:     { bg: '#0c1a2e', border: 'var(--accent)', icon: <Info size={16} aria-hidden />, color: 'var(--focus)' },
     warn:     { bg: '#1c1200', border: '#d97706', icon: <AlertTriangle size={16} aria-hidden />, color: '#fbbf24' },
     critical: { bg: '#1a0000', border: '#dc2626', icon: <Siren size={16} aria-hidden />, color: '#f87171' },
   }[level];
@@ -106,7 +106,7 @@ const AlertRow: React.FC<AlertRowProps> = ({ level, message }) => {
       background: colors.bg, border: `1px solid ${colors.border}`,
       borderRadius: 8, padding: '10px 14px', marginBottom: 8,
     }}>
-      <span style={{ fontSize: 14 }}>{colors.icon}</span>
+      <span style={{ fontSize: 'var(--fs-body)'}}>{colors.icon}</span>
       <span style={{ fontSize: 'var(--fs-body)', color: colors.color }}>{message}</span>
     </div>
   );
@@ -272,28 +272,28 @@ const OverviewSection: React.FC = () => {
 
       {/* KPI grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 14, marginBottom: 24 }}>
-        <KpiTile label="Total Users" onClick={() => navigateTo('users')} title="Open Users"        value={fmt(data.total_users)}          icon={<Users size={18} aria-hidden />} accent="#3b82f6" sub="all time" />
+        <KpiTile label="Total Users" onClick={() => navigateTo('users')} title="Open Users"        value={fmt(data.total_users)}          icon={<Users size={18} aria-hidden />} accent='var(--link)' sub="all time" />
         {/* trend was hardcoded "up", so a week with no signups still rendered an
             upward arrow next to "+0 this week". */}
-        <KpiTile label="Active (24h)" onClick={() => navigateTo('users')} title="Open Users"       value={fmt(data.active_users_24h)}     icon={<CircleDot size={18} aria-hidden />} accent="#22c55e" trend={data.new_users_7d > 0 ? "up" : data.new_users_7d < 0 ? "down" : undefined} trendValue={`${data.new_users_7d >= 0 ? "+" : ""}${data.new_users_7d} this week`} />
-        <KpiTile label="Revenue MTD" onClick={() => navigateTo('financial')} title="Open Financial"        value={fmtMoney(data.revenue_mtd, data.revenue_currency)} icon={<Banknote size={18} aria-hidden />} accent="#f59e0b" />
-        <KpiTile label="Trades Today" onClick={() => navigateTo('trading-engine')} title="Open Trading engine"       value={fmt(data.total_trades_today)}   icon={<BarChart3 size={18} aria-hidden />} accent="#8b5cf6" />
-        <KpiTile label="Open Positions" onClick={() => navigateTo('trading-engine')} title="Open Trading engine"     value={data.open_positions}            icon={<TrendingUp size={18} aria-hidden />} accent="#06b6d4" />
-        <KpiTile label="Active Sessions" onClick={() => navigateTo('security')} title="Open Security"    value={data.active_sessions}           icon={<Link2 size={18} aria-hidden />} accent="#ec4899" />
+        <KpiTile label="Active (24h)" onClick={() => navigateTo('users')} title="Open Users"       value={fmt(data.active_users_24h)}     icon={<CircleDot size={18} aria-hidden />} accent="var(--gain)" trend={data.new_users_7d > 0 ? "up" : data.new_users_7d < 0 ? "down" : undefined} trendValue={`${data.new_users_7d >= 0 ? "+" : ""}${data.new_users_7d} this week`} />
+        <KpiTile label="Revenue MTD" onClick={() => navigateTo('financial')} title="Open Financial"        value={fmtMoney(data.revenue_mtd, data.revenue_currency)} icon={<Banknote size={18} aria-hidden />} accent="var(--warn)" />
+        <KpiTile label="Trades Today" onClick={() => navigateTo('trading-engine')} title="Open Trading engine"       value={fmt(data.total_trades_today)}   icon={<BarChart3 size={18} aria-hidden />} accent='var(--accent)' />
+        <KpiTile label="Open Positions" onClick={() => navigateTo('trading-engine')} title="Open Trading engine"     value={data.open_positions}            icon={<TrendingUp size={18} aria-hidden />} accent='var(--link)' />
+        <KpiTile label="Active Sessions" onClick={() => navigateTo('security')} title="Open Security"    value={data.active_sessions}           icon={<Link2 size={18} aria-hidden />} accent="var(--warn)" />
         <KpiTile label="ML Accuracy" onClick={() => navigateTo('ml-ai')} title="Open ML & AI"        value={fmtPct((data.ml_model_accuracy ?? 0) * 100)} icon={<Brain size={18} aria-hidden />} accent="var(--ai-model)" />
-        <KpiTile label="Signals Today" onClick={() => navigateTo('ml-ai')} title="Open ML & AI"      value={fmt(data.signals_generated_today)} icon={<Radio size={18} aria-hidden />} accent="#34d399" />
+        <KpiTile label="Signals Today" onClick={() => navigateTo('ml-ai')} title="Open ML & AI"      value={fmt(data.signals_generated_today)} icon={<Radio size={18} aria-hidden />} accent="var(--gain)" />
       </div>
 
       {/* Infrastructure + Response */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
-        <SectionCard title="Infrastructure" icon={<Monitor size={18} aria-hidden />} accent="#3b82f6">
-          <GaugeBar label="CPU Usage"    value={data.cpu_pct}    color="#3b82f6" />
-          <GaugeBar label="Memory"       value={data.memory_pct} color="#8b5cf6" />
-          <GaugeBar label="DB Connections" value={data.db_connections} max={200} color="#06b6d4" unit="" />
-          <GaugeBar label="Redis Memory" value={data.redis_memory_mb} max={2048} color="#f59e0b" unit=" MB" />
+        <SectionCard title="Infrastructure" icon={<Monitor size={18} aria-hidden />} accent='var(--link)'>
+          <GaugeBar label="CPU Usage"    value={data.cpu_pct}    color='var(--link)' />
+          <GaugeBar label="Memory"       value={data.memory_pct} color='var(--accent)' />
+          <GaugeBar label="DB Connections" value={data.db_connections} max={200} color='var(--link)' unit="" />
+          <GaugeBar label="Redis Memory" value={data.redis_memory_mb} max={2048} color="var(--warn)" unit=" MB" />
         </SectionCard>
 
-        <SectionCard title="API Performance" icon={<Zap size={18} aria-hidden />} accent="#f59e0b">
+        <SectionCard title="API Performance" icon={<Zap size={18} aria-hidden />} accent="var(--warn)">
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             {[
               { label: 'Avg Response', value: `${data.avg_response_ms ?? 0}ms`, ok: (data.avg_response_ms ?? 0) < 200 },
@@ -306,7 +306,7 @@ const OverviewSection: React.FC = () => {
                 border: `1px solid ${m.ok ? '#16a34a33' : '#dc262633'}`,
               }}>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{m.label}</div>
-                <div style={{ fontSize: 18, fontWeight: 700, color: m.ok ? 'var(--gain)' : 'var(--loss)' }}>{m.value}</div>
+                <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: m.ok ? 'var(--gain)' : 'var(--loss)' }}>{m.value}</div>
               </div>
             ))}
           </div>
@@ -314,7 +314,7 @@ const OverviewSection: React.FC = () => {
       </div>
 
       {/* Quick actions */}
-      <SectionCard title="Quick Actions" icon={<Zap size={18} aria-hidden />} accent="#ef4444"
+      <SectionCard title="Quick Actions" icon={<Zap size={18} aria-hidden />} accent="var(--loss)"
         subtitle="Immediate platform controls — use with caution">
         <ActionBanner message={actionMsg} ok={actionMsgOk} />
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
@@ -335,7 +335,7 @@ const OverviewSection: React.FC = () => {
       </SectionCard>
 
       {/* ── Infrastructure Details ── */}
-      <SectionCard title="Infrastructure Details" icon={<Monitor size={18} aria-hidden />} accent="#06b6d4"
+      <SectionCard title="Infrastructure Details" icon={<Monitor size={18} aria-hidden />} accent='var(--link)'
         subtitle="Live metrics from infraHealth, Redis cache, database, and task queues"
         actions={
           <div style={{ display: 'flex', gap: 8 }}>
@@ -352,11 +352,11 @@ const OverviewSection: React.FC = () => {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
                 <div>
                   <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 10 }}>Server Resources</div>
-                  <GaugeBar label="CPU"          value={infra.health.cpu_pct}         color="#3b82f6" />
-                  <GaugeBar label="Memory"       value={infra.health.mem_pct}         color="#8b5cf6" />
-                  <GaugeBar label="Disk"         value={infra.health.disk_pct}        color="#f59e0b" />
-                  <GaugeBar label="Network In"   value={infra.health.network_in_mbps}  max={1000} color="#22c55e" unit=" Mbps" />
-                  <GaugeBar label="Network Out"  value={infra.health.network_out_mbps} max={1000} color="#06b6d4" unit=" Mbps" />
+                  <GaugeBar label="CPU"          value={infra.health.cpu_pct}         color='var(--link)' />
+                  <GaugeBar label="Memory"       value={infra.health.mem_pct}         color='var(--accent)' />
+                  <GaugeBar label="Disk"         value={infra.health.disk_pct}        color="var(--warn)" />
+                  <GaugeBar label="Network In"   value={infra.health.network_in_mbps}  max={1000} color="var(--gain)" unit=" Mbps" />
+                  <GaugeBar label="Network Out"  value={infra.health.network_out_mbps} max={1000} color='var(--link)' unit=" Mbps" />
                   <div style={{ marginTop: 8, display: 'flex', gap: 16 }}>
                     {[
                       { label: 'Load 1m',  v: (infra.health.load_avg_1m  ?? 0).toFixed(2) },
@@ -380,7 +380,7 @@ const OverviewSection: React.FC = () => {
                         {[
                           { label: 'Hit Rate',     value: `${(infra.cache.hit_rate_pct ?? 0).toFixed(1)}%`, color: (infra.cache.hit_rate_pct ?? 0) > 80 ? '#4ade80' : '#fbbf24' },
                           { label: 'Total Keys',   value: (infra.cache.total_keys   ?? 0).toLocaleString(), color: '#94a3b8' },
-                          { label: 'Memory',       value: `${infra.cache.memory_used_mb ?? 0} MB`,          color: '#60a5fa' },
+                          { label: 'Memory',       value: `${infra.cache.memory_used_mb ?? 0} MB`,          color: 'var(--focus)' },
                           { label: 'Evictions',    value: (infra.cache.evictions    ?? 0).toLocaleString(), color: (infra.cache.evictions ?? 0) > 100 ? '#f87171' : '#4ade80' },
                           { label: 'Clients',      value: infra.cache.connected_clients ?? 0,               color: '#94a3b8' },
                           { label: 'Ops/sec',      value: (infra.cache.ops_per_sec  ?? 0).toLocaleString(), color: 'var(--ai-model)' },
@@ -400,7 +400,7 @@ const OverviewSection: React.FC = () => {
                         {[
                           { label: 'Connections',  value: `${infra.db.active_connections ?? 0}/${infra.db.max_connections ?? 0}`, color: ((infra.db.active_connections ?? 0) / (infra.db.max_connections || 1)) > 0.8 ? '#f87171' : '#4ade80' },
                           { label: 'Avg Query',    value: `${(infra.db.query_time_avg_ms ?? 0).toFixed(1)}ms`,               color: (infra.db.query_time_avg_ms ?? 0) > 100 ? '#fbbf24' : '#4ade80' },
-                          { label: 'DB Size',      value: `${(infra.db.size_mb ?? 0).toFixed(0)} MB`,                        color: '#60a5fa' },
+                          { label: 'DB Size',      value: `${(infra.db.size_mb ?? 0).toFixed(0)} MB`,                        color: 'var(--focus)' },
                           { label: 'Slow Queries', value: infra.db.slow_queries ?? 0,                                        color: (infra.db.slow_queries ?? 0) > 0 ? '#f87171' : '#4ade80' },
                           { label: 'Deadlocks',    value: infra.db.deadlocks ?? 0,                                           color: (infra.db.deadlocks ?? 0) > 0 ? '#f87171' : '#4ade80' },
                         ].map(m => (

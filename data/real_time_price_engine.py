@@ -77,7 +77,7 @@ class Tick:
     ask_volume: float = 0.0
     # Where the tick came from: "websocket", "rest", or "simulated".  The
     # simulated feed sets this so no consumer can mistake model-generated
-    # prices for live market data (see data_feed/simulated_feed.py).
+    # prices for live market data (see tests/support/simulated_feed.py, dev/test only).
     source: str = "websocket"
 
     @property
@@ -277,6 +277,23 @@ class WebSocketPriceFeed(PriceFeedBase):
             ...  # nosec B110
         except Exception as e:
             logger.error("Receive loop error: %s", e)
+        finally:
+            # A stream that ends is not an active feed.
+            #
+            # `async for` returns silently when the server closes the socket
+            # cleanly — no exception, no error path — so without this the flag
+            # stayed True until someone called disconnect(), and nothing calls
+            # disconnect() when the *other* end goes away. Health output and
+            # every "is the feed up?" check read this flag, so a dead feed was
+            # indistinguishable from a live one in exactly the window those
+            # checks exist to catch.
+            #
+            # The reconnect loop in connect() sets it back to True once a new
+            # connection is established, so this does not fight reconnection —
+            # it only stops the interim from being reported as healthy.
+            if self.active:
+                logger.warning("WebSocket receive loop ended; marking feed inactive")
+            self.active = False
 
     async def _process_message(self, data: dict):
         """Process incoming message"""
@@ -567,7 +584,12 @@ class RealTimePriceEngine:
                                session_factory is provided (useful in tests)
     """
 
-    def __init__(self, config: dict[str, Any], session_factory=None):
+    def __init__(self, config: dict[str, Any], session_factory=None, simulated_feed=None):
+        """``simulated_feed`` is an optional dev/test harness object exposing the
+        simulated-feed interface (``register_callback``/``start``/``stop``/
+        ``get_ohlcv``/``get_last_price``/``get_status``). Production never passes
+        one, so the engine cannot serve model-generated prices by default.
+        See docs/audit/MERGE_AND_FIX_PLAN_2026-10-09.md (D1)."""
         self.config = config
         self.symbols = config.get("symbols", ["EURUSD", "XAUUSD"])
 
@@ -575,17 +597,15 @@ class RealTimePriceEngine:
         self._ws_feed = WebSocketPriceFeed(self.symbols, config)
         self._rest_feed = RESTPriceFeed(self.symbols, config)
 
-        # Last-resort simulated feed — a MOVING market when no real source is
-        # reachable, so charts, fills and pattern detection behave as they do
-        # against a live feed.  Ticks are labelled source="simulated".
-        # See data_feed/simulated_feed.py for the honesty rules.
-        from data_feed.simulated_feed import SimulatedPriceFeed
-
-        self._sim_feed = SimulatedPriceFeed(self.symbols, config)
-        # auto     — start the simulation only when no real tick has arrived
-        # simulated — always on (operator override for demos)
-        # off      — never; the old static-seed behaviour
-        self._feed_mode = os.getenv("PRICE_FEED_MODE", "auto").strip().lower()
+        # Simulated feed: dev/test only. The production engine has no simulated
+        # feed unless a harness injects one, and every simulated tick is labelled
+        # source="simulated".  Without an injected feed every simulated mode is a
+        # logged no-op, so no model-generated price can reach the app.
+        self._sim_feed = simulated_feed
+        # auto     — start the injected simulation only when no real tick has arrived
+        # simulated — always on, when a feed was injected (operator/harness override)
+        # off      — never (the default)
+        self._feed_mode = os.getenv("PRICE_FEED_MODE", "off").strip().lower()
         self._sim_start_after_s = float(os.getenv("SIMULATED_START_AFTER_S", "20"))
         self._sim_started = False
         self._sim_started_at: float | None = None
@@ -625,6 +645,13 @@ class RealTimePriceEngine:
         self._tick_buffer: deque = deque(maxlen=self._tick_batch_size * 4)
         self._tick_buffer_lock = asyncio.Lock()
 
+        # How many times OHLCV validation could not run at all. Kept as a
+        # counter rather than left to the logs alone because a log line nobody
+        # reads is not observability: this is checkable, and a non-zero value
+        # means the engine has been handing out no bars instead of unchecked
+        # ones, which an operator needs to be able to see.
+        self._ohlcv_validation_failures: int = 0
+
     async def start(self):
         """Start price engine"""
         logger.info("Starting price engine for %s symbols", len(self.symbols))
@@ -663,7 +690,8 @@ class RealTimePriceEngine:
 
         # Simulated-feed watchdog: starts the simulation when no real feed is
         # producing ticks, and stands it down when a real feed resumes.
-        self._sim_watchdog_task = asyncio.create_task(self._sim_watchdog_loop())
+        if self._sim_feed is not None:
+            self._sim_watchdog_task = asyncio.create_task(self._sim_watchdog_loop())
         if self._feed_mode == "simulated":
             await self._start_sim_feed()
 
@@ -763,11 +791,18 @@ class RealTimePriceEngine:
                     "source": getattr(tick, "source", "websocket"),
                 }
             )
-        except Exception as exc:  # noqa: BLE001 — never let publishing kill the feed
+        except Exception as exc:
             logger.debug("Sim tick event-bus publish failed: %s", exc)
 
     async def _start_sim_feed(self) -> None:
         if self._sim_started:
+            return
+        if self._sim_feed is None:
+            logger.error(
+                "PRICE_FEED_MODE=%s requested a simulated feed, but none is injected. "
+                "The simulated feed is dev/test-only; no simulated prices will be served.",
+                self._feed_mode,
+            )
             return
         self._sim_feed.register_callback(self._on_sim_tick)
         await self._sim_feed.start()
@@ -825,7 +860,7 @@ class RealTimePriceEngine:
                 await asyncio.sleep(5)
             except asyncio.CancelledError:
                 break
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.error("Sim watchdog loop error: %s", exc)
                 await asyncio.sleep(5)
 
@@ -866,7 +901,44 @@ class RealTimePriceEngine:
             await loop.run_in_executor(None, self._persist_tick_batch, batch)
             logger.debug("Tick flush: persisted %d ticks to DB", len(batch))
         except Exception as exc:
-            logger.error("Tick flush: DB write failed (%s) — %d ticks lost", exc, len(batch))
+            requeued, dropped = self._requeue_failed_batch(batch)
+            logger.error(
+                "Tick flush: DB write failed (%s) — %d ticks requeued for retry, %d lost (buffer full)",
+                exc,
+                requeued,
+                dropped,
+            )
+
+    def _requeue_failed_batch(self, batch: list) -> tuple[int, int]:
+        """Put a batch whose write failed back at the head of the buffer.
+
+        The batch has already been drained, so without this a failed write
+        loses it outright: popped from the buffer, handed to an insert that
+        raised, gone. A failed insert is usually transient — a locked table,
+        a reconnect in progress, a disk that clears — and the retry one flush
+        interval later succeeds. Discarding the batch treats every blip as
+        permanent, and the cost is not visible where it happens: a gap in the
+        tick table is indistinguishable from a market that did not trade, and
+        every backfill and OHLCV rollup built on that table inherits it
+        silently.
+
+        Returns ``(requeued, dropped)``. The buffer is finite, so an outage
+        that never clears cannot grow it without bound; when the batch will
+        not fit, the *oldest* ticks are the ones dropped, because of two ticks
+        that cannot both be kept the recent one is worth more. That same
+        bound is what stops a permanently unwritable row from wedging the
+        flush: new ticks keep evicting the old head, so the buffer stays a
+        moving window of the newest ticks rather than a backlog that never
+        drains.
+        """
+        capacity = self._tick_buffer.maxlen
+        combined = list(batch) + list(self._tick_buffer)  # oldest first
+        kept = combined[-capacity:] if capacity else combined
+        dropped = len(combined) - len(kept)
+
+        self._tick_buffer.clear()
+        self._tick_buffer.extend(kept)
+        return len(kept), dropped
 
     def _persist_tick_batch(self, batch: list) -> None:
         """
@@ -1172,7 +1244,10 @@ class RealTimePriceEngine:
         Validate a list of OHLCV namedtuples/objects.
 
         Converts to DataFrame, runs validate_ohlcv, then converts back.
-        Returns the original list unchanged if validation is unavailable.
+        Returns an empty list if validation is unavailable or fails: bars
+        that were never checked are not handed to a caller that will
+        trade on them. `self._ohlcv_validation_failures` counts how often
+        that happened, so the condition is observable rather than silent.
         """
         if not bars:
             return bars
@@ -1209,9 +1284,55 @@ class RealTimePriceEngine:
                             volume=row["volume"],
                         )
                     )
-            return validated if validated else bars
-        except Exception:  # nosec B110 — validation is non-fatal for live feed
-            return bars
+            if not validated:
+                # Every bar failed validation.
+                #
+                # This used to be `return validated if validated else bars`,
+                # which handed back the unvalidated input whenever validation
+                # removed everything. A caller cannot distinguish "these bars
+                # passed" from "these bars were so bad that all of them were
+                # removed, so here they are anyway", and they go on to feed
+                # strategies that place orders. A check that returns exactly
+                # what it rejected is worse than no check at all, because the
+                # caller believes the data was examined.
+                logger.warning(
+                    "OHLCV validation rejected every bar for %s (%d rows) — "
+                    "returning none rather than passing through unvalidated data",
+                    symbol,
+                    len(bars),
+                )
+                return []
+            return validated
+        except ImportError as exc:
+            # Validation could not run at all — a missing dependency, most
+            # likely. It is tempting to treat that as "non-fatal for the live
+            # feed" and carry on with the unchecked bars, and that is exactly
+            # what this branch used to do. It is how OHLCV validation was
+            # silently disabled for a period: the import failed, every bar was
+            # returned unverified, and the tests still passed because they were
+            # no longer exercising anything.
+            #
+            # The comment was half right — a validation crash should not take
+            # the feed down. It was wrong about the remedy. Not crashing is not
+            # the same as passing along data that was never checked.
+            self._ohlcv_validation_failures += 1
+            logger.critical(
+                "OHLCV validation unavailable for %s (%s) — returning no bars rather than %d unvalidated ones",
+                symbol,
+                exc,
+                len(bars),
+            )
+            return []
+        except Exception as exc:
+            self._ohlcv_validation_failures += 1
+            logger.error(
+                "OHLCV validation failed for %s (%s: %s) — returning no bars rather than %d unvalidated ones",
+                symbol,
+                type(exc).__name__,
+                exc,
+                len(bars),
+            )
+            return []
 
     async def _monitor_loop(self):
         """Monitor feed health"""
@@ -1253,12 +1374,8 @@ class RealTimePriceEngine:
             "feed_mode": self._feed_mode,
             "simulated_active": self._sim_started,
             "simulated_status": self._sim_feed.get_status() if self._sim_started else None,
-            "last_real_tick_age_s": (
-                round(now - self._last_real_tick_at, 1) if self._last_real_tick_at else None
-            ),
-            "last_sim_tick_age_s": (
-                round(now - self._last_sim_tick_at, 1) if self._last_sim_tick_at else None
-            ),
+            "last_real_tick_age_s": (round(now - self._last_real_tick_at, 1) if self._last_real_tick_at else None),
+            "last_sim_tick_age_s": (round(now - self._last_sim_tick_at, 1) if self._last_sim_tick_at else None),
         }
 
 

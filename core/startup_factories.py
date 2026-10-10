@@ -1028,9 +1028,7 @@ async def init_ai_triggered_tasks(s: Any) -> Any:
     s.background_tasks.append(task)
     s.ai_triggered_task_dispatcher = dispatcher
     s.ai_triggered_task_registry = registry
-    log_activity(
-        f"AI event-triggered task dispatcher started — 1 reviewed task, every {interval_s:.2f}s"
-    )
+    log_activity(f"AI event-triggered task dispatcher started — 1 reviewed task, every {interval_s:.2f}s")
     return task
 
 
@@ -1164,8 +1162,7 @@ async def init_ai_memory(s: Any) -> Any:
     store.set_backend(SqlMemoryBackend(session_factory))
     tiers.set_backend(SqlOperatorMemoryBackend(session_factory))
     log_activity(
-        "AI memory bound to durable SQL stores "
-        "(department + operator tiers; working memory remains turn-local)"
+        "AI memory bound to durable SQL stores (department + operator tiers; working memory remains turn-local)"
     )
     return session_factory
 
@@ -2615,8 +2612,9 @@ async def init_trade_executor(s: Any) -> Any:
     # Share the PositionManager's Redis store so order intents are journalled
     # before submission. Without it, a crash between the broker ack and
     # add_position leaves a live position nothing local ever recorded — see
-    # docs/HARDENING_BACKLOG.md S7-02. None in dev/paper, which the executor
-    # reports at WARNING rather than refusing to trade.
+    # docs/HARDENING_BACKLOG.md S7-02. None in dev/paper, which may operate
+    # without journalling; configured live broker mode fails closed if no
+    # durable intent journal is available.
     state_store = None
     try:
         from execution.position_manager import position_manager as _pm
@@ -3188,6 +3186,7 @@ async def init_reconciler(s: Any) -> Any:
     r = PositionReconciler(
         session_factory=s.db_session_factory,
         broker=getattr(s, "broker", None),
+        risk_manager=getattr(s, "risk_manager", None),
         ws_manager=getattr(s, "ws_manager", None),
         interval_seconds=interval,
     )

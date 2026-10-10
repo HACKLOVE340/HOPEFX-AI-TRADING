@@ -239,11 +239,11 @@ const CorrelationDashboard: React.FC = () => {
                 <div style={{ fontSize:'var(--fs-display)', fontWeight:800, color: cot.sentiment==='BULLISH' ? 'var(--gain)' : 'var(--loss)' }}>
                   {cot.sentiment}
                 </div>
-                <div style={{ fontSize:14, color:'var(--text-muted)', marginTop:4 }}>{cot.sentiment_strength}</div>
+                <div style={{ fontSize: 'var(--fs-body)', color:'var(--text-muted)', marginTop:4 }}>{cot.sentiment_strength}</div>
               </div>
               <div style={s.cotRow}>
                 <span style={s.cotLabel}>Net Long</span>
-                <span style={{ fontSize:18, fontWeight:700, color: (cot.net_speculator_long ?? 0) > 0 ? 'var(--gain)' : 'var(--loss)' }}>
+                <span style={{ fontSize: 'var(--fs-title)', fontWeight:700, color: (cot.net_speculator_long ?? 0) > 0 ? 'var(--gain)' : 'var(--loss)' }}>
                   {(cot.net_speculator_long ?? 0) > 0 ? '+' : ''}{(cot.net_speculator_long ?? 0).toLocaleString()}
                 </span>
               </div>
@@ -294,16 +294,16 @@ const s: Record<string, React.CSSProperties> = {
   page: { minHeight:'100vh', background:'var(--surface)', color:'var(--text-strong)', fontFamily:"'Inter',system-ui,sans-serif", padding:24 },
   header: { display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:24, flexWrap:'wrap', gap:12 },
   title: { fontSize: 'var(--fs-hero)', fontWeight:700, margin:0 },
-  subtitle: { fontSize:14, color:'var(--text-dim)', marginTop:4 },
+  subtitle: { fontSize: 'var(--fs-body)', color:'var(--text-dim)', marginTop:4 },
   grid: { display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))', gap:20 },
   card: { background:'var(--raised)', borderRadius:12, padding:24, border:'1px solid var(--border-strong)' },
   cardTitle: { fontSize: 'var(--fs-body)', fontWeight:600, color:'var(--text-dim)', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:16 },
   mth: { padding:'8px 12px', color:'var(--text-muted)', fontWeight:600, textAlign:'center', whiteSpace:'nowrap', borderBottom:'1px solid var(--border-strong)' },
   mtd: { padding:'8px 12px', textAlign:'center', borderBottom:'1px solid var(--hairline)' },
-  cotRow: { display:'flex', justifyContent:'space-between', alignItems:'center', padding:'8px 0', borderBottom:'1px solid var(--hairline)', fontSize:14 },
+  cotRow: { display:'flex', justifyContent:'space-between', alignItems:'center', padding:'8px 0', borderBottom:'1px solid var(--hairline)', fontSize: 'var(--fs-body)'},
   cotLabel: { color:'var(--text-muted)', fontSize: 'var(--fs-body)'},
   wBtn: { background:'var(--raised)', border:'1px solid var(--border-strong)', borderRadius:6, color:'var(--text-muted)', padding:'5px 10px', fontSize: 'var(--fs-body)', cursor:'pointer' },
-  wBtnActive: { background:'#3b82f6', border:'1px solid #3b82f6', color:'#fff' },
+  wBtnActive: { background:'var(--link)', border:'1px solid #3b82f6', color:'#fff' },
   dim: { color:'var(--text-faint)', textAlign:'center', padding:48 },
 };
 

@@ -41,15 +41,15 @@
    */
   :root,
   [data-theme="dark"] {
-    --bg:            #05070d;
-    --surface:       #0a0e18;
-    --raised:        #0f1523;
-    --border:        #1b2433;
-    --text:          #dbe3ee;
-    --text-muted:    #7286a0;
-    --accent:        #f0b429;
-    --bull:          #00e676;
-    --bear:          #ff1744;
+    --bg:            #0e1013;
+    --surface:       #14171b;
+    --raised:        #1a1e24;
+    --border:        #23272e;
+    --text:          #e9eaec;
+    --text-muted:    #7a8087;
+    --accent:        #c9a96a;
+    --bull:          #22c55e;
+    --bear:          #f43f5e;
 
     /* ── Added 2026-09-11 ──────────────────────────────────────────────────
        Eight tokens for meanings the twelve originals had no word for, which
@@ -61,18 +61,18 @@
        nothing to say which was which, so every screen picked a different one.
        Two greys with named jobs replace four without. */
 
-    --text-strong:   #f7f9fc;   /* figures and headings, above --text        */
-    --text-dim:      #93a1b5;   /* secondary text                           */
-    --hairline:      #121926;   /* dividers and quiet edges, below --border  */
-    --surface-hover: #131a28;   /* hover fill                               */
-    --link:          #7cc0ff;   /* interactive text                         */
+    --text-strong:   #f7f8f9;   /* figures and headings, above --text        */
+    --text-dim:      #a8adb5;   /* secondary text                           */
+    --hairline:      #1b1f24;   /* dividers and quiet edges, below --border  */
+    --surface-hover: #1d2127;   /* hover fill                               */
+    --link:          #d9be8c;   /* interactive text                         */
 
     /* Money moving, at the saturation a dark ground can carry. --bull and
        --bear stay as they are: those are the tick-flash colours, where a
        brief full-strength flash is the point. */
-    --gain:          #3ddc97;
-    --loss:          #ff5c6c;
-    --warn:          #f5b84b;   /* needs attention, not yet a loss          */
+    --gain:          #2fbf71;
+    --loss:          #e5484d;
+    --warn:          #f5a524;   /* needs attention, not yet a loss          */
     /* Navigation row height. Pro-max on a mouse, thumb-sized on touch — the
        media query below raises it rather than the sidebar guessing which it
        has. A touch target is never traded away for density. */
@@ -120,10 +120,11 @@
        less of it. */
 
     /* Surfaces the original set had no word for. */
-    --sunken:        #020408;   /* below --bg: wells, inputs, code          */
-    --border-strong: #2a3648;   /* emphasis edge, above --border            */
-    --accent-soft:   rgba(240, 180, 41, .13);
-    --accent-ink:    #1a1203;
+    --sunken:        #0a0c0f;   /* below --bg: wells, inputs, code          */
+    --border-strong: #343a43;   /* emphasis edge, above --border            */
+    --accent-soft:   rgba(201, 169, 106, .14);
+    --accent-ink:    #14100a;
+    --accent-edge:   #57492e;   /* accent mixed toward border, plain value  */
 
     /* ── The page ground ──────────────────────────────────────────────────
        `AppBackground` is a fixed, inset-0 layer on every authenticated route,
@@ -132,14 +133,14 @@
        stayed navy. A white sidebar on a dark page is what that looked like.
        These are the same three stops plus the four aurora tints and the grid,
        as tokens, so both themes own them. */
-    --ground-base:   #0a1424;
-    --ground-mid:    #0a0f1c;
-    --ground-deep:   #06090f;
-    --ground-glow-a: rgba(37, 99, 235, .22);
-    --ground-glow-b: rgba(99, 102, 241, .16);
-    --ground-glow-c: rgba(34, 211, 238, .12);
-    --ground-glow-d: rgba(240, 180, 41, .10);
-    --ground-grid:   rgba(120, 150, 210, .05);
+    --ground-base:   #101215;
+    --ground-mid:    #0d0f12;
+    --ground-deep:   #0a0c0e;
+    --ground-glow-a: rgba(201, 169, 106, .10);
+    --ground-glow-b: rgba(201, 169, 106, .06);
+    --ground-glow-c: rgba(233, 234, 236, .03);
+    --ground-glow-d: rgba(201, 169, 106, .08);
+    --ground-grid:   rgba(233, 234, 236, .04);
     --orb-blue:      rgba(59, 130, 246, .42);
     --orb-indigo:    rgba(99, 102, 241, .30);
     --orb-cyan:      rgba(34, 211, 238, .26);
@@ -150,28 +151,28 @@
        cyan skull is unambiguous where a red brow on a red skull is decoration.
        Read at runtime by PresenceCore, because a canvas is not the cascade and
        cannot resolve a var() on its own. */
-    --holo:          #2bd8f0;
-    --holo-bright:   #a9f2fb;
+    --holo:          #c9a96a;
+    --holo-bright:   #e3c584;
     --orb-gold:      rgba(240, 180, 41, .16);
     --spark-up:      #3ddc97;
     --spark-down:    #ff5c6c;
     --spark-a:       #7cc0ff;
     --spark-b:       #f0b429;
     /* Vignette — darkens the edges on dark, lifts them on light. */
-    --ground-vignette:        rgba(3, 6, 12, .55);
-    --ground-vignette-strong: rgba(3, 6, 12, .72);   /* text ON --accent                         */
+    --ground-vignette:        rgba(5, 6, 8, .55);
+    --ground-vignette-strong: rgba(5, 6, 8, .72);   /* text ON --accent                         */
     /* Text on a saturated danger fill. Near-white in EVERY theme, because the
        fill is red in every theme — reaching for --text-strong here puts
        near-black on red the moment the light palette loads. */
     --on-danger:     #fff6f6;
-    --focus:         #58b6ff;   /* focus ring, never reused as decoration   */
-    --overlay:       rgba(2, 6, 14, .62);
+    --focus:         #e3c584;   /* focus ring, never reused as decoration   */
+    --overlay:       rgba(5, 6, 8, .62);
     --info:          #7dd3fc;   /* neutral notice, not a gain and not a loss */
     /* Referenced by .stat-tile-label since that component was written and
        declared nowhere, so the label inherited its colour instead of
        receding. Fainter than --text-muted, for a label whose value is the
        thing being read. */
-    --text-faint:    #5b6d86;
+    --text-faint:    #6e7681;
 
     /* ── Service health ────────────────────────────────────────────────────
        Separate names from --gain/--loss even where the hue is close, for the
@@ -229,6 +230,11 @@
     --pad-card: 14px;   /* card and panel padding                           */
     --pad-row:   9px;   /* table row vertical padding                       */
     --gap-grid: 10px;   /* gap between sibling cards                        */
+    /* status chips and pills: 2px top/bottom, 6px left/right. Identical at
+       every tier on purpose: the pill keeps its look, and the value is now a
+       token the density control can reach (owner decision, 2026-10-09). */
+    --pad-chip-y: 2px;
+    --pad-chip-x: 6px;
 
     /* Radii and elevation. Border, fill, radius and shadow each say
        "separate object" — spend them by role rather than stamping one of
@@ -278,47 +284,48 @@
      meaning and gains contrast: #00e676 on white fails WCAG AA outright.
      ═══════════════════════════════════════════════════════════════════════ */
   :root[data-theme="light"] {
-    --bg:            #f6f7fa;
+    --bg:            #f4f2ee;
     --surface:       #ffffff;
     --raised:        #ffffff;
-    --sunken:        #eef1f6;
-    --border:        #d8dee8;
-    --border-strong: #b8c2d0;
-    --hairline:      #e6eaf1;
-    --surface-hover: #f1f4f9;
-    --text:          #1f2937;
-    --text-strong:   #0b1220;
-    --text-dim:      #4a5768;
-    --text-muted:    #5b6b7a;
-    --text-faint:    #6b7a8c;
-    --accent:        #8a5a00;
-    --accent-soft:   rgba(138, 90, 0, .10);
+    --sunken:        #eceae5;
+    --border:        #dcd8d0;
+    --border-strong: #bfbab0;
+    --hairline:      #e8e5df;
+    --surface-hover: #f1efea;
+    --text:          #23211c;
+    --text-strong:   #121110;
+    --text-dim:      #57534a;
+    --text-muted:    #6b675f;
+    --text-faint:    #7d786f;
+    --accent:        #8a6d2f;
+    --accent-soft:   rgba(138, 109, 47, .12);
     --accent-ink:    #ffffff;
+    --accent-edge:   #c4b285;
     --on-danger:     #fff6f6;
-    --link:          #1d4ed8;
-    --focus:         #1d4ed8;
-    --overlay:       rgba(15, 23, 42, .38);
+    --link:          #7a5a17;
+    --focus:         #8a6d2f;
+    --overlay:       rgba(28, 25, 18, .38);
     --info:          #0369a1;
 
     /* The same ground, lit. Not an inversion: the aurora tints keep their hue
        and lose most of their weight, because a wash that reads as depth on a
        near-black ground reads as dirt on paper. */
     --ground-base:   #ffffff;
-    --ground-mid:    #f8f9fc;
-    --ground-deep:   #eef1f6;
-    --ground-glow-a: rgba(37, 99, 235, .07);
-    --ground-glow-b: rgba(99, 102, 241, .05);
-    --ground-glow-c: rgba(14, 165, 233, .05);
-    --ground-glow-d: rgba(138, 90, 0, .05);
-    --ground-grid:   rgba(30, 58, 110, .05);
+    --ground-mid:    #f7f5f1;
+    --ground-deep:   #efece6;
+    --ground-glow-a: rgba(138, 109, 47, .06);
+    --ground-glow-b: rgba(138, 109, 47, .04);
+    --ground-glow-c: rgba(35, 33, 28, .03);
+    --ground-glow-d: rgba(138, 109, 47, .05);
+    --ground-grid:   rgba(87, 83, 74, .05);
     --orb-blue:      rgba(59, 130, 246, .12);
     --orb-indigo:    rgba(99, 102, 241, .10);
     --orb-cyan:      rgba(14, 165, 233, .09);
 
     /* Light theme: the same hologram against a pale ground needs to be darker,
        not brighter. A #2bd8f0 wireframe on #f6f7fa is invisible. */
-    --holo:          #0b7c92;
-    --holo-bright:   #0e9fbc;
+    --holo:          #8a6d2f;
+    --holo-bright:   #a98b3f;
     --orb-gold:      rgba(138, 90, 0, .07);
     --spark-up:      #047857;
     --spark-down:    #b91c1c;
@@ -332,9 +339,9 @@
        by lightness as well as hue. */
     --bull:  #0b8f5a;
     --bear:  #c22f2f;
-    --gain:  #047857;
-    --loss:  #b91c1c;
-    --warn:  #92620a;
+    --gain:  #178a50;
+    --loss:  #c6373c;
+    --warn:  #9a7010;
 
     /* Support desk keeps its meanings: waiting amber, mine accent, theirs
        slate, done receded, urgent its own severity. */
@@ -389,28 +396,29 @@
      unambiguous, and design_tokens.test.ts fails if this block reaches them.
      ═══════════════════════════════════════════════════════════════════════ */
   [data-surface="ai"] {
-    --bg:            #05080f;
-    --surface:       #080d17;
-    --raised:        #0c1422;
-    --sunken:        #03060b;
-    --border:        rgba(94, 234, 255, .15);
-    --border-strong: rgba(94, 234, 255, .30);
-    --hairline:      rgba(94, 234, 255, .08);
-    --surface-hover: #0e1726;
-    --text:          #dce6f2;
-    --text-strong:   #f2f7ff;
-    --text-dim:      #93a4bc;
-    --text-muted:    #6b7c95;
-    --text-faint:    #55657e;
-    --accent:        #5eeaff;
-    --accent-soft:   rgba(94, 234, 255, .10);
-    --accent-ink:    #03161c;
-    --link:          #8bb8ff;
-    --focus:         #5eeaff;
+    --bg:            #0b0d10;
+    --surface:       #101318;
+    --raised:        #161a20;
+    --sunken:        #08090c;
+    --border:        rgba(201, 169, 106, .15);
+    --border-strong: rgba(201, 169, 106, .30);
+    --hairline:      rgba(201, 169, 106, .08);
+    --surface-hover: #171b21;
+    --text:          #e9eaec;
+    --text-strong:   #f7f8f9;
+    --text-dim:      #a8adb5;
+    --text-muted:    #7a8087;
+    --text-faint:    #6e7681;
+    --accent:        #c9a96a;
+    --accent-soft:   rgba(201, 169, 106, .10);
+    --accent-ink:    #14100a;
+    --accent-edge:   rgba(201, 169, 106, .35);
+    --link:          #d9be8c;
+    --focus:         #e3c584;
     --ai-model:      #a78bfa;
-    --ok:            #4ce0a3;
-    --degraded:      #ffc766;
-    --failed:        #ff7a86;
+    --ok:            #2fbf71;
+    --degraded:      #f5a524;
+    --failed:        #e5484d;
     --e-1: 0 1px 2px rgba(0, 0, 0, .55);
     --e-2: 0 1px 2px rgba(0, 0, 0, .55), 0 10px 30px -14px rgba(0, 0, 0, .85);
     --e-3: 0 28px 70px -24px rgba(0, 0, 0, .90);
@@ -460,6 +468,8 @@
     --pad-card:   14px;
     --pad-row:     9px;
     --gap-grid:   10px;
+    --pad-chip-y:  2px;
+    --pad-chip-x:  6px;
     --lh-body:    1.5;
   }
 
@@ -477,6 +487,8 @@
     --pad-card:   10px;
     --pad-row:     5px;
     --gap-grid:    7px;
+    --pad-chip-y:  2px;
+    --pad-chip-x:  6px;
     --sp-4:        9px;
     --sp-5:       12px;
     --sp-6:       16px;
@@ -497,6 +509,8 @@
     --pad-card:   20px;
     --pad-row:    12px;
     --gap-grid:   16px;
+    --pad-chip-y:  2px;
+    --pad-chip-x:  6px;
     --sp-4:       14px;
     --sp-5:       20px;
     --sp-6:       26px;
@@ -1310,7 +1324,9 @@
 
 .stat-tile[data-tier="1"] {
   background: var(--raised);
-  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  /* Accent-tinted edge, pre-mixed to plain rgba: the iPad renderer drops
+     color-mix(), so the tint is computed here once, by hand. */
+  border-color: rgba(201,169,106,0.45);
 }
 
 .stat-tile[data-tier="3"] {

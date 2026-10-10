@@ -1,7 +1,8 @@
 """Measure every route and the page behind it — the instrument for the all-pages walk."""
+
 from __future__ import annotations
 import re
-from collections import Counter
+import tempfile
 from pathlib import Path
 
 FE = Path("/home/user/HOPEFX-AI-TRADING/frontend")
@@ -18,16 +19,20 @@ routes = []
 for m in re.finditer(r"<Route\s+path=\{?['\"]([^'\"]+)['\"]\}?\s+element=\{([^\n]*?)\}\s*/>", APP):
     path, element = m.group(1), m.group(2)
     comp = re.search(r"<([A-Z]\w+)\s*/>", element)
-    routes.append({
-        "path": path,
-        "component": comp.group(1) if comp else None,
-        "raw": element,
-        "gated": bool(re.search(r"gated\(", element)),
-        "auth": "AuthGuard" in element,
-        "redirect": "Navigate" in element,
-    })
+    routes.append(
+        {
+            "path": path,
+            "component": comp.group(1) if comp else None,
+            "raw": element,
+            "gated": bool(re.search(r"gated\(", element)),
+            "auth": "AuthGuard" in element,
+            "redirect": "Navigate" in element,
+        }
+    )
 
-PLACEHOLDER = re.compile(r"coming soon|not implemented|TODO|FIXME|lorem ipsum|placeholder text|🚧|under construction|WIP\b", re.I)
+PLACEHOLDER = re.compile(
+    r"coming soon|not implemented|TODO|FIXME|lorem ipsum|placeholder text|🚧|under construction|WIP\b", re.I
+)
 API_CALL = re.compile(
     r"\bapi\s*\.\s*(?:get|post|put|patch|delete)\b"
     r"|\b\w+Api\s*\.\s*\w+"
@@ -36,6 +41,7 @@ API_CALL = re.compile(
     r"|usePositions\(|usePricingPlans\(|useDataFreshness\("
     r"|getApiBase\(\)|fetch\("
 )
+
 
 def page_file(module: str) -> Path | None:
     for base in (SRC, SRC / "pages"):
@@ -46,6 +52,7 @@ def page_file(module: str) -> Path | None:
     hits = list(SRC.rglob(Path(rel).name + ".tsx")) + list(SRC.rglob(Path(rel).name + ".ts"))
     return hits[0] if hits else None
 
+
 tests_dir = SRC / "test"
 test_text = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in tests_dir.glob("*.test.*"))
 
@@ -54,16 +61,20 @@ for r in routes:
     comp, path = r["component"], r["path"]
     f = page_file(lazy[comp]) if comp in lazy else None
     body = f.read_text(encoding="utf-8", errors="ignore") if f else ""
-    rows.append({
-        **r,
-        "file": str(f.relative_to(FE)) if f else "",
-        "lines": body.count("\n") + 1 if body else 0,
-        "api": len(API_CALL.findall(body)),
-        "todo": len(PLACEHOLDER.findall(body)),
-        "tested": (comp in test_text) if comp else False,
-    })
+    rows.append(
+        {
+            **r,
+            "file": str(f.relative_to(FE)) if f else "",
+            "lines": body.count("\n") + 1 if body else 0,
+            "api": len(API_CALL.findall(body)),
+            "todo": len(PLACEHOLDER.findall(body)),
+            "tested": (comp in test_text) if comp else False,
+        }
+    )
 
-print(f"routes {len(rows)} · lazy components {len(lazy)} · distinct page files {len({r['file'] for r in rows if r['file']})}")
+print(
+    f"routes {len(rows)} · lazy components {len(lazy)} · distinct page files {len({r['file'] for r in rows if r['file']})}"
+)
 print(f"routes without a resolved page file: {[r['path'] for r in rows if not r['file']]}")
 print(f"redirect-only routes: {[r['path'] for r in rows if r['redirect']]}")
 suspicious = [r for r in rows if r["file"] and (r["api"] == 0 or r["todo"] or not r["tested"])]
@@ -71,8 +82,15 @@ print(f"\nroutes whose page has no data call, a TODO/placeholder, or no test: {l
 print(f"{'path':34}{'lines':>6}{'api':>5}{'todo':>5}  tested  page")
 for r in suspicious:
     flag = "no-api" if r["api"] == 0 else ""
-    print(f"{r['path']:34}{r['lines']:>6}{r['api']:>5}{r['todo']:>5}  {'yes' if r['tested'] else 'NO ':>6}  {r['file']} {flag}")
+    print(
+        f"{r['path']:34}{r['lines']:>6}{r['api']:>5}{r['todo']:>5}  {'yes' if r['tested'] else 'NO ':>6}  {r['file']} {flag}"
+    )
 
-out = Path("/tmp/pages.tsv")
-out.write_text("\n".join(f"{r['path']}\t{r['component']}\t{r['file']}\t{r['lines']}\t{r['api']}\t{r['todo']}\t{r['tested']}" for r in rows))
+out = Path(tempfile.gettempdir()) / "pages.tsv"
+out.write_text(
+    "\n".join(
+        f"{r['path']}\t{r['component']}\t{r['file']}\t{r['lines']}\t{r['api']}\t{r['todo']}\t{r['tested']}"
+        for r in rows
+    )
+)
 print(f"\nwritten {out}")

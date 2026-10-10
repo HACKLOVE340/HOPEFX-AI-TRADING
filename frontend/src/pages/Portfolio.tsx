@@ -273,10 +273,10 @@ const TradeHistory: React.FC = () => {
 
   const FILTERS: { id: TradeFilter; label: string; icon?: React.ReactNode; color: string }[] = [
     { id: 'all',   label: 'ALL',     color: '#64748b' },
-    { id: 'long',  label: '▲ LONG',  color: '#00e676' },
-    { id: 'short', label: '▼ SHORT', color: '#ff1744' },
-    { id: 'win',   label: 'WINS',    icon: <Check size="1em" aria-hidden="true" />, color: '#00e676' },
-    { id: 'loss',  label: 'LOSSES',  icon: <X size="1em" aria-hidden="true" />,     color: '#ff1744' },
+    { id: 'long',  label: '▲ LONG',  color: 'var(--gain)' },
+    { id: 'short', label: '▼ SHORT', color: 'var(--loss)' },
+    { id: 'win',   label: 'WINS',    icon: <Check size="1em" aria-hidden="true" />, color: 'var(--gain)' },
+    { id: 'loss',  label: 'LOSSES',  icon: <X size="1em" aria-hidden="true" />,     color: 'var(--loss)' },
   ];
 
   const dateInputStyle: React.CSSProperties = {
@@ -318,7 +318,7 @@ const TradeHistory: React.FC = () => {
             background: filter === id ? `${color}18` : 'transparent',
             border: `1px solid ${filter === id ? `${color}50` : 'var(--border)'}`,
             color: filter === id ? color : 'var(--text-faint)',
-            fontSize: 9, fontWeight: 700, letterSpacing: 0.8, cursor: 'pointer',
+            fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: 0.8, cursor: 'pointer',
           }}
         >
           {icon}{label}
@@ -450,7 +450,7 @@ const TradeHistory: React.FC = () => {
 
 // ── Allocation pie chart (SVG) ────────────────────────────────────────────────
 
-const PIE_COLORS = ['#3b82f6','#00e676','#f59e0b','#a78bfa','#f87171','#38bdf8','#fb923c'];
+const PIE_COLORS = ['var(--link)','var(--gain)','#f59e0b','#a78bfa','#f87171','#38bdf8','#fb923c'];
 
 const AllocationPie: React.FC<{ slices: { label: string; value: number; pct: number }[] }> = ({ slices }) => {
   const R = 60; const CX = 80; const CY = 80;
@@ -478,12 +478,12 @@ const AllocationPie: React.FC<{ slices: { label: string; value: number; pct: num
     <div className="flex items-center gap-6 flex-wrap">
       <svg width={160} height={160} viewBox="0 0 160 160">
         {paths.map((p, i) => (
-          <path key={i} d={p.d} fill={p.color} opacity={0.85} stroke="#0a0f1a" strokeWidth={1.5}>
+          <path key={i} d={p.d} fill={p.color} opacity={0.85} stroke="var(--bg)" strokeWidth={1.5}>
             <title>{p.label}: {p.pct.toFixed(1)}%</title>
           </path>
         ))}
-        <circle cx={CX} cy={CY} r={28} fill="#0a0f1a" />
-        <text x={CX} y={CY + 4} textAnchor="middle" fill="#94a3b8" fontSize={10} fontWeight={600}>
+        <circle cx={CX} cy={CY} r={28} fill="var(--bg)" />
+        <text x={CX} y={CY + 4} textAnchor="middle" fill="var(--text-dim)" fontSize={10} fontWeight={600}>
           {slices.length} pos
         </text>
       </svg>
@@ -524,12 +524,12 @@ const DrawdownChart: React.FC<{ equityPoints: { t: number; v: number }[] }> = ({
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 80 }} preserveAspectRatio="none">
         <defs>
           <linearGradient id="ddGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#ff1744" stopOpacity={0.4} />
-            <stop offset="100%" stopColor="#ff1744" stopOpacity={0.05} />
+            <stop offset="0%" stopColor='var(--loss)' stopOpacity={0.4} />
+            <stop offset="100%" stopColor='var(--loss)' stopOpacity={0.05} />
           </linearGradient>
         </defs>
         <path d={fillPath} fill="url(#ddGrad)" />
-        <path d={linePath} fill="none" stroke="#ff1744" strokeWidth={1.5} />
+        <path d={linePath} fill="none" stroke='var(--loss)' strokeWidth={1.5} />
       </svg>
     </div>
   );
@@ -700,7 +700,7 @@ const Portfolio: React.FC = () => {
           <button
             onClick={handleExport}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-[11px]
-                       font-semibold bg-[#1e3a5f] text-[var(--link)] ring-1 ring-inset ring-[#1d4ed8]
+                       font-semibold bg-accent-soft text-[var(--link)] ring-1 ring-inset ring-accent
                        cursor-pointer transition-colors duration-150 hover:bg-[#1d4ed8]/30
                        focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
           >
@@ -750,12 +750,12 @@ const Portfolio: React.FC = () => {
       <TradeHistory />
 
       <CrossLinkBar title="Related" links={[
-        { label: 'AI Charts',       href: '/ai-chart',        icon: TrendingUp, color: '#06b6d4' },
+        { label: 'AI Charts',       href: '/ai-chart',        icon: TrendingUp, color: 'var(--link)' },
         { label: 'Performance',     href: '/performance',     icon: BarChart3, color: '#4ade80' },
         { label: 'P&L Dashboard',   href: '/pnl',             icon: Banknote, color: '#f59e0b' },
         { label: 'Risk Calculator', href: '/risk-calculator', icon: Shield, color: '#f87171' },
         { label: 'Trade Journal',   href: '/journal',         icon: NotebookPen, color: '#a78bfa' },
-        { label: 'Watchlist',       href: '/watchlist',       icon: Eye, color: '#60a5fa' },
+        { label: 'Watchlist',       href: '/watchlist',       icon: Eye, color: 'var(--focus)' },
       ]} />
 
     </PageShell>

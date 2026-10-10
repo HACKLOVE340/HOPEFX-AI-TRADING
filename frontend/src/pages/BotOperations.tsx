@@ -507,7 +507,7 @@ export default function BotOperations() {
                   aria-label="Pause reason"
                   style={{
                     padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)',
-                    background: 'var(--sunken, #0a1220)', color: 'var(--text-strong)', fontSize: 'var(--fs-body)',
+                    background: 'var(--sunken)', color: 'var(--text-strong)', fontSize: 'var(--fs-body)',
                   }}
                 />
                 <div style={dim}>

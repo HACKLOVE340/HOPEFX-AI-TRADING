@@ -102,7 +102,7 @@ def cmd_status(args):
             )
             if cache.health_check():
                 stats = cache.get_statistics()
-                logger.info("✓ Cache: Connected (hit rate: %s%)", stats.hit_rate)
+                logger.info("✓ Cache: Connected (hit rate: %s%%)", stats.hit_rate)
 
             else:
                 logger.warning("⚠ Cache: Connection failed")
@@ -188,7 +188,7 @@ def cmd_cache(args):
 
             logger.info("  Total misses: %s", stats.total_misses)
 
-            logger.info("  Hit rate: %s%", stats.hit_rate)
+            logger.info("  Hit rate: %s%%", stats.hit_rate)
 
             logger.info("  Memory usage: %s MB", stats.memory_usage_bytes / 1024 / 1024)
 

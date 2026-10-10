@@ -219,7 +219,7 @@ const SocialFeed: React.FC = () => {
             onClick={() => setSymbolFilter(sym)}
             style={{
               padding: '4px 12px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 'var(--fs-body)',
-              background: symbolFilter === sym ? '#3b82f6' : 'var(--raised)',
+              background: symbolFilter === sym ? 'var(--link)' : 'var(--raised)',
               color: symbolFilter === sym ? '#fff' : 'var(--text-dim)',
             }}
           >
@@ -260,7 +260,7 @@ const SocialFeed: React.FC = () => {
           <div key={item.signal_id} style={s.card}>
             <div style={s.cardTop}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ ...s.dirBadge, background: item.direction === 'BUY' ? '#14532d' : '#450a0a', color: item.direction === 'BUY' ? 'var(--gain)' : 'var(--loss)' }}>
+                <span style={{ ...s.dirBadge, background: item.direction === 'BUY' ? 'var(--gain)' : 'var(--loss)', color: item.direction === 'BUY' ? 'var(--gain)' : 'var(--loss)' }}>
                   {item.direction}
                 </span>
                 <span style={s.symbol}>{item.symbol}</span>
@@ -395,17 +395,17 @@ const SocialFeed: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   page:           { maxWidth: 800, margin: '0 auto', padding: '24px 16px', fontFamily: 'system-ui,-apple-system,sans-serif', color: 'var(--text-strong)', background: 'var(--surface)', minHeight: '100vh' },
   header:         { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 },
-  title:          { fontSize: 24, fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 4px' },
+  title:          { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 4px' },
   subtitle:       { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   toggleBtn:      { border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px', transition: 'background 0.2s' },
   errorBox:       { background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--loss)' },
-  empty:          { color: 'var(--text-faint)', fontSize: 14, textAlign: 'center', padding: 48 },
+  empty:          { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 48 },
   feed:           { display: 'flex', flexDirection: 'column', gap: 12 },
   card:           { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' },
   cardTop:        { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
   dirBadge:       { fontSize: 'var(--fs-label)', fontWeight: 700, padding: '2px 8px', borderRadius: 4 },
   symbol:         { fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' },
-  confidence:     { fontSize: 'var(--fs-label)', background: '#1e3a5f', color: 'var(--link)', padding: '2px 8px', borderRadius: 10 },
+  confidence:     { fontSize: 'var(--fs-label)', background: 'var(--accent-soft)', color: 'var(--link)', padding: '2px 8px', borderRadius: 10 },
   metrics:        { display: 'flex', gap: 20, marginBottom: 10 },
   metric:         { fontSize: 'var(--fs-body)', color: 'var(--text-muted)' },
   actions:        { display: 'flex', gap: 8 },
@@ -414,9 +414,9 @@ const s: Record<string, React.CSSProperties> = {
   commentsSection:{ borderTop: '1px solid var(--border-strong)', marginTop: 12, paddingTop: 12 },
   comment:        { padding: '6px 0', borderBottom: '1px solid var(--hairline)' },
   commentInput:   { flex: 1, background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '6px 10px', outline: 'none' },
-  commentBtn:     { background: '#3b82f6', border: 'none', borderRadius: 6, color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 14px' },
+  commentBtn:     { background: 'var(--link)', border: 'none', borderRadius: 6, color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 14px' },
   dim:            { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 24 },
-  loadMoreBtn:    { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-dim)', cursor: 'pointer', fontSize: 14, padding: '10px 28px' },
+  loadMoreBtn:    { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '10px 28px' },
   infoBanner:     { marginTop: 24, background: 'var(--raised)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', border: '1px solid var(--border-strong)' },
 };
 

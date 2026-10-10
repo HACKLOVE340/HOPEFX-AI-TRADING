@@ -33,9 +33,7 @@ class CapabilityState(str, Enum):
     BLOCKED_OR_UNAVAILABLE = "blocked_or_unavailable"
 
 
-CAPABILITY_STATES: Final[tuple[str, ...]] = tuple(
-    state.value for state in CapabilityState
-)
+CAPABILITY_STATES: Final[tuple[str, ...]] = tuple(state.value for state in CapabilityState)
 
 _INSTALLED_STATES: Final[frozenset[CapabilityState]] = frozenset(
     {
@@ -98,9 +96,7 @@ _ALLOWED_TRANSITIONS: Final[dict[CapabilityState, frozenset[CapabilityState]]] =
 
 def _identifier(value: str, *, label: str) -> None:
     if not isinstance(value, str) or not _IDENTIFIER.fullmatch(value):
-        raise ValueError(
-            f"{label} must be a lowercase dotted identifier, got {value!r}"
-        )
+        raise ValueError(f"{label} must be a lowercase dotted identifier, got {value!r}")
 
 
 @dataclass(frozen=True)
@@ -130,19 +126,11 @@ class CapabilityStatus:
             if not self.installed_version:
                 raise ValueError(f"{state.value} requires installed_version")
             if not _VERSION.fullmatch(self.installed_version):
-                raise ValueError(
-                    f"invalid installed_version {self.installed_version!r}"
-                )
-        elif (
-            self.installed_version
-            and state is not CapabilityState.BLOCKED_OR_UNAVAILABLE
-        ):
+                raise ValueError(f"invalid installed_version {self.installed_version!r}")
+        elif self.installed_version and state is not CapabilityState.BLOCKED_OR_UNAVAILABLE:
             raise ValueError(f"{state.value} cannot claim an installed_version")
 
-        if (
-            state is CapabilityState.AUTHORIZED_FOR_CONTEXT
-            and not self.context_id.strip()
-        ):
+        if state is CapabilityState.AUTHORIZED_FOR_CONTEXT and not self.context_id.strip():
             raise ValueError("authorized_for_context requires a non-empty context_id")
         if self.context_id and state not in {
             CapabilityState.AUTHORIZED_FOR_CONTEXT,
@@ -167,16 +155,10 @@ class CapabilityStatus:
         except (TypeError, ValueError) as exc:
             raise ValueError(f"unknown capability state {state!r}") from exc
         if target is not self.state and target not in _ALLOWED_TRANSITIONS[self.state]:
-            raise ValueError(
-                "invalid capability state transition "
-                f"{self.state.value!r} -> {target.value!r}"
-            )
+            raise ValueError(f"invalid capability state transition {self.state.value!r} -> {target.value!r}")
 
         if installed_version is None:
-            if (
-                target in _INSTALLED_STATES
-                or target is CapabilityState.BLOCKED_OR_UNAVAILABLE
-            ):
+            if target in _INSTALLED_STATES or target is CapabilityState.BLOCKED_OR_UNAVAILABLE:
                 next_version = self.installed_version
             else:
                 next_version = ""

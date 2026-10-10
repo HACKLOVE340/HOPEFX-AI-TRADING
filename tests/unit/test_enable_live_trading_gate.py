@@ -292,6 +292,7 @@ def test_the_operator_can_actually_see_the_checks(tmp_path):
         capture_output=True,
         text=True,
         timeout=120,
+        check=False,
         cwd=tmp_path,
         env=env,
     )

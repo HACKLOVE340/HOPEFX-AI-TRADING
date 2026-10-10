@@ -127,8 +127,8 @@ const VoiceTradingPanel: React.FC = () => {
   return (
     <div style={panelStyle}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-        <span style={{ fontSize: 'var(--fs-body)', fontWeight: 800, color: '#fca5a5' }}><Mic size="1em" aria-hidden /> Voice Trading</span>
-        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, color: '#fca5a5', background: '#450a0a', border: '1px solid #dc2626', borderRadius: 6, padding: '1px 7px' }}>
+        <span style={{ fontSize: 'var(--fs-body)', fontWeight: 800, color: 'var(--loss)' }}><Mic size="1em" aria-hidden /> Voice Trading</span>
+        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, color: 'var(--loss)', background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 6, padding: '1px 7px' }}>
           SUPER ADMIN
         </span>
       </div>
@@ -141,8 +141,8 @@ const VoiceTradingPanel: React.FC = () => {
           type="button"
           onClick={() => (voice.listening ? voice.stopListening() : voice.startListening(onFinal))}
           style={{
-            background: voice.listening ? '#dc2626' : 'var(--raised)',
-            border: `1px solid ${voice.listening ? '#ef4444' : '#334155'}`,
+            background: voice.listening ? 'var(--loss)' : 'var(--raised)',
+            border: `1px solid ${voice.listening ? 'var(--loss)' : 'var(--border-strong)'}`,
             borderRadius: 9, color: voice.listening ? '#fff' : 'var(--text)',
             cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 700, padding: '9px 16px',
           }}
@@ -176,8 +176,8 @@ const VoiceTradingPanel: React.FC = () => {
             </div>
             {heard && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 10 }}>Heard: “{heard}”</div>}
             <div style={{
-              fontSize: 16, fontWeight: 800,
-              color: pending.kind === 'kill_switch' ? '#fca5a5' : 'var(--link)',
+              fontSize: 'var(--fs-value)', fontWeight: 800,
+              color: pending.kind === 'kill_switch' ? 'var(--loss)' : 'var(--link)',
               background: '#0f1e35', border: '1px solid #1e3a5f', borderRadius: 9, padding: '12px 14px', marginBottom: 16,
             }}>
               {describeIntent(pending)}
@@ -196,7 +196,7 @@ const VoiceTradingPanel: React.FC = () => {
                 onClick={() => void confirm()}
                 disabled={busy}
                 style={{
-                  background: pending.kind === 'kill_switch' ? '#dc2626' : '#3b82f6',
+                  background: pending.kind === 'kill_switch' ? 'var(--loss)' : 'var(--link)',
                   border: 'none', borderRadius: 9, color: '#fff', cursor: busy ? 'wait' : 'pointer',
                   fontSize: 'var(--fs-body)', fontWeight: 800, padding: '9px 18px',
                 }}

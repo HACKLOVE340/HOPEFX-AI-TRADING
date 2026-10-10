@@ -86,9 +86,7 @@ async def test_startup_refuses_disconnected_paper_broker(monkeypatch):
 
     monkeypatch.setattr(PaperTradingBroker, "connect", refused)
     with pytest.raises(RuntimeError, match="paper broker.*connect"):
-        await _connect_paper_broker(
-            SimpleNamespace(db_session_factory=None), "paper", "", "", lambda _: None
-        )
+        await _connect_paper_broker(SimpleNamespace(db_session_factory=None), "paper", "", "", lambda _: None)
 
 
 @pytest.mark.asyncio

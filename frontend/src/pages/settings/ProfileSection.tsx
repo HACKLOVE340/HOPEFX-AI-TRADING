@@ -86,7 +86,7 @@ const ProfileSection: React.FC = () => {
 
   if (loading) return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: 20 }}>
-      <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+      <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       Loading profile…
     </div>
   );
@@ -121,7 +121,7 @@ const ProfileSection: React.FC = () => {
             }
           </div>
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
+            <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
               {form.username || 'Your Name'}
             </div>
             <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 10 }}>{form.email}</div>
@@ -164,7 +164,7 @@ const ProfileSection: React.FC = () => {
             style={{
               width: '100%', padding: '10px 12px', background: 'var(--surface)',
               border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)',
-              fontSize: 14, boxSizing: 'border-box', outline: 'none', resize: 'vertical',
+              fontSize: 'var(--fs-body)', boxSizing: 'border-box', outline: 'none', resize: 'vertical',
               fontFamily: 'inherit',
             }}
           />
@@ -248,7 +248,7 @@ const ProfileSection: React.FC = () => {
               style={{
                 padding: '8px 16px', borderRadius: 8,
                 background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)',
-                color: '#34d399', fontSize: 'var(--fs-body)', textDecoration: 'none',
+                color: 'var(--gain)', fontSize: 'var(--fs-body)', textDecoration: 'none',
                 display: 'inline-flex', alignItems: 'center', gap: 6,
               }}
             >

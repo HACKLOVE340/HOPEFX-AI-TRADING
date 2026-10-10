@@ -58,15 +58,15 @@ export const RiskTransparencyStrip: React.FC = () => {
   return (
     <div style={{
       background: 'var(--surface)',
-      border: `1px solid ${killSwitch ? 'rgba(248,113,113,0.4)' : '#1e293b'}`,
+      border: `1px solid ${killSwitch ? 'rgba(248,113,113,0.4)' : 'var(--raised)'}`,
       borderRadius: 12, padding: 16,
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-        <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-strong)' }}><Shield size="1em" aria-hidden /> Risk State</span>
+        <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}><Shield size="1em" aria-hidden /> Risk State</span>
         <span style={{
           fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px', borderRadius: 5,
           textTransform: 'uppercase', letterSpacing: '0.06em',
-          color: killSwitch ? 'var(--loss)' : '#22c55e',
+          color: killSwitch ? 'var(--loss)' : 'var(--gain)',
           background: killSwitch ? 'rgba(248,113,113,0.12)' : 'rgba(34,197,94,0.12)',
           border: `1px solid ${killSwitch ? 'rgba(248,113,113,0.35)' : 'rgba(34,197,94,0.3)'}`,
         }}>

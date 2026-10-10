@@ -18,7 +18,7 @@ interface KpiTileProps {
 }
 
 export const KpiTile: React.FC<KpiTileProps> = ({
-  label, value, sub, icon, accent = '#3b82f6', trend, trendValue, onClick, title,
+  label, value, sub, icon, accent = 'var(--link)', trend, trendValue, onClick, title,
 }) => (
   // A <div onClick> is reachable by mouse only: no tab stop, no Enter/Space,
   // no focus ring, and assistive tech is never told it does anything. When a
@@ -45,7 +45,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({
     title={onClick ? title : undefined}
     style={{
       background: 'var(--surface)',
-      border: `1px solid #1e293b`,
+      border: `1px solid var(--raised)`,
       borderTop: `3px solid ${accent}`,
       borderRadius: 12,
       padding: '18px 20px',
@@ -62,7 +62,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({
       <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
         {label}
       </div>
-      {icon && <span style={{ fontSize: 18, opacity: 0.7 }}>{icon}</span>}
+      {icon && <span style={{ fontSize: 'var(--fs-title)', opacity: 0.7 }}>{icon}</span>}
     </div>
     <div style={{ fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)', marginTop: 8, letterSpacing: '-0.02em' }}>
       {value}
@@ -101,7 +101,7 @@ interface SectionCardProps {
 }
 
 export const SectionCard: React.FC<SectionCardProps> = ({
-  title, subtitle, icon, accent = '#3b82f6', actions, children, noPad,
+  title, subtitle, icon, accent = 'var(--link)', actions, children, noPad,
 }) => (
   <div style={{
     background: 'var(--surface)',
@@ -114,7 +114,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
       padding: '16px 20px',
       borderBottom: '1px solid var(--border)',
-      background: '#0a1628',
+      background: 'var(--bg)',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         {icon && (
@@ -122,13 +122,13 @@ export const SectionCard: React.FC<SectionCardProps> = ({
             width: 32, height: 32, borderRadius: 8,
             background: `${accent}22`, border: `1px solid ${accent}44`,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 16,
+            fontSize: 'var(--fs-value)',
           }}>
             {icon}
           </div>
         )}
         <div>
-          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-strong)' }}>{title}</div>
+          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{title}</div>
           {subtitle && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginTop: 1 }}>{subtitle}</div>}
         </div>
       </div>
@@ -141,23 +141,23 @@ export const SectionCard: React.FC<SectionCardProps> = ({
 // ── Status Badge ──────────────────────────────────────────────────────────────
 
 const STATUS_COLORS: Record<string, { bg: string; color: string }> = {
-  active:    { bg: '#052e16', color: 'var(--gain)' },
-  running:   { bg: '#052e16', color: 'var(--gain)' },
-  healthy:   { bg: '#052e16', color: 'var(--gain)' },
-  ok:        { bg: '#052e16', color: 'var(--gain)' },
-  online:    { bg: '#052e16', color: 'var(--gain)' },
-  banned:    { bg: '#450a0a', color: 'var(--loss)' },
-  stopped:   { bg: '#450a0a', color: 'var(--loss)' },
-  critical:  { bg: '#450a0a', color: 'var(--loss)' },
-  error:     { bg: '#450a0a', color: 'var(--loss)' },
-  paused:    { bg: '#78350f', color: 'var(--warn)' },
-  degraded:  { bg: '#78350f', color: 'var(--warn)' },
-  warn:      { bg: '#78350f', color: 'var(--warn)' },
-  training:  { bg: '#1e3a5f', color: 'var(--link)' },
-  staged:    { bg: '#2e1065', color: '#c084fc' },
-  pending:   { bg: '#78350f', color: 'var(--warn)' },
-  inactive:  { bg: '#1e293b', color: 'var(--text-muted)' },
-  retired:   { bg: '#1e293b', color: 'var(--text-muted)' },
+  active:    { bg: 'var(--gain)', color: 'var(--gain)' },
+  running:   { bg: 'var(--gain)', color: 'var(--gain)' },
+  healthy:   { bg: 'var(--gain)', color: 'var(--gain)' },
+  ok:        { bg: 'var(--gain)', color: 'var(--gain)' },
+  online:    { bg: 'var(--gain)', color: 'var(--gain)' },
+  banned:    { bg: 'var(--loss)', color: 'var(--loss)' },
+  stopped:   { bg: 'var(--loss)', color: 'var(--loss)' },
+  critical:  { bg: 'var(--loss)', color: 'var(--loss)' },
+  error:     { bg: 'var(--loss)', color: 'var(--loss)' },
+  paused:    { bg: 'var(--warn)', color: 'var(--warn)' },
+  degraded:  { bg: 'var(--warn)', color: 'var(--warn)' },
+  warn:      { bg: 'var(--warn)', color: 'var(--warn)' },
+  training:  { bg: 'var(--accent-soft)', color: 'var(--link)' },
+  staged:    { bg: '#2e1065', color: 'var(--ai-model)' },
+  pending:   { bg: 'var(--warn)', color: 'var(--warn)' },
+  inactive:  { bg: 'var(--raised)', color: 'var(--text-muted)' },
+  retired:   { bg: 'var(--raised)', color: 'var(--text-muted)' },
 };
 
 export const StatusBadge: React.FC<{ status: string; size?: 'sm' | 'md' }> = ({ status, size = 'md' }) => {
@@ -185,13 +185,13 @@ export const StatusBadge: React.FC<{ status: string; size?: 'sm' | 'md' }> = ({ 
 /** Fallback for an unrecognised key. Named so it is not itself an
     index access, which `noUncheckedIndexedAccess` types as possibly
     undefined (audit #38). Value is unchanged. */
-const SEV_COLORS_DEFAULT = { bg: '#1e293b', color: 'var(--text-dim)' };
+const SEV_COLORS_DEFAULT = { bg: 'var(--raised)', color: 'var(--text-dim)' };
 
 const SEV_COLORS: Record<string, { bg: string; color: string }> = {
   low: SEV_COLORS_DEFAULT,
-  medium:   { bg: '#78350f', color: 'var(--warn)' },
+  medium:   { bg: 'var(--warn)', color: 'var(--warn)' },
   high:     { bg: '#7c2d12', color: '#fb923c' },
-  critical: { bg: '#450a0a', color: 'var(--loss)' },
+  critical: { bg: 'var(--loss)', color: 'var(--loss)' },
 };
 
 export const SeverityBadge: React.FC<{ severity: string }> = ({ severity }) => {
@@ -233,11 +233,11 @@ interface ActionBtnProps {
 }
 
 const BTN_VARIANTS = {
-  primary: { bg: '#1e3a5f', color: 'var(--link)', border: '#1d4ed8' },
-  danger:  { bg: '#450a0a', color: 'var(--loss)', border: '#dc2626' },
-  ghost:   { bg: 'transparent', color: 'var(--text-dim)', border: '#334155' },
-  warning: { bg: '#78350f', color: 'var(--warn)', border: '#d97706' },
-  success: { bg: '#052e16', color: 'var(--gain)', border: '#16a34a' },
+  primary: { bg: 'var(--accent-soft)', color: 'var(--link)', border: 'var(--accent)' },
+  danger:  { bg: 'var(--loss)', color: 'var(--loss)', border: 'var(--loss)' },
+  ghost:   { bg: 'transparent', color: 'var(--text-dim)', border: 'var(--border-strong)' },
+  warning: { bg: 'var(--warn)', color: 'var(--warn)', border: '#d97706' },
+  success: { bg: 'var(--gain)', color: 'var(--gain)', border: 'var(--gain)' },
 };
 
 export const ActionBtn: React.FC<ActionBtnProps> = ({
@@ -275,7 +275,7 @@ export const ActionBtn: React.FC<ActionBtnProps> = ({
 
 // ── Spinner ───────────────────────────────────────────────────────────────────
 
-export const Spinner: React.FC<{ size?: number; color?: string }> = ({ size = 16, color = '#60a5fa' }) => (
+export const Spinner: React.FC<{ size?: number; color?: string }> = ({ size = 16, color = 'var(--focus)' }) => (
   <div style={{
     width: size, height: size,
     border: `2px solid ${color}33`,
@@ -497,10 +497,10 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     display: 'flex', alignItems: 'center', justifyContent: 'center',
   }}>
     <div style={{
-      background: 'var(--surface)', border: `1px solid ${resolvedVariant === 'danger' ? '#7f1d1d' : '#92400e'}`,
+      background: 'var(--surface)', border: `1px solid ${resolvedVariant === 'danger' ? 'var(--loss)' : 'var(--warn)'}`,
       borderRadius: 14, padding: '28px 32px', maxWidth: 420, width: '90%',
     }}>
-      <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-strong)', marginBottom: 10 }}>{title}</div>
+      <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 10 }}>{title}</div>
       <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.6, marginBottom: children ? 16 : 24 }}>{message}</div>
       {children && <div style={{ marginBottom: 24 }}>{children}</div>}
       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>

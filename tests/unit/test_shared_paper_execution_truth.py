@@ -56,15 +56,11 @@ class TestSharedPaperExecutionTruth(unittest.IsolatedAsyncioTestCase):
         self.engine._oms = None
         self.opened = []
         self.engine._risk_manager = SimpleNamespace(
-            size_order=lambda decision: SimpleNamespace(
-                quantity=0.01, stop_loss_usd=1990.0, take_profit_usd=2020.0
-            ),
+            size_order=lambda decision: SimpleNamespace(quantity=0.01, stop_loss_usd=1990.0, take_profit_usd=2020.0),
             notify_position_opened=self.opened.append,
         )
         self.engine._trade_logger = TradeLogger(Path(self.directory.name))
-        self.decision = SimpleNamespace(
-            action="long", confidence=0.9, reason="boundary"
-        )
+        self.decision = SimpleNamespace(action="long", confidence=0.9, reason="boundary")
 
     def executor(self, status=ExecutionStatus.FILLED, **values):
         report = ExecutionReport(
@@ -108,9 +104,7 @@ class TestSharedPaperExecutionTruth(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(executor.requests), 1)
 
     async def test_execution_exception_never_fabricates_a_paper_fill(self):
-        self.engine._execution_engine = ScriptedExecutor(
-            self.engine._broker, RuntimeError("injected refusal")
-        )
+        self.engine._execution_engine = ScriptedExecutor(self.engine._broker, RuntimeError("injected refusal"))
         await self.run_decision()
         self.assert_no_fill()
 
@@ -187,9 +181,7 @@ class TestSharedPaperExecutionTruth(unittest.IsolatedAsyncioTestCase):
         switch = ModuleType("kill_switch")
         switch.kill_switch = SimpleNamespace(is_active=lambda: False)
         skill = ModuleType("ml.component_skill")
-        skill.component_weight = lambda name: SimpleNamespace(
-            weight=1.0, reason="fixture"
-        )
+        skill.component_weight = lambda name: SimpleNamespace(weight=1.0, reason="fixture")
         signal = SimpleNamespace(
             direction="long",
             symbol="XAUUSD",
@@ -198,9 +190,7 @@ class TestSharedPaperExecutionTruth(unittest.IsolatedAsyncioTestCase):
             stop_loss=1990.0,
             take_profit=2020.0,
         )
-        with patch.dict(
-            sys.modules, {"kill_switch": switch, "ml.component_skill": skill}
-        ):
+        with patch.dict(sys.modules, {"kill_switch": switch, "ml.component_skill": skill}):
             await self.engine._on_nuclear_signal(signal)
         self.assert_no_fill()
         self.assertEqual(executor.requests, [])
@@ -217,11 +207,7 @@ class TestSharedPaperExecutionTruth(unittest.IsolatedAsyncioTestCase):
             RuntimeError("refused"),
         ):
             with self.subTest(outcome=outcome):
-                executor = self.executor(
-                    outcome
-                    if isinstance(outcome, ExecutionStatus)
-                    else ExecutionStatus.ERROR
-                )
+                executor = self.executor(outcome if isinstance(outcome, ExecutionStatus) else ExecutionStatus.ERROR)
                 if isinstance(outcome, Exception):
                     executor.report = outcome
                 await self.run_decision()
@@ -282,9 +268,7 @@ class TestSharedPaperExecutionTruth(unittest.IsolatedAsyncioTestCase):
 
         switch.kill_switch = SimpleNamespace(is_active=check_kill, reason="fixture")
         skill = ModuleType("ml.component_skill")
-        skill.component_weight = lambda name: SimpleNamespace(
-            weight=skill_weight, reason="fixture"
-        )
+        skill.component_weight = lambda name: SimpleNamespace(weight=skill_weight, reason="fixture")
         signal = SimpleNamespace(
             direction="long",
             symbol="XAUUSD",
@@ -293,9 +277,7 @@ class TestSharedPaperExecutionTruth(unittest.IsolatedAsyncioTestCase):
             stop_loss=1990.0,
             take_profit=2020.0,
         )
-        with patch.dict(
-            sys.modules, {"kill_switch": switch, "ml.component_skill": skill}
-        ):
+        with patch.dict(sys.modules, {"kill_switch": switch, "ml.component_skill": skill}):
             await self.engine._on_nuclear_signal(signal)
 
     async def test_confirmed_partial_fill_is_measured_in_real_oms(self):
@@ -309,9 +291,7 @@ class TestSharedPaperExecutionTruth(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(order.filled_quantity, Decimal("0.004"))
         self.assertEqual(order.avg_fill_price, Decimal("2001.0"))
         self.assertEqual(order.remaining_quantity, Decimal("0.006"))
-        self.assertEqual(
-            self.engine._oms.get_order_book("XAUUSD")["bids"][0]["quantity"], 0.006
-        )
+        self.assertEqual(self.engine._oms.get_order_book("XAUUSD")["bids"][0]["quantity"], 0.006)
 
     async def test_confirmed_full_fill_never_resubmits_through_oms(self):
         submissions = []

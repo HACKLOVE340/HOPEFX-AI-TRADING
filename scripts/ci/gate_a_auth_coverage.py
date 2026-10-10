@@ -111,9 +111,11 @@ KNOWN_PUBLIC: frozenset[str] = frozenset(
         # TradingView alerts: authenticated via HMAC-SHA256 X-TV-Signature header
         # or body-level secret field — no Bearer token in the request.
         "tradingview_webhook",
-        # ── Post-signup endpoint ── called right after register before the user
-        # has a session token; grants the free-tier trial subscription
-        "activate_free_tier",
+        # "activate_free_tier" was exempt until 2026-10-10 on the reasoning
+        # that signup happens before a session exists. It does not: register
+        # returns a token and the client sends it. The endpoint grants a
+        # subscription and attributes referrals, so it authenticates now, and
+        # the exemption is removed so this gate would catch a regression.
         # ── Public pricing calculator ── shown on the marketing/pricing page
         # to unauthenticated visitors; returns no personal data
         "estimate_cost",

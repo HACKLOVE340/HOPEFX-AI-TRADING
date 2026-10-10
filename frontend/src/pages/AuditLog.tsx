@@ -364,7 +364,7 @@ const s: Record<string, React.CSSProperties> = {
     outline: 'none',
   },
   searchBtn: {
-    background: '#3b82f6',
+    background: 'var(--link)',
     border: 'none',
     borderRadius: 6,
     color: '#fff',

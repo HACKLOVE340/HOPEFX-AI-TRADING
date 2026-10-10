@@ -69,7 +69,7 @@ async def test_stale_model_runtimeerror_filters_signal():
     ml.predict.side_effect = RuntimeError("model stale: 9 days > 7")
     eng = _engine(ml)
 
-    out = await eng._phase2_ml(_ctx(), {"confidence": 0.99}, _result())
+    out = await eng._phase2_ml(_ctx(), {"confidence": 0.99, "direction": "BUY"}, _result())
 
     assert out is None  # signal filtered, NOT traded on base confidence
 
@@ -93,7 +93,7 @@ async def test_real_dict_prediction_confidence_used():
     eng._ml_skill = lambda: ComponentWeight("model", 0.1, True, "skilled")
     res = _result()
 
-    out = await eng._phase2_ml(_ctx(), {"confidence": 0.10}, res)
+    out = await eng._phase2_ml(_ctx(), {"confidence": 0.10, "direction": "BUY"}, res)
 
     assert out == pytest.approx(0.91)
     assert res.ml_probability == pytest.approx(0.91)
@@ -106,7 +106,7 @@ async def test_fallback_prediction_preserves_base_confidence():
     ml.predict.return_value = {"confidence": 0.0, "probability": 0.5, "fallback": True}
     eng = _engine(ml)
 
-    out = await eng._phase2_ml(_ctx(), {"confidence": 0.80}, _result())
+    out = await eng._phase2_ml(_ctx(), {"confidence": 0.80, "direction": "BUY"}, _result())
 
     assert out == pytest.approx(0.80)  # base confidence preserved
 
@@ -134,7 +134,7 @@ async def test_low_real_confidence_filters():
     eng = _engine(ml)
     res = _result()
 
-    out = await eng._phase2_ml(_ctx(), {"confidence": 0.99}, res)
+    out = await eng._phase2_ml(_ctx(), {"confidence": 0.99, "direction": "BUY"}, res)
 
     assert out is None
     assert res.ml_probability == pytest.approx(0.05)
@@ -171,7 +171,13 @@ def test_phase_store_round_trip_refuses_unknown_direction():
 
 @pytest.mark.asyncio
 async def test_phase2_passes_sell_confidence_to_stores_as_p_up(monkeypatch):
-    from core.decision.HOPEFXDecisionEngine import DecisionContext, DecisionResult, DecisionPhase, DecisionOutcome, HOPEFXDecisionEngine
+    from core.decision.HOPEFXDecisionEngine import (
+        DecisionContext,
+        DecisionResult,
+        DecisionPhase,
+        DecisionOutcome,
+        HOPEFXDecisionEngine,
+    )
 
     eng = HOPEFXDecisionEngine(MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock())
     seen = {}

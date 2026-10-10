@@ -62,7 +62,6 @@ async def test_multiworker_retrain_refuses_without_shared_redis(monkeypatch):
     async def _collect():
         nonlocal called
         called = True
-        return None
 
     monkeypatch.setattr(retrainer, "_collect_training_data", _collect)
 
@@ -145,6 +144,7 @@ async def test_shared_success_cooldown_is_owner_safe(monkeypatch):
     assert await cl._shared_retrain_cooldown_active(bus) is True
     await cl._release_shared_retrain_cooldown(bus, "owner-a")
     assert await cl._shared_retrain_cooldown_active(bus) is False
+
 
 @pytest.mark.asyncio
 async def test_multiworker_prediction_evidence_has_single_leader(monkeypatch):
@@ -232,4 +232,3 @@ async def test_evidence_leadership_can_fail_over_after_release(monkeypatch):
     assert await second._ensure_evidence_leadership() is True
 
     await second._evidence_lease.release()
-

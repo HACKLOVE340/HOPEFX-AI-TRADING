@@ -505,6 +505,7 @@ from core.startup_helpers import (
     start_data_layer_orchestrator as _start_data_layer_orchestrator,
     start_l2_feed as _start_l2_feed,
     start_nuclear_price_bridge as _start_nuclear_price_bridge,
+    seed_subscriptions_from_user_plans as _seed_subscriptions_from_user_plans,
 )
 from api.professional_control_plane import mark_startup_component as _mark_control_plane_component
 
@@ -545,6 +546,9 @@ async def lifespan(_app: FastAPI):
     init_sentry()
     # Task 38: Redis-backed rate limiting
     setup_rate_limiting(_app)
+    # Rebuild in-memory subscription records from persisted users.plan so
+    # plan gates survive process restarts (see core/startup_helpers.py).
+    _seed_subscriptions_from_user_plans()
     # Increase the default thread pool so yfinance / blocking I/O calls
     # don't starve when many background tasks are running.
     _io_executor = concurrent_futures.ThreadPoolExecutor(

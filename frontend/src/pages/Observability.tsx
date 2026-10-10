@@ -6,8 +6,14 @@
  *   GET /api/observability/services
  *   GET /api/observability/alerts
  * Admin/ops surface — gated at the route level.
+ *
+ * Every list extends in-app: a service row opens its heartbeat/version
+ * detail with a hop to the full status report; an alert opens severity,
+ * service and timing; a metric tile links to where that number is acted on.
  */
 import { PageShell } from '../components/system/PageShell';
+import { Link } from 'react-router-dom';
+import { Activity, ChevronDown, ExternalLink } from 'lucide-react';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { observabilityApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
@@ -28,6 +34,8 @@ const SEV_COLOR: Record<string, string> = {
   critical: 'var(--loss)', warning: 'var(--warn)', info: 'var(--link)',
 };
 
+const SEV_FILTERS = ['all', 'critical', 'warning', 'info'] as const;
+
 function fmtUptime(s?: number): string {
   if (!s || s <= 0) return '—';
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
@@ -42,6 +50,9 @@ const Observability: React.FC = () => {
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
+  const [sevFilter, setSevFilter] = useState<(typeof SEV_FILTERS)[number]>('all');
+  const [openService, setOpenService] = useState<string | null>(null);
+  const [openAlert, setOpenAlert] = useState<string | null>(null);
   const mountedRef = useRef(true);
 
   const load = useCallback(async () => {
@@ -68,77 +79,163 @@ const Observability: React.FC = () => {
     return () => { mountedRef.current = false; window.clearInterval(id); };
   }, [load]);
 
-  const tiles: { label: string; value: string }[] = [
-    { label: 'CPU', value: Number.isFinite(metrics?.cpu_percent) ? `${(metrics!.cpu_percent as number).toFixed(1)}%` : '—' },
-    { label: 'Memory', value: Number.isFinite(metrics?.memory_percent) ? `${(metrics!.memory_percent as number).toFixed(1)}%` : '—' },
-    { label: 'Req/s', value: Number.isFinite(metrics?.request_rate) ? (metrics!.request_rate as number).toFixed(1) : '—' },
-    { label: 'Error rate', value: Number.isFinite(metrics?.error_rate) ? `${((metrics!.error_rate as number) * 100).toFixed(2)}%` : '—' },
-    { label: 'Connections', value: metrics?.active_connections != null ? String(metrics.active_connections) : '—' },
+  const shownAlerts = sevFilter === 'all'
+    ? alerts
+    : alerts.filter((a) => (a.severity ?? 'info').toLowerCase() === sevFilter);
+
+  const tiles: { label: string; value: string; to: string; hint: string }[] = [
+    { label: 'CPU', value: Number.isFinite(metrics?.cpu_percent) ? `${(metrics!.cpu_percent as number).toFixed(1)}%` : '—', to: '/status', hint: 'component health' },
+    { label: 'Memory', value: Number.isFinite(metrics?.memory_percent) ? `${(metrics!.memory_percent as number).toFixed(1)}%` : '—', to: '/status', hint: 'component health' },
+    { label: 'Req/s', value: Number.isFinite(metrics?.request_rate) ? (metrics!.request_rate as number).toFixed(1) : '—', to: '/status', hint: 'API health' },
+    { label: 'Error rate', value: Number.isFinite(metrics?.error_rate) ? `${((metrics!.error_rate as number) * 100).toFixed(2)}%` : '—', to: '/status', hint: 'API health' },
+    { label: 'Connections', value: metrics?.active_connections != null ? String(metrics.active_connections) : '—', to: '/status', hint: 'live sockets' },
   ];
 
   return (
-    <PageShell title="Observability" width="standard">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-
-        <button onClick={load} style={{ padding: '6px 14px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+    <PageShell
+      title="Observability"
+      subtitle="Live telemetry: services, load and alerts — with the engine grid beneath."
+      icon={Activity}
+      width="standard"
+      actions={
+        <button onClick={load} style={{ padding: '6px 14px', background: 'var(--accent-soft)', border: '1px solid var(--accent-edge)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
           ↻ Refresh
         </button>
+      }
+      related={[
+        { to: '/status', label: 'System Status', hint: 'The operator-facing health report', icon: Activity },
+        { to: '/transparency', label: 'Transparency', hint: 'Decision-level audit behind the numbers', icon: Activity },
+      ]}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+        <div role="group" aria-label="Filter alerts by severity" style={{ display: 'flex', gap: 6 }}>
+          {SEV_FILTERS.map((f) => (
+            <button
+              key={f}
+              onClick={() => setSevFilter(f)}
+              aria-pressed={sevFilter === f}
+              style={{
+                padding: '3px 10px', borderRadius: 999, cursor: 'pointer',
+                fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'capitalize',
+                background: sevFilter === f ? 'var(--accent)' : 'var(--surface)',
+                color: sevFilter === f ? 'var(--on-accent)' : 'var(--text-dim)',
+                border: `1px solid ${sevFilter === f ? 'var(--accent-edge)' : 'var(--border-strong)'}`,
+              }}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
       </div>
 
       {loading && <div style={{ color: 'var(--text-muted)', padding: 20 }}>Loading telemetry…</div>}
       {!loading && err && (
-        <div style={{ padding: '12px 16px', background: '#2a1215', border: '1px solid #7f1d1d', borderRadius: 8, color: '#fca5a5', marginBottom: 16 }}>{err}</div>
+        <div style={{ padding: '12px 16px', background: '#2a1215', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>{err}</div>
       )}
 
       {!loading && (
         <>
-          {/* Metrics strip */}
+          {/* Metrics strip — each tile links to where the number is acted on */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 20 }}>
             {tiles.map((t) => (
-              <div key={t.label} style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' }}>
+              <Link
+                key={t.label}
+                to={t.to}
+                title={t.hint}
+                style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px', textDecoration: 'none', color: 'inherit', display: 'block' }}
+              >
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>{t.label}</div>
-                <div style={{ fontSize: 22, fontWeight: 700 }}>{t.value}</div>
-              </div>
+                <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700 }}>{t.value}</div>
+              </Link>
             ))}
           </div>
 
           {/* Services */}
-          <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Services</h2>
+          <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Services</h2>
           <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12, marginBottom: 20 }}>
             {services.length === 0 ? (
               <div style={{ color: 'var(--text-muted)', padding: 8 }}>No service data.</div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {services.map((s) => (
-                  <div key={s.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '8px 10px', background: 'var(--surface)', borderRadius: 8 }}>
-                    <span style={{ fontWeight: 600 }}>{s.name}</span>
-                    <span style={{ display: 'flex', gap: 14, alignItems: 'center', fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
-                      <span>up {fmtUptime(s.uptime_seconds)}</span>
-                      <span>v{s.version ?? '—'}</span>
-                      <span style={{ color: (s.status === 'active' || s.status === 'healthy' || s.status === 'ok') ? 'var(--gain)' : 'var(--warn)', fontWeight: 700, textTransform: 'uppercase', fontSize: 'var(--fs-label)'}}>{s.status}</span>
-                    </span>
-                  </div>
-                ))}
+                {services.map((s) => {
+                  const open = openService === s.name;
+                  const healthy = s.status === 'active' || s.status === 'healthy' || s.status === 'ok';
+                  return (
+                    <div key={s.name} style={{ background: 'var(--surface)', borderRadius: 8, border: open ? '1px solid var(--accent-edge)' : '1px solid transparent' }}>
+                      <button
+                        onClick={() => setOpenService(open ? null : s.name)}
+                        aria-expanded={open}
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '8px 10px', background: 'transparent', border: 'none', width: '100%', textAlign: 'left', cursor: 'pointer', color: 'inherit', font: 'inherit' }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
+                          <ChevronDown size={13} aria-hidden style={{ transform: open ? 'rotate(0deg)' : 'rotate(-90deg)', transition: 'transform 120ms', color: 'var(--text-muted)' }} />
+                          {s.name}
+                        </span>
+                        <span style={{ display: 'flex', gap: 14, alignItems: 'center', fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
+                          <span>up {fmtUptime(s.uptime_seconds)}</span>
+                          <span>v{s.version ?? '—'}</span>
+                          <span style={{ color: healthy ? 'var(--gain)' : 'var(--warn)', fontWeight: 700, textTransform: 'uppercase', fontSize: 'var(--fs-label)' }}>{s.status}</span>
+                        </span>
+                      </button>
+                      {open && (
+                        <div style={{ padding: '0 10px 10px 31px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
+                          <div><span style={{ color: 'var(--text-muted)' }}>Status</span><br />{s.status}</div>
+                          <div><span style={{ color: 'var(--text-muted)' }}>Uptime</span><br />{fmtUptime(s.uptime_seconds)}</div>
+                          <div><span style={{ color: 'var(--text-muted)' }}>Version</span><br />v{s.version ?? '—'}</div>
+                          <div><span style={{ color: 'var(--text-muted)' }}>Last heartbeat</span><br />{s.last_heartbeat ?? '—'}</div>
+                          <div style={{ gridColumn: '1 / -1' }}>
+                            <Link to="/status" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--link)', fontWeight: 600 }}>
+                              <ExternalLink size={13} aria-hidden /> Full status report
+                            </Link>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
 
           {/* Alerts */}
-          <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Recent Alerts</h2>
+          <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Recent Alerts</h2>
           <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12 }}>
-            {alerts.length === 0 ? (
-              <div style={{ color: 'var(--text-muted)', padding: 8 }}>No active alerts.</div>
+            {shownAlerts.length === 0 ? (
+              <div style={{ color: 'var(--text-muted)', padding: 8 }}>
+                {alerts.length === 0 ? 'No active alerts.' : 'No alerts at this severity.'}
+              </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {alerts.map((a, i) => (
-                  <div key={a.id ?? i} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '8px 10px', background: 'var(--surface)', borderRadius: 8 }}>
-                    <span style={{ width: 8, height: 8, borderRadius: '50%', marginTop: 6, flexShrink: 0, background: SEV_COLOR[(a.severity ?? 'info').toLowerCase()] ?? 'var(--link)' }} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 'var(--fs-body)'}}>{a.message ?? '(no message)'}</div>
-                      <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{a.service ?? ''}{a.timestamp ? ` · ${a.timestamp}` : ''}</div>
+                {shownAlerts.map((a, i) => {
+                  const id = a.id ?? String(i);
+                  const open = openAlert === id;
+                  return (
+                    <div key={id} style={{ background: 'var(--surface)', borderRadius: 8, border: open ? '1px solid var(--accent-edge)' : '1px solid transparent' }}>
+                      <button
+                        onClick={() => setOpenAlert(open ? null : id)}
+                        aria-expanded={open}
+                        style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '8px 10px', background: 'transparent', border: 'none', width: '100%', textAlign: 'left', cursor: 'pointer', color: 'inherit', font: 'inherit' }}
+                      >
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', marginTop: 6, flexShrink: 0, background: SEV_COLOR[(a.severity ?? 'info').toLowerCase()] ?? 'var(--link)' }} />
+                        <span style={{ flex: 1, minWidth: 0 }}>
+                          <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--fs-body)' }}>
+                            <ChevronDown size={13} aria-hidden style={{ transform: open ? 'rotate(0deg)' : 'rotate(-90deg)', transition: 'transform 120ms', color: 'var(--text-muted)', flexShrink: 0 }} />
+                            {a.message ?? '(no message)'}
+                          </span>
+                          <span style={{ display: 'block', fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>{a.service ?? ''}{a.timestamp ? ` · ${a.timestamp}` : ''}</span>
+                        </span>
+                      </button>
+                      {open && (
+                        <div style={{ padding: '0 10px 10px 31px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
+                          <div><span style={{ color: 'var(--text-muted)' }}>Severity</span><br /><span style={{ color: SEV_COLOR[(a.severity ?? 'info').toLowerCase()] ?? 'var(--link)', fontWeight: 700, textTransform: 'uppercase' }}>{a.severity ?? 'info'}</span></div>
+                          <div><span style={{ color: 'var(--text-muted)' }}>Service</span><br />{a.service ?? '—'}</div>
+                          <div><span style={{ color: 'var(--text-muted)' }}>Raised</span><br />{a.timestamp ?? '—'}</div>
+                          <div><span style={{ color: 'var(--text-muted)' }}>Alert id</span><br />{a.id ?? '—'}</div>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

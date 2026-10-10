@@ -68,10 +68,7 @@ def test_boundary_gate_rejects_general_execution_and_host_access(tmp_path, sourc
 
 def test_boundary_gate_accepts_declarative_adapter_code(tmp_path) -> None:
     (tmp_path / "adapter.py").write_text(
-        "from dataclasses import dataclass\n"
-        "@dataclass(frozen=True)\n"
-        "class Reference:\n"
-        "    title: str\n"
+        "from dataclasses import dataclass\n@dataclass(frozen=True)\nclass Reference:\n    title: str\n"
     )
     result = _run_gate(tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr

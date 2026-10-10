@@ -129,7 +129,7 @@ const BrokerSection: React.FC = () => {
 
   if (loading) return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: 20 }}>
-      <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+      <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       Loading broker status…
     </div>
   );
@@ -160,12 +160,12 @@ const BrokerSection: React.FC = () => {
         <Card>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
-              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
+              <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
                 Current connection
               </div>
               {brokerStatus.connected && brokerStatus.balance !== undefined && (
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
-                  Balance: <span style={{ color: '#22c55e', fontWeight: 600 }}>
+                  Balance: <span style={{ color: 'var(--gain)', fontWeight: 600 }}>
                     {brokerStatus.currency ?? 'USD'} {brokerStatus.balance.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </span>
                 </div>
@@ -239,7 +239,7 @@ const BrokerSection: React.FC = () => {
                 Test connection
               </Button>
               {testStatus === 'ok' && (
-                <span style={{ fontSize: 'var(--fs-body)', color: '#22c55e' }}><CheckCircle2 size="1em" aria-hidden /> {testMsg}</span>
+                <span style={{ fontSize: 'var(--fs-body)', color: 'var(--gain)' }}><CheckCircle2 size="1em" aria-hidden /> {testMsg}</span>
               )}
               {testStatus === 'fail' && (
                 <span style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)' }}><XCircle size="1em" aria-hidden /> {testMsg}</span>

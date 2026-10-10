@@ -48,11 +48,11 @@ interface GlobalAttackMapProps {
 // ── Severity colour map ───────────────────────────────────────────────────────
 
 const INTENT_COLOUR: Record<string, string> = {
-  probe: '#facc15',       // yellow
-  bruteforce: '#f97316',  // orange
+  probe: 'var(--warn)',       // yellow
+  bruteforce: 'var(--warn)',  // orange
   unknown: 'var(--text-dim)',     // slate
-  exfil: '#ef4444',       // red
-  ddos: '#dc2626',        // crimson
+  exfil: 'var(--loss)',       // red
+  ddos: 'var(--loss)',        // crimson
 };
 
 /** Fallback for an unrecognised intent, named so it is not itself an index
@@ -268,7 +268,7 @@ const titleStyle: React.CSSProperties = {
 };
 
 const countStyle: React.CSSProperties = {
-  color: '#ef4444',
+  color: 'var(--loss)',
   fontSize: 'var(--fs-body)',
   fontWeight: 600,
 };

@@ -177,8 +177,7 @@ class NetEdgeRunner:
             )
 
             wf_results = [
-                await self._run_once(key, start, end, cost_multiplier=1.0)
-                for start, end in self.walk_forward_windows()
+                await self._run_once(key, start, end, cost_multiplier=1.0) for start, end in self.walk_forward_windows()
             ]
 
             stress_results = [
@@ -205,13 +204,9 @@ class NetEdgeRunner:
 
         oos = EdgeRun.from_backtest_result("oos", oos_result)
         walk_forward = tuple(
-            EdgeRun.from_backtest_result(f"wf_{index + 1}", result)
-            for index, result in enumerate(wf_results)
+            EdgeRun.from_backtest_result(f"wf_{index + 1}", result) for index, result in enumerate(wf_results)
         )
-        stress = tuple(
-            EdgeRun.from_backtest_result(label, result)
-            for label, result in stress_results
-        )
+        stress = tuple(EdgeRun.from_backtest_result(label, result) for label, result in stress_results)
         cost_stress = tuple(
             EdgeRun.from_backtest_result(f"cost_{multiplier:g}x", result)
             for multiplier, result in zip(self.spec.cost_multipliers, cost_results, strict=True)

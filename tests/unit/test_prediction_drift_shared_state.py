@@ -25,9 +25,7 @@ class _AsyncRedis:
 async def test_versioned_advanced_model_uses_measured_advanced_oos_sidecar(tmp_path, monkeypatch):
     saved = tmp_path / "models"
     saved.mkdir()
-    (saved / "advanced_oos_meta.json").write_text(
-        json.dumps({"oos_probabilities": [0.37] * dd._MIN_REFERENCE_SAMPLES})
-    )
+    (saved / "advanced_oos_meta.json").write_text(json.dumps({"oos_probabilities": [0.37] * dd._MIN_REFERENCE_SAMPLES}))
     detector = dd.DriftDetectorService(saved_model_dir=saved)
     monkeypatch.setattr(dd, "_detector", detector)
     redis = _AsyncRedis()

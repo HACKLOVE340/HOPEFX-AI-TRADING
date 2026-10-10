@@ -81,8 +81,8 @@ const LeaderCard: React.FC<{
     onClick={onSelect}
     style={{
       ...s.leaderCard,
-      border: `1px solid ${selected ? '#f59e0b' : '#334155'}`,
-      boxShadow: selected ? '0 0 0 1px #f59e0b' : 'none',
+      border: `1px solid ${selected ? 'var(--warn)' : 'var(--border-strong)'}`,
+      boxShadow: selected ? '0 0 0 1px var(--warn)' : 'none',
       cursor: 'pointer',
     }}
   >
@@ -96,7 +96,7 @@ const LeaderCard: React.FC<{
       <div style={{ textAlign: 'right' }}>
         {/* Sign and colour both from the number: a trader down 12% used to be
             shown as a green "+-12%" at the top of their card. */}
-        <div style={{ fontSize: 24, fontWeight: 700, color: leader.return_3m >= 0 ? 'var(--gain)' : 'var(--loss)' }}>
+        <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: leader.return_3m >= 0 ? 'var(--gain)' : 'var(--loss)' }}>
           {fmtPctRaw(leader.return_3m, 1)}
         </div>
         <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>3M Return</div>
@@ -313,7 +313,7 @@ const CopyTrading: React.FC = () => {
               <div style={{ fontSize: 'var(--fs-body)', marginBottom: 20 }}>Browse top traders and start copying to see your sessions here.</div>
               <button
                 onClick={() => setActiveTab('browse')}
-                style={{ background: '#3b82f6', border: 'none', borderRadius: 8, color: '#fff', cursor: 'pointer', fontSize: 14, fontWeight: 600, padding: '10px 24px' }}
+                style={{ background: 'var(--link)', border: 'none', borderRadius: 8, color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '10px 24px' }}
               >
                 <Search size="1em" aria-hidden /> Browse Traders
               </button>
@@ -325,14 +325,14 @@ const CopyTrading: React.FC = () => {
               <div key={sess.trader_id} style={{ ...s.allocationCard, marginBottom: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                   <div>
-                    <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-strong)' }}>{sess.trader_name}</div>
+                    <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' }}>{sess.trader_name}</div>
                     <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
                       Started {new Date(sess.started_at).toLocaleDateString()} ·{' '}
-                      <span style={{ color: sess.status === 'active' ? 'var(--gain)' : '#f59e0b' }}>{sess.status}</span>
+                      <span style={{ color: sess.status === 'active' ? 'var(--gain)' : 'var(--warn)' }}>{sess.status}</span>
                     </div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: 22, fontWeight: 700, color: (totalPnl ?? 0) >= 0 ? 'var(--gain)' : 'var(--loss)' }}>
+                    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: (totalPnl ?? 0) >= 0 ? 'var(--gain)' : 'var(--loss)' }}>
                       {fmtPnl(totalPnl)}
                     </div>
                     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>Total P&L</div>
@@ -342,17 +342,17 @@ const CopyTrading: React.FC = () => {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, margin: '16px 0' }}>
                   <div style={s.sessMetric}>
                     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>Allocation</div>
-                    <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-strong)' }}>${fmtPrice(sess.allocation_amount)}</div>
+                    <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' }}>${fmtPrice(sess.allocation_amount)}</div>
                   </div>
                   <div style={s.sessMetric}>
                     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>Unrealised P&L</div>
-                    <div style={{ fontSize: 16, fontWeight: 700, color: (sess.unrealised_pnl ?? 0) >= 0 ? 'var(--gain)' : 'var(--loss)' }}>
+                    <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: (sess.unrealised_pnl ?? 0) >= 0 ? 'var(--gain)' : 'var(--loss)' }}>
                       {sess.unrealised_pnl != null ? `${sess.unrealised_pnl >= 0 ? '+' : ''}$${sess.unrealised_pnl.toFixed(2)}` : '—'}
                     </div>
                   </div>
                   <div style={s.sessMetric}>
                     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>Realised P&L</div>
-                    <div style={{ fontSize: 16, fontWeight: 700, color: (sess.realised_pnl ?? 0) >= 0 ? 'var(--gain)' : 'var(--loss)' }}>
+                    <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: (sess.realised_pnl ?? 0) >= 0 ? 'var(--gain)' : 'var(--loss)' }}>
                       {sess.realised_pnl != null ? `${sess.realised_pnl >= 0 ? '+' : ''}$${sess.realised_pnl.toFixed(2)}` : '—'}
                     </div>
                   </div>
@@ -370,7 +370,7 @@ const CopyTrading: React.FC = () => {
                   <button
                     onClick={() => handleUpdateAllocation(sess.trader_id)}
                     disabled={updatingId === sess.trader_id}
-                    style={{ ...s.copyBtn, padding: '8px 14px', fontSize: 'var(--fs-body)', background: '#3b82f6' }}
+                    style={{ ...s.copyBtn, padding: '8px 14px', fontSize: 'var(--fs-body)', background: 'var(--link)' }}
                   >
                     {updatingId === sess.trader_id ? 'Updating…' : 'Update Allocation'}
                   </button>
@@ -379,7 +379,7 @@ const CopyTrading: React.FC = () => {
                 <button
                   onClick={() => handleStopCopy(sess.trader_id)}
                   disabled={stoppingId === sess.trader_id}
-                  style={{ background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, color: 'var(--loss)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px' }}
+                  style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px' }}
                 >
                   {stoppingId === sess.trader_id ? 'Stopping…' : <><Square size="1em" aria-hidden="true" /> Stop Copying</>}
                 </button>
@@ -489,7 +489,7 @@ const CopyTrading: React.FC = () => {
 
           {copyMsg && (
             <div style={{
-              marginTop: 12, fontSize: 14,
+              marginTop: 12, fontSize: 'var(--fs-body)',
               color: copyOk ? 'var(--gain)' : 'var(--loss)',
             }}>
               {copyMsg}
@@ -508,30 +508,30 @@ const CopyTrading: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   page:          { padding: 24, maxWidth: 1100, margin: '0 auto' },
   header:        { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
-  title:         { fontSize: 24, fontWeight: 700, color: 'var(--text-strong)', margin: 0 },
+  title:         { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: 0 },
   select:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)'},
   grid:          { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16, marginBottom: 24 },
   leaderCard:    { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 16, transition: 'border-color 0.15s' },
   leaderTop:     { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
-  leaderName:    { fontSize: 16, fontWeight: 700, color: 'var(--text-strong)' },
+  leaderName:    { fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' },
   metricsRow:    { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 16 },
   metric:        { textAlign: 'center' },
-  metricVal:     { fontSize: 18, fontWeight: 700, color: 'var(--text-strong)' },
+  metricVal:     { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)' },
   metricLbl:     { fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 2 },
   leaderFooter:  { display: 'flex', justifyContent: 'space-between', paddingTop: 12, borderTop: '1px solid var(--border-strong)' },
   allocationCard:{ background: 'var(--raised)', border: '1px solid #f59e0b55', borderRadius: 12, padding: 24 },
-  cardTitle:     { fontSize: 18, fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 20px' },
+  cardTitle:     { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 20px' },
   allocationGrid:{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 },
   label:         { display: 'block', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 8 },
-  input:         { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 14 },
+  input:         { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)'},
   summaryBox:    { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: 16 },
   summaryRow:    { display: 'flex', justifyContent: 'space-between', marginBottom: 10 },
   summaryLabel:  { fontSize: 'var(--fs-body)', color: 'var(--text-muted)' },
   summaryVal:    { fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' },
-  copyBtn:       { background: '#f59e0b', border: 'none', borderRadius: 8, color: '#0f172a', fontSize: 14, fontWeight: 700, cursor: 'pointer', padding: '12px 24px' },
-  cancelBtn:     { background: 'transparent', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-dim)', fontSize: 14, cursor: 'pointer', padding: '12px 20px' },
+  copyBtn:       { background: 'var(--warn)', border: 'none', borderRadius: 8, color: 'var(--sunken)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', padding: '12px 24px' },
+  cancelBtn:     { background: 'transparent', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-dim)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: '12px 20px' },
   tabBtn:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px' },
-  tabBtnActive:  { background: '#1e3a5f', border: '1px solid #3b82f6', color: 'var(--link)' },
+  tabBtnActive:  { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
   sessMetric:    { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' },
 };
 

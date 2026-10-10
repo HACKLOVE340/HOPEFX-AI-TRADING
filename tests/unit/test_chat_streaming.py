@@ -58,8 +58,13 @@ def test_agentic_chat_streams_a_direct_answer_in_pieces():
             emitted.append(piece)
 
         return await converse_with_tools_stream(
-            agent, "What is happening?", (), _Caller(),
-            emit=emit, bus=_Bus(), timeout_s=5.0,
+            agent,
+            "What is happening?",
+            (),
+            _Caller(),
+            emit=emit,
+            bus=_Bus(),
+            timeout_s=5.0,
         )
 
     final, tools = asyncio.run(run())
@@ -74,18 +79,25 @@ def test_tool_protocol_is_never_streamed_into_the_ui():
 
     emitted = []
     bus = _Bus()
-    agent = _Agent([
-        ['<tool_', 'call>{"tool":"platform_status","params":{}}</tool_call>'],
-        ["Platform ", "is healthy."],
-    ])
+    agent = _Agent(
+        [
+            ["<tool_", 'call>{"tool":"platform_status","params":{}}</tool_call>'],
+            ["Platform ", "is healthy."],
+        ]
+    )
 
     async def run():
         async def emit(piece):
             emitted.append(piece)
 
         return await converse_with_tools_stream(
-            agent, "Is the platform healthy?", (), _Caller(),
-            emit=emit, bus=bus, timeout_s=5.0,
+            agent,
+            "Is the platform healthy?",
+            (),
+            _Caller(),
+            emit=emit,
+            bus=bus,
+            timeout_s=5.0,
         )
 
     final, tools = asyncio.run(run())

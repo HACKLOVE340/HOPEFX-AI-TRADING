@@ -47,7 +47,7 @@ export function NewsTicker() {
   return (
     <div style={{
       background: '#060d18',
-      borderBottom: '1px solid #1a2e4a',
+      borderBottom: '1px solid var(--raised)',
       display: 'flex',
       alignItems: 'center',
       height: expanded ? 'auto' : 28,
@@ -58,7 +58,7 @@ export function NewsTicker() {
       {/* Label */}
       <div style={{
         padding: '0 10px',
-        borderRight: '1px solid #1a2e4a',
+        borderRight: '1px solid var(--raised)',
         height: '100%',
         display: 'flex',
         alignItems: 'center',
@@ -67,7 +67,7 @@ export function NewsTicker() {
         background: 'var(--surface)',
       }}>
         <span style={{ fontSize: 8, color: 'var(--bear)', fontWeight: 900, letterSpacing: 2 }}>● LIVE</span>
-        <span style={{ fontSize: 9, color: 'var(--text-faint)', fontWeight: 700, letterSpacing: 1.5 }}>NEWS</span>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontWeight: 700, letterSpacing: 1.5 }}>NEWS</span>
       </div>
 
       {!expanded ? (
@@ -96,9 +96,9 @@ export function NewsTicker() {
                   <span style={{ fontSize: 'var(--fs-micro)', color, fontWeight: 700 }}>{sentimentLabel(item.sentiment)}</span>
                   <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>{text}</span>
                   {item.source && (
-                    <span style={{ fontSize: 9, color: 'var(--text-faint)' }}>— {item.source}</span>
+                    <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>— {item.source}</span>
                   )}
-                  <span style={{ fontSize: 9, color: '#1e293b', marginLeft: 8 }}>◇</span>
+                  <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--raised)', marginLeft: 8 }}>◇</span>
                 </span>
               );
             })}
@@ -127,8 +127,8 @@ export function NewsTicker() {
                     <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', lineHeight: 1.4 }}>{text}</span>
                   )}
                   <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
-                    {item.source && <span style={{ fontSize: 9, color: 'var(--text-faint)' }}>{item.source}</span>}
-                    {ts && <span style={{ fontSize: 9, color: 'var(--text-faint)' }}>{new Date(ts).toLocaleTimeString()}</span>}
+                    {item.source && <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>{item.source}</span>}
+                    {ts && <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>{new Date(ts).toLocaleTimeString()}</span>}
                   </div>
                 </div>
               </div>
@@ -143,7 +143,7 @@ export function NewsTicker() {
         style={{
           padding: '0 10px', height: '100%',
           background: 'transparent', border: 'none',
-          borderLeft: '1px solid #1a2e4a',
+          borderLeft: '1px solid var(--raised)',
           color: 'var(--text-faint)', cursor: 'pointer', fontSize: 'var(--fs-body)',
           flexShrink: 0,
         }}

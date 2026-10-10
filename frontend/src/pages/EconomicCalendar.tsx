@@ -52,10 +52,10 @@ interface AutoPauseConfig {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const IMPORTANCE_COLOR: Record<string, string> = {
-  critical: '#ef4444',
-  high:     '#f97316',
+  critical: 'var(--loss)',
+  high:     'var(--warn)',
   medium:   '#eab308',
-  low:      '#22c55e',
+  low:      'var(--gain)',
 };
 
 // The coloured dot that used to prefix each of these restated IMPORTANCE_COLOR
@@ -127,20 +127,20 @@ const EventRow: React.FC<{ event: CalendarEvent; onPlanTrade?: () => void }> = (
   return (
     <div style={{ ...s.eventRow, borderLeft: `3px solid ${color}` }}>
       <div style={s.eventTime}>
-        <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-strong)' }}>{formatTime(ev.scheduled_time)}</div>
+        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{formatTime(ev.scheduled_time)}</div>
         <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 2 }}>{formatCountdown(mins)}</div>
       </div>
 
       <div style={s.eventMain}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={s.countryBadge} aria-label={COUNTRY_NAME[country] ?? country}>{country}</span>
-          <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-strong)' }}>{ev.title}</span>
+          <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{ev.title}</span>
           {ev.currency && <span style={s.currencyBadge}>{ev.currency}</span>}
         </div>
         <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
           <span style={{ color, fontWeight: 600 }}>{IMPORTANCE_LABEL[ev.importance]}</span>
           {mins <= 60 && mins > 0 && (
-            <span style={{ color: '#f97316', marginLeft: 8 }}><AlertTriangle size="1em" aria-hidden /> Approaching</span>
+            <span style={{ color: 'var(--warn)', marginLeft: 8 }}><AlertTriangle size="1em" aria-hidden /> Approaching</span>
           )}
         </div>
       </div>
@@ -336,14 +336,14 @@ const EconomicCalendar: React.FC = () => {
       {/* Blackout banner */}
       {macro?.is_blackout && (
         <div style={{
-          background: '#450a0a', border: '1px solid #dc2626', borderRadius: 8,
+          background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8,
           padding: '10px 16px', marginBottom: 16,
           display: 'flex', alignItems: 'center', gap: 10,
           color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600,
         }}>
           <StatusDot status="error" /> Trading Blackout Active — high-impact event imminent. Order submission is paused.
           {macro.impact_score != null && (
-            <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-body)', fontWeight: 400, color: '#fca5a5' }}>
+            <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-body)', fontWeight: 400, color: 'var(--loss)' }}>
               Impact score: {(macro.impact_score * 100).toFixed(0)}%
             </span>
           )}
@@ -423,13 +423,13 @@ const EconomicCalendar: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   page:          { padding: 24, maxWidth: 960, margin: '0 auto' },
   header:        { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20, flexWrap: 'wrap', gap: 16 },
-  title:         { fontSize: 24, fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
-  subtitle:      { fontSize: 14, color: 'var(--text-muted)', margin: 0 },
+  title:         { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
+  subtitle:      { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   autoPauseCard: { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '12px 16px', minWidth: 260 },
   toggleBtn:     { border: 'none', borderRadius: 6, cursor: 'pointer', padding: '6px 14px', fontWeight: 700, fontSize: 'var(--fs-body)'},
   tabs:          { display: 'flex', gap: 8, marginBottom: 20 },
   tab:           { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', padding: '8px 16px', fontSize: 'var(--fs-body)'},
-  tabActive:     { background: '#1e3a5f', border: '1px solid #3b82f6', color: 'var(--link)' },
+  tabActive:     { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
   dayGroup:      { marginBottom: 24 },
   dayHeader:     { fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8, paddingBottom: 6, borderBottom: '1px solid var(--border)' },
   eventRow:      { display: 'flex', alignItems: 'center', gap: 16, background: 'var(--raised)', borderRadius: 8, padding: '12px 16px', marginBottom: 6 },
@@ -438,11 +438,11 @@ const s: Record<string, React.CSSProperties> = {
   eventData:     { display: 'flex', gap: 16 },
   dataItem:      { display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 60 },
   dataLabel:     { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: 0.5 },
-  dataValue:     { fontSize: 14, fontWeight: 600, color: 'var(--text-strong)', marginTop: 2 },
+  dataValue:     { fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)', marginTop: 2 },
   currencyBadge: { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 4, color: 'var(--text-dim)', fontSize: 'var(--fs-label)', padding: '1px 6px' },
   countryBadge:  { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 4, color: 'var(--text-muted)', fontSize: 'var(--fs-label)', fontWeight: 700, letterSpacing: 0.5, padding: '1px 6px' },
   empty:         { textAlign: 'center', color: 'var(--text-faint)', padding: 40 },
-  errorBox:      { background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 14, marginBottom: 16 },
+  errorBox:      { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
 };
 
 export default EconomicCalendar;

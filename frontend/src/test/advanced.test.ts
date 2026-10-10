@@ -339,14 +339,17 @@ describe('concurrent state updates', () => {
     expect(useStore.getState().prices['XAU/USD']?.mid).toBe(2340);
   });
 
-  it('clearAuth does not affect prices or positions', () => {
+  it('clearAuth keeps shared market prices but clears per-user positions', () => {
+    // Intended rule (store clearAuth, audit 2026-10-09): prices are shared
+    // market data and survive logout; positions belong to the account and are
+    // cleared so the next user on this browser cannot see them.
     const user: User = { id: '1', email: 'a@b.com', username: 'u', role: 'trader' };
     useStore.getState().setAuth('tok', user);
     useStore.getState().setPrice({ symbol: 'XAU/USD', bid: 2339, ask: 2341, mid: 2340, spread: 2, timestamp: 1, change_pct: 0 });
     useStore.getState().upsertPosition({ id: 'p1', symbol: 'XAU/USD', side: 'long', size: 1, entry_price: 2340, current_price: 2350, unrealized_pnl: 100, realized_pnl: 0, opened_at: new Date().toISOString() });
     useStore.getState().clearAuth();
     expect(useStore.getState().prices['XAU/USD']?.mid).toBe(2340);
-    expect(useStore.getState().positions).toHaveLength(1);
+    expect(useStore.getState().positions).toHaveLength(0);
   });
 });
 

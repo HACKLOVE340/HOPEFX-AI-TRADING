@@ -92,13 +92,13 @@ const fmtDate = (iso: string) => {
 };
 
 const severityColor = (sev: string) =>
-  sev === 'critical' ? '#f87171' : sev === 'warning' ? '#fbbf24' : '#60a5fa';
+  sev === 'critical' ? '#f87171' : sev === 'warning' ? '#fbbf24' : 'var(--focus)';
 
 const eventColor = (type: string) => {
   const t = (type ?? '').toLowerCase();
   if (t.includes('fail') || t.includes('ban') || t.includes('block')) return '#f87171';
   if (t.includes('warn') || t.includes('withdraw')) return '#fbbf24';
-  if (t.includes('trade') || t.includes('signal')) return '#60a5fa';
+  if (t.includes('trade') || t.includes('signal')) return 'var(--focus)';
   return '#94a3b8';
 };
 
@@ -130,7 +130,7 @@ const QuickAction: React.FC<{
       transition: 'border-color 0.15s, background 0.15s',
     }}
     onMouseEnter={e => {
-      (e.currentTarget as HTMLButtonElement).style.borderColor = '#3b82f6';
+      (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--link)';
       (e.currentTarget as HTMLButtonElement).style.background = '#1e293b';
     }}
     onMouseLeave={e => {
@@ -138,7 +138,7 @@ const QuickAction: React.FC<{
       (e.currentTarget as HTMLButtonElement).style.background = '#0f172a';
     }}
   >
-    <div style={{ fontSize: 22, marginBottom: 6 }}>{icon}</div>
+    <div style={{ fontSize: 'var(--fs-head)', marginBottom: 6 }}>{icon}</div>
     <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 2 }}>{label}</div>
     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{desc}</div>
   </button>
@@ -203,13 +203,13 @@ const MaintenanceBroadcastPanel: React.FC = () => {
   };
 
   const BROADCAST_COLORS: Record<string, string> = {
-    info: '#3b82f6', warning: '#f59e0b', success: '#22c55e', error: '#ef4444',
+    info: 'var(--link)', warning: '#f59e0b', success: '#22c55e', error: '#ef4444',
   };
 
   return (
     <div style={{ margin: '0 24px 24px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
       {/* Maintenance mode */}
-      <div style={{ background: 'var(--raised)', border: `1px solid ${maint.maintenance_mode ? '#f59e0b' : '#334155'}`, borderRadius: 10, padding: 20 }}>
+      <div style={{ background: 'var(--raised)', border: `1px solid ${maint.maintenance_mode ? 'var(--warn)' : 'var(--border-strong)'}`, borderRadius: 10, padding: 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
           <div>
             <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}><Wrench size="1em" aria-hidden /> Maintenance Mode</div>
@@ -222,7 +222,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
           <div style={{
             padding: '3px 10px', borderRadius: 20, fontSize: 'var(--fs-label)', fontWeight: 700,
             background: maint.maintenance_mode ? '#f59e0b20' : '#22c55e20',
-            color: maint.maintenance_mode ? '#f59e0b' : '#22c55e',
+            color: maint.maintenance_mode ? 'var(--warn)' : 'var(--gain)',
             border: `1px solid ${maint.maintenance_mode ? '#f59e0b40' : '#22c55e40'}`,
           }}>
             {maint.maintenance_mode ? 'ON' : 'OFF'}
@@ -243,7 +243,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
           style={{
             width: '100%', padding: '9px 16px', borderRadius: 7, cursor: 'pointer',
             fontSize: 'var(--fs-body)', fontWeight: 700, border: 'none', fontFamily: 'inherit',
-            background: maint.maintenance_mode ? '#16a34a' : '#b45309',
+            background: maint.maintenance_mode ? 'var(--gain)' : 'var(--warn)',
             color: '#fff', opacity: saving ? 0.7 : 1,
           }}
         >
@@ -274,7 +274,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
           {(['info', 'warning', 'success', 'error'] as const).map(t => (
             <button key={t} onClick={() => setBroadcast(b => ({ ...b, type: t }))} style={{
               flex: 1, padding: '5px 0', borderRadius: 5, cursor: 'pointer', fontSize: 'var(--fs-micro)', fontWeight: 700,
-              border: `1px solid ${broadcast.type === t ? BROADCAST_COLORS[t] : '#334155'}`,
+              border: `1px solid ${broadcast.type === t ? BROADCAST_COLORS[t] : 'var(--border-strong)'}`,
               background: broadcast.type === t ? `${BROADCAST_COLORS[t]}20` : 'transparent',
               color: broadcast.type === t ? BROADCAST_COLORS[t] : 'var(--text-faint)',
               fontFamily: 'inherit', textTransform: 'uppercase',
@@ -287,7 +287,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
           style={{
             width: '100%', padding: '9px 16px', borderRadius: 7, cursor: 'pointer',
             fontSize: 'var(--fs-body)', fontWeight: 700, border: 'none', fontFamily: 'inherit',
-            background: '#1d4ed8', color: '#fff',
+            background: 'var(--accent)', color: '#fff',
             opacity: (saving || !broadcast.title || !broadcast.body) ? 0.5 : 1,
           }}
         >
@@ -299,7 +299,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
         <div style={{
           gridColumn: '1 / -1',
           padding: '10px 14px', borderRadius: 7, fontSize: 'var(--fs-body)', fontWeight: 600,
-          background: statusMsg.includes('failed') || statusMsg.includes('Failed') ? '#450a0a' : '#052e16',
+          background: statusMsg.includes('failed') || statusMsg.includes('Failed') ? 'var(--loss)' : 'var(--gain)',
           color: statusMsg.includes('failed') || statusMsg.includes('Failed') ? 'var(--loss)' : 'var(--gain)',
         }}>
           {statusMsg}
@@ -381,7 +381,7 @@ const AdminPanel: React.FC = () => {
         actions={
           <button
             onClick={load}
-            style={{ background: '#1e3a5f', border: '1px solid #1d4ed8', borderRadius: 6, color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: '6px 14px', fontWeight: 600 }}
+            style={{ background: 'var(--accent-soft)', border: '1px solid #1d4ed8', borderRadius: 6, color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: '6px 14px', fontWeight: 600 }}
           >
             ↻ Refresh
           </button>
@@ -396,11 +396,11 @@ const AdminPanel: React.FC = () => {
         <>
           {/* KPI Grid */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16, padding: '0 24px 24px' }}>
-            <KpiCard label="Total Users"      value={overview ? overview.total_users.toLocaleString() : '—'}          sub={overview ? `${overview.active_users_24h} active (24h)` : undefined}                                accent="#3b82f6" />
-            <KpiCard label="Trades Today"     value={overview ? overview.total_trades_today.toLocaleString() : '—'}    sub={overview ? `${overview.open_positions} open positions` : undefined}                              accent="#22c55e" />
-            <KpiCard label="Revenue Today"    value={overview ? fmtUSD(overview.revenue_today_usd) : '—'}              sub={overview ? `MTD: ${fmtUSD(overview.revenue_mtd_usd)}` : undefined}                               accent="#f59e0b" />
-            <KpiCard label="Active Subs"      value={overview ? overview.active_subscriptions.toLocaleString() : '—'}  sub={overview ? `${overview.pending_withdrawals} pending withdrawals` : undefined}                    accent="#8b5cf6" />
-            <KpiCard label="Platform Uptime"  value={overview && Number.isFinite(overview.platform_uptime_pct) ? `${overview.platform_uptime_pct.toFixed(2)}%` : '—'}   sub={overview ? `${overview.ws_connections} WS connections` : undefined}                              accent="#06b6d4" />
+            <KpiCard label="Total Users"      value={overview ? overview.total_users.toLocaleString() : '—'}          sub={overview ? `${overview.active_users_24h} active (24h)` : undefined}                                accent='var(--link)' />
+            <KpiCard label="Trades Today"     value={overview ? overview.total_trades_today.toLocaleString() : '—'}    sub={overview ? `${overview.open_positions} open positions` : undefined}                              accent="var(--gain)" />
+            <KpiCard label="Revenue Today"    value={overview ? fmtUSD(overview.revenue_today_usd) : '—'}              sub={overview ? `MTD: ${fmtUSD(overview.revenue_mtd_usd)}` : undefined}                               accent="var(--warn)" />
+            <KpiCard label="Active Subs"      value={overview ? overview.active_subscriptions.toLocaleString() : '—'}  sub={overview ? `${overview.pending_withdrawals} pending withdrawals` : undefined}                    accent='var(--accent)' />
+            <KpiCard label="Platform Uptime"  value={overview && Number.isFinite(overview.platform_uptime_pct) ? `${overview.platform_uptime_pct.toFixed(2)}%` : '—'}   sub={overview ? `${overview.ws_connections} WS connections` : undefined}                              accent='var(--link)' />
             <KpiCard label="ML Accuracy"      value={overview && Number.isFinite(overview.ml_model_accuracy) ? `${(overview.ml_model_accuracy * 100).toFixed(1)}%` : '—'} sub={overview && overview.flagged_accounts > 0 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><AlertTriangle size="1em" aria-hidden="true" />{`${overview.flagged_accounts} flagged`}</span> : 'No flagged accounts'} accent={overview && overview.flagged_accounts > 0 ? '#f87171' : '#22c55e'} />
           </div>
 
@@ -430,7 +430,7 @@ const AdminPanel: React.FC = () => {
           <div style={sectionStyle}>
             <div style={sectionHeader}>
               <span><Search size="1em" aria-hidden /> Recent Audit Events</span>
-              <button onClick={() => go('/audit')} style={{ background: 'transparent', border: 'none', color: '#3b82f6', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600 }}>
+              <button onClick={() => go('/audit')} style={{ background: 'transparent', border: 'none', color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600 }}>
                 View all →
               </button>
             </div>

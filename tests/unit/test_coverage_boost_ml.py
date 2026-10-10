@@ -15,7 +15,7 @@ External I/O (yfinance, CSV files, OnlineLearner) is patched at the boundary.
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import numpy as np
 import pandas as pd
@@ -384,6 +384,25 @@ class TestHourlyTrainerInit:
 
 
 @pytest.mark.unit
+def _fresh_h1_bars(n: int = 24):
+    """n completed H1 bars ending now: the freshness check (ml.hourly_trainer) passes."""
+    import pandas as pd
+
+    end = pd.Timestamp.now(tz="UTC").floor("h")
+    idx = pd.date_range(end=end, periods=n, freq="h", tz="UTC")
+    close = [2000.0 + i * 0.1 for i in range(n)]
+    return pd.DataFrame(
+        {
+            "timestamp": idx,
+            "open": close,
+            "high": [c + 1 for c in close],
+            "low": [c - 1 for c in close],
+            "close": close,
+            "volume": [100.0] * n,
+        }
+    )
+
+
 class TestHourlyTrainerAsync:
     @pytest.mark.asyncio
     async def test_start_disabled_returns_immediately(self):
@@ -407,8 +426,10 @@ class TestHourlyTrainerAsync:
         from ml.hourly_trainer import HourlyTrainer
 
         t = HourlyTrainer(enabled=True, symbols=["XAU_USD"], full_retrain_hrs=0)
+        # Fresh bars: a stale or missing feed defers the cycle (owner-accepted behaviour).
+        t._fetch_recent_bars = AsyncMock(return_value=_fresh_h1_bars())
 
-        async def _fake_online(sym):
+        async def _fake_online(sym, **_kw):
             pass
 
         async def _fake_full(sym):
@@ -428,8 +449,10 @@ class TestHourlyTrainerAsync:
         import time
 
         t = HourlyTrainer(enabled=True, symbols=["XAU_USD"], full_retrain_hrs=24)
+        # Fresh bars: a stale or missing feed defers the cycle (owner-accepted behaviour).
+        t._fetch_recent_bars = AsyncMock(return_value=_fresh_h1_bars())
 
-        async def _fake_online(sym):
+        async def _fake_online(sym, **_kw):
             pass
 
         async def _fake_full(sym):

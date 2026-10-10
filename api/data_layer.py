@@ -397,7 +397,7 @@ async def get_feed_status(user: TokenPayload = Depends(get_current_user)) -> dic
             )
             status["last_real_tick_age_s"] = eng.get("last_real_tick_age_s")
             status["last_sim_tick_age_s"] = eng.get("last_sim_tick_age_s")
-    except Exception as exc:  # noqa: BLE001 — provenance is best-effort
+    except Exception as exc:
         logger.debug("feed-status provenance enrichment failed: %s", exc)
     return status
 

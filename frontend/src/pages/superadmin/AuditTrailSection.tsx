@@ -15,19 +15,19 @@ const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
 
 const LEVEL_COLORS: Record<string, string> = {
-  DEBUG:      '#475569',
+  DEBUG:      'var(--text-muted)',
   INFO:       'var(--link)',
   COMPLIANCE: 'var(--ai-model)',
   CRITICAL:   'var(--loss)',
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
-  ORDER:    '#22c55e',
+  ORDER:    'var(--gain)',
   RISK:     'var(--loss)',
   STRATEGY: 'var(--link)',
   GDPR:     'var(--ai-model)',
   AUTH:     'var(--warn)',
-  ADMIN:    '#f97316',
+  ADMIN:    'var(--warn)',
   SYSTEM:   'var(--text-dim)',
 };
 
@@ -187,16 +187,16 @@ const AuditTrailSection: React.FC = () => {
       <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
-        <KpiTile label="Total Records" value={total.toLocaleString()} icon={<ClipboardList size={18} aria-hidden />} accent="#a78bfa" />
-        <KpiTile label="Showing" value={filtered.length} icon={<Search size={18} aria-hidden />} accent="#60a5fa" />
-        <KpiTile label="Categories" value={categories.length} icon={<Tag size={18} aria-hidden />} accent="#22c55e" />
-        <KpiTile label="Hash-Chained" value="Yes" icon={<Link2 size={18} aria-hidden />} accent="#4ade80" sub="Tamper-evident" />
+        <KpiTile label="Total Records" value={total.toLocaleString()} icon={<ClipboardList size={18} aria-hidden />} accent="var(--ai-model)" />
+        <KpiTile label="Showing" value={filtered.length} icon={<Search size={18} aria-hidden />} accent='var(--focus)' />
+        <KpiTile label="Categories" value={categories.length} icon={<Tag size={18} aria-hidden />} accent="var(--gain)" />
+        <KpiTile label="Hash-Chained" value="Yes" icon={<Link2 size={18} aria-hidden />} accent="var(--gain)" sub="Tamper-evident" />
       </div>
 
       {/* Main tab switcher */}
       <div style={{ display: 'flex', gap: 4, marginBottom: 16 }}>
         {(['compliance', 'system'] as const).map(t => (
-          <button key={t} onClick={() => setMainTab(t)} style={{ background: mainTab === t ? 'var(--raised)' : 'transparent', border: `1px solid ${mainTab === t ? '#475569' : '#1e293b'}`, borderRadius: 8, color: mainTab === t ? 'var(--text-strong)' : 'var(--text-muted)', padding: '7px 16px', fontSize: 'var(--fs-body)', cursor: 'pointer' }}>
+          <button key={t} onClick={() => setMainTab(t)} style={{ background: mainTab === t ? 'var(--raised)' : 'transparent', border: `1px solid ${mainTab === t ? 'var(--text-muted)' : 'var(--raised)'}`, borderRadius: 8, color: mainTab === t ? 'var(--text-strong)' : 'var(--text-muted)', padding: '7px 16px', fontSize: 'var(--fs-body)', cursor: 'pointer' }}>
             {{ compliance: <><Link2 size="1em" aria-hidden="true" /> Compliance Audit Trail</>, system: <><ClipboardList size="1em" aria-hidden="true" /> System Audit Log</> }[t]}
           </button>
         ))}
@@ -210,7 +210,7 @@ const AuditTrailSection: React.FC = () => {
         borderRadius: 10, padding: '12px 16px', marginBottom: 16,
         display: 'flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-body)', color: 'var(--ai-model)',
       }}>
-        <span style={{ fontSize: 16 }}><Lock size="1em" aria-hidden /></span>
+        <span style={{ fontSize: 'var(--fs-value)'}}><Lock size="1em" aria-hidden /></span>
         <span>
           <strong>Tamper-evident audit trail</strong> — SHA-256 hash-chained records meeting SEC Rule 17a-4 and CFTC requirements.
           Each record links to the previous via cryptographic hash. Export for regulatory submission.
@@ -241,12 +241,12 @@ const AuditTrailSection: React.FC = () => {
           label="Export NDJSON"
           onClick={exportTrail}
           loading={busy}
-          accent="#a78bfa"
+          accent="var(--ai-model)"
           size="sm"
         />
       </div>
 
-      <SectionCard title="Immutable Audit Trail" icon={<Link2 size={18} aria-hidden />} accent="#a78bfa" noPad>
+      <SectionCard title="Immutable Audit Trail" icon={<Link2 size={18} aria-hidden />} accent="var(--ai-model)" noPad>
         {filtered.length === 0 ? (
           <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 32 }}>No audit records match this filter</div>
         ) : (
@@ -331,9 +331,9 @@ const AuditTrailSection: React.FC = () => {
       {/* Pagination */}
       {total > 100 && (
         <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 16, alignItems: 'center' }}>
-          <ActionBtn label="← Prev" onClick={() => load(page - 1)} accent="#475569" size="sm" disabled={page <= 1} />
+          <ActionBtn label="← Prev" onClick={() => load(page - 1)} accent="var(--text-muted)" size="sm" disabled={page <= 1} />
           <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Page {page} of {Math.ceil(total / 100)}</span>
-          <ActionBtn label="Next →" onClick={() => load(page + 1)} accent="#475569" size="sm" disabled={records.length < 100} />
+          <ActionBtn label="Next →" onClick={() => load(page + 1)} accent="var(--text-muted)" size="sm" disabled={records.length < 100} />
         </div>
       )}
         </>
@@ -347,10 +347,10 @@ const AuditTrailSection: React.FC = () => {
               <Input label="" placeholder="Search user, action, resource…" value={sysSearch} onChange={e => setSysSearch(e.target.value)} />
             </div>
             <ActionBtn label="Search" onClick={() => loadSysAudit(1)} loading={sysLoading} size="sm" />
-            <ActionBtn label="Export CSV" onClick={exportSysAudit} loading={busy} accent="#60a5fa" size="sm" />
+            <ActionBtn label="Export CSV" onClick={exportSysAudit} loading={busy} accent='var(--focus)' size="sm" />
           </div>
 
-          <SectionCard title="System Audit Log" icon={<ClipboardList size={18} aria-hidden />} accent="#60a5fa"
+          <SectionCard title="System Audit Log" icon={<ClipboardList size={18} aria-hidden />} accent='var(--focus)'
             subtitle={`${sysTotal.toLocaleString()} total admin actions`} noPad>
             {sysLoading ? (
               <LoadingRows rows={6} />
@@ -403,9 +403,9 @@ const AuditTrailSection: React.FC = () => {
 
           {sysTotal > 50 && (
             <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 16, alignItems: 'center' }}>
-              <ActionBtn label="← Prev" onClick={() => loadSysAudit(sysPage - 1)} accent="#475569" size="sm" disabled={sysPage <= 1} />
+              <ActionBtn label="← Prev" onClick={() => loadSysAudit(sysPage - 1)} accent="var(--text-muted)" size="sm" disabled={sysPage <= 1} />
               <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Page {sysPage} of {Math.ceil(sysTotal / 50)}</span>
-              <ActionBtn label="Next →" onClick={() => loadSysAudit(sysPage + 1)} accent="#475569" size="sm" disabled={sysEntries.length < 50} />
+              <ActionBtn label="Next →" onClick={() => loadSysAudit(sysPage + 1)} accent="var(--text-muted)" size="sm" disabled={sysEntries.length < 50} />
             </div>
           )}
         </>

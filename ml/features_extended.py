@@ -1252,6 +1252,20 @@ def build_inference_features(
             exc,
         )
         X, _ = build_extended_features(ohlcv, macro_df=macro_df, **kwargs)
+
+    # `ret_1` is produced by the training builder in ml/pipeline.py but not by
+    # `build_extended_features`, so a model trained through that path could
+    # never be served: the scorer would find the column absent and refuse.
+    #
+    # Defined exactly as pipeline.py defines it — `close.pct_change(1)`, NaN on
+    # the first bar and deliberately not zero-filled — because a filled zero is
+    # not the value the model was trained on, and the scorer treats a non-finite
+    # input as unmeasured and refuses, which is the behaviour we want.
+    #
+    # An extra column costs nothing to a model that does not ask for it:
+    # `AdvancedModelPredictor.predict_proba` reindexes to `X[expected]` before
+    # scoring, so the committed 193-feature artifact never sees this column.
+    X["ret_1"] = ohlcv["close"].pct_change(1).reindex(X.index)
     return X
 
 

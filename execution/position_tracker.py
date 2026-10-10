@@ -109,8 +109,11 @@ class PositionTracker:
             if expected is not None:
                 original, symbol, side, quantity, entry_price = expected
                 if (
-                    pos is not original or pos.symbol != symbol or pos.side != side
-                    or pos.quantity != quantity or pos.entry_price != entry_price
+                    pos is not original
+                    or pos.symbol != symbol
+                    or pos.side != side
+                    or pos.quantity != quantity
+                    or pos.entry_price != entry_price
                 ):
                     return None
             pos.current_price = exit_price

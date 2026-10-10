@@ -16,9 +16,7 @@ REQUIREMENT_MANIFESTS = (
 def test_pyjwt_is_pinned_to_the_audited_security_release(manifest: str) -> None:
     lines = (ROOT / manifest).read_text(encoding="utf-8").splitlines()
     pins = [
-        line.split("#", 1)[0].strip()
-        for line in lines
-        if line.split("#", 1)[0].strip().lower().startswith("pyjwt")
+        line.split("#", 1)[0].strip() for line in lines if line.split("#", 1)[0].strip().lower().startswith("pyjwt")
     ]
 
     assert [pin.lower() for pin in pins] == ["pyjwt==2.15.1"]

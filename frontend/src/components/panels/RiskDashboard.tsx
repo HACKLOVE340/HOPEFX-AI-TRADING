@@ -53,7 +53,7 @@ function SourceHealthRow({ name, health }: { name: string; health: Record<string
         {conf != null && (
           <span
             className="text-[10px] font-mono tabular-nums"
-            style={{ color: conf > 0.8 ? 'var(--bull)' : conf > 0.5 ? '#ffb800' : '#ff3b5c' }}
+            style={{ color: conf > 0.8 ? 'var(--bull)' : conf > 0.5 ? 'var(--warn)' : 'var(--loss)' }}
           >
             {(conf * 100).toFixed(0)}%
           </span>
@@ -79,7 +79,7 @@ export function RiskDashboard() {
   const marginLevel = account?.margin_level ?? 0;
   const marginColor =
     marginLevelIsSafe(marginLevel) ? 'var(--bull)' :
-    marginLevel > 100 ? '#ffb800' : '#ff3b5c';
+    marginLevel > 100 ? 'var(--warn)' : 'var(--loss)';
 
   return (
     <Panel
@@ -163,7 +163,7 @@ export function RiskDashboard() {
             to="/risk-calculator"
             toHint="the Risk Calculator"
             value={account?.cvar_95 != null ? `${(account.cvar_95 * 100).toFixed(1)}%` : '—'}
-            valueColor="#ff3b5c"
+            valueColor='var(--loss)'
             compact
           />
           <MetricTile
@@ -171,7 +171,7 @@ export function RiskDashboard() {
             to="/performance"
             toHint="the drawdown curve"
             value={fmtPct(account?.max_drawdown, 1)}
-            valueColor="#ff3b5c"
+            valueColor='var(--loss)'
             compact
           />
           <MetricTile
@@ -199,7 +199,7 @@ export function RiskDashboard() {
               <span className="text-[10px] text-slate-500 uppercase tracking-wider">Data Quality Score</span>
               <span
                 className="font-mono tabular-nums text-xs font-semibold"
-                style={{ color: qualityScore > 0.8 ? 'var(--bull)' : qualityScore > 0.5 ? '#ffb800' : '#ff3b5c' }}
+                style={{ color: qualityScore > 0.8 ? 'var(--bull)' : qualityScore > 0.5 ? 'var(--warn)' : 'var(--loss)' }}
               >
                 {(qualityScore * 100).toFixed(0)}%
               </span>

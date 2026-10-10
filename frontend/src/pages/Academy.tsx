@@ -64,9 +64,9 @@ function planColor(plan: Plan): string {
 
 function levelColor(level: string): string {
   const l = level.toLowerCase();
-  if (l.includes('advanced')) return '#f87171';
-  if (l.includes('intermediate')) return '#fbbf24';
-  return '#4ade80'; // beginner / all levels
+  if (l.includes('advanced')) return 'var(--loss)';
+  if (l.includes('intermediate')) return 'var(--warn)';
+  return 'var(--gain)'; // beginner / all levels
 }
 
 // ── Lesson rendering ─────────────────────────────────────────────────────────
@@ -112,7 +112,7 @@ const Lesson: React.FC<{ blocks: LessonBlock[] }> = ({ blocks }) => (
     {blocks.map((b, i) => {
       if (b.kind === 'heading') {
         return b.level === 2 ? (
-          <h3 key={i} style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-strong)', margin: '6px 0 0' }}>
+          <h3 key={i} style={{ fontSize: 'var(--fs-body)', fontWeight: 800, color: 'var(--text-strong)', margin: '6px 0 0' }}>
             {b.text}
           </h3>
         ) : (
@@ -165,13 +165,13 @@ const EpisodeCard: React.FC<{ ep: Episode; onOpen: (ep: Episode) => void }> = ({
         background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12,
         overflow: 'hidden', transition: 'border-color 0.15s, transform 0.15s',
       }}
-      onMouseEnter={(e) => { e.currentTarget.style.borderColor = ep.locked ? '#334155' : '#3b82f6'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
-      onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#1e2d3d'; e.currentTarget.style.transform = 'translateY(0)'; }}
+      onMouseEnter={(e) => { e.currentTarget.style.borderColor = ep.locked ? '#334155' : 'var(--link)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
+      onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.transform = 'translateY(0)'; }}
     >
       {/* Thumbnail strip (text-based until artwork is uploaded) */}
       <div style={{
         position: 'relative', height: 116, display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: 14, background: 'linear-gradient(135deg, #0a1628 0%, #0d1f33 100%)',
+        padding: 14, background: 'linear-gradient(135deg, var(--bg) 0%, #0d1f33 100%)',
         borderBottom: '1px solid var(--border)',
       }}>
         <span style={{
@@ -187,7 +187,7 @@ const EpisodeCard: React.FC<{ ep: Episode; onOpen: (ep: Episode) => void }> = ({
         </span>
         {/* Play / lock overlay */}
         <div style={{
-          position: 'absolute', bottom: 8, right: 10, fontSize: 18,
+          position: 'absolute', bottom: 8, right: 10, fontSize: 'var(--fs-title)',
           opacity: ep.locked ? 0.85 : 1,
         }}>
           {ep.locked
@@ -216,25 +216,25 @@ const EpisodeCard: React.FC<{ ep: Episode; onOpen: (ep: Episode) => void }> = ({
           <span style={{ flex: 1 }} />
           {ep.locked ? (
             <span style={{
-              fontSize: 9, fontWeight: 800, padding: '2px 7px', borderRadius: 4,
+              fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4,
               background: `${accent}18`, color: accent, border: `1px solid ${accent}40`,
               textTransform: 'uppercase', letterSpacing: '0.05em',
             }}>
               <Lock size="1em" aria-hidden /> {PLAN_LABELS[ep.plan]}
             </span>
           ) : ep.published ? (
-            <span style={{ fontSize: 9, fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'rgba(74,222,128,0.12)', color: 'var(--gain)', border: '1px solid rgba(74,222,128,0.35)', textTransform: 'uppercase' }}>
+            <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'rgba(74,222,128,0.12)', color: 'var(--gain)', border: '1px solid rgba(74,222,128,0.35)', textTransform: 'uppercase' }}>
               Watch
             </span>
           ) : ep.has_lesson ? (
             /* The script is written. Saying "Coming soon" over a finished lesson
                was the page's own defect: it had something to teach and showed a
                placeholder instead. */
-            <span style={{ fontSize: 9, fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'rgba(96,165,250,0.12)', color: 'var(--link)', border: '1px solid rgba(96,165,250,0.35)', textTransform: 'uppercase' }}>
+            <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'rgba(96,165,250,0.12)', color: 'var(--link)', border: '1px solid rgba(96,165,250,0.35)', textTransform: 'uppercase' }}>
               <BookOpen size="1em" aria-hidden /> Read
             </span>
           ) : (
-            <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: 'var(--raised)', color: 'var(--text-dim)', border: '1px solid var(--border-strong)', textTransform: 'uppercase' }}>
+            <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: 'var(--raised)', color: 'var(--text-dim)', border: '1px solid var(--border-strong)', textTransform: 'uppercase' }}>
               Coming soon
             </span>
           )}
@@ -268,12 +268,12 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void; hydrating: boo
             <span style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--text-muted)', letterSpacing: '0.08em' }}>
               EPISODE {ep.episode.toString().padStart(2, '0')} · {ep.level} · {ep.duration_min} min
             </span>
-            <h2 id="academy-detail-title" style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-strong)', margin: '4px 0 0' }}>
+            <h2 id="academy-detail-title" style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: 'var(--text-strong)', margin: '4px 0 0' }}>
               {ep.title}
             </h2>
           </div>
           <button onClick={onClose} aria-label="Close"
-            style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: 22, cursor: 'pointer', lineHeight: 1, padding: 0 }}>
+            style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: 'var(--fs-head)', cursor: 'pointer', lineHeight: 1, padding: 0 }}>
             ×
           </button>
         </div>
@@ -313,11 +313,11 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void; hydrating: boo
           ) : (
             <div style={{
               display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-              gap: 8, padding: '36px 20px', background: 'linear-gradient(135deg, #0a1628 0%, #0d1f33 100%)',
+              gap: 8, padding: '36px 20px', background: 'linear-gradient(135deg, var(--bg) 0%, #0d1f33 100%)',
               borderRadius: 10, border: '1px dashed var(--border)',
             }}>
               <span style={{ fontSize: 'var(--fs-hero)'}}><Clapperboard size="1em" aria-hidden /></span>
-              <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-dim)' }}>Coming soon</span>
+              <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)' }}>Coming soon</span>
               <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textAlign: 'center', maxWidth: 420 }}>
                 This episode is scripted and in production. The full chapter outline is below so you
                 can preview what it covers.

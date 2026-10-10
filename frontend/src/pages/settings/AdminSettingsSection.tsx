@@ -109,7 +109,7 @@ const AdminSettingsSection: React.FC = () => {
 
   if (loading) return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: 20 }}>
-      <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+      <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       Loading admin settings…
     </div>
   );
@@ -172,8 +172,8 @@ const AdminSettingsSection: React.FC = () => {
             </Field>
             {form.announcement_banner && (
               <div style={{
-                marginTop: 8, padding: '10px 14px', background: '#78350f',
-                border: '1px solid #92400e', borderRadius: 8,
+                marginTop: 8, padding: '10px 14px', background: 'var(--warn)',
+                border: '1px solid var(--warn)', borderRadius: 8,
                 fontSize: 'var(--fs-body)', color: 'var(--warn)',
               }}>
                 Preview: {form.announcement_banner}
@@ -211,7 +211,7 @@ const AdminSettingsSection: React.FC = () => {
                     borderRadius: 6, padding: '4px 10px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)',
                   }}>
                     {ip}
-                    <button onClick={() => removeIp(ip)} style={{ background: 'none', border: 'none', color: 'var(--loss)', cursor: 'pointer', fontSize: 14, padding: 0, lineHeight: 1 }}>×</button>
+                    <button onClick={() => removeIp(ip)} style={{ background: 'none', border: 'none', color: 'var(--loss)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: 0, lineHeight: 1 }}>×</button>
                   </div>
                 ))}
               </div>
@@ -242,7 +242,7 @@ const AdminSettingsSection: React.FC = () => {
 
       {/* Global kill switch */}
       <Card danger>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: '#fca5a5', marginTop: 0, marginBottom: 8 }}>Global Kill Switch</h3>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--loss)', marginTop: 0, marginBottom: 8 }}>Global Kill Switch</h3>
         <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 14 }}>
           Immediately halt ALL automated trading across every user account on the platform.
           This cannot be undone without manual intervention.

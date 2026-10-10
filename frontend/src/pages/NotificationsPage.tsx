@@ -183,8 +183,8 @@ const NotificationsPage: React.FC = () => {
           </button>
           {(['all', 'unread'] as const).map(f => (
             <button key={f} onClick={() => setFilter(f)} style={{
-              background: filter === f ? '#1e3a5f' : 'var(--raised)',
-              border: `1px solid ${filter === f ? '#3b82f6' : '#334155'}`,
+              background: filter === f ? 'var(--accent-soft)' : 'var(--raised)',
+              border: `1px solid ${filter === f ? 'var(--link)' : 'var(--border-strong)'}`,
               borderRadius: 8, color: filter === f ? 'var(--link)' : 'var(--text-muted)',
               cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '6px 14px',
             }}>
@@ -209,7 +209,7 @@ const NotificationsPage: React.FC = () => {
       {!loading && items.length === 0 && !err && (
         <div style={{ textAlign: 'center', color: 'var(--text-faint)', padding: 64 }}>
           <div style={{ fontSize: 40, marginBottom: 12 }}><Bell size="1em" aria-hidden /></div>
-          <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-muted)' }}>No notifications</div>
+          <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-muted)' }}>No notifications</div>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginTop: 4 }}>You're all caught up!</div>
         </div>
       )}
@@ -219,25 +219,25 @@ const NotificationsPage: React.FC = () => {
           onClick={() => { if (!n.read) markRead(n.id); }}
           style={{
             background: n.read ? 'var(--surface)' : '#0f1e35',
-            border: `1px solid ${n.read ? '#1e293b' : '#1e3a5f'}`,
+            border: `1px solid ${n.read ? 'var(--raised)' : 'var(--accent-soft)'}`,
             borderRadius: 10, padding: '14px 16px', marginBottom: 10,
             cursor: n.read ? 'default' : 'pointer',
             display: 'flex', gap: 14, alignItems: 'flex-start',
             transition: 'background 0.2s',
           }}
         >
-          <div style={{ fontSize: 22, flexShrink: 0, marginTop: 2 }}>
+          <div style={{ fontSize: 'var(--fs-head)', flexShrink: 0, marginTop: 2 }}>
             {(() => { const Icon = TYPE_ICON[n.type] ?? Bell; return <Icon size="1em" aria-hidden />; })()}
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-              <div style={{ fontWeight: n.read ? 500 : 700, color: 'var(--text-strong)', fontSize: 14 }}>{n.title}</div>
+              <div style={{ fontWeight: n.read ? 500 : 700, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{n.title}</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                {!n.read && <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#3b82f6', display: 'inline-block' }} />}
+                {!n.read && <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--link)', display: 'inline-block' }} />}
                 <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{fmtDateTime(n.created_at)}</span>
                 <button
                   onClick={e => { e.stopPropagation(); deleteNotif(n.id); }}
-                  style={{ background: 'transparent', border: 'none', color: 'var(--text-faint)', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: 0 }}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text-faint)', cursor: 'pointer', fontSize: 'var(--fs-value)', lineHeight: 1, padding: 0 }}
                   title="Delete"
                 >×</button>
               </div>
@@ -245,7 +245,7 @@ const NotificationsPage: React.FC = () => {
             <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.5 }}>{n.message}</div>
             <div style={{ display: 'flex', gap: 8, marginTop: 6, alignItems: 'center' }}>
               {n.link && (
-                <a href={n.link} style={{ fontSize: 'var(--fs-body)', color: '#3b82f6', display: 'inline-block' }}>
+                <a href={n.link} style={{ fontSize: 'var(--fs-body)', color: 'var(--link)', display: 'inline-block' }}>
                   View details →
                 </a>
               )}

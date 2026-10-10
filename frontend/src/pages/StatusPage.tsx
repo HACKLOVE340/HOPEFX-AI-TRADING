@@ -91,17 +91,17 @@ const STATUS_COLOR: Record<string, string> = {
 };
 
 const STATUS_BG: Record<string, string> = {
-  healthy:   '#14532d',
-  degraded:  '#451a03',
-  unhealthy: '#450a0a',
-  unknown:   '#1e293b',
+  healthy:   'var(--gain)',
+  degraded:  'var(--warn)',
+  unhealthy: 'var(--loss)',
+  unknown:   'var(--raised)',
 };
 
 const STATUS_BORDER: Record<string, string> = {
-  healthy:   '#16a34a',
-  degraded:  '#d97706',
-  unhealthy: '#dc2626',
-  unknown:   '#334155',
+  healthy:   'var(--gain)',
+  degraded:  'var(--warn)',
+  unhealthy: 'var(--loss)',
+  unknown:   'var(--text-muted)',
 };
 
 const STATUS_ICON: Record<string, LucideIcon> = {
@@ -254,7 +254,7 @@ const StatusPage: React.FC = () => {
   if (error || !data) {
     return (
       <PageShell {...shell}>
-        <div style={{ ...styles.banner, background: '#450a0a', border: '1px solid #dc2626' }}>
+        <div style={{ ...styles.banner, background: 'var(--loss)', border: '1px solid var(--loss)' }}>
           <span style={{ fontSize: 32 }}><XCircle size="1em" aria-hidden /></span>
           <div>
             <div style={styles.bannerTitle}>Status unavailable</div>
@@ -358,7 +358,7 @@ const StatusPage: React.FC = () => {
                 <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-faint)' }}>
                   Statistical confidence
                 </div>
-                <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', fontFamily: 'ui-monospace, monospace', marginTop: 4 }}>
+                <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text)', fontFamily: 'ui-monospace, monospace', marginTop: 4 }}>
                   {sharpe.trade_count ?? 0} / {sharpe.n_needed ?? '—'} trades
                 </div>
                 {/* Progress toward a Sharpe the platform will trust. */}
@@ -522,7 +522,7 @@ const StatusPage: React.FC = () => {
             <div style={styles.uptimeLabel}>30-day uptime</div>
           </div>
           <div>
-            <div style={{ ...styles.uptimeValue, fontSize: 24 }}>{data?.uptime_human ?? '—'}</div>
+            <div style={{ ...styles.uptimeValue, fontSize: 'var(--fs-head)'}}>{data?.uptime_human ?? '—'}</div>
             <div style={styles.uptimeLabel}>Current uptime</div>
           </div>
         </div>
@@ -537,7 +537,7 @@ const StatusPage: React.FC = () => {
       <div style={styles.sectionTitle}>Recent incidents</div>
       <div style={styles.incidentCard}>
         {incidents.length === 0 ? (
-          <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>No incidents in the last 90 days.</p>
+          <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>No incidents in the last 90 days.</p>
         ) : (
           incidents.slice(0, 10).map(inc => (
             <div key={inc.date} style={styles.incidentRow}>
@@ -557,7 +557,7 @@ const StatusPage: React.FC = () => {
       <div style={styles.footer}>
         Last refreshed: {lastRefresh.toLocaleTimeString()} &nbsp;·&nbsp;
         Auto-refreshes every 60s &nbsp;·&nbsp;
-        <a href="/api/status/json" style={{ color: '#3b82f6' }}>JSON API</a>
+        <a href="/api/status/json" style={{ color: 'var(--link)' }}>JSON API</a>
       </div>
     </PageShell>
   );
@@ -584,7 +584,7 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     gap: 16,
   },
-  bannerTitle: { fontSize: 18, fontWeight: 700, color: 'var(--text-strong)' },
+  bannerTitle: { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)' },
   bannerSub: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 },
   refreshBtn: {
     marginLeft: 'auto',
@@ -593,7 +593,7 @@ const styles: Record<string, React.CSSProperties> = {
     color: 'var(--text-dim)',
     borderRadius: 6,
     padding: '6px 12px',
-    fontSize: 18,
+    fontSize: 'var(--fs-title)',
     cursor: 'pointer',
     flexShrink: 0,
   },
@@ -619,7 +619,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '13px 20px',
     gap: 12,
   },
-  componentName: { fontSize: 14, fontWeight: 500, color: 'var(--text)' },
+  componentName: { fontSize: 'var(--fs-body)', fontWeight: 500, color: 'var(--text)' },
   componentStatus: { display: 'flex', alignItems: 'center', gap: 7, whiteSpace: 'nowrap' },
   componentMsg: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textAlign: 'right' },
   uptimeCard: {
@@ -651,7 +651,7 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 12,
     padding: '8px 0',
     borderBottom: '1px solid var(--border)',
-    fontSize: 14,
+    fontSize: 'var(--fs-body)',
   },
   footer: {
     textAlign: 'center',

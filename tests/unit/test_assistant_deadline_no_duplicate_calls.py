@@ -61,9 +61,7 @@ async def test_exhausted_loop_does_not_start_final_model_generation(monkeypatch)
     monkeypatch.setattr(
         loop_module,
         "run_loop",
-        lambda **kwargs: SimpleNamespace(
-            stopped_reason="time_budget_exhausted", observations=[], steps=[]
-        ),
+        lambda **kwargs: SimpleNamespace(stopped_reason="time_budget_exhausted", observations=[], steps=[]),
     )
     agent = Agent()
     with pytest.raises(TimeoutError):
@@ -97,9 +95,7 @@ async def test_route_cancellation_cancels_inflight_async_model_waiter(monkeypatc
     monkeypatch.setattr(loop_module, "_remember", lambda run: None)
     agent = SlowAgent()
     turn = asyncio.create_task(
-        agentic.converse_with_tools(
-            agent, "hello", (), SimpleNamespace(subject="alice"), bus=object(), timeout_s=1
-        )
+        agentic.converse_with_tools(agent, "hello", (), SimpleNamespace(subject="alice"), bus=object(), timeout_s=1)
     )
     try:
         await asyncio.wait_for(entered.wait(), timeout=1)

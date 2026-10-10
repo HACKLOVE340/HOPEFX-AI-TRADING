@@ -48,9 +48,7 @@ _ICON = {FAIL: "🔴", WARN: "🟡", OK: "🟢", INFO: "ℹ️"}
 #: Areas whose failures describe this host's installation state rather than the
 #: repository's code. On a bare checkout these are the only failures there are,
 #: and the report says so instead of showing a red board with no way to tell.
-_ENVIRONMENT_AREAS = frozenset(
-    {"Environment", "Config & secrets", "Dependencies", "Frontend", "Backend", "Services"}
-)
+_ENVIRONMENT_AREAS = frozenset({"Environment", "Config & secrets", "Dependencies", "Frontend", "Backend", "Services"})
 
 
 class Report:
@@ -90,12 +88,8 @@ class Report:
         # defects in the repository. A first-time reader was shown a red board
         # and no way to tell the two apart. This says which it is, and it is
         # computed from the findings rather than asserted.
-        env_failures = [
-            f for f in self.findings if f["status"] == FAIL and f["area"] in _ENVIRONMENT_AREAS
-        ]
-        code_failures = [
-            f for f in self.findings if f["status"] == FAIL and f["area"] not in _ENVIRONMENT_AREAS
-        ]
+        env_failures = [f for f in self.findings if f["status"] == FAIL and f["area"] in _ENVIRONMENT_AREAS]
+        code_failures = [f for f in self.findings if f["status"] == FAIL and f["area"] not in _ENVIRONMENT_AREAS]
         if env_failures and not code_failures:
             lines.append(
                 f"> **Every failure above is environment ({len(env_failures)} of them), "

@@ -49,6 +49,7 @@ import builtins
 import contextlib
 import hashlib
 import logging
+import os
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -61,6 +62,11 @@ from strategies.strategy_execution_boundary import ExecutionScope, StrategyExecu
 
 UTC = timezone.utc
 logger = logging.getLogger(__name__)
+
+# Model-authored Python is draft/review material until a separately isolated
+# runner is deployed. There is deliberately no environment override: a
+# deployment setting must not be able to re-enable in-process execution.
+_DYNAMIC_STRATEGY_EXECUTION_ENABLED = False
 
 # ── Safety: forbidden AST nodes and names ─────────────────────────────────────
 
@@ -370,6 +376,19 @@ class DynamicStrategyRegistry:
             raise DryRunRefused(report)
         version.performance_metrics = {k: v for k, v in report.metrics.items() if isinstance(v, int | float)}
 
+        if not _DYNAMIC_STRATEGY_EXECUTION_ENABLED:
+            version.state = StrategyState.DRAFT
+            version.validation_errors = [
+                "DYNAMIC_STRATEGY_EXECUTION_DISABLED: dry run retained for human review; no in-process execution"
+            ]
+            self._versions[version_id] = version
+            await self._persist_version(version)
+            logger.warning(
+                "Dynamic strategy retained as DRAFT after dry run: in-process execution is disabled (%s)",
+                version_id,
+            )
+            return version_id
+
         # Phase 2: Compilation in isolated namespace
         try:
             instance = self._compile_strategy(name, source_code, symbol=symbol, timeframe=timeframe)
@@ -598,6 +617,10 @@ class DynamicStrategyRegistry:
         accepted on the strength of the admin gate above, not on the strength
         of the namespace restriction.
         """
+        if not _DYNAMIC_STRATEGY_EXECUTION_ENABLED and os.getenv("HOPEFX_SANDBOX") != "1":
+            raise RuntimeError(
+                "DYNAMIC_STRATEGY_EXECUTION_DISABLED: model-authored Python is draft-only"
+            )
         # Provide a restricted set of allowed modules
         import numpy as np
 

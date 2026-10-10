@@ -2,7 +2,7 @@
 WS live ticks must carry their provenance: simulated prices are badged.
 
 The price engine's last-resort simulated feed labels every tick
-``source="simulated"`` (see data_feed/simulated_feed.py). The /ws/live
+``source="simulated"`` (see tests/support/simulated_feed.py). The /ws/live
 broadcasters must carry that label to the frontend so model-generated prices
 are never presented as live — on BOTH tick paths:
 
@@ -23,7 +23,8 @@ pytestmark = pytest.mark.unit
 @pytest.fixture
 def _clean_state(monkeypatch):
     """Isolate module-level price state and app_state between tests."""
-    import api.ws_live as ws_live
+    from api import ws_live
+
     # NB: `core.app_state` resolves to the singleton instance (the package
     # attribute shadows the submodule), so import the instance directly.
     from core.app_state import app_state as singleton
@@ -95,7 +96,7 @@ class TestMakeTickCarriesSource:
 class TestEventbusTickCarriesSource:
     def test_source_is_copied_from_the_bus_message(self, monkeypatch):
         """_eventbus_tick_once must forward msg['source'] into the tick data."""
-        import api.ws_live as ws_live
+        from api import ws_live
 
         captured = {}
 
@@ -110,6 +111,7 @@ class TestEventbusTickCarriesSource:
             from core.event_bus import bus
 
             monkeypatch.setattr(ws_live, "_manager", _Mgr())
+
             # Replace the bus subscription with a one-shot async generator.
             async def one_shot(*channels):
                 yield {

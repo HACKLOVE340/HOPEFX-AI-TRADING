@@ -71,14 +71,14 @@ interface Template {
 
 const STATUS_COLORS: Record<string, string> = {
   draft:     'var(--text-muted)',
-  running:   '#f59e0b',
-  completed: '#22c55e',
-  error:     '#ef4444',
+  running:   'var(--warn)',
+  completed: 'var(--gain)',
+  error:     'var(--loss)',
 };
 
 const DIRECTION_COLORS: Record<string, string> = {
-  bullish: '#22c55e',
-  bearish: '#ef4444',
+  bullish: 'var(--gain)',
+  bearish: 'var(--loss)',
   neutral: 'var(--text-dim)',
 };
 
@@ -134,7 +134,7 @@ function MetricsGrid({ metrics }: { metrics: Record<string, number> }) {
           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4, textTransform: 'capitalize' }}>
             {key.replace(/_/g, ' ')}
           </div>
-          <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>
+          <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)' }}>
             {typeof val === 'number' ? (Number.isFinite(val) ? val.toFixed(2) : '—') : val}
           </div>
         </div>
@@ -171,7 +171,7 @@ function CreateModal({ templates, onClose, onCreate, creating }: CreateModalProp
         background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
         padding: 24, width: '100%', maxWidth: 480,
       }}>
-        <h2 style={{ margin: '0 0 20px', fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>
+        <h2 style={{ margin: '0 0 20px', fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)' }}>
           New Research Notebook
         </h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -217,7 +217,7 @@ function CreateModal({ templates, onClose, onCreate, creating }: CreateModalProp
         <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
           <button onClick={() => onCreate({ title, template, symbol, timeframe, description })}
             disabled={!title.trim() || !template || creating}
-            style={{ flex: 1, padding: '9px 0', background: '#8b5cf6', color: '#fff', border: 'none',
+            style={{ flex: 1, padding: '9px 0', background: 'var(--accent)', color: '#fff', border: 'none',
               borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: creating ? 'not-allowed' : 'pointer',
               opacity: (!title.trim() || !template || creating) ? 0.5 : 1 }}>
             {creating ? 'Creating…' : 'Create Notebook'}
@@ -285,7 +285,7 @@ const ResearchPage: React.FC = () => {
       width="wide" title="Research"
       subtitle="AI-powered market analysis notebooks — enterprise tier"
       actions={<><button onClick={() => setShowCreate(true)}
-          style={{ padding: '9px 18px', background: '#8b5cf6', color: '#fff', border: 'none',
+          style={{ padding: '9px 18px', background: 'var(--accent)', color: '#fff', border: 'none',
             borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
           + New Notebook
         </button></>}
@@ -303,7 +303,7 @@ const ResearchPage: React.FC = () => {
             <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
               padding: 40, textAlign: 'center' }}>
               <Microscope size={30} strokeWidth={1.5} aria-hidden style={{ marginBottom: 12, color: 'var(--text-faint)' }} />
-              <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 8 }}>No research notebooks yet</div>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 8 }}>No research notebooks yet</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 16 }}>Create one to start AI-powered market analysis</div>
               <button onClick={() => navigate('/ai-strategy')}
                 style={{ padding: '7px 18px', background: 'rgba(34,197,94,0.15)', border: '1px solid rgba(34,197,94,0.4)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
@@ -316,8 +316,8 @@ const ResearchPage: React.FC = () => {
               <div key={nb.notebook_id}
                 onClick={() => setSelected(nb)}
                 style={{
-                  background: selected?.notebook_id === nb.notebook_id ? '#1e3a5f' : 'var(--raised)',
-                  border: `1px solid ${selected?.notebook_id === nb.notebook_id ? '#3b82f6' : '#334155'}`,
+                  background: selected?.notebook_id === nb.notebook_id ? 'var(--accent-soft)' : 'var(--raised)',
+                  border: `1px solid ${selected?.notebook_id === nb.notebook_id ? 'var(--link)' : 'var(--border-strong)'}`,
                   borderRadius: 10, padding: '14px 16px', cursor: 'pointer',
                   transition: 'border-color 0.15s',
                 }}>
@@ -342,7 +342,7 @@ const ResearchPage: React.FC = () => {
           <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24 }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 20 }}>
               <div>
-                <h2 style={{ margin: '0 0 4px', fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>{selected.title}</h2>
+                <h2 style={{ margin: '0 0 4px', fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text)' }}>{selected.title}</h2>
                 <div style={{ display: 'flex', gap: 8, fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
                   <span>{selected.symbol}</span><span>·</span>
                   <span>{selected.timeframe}</span><span>·</span>
@@ -355,7 +355,7 @@ const ResearchPage: React.FC = () => {
                   aria-label="Run notebook"
                   title={canRun ? undefined : NOTEBOOK_RESTRICTED_MESSAGE}
                   disabled={!canRun || runMut.isPending || selected.status === 'running'}
-                  style={{ padding: '7px 14px', background: '#22c55e', color: '#fff', border: 'none',
+                  style={{ padding: '7px 14px', background: 'var(--gain)', color: '#fff', border: 'none',
                     borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                     opacity: (!canRun || runMut.isPending || selected.status === 'running') ? 0.5 : 1 }}>
                   {selected.status === 'running' ? <><Hourglass size="1em" aria-hidden="true" /> Running…</> : <><Play size="1em" aria-hidden="true" /> Run</>}
@@ -363,7 +363,7 @@ const ResearchPage: React.FC = () => {
                 <button
                   onClick={() => deleteMut.mutate(selected.notebook_id)}
                   disabled={deleteMut.isPending}
-                  style={{ padding: '7px 14px', background: '#ef444422', color: '#ef4444', border: '1px solid #ef444444',
+                  style={{ padding: '7px 14px', background: '#ef444422', color: 'var(--loss)', border: '1px solid #ef444444',
                     borderRadius: 6, fontSize: 'var(--fs-body)', cursor: 'pointer' }}>
                   Delete
                 </button>

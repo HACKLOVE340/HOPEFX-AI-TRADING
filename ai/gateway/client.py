@@ -155,10 +155,15 @@ class ModelRequest:
     #: A caller can require fresher evidence than the cache's TTL. An aged
     #: entry then misses and takes the ordinary live model path.
     max_cache_age_s: float | None = None
+    #: Risk-sensitive callers can require durable audit acknowledgement before
+    #: any answer is released. The default preserves legacy best-effort calls.
+    require_durable_audit: bool = False
 
     def __post_init__(self) -> None:
         if not self.prompt.strip():
             raise ValueError("a model request needs a prompt")
+        if not isinstance(self.require_durable_audit, bool):
+            raise TypeError("require_durable_audit must be boolean")
         if self.max_cache_age_s is not None and (not math.isfinite(self.max_cache_age_s) or self.max_cache_age_s < 0):
             raise ValueError("max_cache_age_s must be finite and non-negative")
 
@@ -261,6 +266,8 @@ class GatewayClient:
 
     def call_sync(self, request: ModelRequest, *, operator: str) -> ModelResponse:
         """Issue `request`, falling through the chain as the rules allow."""
+        if request.require_durable_audit and not audit.durable_sink_installed():
+            raise audit.AuditPersistenceUnavailable("No durable AI call audit sink is installed.")
         # Input screening happens before anything is spent or sent. A guardrail
         # violation is an ANSWER, not a transport failure: it is raised, never
         # retried on a second vendor, because retrying it would defeat the
@@ -293,6 +300,7 @@ class GatewayClient:
                 cost_usd=0.0,
                 tokens_in=0,
                 tokens_out=0,
+                require_durable=request.require_durable_audit,
             )
             raise BudgetExceeded(reason)
 
@@ -453,6 +461,15 @@ class GatewayClient:
         explicit about that where reaching into the client afterwards would be
         guesswork that silently returns nothing when it is wrong.
         """
+        if request.require_durable_audit:
+            # Never release partial model output before its durable audit is
+            # acknowledged. The strict path buffers through call_sync; legacy
+            # streaming remains unchanged when the flag is false.
+            response = self.call_sync(request, operator=operator)
+            if on_complete is not None:
+                on_complete(response)
+            yield response.text
+            return
         screen_input(request.prompt)
 
         cache_model = self._cache_model(request.role)
@@ -602,9 +619,7 @@ class GatewayClient:
             # budget.  A provider that failed first cannot grant the fallback a
             # fresh full timeout.
             remaining = (
-                max(0.0, deadline - time.perf_counter())
-                if deadline is not None
-                else max(0.0, float(request.timeout_s))
+                max(0.0, deadline - time.perf_counter()) if deadline is not None else max(0.0, float(request.timeout_s))
             )
             if remaining <= 0:
                 raise ProviderError("timeout", provider=leg.provider, model=leg.model)
@@ -937,6 +952,7 @@ class GatewayClient:
             cost_usd=0.0,
             tokens_in=0,
             tokens_out=0,
+            require_durable=request.require_durable_audit,
         )
 
     def _audit(
@@ -962,6 +978,7 @@ class GatewayClient:
             cost_usd=cost,
             tokens_in=tokens_in,
             tokens_out=tokens_out,
+            require_durable=request.require_durable_audit,
         )
 
 

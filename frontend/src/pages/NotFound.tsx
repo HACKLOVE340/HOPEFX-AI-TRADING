@@ -90,7 +90,7 @@ const NotFound: React.FC = () => {
         <button
           onClick={() => navigate(destination, { replace: true })}
           style={{
-            background:   '#3b82f6',
+            background:   'var(--link)',
             border:       'none',
             borderRadius: '8px',
             color:        '#fff',
@@ -100,8 +100,8 @@ const NotFound: React.FC = () => {
             padding:      '10px 20px',
             transition:   'background 0.15s',
           }}
-          onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = '#2563eb'; }}
-          onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = '#3b82f6'; }}
+          onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'var(--accent)'; }}
+          onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = 'var(--link)'; }}
         >
           {btnLabel}
         </button>

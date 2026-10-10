@@ -93,21 +93,15 @@ class TestOMSExecutionObservations(unittest.TestCase):
 
     def test_real_limit_price_breach_is_observed_without_new_exit_orders(self):
         callback_effects = []
-        self.oms.register_callback(
-            OrderStatus.FILLED, lambda *args: callback_effects.append("exit")
-        )
-        order = self.record(
-            order_type="LIMIT", price=Decimal(2000), filled_quantity=Decimal("0.01")
-        )
+        self.oms.register_callback(OrderStatus.FILLED, lambda *args: callback_effects.append("exit"))
+        order = self.record(order_type="LIMIT", price=Decimal(2000), filled_quantity=Decimal("0.01"))
         self.assertEqual(order.avg_fill_price, Decimal(2001))
         self.assertEqual(order.status, OrderStatus.FILLED)
         self.assertEqual(callback_effects, [])
         self.assertEqual(len(self.oms.orders), 1)
 
     def test_existing_submission_identity_requires_reconciliation(self):
-        original = self.oms.create_order(
-            id="broker-1", symbol="XAUUSD", quantity=Decimal("0.01")
-        )
+        original = self.oms.create_order(id="broker-1", symbol="XAUUSD", quantity=Decimal("0.01"))
         with self.assertRaises(ValueError):
             self.record()
         self.assertIs(self.oms.orders["broker-1"], original)
@@ -139,12 +133,8 @@ class TestOMSExecutionObservations(unittest.TestCase):
     def test_local_delta_fill_cannot_mutate_external_observation(self):
         order = self.record()
         callbacks = []
-        self.oms.register_callback(
-            OrderStatus.FILLED, lambda *args: callbacks.append("exit")
-        )
-        self.assertFalse(
-            self.oms.fill_order("broker-1", Decimal("0.006"), Decimal(2002))
-        )
+        self.oms.register_callback(OrderStatus.FILLED, lambda *args: callbacks.append("exit"))
+        self.assertFalse(self.oms.fill_order("broker-1", Decimal("0.006"), Decimal(2002)))
         self.assertEqual(order.filled_quantity, Decimal("0.004"))
         self.assertEqual(order.avg_fill_price, Decimal(2001))
         self.assertEqual(len(self.oms.order_history), 1)

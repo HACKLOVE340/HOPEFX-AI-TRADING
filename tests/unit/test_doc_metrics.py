@@ -808,15 +808,19 @@ class TestTheVolatilePairIsMaintainedNotPoliced:
         measured = dm.measure()
         if "commits_ahead" not in measured:
             pytest.skip("origin/main is not available in this checkout")
-        previous = dm._branch_distance_at(dm.REPO, "HEAD~1")
-        if previous.get("commits_ahead") == measured["commits_ahead"]:
-            pytest.skip("HEAD and HEAD~1 are the same distance")
+        # The figure one commit stale, derived from the current measurement
+        # rather than from HEAD~1. A shallow checkout has no merge base for
+        # HEAD~1, so measuring it there returns nothing and the test could not
+        # run at all; the tolerance rule is about the count, not the history.
+        stale = measured["commits_ahead"] - 1
+        if stale < 0:
+            pytest.skip("origin/main is not ahead of HEAD, so there is no stale figure to test")
 
         doc = tmp_path / "PLAN.md"
         # Exactly the tolerated value: one commit stale, so `check` reports no
         # drift for it. Before the fix, `refresh` therefore left it alone.
         doc.write_text(
-            f"is **{previous['commits_ahead']} commits and 9 files ahead of `main`**\n",
+            f"is **{stale} commits and 9 files ahead of `main`**\n",
             encoding="utf-8",
         )
         monkeypatch.setattr(dm, "_documents", lambda repo, extra=None: [doc])

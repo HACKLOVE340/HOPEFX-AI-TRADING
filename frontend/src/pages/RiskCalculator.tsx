@@ -421,7 +421,7 @@ const RiskCalculator: React.FC = () => {
                 fetch is failing — the price feeding position sizing would then
                 look current when it is not (F1-01). */}
             {livePrice && !freshness.failed && (
-              <div style={{ fontSize: 'var(--fs-label)', color: livePriceAge < 10 ? '#22c55e' : '#f59e0b', fontFamily: 'monospace', padding: '4px 10px', background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 6 }}>
+              <div style={{ fontSize: 'var(--fs-label)', color: livePriceAge < 10 ? 'var(--gain)' : 'var(--warn)', fontFamily: 'monospace', padding: '4px 10px', background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 6 }}>
                 ● {state.symbol} {livePrice.toFixed(livePrice < 10 ? 5 : 2)} <span style={{ color: 'var(--text-faint)' }}>{livePriceAge}s</span>
               </div>
             )}
@@ -451,7 +451,7 @@ const RiskCalculator: React.FC = () => {
             display: 'flex', alignItems: 'flex-start', gap: 8,
             padding: '8px 12px', borderRadius: 6, marginBottom: 12,
             background: 'rgba(255,184,0,0.1)', border: '1px solid rgba(255,184,0,0.3)',
-            fontSize: 'var(--fs-body)', color: '#ffb800',
+            fontSize: 'var(--fs-body)', color: 'var(--warn)',
           }}
         >
           <span aria-hidden="true"><AlertTriangle size="1em" aria-hidden /></span>
@@ -573,7 +573,7 @@ const RiskCalculator: React.FC = () => {
                 style={{
                   display: 'block', width: '100%', padding: '10px 0', borderRadius: 8,
                   background: 'rgba(59,130,246,0.1)', border: '1px solid rgba(59,130,246,0.3)',
-                  color: 'var(--link)', fontSize: 14, fontWeight: 700, textDecoration: 'none',
+                  color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, textDecoration: 'none',
                   textAlign: 'center', marginBottom: 10, boxSizing: 'border-box',
                 }}
               >
@@ -588,10 +588,10 @@ const RiskCalculator: React.FC = () => {
                   style={{ flex: 1, background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '6px 10px', outline: 'none' }}
                 />
                 <button onClick={() => void handleSave()} disabled={saving}
-                  style={{ padding: '6px 14px', background: '#8b5cf6', color: '#fff', border: 'none', borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
+                  style={{ padding: '6px 14px', background: 'var(--accent)', color: '#fff', border: 'none', borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
                   {saving ? '…' : <><Save size="1em" aria-hidden /> Save</>}
                 </button>
-                {saveMsg && <span style={{ fontSize: 'var(--fs-label)', color: saveMsg.ok ? '#22c55e' : 'var(--loss)', alignSelf: 'center' }}>
+                {saveMsg && <span style={{ fontSize: 'var(--fs-label)', color: saveMsg.ok ? 'var(--gain)' : 'var(--loss)', alignSelf: 'center' }}>
                   {saveMsg.ok ? <CheckCircle2 size="1em" aria-hidden /> : <AlertTriangle size="1em" aria-hidden />} {saveMsg.text}
                 </span>}
               </div>
@@ -614,7 +614,7 @@ const RiskCalculator: React.FC = () => {
         <div style={{ marginTop: 24, background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
             <div style={s.cardTitle}>Saved Calculations</div>
-            <button onClick={() => setShowHistory(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 16 }}><X size="1em" aria-hidden /></button>
+            <button onClick={() => setShowHistory(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-value)'}}><X size="1em" aria-hidden /></button>
           </div>
           {history.length === 0 ? (
             <EmptyState
@@ -672,7 +672,7 @@ const TradeVisualizer: React.FC<{ entry: number; sl: number; tp: number }> = ({
 
   const levels = [
     { label: isLong ? 'Take Profit' : 'Stop Loss', price: tp,    color: isLong ? '#4ade80' : '#f87171' },
-    { label: 'Entry',                               price: entry, color: '#60a5fa' },
+    { label: 'Entry',                               price: entry, color: 'var(--focus)' },
     { label: isLong ? 'Stop Loss' : 'Take Profit', price: sl,    color: isLong ? '#f87171' : '#4ade80' },
   ].sort((a, b) => b.price - a.price);
 
@@ -737,7 +737,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   header: { marginBottom: 32 },
   title: { fontSize: 'var(--fs-hero)', fontWeight: 700, margin: 0, color: 'var(--text-strong)' },
-  subtitle: { fontSize: 14, color: 'var(--text-dim)', marginTop: 8 },
+  subtitle: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 8 },
   grid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
@@ -750,7 +750,7 @@ const s: Record<string, React.CSSProperties> = {
     border: '1px solid var(--border-strong)',
   },
   cardTitle: {
-    fontSize: 14,
+    fontSize: 'var(--fs-body)',
     fontWeight: 600,
     color: 'var(--text-dim)',
     textTransform: 'uppercase',
@@ -809,8 +809,8 @@ const s: Record<string, React.CSSProperties> = {
   },
   resultRowHighlight: { background: 'var(--raised)', borderRadius: 6, padding: '8px 12px', marginBottom: 4 },
   resultLabel: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)' },
-  resultValue: { fontSize: 14, color: 'var(--text-dim)', fontWeight: 500 },
-  placeholder: { color: 'var(--text-faint)', fontSize: 14, textAlign: 'center', padding: '32px 0' },
+  resultValue: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 },
+  placeholder: { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: '32px 0' },
   vizWrap: { padding: '16px 0' },
   vizBar: {
     position: 'relative',

@@ -8,7 +8,8 @@
  * - Monte Carlo simulation results (if available)
  */
 
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react'
+import { tokenColor } from '../lib/tokenColor';
 import { useNavigate } from 'react-router-dom';
 import { createChart, LineSeries, type IChartApi, type UTCTimestamp } from 'lightweight-charts';
 import { BarChart3, Bot, LineChart } from 'lucide-react';
@@ -59,8 +60,8 @@ const nf = (v: number | null | undefined, d = 1) => (Number.isFinite(v as number
 const nInt = (v: number | null | undefined) => (Number.isFinite(v as number) ? (v as number).toLocaleString() : '—');
 
 const FOLD_COLORS = [
-  '#60a5fa', '#4ade80', '#f59e0b', '#f87171', '#a78bfa',
-  '#34d399', '#fb923c', '#e879f9', '#38bdf8', '#84cc16',
+  tokenColor('--link'), tokenColor('--gain'), tokenColor('--warn'), tokenColor('--loss'), tokenColor('--ai-model'),
+  tokenColor('--gain'), '#fb923c', tokenColor('--ai-model'), tokenColor('--focus'), '#84cc16',
 ];
 
 // ─── Equity chart ─────────────────────────────────────────────────────────────
@@ -75,12 +76,12 @@ const EquityChart: React.FC<{ folds: FoldResult[]; visibleFolds: Set<number> }> 
   useEffect(() => {
     if (!containerRef.current) return;
     const chart = createChart(containerRef.current, {
-      layout: { background: { color: '#0f172a' }, textColor: '#94a3b8' },
-      grid:   { vertLines: { color: '#1e293b' }, horzLines: { color: '#1e293b' } },
+      layout: { background: { color: tokenColor('--sunken') }, textColor: tokenColor('--text-dim') },
+      grid:   { vertLines: { color: tokenColor('--raised') }, horzLines: { color: tokenColor('--raised') } },
       width:  containerRef.current.clientWidth,
       height: 300,
-      timeScale: { borderColor: '#334155' },
-      rightPriceScale: { borderColor: '#334155' },
+      timeScale: { borderColor: tokenColor('--border-strong') },
+      rightPriceScale: { borderColor: tokenColor('--border-strong') },
     });
     chartRef.current = chart;
 
@@ -123,9 +124,9 @@ const EquityChart: React.FC<{ folds: FoldResult[]; visibleFolds: Set<number> }> 
 
 const StabilityBadge: React.FC<{ score: number }> = ({ score }) => {
   const color =
-    score >= 75 ? '#4ade80' :
-    score >= 50 ? '#facc15' :
-    '#f87171';
+    score >= 75 ? tokenColor('--gain') :
+    score >= 50 ? tokenColor('--warn') :
+    tokenColor('--loss');
   const label =
     score >= 75 ? 'Stable' :
     score >= 50 ? 'Moderate' :
@@ -138,11 +139,11 @@ const StabilityBadge: React.FC<{ score: number }> = ({ score }) => {
         display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center',
       }}>
-        <span style={{ fontSize: 20, fontWeight: 800, color }}>{nf(score, 0)}</span>
+        <span style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color }}>{nf(score, 0)}</span>
         <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)' }}>/ 100</span>
       </div>
       <div>
-        <div style={{ fontSize: 16, fontWeight: 700, color }}>{label}</div>
+        <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color }}>{label}</div>
         <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', maxWidth: 180 }}>
           Consistency of returns across all folds
         </div>
@@ -239,19 +240,19 @@ const WalkForward: React.FC = () => {
   if (apiError || !data) {
     return (
       <PageShell {...shell}>
-        <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 10, padding: '24px', color: 'var(--text-dim)', textAlign: 'center' }}>
+        <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '24px', color: 'var(--text-dim)', textAlign: 'center' }}>
           <div style={{ fontSize: 40, marginBottom: 12 }}><BarChart3 size="1em" aria-hidden /></div>
-          <div style={{ fontSize: 16, color: 'var(--text)', marginBottom: 8 }}>
+          <div style={{ fontSize: 'var(--fs-value)', color: 'var(--text)', marginBottom: 8 }}>
             {apiError ?? 'No walk-forward data available.'}
           </div>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
             Go to the Backtesting page and run a walk-forward analysis to see results here.
           </div>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16 }}>
-            <button onClick={() => load()} style={{ background: '#3b82f6', border: 'none', color: '#fff', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 14 }}>
+            <button onClick={() => load()} style={{ background: tokenColor('--link'), border: 'none', color: '#fff', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
               ↻ Retry
             </button>
-            <button onClick={() => navigate('/backtest')} style={{ background: 'transparent', border: '1px solid #334155', color: 'var(--text-dim)', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 14 }}>
+            <button onClick={() => navigate('/backtest')} style={{ background: 'transparent', border: '1px solid var(--border-strong)', color: 'var(--text-dim)', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
               <BarChart3 size="1em" aria-hidden /> Go to Backtesting
             </button>
           </div>
@@ -297,9 +298,9 @@ const WalkForward: React.FC = () => {
     >
       {/* Summary metrics */}
       <div style={s.metricsRow}>
-        <MetricCard label="Avg Sharpe"    value={(data.avg_sharpe   ?? 0).toFixed(2)}   color="#60a5fa" />
-        <MetricCard label="Avg Accuracy"  value={`${(data.avg_accuracy ?? 0).toFixed(1)}%`} color="#4ade80" />
-        <MetricCard label="Avg Drawdown"  value={`${(data.avg_drawdown ?? 0).toFixed(1)}%`} color="#f87171" />
+        <MetricCard label="Avg Sharpe"    value={(data.avg_sharpe   ?? 0).toFixed(2)}   color={tokenColor('--link')} />
+        <MetricCard label="Avg Accuracy"  value={`${(data.avg_accuracy ?? 0).toFixed(1)}%`} color={tokenColor('--gain')} />
+        <MetricCard label="Avg Drawdown"  value={`${(data.avg_drawdown ?? 0).toFixed(1)}%`} color={tokenColor('--loss')} />
         <div style={s.metricCard}>
           <div style={s.metricLabel}>Stability Score</div>
           <StabilityBadge score={data.stability_score} />
@@ -318,8 +319,8 @@ const WalkForward: React.FC = () => {
                   ...s.foldBtn,
                   background: visibleFolds.has(f.fold)
                     ? FOLD_COLORS[(f.fold - 1) % FOLD_COLORS.length]
-                    : '#1e293b',
-                  color: visibleFolds.has(f.fold) ? '#0f172a' : 'var(--text-muted)',
+                    : 'var(--raised)',
+                  color: visibleFolds.has(f.fold) ? 'var(--sunken)' : 'var(--text-muted)',
                 }}
                 onClick={() => toggleFold(f.fold)}
               >
@@ -358,7 +359,7 @@ const WalkForward: React.FC = () => {
                   <td style={{ ...s.td, color: f.accuracy >= 55 ? 'var(--gain)' : 'var(--loss)' }}>
                     {nf(f.accuracy, 1)}%
                   </td>
-                  <td style={{ ...s.td, color: f.sharpe >= 1 ? 'var(--gain)' : '#facc15' }}>
+                  <td style={{ ...s.td, color: f.sharpe >= 1 ? 'var(--gain)' : 'var(--warn)' }}>
                     {nf(f.sharpe, 2)}
                   </td>
                   <td style={{ ...s.td, color: 'var(--loss)' }}>{nf(f.max_drawdown, 1)}%</td>
@@ -379,11 +380,11 @@ const WalkForward: React.FC = () => {
         <div style={s.card}>
           <div style={s.cardTitle}>Monte Carlo Simulation ({nInt(data.monte_carlo.simulations)} runs)</div>
           <div style={s.mcGrid}>
-            <MCCard label="Median Equity"       value={`$${nInt(data.monte_carlo.median_equity)}`} color="#60a5fa" />
-            <MCCard label="5th Percentile (Worst)" value={`$${nInt(data.monte_carlo.p5_equity)}`} color="#f87171" />
-            <MCCard label="95th Percentile (Best)" value={`$${nInt(data.monte_carlo.p95_equity)}`} color="#4ade80" />
+            <MCCard label="Median Equity"       value={`$${nInt(data.monte_carlo.median_equity)}`} color={tokenColor('--link')} />
+            <MCCard label="5th Percentile (Worst)" value={`$${nInt(data.monte_carlo.p5_equity)}`} color={tokenColor('--loss')} />
+            <MCCard label="95th Percentile (Best)" value={`$${nInt(data.monte_carlo.p95_equity)}`} color={tokenColor('--gain')} />
             <MCCard label="Probability of Ruin" value={`${nf(data.monte_carlo.probability_of_ruin, 1)}%`}
-              color={data.monte_carlo.probability_of_ruin < 5 ? '#4ade80' : '#f87171'} />
+              color={data.monte_carlo.probability_of_ruin < 5 ? tokenColor('--gain') : tokenColor('--loss')} />
           </div>
         </div>
       )}
@@ -403,7 +404,7 @@ const MetricCard: React.FC<{ label: string; value: string; color: string }> = ({
 const MCCard: React.FC<{ label: string; value: string; color: string }> = ({ label, value, color }) => (
   <div style={s.mcCard}>
     <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 4 }}>{label}</div>
-    <div style={{ fontSize: 22, fontWeight: 700, color }}>{value}</div>
+    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color }}>{value}</div>
   </div>
 );
 
@@ -414,14 +415,14 @@ const s: Record<string, React.CSSProperties> = {
   // page renders inside PageShell, which draws the header from a `title` PROP,
   // and nothing had read them since that migration. They were counted as size
   // and colour debt with nothing to convert.
-  loading: { color: '#94a3b8', padding: 48, textAlign: 'center' },
+  loading: { color: tokenColor('--text-dim'), padding: 48, textAlign: 'center' },
   searchRow: { display: 'flex', gap: 8 },
   searchInput: {
-    background: '#1e293b', border: '1px solid #334155', borderRadius: 8,
-    color: '#f8fafc', padding: '8px 12px', fontSize: 14, outline: 'none',
+    background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 8,
+    color: tokenColor('--text-strong'), padding: '8px 12px', fontSize: 14, outline: 'none',
   },
   btn: {
-    background: '#3b82f6', border: 'none', borderRadius: 8,
+    background: tokenColor('--link'), border: 'none', borderRadius: 8,
     color: '#fff', padding: '8px 16px', fontSize: 14, cursor: 'pointer',
   },
   metricsRow: {
@@ -430,18 +431,18 @@ const s: Record<string, React.CSSProperties> = {
     gap: 16, marginBottom: 24,
   },
   metricCard: {
-    background: '#1e293b', borderRadius: 12, padding: 20,
+    background: tokenColor('--raised'), borderRadius: 12, padding: 20,
     border: '1px solid #334155',
   },
-  metricLabel: { fontSize: 12, color: '#94a3b8', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' },
+  metricLabel: { fontSize: 12, color: tokenColor('--text-dim'), marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' },
   metricValue: { fontSize: 'var(--fs-hero)', fontWeight: 800 },
   card: {
-    background: '#1e293b', borderRadius: 12, padding: 24,
+    background: tokenColor('--raised'), borderRadius: 12, padding: 24,
     border: '1px solid #334155', marginBottom: 24,
   },
   cardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 },
   cardTitle: {
-    fontSize: 14, fontWeight: 600, color: '#94a3b8',
+    fontSize: 14, fontWeight: 600, color: tokenColor('--text-dim'),
     textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 16,
   },
   foldToggles: { display: 'flex', gap: 6, flexWrap: 'wrap' },
@@ -452,18 +453,18 @@ const s: Record<string, React.CSSProperties> = {
   table: { width: '100%', borderCollapse: 'collapse', fontSize: 13 },
   th: {
     textAlign: 'left', padding: '10px 12px',
-    color: '#64748b', fontWeight: 600, borderBottom: '1px solid #334155',
+    color: tokenColor('--text-muted'), fontWeight: 600, borderBottom: '1px solid #334155',
     whiteSpace: 'nowrap',
   },
   tr: { borderBottom: '1px solid #1e293b' },
-  td: { padding: '10px 12px', color: '#cbd5e1', whiteSpace: 'nowrap' },
+  td: { padding: '10px 12px', color: tokenColor('--text'), whiteSpace: 'nowrap' },
   mcGrid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
     gap: 16,
   },
   mcCard: {
-    background: '#0f172a', borderRadius: 8, padding: 16,
+    background: tokenColor('--sunken'), borderRadius: 8, padding: 16,
     border: '1px solid #334155',
   },
 };

@@ -126,6 +126,39 @@ _ENUMERATION_SAFE_RESET_MESSAGE = "If that email is registered, a reset link has
 _ENUMERATION_SAFE_VERIFY_MESSAGE = "If that email is registered and unverified, a verification link has been sent."
 
 
+#: Host suffixes that are HTTPS-terminating preview/review proxies (the app is
+#: embedded cross-site there, so auth cookies must be SameSite=None; Secure).
+_HTTPS_PROXY_HOST_SUFFIXES: tuple[str, ...] = (".e2b.app",)
+
+
+def _request_is_https(request: Request) -> bool:
+    """True when the request reached us over HTTPS, directly or through a proxy."""
+    fwd = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    host = (request.headers.get("host") or request.url.hostname or "").split(":")[0].lower()
+    return fwd == "https" or request.url.scheme == "https" or host.endswith(_HTTPS_PROXY_HOST_SUFFIXES)
+
+
+def _cookie_flags(request: Request) -> tuple[bool, str]:
+    """Return ``(secure, samesite)`` for every auth cookie set on this request.
+
+    An explicit ``AUTH_COOKIE_SAMESITE`` always wins. Otherwise a request that
+    arrived over HTTPS (directly, via ``X-Forwarded-Proto``, or through a known
+    HTTPS preview-proxy host) gets ``SameSite=None``, because the SPA may be
+    embedded cross-site there and ``None`` is the only mode that survives that.
+    Everywhere else gets the ``lax`` default from ``_cookie_samesite()``.
+
+    ``Secure`` comes from ``_cookies_require_secure()``, and ``SameSite=None``
+    forces it, since browsers reject ``None`` without ``Secure``.
+    """
+    if (os.getenv("AUTH_COOKIE_SAMESITE") or "").strip():
+        samesite = _cookie_samesite()
+    elif _request_is_https(request):
+        samesite = "none"
+    else:
+        samesite = _cookie_samesite()
+    return (_cookies_require_secure() or samesite == "none"), samesite
+
+
 def _cookies_require_secure() -> bool:
     """Whether auth cookies get the ``Secure`` flag.
 
@@ -319,10 +352,7 @@ def _check_ip_rate_limit(ip: str, kind: str = "login") -> None:
     Uses a module-level Redis client (probed once at startup) to avoid
     per-request TCP connection overhead when Redis is unavailable.
     """
-    if kind == "refresh":
-        limit = int(os.getenv("REFRESH_RATE_LIMIT_REQUESTS", "120"))
-    else:
-        limit = _get_rate_limit()
+    limit = int(os.getenv("REFRESH_RATE_LIMIT_REQUESTS", "120")) if kind == "refresh" else _get_rate_limit()
     window = _get_rate_window()
 
     # Try Redis (reuses existing connection — no per-call TCP overhead)
@@ -489,13 +519,22 @@ def _get_current_user_id(
 
     Token resolution order:
       1. Authorization: Bearer <token> header  (API clients, SPA fetch)
-      2. hopefx_access_token cookie            (browser navigation, /me page load)
+      2. X-Access-Token header                 (SPA fallback — some preview
+         proxies strip the standard Authorization header while forwarding
+         custom headers untouched)
+      3. hopefx_access_token cookie            (browser navigation, /me page load)
 
-    Raises 401 if neither is present or the token is invalid/expired.
+    Raises 401 if none is present or the token is invalid/expired.
     """
-    token: str | None = (
-        credentials.credentials if credentials is not None else request.cookies.get("hopefx_access_token")
-    )
+    token: str | None = None
+    if credentials is not None:
+        token = credentials.credentials
+    if not token:
+        _hdr = request.headers.get("x-access-token")
+        if isinstance(_hdr, str) and _hdr.strip():
+            token = _hdr
+    if not token:
+        token = request.cookies.get("hopefx_access_token")
 
     if not token:
         raise HTTPException(
@@ -514,7 +553,7 @@ def _get_current_user_id(
             token,
             secret,
             algorithms=["HS256"],
-            options={"require": ["sub", "exp"]},
+            options={"require": ["sub", "exp"], "verify_aud": False},
         )
         if payload.get("type") != "access":
             raise ValueError("Not an access token")
@@ -753,7 +792,7 @@ async def login(
     # page refresh. Secure flag is set in production/staging only.
     access_token = tokens.get("access_token", "")
     refresh_token_val = tokens.get("refresh_token", "")
-    _secure = _cookie_secure()
+    _secure, _samesite = _cookie_flags(request)
 
     if access_token:
         # Cookie max_age must match the JWT TTL exactly — use the canonical
@@ -766,7 +805,7 @@ async def login(
             value=access_token,
             max_age=_max_age,
             httponly=True,
-            samesite=_cookie_samesite(),
+            samesite=_samesite,
             secure=_secure,
             path="/",
         )
@@ -780,7 +819,7 @@ async def login(
             value=refresh_token_val,
             max_age=_refresh_max_age,
             httponly=True,
-            samesite=_cookie_samesite(),
+            samesite=_samesite,
             secure=_secure,
             path="/api/auth/refresh",  # Scope to refresh endpoint only
         )
@@ -833,7 +872,7 @@ async def refresh(body: RefreshRequest, request: Request, response: Response):
     # Rotate the access token cookie to match the new token TTL exactly.
     new_access = tokens.get("access_token", "")
     if new_access:
-        _secure = _cookie_secure()
+        _secure, _samesite = _cookie_flags(request)
         from auth.jwt import _get_access_token_expire_minutes as _jwt_expire_min
 
         _max_age = _jwt_expire_min() * 60
@@ -842,21 +881,21 @@ async def refresh(body: RefreshRequest, request: Request, response: Response):
             value=new_access,
             max_age=_max_age,
             httponly=True,
-            samesite=_cookie_samesite(),
+            samesite=_samesite,
             secure=_secure,
             path="/",
         )
     # Rotate the refresh token cookie as well so the new token is persisted.
     new_refresh = tokens.get("refresh_token", "")
     if new_refresh:
-        _secure = _cookie_secure()
+        _secure, _samesite = _cookie_flags(request)
         _refresh_max_age = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "30")) * 86400
         response.set_cookie(
             key="hopefx_refresh_token",
             value=new_refresh,
             max_age=_refresh_max_age,
             httponly=True,
-            samesite=_cookie_samesite(),
+            samesite=_samesite,
             secure=_secure,
             path="/api/auth/refresh",
         )
@@ -866,15 +905,17 @@ async def refresh(body: RefreshRequest, request: Request, response: Response):
 @router.post("/logout")
 async def logout(
     body: LogoutRequest,
+    request: Request,
     response: Response,
     credentials: HTTPAuthorizationCredentials = Depends(_bearer),
 ):
     """Revoke the current session and blacklist the access token."""
     access_token = body.access_token or (credentials.credentials if credentials else None)
     await asyncio.to_thread(functools.partial(_svc().logout, body.refresh_token, access_token=access_token))
-    # Clear both auth cookies set on login
-    response.delete_cookie(key="hopefx_access_token", path="/", samesite=_cookie_samesite())
-    response.delete_cookie(key="hopefx_refresh_token", path="/api/auth/refresh", samesite=_cookie_samesite())
+    # Clear both auth cookies set on login, with the SameSite they were set with
+    _, _samesite = _cookie_flags(request)
+    response.delete_cookie(key="hopefx_access_token", path="/", samesite=_samesite)
+    response.delete_cookie(key="hopefx_refresh_token", path="/api/auth/refresh", samesite=_samesite)
     return {"message": "Logged out successfully"}
 
 
@@ -924,7 +965,17 @@ async def list_sessions(user_id: str = Depends(_get_current_user_id)):
         finally:
             db.close()
     except Exception as exc:
-        logger.warning("list_sessions error: %s", exc)
+        # An empty list is not a neutral answer here — it is the answer that
+        # means "you have no sessions". Returning it when the query failed
+        # tells someone auditing their account that nobody else is logged in,
+        # which is the one conclusion this endpoint must never manufacture.
+        # Failing closed is the honest response: the caller learns the list is
+        # unknown, not that it is empty.
+        logger.error("list_sessions failed for user %s: %s", user_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Sessions could not be listed; the session list is unknown, not empty",
+        ) from exc
     return {"sessions": sessions}
 
 
@@ -938,14 +989,31 @@ async def revoke_session(session_id: str, user_id: str = Depends(_get_current_us
         db = SessionLocal()
         try:
             s = db.query(UserSession).filter_by(id=session_id, user_id=user_id).first()
-            if s:
-                s.is_revoked = True
-                s.revoked_at = datetime.now(UTC)
-                db.commit()
+            if s is None:
+                # Nothing to revoke, or it belongs to somebody else. Returning
+                # success is deliberate: it keeps the call idempotent and tells
+                # the caller nothing about whether the id exists. This is
+                # *not* the same as a write that failed, which is handled
+                # below.
+                return {"message": "Session revoked"}
+            s.is_revoked = True
+            s.revoked_at = datetime.now(UTC)
+            db.commit()
         finally:
             db.close()
     except Exception as exc:
-        logger.debug("revoke_session: %s", exc)
+        # "Session revoked" over a failed write is a lie that costs something.
+        # Revocation is the control you reach for when you believe a session is
+        # compromised; telling the caller it succeeded when the write never
+        # landed leaves the session live *and* stops them from trying again.
+        # A 503 is the only honest answer — and it is a 503 rather than a 500
+        # because the caller losing access to a database is an availability
+        # problem, so retrying is reasonable.
+        logger.error("revoke_session failed for user %s: %s", user_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Session revocation failed; the session may still be active",
+        ) from exc
     return {"message": "Session revoked"}
 
 
@@ -1076,7 +1144,7 @@ async def get_me(user_id: str = Depends(_get_current_user_id)):
 
 
 # ── CSRF double-submit cookie ─────────────────────────────────────────────────
-# Pattern: server issues a random token as a cookie (SameSite=Strict) and
+# Pattern: server issues a random token as a cookie (SameSite from _cookie_flags) and
 # returns it in the JSON body.  The SPA reads the body value and echoes it
 # back in the X-CSRF-Token request header on every state-changing call.
 # The middleware (core/middleware.py) calls validate_csrf_token() to compare
@@ -1149,24 +1217,24 @@ def validate_csrf_token(request: Request) -> bool:
 
 
 @router.get("/csrf-token")
-async def get_csrf_token(response: Response) -> dict:
+async def get_csrf_token(request: Request, response: Response) -> dict:
     """Issue a CSRF token.
 
-    Sets a ``hopefx_csrf`` cookie (SameSite and Secure via the one helper set,
-    like every auth cookie) and returns the token in the JSON body.  The SPA
-    must include this value as the ``X-CSRF-Token`` header on all
+    Sets a ``hopefx_csrf`` cookie (SameSite and Secure from ``_cookie_flags``,
+    the same helper as every auth cookie) and returns the token in the JSON
+    body.  The SPA must include this value as the ``X-CSRF-Token`` header on all
     state-changing requests (POST, PUT, PATCH, DELETE).
 
     Call once on page load before submitting any form.
     """
     token = secrets.token_hex(_CSRF_TOKEN_BYTES)
-    secure = _cookie_secure()
+    secure, samesite = _cookie_flags(request)
     response.set_cookie(
         key=_CSRF_COOKIE_NAME,
         value=token,
         max_age=_CSRF_COOKIE_MAX_AGE,
         httponly=False,  # JS must read it to set the header
-        samesite=_cookie_samesite(),
+        samesite=samesite,
         secure=secure,
         path="/",
     )
@@ -1174,45 +1242,58 @@ async def get_csrf_token(response: Response) -> dict:
 
 
 class _FreeTierBody(BaseModel):
-    user_id: str
+    """Body for POST /activate-free-tier.
+
+    `user_id` is deliberately absent. It used to be client-supplied on a route
+    with no authentication at all, and this endpoint both creates
+    subscriptions and attributes affiliate referrals — so any anonymous caller
+    could grant a subscription to any user id, or farm commission against one.
+    The account now comes from the access token.
+
+    A client that still sends `user_id` is not rejected: pydantic ignores
+    unknown fields, and refusing them would break a stale mobile build at
+    signup. It is simply never read, and
+    `test_a_body_supplied_user_id_is_ignored` holds that line.
+    """
+
     ref_code: str | None = None
 
 
 @router.post("/activate-free-tier", status_code=status.HTTP_201_CREATED)
-async def activate_free_tier(body: _FreeTierBody):
+async def activate_free_tier(
+    body: _FreeTierBody,
+    user_id: str = Depends(_get_current_user_id),
+):
     """
-    Assign the FREE subscription tier immediately after registration.
+    Assign the new-user Starter trial immediately after registration.
 
-    Delegates to the billing subscription manager. Tracks referral when
-    ref_code is present. Called from the post-signup onboarding flow.
+    The account comes from the access token. This route is exempt from CSRF
+    (see `_CSRF_EXEMPT_PREFIXES` in core/middleware.py) because it can run
+    before the session cookie is set, but CSRF exemption is not authentication
+    exemption: registration issues a token, `Register.tsx` logs in and stores
+    it, and this endpoint reads it back.
+
+    Shares `api.billing.grant_free_trial` with the billing alias so the two
+    URLs cannot grant different products.
     """
+    from api.billing import grant_free_trial
+
     try:
-        from api.billing import activate_free_tier as _billing_activate
-
-        # Re-use the billing implementation to avoid duplicating logic
-        from pydantic import BaseModel as _BM
-
-        class _Proxy(_BM):
-            user_id: str
-            ref_code: str | None = None
-
-        return await _billing_activate(_Proxy(user_id=body.user_id, ref_code=body.ref_code))
-    except Exception:
-        # Fallback: create subscription directly
-        try:
-            from monetization.subscription import SubscriptionManager, SubscriptionTier
-
-            mgr = SubscriptionManager()
-            existing = mgr.get_user_subscription(body.user_id)
-            if existing:
-                return {"tier": "free", "message": "Subscription already active.", "features": ["paper_trading"]}
-            sub = mgr.create_subscription(body.user_id, SubscriptionTier.FREE)
-            return {
-                "tier": sub.tier.value if hasattr(sub.tier, "value") else "free",
-                "message": "You're on the Free tier — upgrade for live trading + AI signals.",
-                "features": ["paper_trading"],
-                "upgrade_url": "/subscription",
-            }
-        except Exception as exc:
-            logger.warning("activate_free_tier fallback failed: %s", exc)
-            return {"tier": "free", "message": "Free tier activated.", "features": ["paper_trading"]}
+        return await grant_free_trial(user_id, body.ref_code)
+    except Exception as exc:
+        # There used to be a fallback here: create a FREE subscription
+        # directly, and if *that* failed too, return "Free tier activated."
+        # anyway. Reporting success when nothing was granted is the wrong
+        # answer for the same reason it is wrong everywhere else — the caller
+        # believes the account is provisioned, so nothing retries and the
+        # problem surfaces later as a missing subscription with no cause.
+        #
+        # The fallback was also the code path that actually ran: the
+        # delegation above it called a FastAPI handler by hand, so `user` was
+        # never resolved from `Depends` and `user.sub` raised on every
+        # request. Removing it removes the divergence too.
+        logger.error("activate_free_tier failed for user %s: %s", user_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Free tier activation failed; no subscription was created",
+        ) from exc

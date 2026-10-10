@@ -304,6 +304,7 @@ def apply_changes(files: Iterable[Path], tokens: dict[str, str], only: str | Non
             if "var(--" in line or _line_role(line) == "surface":
                 out_lines.append(line)
                 continue
+
             def _swap(match: re.Match[str]) -> str:
                 nonlocal changed
                 literal = match.group(0).lower()

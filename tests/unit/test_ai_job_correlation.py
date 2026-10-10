@@ -122,7 +122,6 @@ def test_corrupt_or_legacy_records_are_handled_explicitly(payload):
         assert JobRecord.from_dict(payload).progress == []
 
 
-
 @pytest.mark.asyncio
 async def test_explicit_background_correlation_overrides_ambient_request():
     """Triggered/background work must retain the event chain, not scheduler context."""
@@ -187,14 +186,13 @@ def test_trigger_dispatcher_passes_event_correlation_to_runner():
             "review": TriggeredTask(
                 name="review",
                 prompt="Review event",
-                build=lambda payload: (lambda _report: payload["message_id"]),
+                build=lambda payload: lambda _report: payload["message_id"],
             )
         },
     )
 
     assert dispatcher.drain(max_items=1) == 1
     assert fake_runner.kwargs["correlation_id_value"] == "event-chain-99"
-
 
 
 def test_trigger_dispatcher_requeues_on_runner_backpressure():
@@ -238,7 +236,7 @@ def test_trigger_dispatcher_requeues_on_runner_backpressure():
             "review": TriggeredTask(
                 name="review",
                 prompt="Review event",
-                build=lambda payload: (lambda _report: payload["message_id"]),
+                build=lambda payload: lambda _report: payload["message_id"],
             )
         },
     )

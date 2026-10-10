@@ -145,8 +145,7 @@ class NetEdgeEvaluator:
             strategy,
             oos=EdgeRun.from_backtest_result("oos", oos) if oos is not None else None,
             walk_forward=[
-                EdgeRun.from_backtest_result(f"wf_{index + 1}", result)
-                for index, result in enumerate(walk_forward)
+                EdgeRun.from_backtest_result(f"wf_{index + 1}", result) for index, result in enumerate(walk_forward)
             ],
             stress=[EdgeRun.from_backtest_result(label, result) for label, result in stress],
             cost_stress=[
@@ -227,14 +226,14 @@ class NetEdgeEvaluator:
 
         cost_by_multiplier = {round(run.cost_multiplier, 8): run for run in cost_stress}
         missing_cost = [
-            value
-            for value in self.policy.required_cost_multipliers
-            if round(value, 8) not in cost_by_multiplier
+            value for value in self.policy.required_cost_multipliers if round(value, 8) not in cost_by_multiplier
         ]
         if missing_cost:
             reasons.append("missing_cost_stress")
         else:
-            required_cost_runs = [cost_by_multiplier[round(value, 8)] for value in self.policy.required_cost_multipliers]
+            required_cost_runs = [
+                cost_by_multiplier[round(value, 8)] for value in self.policy.required_cost_multipliers
+            ]
             if any(run.expectancy <= 0 or run.net_return_pct <= 0 for run in required_cost_runs):
                 reasons.append("cost_stress_edge_not_positive")
             if any(run.profit_factor < self.policy.min_profit_factor for run in required_cost_runs):

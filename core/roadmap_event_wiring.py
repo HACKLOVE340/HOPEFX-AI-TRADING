@@ -49,7 +49,7 @@ async def wire_roadmap_events(app_state: Any) -> list[str]:
         subscriptions = getattr(app_state, "_roadmap_event_subscriptions", None)
         if not isinstance(subscriptions, dict):
             subscriptions = {}
-            setattr(app_state, "_roadmap_event_subscriptions", subscriptions)
+            app_state._roadmap_event_subscriptions = subscriptions
     except Exception as exc:
         logger.warning("roadmap wiring: app_state registry unavailable (%s)", exc)
         subscriptions = {}

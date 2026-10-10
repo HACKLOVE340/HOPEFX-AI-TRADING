@@ -264,9 +264,7 @@ def _remember_approved_long_term(
     return deepcopy(entry)
 
 
-def recall(
-    tier: str, *, operator: str, kind: str | None = None, limit: int = 50
-) -> list[dict[str, Any]]:
+def recall(tier: str, *, operator: str, kind: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
     """What this operator has at this tier, newest first.
 
     SQL is authoritative for durable tiers. A worker-local copy cannot prove

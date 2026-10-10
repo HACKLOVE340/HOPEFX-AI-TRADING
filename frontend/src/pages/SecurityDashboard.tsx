@@ -231,7 +231,7 @@ const SecurityDashboard: React.FC = () => {
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         {lockdown.lockdown_active && (
           <div style={{ ...lockdownBannerStyle, flex: 1 }}>
-            <span style={{ fontWeight: 700, fontSize: 14 }}>
+            <span style={{ fontWeight: 700, fontSize: 'var(--fs-body)'}}>
               <AlertTriangle size="1em" aria-hidden /> FULL LOCKDOWN ACTIVE — Trading paused, IPs blocked
             </span>
             <button style={clearBtnStyle} onClick={handleClearLockdown} disabled={clearingLockdown}>
@@ -243,8 +243,8 @@ const SecurityDashboard: React.FC = () => {
           onClick={handleToggleLockdown}
           disabled={togglingLockdown}
           style={{
-            background: lockdown.lockdown_active ? '#14532d' : '#450a0a',
-            border: `1px solid ${lockdown.lockdown_active ? '#166534' : '#7f1d1d'}`,
+            background: lockdown.lockdown_active ? 'var(--gain)' : 'var(--loss)',
+            border: `1px solid ${lockdown.lockdown_active ? '#166534' : 'var(--loss)'}`,
             borderRadius: 8, color: lockdown.lockdown_active ? 'var(--gain)' : 'var(--loss)',
             cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 700, padding: '8px 18px',
             flexShrink: 0,
@@ -329,7 +329,7 @@ const SecurityDashboard: React.FC = () => {
             <span style={panelCountStyle}>{blockedIPs.length}</span>
           </div>
           {unblockErr && (
-            <div style={{ background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 6, color: 'var(--loss)', fontSize: 'var(--fs-body)', padding: '6px 10px', margin: '0 0 8px' }}>
+            <div style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 6, color: 'var(--loss)', fontSize: 'var(--fs-body)', padding: '6px 10px', margin: '0 0 8px' }}>
               {unblockErr}
             </div>
           )}
@@ -373,7 +373,7 @@ const SecurityDashboard: React.FC = () => {
               {alerts.slice(0, 20).map((alert, i) => (
                 <div key={i} style={alertRowStyle}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ color: '#ef4444', fontSize: 'var(--fs-micro)'}}>⬤</span>
+                    <span style={{ color: 'var(--loss)', fontSize: 'var(--fs-micro)'}}>⬤</span>
                     <span style={ipTextStyle}>{(alert.type ?? 'unknown').toUpperCase()}</span>
                     <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)'}}>{alert.ip}</span>
                   </div>
@@ -393,11 +393,11 @@ const SecurityDashboard: React.FC = () => {
 // ── Intent chip colour ────────────────────────────────────────────────────────
 
 const INTENT_COLOUR: Record<string, string> = {
-  probe: '#facc15',
-  bruteforce: '#f97316',
+  probe: 'var(--warn)',
+  bruteforce: 'var(--warn)',
   unknown: 'var(--text-dim)',
-  exfil: '#ef4444',
-  ddos: '#dc2626',
+  exfil: 'var(--loss)',
+  ddos: 'var(--loss)',
 };
 
 function intentChipStyle(intent: string): React.CSSProperties {
@@ -419,9 +419,9 @@ function intentChipStyle(intent: string): React.CSSProperties {
 const lockdownBannerStyle: React.CSSProperties = {
   alignItems: 'center',
   background: '#ef444422',
-  border: '1px solid #ef4444',
+  border: '1px solid var(--loss)',
   borderRadius: 8,
-  color: '#fca5a5',
+  color: 'var(--loss)',
   display: 'flex',
   gap: 16,
   justifyContent: 'space-between',
@@ -429,7 +429,7 @@ const lockdownBannerStyle: React.CSSProperties = {
 };
 
 const clearBtnStyle: React.CSSProperties = {
-  background: '#ef4444',
+  background: 'var(--loss)',
   border: 'none',
   borderRadius: 6,
   color: '#fff',
@@ -442,7 +442,7 @@ const clearBtnStyle: React.CSSProperties = {
 
 const errorBannerStyle: React.CSSProperties = {
   background: '#f9731622',
-  border: '1px solid #f97316',
+  border: '1px solid var(--warn)',
   borderRadius: 8,
   color: '#fdba74',
   fontSize: 'var(--fs-body)',
@@ -543,7 +543,7 @@ const ipTextStyle: React.CSSProperties = {
 
 const blockedBadgeStyle: React.CSSProperties = {
   background: '#ef444422',
-  border: '1px solid #ef4444',
+  border: '1px solid var(--loss)',
   borderRadius: 10,
   color: 'var(--loss)',
   fontSize: 'var(--fs-micro)',

@@ -1112,7 +1112,6 @@ class LLMAgent:
         self._history.append({"role": "user", "content": remembered})
         self._history.append({"role": "assistant", "content": answer})
 
-
     async def stream_chat(
         self,
         message: str,
@@ -1314,7 +1313,6 @@ class LLMAgent:
                 continue
             parts.append(content if role == "user" else f"[{role}]\n{content}")
         return "\n\n".join(parts)
-
 
     async def _stream_gateway(
         self,

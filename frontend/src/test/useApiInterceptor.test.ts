@@ -258,3 +258,27 @@ describe('authApi.restoreSessionEx — the definite/transient distinction', () =
     expect(outcome).toEqual({ token: 'fresh-token', definite: false });
   });
 });
+
+describe('401 interceptor — an anonymous 401 is normal, not a logout', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    responseErrorHandler = null;
+    _installLocation();
+  });
+
+  it('rejects an anonymous 401 without refreshing, clearing, or redirecting', async () => {
+    const { useStore } = await _importFresh();
+    // No token in the store: a logged-out visitor on a public page.
+    useStore.setState({ token: null, isAuthenticated: false, user: null } as never);
+    expect(responseErrorHandler).not.toBeNull();
+
+    const handler = responseErrorHandler!;
+    await expect(handler(_err401('/trading/prices'))).rejects.toMatchObject({
+      response: { status: 401 },
+    });
+
+    expect(axiosPost).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+    expect(apiCall).not.toHaveBeenCalled();
+  });
+});

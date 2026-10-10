@@ -63,9 +63,7 @@ def test_chat_turn_clears_only_its_session_and_operators_working_memory():
     _remember("session", "alice", "alice:tab-a", "same session must survive this turn")
 
     reply = asyncio.run(
-        chat_api.ai_chat(
-            chat_api.ChatRequest(message="hello", session_id="tab-a"), user=_user("alice")
-        )
+        chat_api.ai_chat(chat_api.ChatRequest(message="hello", session_id="tab-a"), user=_user("alice"))
     )
 
     assert reply.session_id == "alice:tab-a"
@@ -85,9 +83,7 @@ def test_chat_history_clear_ends_only_the_authenticated_session():
         _remember(tier, "alice", "alice:tab-a", "clear me")
         _remember(tier, "alice", "alice:tab-b", "keep the other tab")
         _remember(tier, "bob", "bob:tab-a", "keep the other operator")
-        tiers.remember(
-            tier, operator="alice", kind="note", value="keep an unscoped entry", source="test"
-        )
+        tiers.remember(tier, operator="alice", kind="note", value="keep an unscoped entry", source="test")
     for tier in ("episodic", "project", "long_term"):
         _remember(tier, "alice", "alice:tab-a", "keep beyond this session")
 
@@ -114,9 +110,7 @@ def test_model_error_still_ends_the_request_turn(monkeypatch):
     _remember("working", "alice", "alice:tab-a", "mid-turn")
 
     reply = asyncio.run(
-        chat_api.ai_chat(
-            chat_api.ChatRequest(message="hello", session_id="tab-a"), user=_user("alice")
-        )
+        chat_api.ai_chat(chat_api.ChatRequest(message="hello", session_id="tab-a"), user=_user("alice"))
     )
 
     assert reply.response == "offline:hello"

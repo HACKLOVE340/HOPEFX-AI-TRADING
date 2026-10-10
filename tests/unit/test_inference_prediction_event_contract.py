@@ -69,14 +69,30 @@ async def test_fallback_or_missing_scored_vector_emits_no_learning_event(monkeyp
     engine = InferenceEngine()
     predictor = _Predictor()
 
-    assert engine._publish_prediction_observation(
-        predictor=predictor, ohlcv=ohlcv, symbol="XAU_USD", probability=0.5,
-        direction="neutral", model_version="fallback", decision_id="d2"
-    ) is False
+    assert (
+        engine._publish_prediction_observation(
+            predictor=predictor,
+            ohlcv=ohlcv,
+            symbol="XAU_USD",
+            probability=0.5,
+            direction="neutral",
+            model_version="fallback",
+            decision_id="d2",
+        )
+        is False
+    )
     predictor.last_scored_features = None
-    assert engine._publish_prediction_observation(
-        predictor=predictor, ohlcv=ohlcv, symbol="XAU_USD", probability=0.6,
-        direction="long", model_version="v1", decision_id="d3"
-    ) is False
+    assert (
+        engine._publish_prediction_observation(
+            predictor=predictor,
+            ohlcv=ohlcv,
+            symbol="XAU_USD",
+            probability=0.6,
+            direction="long",
+            model_version="v1",
+            decision_id="d3",
+        )
+        is False
+    )
     await asyncio.sleep(0)
     assert published == []

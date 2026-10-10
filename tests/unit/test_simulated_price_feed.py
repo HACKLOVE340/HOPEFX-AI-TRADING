@@ -20,10 +20,9 @@ from __future__ import annotations
 import asyncio
 import time
 
-import pytest
 
 from data.real_time_price_engine import RealTimePriceEngine, Tick
-from data_feed.simulated_feed import TIMEFRAME_SECONDS, SimulatedPriceFeed
+from tests.support.simulated_feed import TIMEFRAME_SECONDS, SimulatedPriceFeed
 
 SYMS = ["XAUUSD", "EURUSD"]
 
@@ -104,6 +103,7 @@ class TestCandles:
 
     def test_warmup_ends_where_live_continues(self):
         """No seam: the last warm-up close is the price the live ticks start from."""
+
         async def go():
             feed = SimulatedPriceFeed(SYMS, seed=42)
             await feed.start()
@@ -142,7 +142,10 @@ class TestEngineIntegration:
         monkeypatch.setenv("PRICE_FEED_MODE", mode)
         monkeypatch.setenv("SIMULATED_TICK_INTERVAL_S", "0.2")
         monkeypatch.setenv("SIMULATED_SEED", "123")
-        return RealTimePriceEngine({"symbols": SYMS, "websocket_url": "", "rest_url": ""})
+        return RealTimePriceEngine(
+            {"symbols": SYMS, "websocket_url": "", "rest_url": ""},
+            simulated_feed=SimulatedPriceFeed(SYMS, seed=123),
+        )
 
     def test_forced_mode_starts_immediately_and_labels_ticks(self, monkeypatch):
         eng = self._engine(monkeypatch, "simulated")
@@ -170,7 +173,10 @@ class TestEngineIntegration:
         monkeypatch.setenv("PRICE_FEED_MODE", "auto")
         monkeypatch.setenv("SIMULATED_TICK_INTERVAL_S", "0.2")
         monkeypatch.setenv("SIMULATED_START_AFTER_S", "3600")  # not yet
-        eng = RealTimePriceEngine({"symbols": SYMS, "websocket_url": "", "rest_url": ""})
+        eng = RealTimePriceEngine(
+            {"symbols": SYMS, "websocket_url": "", "rest_url": ""},
+            simulated_feed=SimulatedPriceFeed(SYMS, seed=123),
+        )
 
         async def go():
             await eng.start()
@@ -187,7 +193,10 @@ class TestEngineIntegration:
         monkeypatch.setenv("PRICE_FEED_MODE", "auto")
         monkeypatch.setenv("SIMULATED_TICK_INTERVAL_S", "0.2")
         monkeypatch.setenv("SIMULATED_START_AFTER_S", "0")
-        eng = RealTimePriceEngine({"symbols": SYMS, "websocket_url": "", "rest_url": ""})
+        eng = RealTimePriceEngine(
+            {"symbols": SYMS, "websocket_url": "", "rest_url": ""},
+            simulated_feed=SimulatedPriceFeed(SYMS, seed=123),
+        )
 
         async def go():
             await eng.start()
@@ -220,7 +229,10 @@ class TestEngineIntegration:
         monkeypatch.setenv("PRICE_FEED_MODE", "auto")
         monkeypatch.setenv("SIMULATED_TICK_INTERVAL_S", "0.2")
         monkeypatch.setenv("SIMULATED_START_AFTER_S", "0")
-        eng = RealTimePriceEngine({"symbols": SYMS, "websocket_url": "", "rest_url": ""})
+        eng = RealTimePriceEngine(
+            {"symbols": SYMS, "websocket_url": "", "rest_url": ""},
+            simulated_feed=SimulatedPriceFeed(SYMS, seed=123),
+        )
 
         async def go():
             await eng.start()
@@ -228,9 +240,7 @@ class TestEngineIntegration:
                 await asyncio.sleep(0.5)
                 assert eng.get_status()["simulated_active"] is True
                 # A real tick arrives (e.g. the internet came back).
-                eng._on_price_update(
-                    Tick(symbol="XAUUSD", timestamp=time.time(), bid=3301.0, ask=3301.3, mid=3301.15)
-                )
+                eng._on_price_update(Tick(symbol="XAUUSD", timestamp=time.time(), bid=3301.0, ask=3301.3, mid=3301.15))
                 assert eng.get_status()["last_real_tick_age_s"] is not None
                 await asyncio.sleep(5.5)  # one watchdog pass (5s) stands it down
                 assert eng.get_status()["simulated_active"] is False
@@ -247,15 +257,16 @@ class TestEngineIntegration:
         tick does NOT stand the forced simulation down."""
         monkeypatch.setenv("PRICE_FEED_MODE", "simulated")
         monkeypatch.setenv("SIMULATED_TICK_INTERVAL_S", "0.2")
-        eng = RealTimePriceEngine({"symbols": SYMS, "websocket_url": "", "rest_url": ""})
+        eng = RealTimePriceEngine(
+            {"symbols": SYMS, "websocket_url": "", "rest_url": ""},
+            simulated_feed=SimulatedPriceFeed(SYMS, seed=123),
+        )
 
         async def go():
             await eng.start()
             try:
                 await asyncio.sleep(0.3)
-                eng._on_price_update(
-                    Tick(symbol="XAUUSD", timestamp=time.time(), bid=3301.0, ask=3301.3, mid=3301.15)
-                )
+                eng._on_price_update(Tick(symbol="XAUUSD", timestamp=time.time(), bid=3301.0, ask=3301.3, mid=3301.15))
                 await asyncio.sleep(5.5)
                 assert eng.get_status()["simulated_active"] is True
             finally:
@@ -266,7 +277,10 @@ class TestEngineIntegration:
     def test_sim_tick_is_fanned_out_to_price_callbacks(self, monkeypatch):
         monkeypatch.setenv("PRICE_FEED_MODE", "simulated")
         monkeypatch.setenv("SIMULATED_TICK_INTERVAL_S", "0.2")
-        eng = RealTimePriceEngine({"symbols": SYMS, "websocket_url": "", "rest_url": ""})
+        eng = RealTimePriceEngine(
+            {"symbols": SYMS, "websocket_url": "", "rest_url": ""},
+            simulated_feed=SimulatedPriceFeed(SYMS, seed=123),
+        )
         seen = []
         eng.register_price_callback(seen.append)
 
@@ -308,8 +322,7 @@ class TestTickSourceField:
                 return _FakeSession()
 
         eng = RealTimePriceEngine({"symbols": SYMS}, session_factory=_Factory())
-        sim_tick = Tick(symbol="XAUUSD", timestamp=time.time(), bid=1.0, ask=1.1, mid=1.05,
-                        source="simulated")
+        sim_tick = Tick(symbol="XAUUSD", timestamp=time.time(), bid=1.0, ask=1.1, mid=1.05, source="simulated")
         real_tick = Tick(symbol="EURUSD", timestamp=time.time(), bid=1.0, ask=1.1, mid=1.05)
         eng._persist_tick_batch([sim_tick, real_tick])
         rows = captured["rows"]

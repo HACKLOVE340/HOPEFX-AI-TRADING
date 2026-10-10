@@ -515,9 +515,7 @@ async def _fetch_market_data(
             # guard working, not an incident.
             logger.warning("Broker OHLCV fetch failed for %s: %s", symbol, exc)
     elif engine is None:
-        logger.warning(
-            "No price engine or broker available — cannot fetch market data for %s", symbol
-        )
+        logger.warning("No price engine or broker available — cannot fetch market data for %s", symbol)
 
     return None
 
@@ -570,11 +568,7 @@ def _compute_signal(
     if signal is None:
         return None
 
-    direction: str = (
-        signal.signal_type.value
-        if hasattr(signal.signal_type, "value")
-        else str(signal.signal_type)
-    )
+    direction: str = signal.signal_type.value if hasattr(signal.signal_type, "value") else str(signal.signal_type)
     return {
         "direction": direction,
         "base_confidence": getattr(signal, "confidence", 0.0),
@@ -615,12 +609,9 @@ def _build_ohlcv_df(data: dict[str, Any]) -> "pd.DataFrame":
     volumes = list(data.get("volumes") or [])
     n = len(prices)
     if n == 0 or not (len(opens) == len(highs) == len(lows) == len(volumes) == n):
-        raise ValueError(
-            "full historical OHLCV bars are required; refusing to fabricate missing history"
-        )
-    return pd.DataFrame(
-        {"open": opens, "high": highs, "low": lows, "close": prices, "volume": volumes}
-    )
+        raise ValueError("full historical OHLCV bars are required; refusing to fabricate missing history")
+    return pd.DataFrame({"open": opens, "high": highs, "low": lows, "close": prices, "volume": volumes})
+
 
 def _fetch_macro_df(
     ohlcv_df: "pd.DataFrame",
@@ -869,9 +860,7 @@ def _apply_lstm_signal_blend(
 
         skill = component_weight("LSTMSignalLayer")
         if skill.weight <= 0.0:
-            logger.debug(
-                "Phase4b LSTM view %.4f for %s not blended — %s", lstm_prob, symbol, skill.reason
-            )
+            logger.debug("Phase4b LSTM view %.4f for %s not blended — %s", lstm_prob, symbol, skill.reason)
             return prob
         w = _LSTM_SIGNAL_WEIGHT
         blended = (1.0 - w) * prob + w * lstm_prob
@@ -888,6 +877,40 @@ def _apply_lstm_signal_blend(
     except Exception as exc:
         logger.debug("Phase4b LSTM blend failed (non-fatal): %s", exc)
     return prob
+
+
+def _model_score_was_measured(predictor: Any) -> bool:
+    """True only when the predictor actually ran the model.
+
+    ``AdvancedModelPredictor.predict_proba`` returns 0.5 for two very
+    different outcomes, and the return value cannot tell them apart:
+
+    * the model ran and genuinely predicted a neutral coin-flip, or
+    * the model never ran at all — the active artifact is ineligible
+      (``LEAKAGE_CONTAMINATED`` and the rest of `ml/model_eligibility.py`),
+      the file is missing, there were too few bars, or the feature build
+      produced nothing.
+
+    Both come back as the float 0.5. Only the first is a measurement.
+
+    The distinction decides whether the number may be blended.
+    ``_apply_online_blend`` and ``_apply_deep_ensemble_blend`` move the
+    probability off 0.5 using models of their own, so an unmeasured 0.5
+    fed into them emerges as a *direction* the primary model never
+    predicted — the platform would be trading on a number whose actual
+    meaning is "we do not know". The online learner is worse than a
+    one-off error: it trains on confirmed fills, so an unmeasured input
+    is not merely wrong once, it is absorbed into the next round of
+    learning.
+
+    ``last_scored_features`` is the predictor's own record of the last
+    call — cleared at the top of ``predict_proba`` and set only on the
+    path where the model was applied — so ``None`` means the call did not
+    score. An attribute we cannot find is treated as unmeasured, not as
+    measured: the question here is whether we may trade on the number,
+    and the answer to that is no unless we can prove otherwise.
+    """
+    return getattr(predictor, "last_scored_features", None) is not None
 
 
 def _predict_advanced(
@@ -939,9 +962,33 @@ def _predict_advanced(
         symbol=symbol,
         mtf_df=mtf_df,
     )
-    if isinstance(prob, bool) or not isinstance(prob, (int, float, np.floating)) or not np.isfinite(prob) or not 0.0 <= prob <= 1.0:
+    scored_features = getattr(adv_predictor, "last_scored_features", None)
+    if not isinstance(scored_features, pd.DataFrame) or scored_features.empty:
+        logger.warning("_predict_advanced: scorer did not report a measured prediction for %s", symbol)
+        return 0.5, "none"
+    if (
+        isinstance(prob, bool)
+        or not isinstance(prob, (int, float, np.floating))
+        or not np.isfinite(prob)
+        or not 0.0 <= prob <= 1.0
+    ):
         logger.warning("_predict_advanced: no usable model score for %s", symbol)
         return 0.5, "none"
+
+    if not _model_score_was_measured(adv_predictor):
+        # Unmeasured is not neutral. A 0.5 that means "this model was refused"
+        # must not be blended, for the reasons in the helper's docstring: the
+        # blends would turn it into a direction, and the online learner would
+        # learn from it. Returning the neutral pair here is the same shape
+        # every other "there is no model" path in this file already uses, so a
+        # caller cannot mistake it for a score.
+        logger.warning(
+            "_predict_advanced: %s returned neutral without scoring — "
+            "not blending an unmeasured probability",
+            symbol,
+        )
+        return 0.5, "none"
+
     prob = _apply_anomaly_weighting(prob, model_df, symbol)
     prob = _apply_online_blend(prob, model_df, symbol)
     prob = _apply_deep_ensemble_blend(prob, model_df, symbol)
@@ -951,7 +998,12 @@ def _predict_advanced(
     # Weight is controlled by LSTM_SIGNAL_WEIGHT (default 0.0 = disabled).
     # The LSTM receives the same daily-resampled OHLCV and macro features.
     prob = _apply_lstm_signal_blend(prob, model_df, macro_df, symbol)
-    if isinstance(prob, bool) or not isinstance(prob, (int, float, np.floating)) or not np.isfinite(prob) or not 0.0 <= prob <= 1.0:
+    if (
+        isinstance(prob, bool)
+        or not isinstance(prob, (int, float, np.floating))
+        or not np.isfinite(prob)
+        or not 0.0 <= prob <= 1.0
+    ):
         logger.warning("_predict_advanced: no usable blended score for %s", symbol)
         return 0.5, "none"
 
@@ -999,9 +1051,7 @@ def _predict_basic(
         return float(np.nan_to_num(val, nan=0.0, posinf=0.0, neginf=0.0))
 
     feat = {
-        "close": (
-            float(data.get("close", 0.0)) if np.isfinite(float(data.get("close", 0.0))) else 0.0
-        ),
+        "close": (float(data.get("close", 0.0)) if np.isfinite(float(data.get("close", 0.0))) else 0.0),
         "open": float(data.get("open", 0.0)) if np.isfinite(float(data.get("open", 0.0))) else 0.0,
         "high": float(data.get("high", 0.0)) if np.isfinite(float(data.get("high", 0.0))) else 0.0,
         "low": float(data.get("low", 0.0)) if np.isfinite(float(data.get("low", 0.0))) else 0.0,
@@ -1057,61 +1107,44 @@ def _compute_ml_probability(
     app_state: Any | None = None,
 ) -> tuple:
     """
-    Compute ML probability using the best available model.
+    Compute a probability through the authoritative, quality-gated inference engine.
 
-    Returns (ml_probability: float, model_version: str).
-
-    Path 1 (preferred): HybridEnsemblePredictor — XGBoost + LSTM + RL ensemble.
-    Path 2:             AdvancedPredictor — XGBoost with full macro + MTF features.
-    Path 3 (fallback):  basic xgb_macro.pkl — stationary OHLCV features.
-    Path 4 (no model):  returns base_confidence unchanged.
+    Returns (ml_probability, model_version). A refusal returns neutral and the
+    sentinel version ``"none"``; strategy confidence is not substituted for an
+    unmeasured model score. The legacy direct hybrid/advanced/basic routes are
+    intentionally not serving paths because they bypass the inference quality
+    snapshot and prediction provenance.
     """
     if not _ML_AVAILABLE:
-        return base_confidence, "none"
+        return 0.5, "none"
 
     try:
-        # Path 1: Full hybrid ensemble (XGBoost + LSTM + RL) — served only when
-        # it has a measured OOS skill record over the base rate. It used to be
-        # served first whenever it loaded; with its components failing it
-        # returned a constant 0.5532 (prediction-component audit).
-        from ml.component_skill import component_weight
+        from ml.inference_engine import get_inference_engine
 
-        hybrid = (
-            _get_hybrid_predictor()
-            if component_weight("HybridEnsemblePredictor").weight > 0
-            else None
-        )
-        if hybrid is not None:
-            adv_predictor = get_advanced_predictor()
-            if adv_predictor is not None and adv_predictor.is_available:
-                ohlcv_df = _build_ohlcv_df(data)
-                macro_df = _fetch_macro_df(ohlcv_df, symbol)
-                try:
-                    prob = hybrid.predict_proba(ohlcv_df, macro_df=macro_df)
-                    if isinstance(prob, int | float) and 0.0 <= prob <= 1.0:
-                        logger.debug("HybridEnsemble prob=%.4f for %s", prob, symbol)
-                        return float(prob), "hybrid_ensemble_v1"
-                except Exception as _he:
-                    logger.debug(
-                        "HybridEnsemble predict failed (%s) — falling back to AdvancedPredictor",
-                        _he,
-                    )
-
-        # Path 2: Advanced XGBoost (Phase 1-4 chain)
-        adv_predictor = get_advanced_predictor()
-        if adv_predictor is not None and adv_predictor.is_available:
-            return _predict_advanced(adv_predictor, data, symbol, app_state)
-
-        # Path 3: Basic macro XGBoost
-        active_model = get_active_model()
-        model_ver = get_model_version()
-        if active_model is not None:
-            return _predict_basic(active_model, model_ver, data, symbol, base_confidence)
-
+        result = get_inference_engine().predict(_build_ohlcv_df(data), symbol=symbol)
+        evidence = result.get("evidence") if isinstance(result, dict) else None
+        model_version = result.get("model_version") if isinstance(result, dict) else None
+        probability = result.get("probability") if isinstance(result, dict) else None
+        if (
+            not isinstance(result, dict)
+            or result.get("fallback") is not False
+            or not isinstance(evidence, dict)
+            or evidence.get("model_quality_passed") is not True
+            or not isinstance(model_version, str)
+            or not model_version.strip()
+            or model_version == "fallback"
+            or isinstance(probability, bool)
+            or not isinstance(probability, (int, float, np.integer, np.floating))
+            or not np.isfinite(probability)
+            or not 0.0 <= float(probability) <= 1.0
+        ):
+            reason = result.get("reason", "missing measured quality-gated prediction") if isinstance(result, dict) else "invalid prediction result"
+            logger.warning("Inference refused for %s — %s", symbol, reason)
+            return 0.5, "none"
+        return float(probability), model_version
     except Exception as exc:
-        logger.debug("ML enrichment failed for %s: %s", symbol, exc)
-
-    return base_confidence, "none"
+        logger.warning("Quality-gated inference unavailable for %s: %s", symbol, exc)
+        return 0.5, "none"
 
 
 def notify_fill(
@@ -1632,9 +1665,7 @@ async def _assess_risk_and_size(
     if not _run_signal_filter(signal_payload, ohlcv_proxy, symbol):
         return None
 
-    signal_strength = _compute_signal_strength(
-        signal_payload, symbol, direction, entry, sl_price, equity, data
-    )
+    signal_strength = _compute_signal_strength(signal_payload, symbol, direction, entry, sl_price, equity, data)
     volatility = _estimate_annualised_volatility(data, entry)
 
     sizing = risk_manager.calculate_position_size(
@@ -1701,7 +1732,8 @@ async def _place_order_and_notify(
             supports_provenance = False
         if (
             not signal_payload.get("fallback")
-            and isinstance(model_version, str) and model_version.strip()
+            and isinstance(model_version, str)
+            and model_version.strip()
             and supports_provenance
         ):
             provenance["model_version"] = model_version
@@ -1724,14 +1756,10 @@ async def _place_order_and_notify(
         return
 
     # Validate the order result before recording the fill.
-    order_status = getattr(order, "status", None) or (
-        order.get("status") if isinstance(order, dict) else None
-    )
+    order_status = getattr(order, "status", None) or (order.get("status") if isinstance(order, dict) else None)
     order_status = str(getattr(order_status, "value", order_status) or "").lower()
     if order_status in ("rejected", "error", "cancelled"):
-        reason = getattr(order, "reason", None) or (
-            order.get("reason") if isinstance(order, dict) else "unknown"
-        )
+        reason = getattr(order, "reason", None) or (order.get("reason") if isinstance(order, dict) else "unknown")
         logger.error(
             "Auto-trade order rejected: %s %s qty=%s status=%s reason=%s",
             direction,
@@ -1743,9 +1771,7 @@ async def _place_order_and_notify(
         return
 
     if order_status not in ("filled", "partial", "partially_filled"):
-        logger.warning(
-            "Auto-trade acknowledgement is not a confirmed fill: %s status=%s", symbol, order_status
-        )
+        logger.warning("Auto-trade acknowledgement is not a confirmed fill: %s status=%s", symbol, order_status)
         return
 
     def _field(name: str) -> Any:
@@ -1753,38 +1779,21 @@ async def _place_order_and_notify(
 
     raw_quantity = _field("filled_quantity")
     raw_price = _field("average_fill_price") or _field("average_price") or _field("fill_price")
-    if (
-        not (_field("order_id") or _field("id"))
-        or isinstance(raw_quantity, bool)
-        or isinstance(raw_price, bool)
-    ):
-        logger.error(
-            "Auto-trade fill is not identifiable or numeric for %s; reconciliation required", symbol
-        )
+    if not (_field("order_id") or _field("id")) or isinstance(raw_quantity, bool) or isinstance(raw_price, bool):
+        logger.error("Auto-trade fill is not identifiable or numeric for %s; reconciliation required", symbol)
         return
     try:
         filled_quantity = float(raw_quantity)
         fill_price = float(raw_price)
     except (TypeError, ValueError, OverflowError):
-        logger.error(
-            "Auto-trade fill could not be measured for %s; reconciliation required", symbol
-        )
+        logger.error("Auto-trade fill could not be measured for %s; reconciliation required", symbol)
         return
-    if (
-        not math.isfinite(filled_quantity)
-        or filled_quantity <= 0
-        or not math.isfinite(fill_price)
-        or fill_price <= 0
-    ):
-        logger.error(
-            "Auto-trade fill has invalid measurements for %s; reconciliation required", symbol
-        )
+    if not math.isfinite(filled_quantity) or filled_quantity <= 0 or not math.isfinite(fill_price) or fill_price <= 0:
+        logger.error("Auto-trade fill has invalid measurements for %s; reconciliation required", symbol)
         return
     quantity = filled_quantity
 
-    order_id = getattr(order, "id", None) or (
-        order.get("order_id") if isinstance(order, dict) else "unknown"
-    )
+    order_id = getattr(order, "id", None) or (order.get("order_id") if isinstance(order, dict) else "unknown")
     order_id = getattr(order, "order_id", None) or order_id
     logger.info(
         "Auto-trade executed: %s %s confidence=%.2f qty=%s order_id=%s",
@@ -1970,6 +1979,12 @@ async def _execute_if_approved(
     if not _AUTO_TRADE:
         return
 
+    # Strategy-brain consensus is publishable for review, but is not a substitute
+    # for the measured, quality-gated model result required for order intent.
+    if signal_payload.get("prediction_measured") is not True:
+        logger.warning("Auto-trade blocked for %s: no measured quality-gated prediction", symbol)
+        return
+
     # The signal loop is started for read-only analysis even when the shared
     # trading engine is idle. Require the same explicit startup opt-in before
     # it may submit orders to the deployment's shared broker.
@@ -2024,9 +2039,7 @@ async def _execute_if_approved(
         return
 
     try:
-        quantity = await _assess_risk_and_size(
-            broker, risk_manager, symbol, direction, signal_payload, data
-        )
+        quantity = await _assess_risk_and_size(broker, risk_manager, symbol, direction, signal_payload, data)
     except Exception as exc:
         logger.error("Risk assessment failed in signal engine for %s: %s", symbol, exc)
         return
@@ -2035,9 +2048,7 @@ async def _execute_if_approved(
         return
 
     try:
-        await _place_order_and_notify(
-            broker, app_state, symbol, direction, quantity, signal_payload
-        )
+        await _place_order_and_notify(broker, app_state, symbol, direction, quantity, signal_payload)
     except Exception as exc:
         logger.error("Auto-trade order failed for %s: %s", symbol, exc)
 
@@ -2069,11 +2080,7 @@ def _compute_atr(highs: list, lows: list, closes: list, entry_price: float) -> f
         h[1:] - lo[1:],
         np.maximum(np.abs(h[1:] - c[:-1]), np.abs(lo[1:] - c[:-1])),
     )
-    return (
-        float(np.mean(tr[-_ATR_MIN_BARS:]))
-        if len(tr) >= _ATR_MIN_BARS
-        else entry_price * _ATR_FALLBACK_FRAC
-    )
+    return float(np.mean(tr[-_ATR_MIN_BARS:])) if len(tr) >= _ATR_MIN_BARS else entry_price * _ATR_FALLBACK_FRAC
 
 
 def _resolve_sl_tp(
@@ -2114,20 +2121,12 @@ def _resolve_sl_tp(
         sl = (
             sl_raw
             if sl_raw is not None
-            else (
-                entry_price * (1 - _SL_FALLBACK_FRAC)
-                if is_long
-                else entry_price * (1 + _SL_FALLBACK_FRAC)
-            )
+            else (entry_price * (1 - _SL_FALLBACK_FRAC) if is_long else entry_price * (1 + _SL_FALLBACK_FRAC))
         )
         tp = (
             tp_raw
             if tp_raw is not None
-            else (
-                entry_price * (1 + _TP_FALLBACK_FRAC)
-                if is_long
-                else entry_price * (1 - _TP_FALLBACK_FRAC)
-            )
+            else (entry_price * (1 + _TP_FALLBACK_FRAC) if is_long else entry_price * (1 - _TP_FALLBACK_FRAC))
         )
         return sl, tp
 
@@ -2138,30 +2137,14 @@ def _resolve_sl_tp(
             data.get("prices", [entry_price]),
             entry_price,
         )
-        sl = (
-            sl_raw
-            if sl_raw is not None
-            else (entry_price - atr * sl_mult if is_long else entry_price + atr * sl_mult)
-        )
-        tp = (
-            tp_raw
-            if tp_raw is not None
-            else (entry_price + atr * tp_mult if is_long else entry_price - atr * tp_mult)
-        )
+        sl = sl_raw if sl_raw is not None else (entry_price - atr * sl_mult if is_long else entry_price + atr * sl_mult)
+        tp = tp_raw if tp_raw is not None else (entry_price + atr * tp_mult if is_long else entry_price - atr * tp_mult)
         return sl, tp
 
     except Exception as exc:
         logger.debug("ATR SL/TP computation failed (using fixed fallback): %s", exc)
-        sl = sl_raw or (
-            entry_price * (1 - _SL_FALLBACK_FRAC)
-            if is_long
-            else entry_price * (1 + _SL_FALLBACK_FRAC)
-        )
-        tp = tp_raw or (
-            entry_price * (1 + _TP_FALLBACK_FRAC)
-            if is_long
-            else entry_price * (1 - _TP_FALLBACK_FRAC)
-        )
+        sl = sl_raw or (entry_price * (1 - _SL_FALLBACK_FRAC) if is_long else entry_price * (1 + _SL_FALLBACK_FRAC))
+        tp = tp_raw or (entry_price * (1 + _TP_FALLBACK_FRAC) if is_long else entry_price * (1 - _TP_FALLBACK_FRAC))
         return sl, tp
 
 
@@ -2292,6 +2275,7 @@ async def _tick(app_state: Any) -> None:
             "confidence": base_confidence,
             "probability": ml_probability,
             "model_version": model_ver,
+            "prediction_measured": model_ver not in ("none", "fallback"),
             "entry_price": entry_price,
             "stop_loss": round(sl_raw, 5) if sl_raw is not None else None,
             "take_profit": round(tp_raw, 5) if tp_raw is not None else None,
@@ -2328,14 +2312,9 @@ async def _tick(app_state: Any) -> None:
             _broker = getattr(app_state, "broker", None)
             if _broker is not None:
                 _raw_pos = await _broker.get_positions()
-                _pos_map = {
-                    getattr(p, "symbol", "UNK"): float(getattr(p, "quantity", 0))
-                    for p in (_raw_pos or [])
-                }
+                _pos_map = {getattr(p, "symbol", "UNK"): float(getattr(p, "quantity", 0)) for p in (_raw_pos or [])}
                 _total_pnl = sum(float(getattr(p, "unrealized_pnl", 0)) for p in (_raw_pos or []))
-                signal_payload = _enrich_signal_with_factors(
-                    signal_payload, _pos_map, _total_pnl, app_state=app_state
-                )
+                signal_payload = _enrich_signal_with_factors(signal_payload, _pos_map, _total_pnl, app_state=app_state)
         except Exception as _fac_exc:
             logger.debug("Factor enrichment skipped (non-fatal): %s", _fac_exc)
 

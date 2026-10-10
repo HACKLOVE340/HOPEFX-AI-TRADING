@@ -61,7 +61,7 @@ const MobilePriceBar = memo(() => {
     <div style={ms.priceBar}>
       <span style={ms.symbol}>XAU/USD</span>
       <span style={ms.price}>{fmtPrice(price.mid)}</span>
-      <span style={{ ...ms.change, color: chg >= 0 ? '#00ff88' : '#ef4444' }}>
+      <span style={{ ...ms.change, color: chg >= 0 ? 'var(--gain)' : 'var(--loss)' }}>
         {fmtPctRaw(chg * 100, 3)}
       </span>
     </div>
@@ -126,7 +126,7 @@ const MobileSignalList = memo(() => {
         <div key={sig.id} style={ms.signalRow}>
           <span style={{
             ...ms.signalDir,
-            color: sig.direction === 'long' ? '#00ff88' : sig.direction === 'short' ? '#ef4444' : 'var(--text-muted)',
+            color: sig.direction === 'long' ? 'var(--gain)' : sig.direction === 'short' ? 'var(--loss)' : 'var(--text-muted)',
           }}>
             {sig.direction.toUpperCase()}
           </span>
@@ -154,7 +154,7 @@ const NuclearMobileView = memo(() => {
       <div style={ms.statusBar}>
         <span style={{
           ...ms.statusDot,
-          background: status === 'connected' ? '#00ff88' : status === 'connecting' ? 'var(--warn)' : '#ef4444',
+          background: status === 'connected' ? 'var(--gain)' : status === 'connecting' ? 'var(--warn)' : 'var(--loss)',
         }} />
         <span style={ms.statusText}>
           {status === 'connected' ? 'LIVE' : status.toUpperCase()}
@@ -196,15 +196,15 @@ const ms: Record<string, React.CSSProperties> = {
   statusBar: {
     display: 'flex', alignItems: 'center', gap: 6,
     padding: '4px 12px', background: '#060d18',
-    borderBottom: '1px solid #0a1628', flexShrink: 0,
+    borderBottom: '1px solid var(--bg)', flexShrink: 0,
   },
   statusDot: { width: 6, height: 6, borderRadius: '50%' },
   statusText: { fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: 1 },
   statusNote: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginLeft: 'auto' },
   protectedBar: {
     padding: '6px 12px', background: 'rgba(255,0,51,0.15)',
-    borderBottom: '1px solid #ff0033',
-    fontSize: 'var(--fs-label)', color: '#fca5a5', fontWeight: 700, flexShrink: 0,
+    borderBottom: '1px solid var(--loss)',
+    fontSize: 'var(--fs-label)', color: 'var(--loss)', fontWeight: 700, flexShrink: 0,
   },
   gaugeStrip: {
     display: 'flex', alignItems: 'center', gap: 10,
@@ -214,26 +214,26 @@ const ms: Record<string, React.CSSProperties> = {
   severityCircle: {
     width: 36, height: 36, borderRadius: '50%',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: 16, fontWeight: 900, color: '#000', flexShrink: 0,
+    fontSize: 'var(--fs-value)', fontWeight: 900, color: '#000', flexShrink: 0,
   },
   gaugeCenter: { flex: 1, display: 'flex', flexDirection: 'column', gap: 4 },
-  gaugeTrack: { height: 4, background: '#1a2e4a', borderRadius: 2, overflow: 'hidden' },
+  gaugeTrack: { height: 4, background: 'var(--raised)', borderRadius: 2, overflow: 'hidden' },
   gaugeFill: { height: '100%', borderRadius: 2, transition: 'width 0.6s ease' },
   gaugeLabel: { fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: 1 },
   actionBadge: {
-    fontSize: 9, fontWeight: 800, padding: '3px 6px',
+    fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '3px 6px',
     border: '1px solid', borderRadius: 3, flexShrink: 0,
   },
   priceBar: {
     display: 'flex', alignItems: 'center', gap: 10,
-    padding: '8px 12px', borderBottom: '1px solid #0a1628', flexShrink: 0,
+    padding: '8px 12px', borderBottom: '1px solid var(--bg)', flexShrink: 0,
   },
-  symbol: { fontSize: 'var(--fs-body)', fontWeight: 800, color: '#f59e0b' },
-  price:  { fontSize: 22, fontWeight: 900, color: 'var(--text-strong)', flex: 1 },
+  symbol: { fontSize: 'var(--fs-body)', fontWeight: 800, color: 'var(--warn)' },
+  price:  { fontSize: 'var(--fs-head)', fontWeight: 900, color: 'var(--text-strong)', flex: 1 },
   change: { fontSize: 'var(--fs-body)', fontWeight: 700 },
   chartWrap: { height: 280, flexShrink: 0, position: 'relative' },
   accordion: {
-    borderBottom: '1px solid #0a1628', flexShrink: 0,
+    borderBottom: '1px solid var(--bg)', flexShrink: 0,
   },
   accordionBtn: {
     width: '100%', display: 'flex', justifyContent: 'space-between',
@@ -249,17 +249,17 @@ const ms: Record<string, React.CSSProperties> = {
     background: 'rgba(251,191,36,0.06)', border: '1px solid rgba(251,191,36,0.2)',
     borderRadius: 6, padding: '8px 10px',
   },
-  analogLabel: { fontSize: 9, color: 'var(--warn)', letterSpacing: 2, fontWeight: 700, display: 'block', marginBottom: 4 },
+  analogLabel: { fontSize: 'var(--fs-micro)', color: 'var(--warn)', letterSpacing: 2, fontWeight: 700, display: 'block', marginBottom: 4 },
   analogText: { fontSize: 'var(--fs-label)', color: 'var(--text-dim)', lineHeight: 1.6, margin: 0 },
   riskGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 },
   riskCell: { display: 'flex', flexDirection: 'column', gap: 2 },
-  riskLabel: { fontSize: 9, color: 'var(--text-faint)', letterSpacing: 1 },
+  riskLabel: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 1 },
   riskValue: { fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', fontFamily: 'monospace' },
   signalList: { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 6 },
-  sectionTitle: { fontSize: 9, color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 4 },
+  sectionTitle: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 4 },
   signalRow: {
     display: 'flex', alignItems: 'center', gap: 10,
-    padding: '6px 0', borderBottom: '1px solid #0a1628',
+    padding: '6px 0', borderBottom: '1px solid var(--bg)',
   },
   signalDir:   { fontSize: 'var(--fs-label)', fontWeight: 800, width: 40 },
   signalModel: { fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', flex: 1 },

@@ -161,9 +161,7 @@ class TestReplayIsNeverAutomatic:
         q = DeferredWorkQueue(maxlen=5)
         forbidden = {"execute", "submit", "send", "place_order", "replay_now", "on_drain"}
         surface = {name for name in dir(q) if not name.startswith("_")}
-        assert not (
-            surface & forbidden
-        ), f"the queue must not be able to act: {surface & forbidden}"
+        assert not (surface & forbidden), f"the queue must not be able to act: {surface & forbidden}"
 
     def test_an_item_older_than_the_limit_is_marked_expired(self):
         from data_layer.outage import DeferredWorkQueue

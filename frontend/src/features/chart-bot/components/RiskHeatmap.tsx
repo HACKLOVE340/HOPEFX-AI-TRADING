@@ -289,7 +289,7 @@ const rh: Record<string, React.CSSProperties> = {
   },
   riskBadge: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 9, fontWeight: 700,
+    fontSize: 'var(--fs-micro)', fontWeight: 700,
     padding: '2px 7px', borderRadius: 4, letterSpacing: '0.06em',
   },
   body: { padding: '10px 12px', display: 'flex', flexDirection: 'column' as const, gap: 10 },
@@ -307,7 +307,7 @@ const rh: Record<string, React.CSSProperties> = {
     border: `1px solid ${COLORS.loss.base}66`,
     animation: 'pulse 2s infinite',
   },
-  ksText: { fontFamily: '"JetBrains Mono", monospace', fontSize: 9, fontWeight: 700, letterSpacing: '0.06em' },
+  ksText: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '0.06em' },
   ksReason: { fontFamily: '"Inter", sans-serif', fontSize: 'var(--fs-micro)', color: COLORS.text.secondary, marginTop: 2 },
 
   topSection: { display: 'flex', alignItems: 'center', gap: 12 },
@@ -327,7 +327,7 @@ const rh: Record<string, React.CSSProperties> = {
 
   metricsSection: { display: 'flex', flexDirection: 'column' as const, gap: 7 },
   metricRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  metricLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 9, color: COLORS.text.muted, letterSpacing: '0.06em', flexShrink: 0 },
+  metricLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.text.muted, letterSpacing: '0.06em', flexShrink: 0 },
   metricRight: { display: 'flex', alignItems: 'center', gap: 8, flex: 1, justifyContent: 'flex-end' as const },
   metricBarBg: { width: 60, height: 3, background: COLORS.bg.elevated, borderRadius: 2, overflow: 'hidden' },
   metricBarFill: { height: '100%', borderRadius: 2, transition: 'width 400ms ease' },
@@ -337,7 +337,7 @@ const rh: Record<string, React.CSSProperties> = {
   dqRight: { display: 'flex', alignItems: 'center', gap: 8 },
   dqBarBg: { width: 60, height: 3, background: COLORS.bg.elevated, borderRadius: 2, overflow: 'hidden' },
   dqBarFill: { height: '100%', borderRadius: 2, transition: 'width 400ms ease' },
-  dqLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 9, fontWeight: 700 },
+  dqLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', fontWeight: 700 },
 
   noData: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.text.muted, padding: '20px', textAlign: 'center' as const },
 };

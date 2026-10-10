@@ -148,7 +148,7 @@ const SystemHealthSection: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
         <KpiTile label="Healthy Services" value={`${healthyServices}/${services.length}`} icon={<CheckCircle2 size={18} aria-hidden />} accent={downServices > 0 ? '#f87171' : '#22c55e'} />
         <KpiTile label="Down Services" value={downServices} icon={<XCircle size={18} aria-hidden />} accent={downServices > 0 ? '#ef4444' : '#22c55e'} />
-        <KpiTile label="Active Jobs" value={activeJobs} icon={<AlarmClock size={18} aria-hidden />} accent="#60a5fa" />
+        <KpiTile label="Active Jobs" value={activeJobs} icon={<AlarmClock size={18} aria-hidden />} accent='var(--focus)' />
         <KpiTile label="Active API Keys" value={activeKeys} icon={<KeyRound size={18} aria-hidden />} accent="var(--ai-model)" />
       </div>
 
@@ -156,27 +156,27 @@ const SystemHealthSection: React.FC = () => {
         {(['services', 'backups', 'jobs', 'apikeys'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)} style={{
             background: tab === t ? 'var(--raised)' : 'transparent',
-            border: `1px solid ${tab === t ? '#475569' : '#1e293b'}`,
+            border: `1px solid ${tab === t ? 'var(--text-muted)' : 'var(--raised)'}`,
             borderRadius: 8, color: tab === t ? 'var(--text-strong)' : 'var(--text-muted)',
             padding: '7px 14px', fontSize: 'var(--fs-body)', cursor: 'pointer',
           }}>
             {{ services: `Services (${services.length})`, backups: `Backups (${backups.length})`, jobs: `Jobs (${jobs.length})`, apikeys: `API Keys (${apiKeys.length})` }[t]}
           </button>
         ))}
-        <ActionBtn label="Refresh" onClick={load} accent="#475569" size="sm" style={{ marginLeft: 'auto' }} />
+        <ActionBtn label="Refresh" onClick={load} accent="var(--text-muted)" size="sm" style={{ marginLeft: 'auto' }} />
       </div>
 
       {tab === 'services' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
           {services.map(svc => (
             <div key={svc.name} style={{
-              background: 'var(--surface)', border: `1px solid ${svc.status === 'healthy' ? '#16a34a33' : svc.status === 'down' ? '#7f1d1d' : '#334155'}`,
+              background: 'var(--surface)', border: `1px solid ${svc.status === 'healthy' ? '#16a34a33' : svc.status === 'down' ? 'var(--loss)' : 'var(--border-strong)'}`,
               borderRadius: 12, padding: '16px 18px',
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 18 }}>{(() => { const I = SERVICE_ICONS[svc.name] ?? Wrench; return <I size="1em" aria-hidden />; })()}</span>
-                  <span style={{ fontWeight: 700, fontSize: 14, textTransform: 'capitalize' }}>{svc.name.replace(/_/g, ' ')}</span>
+                  <span style={{ fontSize: 'var(--fs-title)'}}>{(() => { const I = SERVICE_ICONS[svc.name] ?? Wrench; return <I size="1em" aria-hidden />; })()}</span>
+                  <span style={{ fontWeight: 700, fontSize: 'var(--fs-body)', textTransform: 'capitalize' }}>{svc.name.replace(/_/g, ' ')}</span>
                 </div>
                 <StatusBadge status={svc.status} />
               </div>
@@ -204,23 +204,23 @@ const SystemHealthSection: React.FC = () => {
 
       {tab === 'backups' && (
         <>
-          <SectionCard title="Trigger Backup" icon={<Save size={18} aria-hidden />} accent="#22c55e">
+          <SectionCard title="Trigger Backup" icon={<Save size={18} aria-hidden />} accent="var(--gain)">
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
               {(['full', 'incremental', 'snapshot'] as const).map(t => (
                 <button key={t} onClick={() => setBackupType(t)} style={{
-                  background: backupType === t ? '#1e3a5f' : 'var(--surface)',
-                  border: `1px solid ${backupType === t ? '#3b82f6' : '#334155'}`,
+                  background: backupType === t ? 'var(--accent-soft)' : 'var(--surface)',
+                  border: `1px solid ${backupType === t ? 'var(--link)' : 'var(--border-strong)'}`,
                   borderRadius: 8, color: backupType === t ? 'var(--link)' : 'var(--text-muted)',
                   padding: '7px 16px', fontSize: 'var(--fs-body)', cursor: 'pointer', textTransform: 'capitalize',
                 }}>
                   {t}
                 </button>
               ))}
-              <ActionBtn label="Trigger Backup" onClick={triggerBackup} loading={busy === 'backup'} accent="#22c55e" />
+              <ActionBtn label="Trigger Backup" onClick={triggerBackup} loading={busy === 'backup'} accent="var(--gain)" />
             </div>
           </SectionCard>
 
-          <SectionCard title="Backup History" icon={<Package size={18} aria-hidden />} accent="#60a5fa" noPad>
+          <SectionCard title="Backup History" icon={<Package size={18} aria-hidden />} accent='var(--focus)' noPad>
             {backups.length === 0 ? (
               <EmptyState compact icon={Save} title="No backups found" description="Database and config backups will appear here once scheduled jobs run." />
             ) : (
@@ -250,7 +250,7 @@ const SystemHealthSection: React.FC = () => {
       )}
 
       {tab === 'jobs' && (
-        <SectionCard title="Scheduled Jobs" icon={<AlarmClock size={18} aria-hidden />} accent="#fbbf24" noPad>
+        <SectionCard title="Scheduled Jobs" icon={<AlarmClock size={18} aria-hidden />} accent="var(--warn)" noPad>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
             <thead>
               <tr>
@@ -274,10 +274,10 @@ const SystemHealthSection: React.FC = () => {
                   </td>
                   <td style={{ padding: '10px 16px' }}>
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <ActionBtn label="Run" onClick={() => jobAction(job.job_id, 'trigger')} loading={busy === job.job_id} accent="#22c55e" size="sm" />
+                      <ActionBtn label="Run" onClick={() => jobAction(job.job_id, 'trigger')} loading={busy === job.job_id} accent="var(--gain)" size="sm" />
                       {job.status === 'active'
-                        ? <ActionBtn label="Pause" onClick={() => jobAction(job.job_id, 'pause')} loading={busy === job.job_id} accent="#fbbf24" size="sm" />
-                        : <ActionBtn label="Resume" onClick={() => jobAction(job.job_id, 'resume')} loading={busy === job.job_id} accent="#60a5fa" size="sm" />
+                        ? <ActionBtn label="Pause" onClick={() => jobAction(job.job_id, 'pause')} loading={busy === job.job_id} accent="var(--warn)" size="sm" />
+                        : <ActionBtn label="Resume" onClick={() => jobAction(job.job_id, 'resume')} loading={busy === job.job_id} accent='var(--focus)' size="sm" />
                       }
                     </div>
                   </td>
@@ -324,7 +324,7 @@ const SystemHealthSection: React.FC = () => {
                           label="Revoke"
                           onClick={() => setRevokeConfirm(k.key_id)}
                           loading={busy === k.key_id}
-                          accent="#f87171"
+                          accent="var(--loss)"
                           size="sm"
                         />
                       )}

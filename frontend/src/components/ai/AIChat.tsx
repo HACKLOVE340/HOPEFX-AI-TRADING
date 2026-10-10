@@ -472,7 +472,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
                 style={{
                   display: 'block', width: '100%', textAlign: 'left', marginBottom: 8,
                   background: 'rgba(59,130,246,0.10)', border: '1px solid rgba(59,130,246,0.30)',
-                  borderRadius: 8, color: '#93c5fd', fontSize: fs - 1, cursor: 'pointer', padding: '8px 12px',
+                  borderRadius: 8, color: 'var(--focus)', fontSize: fs - 1, cursor: 'pointer', padding: '8px 12px',
                 }}
               >
                 {s}
@@ -514,12 +514,12 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
           const own = t.role === 'user';
           return (
             <div key={t.id} style={{ display: 'flex', flexDirection: own ? 'row-reverse' : 'row', gap: 8, alignItems: 'flex-end' }}>
-              <div style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, background: own ? '#1e3a5f' : '#16233a' }}>
+              <div style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: own ? 'var(--accent-soft)' : '#16233a' }}>
                 {own ? <User size="1em" aria-hidden /> : <Bot size="1em" aria-hidden />}
               </div>
               <div style={{
                 maxWidth: '78%',
-                background: own ? '#1e3a5f' : '#16233a',
+                background: own ? 'var(--accent-soft)' : '#16233a',
                 border: `1px solid ${own ? '#1e4a7f' : t.failed ? 'var(--warn)' : '#243b5a'}`,
                 borderRadius: own ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
                 padding: pad, fontSize: fs, color: 'var(--text)', lineHeight: 1.55, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
@@ -554,7 +554,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
         })}
         {sending && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-muted)', fontSize: fs }}>
-            <div style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, background: '#16233a' }}><Bot size="1em" aria-hidden /></div>
+            <div style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: '#16233a' }}><Bot size="1em" aria-hidden /></div>
             <span>Thinking…</span>
           </div>
         )}
@@ -651,8 +651,8 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
               aria-label={voice.listening ? 'Stop listening' : 'Speak your message'}
               aria-pressed={voice.listening}
               style={{
-                background: voice.listening ? '#dc2626' : 'var(--raised)',
-                border: `1px solid ${voice.listening ? '#ef4444' : '#334155'}`, borderRadius: 10,
+                background: voice.listening ? 'var(--loss)' : 'var(--raised)',
+                border: `1px solid ${voice.listening ? 'var(--loss)' : 'var(--border-strong)'}`, borderRadius: 10,
                 color: voice.listening ? '#fff' : 'var(--text-dim)', cursor: 'pointer',
                 fontSize: fs + 2, padding: compact ? '8px 11px' : '10px 13px',
               }}
@@ -668,8 +668,8 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
               aria-label={speakReplies ? 'Mute spoken replies' : 'Read replies aloud'}
               aria-pressed={speakReplies}
               style={{
-                background: speakReplies ? '#1e3a5f' : 'var(--raised)',
-                border: `1px solid ${speakReplies ? '#1d4ed8' : '#334155'}`, borderRadius: 10,
+                background: speakReplies ? 'var(--accent-soft)' : 'var(--raised)',
+                border: `1px solid ${speakReplies ? 'var(--accent)' : 'var(--border-strong)'}`, borderRadius: 10,
                 color: speakReplies ? 'var(--link)' : 'var(--text-dim)', cursor: 'pointer',
                 fontSize: fs + 2, padding: compact ? '8px 11px' : '10px 13px',
               }}
@@ -698,7 +698,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
               disabled={!canSend}
               aria-label="Send"
               style={{
-                background: canSend ? '#3b82f6' : 'var(--raised)', border: 'none', borderRadius: 10,
+                background: canSend ? 'var(--link)' : 'var(--raised)', border: 'none', borderRadius: 10,
                 color: canSend ? '#fff' : 'var(--text-faint)', cursor: canSend ? 'pointer' : 'not-allowed',
                 fontSize: fs, fontWeight: 700, padding: compact ? '8px 14px' : '10px 18px',
               }}

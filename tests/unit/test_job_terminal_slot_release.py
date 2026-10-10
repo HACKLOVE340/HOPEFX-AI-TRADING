@@ -28,9 +28,7 @@ def test_reaped_timeout_preserves_terminal_state_and_releases_slot(raises):
     try:
         first = runner.submit(prompt="first", operator="alice", work=work, timeout_s=10)
         assert entered.wait(1)
-        second = runner.submit(
-            prompt="second", operator="alice", work=lambda report: next_started.set()
-        )
+        second = runner.submit(prompt="second", operator="alice", work=lambda report: next_started.set())
         # Inject the expired deadline into the real read path, without sleeps.
         runner.get(first, operator="alice").deadline = time.monotonic() - 1
         assert runner.get(first, operator="alice").state == "timed_out"
@@ -63,15 +61,11 @@ def test_queued_cancellation_frees_queue_capacity_without_starting_work():
     try:
         first = runner.submit(prompt="first", operator="alice", work=blocker)
         assert entered.wait(1)
-        cancelled = runner.submit(
-            prompt="cancelled", operator="alice", work=lambda report: cancelled_started.set()
-        )
+        cancelled = runner.submit(prompt="cancelled", operator="alice", work=lambda report: cancelled_started.set())
         assert runner.cancel(cancelled, operator="bob") is False
         assert runner.cancel(cancelled, operator="alice") is True
         assert runner.get(cancelled, operator="alice").state == "cancelled"
-        third = runner.submit(
-            prompt="replacement", operator="alice", work=lambda report: "replacement"
-        )
+        third = runner.submit(prompt="replacement", operator="alice", work=lambda report: "replacement")
         release.set()
         runner._futures[first].result(timeout=1)
         runner._futures[third].result(timeout=1)

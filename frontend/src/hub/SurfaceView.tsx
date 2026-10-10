@@ -78,7 +78,7 @@ const C = {
 } as const;
 
 const label: React.CSSProperties = {
-  fontSize: 9,
+  fontSize: 'var(--fs-micro)',
   fontWeight: 800,
   letterSpacing: '.14em',
   textTransform: 'uppercase',
@@ -244,6 +244,20 @@ export const SurfaceView: React.FC<SurfaceViewProps> = ({
   // sparkline and a table looking at the same absent feed.
   const data = surfaceData({ kind: surface.kind, key: surface.key, data: surface.data });
 
+  // The panel-schema gate (describePanel) inspects the request payload, but
+  // store-resolved surfaces (gold-chart reads priceHistory at render time)
+  // carry an empty payload by design. When the resolver measured real
+  // content, the gate's premise — "the data carries none" — is false, and
+  // the measured series wins over the declared absence. A gate that overrides
+  // a live feed is a dead feed.
+  const hasResolvedContent =
+    !data.empty &&
+    ((data.points?.length ?? 0) >= 2 ||
+      (data.rows?.length ?? 0) > 0 ||
+      (data.items?.length ?? 0) > 0 ||
+      !!data.grid ||
+      !!data.body);
+
   // §9 animated focus transitions. Transform and opacity only, 200ms, and
   // removed outright rather than shortened when the viewer asked for less
   // motion — a 1ms transform is still a transform.
@@ -392,7 +406,7 @@ export const SurfaceView: React.FC<SurfaceViewProps> = ({
       </header>
 
       <div style={{ minWidth: 0, overflow: 'hidden' }}>
-        {descriptor && !descriptor.renderable ? (
+        {descriptor && !descriptor.renderable && !hasResolvedContent ? (
           <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: C.warn, lineHeight: 1.6 }}>
             {descriptor.reason}
           </p>

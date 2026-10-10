@@ -62,9 +62,9 @@ interface TeamPerformance {
 const ROLE_COLORS_DEFAULT = { bg: '#64748b22', color: 'var(--text-dim)' };
 
 const ROLE_COLORS: Record<string, { bg: string; color: string }> = {
-  owner:   { bg: '#f59e0b22', color: '#f59e0b' },
-  manager: { bg: '#8b5cf622', color: '#8b5cf6' },
-  trader:  { bg: '#3b82f622', color: '#3b82f6' },
+  owner:   { bg: '#f59e0b22', color: 'var(--warn)' },
+  manager: { bg: '#8b5cf622', color: 'var(--accent)' },
+  trader:  { bg: '#3b82f622', color: 'var(--link)' },
   viewer:  ROLE_COLORS_DEFAULT,
 };
 
@@ -84,7 +84,7 @@ function StatCard({ label, value, color }: { label: string; value: string; color
   return (
     <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 16px' }}>
       <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{label}</div>
-      <div style={{ fontSize: 18, fontWeight: 700, color: color ?? 'var(--text)' }}>{value}</div>
+      <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: color ?? 'var(--text)' }}>{value}</div>
     </div>
   );
 }
@@ -138,7 +138,7 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
     <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
         <div>
-          <h2 style={{ margin: '0 0 4px', fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>{detailData?.name}</h2>
+          <h2 style={{ margin: '0 0 4px', fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text)' }}>{detailData?.name}</h2>
           <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>{detailData?.description}</p>
         </div>
         <button onClick={onClose}
@@ -152,7 +152,7 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
           <button key={t} onClick={() => setTab(t)}
             style={{ padding: '8px 16px', background: 'none', border: 'none', cursor: 'pointer',
               fontSize: 'var(--fs-body)', fontWeight: tab === t ? 600 : 400,
-              color: tab === t ? '#8b5cf6' : 'var(--text-muted)',
+              color: tab === t ? 'var(--accent)' : 'var(--text-muted)',
               borderBottom: tab === t ? '2px solid #8b5cf6' : '2px solid transparent',
               textTransform: 'capitalize' }}>
             {t}
@@ -178,7 +178,7 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
                   <option value="viewer">Viewer</option>
                 </select>
                 <button onClick={() => inviteMut.mutate()} disabled={!inviteEmail.trim() || inviteMut.isPending}
-                  style={{ padding: '8px 14px', background: '#8b5cf6', color: '#fff', border: 'none',
+                  style={{ padding: '8px 14px', background: 'var(--accent)', color: '#fff', border: 'none',
                     borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                     opacity: (!inviteEmail.trim() || inviteMut.isPending) ? 0.5 : 1 }}>
                   Invite
@@ -215,12 +215,12 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{m.email}</div>
                 </div>
                 <RoleBadge role={m.role} />
-                <div style={{ fontSize: 'var(--fs-body)', color: (m.pnl_contribution ?? 0) >= 0 ? '#22c55e' : '#ef4444', fontWeight: 600 }}>
+                <div style={{ fontSize: 'var(--fs-body)', color: (m.pnl_contribution ?? 0) >= 0 ? 'var(--gain)' : 'var(--loss)', fontWeight: 600 }}>
                   {Number.isFinite(m.pnl_contribution) ? `${m.pnl_contribution >= 0 ? '+' : ''}${m.pnl_contribution.toFixed(2)}` : '—'}
                 </div>
                 {isOwner && m.role !== 'owner' && (
                   <button onClick={() => removeMut.mutate(m.user_id)}
-                    style={{ padding: '4px 8px', background: '#ef444422', color: '#ef4444',
+                    style={{ padding: '4px 8px', background: '#ef444422', color: 'var(--loss)',
                       border: '1px solid #ef444444', borderRadius: 4, fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
                     Remove
                   </button>
@@ -240,7 +240,7 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
             <StatCard label="Total Trades" value={(perf.total_trades ?? 0).toString()} />
             <StatCard label="Sharpe" value={fmtRatio(perf.sharpe)} />
             <StatCard label="Max Drawdown" value={Number.isFinite(perf.max_drawdown_pct) ? `${perf.max_drawdown_pct.toFixed(1)}%` : '—'}
-              color="#ef4444" />
+              color="var(--loss)" />
           </div>
           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', textAlign: 'right' }}>Period: {perf.period}</div>
         </div>
@@ -304,15 +304,15 @@ const TeamsPage: React.FC = () => {
       subtitle="Collaborative trading with shared strategies and P&L — enterprise tier"
       actions={<><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button onClick={() => navigate('/leaderboard')}
-            style={{ padding: '7px 14px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 8, color: '#f59e0b', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
             <Trophy size="1em" aria-hidden /> Leaderboard
           </button>
           <button onClick={() => navigate('/copy-trading')}
-            style={{ padding: '7px 14px', background: 'rgba(52,211,153,0.12)', border: '1px solid rgba(52,211,153,0.35)', borderRadius: 8, color: '#34d399', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgba(52,211,153,0.12)', border: '1px solid rgba(52,211,153,0.35)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
             <Repeat size="1em" aria-hidden /> Copy Trading
           </button>
           <button onClick={() => setShowCreate(s => !s)}
-            style={{ padding: '9px 18px', background: '#06b6d4', color: '#fff', border: 'none',
+            style={{ padding: '9px 18px', background: 'var(--link)', color: '#fff', border: 'none',
               borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
             + New Team
           </button>
@@ -325,7 +325,7 @@ const TeamsPage: React.FC = () => {
       {showCreate && (
         <div style={{ background: 'var(--raised)', border: '1px solid #06b6d444', borderRadius: 12,
           padding: 20, marginBottom: 20 }}>
-          <h3 style={{ margin: '0 0 14px', fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>Create Team</h3>
+          <h3 style={{ margin: '0 0 14px', fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>Create Team</h3>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
             <input aria-label="Team name" value={newName} onChange={e => setNewName(e.target.value)} placeholder="Team name"
               style={{ background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6,
@@ -336,7 +336,7 @@ const TeamsPage: React.FC = () => {
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <button onClick={() => createMut.mutate()} disabled={!newName.trim() || createMut.isPending}
-              style={{ padding: '8px 16px', background: '#06b6d4', color: '#fff', border: 'none',
+              style={{ padding: '8px 16px', background: 'var(--link)', color: '#fff', border: 'none',
                 borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                 opacity: (!newName.trim() || createMut.isPending) ? 0.5 : 1 }}>
               {createMut.isPending ? 'Creating…' : 'Create'}
@@ -363,7 +363,7 @@ const TeamsPage: React.FC = () => {
             <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
               padding: 40, textAlign: 'center' }}>
               <div style={{ fontSize: 32, marginBottom: 12 }}><Users size="1em" aria-hidden /></div>
-              <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 8 }}>No teams yet</div>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 8 }}>No teams yet</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Create a team to collaborate with other traders</div>
             </div>
           )}
@@ -372,12 +372,12 @@ const TeamsPage: React.FC = () => {
               <div key={t.team_id} onClick={() => setSelected(t)}
                 style={{
                   background: selected?.team_id === t.team_id ? '#0c2340' : 'var(--raised)',
-                  border: `1px solid ${selected?.team_id === t.team_id ? '#06b6d4' : '#334155'}`,
+                  border: `1px solid ${selected?.team_id === t.team_id ? 'var(--link)' : 'var(--border-strong)'}`,
                   borderRadius: 10, padding: '14px 16px', cursor: 'pointer',
                 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                   <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>{t.name}</span>
-                  <span style={{ fontSize: 'var(--fs-label)', color: t.status === 'active' ? '#22c55e' : '#ef4444',
+                  <span style={{ fontSize: 'var(--fs-label)', color: t.status === 'active' ? 'var(--gain)' : 'var(--loss)',
                     background: t.status === 'active' ? '#22c55e22' : '#ef444422',
                     padding: '2px 6px', borderRadius: 4, fontWeight: 600 }}>
                     {t.status}
@@ -408,7 +408,7 @@ const TeamsPage: React.FC = () => {
               gap: 12, flexWrap: 'wrap',
             }}>
               <div>
-                <div style={{ fontWeight: 700, color: 'var(--text-strong)', fontSize: 14 }}>Delete this team</div>
+                <div style={{ fontWeight: 700, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>Delete this team</div>
                 <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', marginTop: 2 }}>
                   Removes {selected.name} and every membership in it. Trades and journals are not affected.
                 </div>

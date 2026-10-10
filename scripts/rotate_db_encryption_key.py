@@ -226,10 +226,7 @@ def build_plan(engine: Engine, old_key: bytes, new_key: bytes) -> RotationPlan:
     preparer = engine.dialect.identifier_preparer
     with engine.connect() as conn:
         for table, column, key in plan.columns:
-            sql = sa.text(
-                f"SELECT {preparer.quote(key)}, {preparer.quote(column)}"
-                f" FROM {preparer.quote(table)}"
-            )
+            sql = sa.text(f"SELECT {preparer.quote(key)}, {preparer.quote(column)} FROM {preparer.quote(table)}")
             for pk, stored in conn.execute(sql):
                 if stored is None or stored == "":
                     continue
@@ -305,10 +302,14 @@ def main(argv: list[str] | None = None) -> int:
             "Re-encrypt EncryptedString columns from the old DB_ENCRYPTION_KEY to the new one. "
             "Dry run by default: nothing is written without --apply."
         ),
-        epilog="Generate a new key with: python -c \"import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())\"",
+        epilog='Generate a new key with: python -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"',
     )
-    parser.add_argument("--old-key", default=os.getenv(KEY_ENV, ""), help=f"current key (default: ${KEY_ENV})")
-    parser.add_argument("--new-key", default=os.getenv(NEW_KEY_ENV, ""), help=f"replacement key (default: ${NEW_KEY_ENV})")
+    parser.add_argument("--old-key", default=os.getenv(KEY_ENV, ""), help=f"current key (default: ${KEY_ENV})")  # nosec - env-var name in help text; no key literal
+    parser.add_argument(
+        "--new-key",
+        default=os.getenv(NEW_KEY_ENV, ""),
+        help=f"replacement key (default: ${NEW_KEY_ENV})",  # nosec - env-var name in help text; no key literal
+    )
     parser.add_argument("--apply", action="store_true", help="write the rotation (default: dry run)")
     parser.add_argument("--backup", action="store_true", help="run database.backup.run_backup before writing")
     parser.add_argument(

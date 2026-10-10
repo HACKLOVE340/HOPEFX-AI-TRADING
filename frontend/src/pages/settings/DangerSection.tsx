@@ -140,7 +140,7 @@ const DangerSection: React.FC = () => {
       <Card danger>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: '#fca5a5', marginBottom: 4 }}>Emergency stop</div>
+            <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--loss)', marginBottom: 4 }}>Emergency stop</div>
             <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               Immediately halt all automated trading and close all open positions.
             </div>
@@ -166,7 +166,7 @@ const DangerSection: React.FC = () => {
       <Card danger>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: '#fca5a5', marginBottom: 4 }}>Sign out everywhere</div>
+            <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--loss)', marginBottom: 4 }}>Sign out everywhere</div>
             <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               Revoke all active sessions across all devices. You will be signed out here too.
             </div>
@@ -210,7 +210,7 @@ const DangerSection: React.FC = () => {
       {/* Delete account */}
       <Card danger>
         <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: '#fca5a5', marginBottom: 4 }}>Delete account</div>
+          <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--loss)', marginBottom: 4 }}>Delete account</div>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
             Permanently delete your account, all data, positions, and settings. This cannot be undone.
           </div>
@@ -223,8 +223,8 @@ const DangerSection: React.FC = () => {
             placeholder='Type "DELETE" to confirm'
             style={{
               flex: 1, padding: '10px 12px', background: 'var(--surface)',
-              border: `1px solid ${deleteError ? '#ef4444' : '#7f1d1d'}`,
-              borderRadius: 8, color: 'var(--text-strong)', fontSize: 14, outline: 'none',
+              border: `1px solid ${deleteError ? 'var(--loss)' : 'var(--loss)'}`,
+              borderRadius: 8, color: 'var(--text-strong)', fontSize: 'var(--fs-body)', outline: 'none',
             }}
           />
           <Button

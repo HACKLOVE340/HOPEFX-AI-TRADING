@@ -36,7 +36,7 @@ const ACTION_COLORS: Record<string, string> = {
   resume:           'var(--gain)',
   hedge_activate:   'var(--warn)',
   hedge_deactivate: 'var(--text-dim)',
-  risk_override:    '#f97316',
+  risk_override:    'var(--warn)',
 };
 
 const NuclearControlsSection: React.FC = () => {
@@ -155,7 +155,7 @@ const NuclearControlsSection: React.FC = () => {
       </div>
 
       {/* Emergency Halt */}
-      <SectionCard title="Emergency Halt" icon={<OctagonAlert size={18} aria-hidden />} accent="#ef4444"
+      <SectionCard title="Emergency Halt" icon={<OctagonAlert size={18} aria-hidden />} accent="var(--loss)"
         subtitle={halted ? `Halted: ${status?.halt_reason ?? 'unknown reason'}` : 'Immediately stops all trading platform-wide'}>
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 240 }}>
@@ -172,7 +172,7 @@ const NuclearControlsSection: React.FC = () => {
               label="EMERGENCY HALT"
               onClick={() => setConfirm({ action: 'halt', label: 'EMERGENCY HALT', danger: true })}
               loading={busy === 'halt'}
-              accent="#ef4444"
+              accent="var(--loss)"
               style={{ minWidth: 160, fontWeight: 800, letterSpacing: '0.05em' }}
             />
           ) : (
@@ -180,7 +180,7 @@ const NuclearControlsSection: React.FC = () => {
               label="Resume Trading"
               onClick={() => setConfirm({ action: 'resume', label: 'Resume Trading' })}
               loading={busy === 'resume'}
-              accent="#22c55e"
+              accent="var(--gain)"
               style={{ minWidth: 160 }}
             />
           )}
@@ -193,7 +193,7 @@ const NuclearControlsSection: React.FC = () => {
       </SectionCard>
 
       {/* Hedge Activation */}
-      <SectionCard title="Emergency Hedge" icon={<Shield size={18} aria-hidden />} accent="#fbbf24"
+      <SectionCard title="Emergency Hedge" icon={<Shield size={18} aria-hidden />} accent="var(--warn)"
         subtitle="Activate a counter-position hedge to neutralise open exposure">
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div style={{ width: 160 }}>
@@ -215,7 +215,7 @@ const NuclearControlsSection: React.FC = () => {
                 message: `This opens counter-positions in XAUUSD across the platform at a ${hedgeRatio}x ratio.`,
               })}
               loading={busy === 'hedge_activate'}
-              accent="#fbbf24"
+              accent="var(--warn)"
             />
           ) : (
             <ActionBtn
@@ -229,14 +229,14 @@ const NuclearControlsSection: React.FC = () => {
                 danger: true,
               })}
               loading={busy === 'hedge_deactivate'}
-              accent="#94a3b8"
+              accent="var(--text-dim)"
             />
           )}
         </div>
       </SectionCard>
 
       {/* Max Risk Override */}
-      <SectionCard title="Max Risk Override" icon={<AlertTriangle size={18} aria-hidden />} accent="#f97316"
+      <SectionCard title="Max Risk Override" icon={<AlertTriangle size={18} aria-hidden />} accent="var(--warn)"
         subtitle="Override the platform-wide maximum risk fraction for all new positions">
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div style={{ width: 200 }}>
@@ -257,18 +257,18 @@ const NuclearControlsSection: React.FC = () => {
               danger: parseFloat(riskFraction) > 0.5,
             })}
             loading={busy === 'risk_override'}
-            accent="#f97316"
+            accent="var(--warn)"
           />
         </div>
         {status?.risk_override && (
-          <div style={{ marginTop: 10, fontSize: 'var(--fs-body)', color: '#f97316' }}>
+          <div style={{ marginTop: 10, fontSize: 'var(--fs-body)', color: 'var(--warn)' }}>
             Active override: max risk = {((status.max_risk_fraction ?? 1) * 100).toFixed(0)}%
           </div>
         )}
       </SectionCard>
 
       {/* Nuclear Log */}
-      <SectionCard title="Nuclear Action Log" icon={<ClipboardList size={18} aria-hidden />} accent="#64748b"
+      <SectionCard title="Nuclear Action Log" icon={<ClipboardList size={18} aria-hidden />} accent="var(--text-muted)"
         subtitle="Immutable log of all emergency actions">
         {log.length === 0 ? (
           <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 24 }}>No nuclear actions recorded</div>
@@ -350,7 +350,7 @@ const PropFirmBreachPanel: React.FC = () => {
     s === 'disqualified' ? '#dc2626' : s === 'breach' ? '#ef4444' : '#f59e0b';
 
   return (
-    <SectionCard title="Prop Firm Breach Tracker" icon={<BarChart3 size={18} aria-hidden />} accent="#f59e0b">
+    <SectionCard title="Prop Firm Breach Tracker" icon={<BarChart3 size={18} aria-hidden />} accent="var(--warn)">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Real-time prop firm rule violation monitoring</div>
         <button onClick={load} disabled={loading} style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid var(--border-strong)', background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
@@ -367,7 +367,7 @@ const PropFirmBreachPanel: React.FC = () => {
             { label: 'Near Limit', value: String(drawdown.accounts_near_limit ?? 0), color: '#ef4444' },
           ].map(m => (
             <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px', textAlign: 'center' }}>
-              <div style={{ fontSize: 18, fontWeight: 800, color: m.color }}>{m.value}</div>
+              <div style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: m.color }}>{m.value}</div>
               <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 2, textTransform: 'uppercase' }}>{m.label}</div>
             </div>
           ))}

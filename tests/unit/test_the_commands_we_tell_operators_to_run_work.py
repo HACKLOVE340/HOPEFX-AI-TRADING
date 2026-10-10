@@ -28,6 +28,7 @@ line-wrapped command from a broken one.
 from __future__ import annotations
 
 import ast
+import functools
 import builtins
 import re
 import sys
@@ -47,6 +48,7 @@ _PROGRAM = re.compile(r'python3?\s+-c\s+"([^"]*)"')
 _ALREADY_IMPORTED = set(dir(builtins)) | {"__name__", "__builtins__"}
 
 
+@functools.cache
 def _shipped_python_files() -> list[Path]:
     sys.path.insert(0, str(REPO))
     from scripts.repo_scan import iter_tracked_files
@@ -60,6 +62,7 @@ def _shipped_python_files() -> list[Path]:
     return files
 
 
+@functools.cache
 def _commands() -> list[tuple[str, int, str]]:
     """Every `python -c` command the shipped code prints, with its location."""
     out: list[tuple[str, int, str]] = []
@@ -97,6 +100,7 @@ def _unresolved_names(code: str) -> list[str]:
 
 
 class TestTheScanItself:
+    @pytest.mark.slow  # whole-tree AST scan; ~9 s under coverage
     def test_it_finds_commands_to_check(self) -> None:
         """The positive control.
 
@@ -113,6 +117,7 @@ class TestTheScanItself:
 
 
 class TestEveryPrintedCommandWorks:
+    @pytest.mark.slow  # repo-wide scan, shared with the marked tests above
     def test_each_command_compiles(self) -> None:
         broken = []
         for rel, line, code in _commands():
@@ -122,6 +127,7 @@ class TestEveryPrintedCommandWorks:
                 broken.append(f"{rel}:{line}: {code!r} -> {exc.msg}")
         assert broken == [], "printed commands that cannot even parse:\n" + "\n".join(broken)
 
+    @pytest.mark.slow  # repo-wide scan, shared with the marked tests above
     def test_each_command_has_the_names_it_calls(self) -> None:
         """A command that parses but raises `NameError` is no better than one that does not."""
         broken = []
@@ -131,6 +137,7 @@ class TestEveryPrintedCommandWorks:
                 broken.append(f"{rel}:{line}: {code!r} calls {', '.join(missing)}, which it never imports")
         assert broken == [], "printed commands that would fail at runtime:\n" + "\n".join(broken)
 
+    @pytest.mark.slow  # repo-wide scan, shared with the marked tests above
     def test_the_secret_generation_advice_prints_rather_than_logs(self) -> None:
         """The eight real cases, named.
 
@@ -165,6 +172,7 @@ _SCRIPT_REF = re.compile(r"((?:[\w.-]+/)*scripts/[A-Za-z0-9_]+\.py)")
 _EXCLUDED_DOC_PREFIXES = ("docs/archive/", "docs/audit/", ".claude/")
 
 
+@functools.cache
 def _live_documentation() -> list[str]:
     sys.path.insert(0, str(REPO))
     from scripts.repo_scan import iter_tracked_files
@@ -179,6 +187,7 @@ def _live_documentation() -> list[str]:
     return out
 
 
+@functools.cache
 def _cited_scripts() -> list[tuple[str, int, str]]:
     """Every `scripts/<name>.py` cited by live docs or printed by shipped code."""
     out: list[tuple[str, int, str]] = []
@@ -227,6 +236,7 @@ def _missing_scripts(citations: list[tuple[str, int, str]]) -> list[str]:
 
 
 class TestCitedScriptsExist:
+    @pytest.mark.slow  # whole-tree docs scan; ~9 s under coverage
     def test_the_scan_finds_citations_to_check(self) -> None:
         """The positive control: a scan that finds nothing looks exactly like success."""
         assert len(_cited_scripts()) >= 5, f"found only {len(_cited_scripts())} script citation(s)"
@@ -243,5 +253,6 @@ class TestCitedScriptsExist:
         # a skill cites its own helper script.
         assert _missing_scripts([(".claude/skills/webapp-testing/SKILL.md", 12, "scripts/with_server.py")]) == []
 
+    @pytest.mark.slow  # repo-wide scan, shared with the marked tests above
     def test_every_script_the_documentation_tells_an_operator_to_run_exists(self) -> None:
         assert _missing_scripts(_cited_scripts()) == []
