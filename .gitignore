@@ -351,3 +351,6 @@ backups/
 # Agent worktrees (isolated sub-agent checkouts, never committed)
 .claude/worktrees/
 /drafts/
+
+# Runtime quarantine copies written by security/self_healer.py (generated, not source)
+data/quarantine/

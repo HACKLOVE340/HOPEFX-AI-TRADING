@@ -70,6 +70,15 @@
    "description": "The instruments you are tracking, with the levels you said mattered."
   },
   {
+   "path": "/orders",
+   "label": "Orders",
+   "group": "core",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": "Every order you have sent — working, filled, cancelled — with the cancel control still live on the working ones."
+  },
+  {
    "path": "/calendar",
    "label": "Economic Calendar",
    "group": "core",
@@ -157,7 +166,7 @@
    "hub": "",
    "plan": "free",
    "access": "user",
-   "description": ""
+   "description": "The trading bot at a glance: running state, uptime, and the controls to start, pause, or stop it."
   },
   {
    "path": "/journal",
