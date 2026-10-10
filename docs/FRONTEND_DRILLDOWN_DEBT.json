@@ -13,10 +13,6 @@
    "class": "display-only",
    "lists": 3
   },
-  "frontend/src/components/panels/LivePriceTicker.tsx": {
-   "class": "display-only",
-   "lists": 2
-  },
   "frontend/src/components/panels/MicrostructurePanel.tsx": {
    "class": "display-only",
    "lists": 2

@@ -98,13 +98,13 @@ const Orders: React.FC = () => {
       actions={
         <button
           onClick={() => void load()}
-          className="flex items-center gap-1 rounded-md2 px-card py-row text-label font-semibold text-link border border-edge bg-surface hover:bg-raised cursor-pointer"
+          className="flex items-center gap-s1 rounded-md2 px-card py-row text-label font-semibold text-link border border-edge bg-surface hover:bg-raised cursor-pointer"
         >
           <RefreshCw size={12} aria-hidden /> Refresh
         </button>
       }
     >
-      <div className="flex items-center gap-1 mb-grid" role="tablist" aria-label="Order status">
+      <div className="flex items-center gap-s1 mb-grid" role="tablist" aria-label="Order status">
         {TABS.map(t => (
           <button
             key={t.id}
@@ -155,7 +155,7 @@ const Orders: React.FC = () => {
                     <tr key={i} className="bg-surface">
                       {Array.from({ length: 9 }).map((_, j) => (
                         <td key={j} className="px-card py-row border-b border-hairline">
-                          <div className="h-3 rounded animate-pulse bg-raised" />
+                          <div className="h-s3 rounded animate-pulse bg-raised" />
                         </td>
                       ))}
                     </tr>
@@ -179,7 +179,7 @@ const Orders: React.FC = () => {
                         <td className="px-card py-row text-right border-b border-hairline">{r.filled_quantity ?? '—'}</td>
                         <td className="px-card py-row border-b border-hairline">
                           <span
-                            className={`rounded px-1 text-label font-semibold bg-raised ${
+                            className={`rounded px-s1 text-label font-semibold bg-raised ${
                               open ? 'text-warn' : (r.status || '').toLowerCase() === 'filled' ? 'text-gain' : 'text-muted'
                             }`}
                           >
@@ -191,7 +191,7 @@ const Orders: React.FC = () => {
                             <button
                               onClick={() => void cancel(r)}
                               aria-label={`Cancel order ${id}`}
-                              className="inline-flex items-center gap-1 rounded-md2 px-2 py-1 text-label font-semibold text-loss border border-edge hover:bg-raised cursor-pointer"
+                              className="inline-flex items-center gap-s1 rounded-md2 px-chip-x py-chip-y text-label font-semibold text-loss border border-edge hover:bg-raised cursor-pointer"
                             >
                               <XCircle size={12} aria-hidden /> Cancel
                             </button>
