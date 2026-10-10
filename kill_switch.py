@@ -1462,6 +1462,11 @@ def create_kill_switch_router(ks: KillSwitch):
 kill_switch = KillSwitch()
 
 
+def get_kill_switch() -> KillSwitch:
+    """Return the authoritative process-local switch used by all consumers."""
+    return kill_switch
+
+
 async def trigger_nuclear_mode(reason: str = "RL nuclear supervisor triggered") -> None:
     """Activate the kill switch for a nuclear event. Async-safe wrapper."""
     kill_switch.activate(reason)

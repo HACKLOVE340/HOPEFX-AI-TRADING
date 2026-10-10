@@ -293,9 +293,9 @@ class PositionReconciler:
                 )
                 logger.critical("RECONCILE_KILL: %s", reason)
                 try:
-                    from kill_switch import KillSwitch
+                    from kill_switch import get_kill_switch
 
-                    KillSwitch().activate(reason)
+                    get_kill_switch().activate(reason)
                 except Exception as ks_exc:
                     logger.error("Could not activate kill switch on reconciliation breach: %s", ks_exc)
         except Exception as exc:

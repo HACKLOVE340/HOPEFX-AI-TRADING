@@ -790,50 +790,60 @@ async def update_engine_config(body: EngineConfigBody, user: TokenPayload = Depe
 
 @router.post("/engine/kill-switch")
 async def toggle_kill_switch(body: KillSwitchBody, user: TokenPayload = Depends(_require_superadmin)) -> dict:
-    cfg = _load_engine_config()
-    cfg["kill_switch_active"] = body.enabled
-    cfg["engine_status"] = "stopped" if body.enabled else "running"
-    _save_engine_config(cfg)
-    cs = _get_config_store()
-    if cs:
-        cs.set("kill_switch_active", "1" if body.enabled else "0")
-    deactivate_ok = True
+    switch = None
+    switch_ok = False
     try:
-        # Use the GLOBAL kill switch singleton — the same instance the order
-        # path enforces via _check_kill_switch(). A fresh KillSwitch() would not
-        # share in-memory state and (on disable) could not be reliably cleared.
-        import os as _os
+        from kill_switch import get_kill_switch
 
-        from app import kill_switch as _ks
-
+        switch = get_kill_switch()
         if body.enabled:
-            _ks.activate("Superadmin kill switch")
+            switch.activate("Superadmin kill switch")
         else:
-            try:
-                _ks.deactivate(token=_os.getenv("HOPEFX_KILL_SWITCH_TOKEN") or None)
-            except PermissionError as _pe:
-                deactivate_ok = False
-                logger.warning("Superadmin kill switch deactivation refused: %s", _pe)
-            # Clear the on-disk flag/state so the 2s background poll cannot
-            # immediately re-activate after a successful deactivation.
-            if deactivate_ok:
-                for _attr in ("_flag_file", "_state_file"):
-                    _p = getattr(_ks, _attr, None)
-                    if _p is not None:
-                        try:
-                            _p.unlink(missing_ok=True)
-                        except OSError as _oe:
-                            logger.debug("could not remove %s: %s", _p, _oe)
+            import os as _os
+
+            switch.deactivate(token=_os.getenv("HOPEFX_KILL_SWITCH_TOKEN") or None)
+        switch_ok = True
     except Exception as exc:
-        logger.warning("Superadmin kill switch toggle error: %s", exc)
-    _log_superadmin_action(user, "kill_switch", str(body.enabled))
-    if not body.enabled and not deactivate_ok:
+        logger.warning("Superadmin kill switch transition refused/failed: %s", exc)
+
+    if not switch_ok:
+        _log_superadmin_action(user, "kill_switch_transition_failed", str(body.enabled))
+        active = None
+        if switch is not None:
+            try:
+                active = bool(switch.is_active())
+            except Exception:
+                logger.error("Could not read kill-switch state after transition failure", exc_info=True)
         return {
             "ok": False,
-            "kill_switch_active": True,
-            "error": "Kill switch deactivation refused — set HOPEFX_KILL_SWITCH_TOKEN to enable disabling.",
+            "kill_switch_active": active,
+            "error": "Kill switch transition failed; trading remains halted or requires operator verification.",
         }
-    return {"ok": True, "kill_switch_active": body.enabled}
+
+    try:
+        cfg = _load_engine_config()
+        cfg["kill_switch_active"] = body.enabled
+        cfg["engine_status"] = "stopped" if body.enabled else "running"
+        _save_engine_config(cfg)
+        cs = _get_config_store()
+        if cs:
+            cs.set("kill_switch_active", "1" if body.enabled else "0")
+    except Exception as exc:
+        logger.error("Could not persist superadmin kill-switch state: %s", exc)
+        if not body.enabled and switch is not None:
+            try:
+                switch.activate("Resume refused: engine state persistence failed")
+            except Exception as halt_exc:
+                logger.critical("Failed to re-activate kill switch after persistence error: %s", halt_exc)
+        _log_superadmin_action(user, "kill_switch_state_persist_failed", str(body.enabled))
+        return {
+            "ok": False,
+            "kill_switch_active": bool(switch and switch.is_active()),
+            "error": "Kill switch state persistence failed; verify engine status before trading.",
+        }
+
+    _log_superadmin_action(user, "kill_switch", str(body.enabled))
+    return {"ok": True, "kill_switch_active": bool(switch.is_active())}
 
 
 @router.post("/engine/pause")

@@ -63,13 +63,14 @@ def _bars(n=40, start=2000.0, step=1.0, volume=100.0):
             "low": [c - 1 for c in closes],
             "close": closes,
             "volume": [volume] * n,
-        }
+        },
+        index=pd.date_range("2024-01-01", periods=n, freq="h", tz="UTC"),
     )
 
 
 @pytest.fixture
 def learner():
-    return SklearnOnlineLearner(symbol="XAU_USD", n_features=64)
+    return SklearnOnlineLearner(symbol="XAU_USD", n_features=145)
 
 
 @pytest.fixture(autouse=True)
@@ -194,6 +195,19 @@ class TestLoadRefusesByDefault:
         assert loaded.n_features == 32
         after = {p.name for p in real_root.iterdir()} if real_root.exists() else set()
         assert after == before, f"test wrote into the real model directory: {sorted(after - before)}"
+
+    def test_load_refuses_a_persisted_feature_schema_mismatch(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("HOPEFX_ALLOW_TRUSTED_MODEL_LOAD", "1")
+        monkeypatch.setenv("HOPEFX_MODEL_HMAC_KEY", "test-only-schema-key")  # pragma: allowlist secret
+        root = tmp_path.resolve()
+        monkeypatch.setattr(ol, "_MODEL_ROOT", root)
+        path = root / "schema_mismatch.pkl"
+        learner = SklearnOnlineLearner(symbol="TEST_SCHEMA", persist_path=str(path))
+        learner.feature_schema_hash = "not-the-current-schema"
+        learner._save()
+
+        with pytest.raises(RuntimeError, match="schema or target horizon"):
+            SklearnOnlineLearner.load(str(path))
 
 
 # ── symbol allowlist ──────────────────────────────────────────────────────────
@@ -320,14 +334,17 @@ class TestPickling:
 
 class TestExtractLabel:
     def test_a_rising_window_is_labelled_up(self, learner):
-        assert learner._extract_label(_bars(step=1.0))[0] == 1
+        assert learner._extract_label(pd.DataFrame({"close": [100.0, 101.0]}))[0] == 1
 
     def test_a_falling_window_is_labelled_down(self, learner):
-        assert learner._extract_label(_bars(step=-1.0))[0] == 0
+        assert learner._extract_label(pd.DataFrame({"close": [101.0, 100.0]}))[0] == 0
 
     def test_a_flat_window_is_labelled_down(self, learner):
         """Strictly greater, so flat is not 'up'."""
-        assert learner._extract_label(_bars(step=0.0))[0] == 0
+        assert learner._extract_label(pd.DataFrame({"close": [100.0, 100.0]}))[0] == 0
+
+    def test_multi_bar_window_is_rejected_as_an_unversioned_horizon(self, learner):
+        assert learner._extract_label(_bars()) is None
 
     def test_a_frame_without_close_yields_no_label(self, learner):
         assert learner._extract_label(pd.DataFrame({"open": [1.0, 2.0]})) is None
@@ -335,19 +352,27 @@ class TestExtractLabel:
 
 class TestExtractFeatures:
     def test_it_produces_exactly_n_features(self, learner):
-        assert learner._extract_features(_bars()).shape == (1, learner.n_features)
+        features = learner._extract_features(_bars())
+        assert features.shape == (1, learner.n_features)
+        assert learner.feature_schema_version == 2
+        assert len(learner.feature_schema_names) == learner.n_features
 
     def test_a_frame_with_no_ohlcv_columns_yields_nothing(self, learner):
         assert learner._extract_features(pd.DataFrame({"unrelated": [1, 2, 3]})) is None
 
     def test_the_width_is_stable_across_window_lengths(self, learner):
-        """Padding/truncation is what keeps the model's input width fixed."""
-        for n in (5, 20, 100):
+        """Longer lookbacks use the named latest-24-bar feature window."""
+        for n in (24, 40, 100):
             assert learner._extract_features(_bars(n)).shape == (1, learner.n_features)
+        assert learner._extract_features(_bars(23)) is None
+
+    def test_width_mismatch_is_refused_instead_of_padded_or_truncated(self):
+        learner = SklearnOnlineLearner(symbol="XAU_USD", n_features=64)
+        assert learner._extract_features(_bars()) is None
 
     def test_nan_prices_do_not_produce_nan_features(self, learner):
         bars = _bars()
-        bars.loc[3:6, "close"] = np.nan
+        bars.iloc[3:7, bars.columns.get_loc("close")] = np.nan
 
         features = learner._extract_features(bars)
 
@@ -356,7 +381,7 @@ class TestExtractFeatures:
     def test_non_positive_prices_do_not_produce_infinities(self, learner):
         """log() of a zero close would be -inf without the clamp."""
         bars = _bars()
-        bars.loc[5, "close"] = 0.0
+        bars.iloc[5, bars.columns.get_loc("close")] = 0.0
 
         assert np.all(np.isfinite(learner._extract_features(bars)))
 
@@ -502,14 +527,65 @@ class TestPartialFit:
         assert learner.partial_fit(pd.DataFrame()) is False
 
     def test_repeated_fits_advance_the_counter(self, learner):
-        for _ in range(5):
-            learner.partial_fit(_bars())
+        bars = _bars()
+        for i in range(5):
+            shifted = bars.copy()
+            shifted.index = bars.index + pd.Timedelta(hours=i)
+            learner.partial_fit(shifted)
 
         assert learner._update_count == 5
 
+    def test_repeated_overlapping_observation_is_not_counted_twice(self, learner):
+        bars = _bars()
+        assert learner.partial_fit(bars) is True
+        assert learner.partial_fit(bars) is False
+        assert learner._update_count == 1
+
+    def test_training_label_uses_next_bar_not_the_whole_window(self, learner, monkeypatch):
+        bars = _bars(25, start=100.0, step=1.0)
+        bars.iloc[-1, bars.columns.get_loc("close")] = bars.iloc[-2]["close"] - 5.0
+        captured = {}
+        original = learner._model.partial_fit
+
+        def capture(X, y, **kwargs):
+            captured["label"] = int(y[0])
+            return original(X, y, **kwargs)
+
+        monkeypatch.setattr(learner._model, "partial_fit", capture)
+        assert learner.partial_fit(bars) is True
+        assert captured["label"] == 0
+
+    def test_bars_are_sorted_deduplicated_and_incomplete_latest_bar_is_excluded(self, learner):
+        bars = _bars(25)
+        duplicate = bars.iloc[[10]].copy()
+        duplicate["close"] = 9999.0
+        unsorted = pd.concat([bars.iloc[::-1], duplicate])
+        now = bars.index[-1] + pd.Timedelta(minutes=30)
+
+        completed = learner._completed_bars(unsorted, now=now)
+
+        assert completed.index.is_monotonic_increasing
+        assert completed.index.is_unique
+        assert completed.loc[bars.index[10], "close"] == 9999.0
+        assert bars.index[-1] not in completed.index
+
+    def test_partial_fit_refuses_when_only_the_latest_bar_is_incomplete(self, learner):
+        bars = _bars(25)
+        current_hour = pd.Timestamp.now(tz="UTC").floor("h")
+        bars.index = pd.date_range(current_hour - pd.Timedelta(hours=24), periods=25, freq="h")
+
+        assert learner.partial_fit(bars) is False
+        assert learner._update_count == 0
+
+    def test_untimestamped_bars_are_refused(self, learner):
+        assert learner.partial_fit(pd.DataFrame({"close": range(30)})) is False
+
     def test_the_anchor_is_taken_on_the_scheduled_update(self, learner):
-        for _ in range(learner._EWC_ANCHOR_EVERY):
-            learner.partial_fit(_bars())
+        bars = _bars()
+        for i in range(learner._EWC_ANCHOR_EVERY):
+            shifted = bars.copy()
+            shifted.index = bars.index + pd.Timedelta(hours=i)
+            learner.partial_fit(shifted)
 
         assert learner._anchor_coef is not None
 
@@ -533,7 +609,8 @@ class TestPartialFit:
         for t in threads:
             t.join()
 
-        assert learner._update_count == 40
+        # All workers replay the same completed target bar; it is admitted once.
+        assert learner._update_count == 1
 
 
 class TestPredictProba:
@@ -600,4 +677,8 @@ class TestStatus:
             "persist_path",
             "prob_window_size",
             "has_anchor",
+            "target_horizon_bars",
+            "feature_schema_version",
+            "feature_schema_hash",
+            "last_observation_timestamp",
         }

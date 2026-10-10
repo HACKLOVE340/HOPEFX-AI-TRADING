@@ -1882,9 +1882,9 @@ class RiskManager:
         )
         # Fire the app-level kill switch so all subsystems see the halt.
         try:
-            import app as _app  # late import to avoid circular dependency
+            from kill_switch import get_kill_switch
 
-            ks = getattr(_app, "kill_switch", None)
+            ks = get_kill_switch()
             if ks is not None and callable(getattr(ks, "activate", None)) and not ks.is_active():
                 ks.activate(reason=f"risk_manager:{reason}")
         except Exception as _exc:  # pragma: no cover
