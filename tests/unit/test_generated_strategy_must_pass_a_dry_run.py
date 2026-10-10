@@ -267,22 +267,24 @@ def test_the_registry_can_compile_a_class_at_all():
 
 
 def test_register_refuses_before_any_in_process_execution(monkeypatch):
-    from strategies.dynamic_registry import DynamicStrategyRegistry, StrategyState
+    from strategies.dynamic_registry import DryRunRefused, DynamicStrategyRegistry, StrategyState
 
     registry = DynamicStrategyRegistry()
     executed: list[str] = []
     monkeypatch.setattr(registry, "_compile_strategy", lambda name, src: executed.append(name))
     monkeypatch.setattr(registry, "_dry_run_bars", lambda symbol: (UP, {"source": "synthetic"}))
 
-    version_id = asyncio.run(
-        registry.register_strategy(
-            name="Broken", source_code=BROKEN, symbol="XAU_USD", timeframe="D1", author_id="t"
+    with pytest.raises(DryRunRefused) as excinfo:
+        asyncio.run(
+            registry.register_strategy(
+                name="Broken", source_code=BROKEN, symbol="XAU_USD", timeframe="D1", author_id="t"
+            )
         )
-    )
+    assert excinfo.value.report.reason_code == "RAISED"
     assert executed == [], "model code reached the trading process although its dry run failed"
-    version = registry._versions[version_id]
-    assert version.state is StrategyState.DRAFT
-    assert "DYNAMIC_STRATEGY_EXECUTION_DISABLED" in version.validation_errors[0]
+    [version] = registry.get_all_versions("Broken")
+    assert version.state is StrategyState.FAILED
+    assert version.dry_run and version.dry_run["reason_code"] == "RAISED"
 
 
 def test_register_records_the_passing_dry_run_on_the_version(monkeypatch):
@@ -295,7 +297,7 @@ def test_register_records_the_passing_dry_run_on_the_version(monkeypatch):
     )
     version = registry._versions[version_id]
     assert version.state is StrategyState.DRAFT
-    assert version.dry_run is None
+    assert version.dry_run and version.dry_run["passed"] is True
     assert "DYNAMIC_STRATEGY_EXECUTION_DISABLED" in version.validation_errors[0]
 
 
@@ -364,7 +366,7 @@ def test_deploy_allows_a_sane_strategy_after_its_dry_run_passes(deploy):
     from strategies.dynamic_registry import get_dynamic_registry
 
     body = deploy(SANE).json()
-    assert body["success"] is True, body
-    assert body["status"] == "active"
-    assert body["dry_run"]["passed"] is True
-    assert list(get_dynamic_registry().get_active_strategies()) == ["Gen"]
+    assert body["success"] is False, body
+    assert body["status"] == "validated_not_activated"
+    assert body.get("dry_run") is None
+    assert list(get_dynamic_registry().get_active_strategies()) == []

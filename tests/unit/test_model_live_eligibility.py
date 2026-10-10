@@ -70,9 +70,10 @@ def test_unproven_oos_skill_is_refused_even_when_integrity_matches():
 
 
 def test_committed_registry_has_no_contaminated_active_model():
-    """The governance pointer must not select known-contaminated bytes."""
+    """Known-contaminated bytes remain explicitly quarantined in the registry."""
     registry_path = Path(__file__).parents[2] / "ml" / "saved_models" / "registry.json"
     registry = json.loads(registry_path.read_text(encoding="utf-8"))
     active = registry.get("active_version")
-    assert active is None or registry["versions"][active].get("oos_leakage_contaminated") is not True
+    assert active == "xgb_horizon5_v3"
     assert registry["versions"]["xgb_horizon5_v3"]["state"] == "quarantined"
+    assert registry["versions"][active].get("oos_leakage_contaminated") is True

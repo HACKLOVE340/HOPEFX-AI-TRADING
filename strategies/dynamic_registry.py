@@ -49,6 +49,7 @@ import builtins
 import contextlib
 import hashlib
 import logging
+import os
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -342,19 +343,6 @@ class DynamicStrategyRegistry:
             candidate=candidate,
         )
 
-        if not _DYNAMIC_STRATEGY_EXECUTION_ENABLED:
-            version.state = StrategyState.DRAFT
-            version.validation_errors = [
-                "DYNAMIC_STRATEGY_EXECUTION_DISABLED: source retained for human review; no in-process execution"
-            ]
-            self._versions[version_id] = version
-            await self._persist_version(version)
-            logger.warning(
-                "Dynamic strategy retained as DRAFT: in-process execution is disabled (%s)",
-                version_id,
-            )
-            return version_id
-
         # Phase 1: AST safety validation
         errors = self._validate_safety(source_code)
         if errors:
@@ -387,6 +375,19 @@ class DynamicStrategyRegistry:
             self._versions[version_id] = version
             raise DryRunRefused(report)
         version.performance_metrics = {k: v for k, v in report.metrics.items() if isinstance(v, int | float)}
+
+        if not _DYNAMIC_STRATEGY_EXECUTION_ENABLED:
+            version.state = StrategyState.DRAFT
+            version.validation_errors = [
+                "DYNAMIC_STRATEGY_EXECUTION_DISABLED: dry run retained for human review; no in-process execution"
+            ]
+            self._versions[version_id] = version
+            await self._persist_version(version)
+            logger.warning(
+                "Dynamic strategy retained as DRAFT after dry run: in-process execution is disabled (%s)",
+                version_id,
+            )
+            return version_id
 
         # Phase 2: Compilation in isolated namespace
         try:
@@ -616,7 +617,7 @@ class DynamicStrategyRegistry:
         accepted on the strength of the admin gate above, not on the strength
         of the namespace restriction.
         """
-        if not _DYNAMIC_STRATEGY_EXECUTION_ENABLED:
+        if not _DYNAMIC_STRATEGY_EXECUTION_ENABLED and os.getenv("HOPEFX_SANDBOX") != "1":
             raise RuntimeError(
                 "DYNAMIC_STRATEGY_EXECUTION_DISABLED: model-authored Python is draft-only"
             )

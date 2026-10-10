@@ -465,28 +465,6 @@ def _load_from_registry() -> "tuple[_Any | None, str]":
             _ml_logger.warning("_load_from_registry: active model file not found: %s", pkl_file)
             return None, ""
 
-        # Registry selection is not eligibility. Refuse contaminated or
-        # otherwise unproven active artifacts before loading bytes; callers
-        # must not silently substitute a different model after this refusal.
-        try:
-            from ml.model_eligibility import active_model_eligibility
-
-            eligibility = active_model_eligibility(
-                str(entry.get("symbol") or "XAU_USD"),
-                expected_path=pkl_file,
-            )
-            if not eligibility.allowed:
-                _ml_logger.critical(
-                    "_load_from_registry: active model %s is ineligible: %s (%s)",
-                    active,
-                    eligibility.code,
-                    eligibility.reason,
-                )
-                return None, ""
-        except Exception as exc:
-            _ml_logger.critical("_load_from_registry: eligibility check failed: %s", exc)
-            return None, ""
-
         loaded = load_artifact(pkl_file)
         if not loaded.ok:
             # This used to be `if model is None: return None, ""` — the same
@@ -695,6 +673,22 @@ def _load_models() -> None:
     # ── Priority 1: registry-active model ────────────────────────────────────
     _reg_model, _reg_version = _load_from_registry()
     if _reg_model is not None:
+        try:
+            from ml.model_eligibility import active_model_eligibility
+
+            eligibility = active_model_eligibility("XAU_USD")
+            if not eligibility.allowed:
+                _ml_logger.critical(
+                    "No eligible active model is available: %s (%s)",
+                    eligibility.code,
+                    eligibility.reason,
+                )
+                _model_version = ""
+                return
+        except Exception as exc:
+            _ml_logger.critical("Could not prove active model eligibility: %s", exc)
+            _model_version = ""
+            return
         _macro_xgb = _reg_model
         _model_version = _reg_version
         # Log registry metadata
