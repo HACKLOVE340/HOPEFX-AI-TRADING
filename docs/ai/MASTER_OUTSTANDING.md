@@ -1,6 +1,6 @@
 # What is left to build, fix or pick
 
-**Tier:** T2 — canonical reference · **Owner:** hacklove340 · **Status:** current as at 2026-09-08
+**Tier:** T2 — canonical reference · **Owner:** hacklove340 · **Status:** living; §B baseline measured 2026-09-08; dated evidence continued through 2026-10-10
 
 > **Updated the same day** when the complete Group 4 document (Volumes I–XX)
 > arrived. What it changed is in §F. It did not shrink this list; it added two
@@ -25,6 +25,29 @@ they are not equally trustworthy, so they are separated:
 > This document holds the *shape* of the backlog; the report holds the numbers.
 
 ---
+
+## FIXRouter paper-mode live-fallback refusal — 2026-10-10
+
+`execution/fix_router.py:FIXRouter._route` now treats `PAPER_TRADING=true` as a
+paper-only policy: an absent paper broker or any paper-send exception is terminal,
+latches the current router halted, and attempts a breach notification. Notification
+failure is logged without enabling FIX or OANDA REST. Fake FIX and OANDA routes
+were configured in the order regression so their non-use is measured, and a
+separate startup test proves paper mode never calls `_init_fix`. Non-paper mode
+retains its explicit FIX-first/OANDA REST route.
+
+Fail-first proof: three injected refusal cases failed against the original code
+because OANDA REST was called; a separate startup assertion failed because paper
+mode still invoked `_init_fix`. The focused router suite passes **13/13** under
+the repository's pytest configuration. The evidence is registered in
+`docs/GATE_EVIDENCE.toml`. This latch is process-local: this change does not prove
+shared durable halt state, restart recovery, or coordination with an independent
+router process when breach publication is unavailable. It closes only the
+paper-to-live fallback finding; ambiguous FIX outcomes, durable order-intent
+journaling, risk-state publication, and the VPS runner/network remain open.
+
+All route calls in these tests use local fakes; no live broker, external order,
+secret, or deployment was used.
 
 ## Broker order-status capability gap — 2026-10-07
 

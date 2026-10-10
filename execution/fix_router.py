@@ -192,6 +192,7 @@ class FIXRouter:
         self._order_count: int = 0
         self._fill_count: int = 0
         self._reject_count: int = 0
+        self._paper_refused_count: int = 0
 
         if _PAPER_MODE:
             self._paper_broker = self._init_paper_broker()
@@ -199,15 +200,19 @@ class FIXRouter:
     # ── lifecycle ─────────────────────────────────────────────────────────────
 
     async def start(self) -> None:
-        """Initialise FIX adapter and begin consuming order events."""
+        """Initialise the permitted route and begin consuming order events."""
         self._running = True
-        self._fix_available = self._init_fix()
-        fallback_label = "paper_trading" if _PAPER_MODE else "oanda_rest"
+        if _PAPER_MODE:
+            self._fix_available = False
+            self._adapter = None
+        else:
+            self._fix_available = self._init_fix()
+        route_policy = "paper_only_fail_closed" if _PAPER_MODE else "fix_then_oanda_rest"
         logger.info(
-            "FIXRouter starting — fix_available=%s paper_mode=%s fallback=%s",
+            "FIXRouter starting — fix_available=%s paper_mode=%s route_policy=%s",
             self._fix_available,
             _PAPER_MODE,
-            fallback_label,
+            route_policy,
         )
         # Listen for kill/breach events in background
         _t = asyncio.create_task(self._breach_listener())
@@ -234,8 +239,8 @@ class FIXRouter:
         """
         Instantiate and connect PaperTradingBroker for paper mode.
 
-        Returns the broker on success, None on failure (non-fatal — the
-        OANDA REST fallback will be used instead).
+        Returns the broker on success, None on failure. Paper mode remains
+        fail-closed when the broker cannot be initialised.
         """
         try:
             from brokers.paper_trading import PaperTradingBroker
@@ -272,10 +277,16 @@ class FIXRouter:
                 logger.info("FIXRouter: PaperTradingBroker initialised (deferred connect).")
                 return broker
             except Exception as exc:
-                logger.warning("FIXRouter: PaperTradingBroker init failed (%s) — will use OANDA REST.", exc)
+                logger.error(
+                    "FIXRouter: PaperTradingBroker init failed (error_type=%s); paper orders will be refused.",
+                    type(exc).__name__,
+                )
                 return None
         except Exception as exc:
-            logger.warning("FIXRouter: PaperTradingBroker init failed (%s) — will use OANDA REST.", exc)
+            logger.error(
+                "FIXRouter: PaperTradingBroker init failed (error_type=%s); paper orders will be refused.",
+                type(exc).__name__,
+            )
             return None
 
     def _init_fix(self) -> bool:
@@ -324,20 +335,48 @@ class FIXRouter:
             if not self._running:
                 break
             reason = msg.get("reason", "")
-            if reason in ("kill_switch_active", "kill_event", "kill_switch"):
+            if reason in ("kill_switch_active", "kill_event", "kill_switch", "paper_route_failure"):
                 self._halted = True
                 logger.critical("FIXRouter: HALTED by breach event — reason=%s", reason)
 
     # ── routing logic ─────────────────────────────────────────────────────────
 
+    async def _refuse_paper_order(self, symbol: str, direction: str, error_type: str) -> None:
+        """Latch paper routing closed and report a refusal without live fallback."""
+        self._paper_refused_count += 1
+        self._halted = True
+        logger.error(
+            "FIXRouter: paper order refused — order=%d symbol=%s direction=%s error_type=%s; "
+            "live fallback disabled and router halted.",
+            self._order_count,
+            symbol,
+            direction,
+            error_type,
+        )
+        try:
+            await bus.publish_breach(
+                {
+                    "reason": "paper_route_failure",
+                    "order_seq": self._order_count,
+                    "symbol": symbol,
+                    "direction": direction,
+                    "error_type": error_type,
+                    "error": "Paper order refused; live fallback disabled",
+                    "timestamp": datetime.now(UTC).isoformat(),
+                }
+            )
+        except Exception as exc:
+            logger.error(
+                "FIXRouter: paper refusal alert was not delivered (error_type=%s); router remains halted.",
+                type(exc).__name__,
+            )
+
     async def _route(self, order_request: dict[str, Any]) -> None:
         """
         Route a single order_request.
 
-        Smart routing priority
-        ----------------------
-        1. FIX session (if available and circuit-breaker closed)
-        2. OANDA REST fallback
+        Paper mode uses only PaperTradingBroker and refuses on any failure.
+        Non-paper mode keeps the existing FIX-first, OANDA REST fallback route.
         """
         if self._halted:
             logger.warning("FIXRouter: order rejected — router is halted.")
@@ -377,18 +416,16 @@ class FIXRouter:
 
         # ── Paper trading path (highest priority when PAPER_TRADING=true) ──────
         if _PAPER_MODE:
-            if self._paper_broker is not None:
-                try:
-                    fill = await self._send_paper(symbol, direction, units, order_request)
-                    await self._on_fill(fill)
-                    return
-                except (RuntimeError, ValueError, ConnectionError) as exc:
-                    logger.warning(
-                        "FIXRouter: paper broker send failed (%s) — falling back to OANDA REST.",
-                        exc,
-                    )
-            else:
-                logger.warning("FIXRouter: PAPER_TRADING=true but broker not initialised — using OANDA REST.")
+            if self._paper_broker is None:
+                await self._refuse_paper_order(symbol, direction, "PaperBrokerUnavailable")
+                return
+            try:
+                fill = await self._send_paper(symbol, direction, units, order_request)
+            except Exception as exc:
+                await self._refuse_paper_order(symbol, direction, type(exc).__name__)
+                return
+            await self._on_fill(fill)
+            return
 
         # ── FIX path (live / non-paper) ───────────────────────────────────────
         if not _PAPER_MODE and self._fix_available and self._adapter:
@@ -604,4 +641,5 @@ class FIXRouter:
             "fix_available": self._fix_available,
             "paper_mode": _PAPER_MODE,
             "paper_broker_ready": self._paper_broker is not None,
+            "paper_refused_count": self._paper_refused_count,
         }
