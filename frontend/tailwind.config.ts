@@ -15,31 +15,32 @@ const config: Config = {
     },
     extend: {
       colors: {
-        // Terminal palette
+        // Obsidian & Gold — mature graphite terminal palette (2026-10-09 reskin).
+        // Names kept stable so existing class sites restyle in place.
         terminal: {
-          bg:       '#080c14',
-          surface:  '#0d1421',
-          raised:   '#111827',
-          border:   '#1e2d3d',
-          muted:    '#1a2535',
+          bg:       '#0e1013',
+          surface:  '#14171b',
+          raised:   '#1a1e24',
+          border:   '#23272e',
+          muted:    '#1d2127',
         },
-        // Neon accents
+        // Champagne-gold accent family; semantics matured (no neon).
         neon: {
-          blue:   '#00d4ff',
-          green:  '#00ff88',
-          amber:  '#ffb800',
-          red:    '#ff3b5c',
-          purple: '#a855f7',
-          cyan:   '#06b6d4',
+          blue:   '#d9be8c',
+          green:  '#2fbf71',
+          amber:  '#f5a524',
+          red:    '#e5484d',
+          purple: '#a78bfa',
+          cyan:   '#c9a96a',
         },
         // P&L
-        bull:  '#00e676',
-        bear:  '#ff1744',
+        bull:  '#2fbf71',
+        bear:  '#e5484d',
         // Signal confidence
         conf: {
-          high:   '#00e676',
-          medium: '#ffb800',
-          low:    '#ff6b35',
+          high:   '#2fbf71',
+          medium: '#f5a524',
+          low:    '#e5484d',
         },
       },
       fontFamily: {

@@ -130,9 +130,14 @@ const Login: React.FC = () => {
 
       const res = await authApi.login(payload);
 
-      // Tokens are in httpOnly cookies set by the server.
-      // Store the access token in Zustand memory only — never localStorage.
-      setAuth(res.data.access_token, res.data.user);
+      // Tokens are in httpOnly cookies set by the server — but cookies are
+      // unavailable in cookie-blocked embeds (cross-site iframe on WebKit),
+      // so keep the access AND refresh tokens in Zustand memory as well and
+      // let the refresh call fall back to sending it in the request body.
+      if (!res.data?.access_token) {
+        throw new Error('Login response did not include an access token.');
+      }
+      setAuth(res.data.access_token, res.data.user, res.data.refresh_token ?? null);
       // Fire CSRF prefetch without awaiting — it runs in the background so
       // navigation is instant. The interceptor will retry on the first POST
       // if the token isn't ready yet.

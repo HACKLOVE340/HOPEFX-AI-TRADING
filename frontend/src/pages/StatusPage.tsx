@@ -84,24 +84,24 @@ interface Incident {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const STATUS_COLOR: Record<string, string> = {
-  healthy:   '#22c55e',
-  degraded:  '#f59e0b',
-  unhealthy: '#ef4444',
+  healthy:   'var(--gain)',
+  degraded:  'var(--warn)',
+  unhealthy: 'var(--loss)',
   unknown:   'var(--text-muted)',
 };
 
 const STATUS_BG: Record<string, string> = {
-  healthy:   '#14532d',
-  degraded:  '#451a03',
-  unhealthy: '#450a0a',
-  unknown:   '#1e293b',
+  healthy:   'var(--gain)',
+  degraded:  'var(--warn)',
+  unhealthy: 'var(--loss)',
+  unknown:   'var(--raised)',
 };
 
 const STATUS_BORDER: Record<string, string> = {
-  healthy:   '#16a34a',
-  degraded:  '#d97706',
-  unhealthy: '#dc2626',
-  unknown:   '#334155',
+  healthy:   'var(--gain)',
+  degraded:  'var(--warn)',
+  unhealthy: 'var(--loss)',
+  unknown:   'var(--text-muted)',
 };
 
 const STATUS_ICON: Record<string, LucideIcon> = {
@@ -138,7 +138,7 @@ const UptimeBar: React.FC<{ history: HistoryDay[] }> = ({ history }) => (
     {history.map((day) => {
       const pct = day.uptime_pct;
       const h = Math.max(4, Math.round(32 * pct / 100));
-      const bg = pct >= 99 ? '#22c55e' : pct >= 90 ? '#f59e0b' : '#ef4444';
+      const bg = pct >= 99 ? 'var(--gain)' : pct >= 90 ? 'var(--warn)' : 'var(--loss)';
       return (
         <div
           key={day.date}
@@ -254,7 +254,7 @@ const StatusPage: React.FC = () => {
   if (error || !data) {
     return (
       <PageShell {...shell}>
-        <div style={{ ...styles.banner, background: '#450a0a', border: '1px solid #dc2626' }}>
+        <div style={{ ...styles.banner, background: 'var(--sunken)', border: '1px solid var(--loss)' }}>
           <span style={{ fontSize: 32 }}><XCircle size="1em" aria-hidden /></span>
           <div>
             <div style={styles.bannerTitle}>Status unavailable</div>
@@ -335,10 +335,10 @@ const StatusPage: React.FC = () => {
               borderRadius: 10, padding: '12px 16px', marginBottom: 10,
             }}>
               {liveGate.allowed
-                ? <CheckCircle2 size={18} strokeWidth={2} aria-hidden style={{ color: '#22c55e', flexShrink: 0, marginTop: 1 }} />
+                ? <CheckCircle2 size={18} strokeWidth={2} aria-hidden style={{ color: 'var(--gain)', flexShrink: 0, marginTop: 1 }} />
                 : <ShieldAlert size={18} strokeWidth={2} aria-hidden style={{ color: 'var(--warn)', flexShrink: 0, marginTop: 1 }} />}
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: liveGate.allowed ? '#22c55e' : 'var(--warn)' }}>
+                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: liveGate.allowed ? 'var(--gain)' : 'var(--warn)' }}>
                   {liveGate.allowed
                     ? 'Live trading is permitted'
                     : 'Live trading is blocked'}
@@ -393,10 +393,10 @@ const StatusPage: React.FC = () => {
                   ].map((ph) => (
                     <li key={ph.n} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
                       {ph.ok
-                        ? <CheckCircle2 size={13} strokeWidth={2.5} aria-hidden style={{ color: '#22c55e', flexShrink: 0, marginTop: 2 }} />
+                        ? <CheckCircle2 size={13} strokeWidth={2.5} aria-hidden style={{ color: 'var(--gain)', flexShrink: 0, marginTop: 2 }} />
                         : <Circle size={13} strokeWidth={2} aria-hidden style={{ color: 'var(--text-faint)', flexShrink: 0, marginTop: 2 }} />}
                       <span style={{ minWidth: 0 }}>
-                        <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: ph.ok ? '#22c55e' : 'var(--text-dim)' }}>{ph.n}</span>
+                        <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: ph.ok ? 'var(--gain)' : 'var(--text-dim)' }}>{ph.n}</span>
                         {ph.why && <span style={{ display: 'block', fontSize: 'var(--fs-label)', color: 'var(--text-muted)', lineHeight: 1.5 }}>{ph.why}</span>}
                       </span>
                     </li>
@@ -419,11 +419,11 @@ const StatusPage: React.FC = () => {
       }}>
         <span style={{
           width: 9, height: 9, borderRadius: '50%', flexShrink: 0,
-          background: wsStatus === 'connected' ? '#22c55e' : wsStatus === 'connecting' ? '#f59e0b' : '#ef4444',
-          boxShadow: wsStatus === 'connected' ? '0 0 6px #22c55e' : 'none',
+          background: wsStatus === 'connected' ? 'var(--gain)' : wsStatus === 'connecting' ? 'var(--warn)' : 'var(--loss)',
+          boxShadow: wsStatus === 'connected' ? '0 0 6px var(--gain)' : 'none',
         }} />
         <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
-          WebSocket feed: <strong style={{ color: wsStatus === 'connected' ? '#22c55e' : wsStatus === 'connecting' ? '#f59e0b' : '#ef4444' }}>
+          WebSocket feed: <strong style={{ color: wsStatus === 'connected' ? 'var(--gain)' : wsStatus === 'connecting' ? 'var(--warn)' : 'var(--loss)' }}>
             {wsStatus.charAt(0).toUpperCase() + wsStatus.slice(1)}
           </strong>
         </span>
@@ -445,10 +445,10 @@ const StatusPage: React.FC = () => {
             width: 9, height: 9, borderRadius: '50%', flexShrink: 0, marginTop: 5,
             background:
               feedOutage.health.state === 'healthy'
-                ? '#22c55e'
+                ? 'var(--gain)'
                 : feedOutage.health.state === 'degraded'
-                  ? '#f59e0b'
-                  : '#ef4444',
+                  ? 'var(--warn)'
+                  : 'var(--loss)',
           }} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
@@ -456,10 +456,10 @@ const StatusPage: React.FC = () => {
               <strong style={{
                 color:
                   feedOutage.health.state === 'healthy'
-                    ? '#22c55e'
+                    ? 'var(--gain)'
                     : feedOutage.health.state === 'degraded'
-                      ? '#f59e0b'
-                      : '#ef4444',
+                      ? 'var(--warn)'
+                      : 'var(--loss)',
                 textTransform: 'capitalize',
               }}>
                 {feedOutage.health.state}
@@ -541,7 +541,7 @@ const StatusPage: React.FC = () => {
         ) : (
           incidents.slice(0, 10).map(inc => (
             <div key={inc.date} style={styles.incidentRow}>
-              <span style={{ color: inc.severity === 'major' ? '#ef4444' : 'var(--warn)' }}>
+              <span style={{ color: inc.severity === 'major' ? 'var(--loss)' : 'var(--warn)' }}>
                 {inc.severity === 'major' ? <XCircle size="1em" aria-hidden /> : <AlertTriangle size="1em" aria-hidden />}
               </span>
               <span style={{ color: 'var(--text)', fontWeight: 500 }}>{inc.date}</span>
@@ -557,7 +557,7 @@ const StatusPage: React.FC = () => {
       <div style={styles.footer}>
         Last refreshed: {lastRefresh.toLocaleTimeString()} &nbsp;·&nbsp;
         Auto-refreshes every 60s &nbsp;·&nbsp;
-        <a href="/api/status/json" style={{ color: '#3b82f6' }}>JSON API</a>
+        <a href="/api/status/json" style={{ color: 'var(--link)' }}>JSON API</a>
       </div>
     </PageShell>
   );

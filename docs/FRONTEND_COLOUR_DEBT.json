@@ -1,6 +1,6 @@
 {
  "_comment": "Hardcoded colour literals per file in frontend/src. This number may only fall. See scripts/frontend_colour_ratchet.py for why these literals keep three finished features dead, and for the rule that a file reaching zero must be DELETED from this list rather than left at 0 \u2014 an entry describing nothing is how a ratchet stops being one.",
- "_total": 3546,
+ "_total": 3499,
  "files": {
   "frontend/src/App.tsx": 12,
   "frontend/src/components/AdminGuard.tsx": 6,
@@ -127,7 +127,6 @@
   "frontend/src/pages/SecurityDashboard.tsx": 22,
   "frontend/src/pages/Settings.tsx": 22,
   "frontend/src/pages/SocialFeed.tsx": 7,
-  "frontend/src/pages/StatusPage.tsx": 29,
   "frontend/src/pages/StrategyBuilder.tsx": 11,
   "frontend/src/pages/SubAccounts.tsx": 3,
   "frontend/src/pages/SuperAdminDashboard.tsx": 45,
@@ -173,7 +172,7 @@
   "frontend/src/pages/superadmin/FinancialSection.tsx": 59,
   "frontend/src/pages/superadmin/GDPRSection.tsx": 16,
   "frontend/src/pages/superadmin/LogsSection.tsx": 9,
-  "frontend/src/pages/superadmin/MLAISection.tsx": 29,
+  "frontend/src/pages/superadmin/MLAISection.tsx": 11,
   "frontend/src/pages/superadmin/NuclearControlsSection.tsx": 29,
   "frontend/src/pages/superadmin/OverviewSection.tsx": 52,
   "frontend/src/pages/superadmin/PlatformSection.tsx": 7,

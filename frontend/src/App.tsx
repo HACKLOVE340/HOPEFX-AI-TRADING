@@ -130,6 +130,7 @@ const AutoHealDashboard = React.lazy(() => import('./pages/AutoHealDashboard'));
 const Observability = React.lazy(() => import('./pages/Observability'));
 const Transparency = React.lazy(() => import('./pages/Transparency'));
 const NewsSentiment = React.lazy(() => import('./pages/NewsSentiment'));
+const Orders = React.lazy(() => import('./pages/Orders'));
 const MLDashboard = React.lazy(() => import('./pages/MLDashboard'));
 const StrategyBuilder = React.lazy(() => import('./pages/StrategyBuilder'));
 const WhitelabelAdmin   = React.lazy(() => import('./pages/WhitelabelAdmin'));
@@ -568,6 +569,7 @@ const AppShell: React.FC = () => {
             <Route path="/home"         element={<Navigate to="/dashboard" replace />} />
             <Route path="/trade"        element={wrap(gated('trade',        <Trade />))} />
             <Route path="/portfolio"    element={wrap(gated('portfolio',    <Portfolio />))} />
+            <Route path="/orders"       element={wrap(gated('trade',        <Orders />))} />
             {/* The first drill-down in the app. 87 routes and, until this one,
                 exactly one took a parameter — which is why a large product read
                 as a shallow one. Gated as portfolio: a position detail is

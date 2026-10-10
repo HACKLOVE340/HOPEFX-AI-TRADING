@@ -151,14 +151,18 @@ export function useWebSocket(enabled = true) {
             let token = getState().token;
             if (!token) {
               try {
+                // Cookie-blocked embeds never carry the refresh cookie —
+                // send the in-memory refresh token in the body as well.
+                const storedRefresh = getState().refreshToken;
                 const res = await fetch('/api/auth/refresh', {
                   method: 'POST',
                   credentials: 'include',
                   headers: { 'Content-Type': 'application/json' },
-                  body: '{}',
+                  body: JSON.stringify(storedRefresh ? { refresh_token: storedRefresh } : {}),
                 });
                 if (res.ok) {
-                  const data = await res.json() as { access_token?: string; user?: import('../types').User };
+                  const data = await res.json() as { access_token?: string; refresh_token?: string; user?: import('../types').User };
+                  if (data.refresh_token) getState().setRefreshToken(data.refresh_token);
                   if (data.access_token) {
                     // Refresh response may not include user — use persisted user from store.
                     const existingUser = getState().user;

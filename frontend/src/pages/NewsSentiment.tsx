@@ -28,6 +28,7 @@ const IMPACT_COLOR: Record<string, string> = { high: 'var(--loss)', medium: 'var
 const NewsSentiment: React.FC = () => {
   const [sentiment, setSentiment] = useState<Sentiment | null>(null);
   const [articles, setArticles] = useState<Article[]>([]);
+  const [expanded, setExpanded] = useState<string | number | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
   const mountedRef = useRef(true);
@@ -93,18 +94,43 @@ const NewsSentiment: React.FC = () => {
             <div style={{ color: 'var(--text-muted)', padding: 20, textAlign: 'center', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10 }}>No recent news.</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {articles.map((a, i) => (
-                <a key={a.id ?? i} href={a.url || undefined} target="_blank" rel="noreferrer"
-                  style={{ display: 'block', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '12px 16px', textDecoration: 'none', color: 'inherit' }}>
-                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
-                    <span style={{ flex: 1, minWidth: 200, fontWeight: 600 }}>{a.title || '(untitled)'}</span>
-                    {a.sentiment && <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'uppercase', color: SENT_COLOR[a.sentiment.toLowerCase()] ?? 'var(--text-dim)' }}>{a.sentiment}</span>}
-                    {a.impact && <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'uppercase', color: IMPACT_COLOR[a.impact.toLowerCase()] ?? 'var(--text-muted)' }}>{a.impact}</span>}
+              {articles.map((a, i) => {
+                const key = a.id ?? i;
+                const open = expanded === key;
+                return (
+                  <div key={key}
+                    style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '12px 16px', color: 'inherit' }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+                      <button
+                        onClick={() => setExpanded(open ? null : key)}
+                        aria-expanded={open}
+                        style={{ flex: 1, minWidth: 200, fontWeight: 600, textAlign: 'left', background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: 'var(--fs-body)' }}>
+                        {open ? '▾' : '▸'} {a.title || '(untitled)'}
+                      </button>
+                      {a.sentiment && <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'uppercase', color: SENT_COLOR[a.sentiment.toLowerCase()] ?? 'var(--text-dim)' }}>{a.sentiment}</span>}
+                      {a.impact && <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'uppercase', color: IMPACT_COLOR[a.impact.toLowerCase()] ?? 'var(--text-muted)' }}>{a.impact}</span>}
+                    </div>
+                    {a.summary && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 }}>{a.summary}</div>}
+                    {open && (
+                      <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--hairline)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8, fontSize: 'var(--fs-label)' }}>
+                        <div><span style={{ color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Source</span><br />{a.source ?? '—'}</div>
+                        <div><span style={{ color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Published</span><br />{a.published_at ? new Date(a.published_at).toLocaleString() : '—'}</div>
+                        <div><span style={{ color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Sentiment</span><br />{a.sentiment ?? '—'}</div>
+                        <div><span style={{ color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Impact</span><br />{a.impact ?? '—'}</div>
+                        <div><span style={{ color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Nuclear score</span><br />{a.nuclear_score ?? '—'}</div>
+                      </div>
+                    )}
+                    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 4, display: 'flex', gap: 12, alignItems: 'center' }}>
+                      <span>{a.source ?? ''}{a.published_at ? ` · ${a.published_at}` : ''}</span>
+                      {a.url && (
+                        <a href={a.url} target="_blank" rel="noreferrer" style={{ color: 'var(--link)', textDecoration: 'none', fontWeight: 600 }}>
+                          Read at source ↗
+                        </a>
+                      )}
+                    </div>
                   </div>
-                  {a.summary && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 }}>{a.summary}</div>}
-                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 4 }}>{a.source ?? ''}{a.published_at ? ` · ${a.published_at}` : ''}</div>
-                </a>
-              ))}
+                );
+              })}
             </div>
           )}
         </>

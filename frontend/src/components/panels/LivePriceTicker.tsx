@@ -6,6 +6,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useStore } from '../../store';
 import { fmtPrice, fmtPctRaw, fmtSpread, cn, qualityIsMeaningful } from '../../lib/utils';
 import { StatusDot } from '../ui/StatusDot';
@@ -23,9 +24,13 @@ interface TickerCellProps {
 }
 
 function TickerCell({ symbol, tick, history, active }: TickerCellProps) {
+  const navigate = useNavigate();
   const prevMid  = useRef<number | null>(null);
   const [flash, setFlash] = useState<'bull' | 'bear' | null>(null);
   const mid = tick?.mid;
+  // Drill-down (audit FA-02): the most tappable thing on screen used to be
+  // inert. A price row opens the instrument on the Trade page.
+  const tradeTarget = `/trade?symbol=${encodeURIComponent(symbol.replace('_', '/'))}`;
 
   useEffect(() => {
     // Bound before the effect, so the dependency IS the value read rather than
@@ -49,8 +54,16 @@ function TickerCell({ symbol, tick, history, active }: TickerCellProps) {
 
   return (
     <div
+      role="link"
+      tabIndex={0}
+      aria-label={`Open ${symbol} on the Trade page`}
+      title={`Trade ${symbol}`}
+      onClick={() => navigate(tradeTarget)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(tradeTarget); }
+      }}
       className={cn(
-        'flex items-center gap-4 px-5 py-3 border-r border-[var(--border)] transition-colors duration-300',
+        'flex items-center gap-4 px-5 py-3 border-r border-[var(--border)] transition-colors duration-300 cursor-pointer hover:bg-[var(--surface-hover)] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--focus)]',
         active && 'bg-[var(--raised)]',
         flash === 'bull' && 'bg-[var(--bull)]/5',
         flash === 'bear' && 'bg-[var(--bear)]/5',

@@ -126,6 +126,33 @@ _ENUMERATION_SAFE_RESET_MESSAGE = "If that email is registered, a reset link has
 _ENUMERATION_SAFE_VERIFY_MESSAGE = "If that email is registered and unverified, a verification link has been sent."
 
 
+#: Host suffixes that are HTTPS-terminating preview/review proxies (the app is
+#: embedded cross-site there, so auth cookies must be SameSite=None; Secure).
+_HTTPS_PROXY_HOST_SUFFIXES: tuple[str, ...] = (".e2b.app",)
+
+
+def _cookie_flags(request: Request) -> tuple[bool, str]:
+    """Return ``(secure, samesite)`` for auth cookies on this request.
+
+    Direct HTTP (local dev) keeps the historical ``SameSite=Strict`` +
+    non-Secure defaults. Behind an HTTPS-terminating proxy — detected via
+    ``X-Forwarded-Proto``, the request scheme, or a known HTTPS preview-proxy
+    host suffix — the SPA may be embedded in a cross-site context (e.g. a
+    preview/review iframe on another domain). Browsers never send
+    ``SameSite=Strict``/``Lax`` cookies in that third-party context, which
+    silently breaks refresh-token rotation and CSRF double-submit entirely.
+    ``SameSite=None`` is the only mode that works there, and browsers only
+    accept it together with ``Secure`` — which the proxied HTTPS connection
+    satisfies.
+    """
+    fwd = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    host = (request.headers.get("host") or request.url.hostname or "").split(":")[0].lower()
+    proxied_https = host.endswith(_HTTPS_PROXY_HOST_SUFFIXES)
+    if fwd == "https" or request.url.scheme == "https" or proxied_https:
+        return True, "none"
+    return _cookies_require_secure(), "strict"
+
+
 def _cookies_require_secure() -> bool:
     """Whether auth cookies get the ``Secure`` flag.
 
@@ -446,13 +473,22 @@ def _get_current_user_id(
 
     Token resolution order:
       1. Authorization: Bearer <token> header  (API clients, SPA fetch)
-      2. hopefx_access_token cookie            (browser navigation, /me page load)
+      2. X-Access-Token header                 (SPA fallback — some preview
+         proxies strip the standard Authorization header while forwarding
+         custom headers untouched)
+      3. hopefx_access_token cookie            (browser navigation, /me page load)
 
-    Raises 401 if neither is present or the token is invalid/expired.
+    Raises 401 if none is present or the token is invalid/expired.
     """
-    token: str | None = (
-        credentials.credentials if credentials is not None else request.cookies.get("hopefx_access_token")
-    )
+    token: str | None = None
+    if credentials is not None:
+        token = credentials.credentials
+    if not token:
+        _hdr = request.headers.get("x-access-token")
+        if isinstance(_hdr, str) and _hdr.strip():
+            token = _hdr
+    if not token:
+        token = request.cookies.get("hopefx_access_token")
 
     if not token:
         raise HTTPException(
@@ -710,7 +746,7 @@ async def login(
     # page refresh. Secure flag is set in production/staging only.
     access_token = tokens.get("access_token", "")
     refresh_token_val = tokens.get("refresh_token", "")
-    _secure = _cookies_require_secure()
+    _secure, _samesite = _cookie_flags(request)
 
     if access_token:
         # Cookie max_age must match the JWT TTL exactly — use the canonical
@@ -723,7 +759,7 @@ async def login(
             value=access_token,
             max_age=_max_age,
             httponly=True,
-            samesite="strict",
+            samesite=_samesite,
             secure=_secure,
             path="/",
         )
@@ -737,7 +773,7 @@ async def login(
             value=refresh_token_val,
             max_age=_refresh_max_age,
             httponly=True,
-            samesite="strict",
+            samesite=_samesite,
             secure=_secure,
             path="/api/auth/refresh",  # Scope to refresh endpoint only
         )
@@ -787,7 +823,7 @@ async def refresh(body: RefreshRequest, request: Request, response: Response):
     # Rotate the access token cookie to match the new token TTL exactly.
     new_access = tokens.get("access_token", "")
     if new_access:
-        _secure = _cookies_require_secure()
+        _secure, _samesite = _cookie_flags(request)
         from auth.jwt import _get_access_token_expire_minutes as _jwt_expire_min
 
         _max_age = _jwt_expire_min() * 60
@@ -796,21 +832,21 @@ async def refresh(body: RefreshRequest, request: Request, response: Response):
             value=new_access,
             max_age=_max_age,
             httponly=True,
-            samesite="strict",
+            samesite=_samesite,
             secure=_secure,
             path="/",
         )
     # Rotate the refresh token cookie as well so the new token is persisted.
     new_refresh = tokens.get("refresh_token", "")
     if new_refresh:
-        _secure = _cookies_require_secure()
+        _secure, _samesite = _cookie_flags(request)
         _refresh_max_age = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "30")) * 86400
         response.set_cookie(
             key="hopefx_refresh_token",
             value=new_refresh,
             max_age=_refresh_max_age,
             httponly=True,
-            samesite="strict",
+            samesite=_samesite,
             secure=_secure,
             path="/api/auth/refresh",
         )
@@ -1103,24 +1139,25 @@ def validate_csrf_token(request: Request) -> bool:
 
 
 @router.get("/csrf-token")
-async def get_csrf_token(response: Response) -> dict:
+async def get_csrf_token(request: Request, response: Response) -> dict:
     """Issue a CSRF token.
 
-    Sets a ``hopefx_csrf`` cookie (SameSite=Strict, Secure in production)
-    and returns the token in the JSON body.  The SPA must include this value
-    as the ``X-CSRF-Token`` header on all state-changing requests (POST,
-    PUT, PATCH, DELETE).
+    Sets a ``hopefx_csrf`` cookie (SameSite=Strict on direct HTTP;
+    SameSite=None+Secure behind an HTTPS proxy so embedded deployments
+    work) and returns the token in the JSON body.  The SPA must include
+    this value as the ``X-CSRF-Token`` header on all state-changing
+    requests (POST, PUT, PATCH, DELETE).
 
     Call once on page load before submitting any form.
     """
     token = secrets.token_hex(_CSRF_TOKEN_BYTES)
-    secure = _cookies_require_secure()
+    secure, samesite = _cookie_flags(request)
     response.set_cookie(
         key=_CSRF_COOKIE_NAME,
         value=token,
         max_age=_CSRF_COOKIE_MAX_AGE,
         httponly=False,  # JS must read it to set the header
-        samesite="strict",
+        samesite=samesite,
         secure=secure,
         path="/",
     )

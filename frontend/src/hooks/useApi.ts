@@ -165,7 +165,14 @@ api.interceptors.request.use(async (config) => {
   // be null until _silentRefresh() runs; the response interceptor handles
   // the 401 that results and retries transparently.
   const token = useStore.getState().token;
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+    // Some preview proxies strip the standard `Authorization` header while
+    // forwarding custom headers untouched. Send the same token under a
+    // second header so the session survives that hop; the server checks
+    // `X-Access-Token` as a fallback credential source.
+    config.headers['X-Access-Token'] = token;
+  }
 
   // Inject CSRF header on state-changing requests to non-exempt paths.
   const method  = (config.method ?? '').toLowerCase();
@@ -213,14 +220,24 @@ export function _isDefiniteAuthRejection(err: unknown): boolean {
 }
 
 async function _refreshRequest(): Promise<string | null> {
-  // Send with credentials so the browser includes the httpOnly
-  // hopefx_refresh_token cookie scoped to /api/auth/refresh.
+  // Cookie-blocked environments (cross-site iframes on WebKit/iOS block ALL
+  // third-party cookies) never store the httpOnly hopefx_refresh_token, so
+  // the body fallback is mandatory there. Send the in-memory refresh token
+  // when we have one; the server accepts body OR cookie and still honors
+  // the cookie for regular browser sessions.
+  const storedRefresh = useStore.getState().refreshToken;
   const res = await axios.post(
     `${BASE_URL}/auth/refresh`,
-    {},
+    storedRefresh ? { refresh_token: storedRefresh } : {},
     { withCredentials: true, timeout: _REFRESH_TIMEOUT_MS },
   );
-  const { access_token } = res.data as { access_token: string };
+  const { access_token, refresh_token } = res.data as {
+    access_token: string;
+    refresh_token?: string;
+  };
+  // Refresh rotates the refresh token — keep the new one or the next
+  // rotation attempt will present a revoked token.
+  if (refresh_token) useStore.getState().setRefreshToken(refresh_token);
   return access_token || null;
 }
 
@@ -257,7 +274,7 @@ async function _silentRefresh(): Promise<string | null> {
       if (!user) {
         try {
           const meRes = await axios.get(`${BASE_URL}/auth/me`, {
-            headers: { Authorization: `Bearer ${access_token}` },
+            headers: { Authorization: `Bearer ${access_token}`, 'X-Access-Token': access_token },
             timeout: _REFRESH_TIMEOUT_MS,
           });
           user = meRes.data as import('../store').User;
@@ -311,18 +328,31 @@ api.interceptors.response.use(
     }
 
     if (err?.response?.status === 401 && !isAuthEndpoint) {
-      if (!original._retried) {
-        original._retried = true;
-        const newToken = await _silentRefresh();
-        if (newToken) {
-          // Retry the original request with the new token.
-          original.headers = { ...original.headers, Authorization: `Bearer ${newToken}` };
-          return api(original);
+      // An anonymous request (no token in the store — e.g. a public-page
+      // widget probing an authed endpoint) getting 401 is NORMAL. There is
+      // no session to refresh or clear, and redirecting to /login here
+      // yanks logged-out visitors off public pages — and worse, races a
+      // just-completed login. Only run the refresh/logout machinery when a
+      // session actually exists to defend.
+      const hadSession = !!useStore.getState().token;
+      if (hadSession) {
+        if (!original._retried) {
+          original._retried = true;
+          const newToken = await _silentRefresh();
+          if (newToken) {
+            // Retry the original request with the new token.
+            original.headers = {
+              ...original.headers,
+              Authorization: `Bearer ${newToken}`,
+              'X-Access-Token': newToken,
+            };
+            return api(original);
+          }
         }
+        // Either already retried or refresh failed — clear session and redirect.
+        useStore.getState().clearAuth();
+        _redirectToLogin();
       }
-      // Either already retried or refresh failed — clear session and redirect.
-      useStore.getState().clearAuth();
-      _redirectToLogin();
     }
 
     return Promise.reject(err);
@@ -1586,7 +1616,10 @@ async function _streamChatRequest(
 
   const requestOnce = async (bearer: string | null, csrf: string | null): Promise<Response> => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (bearer) headers.Authorization = 'Bearer ' + bearer;
+    if (bearer) {
+      headers.Authorization = 'Bearer ' + bearer;
+      headers['X-Access-Token'] = bearer;
+    }
     if (csrf) headers[CSRF_HEADER] = csrf;
     return fetch(BASE_URL + '/chat/stream', {
       method: 'POST',

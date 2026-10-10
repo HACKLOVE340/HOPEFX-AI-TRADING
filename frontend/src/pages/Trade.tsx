@@ -22,7 +22,7 @@
 import { PageShell } from '../components/system/PageShell';
 import React, { useEffect, useCallback, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocation, Link } from 'react-router-dom';
+import { useLocation, Link, useSearchParams } from 'react-router-dom';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
 import { useFlashHighlight } from '../hooks/useFlashHighlight';
@@ -466,7 +466,17 @@ const Trade: React.FC = () => {
     entry_price?: number; stop_loss?: number; take_profit?: number; quantity?: number;
   } } | null)?.signal;
 
-  const [selectedSymbol, setSelectedSymbol] = useState(signalState?.symbol ?? 'XAU/USD');
+  const [searchParams] = useSearchParams();
+  const urlSymbol = (searchParams.get('symbol') || '').toUpperCase().replace('_', '/');
+  const [selectedSymbol, setSelectedSymbol] = useState(
+    SYMBOLS.includes(urlSymbol) ? urlSymbol : (signalState?.symbol ?? 'XAU/USD'),
+  );
+
+  // Deep link (price-ticker drill-down): arriving with ?symbol= while already
+  // mounted must still switch the instrument.
+  useEffect(() => {
+    if (SYMBOLS.includes(urlSymbol)) setSelectedSymbol(urlSymbol);
+  }, [urlSymbol]);
   const [closingAll, setClosingAll]         = useState(false);
   const [pendingSide, setPendingSide]       = useState<'buy' | 'sell' | null>(null);
   const prices      = useStore((s) => s.prices);
