@@ -157,7 +157,7 @@ const TenantDrawer: React.FC<TenantDrawerProps> = ({ tenant: initial, onClose, o
       )}
 
       <div style={{ position: 'fixed', inset: 0, zIndex: 800, background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(3px)' }} onClick={onClose} />
-      <div style={{ position: 'fixed', right: 0, top: 0, bottom: 0, zIndex: 801, width: 480, background: '#0a1628', borderLeft: '1px solid var(--border)', overflowY: 'auto', padding: 24, animation: 'sa-fadein 0.2s ease' }}>
+      <div style={{ position: 'fixed', right: 0, top: 0, bottom: 0, zIndex: 801, width: 480, background: 'var(--bg)', borderLeft: '1px solid var(--border)', overflowY: 'auto', padding: 24, animation: 'sa-fadein 0.2s ease' }}>
 
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
@@ -176,7 +176,7 @@ const TenantDrawer: React.FC<TenantDrawerProps> = ({ tenant: initial, onClose, o
         {/* Tabs */}
         <div style={{ display: 'flex', gap: 4, marginBottom: 18 }}>
           {(['overview', 'keys', 'usage'] as const).map(t => (
-            <button key={t} onClick={() => setTab(t)} style={{ background: tab === t ? 'var(--raised)' : 'transparent', border: `1px solid ${tab === t ? '#475569' : '#1e293b'}`, borderRadius: 7, color: tab === t ? 'var(--text-strong)' : 'var(--text-muted)', padding: '6px 14px', fontSize: 'var(--fs-body)', cursor: 'pointer' }}>
+            <button key={t} onClick={() => setTab(t)} style={{ background: tab === t ? 'var(--raised)' : 'transparent', border: `1px solid ${tab === t ? 'var(--text-muted)' : 'var(--raised)'}`, borderRadius: 7, color: tab === t ? 'var(--text-strong)' : 'var(--text-muted)', padding: '6px 14px', fontSize: 'var(--fs-body)', cursor: 'pointer' }}>
               {{ overview: 'Overview', keys: 'API Keys', usage: 'Usage' }[t]}
             </button>
           ))}
@@ -216,7 +216,7 @@ const TenantDrawer: React.FC<TenantDrawerProps> = ({ tenant: initial, onClose, o
                 <div>
                   <label id="sa-whitelabel-primary-colour-label" style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', display: 'block', marginBottom: 5 }}>Primary Colour</label>
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <input type="color" value={form.primary_color ?? '#3b82f6'} onChange={e => setForm(f => ({ ...f, primary_color: e.target.value }))}
+                    <input type="color" value={form.primary_color ?? 'var(--link)'} onChange={e => setForm(f => ({ ...f, primary_color: e.target.value }))}
                       aria-labelledby="sa-whitelabel-primary-colour-label"
                       style={{ width: 40, height: 32, border: '1px solid var(--border-strong)', borderRadius: 6, cursor: 'pointer', background: 'none' }} />
                     <Input value={form.primary_color ?? ''} onChange={e => setForm(f => ({ ...f, primary_color: e.target.value }))} style={{ flex: 1 }} />
@@ -274,11 +274,11 @@ const TenantDrawer: React.FC<TenantDrawerProps> = ({ tenant: initial, onClose, o
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 {[
-                  { label: 'API Calls Today',  value: (usage.api_calls_today ?? 0).toLocaleString(), icon: <Plug size={16} aria-hidden />, color: '#3b82f6' },
+                  { label: 'API Calls Today',  value: (usage.api_calls_today ?? 0).toLocaleString(), icon: <Plug size={16} aria-hidden />, color: 'var(--link)' },
                   { label: 'Active Users',     value: usage.active_users ?? 0,                       icon: <Users size={16} aria-hidden />, color: '#22c55e' },
                   { label: 'Storage',          value: `${(usage.storage_mb ?? 0).toFixed(1)} MB`,    icon: <Save size={16} aria-hidden />, color: '#f59e0b' },
-                  { label: 'Bandwidth',        value: `${(usage.bandwidth_mb ?? 0).toFixed(1)} MB`,  icon: <Radio size={16} aria-hidden />, color: '#8b5cf6' },
-                  { label: 'Trades Today',     value: (usage.trades_today ?? 0).toLocaleString(),    icon: <BarChart3 size={16} aria-hidden />, color: '#06b6d4' },
+                  { label: 'Bandwidth',        value: `${(usage.bandwidth_mb ?? 0).toFixed(1)} MB`,  icon: <Radio size={16} aria-hidden />, color: 'var(--accent)' },
+                  { label: 'Trades Today',     value: (usage.trades_today ?? 0).toLocaleString(),    icon: <BarChart3 size={16} aria-hidden />, color: 'var(--link)' },
                 ].map(m => (
                   <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: '14px 16px' }}>
                     <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginBottom: 6 }}>{m.icon} {m.label}</div>
@@ -301,7 +301,7 @@ const TenantDrawer: React.FC<TenantDrawerProps> = ({ tenant: initial, onClose, o
 interface CreateTenantFormProps { onClose: () => void; onCreated: () => void }
 
 const CreateTenantForm: React.FC<CreateTenantFormProps> = ({ onClose, onCreated }) => {
-  const [form, setForm] = useState({ name: '', domain: '', plan: 'starter', company_name: '', primary_color: '#3b82f6' });
+  const [form, setForm] = useState({ name: '', domain: '', plan: 'starter', company_name: '', primary_color: 'var(--link)' });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
   const set = (k: keyof typeof form, v: string) => setForm(f => ({ ...f, [k]: v }));
@@ -321,7 +321,7 @@ const CreateTenantForm: React.FC<CreateTenantFormProps> = ({ onClose, onCreated 
   return (
     <>
       <div style={{ position: 'fixed', inset: 0, zIndex: 800, background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(3px)' }} onClick={onClose} />
-      <div style={{ position: 'fixed', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', zIndex: 801, width: 420, background: '#0a1628', border: '1px solid var(--border)', borderRadius: 14, padding: 28, animation: 'sa-fadein 0.2s ease' }}>
+      <div style={{ position: 'fixed', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', zIndex: 801, width: 420, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 14, padding: 28, animation: 'sa-fadein 0.2s ease' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
           <h3 style={{ margin: 0, fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' }}>Create New Tenant</h3>
           <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-head)'}}>×</button>
@@ -342,7 +342,7 @@ const CreateTenantForm: React.FC<CreateTenantFormProps> = ({ onClose, onCreated 
             </div>
           </div>
         </div>
-        {err && <div style={{ marginTop: 12, padding: '8px 12px', borderRadius: 6, background: '#450a0a', color: 'var(--loss)', fontSize: 'var(--fs-body)'}}>{err}</div>}
+        {err && <div style={{ marginTop: 12, padding: '8px 12px', borderRadius: 6, background: 'var(--loss)', color: 'var(--loss)', fontSize: 'var(--fs-body)'}}>{err}</div>}
         <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
           <ActionBtn label="Cancel" onClick={onClose} variant="ghost" style={{ flex: 1 }} />
           <ActionBtn label={saving ? 'Creating…' : 'Create Tenant'} onClick={create} variant="primary" loading={saving} style={{ flex: 2 }} />
@@ -396,13 +396,13 @@ const WhiteLabelSection: React.FC = () => {
       {creating  && <CreateTenantForm onClose={() => setCreating(false)} onCreated={load} />}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20 }}>
-        <KpiTile label="Active Tenants"  value={activeCount}           icon={<Building2 size={18} aria-hidden />} accent="#22c55e" />
-        <KpiTile label="Trial"           value={trialCount}            icon={<Microscope size={18} aria-hidden />} accent="#f59e0b" />
-        <KpiTile label="Total Users"     value={totalUsers}            icon={<Users size={18} aria-hidden />} accent="#3b82f6" />
-        <KpiTile label="Monthly Revenue" value={fmtMoney(totalRevenue)} icon={<Banknote size={18} aria-hidden />} accent="#8b5cf6" />
+        <KpiTile label="Active Tenants"  value={activeCount}           icon={<Building2 size={18} aria-hidden />} accent="var(--gain)" />
+        <KpiTile label="Trial"           value={trialCount}            icon={<Microscope size={18} aria-hidden />} accent="var(--warn)" />
+        <KpiTile label="Total Users"     value={totalUsers}            icon={<Users size={18} aria-hidden />} accent='var(--link)' />
+        <KpiTile label="Monthly Revenue" value={fmtMoney(totalRevenue)} icon={<Banknote size={18} aria-hidden />} accent='var(--accent)' />
       </div>
 
-      <SectionCard title="White-Label Tenants" icon={<Tag size={18} aria-hidden />} accent="#8b5cf6"
+      <SectionCard title="White-Label Tenants" icon={<Tag size={18} aria-hidden />} accent='var(--accent)'
         subtitle="Manage all white-label deployments"
         actions={
           <div style={{ display: 'flex', gap: 8 }}>

@@ -303,7 +303,7 @@ const s: Record<string, React.CSSProperties> = {
   cotRow: { display:'flex', justifyContent:'space-between', alignItems:'center', padding:'8px 0', borderBottom:'1px solid var(--hairline)', fontSize: 'var(--fs-body)'},
   cotLabel: { color:'var(--text-muted)', fontSize: 'var(--fs-body)'},
   wBtn: { background:'var(--raised)', border:'1px solid var(--border-strong)', borderRadius:6, color:'var(--text-muted)', padding:'5px 10px', fontSize: 'var(--fs-body)', cursor:'pointer' },
-  wBtnActive: { background:'#3b82f6', border:'1px solid #3b82f6', color:'#fff' },
+  wBtnActive: { background:'var(--link)', border:'1px solid #3b82f6', color:'#fff' },
   dim: { color:'var(--text-faint)', textAlign:'center', padding:48 },
 };
 

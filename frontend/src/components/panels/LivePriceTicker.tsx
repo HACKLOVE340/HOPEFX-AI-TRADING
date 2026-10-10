@@ -121,7 +121,7 @@ function TickerCell({ symbol, tick, history, active }: TickerCellProps) {
       {/* Spread */}
       <div className="flex flex-col gap-0.5 min-w-[72px]">
         <span className="text-[9px] text-slate-600 uppercase tracking-widest">Spread</span>
-        <span className="font-mono tabular-nums text-xs text-[#ffb800]">
+        <span className="font-mono tabular-nums text-xs text-warn">
           {tick ? fmtSpread(tick.spread) : '—'}
         </span>
       </div>
@@ -162,7 +162,7 @@ function MicroStrip() {
   const ofi      = micro.order_flow_imbalance;
   const delta    = micro.volume_delta;
   const pressure = micro.buy_pressure;
-  const ofiColor = !enough ? '#64748b' : ofi > 0.1 ? 'var(--bull)' : ofi < -0.1 ? 'var(--bear)' : '#ffb800';
+  const ofiColor = !enough ? '#64748b' : ofi > 0.1 ? 'var(--bull)' : ofi < -0.1 ? 'var(--bear)' : 'var(--warn)';
 
   return (
     <div className="flex items-center gap-6 px-5 py-2 border-t border-[var(--border)] bg-[var(--bg)]">
@@ -195,7 +195,7 @@ function MicroStrip() {
               className="h-full rounded-full"
               style={{
                 width:           enough ? `${pressure * 100}%` : '0%',
-                backgroundColor: pressure > 0.6 ? 'var(--bull)' : pressure < 0.4 ? 'var(--bear)' : '#ffb800',
+                backgroundColor: pressure > 0.6 ? 'var(--bull)' : pressure < 0.4 ? 'var(--bear)' : 'var(--warn)',
               }}
             />
           </div>
@@ -214,7 +214,7 @@ function MicroStrip() {
         <span className="text-[9px] text-slate-600 uppercase tracking-widest">Ticks</span>
         <span
           className="font-mono tabular-nums text-[11px]"
-          style={{ color: enough ? 'var(--text-dim)' : '#ffb800' }}
+          style={{ color: enough ? 'var(--text-dim)' : 'var(--warn)' }}
           title={enough ? undefined : `Order-flow statistics need ${MIN_TICKS_FOR_FLOW} ticks`}
         >
           {ticks.toLocaleString()}
@@ -278,8 +278,8 @@ export function LivePriceTicker() {
                     : quality > 0.8
                       ? 'var(--bull)'
                       : quality > 0.5
-                        ? '#ffb800'
-                        : '#ff3b5c',
+                        ? 'var(--warn)'
+                        : 'var(--loss)',
                 }}
               >
                 {(quality * 100).toFixed(0)}%{qualityLive ? '' : ' (as of last tick)'}

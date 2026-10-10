@@ -35,10 +35,10 @@ export class PanelErrorBoundary extends Component<Props, State> {
     if (!this.state.hasError) return this.props.children;
 
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-3 p-4 bg-[var(--surface)] border border-[#ff3b5c]/20 rounded-lg">
+      <div className="flex flex-col items-center justify-center h-full gap-3 p-4 bg-[var(--surface)] border border-loss rounded-lg">
         <div className="flex items-center gap-2">
-          <AlertTriangle size={14} aria-hidden className="text-[#ff3b5c]" />
-          <span className="text-[11px] font-semibold text-[#ff3b5c] uppercase tracking-wider">
+          <AlertTriangle size={14} aria-hidden className="text-loss" />
+          <span className="text-[11px] font-semibold text-loss uppercase tracking-wider">
             {this.props.title ?? 'Panel'} Error
           </span>
         </div>

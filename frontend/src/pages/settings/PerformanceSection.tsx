@@ -187,13 +187,13 @@ const PerformanceSection: React.FC = () => {
 
   if (loading) return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: 20 }}>
-      <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+      <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       Loading performance metrics…
     </div>
   );
 
   if (error && !data) return (
-    <div style={{ padding: 20, color: 'var(--loss)', background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8 }}>
+    <div style={{ padding: 20, color: 'var(--loss)', background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8 }}>
       {error}
     </div>
   );
@@ -243,7 +243,7 @@ const PerformanceSection: React.FC = () => {
           <StatTile label="CPU" value={`${cpu.percent}%`} color={pctColor(cpu.percent)} />
           <StatTile label="Memory" value={`${mem.percent}%`} color={pctColor(mem.percent)} />
           <StatTile label="Process RSS" value={`${proc.rss_mb} MB`} />
-          <StatTile label="Uptime" value={fmtUptime(proc.uptime_seconds)} color="#60a5fa" />
+          <StatTile label="Uptime" value={fmtUptime(proc.uptime_seconds)} color='var(--focus)' />
         </div>
       )}
 
@@ -283,7 +283,7 @@ const PerformanceSection: React.FC = () => {
           </div>
           <GaugeBar pct={mem.percent} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0, marginTop: 12 }}>
-            <MetricRow label="Available" value={`${mem.available_mb.toLocaleString()} MB`} color="#4ade80" />
+            <MetricRow label="Available" value={`${mem.available_mb.toLocaleString()} MB`} color="var(--gain)" />
             <MetricRow label="Used" value={`${mem.used_mb.toLocaleString()} MB`} />
           </div>
         </Card>
@@ -301,7 +301,7 @@ const PerformanceSection: React.FC = () => {
             <MetricRow label="CPU %" value={`${proc.cpu_percent}%`} color={pctColor(proc.cpu_percent, 50, 80)} />
             <MetricRow label="Threads" value={String(proc.threads)} />
             <MetricRow label="Open files" value={String(proc.open_files)} />
-            <MetricRow label="Uptime" value={fmtUptime(proc.uptime_seconds)} color="#60a5fa" />
+            <MetricRow label="Uptime" value={fmtUptime(proc.uptime_seconds)} color='var(--focus)' />
           </div>
         </Card>
       )}
@@ -318,7 +318,7 @@ const PerformanceSection: React.FC = () => {
           </div>
           <GaugeBar pct={disk.percent} warn={75} danger={90} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0, marginTop: 12 }}>
-            <MetricRow label="Free" value={`${disk.free_gb} GB`} color="#4ade80" />
+            <MetricRow label="Free" value={`${disk.free_gb} GB`} color="var(--gain)" />
             {disk.read_mb != null && <MetricRow label="Total reads" value={`${disk.read_mb.toLocaleString()} MB`} />}
             {disk.write_mb != null && <MetricRow label="Total writes" value={`${disk.write_mb.toLocaleString()} MB`} />}
           </div>
@@ -363,7 +363,7 @@ const PerformanceSection: React.FC = () => {
               <MetricRow label="Memory used" value={`${redis.used_memory_mb} MB`} />
               <MetricRow label="Connected clients" value={String(redis.connected_clients)} />
               <MetricRow label="Ops/sec" value={String(redis.ops_per_sec)} />
-              <MetricRow label="Uptime" value={fmtUptime(redis.uptime_seconds ?? 0)} color="#60a5fa" />
+              <MetricRow label="Uptime" value={fmtUptime(redis.uptime_seconds ?? 0)} color='var(--focus)' />
             </div>
           ) : (
             <div style={{ color: 'var(--loss)', fontSize: 'var(--fs-body)'}}>
@@ -417,7 +417,7 @@ const PerformanceSection: React.FC = () => {
                   />
                   <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text)' }}>{c.name}</span>
                   {c.critical && (
-                    <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 5px', borderRadius: 3, background: '#1e3a5f', color: 'var(--link)', border: '1px solid #1e3a5f' }}>
+                    <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 5px', borderRadius: 3, background: 'var(--accent-soft)', color: 'var(--link)', border: '1px solid #1e3a5f' }}>
                       CRITICAL
                     </span>
                   )}

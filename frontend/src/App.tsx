@@ -169,7 +169,7 @@ const PageFallback: React.FC = () => (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
       <div style={{
         width: 32, height: 32, border: '3px solid var(--border-strong)',
-        borderTopColor: '#3b82f6', borderRadius: '50%',
+        borderTopColor: 'var(--link)', borderRadius: '50%',
         animation: 'spin 0.8s linear infinite',
       }} />
       <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>Loading…</span>
@@ -250,7 +250,7 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
       }}>
         {/* Logo */}
         <div style={{ fontSize: 'var(--fs-hero)', fontWeight: 800, letterSpacing: '-0.5px', marginBottom: 8 }}>
-          HOPE<span style={{ color: '#3b82f6' }}>FX</span>
+          HOPE<span style={{ color: 'var(--link)' }}>FX</span>
         </div>
 
         <div style={{
@@ -284,12 +284,12 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
         <button
           onClick={this.handleReset}
           style={{
-            background: '#3b82f6', border: 'none', borderRadius: 8,
+            background: 'var(--link)', border: 'none', borderRadius: 8,
             color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
             padding: '10px 24px', transition: 'background 0.2s',
           }}
-          onMouseOver={(e) => { (e.target as HTMLButtonElement).style.background = '#2563eb'; }}
-          onMouseOut={(e) => { (e.target as HTMLButtonElement).style.background = '#3b82f6'; }}
+          onMouseOver={(e) => { (e.target as HTMLButtonElement).style.background = 'var(--accent)'; }}
+          onMouseOut={(e) => { (e.target as HTMLButtonElement).style.background = 'var(--link)'; }}
         >
           Retry
         </button>
@@ -451,7 +451,7 @@ const MobileTopBar: React.FC<MobileTopBarProps> = ({ onMenuOpen }) => (
       </svg>
     </button>
     <span style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 }}>
-      HOPE<span style={{ color: '#3b82f6' }}>FX</span>
+      HOPE<span style={{ color: 'var(--link)' }}>FX</span>
     </span>
     {/* Right side spacer to keep title centred */}
     <div style={{ width: 44 }} />

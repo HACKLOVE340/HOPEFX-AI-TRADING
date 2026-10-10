@@ -69,14 +69,14 @@ const NewsSentiment: React.FC = () => {
     >
 
       {sentiment?.nuclear_alert && (
-        <div style={{ padding: '10px 14px', background: '#2a1215', border: '1px solid #7f1d1d', borderRadius: 8, color: '#fca5a5', marginBottom: 16, fontWeight: 600 }}>
+        <div style={{ padding: '10px 14px', background: '#2a1215', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16, fontWeight: 600 }}>
           <Radiation size={14} aria-hidden style={{ verticalAlign: '-2px' }} /> Nuclear sentiment alert active for {sentiment.symbol ?? 'the market'}.
         </div>
       )}
 
       {loading && <div style={{ color: 'var(--text-muted)', padding: 20 }}>Loading news…</div>}
       {!loading && err && (
-        <div style={{ padding: '12px 16px', background: '#2a1215', border: '1px solid #7f1d1d', borderRadius: 8, color: '#fca5a5', marginBottom: 16 }}>{err}</div>
+        <div style={{ padding: '12px 16px', background: '#2a1215', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>{err}</div>
       )}
 
       {!loading && (
@@ -105,7 +105,8 @@ const NewsSentiment: React.FC = () => {
                         onClick={() => setExpanded(open ? null : key)}
                         aria-expanded={open}
                         style={{ flex: 1, minWidth: 200, fontWeight: 600, textAlign: 'left', background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: 'var(--fs-body)' }}>
-                        {open ? '▾' : '▸'} {a.title || '(untitled)'}
+                        <span aria-hidden="true" style={{ marginRight: 6 }}>{open ? '▾' : '▸'}</span>
+                        <span>{a.title || '(untitled)'}</span>
                       </button>
                       {a.sentiment && <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'uppercase', color: SENT_COLOR[a.sentiment.toLowerCase()] ?? 'var(--text-dim)' }}>{a.sentiment}</span>}
                       {a.impact && <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'uppercase', color: IMPACT_COLOR[a.impact.toLowerCase()] ?? 'var(--text-muted)' }}>{a.impact}</span>}

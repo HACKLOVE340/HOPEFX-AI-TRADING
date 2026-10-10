@@ -86,7 +86,7 @@ const ProfileSection: React.FC = () => {
 
   if (loading) return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: 20 }}>
-      <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+      <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       Loading profile…
     </div>
   );
@@ -248,7 +248,7 @@ const ProfileSection: React.FC = () => {
               style={{
                 padding: '8px 16px', borderRadius: 8,
                 background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)',
-                color: '#34d399', fontSize: 'var(--fs-body)', textDecoration: 'none',
+                color: 'var(--gain)', fontSize: 'var(--fs-body)', textDecoration: 'none',
                 display: 'inline-flex', alignItems: 'center', gap: 6,
               }}
             >

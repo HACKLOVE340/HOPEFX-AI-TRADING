@@ -40,15 +40,15 @@ const fmtDate = (iso: string | null) =>
 /** Fallback for an unrecognised key. Named so it is not itself an
     index access, which `noUncheckedIndexedAccess` types as possibly
     undefined (audit #38). Value is unchanged. */
-const KYC_STATUS_COLORS_DEFAULT = { color: 'var(--text-muted)', bg: '#1e293b' };
+const KYC_STATUS_COLORS_DEFAULT = { color: 'var(--text-muted)', bg: 'var(--raised)' };
 
 const KYC_STATUS_COLORS: Record<string, { color: string; bg: string }> = {
   unverified: KYC_STATUS_COLORS_DEFAULT,
-  pending:      { color: 'var(--warn)', bg: '#78350f' },
-  submitted:    { color: 'var(--link)', bg: '#1e3a5f' },
-  under_review: { color: '#c084fc', bg: '#2e1065' },
-  approved:     { color: 'var(--gain)', bg: '#052e16' },
-  rejected:     { color: 'var(--loss)', bg: '#450a0a' },
+  pending:      { color: 'var(--warn)', bg: 'var(--warn)' },
+  submitted:    { color: 'var(--link)', bg: 'var(--accent-soft)' },
+  under_review: { color: 'var(--ai-model)', bg: '#2e1065' },
+  approved:     { color: 'var(--gain)', bg: 'var(--gain)' },
+  rejected:     { color: 'var(--loss)', bg: 'var(--loss)' },
 };
 
 const ComplianceSection: React.FC = () => {
@@ -214,14 +214,14 @@ const ComplianceSection: React.FC = () => {
 
       {/* KPIs */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20 }}>
-        <KpiTile label="KYC Pending"      value={pendingKyc}  icon={<ClipboardList size={18} aria-hidden />} accent="#f59e0b" />
-        <KpiTile label="AML Open Alerts"  value={openAml}     icon={<Siren size={18} aria-hidden />} accent="#ef4444" />
-        <KpiTile label="Sanctions Hits"   value={pendingSanc} icon={<AlertTriangle size={18} aria-hidden />} accent="#dc2626" />
-        <KpiTile label="Total KYC"        value={kyc.length}  icon={<IdCard size={18} aria-hidden />} accent="#3b82f6" />
+        <KpiTile label="KYC Pending"      value={pendingKyc}  icon={<ClipboardList size={18} aria-hidden />} accent="var(--warn)" />
+        <KpiTile label="AML Open Alerts"  value={openAml}     icon={<Siren size={18} aria-hidden />} accent="var(--loss)" />
+        <KpiTile label="Sanctions Hits"   value={pendingSanc} icon={<AlertTriangle size={18} aria-hidden />} accent="var(--loss)" />
+        <KpiTile label="Total KYC"        value={kyc.length}  icon={<IdCard size={18} aria-hidden />} accent='var(--link)' />
       </div>
 
       {/* KYC Queue */}
-      <SectionCard title="KYC Review Queue" icon={<IdCard size={18} aria-hidden />} accent="#f59e0b"
+      <SectionCard title="KYC Review Queue" icon={<IdCard size={18} aria-hidden />} accent="var(--warn)"
         subtitle="Identity verification — dual-approval workflow"
         actions={
           <div style={{ display: 'flex', gap: 8 }}>
@@ -284,7 +284,7 @@ const ComplianceSection: React.FC = () => {
       </SectionCard>
 
       {/* AML Alerts */}
-      <SectionCard title="AML Alerts" icon={<Siren size={18} aria-hidden />} accent="#ef4444"
+      <SectionCard title="AML Alerts" icon={<Siren size={18} aria-hidden />} accent="var(--loss)"
         subtitle="Anti-money laundering transaction monitoring">
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
@@ -328,7 +328,7 @@ const ComplianceSection: React.FC = () => {
       </SectionCard>
 
       {/* Sanctions */}
-      <SectionCard title="Sanctions Screening" icon={<Globe size={18} aria-hidden />} accent="#dc2626"
+      <SectionCard title="Sanctions Screening" icon={<Globe size={18} aria-hidden />} accent="var(--loss)"
         subtitle="OFAC / UN / EU sanctions list matches">
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
@@ -354,7 +354,7 @@ const ComplianceSection: React.FC = () => {
                         aria-label={`Sanctions match score ${(s.match_score * 100).toFixed(0)} percent for ${s.username} against ${s.list_name}`}
                         style={{ flex: 1, height: 6, background: 'var(--raised)', borderRadius: 3, overflow: 'hidden', minWidth: 80 }}
                       >
-                        <div style={{ height: '100%', width: `${s.match_score * 100}%`, background: s.match_score > 0.8 ? '#ef4444' : s.match_score > 0.6 ? '#f59e0b' : '#22c55e', borderRadius: 3 }} />
+                        <div style={{ height: '100%', width: `${s.match_score * 100}%`, background: s.match_score > 0.8 ? 'var(--loss)' : s.match_score > 0.6 ? 'var(--warn)' : 'var(--gain)', borderRadius: 3 }} />
                       </div>
                       <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: s.match_score > 0.8 ? 'var(--loss)' : 'var(--warn)' }}>{(s.match_score * 100).toFixed(0)}%</span>
                     </div>
@@ -384,7 +384,7 @@ const ComplianceSection: React.FC = () => {
           hardcoded to the current month, which is why `regType` and
           `regPeriod` existed and did nothing. Both are now the control. */}
       {shows('reports') && (
-      <SectionCard title="Regulatory Reporting" icon={<Scroll size={18} aria-hidden />} accent="#8b5cf6"
+      <SectionCard title="Regulatory Reporting" icon={<Scroll size={18} aria-hidden />} accent='var(--accent)'
         subtitle="CFTC / MiFID II / CAT filing status"
         actions={<ActionBtn label="Refresh" onClick={load} icon={<RefreshCw size="1em" aria-hidden />} size="sm" />}>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 14 }}>
@@ -461,7 +461,7 @@ const ComplianceSection: React.FC = () => {
       {/* Consent log. Fetched into `consentLog` since this file was written
           and rendered nowhere, along with the user filter that narrows it. */}
       {shows('consent') && (
-      <SectionCard title="Consent Log" icon={<ClipboardList size={15} aria-hidden />} accent="#06b6d4"
+      <SectionCard title="Consent Log" icon={<ClipboardList size={15} aria-hidden />} accent='var(--link)'
         subtitle="Who agreed to what, and when — the record a regulator asks for"
         actions={
           <div style={{ display: 'flex', gap: 8 }}>

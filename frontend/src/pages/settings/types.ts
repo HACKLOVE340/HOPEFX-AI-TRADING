@@ -250,4 +250,4 @@ export const LANGUAGES = [
 
 export const SYMBOLS = ['XAU_USD', 'EUR_USD', 'GBP_USD', 'USD_JPY', 'BTC_USD', 'ETH_USD'];
 export const TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w'];
-export const ACCENT_COLORS = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#06b6d4'];
+export const ACCENT_COLORS = ['var(--link)', 'var(--accent)', '#10b981', '#f59e0b', '#ef4444', 'var(--link)'];

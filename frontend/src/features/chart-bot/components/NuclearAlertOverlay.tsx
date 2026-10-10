@@ -263,10 +263,10 @@ const s: Record<string, React.CSSProperties> = {
   },
   lockIcon: { fontSize: 'var(--fs-value)'},
   lockText: {
-    fontSize: 'var(--fs-label)', color: '#fca5a5', fontFamily: 'monospace', lineHeight: 1.5,
+    fontSize: 'var(--fs-label)', color: 'var(--loss)', fontFamily: 'monospace', lineHeight: 1.5,
   },
   countdownTrack: {
-    height: 3, background: '#1a2e4a', borderRadius: 2, overflow: 'hidden',
+    height: 3, background: 'var(--raised)', borderRadius: 2, overflow: 'hidden',
   },
   countdownFill: {
     height: '100%', borderRadius: 2,

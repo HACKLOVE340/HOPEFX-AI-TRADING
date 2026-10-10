@@ -29,7 +29,7 @@ export function StaleDataNotice({
       aria-live="polite"
       className={
         'flex items-start gap-2 px-3 py-2 rounded border text-[12px] ' +
-        'bg-[#ffb800]/10 border-[#ffb800]/30 text-[#ffb800] ' +
+        'bg-warn border-warn text-warn ' +
         className
       }
     >

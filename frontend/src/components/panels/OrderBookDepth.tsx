@@ -194,7 +194,7 @@ export function OrderBookDepth() {
             </span>
             <div className="flex flex-col items-center">
               <span className="text-[9px] text-slate-600 uppercase tracking-wider">Spread</span>
-              <span className="font-mono tabular-nums text-[10px] text-[#ffb800]">
+              <span className="font-mono tabular-nums text-[10px] text-warn">
                 {(spread * 100).toFixed(1)} pts
               </span>
             </div>

@@ -156,7 +156,7 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children, requiredRole }) 
       }}>
         <div style={{
           width: 32, height: 32, borderRadius: '50%',
-          border: '3px solid var(--border)', borderTopColor: '#3b82f6',
+          border: '3px solid var(--border)', borderTopColor: 'var(--link)',
           animation: 'spin 0.7s linear infinite',
         }} />
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>

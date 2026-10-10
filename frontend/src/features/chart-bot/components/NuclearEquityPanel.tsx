@@ -5,7 +5,8 @@
  * timestamps, and impact estimates.
  */
 
-import React, { useEffect, useRef, memo } from 'react';
+import React, { useEffect, useRef, memo } from 'react'
+import { tokenColor } from '../../../lib/tokenColor';
 import {
   createChart,
   IChartApi,
@@ -39,16 +40,16 @@ const EquityStats = memo(() => {
   const _dds      = curve.map((p) => p.drawdown).filter((d) => Number.isFinite(d));
   const maxDD     = _dds.length ? Math.min(..._dds) : 0;
 
-  const pnlColor = dailyPnl >= 0 ? '#00ff88' : '#ef4444';
-  const ddColor  = drawdown < -2 ? '#ef4444' : drawdown < -1 ? '#fbbf24' : '#64748b';
+  const pnlColor = dailyPnl >= 0 ? tokenColor('--bull') : tokenColor('--loss');
+  const ddColor  = drawdown < -2 ? tokenColor('--loss') : drawdown < -1 ? tokenColor('--warn') : tokenColor('--text-muted');
 
   return (
     <div style={s.statsRow}>
       <StatCell label="EQUITY"    value={`$${equity.toLocaleString('en', { minimumFractionDigits: 2 })}`} color="#f1f5f9" />
       <StatCell label="DAILY P&L" value={`${dailyPnl >= 0 ? '+' : ''}$${dailyPnl.toFixed(2)}`} color={pnlColor} />
       <StatCell label="DRAWDOWN"  value={`${drawdown.toFixed(2)}%`} color={ddColor} />
-      <StatCell label="MAX DD"    value={`${maxDD.toFixed(2)}%`}    color={maxDD < -3 ? '#ef4444' : '#64748b'} />
-      <StatCell label="BALANCE"   value={`$${balance.toLocaleString('en', { minimumFractionDigits: 2 })}`} color="#94a3b8" />
+      <StatCell label="MAX DD"    value={`${maxDD.toFixed(2)}%`}    color={maxDD < -3 ? tokenColor('--loss') : tokenColor('--text-muted')} />
+      <StatCell label="BALANCE"   value={`$${balance.toLocaleString('en', { minimumFractionDigits: 2 })}`} color={tokenColor('--text-dim')} />
     </div>
   );
 });
@@ -80,17 +81,17 @@ const NuclearEquityPanel = memo(() => {
 
     const chart = createChart(containerRef.current, {
       layout: {
-        background: { color: '#020408' },
-        textColor: '#64748b',
+        background: { color: tokenColor('--sunken') },
+        textColor: tokenColor('--text-muted'),
         fontFamily: 'monospace',
         fontSize: 10,
       },
       grid: {
-        vertLines: { color: '#0a1628' },
-        horzLines: { color: '#0a1628' },
+        vertLines: { color: tokenColor('--bg') },
+        horzLines: { color: tokenColor('--bg') },
       },
-      rightPriceScale: { borderColor: '#1a2e4a', textColor: '#64748b' },
-      timeScale: { borderColor: '#1a2e4a', timeVisible: true },
+      rightPriceScale: { borderColor: tokenColor('--raised'), textColor: tokenColor('--text-muted') },
+      timeScale: { borderColor: tokenColor('--raised'), timeVisible: true },
       handleScroll: true,
       handleScale: true,
     });
@@ -98,7 +99,7 @@ const NuclearEquityPanel = memo(() => {
 
     // Equity area series
     const equity = chart.addSeries(AreaSeries, {
-      lineColor:   '#00ff88',
+      lineColor:   tokenColor('--bull'),
       topColor:    'rgba(0,255,136,0.15)',
       bottomColor: 'rgba(0,255,136,0.0)',
       lineWidth:   2,
@@ -211,7 +212,7 @@ const NuclearEquityPanel = memo(() => {
         markers.push({
           time: toUTC(p.time) as Time,
           position: 'belowBar' as const,
-          color: '#fbbf24',
+          color: tokenColor('--warn'),
           shape: 'circle' as const,
           text: p.annotation!,
           size: 1,
@@ -240,7 +241,7 @@ export default NuclearEquityPanel;
 const s: Record<string, React.CSSProperties> = {
   wrapper: {
     height: 200, display: 'flex', flexDirection: 'column',
-    background: '#020408',
+    background: tokenColor('--sunken'),
     borderTop: '1px solid #1a2e4a',
     flexShrink: 0,
   },
@@ -251,7 +252,7 @@ const s: Record<string, React.CSSProperties> = {
     flexShrink: 0,
   },
   title: {
-    fontSize: 9, fontWeight: 800, letterSpacing: 2, color: '#475569',
+    fontSize: 9, fontWeight: 800, letterSpacing: 2, color: tokenColor('--text-muted'),
     flexShrink: 0,
   },
   statsRow: {
@@ -261,7 +262,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', flexDirection: 'column', gap: 1,
   },
   statLabel: {
-    fontSize: 8, color: '#334155', letterSpacing: 1.5, fontWeight: 700,
+    fontSize: 8, color: tokenColor('--border-strong'), letterSpacing: 1.5, fontWeight: 700,
   },
   statValue: {
     fontSize: 12, fontWeight: 700, fontFamily: 'monospace',

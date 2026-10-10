@@ -36,15 +36,15 @@ const TrialBanner: React.FC = () => {
       position: 'sticky',
       top: 0,
       zIndex: 1000,
-      background: urgency ? '#7f1d1d' : '#1e3a5f',
-      borderBottom: `1px solid ${urgency ? '#991b1b' : '#1d4ed8'}`,
+      background: urgency ? 'var(--loss)' : 'var(--accent-soft)',
+      borderBottom: `1px solid ${urgency ? 'var(--loss)' : 'var(--accent)'}`,
       padding: '8px 16px',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: 12,
       fontSize: 'var(--fs-body)',
-      color: urgency ? '#fca5a5' : '#93c5fd',
+      color: urgency ? 'var(--loss)' : 'var(--focus)',
     }}>
       <span>
         {urgency ? <AlertTriangle size={14} aria-hidden /> : <PartyPopper size={14} aria-hidden />}{' '}
@@ -62,7 +62,7 @@ const TrialBanner: React.FC = () => {
         <button
           onClick={() => navigate('/pricing')}
           style={{
-            background: urgency ? '#dc2626' : '#2563eb',
+            background: urgency ? 'var(--loss)' : 'var(--accent)',
             border: 'none',
             borderRadius: 6,
             color: '#fff',
@@ -80,7 +80,7 @@ const TrialBanner: React.FC = () => {
           style={{
             background: 'transparent',
             border: 'none',
-            color: urgency ? '#fca5a5' : '#93c5fd',
+            color: urgency ? 'var(--loss)' : 'var(--focus)',
             cursor: 'pointer',
             fontSize: 'var(--fs-value)',
             lineHeight: 1,

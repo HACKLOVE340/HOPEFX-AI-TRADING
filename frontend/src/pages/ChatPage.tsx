@@ -182,7 +182,7 @@ const ChatPage: React.FC = () => {
               style={{
                 padding: '12px 16px', cursor: 'pointer',
                 background: activeRoom?.id === room.id ? 'var(--raised)' : 'transparent',
-                borderLeft: `3px solid ${activeRoom?.id === room.id ? '#3b82f6' : 'transparent'}`,
+                borderLeft: `3px solid ${activeRoom?.id === room.id ? 'var(--link)' : 'transparent'}`,
                 transition: 'background 0.15s',
               }}
             >
@@ -192,7 +192,7 @@ const ChatPage: React.FC = () => {
                   <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{room.name}</span>
                 </div>
                 {room.unread_count > 0 && (
-                  <span style={{ background: '#3b82f6', color: '#fff', borderRadius: 10, fontSize: 'var(--fs-label)', fontWeight: 700, padding: '1px 6px' }}>
+                  <span style={{ background: 'var(--link)', color: '#fff', borderRadius: 10, fontSize: 'var(--fs-label)', fontWeight: 700, padding: '1px 6px' }}>
                     {room.unread_count}
                   </span>
                 )}
@@ -243,7 +243,7 @@ const ChatPage: React.FC = () => {
           {messages.map(msg => (
             <div key={msg.id} style={{ display: 'flex', flexDirection: isOwn(msg) ? 'row-reverse' : 'row', gap: 10, alignItems: 'flex-end' }}>
               {/* Avatar */}
-              <div style={{ width: 32, height: 32, borderRadius: '50%', background: isOwn(msg) ? '#1e3a5f' : 'var(--raised)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', fontWeight: 700, color: isOwn(msg) ? 'var(--link)' : 'var(--text-dim)', flexShrink: 0 }}>
+              <div style={{ width: 32, height: 32, borderRadius: '50%', background: isOwn(msg) ? 'var(--accent-soft)' : 'var(--raised)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', fontWeight: 700, color: isOwn(msg) ? 'var(--link)' : 'var(--text-dim)', flexShrink: 0 }}>
                 {msg.username.charAt(0).toUpperCase()}
               </div>
               <div style={{ maxWidth: '70%' }}>
@@ -251,8 +251,8 @@ const ChatPage: React.FC = () => {
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 3 }}>{msg.username}</div>
                 )}
                 <div style={{
-                  background: isOwn(msg) ? '#1e3a5f' : 'var(--raised)',
-                  border: `1px solid ${isOwn(msg) ? '#1e4a7f' : '#334155'}`,
+                  background: isOwn(msg) ? 'var(--accent-soft)' : 'var(--raised)',
+                  border: `1px solid ${isOwn(msg) ? '#1e4a7f' : 'var(--border-strong)'}`,
                   borderRadius: isOwn(msg) ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
                   padding: '8px 12px', fontSize: 'var(--fs-body)', color: 'var(--text-strong)', lineHeight: 1.5,
                 }}>
@@ -284,7 +284,7 @@ const ChatPage: React.FC = () => {
             <button
               onClick={handleSend}
               disabled={!input.trim() || sending}
-              style={{ background: input.trim() ? '#3b82f6' : 'var(--raised)', border: 'none', borderRadius: 10, color: input.trim() ? '#fff' : 'var(--text-faint)', cursor: input.trim() ? 'pointer' : 'not-allowed', fontSize: 'var(--fs-body)', fontWeight: 700, padding: '10px 20px' }}
+              style={{ background: input.trim() ? 'var(--link)' : 'var(--raised)', border: 'none', borderRadius: 10, color: input.trim() ? '#fff' : 'var(--text-faint)', cursor: input.trim() ? 'pointer' : 'not-allowed', fontSize: 'var(--fs-body)', fontWeight: 700, padding: '10px 20px' }}
             >
               {sending ? '…' : 'Send'}
             </button>

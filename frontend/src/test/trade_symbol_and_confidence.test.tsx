@@ -144,7 +144,7 @@ describe('microstructure strip', () => {
     // Was `'#94a3b8'`, now the token that equals it. Same branch, same
     // meaning — dim when the tick count is sufficient, amber when it is the
     // limiting factor — and now it follows the theme.
-    expect(src).toContain("color: enough ? 'var(--text-dim)' : '#ffb800'");
+    expect(src).toContain("color: enough ? 'var(--text-dim)' : 'var(--warn)'");
   });
 
   it('requires enough ticks that a single burst cannot read as 100%', async () => {

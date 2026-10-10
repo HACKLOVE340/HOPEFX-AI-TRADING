@@ -89,7 +89,7 @@ function EquityCurveChart({ points }: { points: { t: number; v: number }[] }) {
   const firstV = values[0] ?? 0;
   const lastV  = values[values.length - 1] ?? firstV;
   const up = lastV >= firstV;
-  const color = up ? '#00e676' : '#ff1744';
+  const color = up ? 'var(--gain)' : 'var(--loss)';
 
   const dd = computeDrawdown(values);
   const ddCoords = dd.map((d, i) => ({ x: coords[i]?.x ?? 0, y: H - Math.abs(d) * H * 0.4 }));
@@ -105,11 +105,11 @@ function EquityCurveChart({ points }: { points: { t: number; v: number }[] }) {
           </linearGradient>
         </defs>
         {[0, 0.25, 0.5, 0.75, 1].map((f) => (
-          <line key={f} x1={0} y1={H - f * H} x2={W} y2={H - f * H} stroke="#1e2d3d" strokeWidth={1} />
+          <line key={f} x1={0} y1={H - f * H} x2={W} y2={H - f * H} stroke='var(--border)' strokeWidth={1} />
         ))}
         <path d={fillPath} fill="url(#eq-fill)" />
         <path d={linePath} fill="none" stroke={color} strokeWidth={2} />
-        <path d={ddPath} fill="none" stroke="#ff1744" strokeWidth={1} strokeDasharray="3 3" opacity={0.4} />
+        <path d={ddPath} fill="none" stroke='var(--loss)' strokeWidth={1} strokeDasharray="3 3" opacity={0.4} />
       </svg>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, padding: '0 4px' }}>
         <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>
@@ -227,12 +227,12 @@ function TradeBreakdown({ trades }: { trades: Trade[] }) {
 
   const rows = [
     { label: 'Closed trades',  value: closed.length.toString(),                                    color: '#f1f5f9' },
-    { label: 'Wins',           value: wins.length.toString(),                                       color: '#00e676' },
-    { label: 'Losses',         value: losses.length.toString(),                                     color: '#ff1744' },
-    { label: 'Total P&L',      value: fmtPnl(totalPnl),                                            color: totalPnl >= 0 ? '#00e676' : '#ff1744' },
-    { label: 'Avg win',        value: fmtPnl(avgWin),                                              color: '#00e676' },
-    { label: 'Avg loss',       value: fmtPnl(avgLoss),                                             color: '#ff1744' },
-    { label: 'Profit factor',  value: profitFactor ? profitFactor.toFixed(2) : '—',               color: profitFactor && profitFactor >= 1.5 ? '#00e676' : '#ffb800' },
+    { label: 'Wins',           value: wins.length.toString(),                                       color: 'var(--gain)' },
+    { label: 'Losses',         value: losses.length.toString(),                                     color: 'var(--loss)' },
+    { label: 'Total P&L',      value: fmtPnl(totalPnl),                                            color: totalPnl >= 0 ? 'var(--gain)' : 'var(--loss)' },
+    { label: 'Avg win',        value: fmtPnl(avgWin),                                              color: 'var(--gain)' },
+    { label: 'Avg loss',       value: fmtPnl(avgLoss),                                             color: 'var(--loss)' },
+    { label: 'Profit factor',  value: profitFactor ? profitFactor.toFixed(2) : '—',               color: profitFactor && profitFactor >= 1.5 ? 'var(--gain)' : 'var(--warn)' },
   ];
 
   return (
@@ -407,7 +407,7 @@ const Performance: React.FC = () => {
                   className={`inline-flex min-h-[44px] items-center rounded px-3 text-[11px] font-semibold
                               cursor-pointer transition-colors duration-150 focus-visible:outline-none
                               focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-inset
-                              ${period === p ? 'bg-[#1e3a5f] text-[var(--link)]' : 'text-slate-600 hover:text-slate-300'}`}
+                              ${period === p ? 'bg-accent-soft text-[var(--link)]' : 'text-slate-600 hover:text-slate-300'}`}
                 >
                   {p.charAt(0).toUpperCase() + p.slice(1)}
                 </button>
@@ -456,7 +456,7 @@ const Performance: React.FC = () => {
               description="Make your first trade to start tracking equity curve, Sharpe ratio, win rate, and drawdown metrics."
               action={
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <Link to="/trade" style={{ padding: '8px 18px', background: '#3b82f6', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
+                  <Link to="/trade" style={{ padding: '8px 18px', background: 'var(--link)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
                     <Zap size="1em" aria-hidden /> Start Trading
                   </Link>
                   <Link to="/ai-strategy" style={{ padding: '8px 18px', background: 'transparent', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-dim)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-block' }}>
@@ -475,11 +475,11 @@ const Performance: React.FC = () => {
                     guarded — and this page's own strategy table guards
                     `total_trades` correctly — so the payload was known to
                     arrive partially populated. */}
-                <StatCard label="Total Trades"  value={pub.total_trades != null ? String(pub.total_trades) : '—'} sub="Paper trading" color="#60a5fa" to="/journal" toHint="the trade journal" />
-                <StatCard label="Win Rate"      value={pub.win_rate != null ? `${pub.win_rate}%` : '—'} sub={pub.win_rate == null ? 'Need 50+ trades' : 'Winning trades'} color={pub.win_rate != null && pub.win_rate >= 50 ? '#00e676' : '#ff1744'} to="/journal" toHint="the trades behind it" />
-                <StatCard label="Avg Return"    value={pub.avg_return_pct != null ? `${pub.avg_return_pct > 0 ? '+' : ''}${pub.avg_return_pct}%` : '—'} sub="Per trade" color={pub.avg_return_pct != null && pub.avg_return_pct >= 0 ? '#00e676' : '#ff1744'} to="/pnl" toHint="the P&L breakdown" />
-                <StatCard label="Sharpe"        value={pub.sharpe != null ? pub.sharpe.toString() : '—'} sub={pub.sharpe == null ? 'Need 50+ trades' : 'Annualised'} color="#a78bfa" to="/pnl" toHint="the return series" />
-                <StatCard label="Max Drawdown"  value={pub.max_drawdown_pct != null ? `${pub.max_drawdown_pct}%` : '—'} sub="Peak-to-trough" color="#ff1744" to="/pnl" toHint="the drawdown curve" />
+                <StatCard label="Total Trades"  value={pub.total_trades != null ? String(pub.total_trades) : '—'} sub="Paper trading" color='var(--focus)' to="/journal" toHint="the trade journal" />
+                <StatCard label="Win Rate"      value={pub.win_rate != null ? `${pub.win_rate}%` : '—'} sub={pub.win_rate == null ? 'Need 50+ trades' : 'Winning trades'} color={pub.win_rate != null && pub.win_rate >= 50 ? 'var(--gain)' : 'var(--loss)'} to="/journal" toHint="the trades behind it" />
+                <StatCard label="Avg Return"    value={pub.avg_return_pct != null ? `${pub.avg_return_pct > 0 ? '+' : ''}${pub.avg_return_pct}%` : '—'} sub="Per trade" color={pub.avg_return_pct != null && pub.avg_return_pct >= 0 ? 'var(--gain)' : 'var(--loss)'} to="/pnl" toHint="the P&L breakdown" />
+                <StatCard label="Sharpe"        value={pub.sharpe != null ? pub.sharpe.toString() : '—'} sub={pub.sharpe == null ? 'Need 50+ trades' : 'Annualised'} color="var(--ai-model)" to="/pnl" toHint="the return series" />
+                <StatCard label="Max Drawdown"  value={pub.max_drawdown_pct != null ? `${pub.max_drawdown_pct}%` : '—'} sub="Peak-to-trough" color='var(--loss)' to="/pnl" toHint="the drawdown curve" />
               </div>
               <div style={s.noteBox}>
                 <span style={{ color: 'var(--warn)', marginRight: 8 }}><Timer size="1em" aria-hidden /></span>
@@ -540,7 +540,7 @@ const Performance: React.FC = () => {
                         <div key={name} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', width: 80, flexShrink: 0 }}>{name}</span>
                           <div style={{ flex: 1, height: 6, background: 'var(--surface)', borderRadius: 4, overflow: 'hidden' }}>
-                            <div style={{ height: '100%', borderRadius: 4, background: '#475569', width: `${Math.abs(ret) / maxReturn * 100}%` }} />
+                            <div style={{ height: '100%', borderRadius: 4, background: 'var(--text-muted)', width: `${Math.abs(ret) / maxReturn * 100}%` }} />
                           </div>
                           <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', width: 60, textAlign: 'right', fontFamily: 'monospace' }}>+{ret.toFixed(1)}%</span>
                         </div>
@@ -660,7 +660,7 @@ const Performance: React.FC = () => {
       </div>
 
       <CrossLinkBar title="Related" style={{ marginTop: 24 }} links={[
-        { label: 'P&L Dashboard', icon: Banknote,  href: '/pnl',           color: '#60a5fa' },
+        { label: 'P&L Dashboard', icon: Banknote,  href: '/pnl',           color: 'var(--focus)' },
         { label: 'Portfolio', icon: Briefcase,       href: '/portfolio',     color: '#a78bfa' },
         { label: 'Trade Journal', icon: NotebookPen,   href: '/journal',       color: '#fbbf24' },
         { label: 'TCA', icon: BarChart3,             href: '/tca',           color: '#34d399' },
@@ -680,9 +680,9 @@ const s: Record<string, React.CSSProperties> = {
   title:       { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
   subtitle:    { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   tabBtn:      { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 12px' },
-  tabBtnActive:{ background: '#1e3a5f', border: '1px solid #3b82f6', color: 'var(--link)' },
+  tabBtnActive:{ background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
   refreshBtn:  { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 12px' },
-  errorBox:    { background: '#450a0a', border: '1px solid #7f1d1d', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', padding: '12px 16px', marginBottom: 16 },
+  errorBox:    { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', padding: '12px 16px', marginBottom: 16 },
   statsGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20 },
   statCard:    { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' },
   statLabel:   { fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.08em' },

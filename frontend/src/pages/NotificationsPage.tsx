@@ -183,8 +183,8 @@ const NotificationsPage: React.FC = () => {
           </button>
           {(['all', 'unread'] as const).map(f => (
             <button key={f} onClick={() => setFilter(f)} style={{
-              background: filter === f ? '#1e3a5f' : 'var(--raised)',
-              border: `1px solid ${filter === f ? '#3b82f6' : '#334155'}`,
+              background: filter === f ? 'var(--accent-soft)' : 'var(--raised)',
+              border: `1px solid ${filter === f ? 'var(--link)' : 'var(--border-strong)'}`,
               borderRadius: 8, color: filter === f ? 'var(--link)' : 'var(--text-muted)',
               cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '6px 14px',
             }}>
@@ -219,7 +219,7 @@ const NotificationsPage: React.FC = () => {
           onClick={() => { if (!n.read) markRead(n.id); }}
           style={{
             background: n.read ? 'var(--surface)' : '#0f1e35',
-            border: `1px solid ${n.read ? '#1e293b' : '#1e3a5f'}`,
+            border: `1px solid ${n.read ? 'var(--raised)' : 'var(--accent-soft)'}`,
             borderRadius: 10, padding: '14px 16px', marginBottom: 10,
             cursor: n.read ? 'default' : 'pointer',
             display: 'flex', gap: 14, alignItems: 'flex-start',
@@ -233,7 +233,7 @@ const NotificationsPage: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
               <div style={{ fontWeight: n.read ? 500 : 700, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{n.title}</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                {!n.read && <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#3b82f6', display: 'inline-block' }} />}
+                {!n.read && <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--link)', display: 'inline-block' }} />}
                 <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{fmtDateTime(n.created_at)}</span>
                 <button
                   onClick={e => { e.stopPropagation(); deleteNotif(n.id); }}
@@ -245,7 +245,7 @@ const NotificationsPage: React.FC = () => {
             <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.5 }}>{n.message}</div>
             <div style={{ display: 'flex', gap: 8, marginTop: 6, alignItems: 'center' }}>
               {n.link && (
-                <a href={n.link} style={{ fontSize: 'var(--fs-body)', color: '#3b82f6', display: 'inline-block' }}>
+                <a href={n.link} style={{ fontSize: 'var(--fs-body)', color: 'var(--link)', display: 'inline-block' }}>
                   View details →
                 </a>
               )}

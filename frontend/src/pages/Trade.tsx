@@ -30,8 +30,8 @@ import { CrossLinkBar } from '../components/CrossLinkBar';
 import { useStore, selectWsStatus, useHasHydrated, selectIsAuth, selectSignals, selectRiskSnapshot, selectFeedLive } from '../store';
 
 const TRADE_CROSS_LINKS = [
-  { label: 'Trading Terminal', href: '/terminal',       icon: Monitor, color: '#3b82f6' },
-  { label: 'Dashboard',        href: '/dashboard',      icon: BarChart3, color: '#60a5fa' },
+  { label: 'Trading Terminal', href: '/terminal',       icon: Monitor, color: 'var(--link)' },
+  { label: 'Dashboard',        href: '/dashboard',      icon: BarChart3, color: 'var(--focus)' },
   { label: 'Watchlist',        href: '/watchlist',      icon: Eye,  color: '#34d399' },
   { label: 'Risk Calculator',  href: '/risk-calculator',icon: Shield,  color: '#f59e0b' },
   { label: 'Trade Journal',    href: '/journal',        icon: NotebookPen, color: 'var(--ai-model)' },
@@ -97,8 +97,8 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
         'hover-lift flex flex-col gap-1.5 px-3 py-2.5 rounded-lg border text-left transition-all',
         'min-w-[148px] flex-shrink-0',
         selected
-          ? 'bg-[#1e3a5f] border-[#3b82f6] shadow-[0_0_0_1px_#3b82f6]'
-          : 'bg-[var(--surface)] border-[var(--border)] hover:border-[#334155]',
+          ? 'bg-accent-soft border-accent shadow-[0_0_0_1px_#3b82f6]'
+          : 'bg-[var(--surface)] border-[var(--border)] hover:border-[var(--border-strong)]',
       )}
     >
       {/* Symbol + change badge */}
@@ -130,7 +130,7 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
         <div className="flex gap-3 text-[10px] tabular-nums">
           <div className="flex flex-col gap-0.5">
             <span className="text-[8px] text-slate-600 uppercase">Bid</span>
-            <span className="text-[#ff3b5c] font-semibold">{fmtPrice(tick.bid)}</span>
+            <span className="text-loss font-semibold">{fmtPrice(tick.bid)}</span>
           </div>
           <div className="flex flex-col gap-0.5">
             <span className="text-[8px] text-slate-600 uppercase">Ask</span>
@@ -165,9 +165,9 @@ const BrokerStatusBanner: React.FC = () => {
   if (account || feedLive) return null;
 
   return (
-    <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#ffb800]/10 border border-[#ffb800]/30 text-[11px]">
-      <span className="text-[#ffb800] font-bold"><AlertTriangle size="1em" aria-hidden /></span>
-      <span className="text-[#ffb800] font-semibold">
+    <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-warn border border-warn text-[11px]">
+      <span className="text-warn font-bold"><AlertTriangle size="1em" aria-hidden /></span>
+      <span className="text-warn font-semibold">
         Paper trading broker is initialising — orders will be accepted once ready.
         The account bar will populate automatically.
       </span>
@@ -209,7 +209,7 @@ const AccountBar: React.FC = () => {
           value: fmtMarginLevel(account.margin_level, account.margin_used),
           color:
             marginLevelIsSafe(account.margin_level) ? 'text-[var(--bull)]' :
-            (account.margin_level ?? 300) > 100 ? 'text-[#ffb800]' : 'text-[var(--bear)]',
+            (account.margin_level ?? 300) > 100 ? 'text-warn' : 'text-[var(--bear)]',
         },
       ].map(({ label, value, color }) => (
         <div key={label} className="flex flex-col gap-0.5">
@@ -222,7 +222,7 @@ const AccountBar: React.FC = () => {
         <span
           className={cn(
             'w-1.5 h-1.5 rounded-full',
-            feedLive ? 'bg-[var(--bull)] animate-pulse' : 'bg-[#ffb800]',
+            feedLive ? 'bg-[var(--bull)] animate-pulse' : 'bg-warn',
           )}
         />
         <span className="text-[10px] text-slate-500 capitalize">
@@ -346,7 +346,7 @@ const AISignalPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
             <div className="flex flex-col gap-0.5 flex-1 min-w-0">
               <div className="flex gap-3 text-[10px] tabular-nums">
                 <span className="text-slate-500">Entry <span className="text-slate-300">{fmtPrice(sig.entry_price)}</span></span>
-                <span className="text-[#ff3b5c]">SL {fmtPrice(sig.stop_loss)}</span>
+                <span className="text-loss">SL {fmtPrice(sig.stop_loss)}</span>
                 <span className="text-[var(--bull)]">TP {fmtPrice(sig.take_profit)}</span>
               </div>
               <div className="flex items-center gap-2">
@@ -355,7 +355,7 @@ const AISignalPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
                     className="h-1 rounded transition-all"
                     style={{
                       width: `${conf}%`,
-                      background: conf >= 75 ? 'var(--bull)' : conf >= 55 ? '#ffb800' : 'var(--bear)',
+                      background: conf >= 75 ? 'var(--bull)' : conf >= 55 ? 'var(--warn)' : 'var(--bear)',
                     }}
                   />
                 </div>
@@ -417,8 +417,8 @@ function BottomSection() {
             className={cn(
               'px-3 py-1 rounded text-[11px] font-semibold border transition-colors',
               tab === id
-                ? 'bg-[#1e3a5f] border-[#3b82f6] text-[var(--link)]'
-                : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[#334155]',
+                ? 'bg-accent-soft border-accent text-[var(--link)]'
+                : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[var(--border-strong)]',
             )}
           >
             {label}
@@ -557,7 +557,7 @@ const Trade: React.FC = () => {
           <div className="flex flex-wrap items-center gap-1.5">
             <Link
               to="/watchlist"
-              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[#0c1a2e] border border-[#1e3a5f] text-[var(--focus)] hover:bg-[#1e3a5f]/40 transition-colors min-h-[36px]"
+              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[#0c1a2e] border border-accent-soft text-[var(--focus)] hover:bg-[#1e3a5f]/40 transition-colors min-h-[36px]"
               style={{ textDecoration: 'none' }}
             >
               <Eye size="1em" aria-hidden /> <span className="hidden xs:inline ml-1">Watchlist</span>
@@ -571,7 +571,7 @@ const Trade: React.FC = () => {
             </Link>
             <Link
               to="/risk-calculator"
-              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[#1e293b] border border-[#334155] text-[var(--text-dim)] hover:bg-[#334155]/40 transition-colors min-h-[36px]"
+              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-semibold bg-[var(--raised)] border border-[var(--border-strong)] text-[var(--text-dim)] hover:bg-[var(--border-strong)]/40 transition-colors min-h-[36px]"
               style={{ textDecoration: 'none' }}
             >
               <Shield size="1em" aria-hidden /> <span className="hidden xs:inline ml-1">Risk Calc</span>

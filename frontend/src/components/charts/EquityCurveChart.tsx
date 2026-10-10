@@ -5,7 +5,8 @@
  * Rendered with lightweight-charts v5 — no recharts dependency.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { tokenColor } from '../../lib/tokenColor';
 import {
   createChart, AreaSeries, HistogramSeries,
 } from 'lightweight-charts';
@@ -51,17 +52,17 @@ export function EquityCurveChart() {
     if (!containerRef.current) return;
 
     const chart = createChart(containerRef.current, {
-      layout:    { background: { color: '#060d18' }, textColor: '#64748b' },
-      grid:      { vertLines: { color: '#0d1421' }, horzLines: { color: '#0d1421' } },
-      rightPriceScale: { borderColor: '#1e2d3d' },
-      leftPriceScale:  { borderColor: '#1e2d3d', visible: true, scaleMargins: { top: 0.8, bottom: 0 } },
-      timeScale: { borderColor: '#1e2d3d', timeVisible: false },
+      layout:    { background: { color: '#060d18' }, textColor: tokenColor('--text-muted') },
+      grid:      { vertLines: { color: tokenColor('--surface') }, horzLines: { color: tokenColor('--surface') } },
+      rightPriceScale: { borderColor: tokenColor('--border') },
+      leftPriceScale:  { borderColor: tokenColor('--border'), visible: true, scaleMargins: { top: 0.8, bottom: 0 } },
+      timeScale: { borderColor: tokenColor('--border'), timeVisible: false },
       height: containerRef.current.clientHeight || 260,
       width:  containerRef.current.clientWidth,
     });
 
     const equitySeries = chart.addSeries(AreaSeries, {
-      lineColor:   '#00d4ff',
+      lineColor:   tokenColor('--accent'),
       topColor:    'rgba(0,212,255,0.20)',
       bottomColor: 'rgba(0,212,255,0)',
       lineWidth:   2,
@@ -147,7 +148,7 @@ export function EquityCurveChart() {
     const startEquity = equityData[0]?.value ?? 0;
     priceLineRef.current = equitySerRef.current.createPriceLine({
       price:              startEquity,
-      color:              '#1e2d3d',
+      color:              tokenColor('--border'),
       lineWidth:          1,
       lineStyle:          2,
       axisLabelVisible:   false,
@@ -180,9 +181,9 @@ export function EquityCurveChart() {
           style={{
             padding: '2px 7px', borderRadius: 4, fontSize: 'var(--fs-micro)', fontWeight: 700,
             fontFamily: 'monospace', cursor: 'pointer', letterSpacing: 0.5,
-            border: `1px solid ${range === r ? '#3b82f6' : '#1e293b'}`,
+            border: `1px solid ${range === r ? tokenColor('--link') : 'var(--raised)'}`,
             background: range === r ? 'rgba(59,130,246,0.15)' : 'transparent',
-            color: range === r ? 'var(--link)' : '#475569',
+            color: range === r ? 'var(--link)' : 'var(--text-muted)',
             transition: 'all 0.15s ease',
           }}
         >
@@ -195,8 +196,8 @@ export function EquityCurveChart() {
   const headerRight = (
     <div className="flex items-center gap-4">
       {rangeSelector}
-      <MetricTile label="Return" to="/performance" toHint="performance detail" value={fmtPct(totalReturn)} valueColor={totalReturn >= 0 ? '#00e676' : '#ff1744'} compact />
-      <MetricTile label="Sharpe" to="/performance" toHint="risk-adjusted performance"  value={perf ? fmtRatio(perf.sharpe_ratio)  : '—'} valueColor="#00d4ff" compact />
+      <MetricTile label="Return" to="/performance" toHint="performance detail" value={fmtPct(totalReturn)} valueColor={totalReturn >= 0 ? tokenColor('--bull') : tokenColor('--bear')} compact />
+      <MetricTile label="Sharpe" to="/performance" toHint="risk-adjusted performance"  value={perf ? fmtRatio(perf.sharpe_ratio)  : '—'} valueColor={tokenColor('--accent')} compact />
       <MetricTile label="Sortino" to="/performance" toHint="risk-adjusted performance" value={perf ? fmtRatio(perf.sortino_ratio) : '—'} valueColor="#a855f7" compact />
       <MetricTile label="Max DD" to="/performance" toHint="the drawdown curve"  value={perf ? `${maxDD.toFixed(1)}%`        : '—'} valueColor="#ff3b5c" compact />
     </div>
@@ -216,8 +217,8 @@ export function EquityCurveChart() {
 
           {perf && (
             <div className="flex items-center gap-6 px-4 py-2.5 border-t border-[var(--border)] shrink-0">
-              <MetricTile label="Win Rate" to="/journal" toHint="the trades behind it"      value={fmtPctRaw(perf.win_rate, 1)} valueColor="#00e676" compact />
-              <MetricTile label="Profit Factor" to="/journal" toHint="the trades behind it" value={fmtRatio(perf.profit_factor)}            valueColor="#00d4ff" compact />
+              <MetricTile label="Win Rate" to="/journal" toHint="the trades behind it"      value={fmtPctRaw(perf.win_rate, 1)} valueColor={tokenColor('--bull')} compact />
+              <MetricTile label="Profit Factor" to="/journal" toHint="the trades behind it" value={fmtRatio(perf.profit_factor)}            valueColor={tokenColor('--accent')} compact />
               <MetricTile label="Total Trades" to="/journal" toHint="the trade journal"  value={perf.total_trades?.toString() ?? '—'}            compact />
               <MetricTile label="Avg Trade" to="/journal" toHint="the trade journal"     value={fmtPrice(perf.avg_trade_pnl, 2)}        valueColor={pnlColor(perf.avg_trade_pnl)} compact />
               <MetricTile label="CVaR 95%" to="/risk-calculator" toHint="the Risk Calculator"      value={fmtPct(perf.cvar_95, 1)} valueColor="#ff3b5c" compact />

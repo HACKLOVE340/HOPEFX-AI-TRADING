@@ -15,7 +15,8 @@
  */
 
 import { PageShell } from '../components/system/PageShell';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react'
+import { tokenColor } from '../lib/tokenColor';
 import { Link, useNavigate } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
 import { AlertTriangle, ArrowRight, BarChart3, BookOpen, Brain, Briefcase, Calculator, Calendar, CheckCircle2, ChevronRight, DollarSign, Eye, Globe, Inbox, LineChart, Link2, Radar, Radiation, Radio, Repeat, Rewind, Shield, TrendingUp, Trophy, Zap } from 'lucide-react';
@@ -186,7 +187,7 @@ const TickerItem: React.FC<{ sym: string }> = ({ sym }) => {
         {tick ? fmtPct(tick.change_pct) : '—'}
       </span>
       {tick && (
-        <span style={{ fontSize: 'var(--fs-micro)', color: '#475569', marginTop: 1 }}>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', marginTop: 1 }}>
           {fmt(tick.bid, decimals)} / {fmt(tick.ask, decimals)}
         </span>
       )}
@@ -239,22 +240,22 @@ const EquityChart: React.FC<{ data: EquityPoint[] }> = ({ data }) => {
 
     const chart = createChart(containerRef.current, {
       layout: {
-        background: { type: ColorType.Solid, color: '#0f172a' },
-        textColor: '#64748b',
+        background: { type: ColorType.Solid, color: tokenColor('--sunken') },
+        textColor: tokenColor('--text-muted'),
       },
       grid: {
-        vertLines: { color: '#1e293b' },
-        horzLines: { color: '#1e293b' },
+        vertLines: { color: tokenColor('--raised') },
+        horzLines: { color: tokenColor('--raised') },
       },
       crosshair: { mode: 1 },
-      rightPriceScale: { borderColor: '#334155' },
-      timeScale: { borderColor: '#334155', timeVisible: true },
+      rightPriceScale: { borderColor: tokenColor('--border-strong') },
+      timeScale: { borderColor: tokenColor('--border-strong'), timeVisible: true },
       width:  containerRef.current.clientWidth,
       height: 240,
     });
 
     const series = chart.addSeries(AreaSeries, {
-      lineColor:   '#3b82f6',
+      lineColor:   tokenColor('--link'),
       topColor:    'rgba(59,130,246,0.25)',
       bottomColor: 'rgba(59,130,246,0.0)',
       lineWidth:   2,
@@ -441,7 +442,7 @@ const SignalsPanel: React.FC = () => {
             <span style={s.signalKey}>Model</span>
             <span style={{ ...s.signalVal, color: 'var(--text-dim)' }}>{sig.model}</span>
           </div>
-          <div style={{ background: '#1e293b', borderRadius: 4, height: 4, marginTop: 8 }}>
+          <div style={{ background: 'var(--raised)', borderRadius: 4, height: 4, marginTop: 8 }}>
             <div style={{ width: `${sig.confidence * 100}%`, height: 4, borderRadius: 4, background: sig.confidence > 0.75 ? 'var(--gain)' : sig.confidence > 0.55 ? 'var(--warn)' : 'var(--loss)', transition: 'width 0.4s ease' }} />
           </div>
         </div>
@@ -490,7 +491,7 @@ const MlAccuracyCard: React.FC = () => {
   }
   if (!data) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#475569', fontSize: 'var(--fs-body)', padding: '16px 0' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: '16px 0' }}>
         <Spinner size="sm" /> Loading model metrics…
       </div>
     );
@@ -507,7 +508,7 @@ const MlAccuracyCard: React.FC = () => {
 
   if (safeAccuracy === 0 && safeTotalSigs === 0) {
     return (
-      <p style={{ color: '#475569', fontSize: 'var(--fs-body)', padding: '16px 0' }}>
+      <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: '16px 0' }}>
         {data.note || 'No model metrics available yet.'}
       </p>
     );
@@ -532,7 +533,7 @@ const MlAccuracyCard: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
         <div>
           <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text)' }}>{data.model_id ?? 'Model'}</div>
-          <div style={{ fontSize: 'var(--fs-label)', color: '#475569', marginTop: 2 }}>
+          <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>
             {safeTotalSigs.toLocaleString()} signals · evaluated {evaluatedLabel}
           </div>
         </div>
@@ -558,9 +559,9 @@ const MlAccuracyCard: React.FC = () => {
         ))}
       </div>
       {data.note && (
-        <div style={{ fontSize: 'var(--fs-label)', color: '#475569', marginTop: 10, fontStyle: 'italic' }}>{data.note}</div>
+        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 10, fontStyle: 'italic' }}>{data.note}</div>
       )}
-      <div style={{ background: '#0f172a', borderRadius: 4, height: 6, marginTop: 12 }}>
+      <div style={{ background: 'var(--sunken)', borderRadius: 4, height: 6, marginTop: 12 }}>
         <div style={{
           width: `${Math.min(safeAccuracy * 100, 100)}%`, height: 6, borderRadius: 4,
           background: safeAccuracy >= 0.60 ? 'var(--gain)' : 'var(--warn)',
@@ -605,16 +606,16 @@ const MarketRegimePanel: React.FC = () => {
   // that does not name a regime as no regime data.
   if (err || !regime?.regime) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#475569', fontSize: 'var(--fs-body)'}}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
         {err || loaded ? 'Regime data unavailable.' : <><Spinner size="sm" /> Loading…</>}
       </div>
     );
   }
 
   const regimeColor =
-    regime.regime === 'trending_up'   ? '#4ade80' :
-    regime.regime === 'trending_down' ? '#f87171' :
-    regime.regime === 'ranging'       ? '#fbbf24' : '#94a3b8';
+    regime.regime === 'trending_up'   ? tokenColor('--gain') :
+    regime.regime === 'trending_down' ? tokenColor('--loss') :
+    regime.regime === 'ranging'       ? tokenColor('--warn') : tokenColor('--text-dim');
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 16 }}>
@@ -692,8 +693,8 @@ const RiskSnapshotPanel: React.FC = () => {
         },
       ].map(({ label, value, warn }) => (
         <div key={label} style={{
-          background: warn ? 'rgba(248,113,113,0.08)' : '#0f172a',
-          border: `1px solid ${warn ? 'var(--loss)' : '#1e293b'}`,
+          background: warn ? 'rgba(248,113,113,0.08)' : 'var(--sunken)',
+          border: `1px solid ${warn ? 'var(--loss)' : 'var(--raised)'}`,
           borderRadius: 8, padding: '10px 14px',
         }}>
           <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>{label}</div>
@@ -730,19 +731,19 @@ const QuickNav: React.FC = () => (
         className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500
                    focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
         style={{
-          background: '#0f172a', border: '1px solid #334155', borderRadius: 8,
+          background: 'var(--sunken)', border: '1px solid var(--border-strong)', borderRadius: 8,
           minHeight: 44, padding: '0 14px', color: 'var(--text-dim)',
           fontSize: 'var(--fs-body)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6,
           textDecoration: 'none', cursor: 'pointer',
           transition: 'border-color 0.15s, color 0.15s',
         }}
         onMouseEnter={e => {
-          (e.currentTarget as HTMLAnchorElement).style.borderColor = '#3b82f6';
-          (e.currentTarget as HTMLAnchorElement).style.color = '#60a5fa';
+          (e.currentTarget as HTMLAnchorElement).style.borderColor = tokenColor('--link');
+          (e.currentTarget as HTMLAnchorElement).style.color = tokenColor('--link');
         }}
         onMouseLeave={e => {
-          (e.currentTarget as HTMLAnchorElement).style.borderColor = '#334155';
-          (e.currentTarget as HTMLAnchorElement).style.color = '#94a3b8';
+          (e.currentTarget as HTMLAnchorElement).style.borderColor = tokenColor('--border-strong');
+          (e.currentTarget as HTMLAnchorElement).style.color = tokenColor('--text-dim');
         }}
       >
         {React.createElement(icon, { size: 14, strokeWidth: 1.75, 'aria-hidden': true })} {label}
@@ -765,12 +766,12 @@ const WsBadge: React.FC = () => {
   const stalled    = status === 'connected' && !feedLive;
 
   const colors: Record<string, string> = {
-    connected:    '#22c55e',
-    connecting:   '#fbbf24',
-    disconnected: '#64748b',
-    error:        '#f87171',
+    connected:    tokenColor('--gain'),
+    connecting:   tokenColor('--warn'),
+    disconnected: tokenColor('--text-muted'),
+    error:        tokenColor('--loss'),
   };
-  const dot = stalled ? '#ffb800' : (colors[status] ?? '#64748b');
+  const dot = stalled ? '#ffb800' : (colors[status] ?? tokenColor('--text-muted'));
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
@@ -866,7 +867,7 @@ const Dashboard: React.FC = () => {
             )}
             <Link
               to="/performance"
-              className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-[#3b82f6]
+              className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-accent
                          no-underline cursor-pointer transition-colors duration-150
                          hover:text-[var(--link)] focus-visible:outline-none focus-visible:ring-2
                          focus-visible:ring-sky-500"
@@ -902,7 +903,7 @@ const Dashboard: React.FC = () => {
             <h2 style={s.cardTitle}>Open Positions</h2>
             <Link
               to="/portfolio"
-              className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-[#3b82f6]
+              className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-accent
                          no-underline cursor-pointer transition-colors duration-150
                          hover:text-[var(--link)] focus-visible:outline-none focus-visible:ring-2
                          focus-visible:ring-sky-500"
@@ -917,7 +918,7 @@ const Dashboard: React.FC = () => {
             <h2 style={s.cardTitle}>Active Signals</h2>
             <Link
               to="/ai-strategy"
-              className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-[#3b82f6]
+              className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-accent
                          no-underline cursor-pointer transition-colors duration-150
                          hover:text-[var(--link)] focus-visible:outline-none focus-visible:ring-2
                          focus-visible:ring-sky-500"
@@ -933,7 +934,7 @@ const Dashboard: React.FC = () => {
         <div style={s.card}>
           <div style={{ ...s.cardHeader, marginBottom: 12 }}>
             <h2 style={s.cardTitle}>Market Regime — XAU/USD</h2>
-            <Link to="/ai-chart" className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-[#3b82f6] no-underline cursor-pointer transition-colors duration-150 hover:text-[var(--link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
+            <Link to="/ai-chart" className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-accent no-underline cursor-pointer transition-colors duration-150 hover:text-[var(--link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
               AI Chart <ArrowRight size={12} strokeWidth={2} aria-hidden />
             </Link>
           </div>
@@ -942,7 +943,7 @@ const Dashboard: React.FC = () => {
         <div style={s.card}>
           <div style={{ ...s.cardHeader, marginBottom: 12 }}>
             <h2 style={s.cardTitle}>Risk Snapshot</h2>
-            <Link to="/risk-calculator" className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-[#3b82f6] no-underline cursor-pointer transition-colors duration-150 hover:text-[var(--link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
+            <Link to="/risk-calculator" className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-accent no-underline cursor-pointer transition-colors duration-150 hover:text-[var(--link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
               Calculator <ArrowRight size={12} strokeWidth={2} aria-hidden />
             </Link>
           </div>
@@ -953,7 +954,7 @@ const Dashboard: React.FC = () => {
       <div style={s.card}>
         <div style={{ ...s.cardHeader, marginBottom: 12 }}>
           <h2 style={s.cardTitle}>ML Model Accuracy</h2>
-          <Link to="/performance" className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-[#3b82f6] no-underline cursor-pointer transition-colors duration-150 hover:text-[var(--link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
+          <Link to="/performance" className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-accent no-underline cursor-pointer transition-colors duration-150 hover:text-[var(--link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
               Performance <ArrowRight size={12} strokeWidth={2} aria-hidden />
             </Link>
         </div>
@@ -966,14 +967,14 @@ const Dashboard: React.FC = () => {
       </div>
 
       <CrossLinkBar title="Explore" links={[
-        { label: 'Trade',           href: '/trade',            icon: Zap, color: '#3b82f6' },
-        { label: 'Portfolio',       href: '/portfolio',        icon: Briefcase, color: '#4ade80' },
+        { label: 'Trade',           href: '/trade',            icon: Zap, color: tokenColor('--link') },
+        { label: 'Portfolio',       href: '/portfolio',        icon: Briefcase, color: tokenColor('--gain') },
         { label: 'AI Charts',       href: '/ai-chart',         icon: TrendingUp, color: '#06b6d4' },
-        { label: 'Signals',         href: '/signals',          icon: Radio, color: '#a78bfa' },
-        { label: 'Risk Calculator', href: '/risk-calculator',  icon: Calculator, color: '#f59e0b' },
-        { label: 'Economic Calendar',href: '/calendar',        icon: Calendar, color: '#f97316' },
-        { label: 'Leaderboard',     href: '/leaderboard',      icon: Trophy, color: '#fbbf24' },
-        { label: 'Performance',     href: '/performance',      icon: BarChart3, color: '#22c55e' },
+        { label: 'Signals',         href: '/signals',          icon: Radio, color: tokenColor('--ai-model') },
+        { label: 'Risk Calculator', href: '/risk-calculator',  icon: Calculator, color: tokenColor('--warn') },
+        { label: 'Economic Calendar',href: '/calendar',        icon: Calendar, color: tokenColor('--warn') },
+        { label: 'Leaderboard',     href: '/leaderboard',      icon: Trophy, color: tokenColor('--warn') },
+        { label: 'Performance',     href: '/performance',      icon: BarChart3, color: tokenColor('--gain') },
       ]} />
 
     </PageShell>
@@ -986,60 +987,60 @@ const s: Record<string, React.CSSProperties> = {
   // Responsive page padding — overridden by media queries via className below
   page:       { padding: '12px', maxWidth: 1280, margin: '0 auto', width: '100%' },
   header:     { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
-  heading:    { fontSize: 22, fontWeight: 700, color: '#f8fafc', margin: 0 },
-  subheading: { fontSize: 13, color: '#64748b', margin: '2px 0 0' },
+  heading:    { fontSize: 22, fontWeight: 700, color: tokenColor('--text-strong'), margin: 0 },
+  subheading: { fontSize: 13, color: tokenColor('--text-muted'), margin: '2px 0 0' },
 
   // Ticker: no overflow here — wrapper div handles scroll
-  ticker:       { display: 'flex', gap: 0, background: '#0f172a', borderRadius: 10, border: '1px solid #1e293b' },
+  ticker:       { display: 'flex', gap: 0, background: tokenColor('--sunken'), borderRadius: 10, border: '1px solid #1e293b' },
   tickerItem:   { display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 110, padding: '10px 14px', borderRight: '1px solid #1e293b' },
-  tickerSymbol: { fontSize: 10, color: '#64748b', fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase' },
-  tickerPrice:  { fontSize: 16, fontWeight: 700, color: '#f8fafc', margin: '3px 0' },
+  tickerSymbol: { fontSize: 10, color: tokenColor('--text-muted'), fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase' },
+  tickerPrice:  { fontSize: 16, fontWeight: 700, color: tokenColor('--text-strong'), margin: '3px 0' },
   tickerChange: { fontSize: 12, fontWeight: 600 },
 
   // Stats row: see `.stat-row` in index.css. It is a class, not a style here,
   // because the column count has to follow the width of the row's own
   // container, and an inline style cannot carry a container query.
-  statCard:          { background: '#1e293b', border: '1px solid #334155', borderRadius: 10, padding: '10px 12px' },
+  statCard:          { background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 10, padding: '10px 12px' },
   statCardHighlight: { border: '1px solid #3b82f6', boxShadow: '0 0 12px rgba(59,130,246,0.15)' },
-  statLabel:         { fontSize: 10, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
-  statValue:         { fontSize: 18, fontWeight: 700, color: '#f8fafc' },
-  statSub:           { fontSize: 11, color: '#94a3b8', marginTop: 2 },
+  statLabel:         { fontSize: 10, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
+  statValue:         { fontSize: 18, fontWeight: 700, color: tokenColor('--text-strong') },
+  statSub:           { fontSize: 11, color: tokenColor('--text-dim'), marginTop: 2 },
 
-  card:       { background: '#1e293b', border: '1px solid #334155', borderRadius: 10, padding: '14px 14px', marginBottom: 12 },
+  card:       { background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 10, padding: '14px 14px', marginBottom: 12 },
   cardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   // Rendered as <h2>. Every section title used to be a <span>, so the page
   // offered one landmark — the <h1> from PageHeader — and no way for a screen
   // reader to move between its seven regions (F173). `margin: 0` and the
   // explicit size neutralise the h2 defaults, so this is a semantic change with
   // no visual one.
-  cardTitle:  { fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, margin: 0 },
+  cardTitle:  { fontSize: 11, fontWeight: 600, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, margin: 0 },
 
   // twoCol: single column on mobile, 2 cols on sm+ — achieved via className
   twoCol: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: 12, marginBottom: 12 },
 
   table: { width: '100%', borderCollapse: 'collapse' },
-  th:    { textAlign: 'left', fontSize: 10, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, padding: '6px 8px', borderBottom: '1px solid #334155', whiteSpace: 'nowrap' },
+  th:    { textAlign: 'left', fontSize: 10, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, padding: '6px 8px', borderBottom: '1px solid #334155', whiteSpace: 'nowrap' },
   tr:    { borderBottom: '1px solid #0f172a' },
-  td:    { padding: '9px 8px', fontSize: 13, color: '#cbd5e1', whiteSpace: 'nowrap' },
-  empty: { color: '#64748b', fontSize: 13, margin: '8px 0' },
+  td:    { padding: '9px 8px', fontSize: 13, color: tokenColor('--text'), whiteSpace: 'nowrap' },
+  empty: { color: tokenColor('--text-muted'), fontSize: 13, margin: '8px 0' },
 
   // signalGrid: single col on mobile, 2 cols on sm+
   signalGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 10 },
-  signalCard:   { background: '#0f172a', border: '1px solid #1e293b', borderRadius: 8, padding: '12px 14px' },
+  signalCard:   { background: tokenColor('--sunken'), border: '1px solid #1e293b', borderRadius: 8, padding: '12px 14px' },
   signalHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  signalSymbol: { fontSize: 14, fontWeight: 700, color: '#e2e8f0' },
+  signalSymbol: { fontSize: 14, fontWeight: 700, color: tokenColor('--text') },
   signalBadge:  { fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 4, letterSpacing: 0.5 },
   signalRow:    { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 },
-  signalKey:    { fontSize: 11, color: '#64748b', minWidth: 72 },
-  signalVal:    { fontSize: 12, fontWeight: 600, color: '#e2e8f0' },
+  signalKey:    { fontSize: 11, color: tokenColor('--text-muted'), minWidth: 72 },
+  signalVal:    { fontSize: 12, fontWeight: 600, color: tokenColor('--text') },
 
   mlGrid:    { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(160px, 100%), 1fr))', gap: 10 },
-  mlCard:    { background: '#0f172a', border: '1px solid #1e293b', borderRadius: 8, padding: '12px 14px' },
-  mlName:    { fontSize: 13, fontWeight: 600, color: '#e2e8f0', marginBottom: 10 },
+  mlCard:    { background: tokenColor('--sunken'), border: '1px solid #1e293b', borderRadius: 8, padding: '12px 14px' },
+  mlName:    { fontSize: 13, fontWeight: 600, color: tokenColor('--text'), marginBottom: 10 },
   mlMetrics: { display: 'flex', gap: 16 },
   mlMetric:  { display: 'flex', flexDirection: 'column', gap: 2 },
-  mlKey:     { fontSize: 10, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5 },
-  mlVal:     { fontSize: 16, fontWeight: 700, color: '#f8fafc' },
+  mlKey:     { fontSize: 10, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5 },
+  mlVal:     { fontSize: 16, fontWeight: 700, color: tokenColor('--text-strong') },
 };
 
 export default Dashboard;

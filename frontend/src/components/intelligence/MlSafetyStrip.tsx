@@ -89,7 +89,7 @@ export const MlSafetyStrip: React.FC = () => {
         <span style={{
           fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px', borderRadius: 5,
           textTransform: 'uppercase', letterSpacing: '0.06em',
-          color: statusTone === 'ok' ? '#22c55e' : statusTone === 'warn' ? 'var(--warn)' : 'var(--loss)',
+          color: statusTone === 'ok' ? 'var(--gain)' : statusTone === 'warn' ? 'var(--warn)' : 'var(--loss)',
           background: statusTone === 'ok' ? 'rgba(34,197,94,0.12)' : statusTone === 'warn' ? 'rgba(251,191,36,0.12)' : 'rgba(248,113,113,0.12)',
           border: `1px solid ${statusTone === 'ok' ? 'rgba(34,197,94,0.3)' : statusTone === 'warn' ? 'rgba(251,191,36,0.3)' : 'rgba(248,113,113,0.3)'}`,
         }}>

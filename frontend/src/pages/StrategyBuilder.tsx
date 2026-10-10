@@ -89,7 +89,7 @@ const StrategyBuilder: React.FC = () => {
 
       {loading && <div style={{ color: 'var(--text-muted)', padding: 20 }}>Loading templates…</div>}
       {!loading && err && (
-        <div style={{ padding: '12px 16px', background: '#2a1215', border: '1px solid #7f1d1d', borderRadius: 8, color: '#fca5a5', marginBottom: 16 }}>{err}</div>
+        <div style={{ padding: '12px 16px', background: '#2a1215', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>{err}</div>
       )}
 
       {showCatalog && (
@@ -113,7 +113,7 @@ const StrategyBuilder: React.FC = () => {
             <div style={{ color: 'var(--text-muted)' }}>No templates available.</div>
           )}
           {templates.map((t) => (
-            <button key={t.id} onClick={() => pick(t)} style={{ textAlign: 'left', cursor: 'pointer', background: selected?.id === t.id ? '#1c2438' : 'var(--raised)', border: `1px solid ${selected?.id === t.id ? '#3b82f6' : '#334155'}`, borderRadius: 10, padding: '14px 16px', color: 'inherit' }}>
+            <button key={t.id} onClick={() => pick(t)} style={{ textAlign: 'left', cursor: 'pointer', background: selected?.id === t.id ? '#1c2438' : 'var(--raised)', border: `1px solid ${selected?.id === t.id ? 'var(--link)' : 'var(--border-strong)'}`, borderRadius: 10, padding: '14px 16px', color: 'inherit' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <span style={{ fontWeight: 700 }}>{t.name}</span>
                 {t.complexity && <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', color: COMPLEXITY_COLOR[t.complexity] ?? 'var(--text-dim)' }}>{t.complexity}</span>}
@@ -161,7 +161,7 @@ const StrategyBuilder: React.FC = () => {
             <div style={{ padding: '10px 14px', background: '#0c1a2e', border: '1px solid #1e3a5f', borderRadius: 8, color: 'var(--link)', marginBottom: 12, fontSize: 'var(--fs-body)'}}>{deployMsg}</div>
           )}
 
-          <button onClick={deploy} disabled={deploying} style={{ padding: '10px 20px', background: deploying ? '#1e3a5f' : '#2563eb', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: deploying ? 'default' : 'pointer' }}>
+          <button onClick={deploy} disabled={deploying} style={{ padding: '10px 20px', background: deploying ? 'var(--accent-soft)' : 'var(--accent)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: deploying ? 'default' : 'pointer' }}>
             {deploying ? 'Deploying…' : <><Rocket size={14} aria-hidden /> Deploy Strategy</>}
           </button>
         </div>

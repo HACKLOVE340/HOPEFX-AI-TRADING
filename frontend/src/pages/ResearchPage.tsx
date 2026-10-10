@@ -71,14 +71,14 @@ interface Template {
 
 const STATUS_COLORS: Record<string, string> = {
   draft:     'var(--text-muted)',
-  running:   '#f59e0b',
-  completed: '#22c55e',
-  error:     '#ef4444',
+  running:   'var(--warn)',
+  completed: 'var(--gain)',
+  error:     'var(--loss)',
 };
 
 const DIRECTION_COLORS: Record<string, string> = {
-  bullish: '#22c55e',
-  bearish: '#ef4444',
+  bullish: 'var(--gain)',
+  bearish: 'var(--loss)',
   neutral: 'var(--text-dim)',
 };
 
@@ -217,7 +217,7 @@ function CreateModal({ templates, onClose, onCreate, creating }: CreateModalProp
         <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
           <button onClick={() => onCreate({ title, template, symbol, timeframe, description })}
             disabled={!title.trim() || !template || creating}
-            style={{ flex: 1, padding: '9px 0', background: '#8b5cf6', color: '#fff', border: 'none',
+            style={{ flex: 1, padding: '9px 0', background: 'var(--accent)', color: '#fff', border: 'none',
               borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: creating ? 'not-allowed' : 'pointer',
               opacity: (!title.trim() || !template || creating) ? 0.5 : 1 }}>
             {creating ? 'Creating…' : 'Create Notebook'}
@@ -285,7 +285,7 @@ const ResearchPage: React.FC = () => {
       width="wide" title="Research"
       subtitle="AI-powered market analysis notebooks — enterprise tier"
       actions={<><button onClick={() => setShowCreate(true)}
-          style={{ padding: '9px 18px', background: '#8b5cf6', color: '#fff', border: 'none',
+          style={{ padding: '9px 18px', background: 'var(--accent)', color: '#fff', border: 'none',
             borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
           + New Notebook
         </button></>}
@@ -316,8 +316,8 @@ const ResearchPage: React.FC = () => {
               <div key={nb.notebook_id}
                 onClick={() => setSelected(nb)}
                 style={{
-                  background: selected?.notebook_id === nb.notebook_id ? '#1e3a5f' : 'var(--raised)',
-                  border: `1px solid ${selected?.notebook_id === nb.notebook_id ? '#3b82f6' : '#334155'}`,
+                  background: selected?.notebook_id === nb.notebook_id ? 'var(--accent-soft)' : 'var(--raised)',
+                  border: `1px solid ${selected?.notebook_id === nb.notebook_id ? 'var(--link)' : 'var(--border-strong)'}`,
                   borderRadius: 10, padding: '14px 16px', cursor: 'pointer',
                   transition: 'border-color 0.15s',
                 }}>
@@ -355,7 +355,7 @@ const ResearchPage: React.FC = () => {
                   aria-label="Run notebook"
                   title={canRun ? undefined : NOTEBOOK_RESTRICTED_MESSAGE}
                   disabled={!canRun || runMut.isPending || selected.status === 'running'}
-                  style={{ padding: '7px 14px', background: '#22c55e', color: '#fff', border: 'none',
+                  style={{ padding: '7px 14px', background: 'var(--gain)', color: '#fff', border: 'none',
                     borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                     opacity: (!canRun || runMut.isPending || selected.status === 'running') ? 0.5 : 1 }}>
                   {selected.status === 'running' ? <><Hourglass size="1em" aria-hidden="true" /> Running…</> : <><Play size="1em" aria-hidden="true" /> Run</>}
@@ -363,7 +363,7 @@ const ResearchPage: React.FC = () => {
                 <button
                   onClick={() => deleteMut.mutate(selected.notebook_id)}
                   disabled={deleteMut.isPending}
-                  style={{ padding: '7px 14px', background: '#ef444422', color: '#ef4444', border: '1px solid #ef444444',
+                  style={{ padding: '7px 14px', background: '#ef444422', color: 'var(--loss)', border: '1px solid #ef444444',
                     borderRadius: 6, fontSize: 'var(--fs-body)', cursor: 'pointer' }}>
                   Delete
                 </button>

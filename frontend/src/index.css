@@ -1324,7 +1324,9 @@
 
 .stat-tile[data-tier="1"] {
   background: var(--raised);
-  border-color: var(--accent-edge);
+  /* Accent-tinted edge, pre-mixed to plain rgba: the iPad renderer drops
+     color-mix(), so the tint is computed here once, by hand. */
+  border-color: rgba(201,169,106,0.45);
 }
 
 .stat-tile[data-tier="3"] {

@@ -161,7 +161,7 @@ const Login: React.FC = () => {
     border: `1px solid ${
       error && !loading
         ? (focusField === field ? '#ef4444' : '#7f1d1d')
-        : (focusField === field ? '#3b82f6' : '#334155')
+        : (focusField === field ? 'var(--link)' : '#334155')
     }`,
     boxShadow: focusField === field
       ? (error && !loading ? '0 0 0 3px rgba(239,68,68,0.15)' : '0 0 0 3px rgba(59,130,246,0.15)')
@@ -174,8 +174,8 @@ const Login: React.FC = () => {
       <div style={s.card}>
         {/* Logo */}
         <Link to="/" style={s.logoLink}>
-          <div style={s.logoIcon}><Activity size={14} color="#3b82f6" /></div>
-          <span style={s.logo}>HOPE<span style={{ color: '#3b82f6' }}>FX</span></span>
+          <div style={s.logoIcon}><Activity size={14} color='var(--link)' /></div>
+          <span style={s.logo}>HOPE<span style={{ color: 'var(--link)' }}>FX</span></span>
         </Link>
         <p style={s.tagline}>AI-Powered Trading Platform</p>
 
@@ -234,8 +234,8 @@ const Login: React.FC = () => {
                   tabIndex={-1}
                 >
                   {showPass
-                    ? <EyeOff size={16} color="#64748b" />
-                    : <Eye    size={16} color="#64748b" />}
+                    ? <EyeOff size={16} color="var(--text-muted)" />
+                    : <Eye    size={16} color="var(--text-muted)" />}
                 </button>
               </div>
             </div>

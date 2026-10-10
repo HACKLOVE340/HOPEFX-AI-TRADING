@@ -30,12 +30,12 @@ import AppBackground from '../components/AppBackground';
  * figure here could only ever be redundant or wrong.
  */
 const PLAN_LABELS: Record<string, { label: string; color: string }> = {
-  starter:      { label: 'Starter plan',      color: '#22c55e' },
-  professional: { label: 'Professional plan', color: '#3b82f6' },
+  starter:      { label: 'Starter plan',      color: 'var(--gain)' },
+  professional: { label: 'Professional plan', color: 'var(--link)' },
   // legacy alias kept for URL backward-compat (?plan=pro)
-  pro:          { label: 'Professional plan', color: '#3b82f6' },
-  enterprise:   { label: 'Enterprise plan',   color: '#06b6d4' },
-  elite:        { label: 'Elite plan',        color: '#a855f7' },
+  pro:          { label: 'Professional plan', color: 'var(--link)' },
+  enterprise:   { label: 'Enterprise plan',   color: 'var(--link)' },
+  elite:        { label: 'Elite plan',        color: 'var(--accent)' },
 };
 
 // ── Password strength ─────────────────────────────────────────────────────────
@@ -62,7 +62,7 @@ function measureStrength(pw: string): StrengthResult {
     NO_STRENGTH,
     { score: 1, label: 'Weak',      color: '#ef4444' },
     { score: 2, label: 'Fair',      color: '#f59e0b' },
-    { score: 3, label: 'Good',      color: '#3b82f6' },
+    { score: 3, label: 'Good',      color: 'var(--link)' },
     { score: 4, label: 'Strong',    color: '#22c55e' },
   ];
   // Clamp rather than index blind: an out-of-range score reports the
@@ -260,7 +260,7 @@ const Register: React.FC = () => {
 
   const inputStyle = (field: string): React.CSSProperties => ({
     ...s.input,
-    border:    `1px solid ${focusField === field ? '#3b82f6' : '#334155'}`,
+    border:    `1px solid ${focusField === field ? 'var(--link)' : '#334155'}`,
     boxShadow: focusField === field ? '0 0 0 3px rgba(59,130,246,0.15)' : 'none',
   });
 
@@ -270,8 +270,8 @@ const Register: React.FC = () => {
       <div style={s.card}>
         {/* Logo */}
         <Link to="/" style={s.logoLink}>
-          <div style={s.logoIcon}><Activity size={14} color="#3b82f6" /></div>
-          <span style={s.logo}>HOPE<span style={{ color: '#3b82f6' }}>FX</span></span>
+          <div style={s.logoIcon}><Activity size={14} color='var(--link)' /></div>
+          <span style={s.logo}>HOPE<span style={{ color: 'var(--link)' }}>FX</span></span>
         </Link>
         <p style={s.tagline}>Create your free account</p>
 
@@ -348,7 +348,7 @@ const Register: React.FC = () => {
                   style={s.eyeBtn} aria-label={showPass ? 'Hide password' : 'Show password'}
                   tabIndex={-1}
                 >
-                  {showPass ? <EyeOff size={16} color="#64748b" /> : <Eye size={16} color="#64748b" />}
+                  {showPass ? <EyeOff size={16} color="var(--text-muted)" /> : <Eye size={16} color="var(--text-muted)" />}
                 </button>
               </div>
               <PasswordStrengthBar password={password} />
@@ -373,7 +373,7 @@ const Register: React.FC = () => {
                         ? 'rgba(248,113,113,0.5)'
                         : confirm && confirm === password
                           ? 'rgba(34,197,94,0.5)'
-                          : focusField === 'confirm' ? '#3b82f6' : '#334155'
+                          : focusField === 'confirm' ? 'var(--link)' : 'var(--border-strong)'
                     }`,
                   }}
                   placeholder="Repeat password"
@@ -384,11 +384,11 @@ const Register: React.FC = () => {
                   style={s.eyeBtn} aria-label={showConf ? 'Hide password' : 'Show password'}
                   tabIndex={-1}
                 >
-                  {showConf ? <EyeOff size={16} color="#64748b" /> : <Eye size={16} color="#64748b" />}
+                  {showConf ? <EyeOff size={16} color="var(--text-muted)" /> : <Eye size={16} color="var(--text-muted)" />}
                 </button>
               </div>
               {confirm && confirm === password && (
-                <span style={{ ...s.fieldHint, color: '#22c55e', marginTop: 4 }}>
+                <span style={{ ...s.fieldHint, color: 'var(--gain)', marginTop: 4 }}>
                   <Check size={12} aria-hidden style={{ verticalAlign: '-1px' }} /> Passwords match
                 </span>
               )}
@@ -416,7 +416,7 @@ const Register: React.FC = () => {
                 role="status"
                 style={{
                   display: 'flex', alignItems: 'flex-start', gap: 8,
-                  background: '#451a03', border: '1px solid #92400e', borderRadius: 8,
+                  background: '#451a03', border: '1px solid var(--warn)', borderRadius: 8,
                   padding: '10px 14px', color: 'var(--warn)', fontSize: 'var(--fs-body)', marginBottom: 16,
                 }}
               >
@@ -515,12 +515,12 @@ const s: Record<string, React.CSSProperties> = {
   successBox: {
     display: 'flex', alignItems: 'center', gap: 10,
     background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.25)',
-    borderRadius: 8, padding: '16px', fontSize: 'var(--fs-body)', color: '#22c55e',
+    borderRadius: 8, padding: '16px', fontSize: 'var(--fs-body)', color: 'var(--gain)',
     lineHeight: 1.6, marginBottom: 8,
   },
   refBadge: {
     background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.25)',
-    borderRadius: 8, padding: '8px 12px', fontSize: 'var(--fs-body)', color: '#93c5fd',
+    borderRadius: 8, padding: '8px 12px', fontSize: 'var(--fs-body)', color: 'var(--focus)',
   },
   btn: {
     background: 'linear-gradient(135deg,#3b82f6 0%,#2563eb 100%)',

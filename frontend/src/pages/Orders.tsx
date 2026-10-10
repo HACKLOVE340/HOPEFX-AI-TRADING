@@ -154,7 +154,7 @@ const Orders: React.FC = () => {
                 ? Array.from({ length: 6 }).map((_, i) => (
                     <tr key={i} className="bg-surface">
                       {Array.from({ length: 9 }).map((_, j) => (
-                        <td key={j} className="px-card py-row border-b border-hairline">
+                        <td key={j} role="presentation" aria-hidden="true" className="px-card py-row border-b border-hairline">
                           <div className="h-s3 rounded animate-pulse bg-raised" />
                         </td>
                       ))}

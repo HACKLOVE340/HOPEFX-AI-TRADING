@@ -64,18 +64,18 @@ const LAYER_ICONS: Record<string, LucideIcon> = {
 };
 
 const LAYER_COLORS: Record<string, string> = {
-  conflicts:    '#ff0033',
+  conflicts:    'var(--loss)',
   hotspots:     '#ff4444',
   sanctions:    '#ff6600',
-  weather:      '#3b82f6',
-  outages:      '#f59e0b',
-  natural:      '#ef4444',
-  military:     '#8b5cf6',
-  protests:     '#f97316',
+  weather:      'var(--link)',
+  outages:      'var(--warn)',
+  natural:      'var(--loss)',
+  military:     'var(--accent)',
+  protests:     'var(--warn)',
   nuclear:      '#22d3ee',
   pipelines:    '#84cc16',
-  cables:       '#06b6d4',
-  datacenters:  '#6366f1',
+  cables:       'var(--link)',
+  datacenters:  'var(--link)',
 };
 
 type TabGroup = 'crisis' | 'regions' | 'gold';
@@ -98,7 +98,7 @@ const LayerSelector = memo(({ allLayers, active, onChange }: LayerSelectorProps)
           key={layer}
           style={{
             ...s.layerBtn,
-            borderColor: on ? color : '#1e3a5f',
+            borderColor: on ? color : 'var(--accent-soft)',
             background: on ? `${color}18` : 'rgba(255,255,255,0.02)',
             color: on ? color : 'var(--text-faint)',
           }}
@@ -359,7 +359,7 @@ const GeopoliticalRiskPage: React.FC = () => {
 
       <CrossLinkBar title="Related" style={{ marginTop: 8 }} links={[
         { label: 'Research',          href: '/research',    icon: Microscope, color: '#a78bfa' },
-        { label: 'Correlation',       href: '/correlation', icon: Link2, color: '#60a5fa' },
+        { label: 'Correlation',       href: '/correlation', icon: Link2, color: 'var(--focus)' },
         { label: 'Economic Calendar', href: '/calendar',    icon: Calendar, color: '#f97316' },
         { label: 'Nuclear AI',        href: '/nuclear',     icon: Radiation, color: '#ef4444' },
         { label: 'Signal Feed',       href: '/signals',     icon: Radio, color: '#4ade80' },
@@ -415,7 +415,7 @@ const s: Record<string, React.CSSProperties> = {
     gap: 12,
     padding: '14px 16px',
     background: 'rgba(6,13,24,0.97)',
-    border: '1px solid #1a2e4a',
+    border: '1px solid var(--raised)',
     borderRadius: 8,
   },
   fallback: {
@@ -429,9 +429,9 @@ const s: Record<string, React.CSSProperties> = {
   wmHeader: { display: 'flex', flexDirection: 'column', gap: 4 },
   wmTitleRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
   wmTitle: { fontSize: 'var(--fs-label)', fontWeight: 800, letterSpacing: 2, color: 'var(--text-muted)' },
-  liveDot: { color: '#00ff88', fontSize: 'var(--fs-micro)', letterSpacing: 1, animation: 'pulse 2s infinite' },
+  liveDot: { color: 'var(--gain)', fontSize: 'var(--fs-micro)', letterSpacing: 1, animation: 'pulse 2s infinite' },
   wmSubtitle: { margin: 0, fontSize: 'var(--fs-label)', color: 'var(--text-faint)' },
-  wmExtLink: { fontSize: 'var(--fs-label)', color: '#3b82f6', textDecoration: 'none' },
+  wmExtLink: { fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none' },
 
   groupRow: { display: 'flex', gap: 6 },
   groupBtn: {
@@ -447,7 +447,7 @@ const s: Record<string, React.CSSProperties> = {
   groupBtnActive: {
     background: 'rgba(59,130,246,0.15)',
     border: '1px solid #3b82f6',
-    color: '#93c5fd',
+    color: 'var(--focus)',
   },
 
   tabRow: { display: 'flex', flexWrap: 'wrap' as const, gap: 5 },
@@ -467,8 +467,8 @@ const s: Record<string, React.CSSProperties> = {
   },
   tabActive: {
     background: 'rgba(239,68,68,0.12)',
-    border: '1px solid #ef4444',
-    color: '#fca5a5',
+    border: '1px solid var(--loss)',
+    color: 'var(--loss)',
   },
 
   iframeWrap: {
@@ -478,7 +478,7 @@ const s: Record<string, React.CSSProperties> = {
     background: '#060d18',
     borderRadius: 6,
     overflow: 'hidden',
-    border: '1px solid #1a2e4a',
+    border: '1px solid var(--raised)',
   },
   iframe: {
     position: 'absolute' as const,
@@ -544,7 +544,7 @@ const s: Record<string, React.CSSProperties> = {
     background: 'rgba(255,255,255,0.03)',
     border: '1px solid #1e3a5f',
     borderRadius: 4,
-    color: '#3b82f6',
+    color: 'var(--link)',
     fontSize: 'var(--fs-micro)',
     fontFamily: 'monospace',
     textDecoration: 'none',

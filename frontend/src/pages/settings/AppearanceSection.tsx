@@ -11,7 +11,7 @@ import type { Density } from '../../components/system/PageSurface';
 
 const DEFAULT: AppearanceSettings = {
   theme: 'dark',
-  accent_color: '#3b82f6',
+  accent_color: 'var(--link)',
   chart_style: 'candles',
   compact_sidebar: false,
   show_pnl_in_header: true,
@@ -108,7 +108,7 @@ const AppearanceSection: React.FC = () => {
               onClick={() => update({ theme: t })}
               style={{
                 flex: 1, padding: '14px 8px', borderRadius: 10, cursor: 'pointer',
-                border: `2px solid ${form.theme === t ? '#3b82f6' : '#334155'}`,
+                border: `2px solid ${form.theme === t ? 'var(--link)' : 'var(--border-strong)'}`,
                 background: form.theme === t ? '#0c1a2e' : 'var(--surface)',
                 color: form.theme === t ? 'var(--link)' : 'var(--text-muted)',
                 fontSize: 'var(--fs-body)', fontWeight: 600, transition: 'all 0.15s',

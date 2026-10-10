@@ -165,13 +165,13 @@ const EpisodeCard: React.FC<{ ep: Episode; onOpen: (ep: Episode) => void }> = ({
         background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12,
         overflow: 'hidden', transition: 'border-color 0.15s, transform 0.15s',
       }}
-      onMouseEnter={(e) => { e.currentTarget.style.borderColor = ep.locked ? '#334155' : '#3b82f6'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
+      onMouseEnter={(e) => { e.currentTarget.style.borderColor = ep.locked ? '#334155' : 'var(--link)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
       onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.transform = 'translateY(0)'; }}
     >
       {/* Thumbnail strip (text-based until artwork is uploaded) */}
       <div style={{
         position: 'relative', height: 116, display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: 14, background: 'linear-gradient(135deg, #0a1628 0%, #0d1f33 100%)',
+        padding: 14, background: 'linear-gradient(135deg, var(--bg) 0%, #0d1f33 100%)',
         borderBottom: '1px solid var(--border)',
       }}>
         <span style={{
@@ -313,7 +313,7 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void; hydrating: boo
           ) : (
             <div style={{
               display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-              gap: 8, padding: '36px 20px', background: 'linear-gradient(135deg, #0a1628 0%, #0d1f33 100%)',
+              gap: 8, padding: '36px 20px', background: 'linear-gradient(135deg, var(--bg) 0%, #0d1f33 100%)',
               borderRadius: 10, border: '1px dashed var(--border)',
             }}>
               <span style={{ fontSize: 'var(--fs-hero)'}}><Clapperboard size="1em" aria-hidden /></span>

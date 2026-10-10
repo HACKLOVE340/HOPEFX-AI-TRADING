@@ -124,7 +124,7 @@ const TraceRow: React.FC<{ span: TraceSpan }> = ({ span }) => (
     <span style={{ color: 'var(--text)', fontFamily: 'monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
       {span.name}
     </span>
-    <span style={{ color: span.status_code >= 400 ? '#ef4444' : '#22c55e' }}>{span.status_code}</span>
+    <span style={{ color: span.status_code >= 400 ? 'var(--loss)' : 'var(--gain)' }}>{span.status_code}</span>
     <span>{span.duration_ms}ms</span>
     <span style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-micro)'}}>{new Date(span.timestamp).toLocaleTimeString()}</span>
   </div>
@@ -277,7 +277,7 @@ const HealthEnginePanel: React.FC = () => {
           <button key={t.id} onClick={() => setTab(t.id)} style={{
             padding: '5px 12px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 'var(--fs-body)',
             fontWeight: tab === t.id ? 700 : 500,
-            background: tab === t.id ? '#1e3a5f' : 'var(--raised)',
+            background: tab === t.id ? 'var(--accent-soft)' : 'var(--raised)',
             color: tab === t.id ? 'var(--link)' : 'var(--text-dim)',
           }}><t.icon size="1em" aria-hidden /> {t.label}</button>
         ))}
@@ -496,7 +496,7 @@ const DiagnosticsPanel: React.FC = () => {
           <button key={t.id} onClick={() => setTab(t.id)} style={{
             padding: '5px 12px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 'var(--fs-body)',
             fontWeight: tab === t.id ? 700 : 500,
-            background: tab === t.id ? '#1e3a5f' : 'var(--raised)',
+            background: tab === t.id ? 'var(--accent-soft)' : 'var(--raised)',
             color: tab === t.id ? 'var(--link)' : 'var(--text-dim)',
           }}><t.icon size="1em" aria-hidden /> {t.label}</button>
         ))}
@@ -514,7 +514,7 @@ const DiagnosticsPanel: React.FC = () => {
               { label: 'Critical', value: String((summary.counts as Record<string,number>)?.critical ?? 0), color: '#dc2626' },
               { label: 'Healer Running', value: summary.healer_running ? 'YES' : 'NO', color: summary.healer_running ? '#22c55e' : '#ef4444' },
               { label: 'Drift Events', value: String(summary.healer_drift_events ?? 0), color: '#f59e0b' },
-              { label: 'Patches Applied', value: String(summary.healer_patches_applied ?? 0), color: '#60a5fa' },
+              { label: 'Patches Applied', value: String(summary.healer_patches_applied ?? 0), color: 'var(--focus)' },
             ].map(m => (
               <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 16px', textAlign: 'center', minWidth: 80 }}>
                 <div style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: m.color }}>{m.value}</div>
@@ -526,8 +526,8 @@ const DiagnosticsPanel: React.FC = () => {
             <div>
               <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 8 }}>Top Issues</div>
               {(summary.top_issues as Array<Record<string,string>>).map((issue, i) => (
-                <div key={i} style={{ padding: '10px 14px', borderRadius: 8, background: '#450a0a', border: '1px solid #dc262633', marginBottom: 6 }}>
-                  <div style={{ fontWeight: 600, fontSize: 'var(--fs-body)', color: '#fca5a5' }}>{issue.check_name}</div>
+                <div key={i} style={{ padding: '10px 14px', borderRadius: 8, background: 'var(--loss)', border: '1px solid #dc262633', marginBottom: 6 }}>
+                  <div style={{ fontWeight: 600, fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>{issue.check_name}</div>
                   <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 }}>{issue.message}</div>
                   {issue.remediation && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 4 }}>Fix: {issue.remediation}</div>}
                 </div>
@@ -547,7 +547,7 @@ const DiagnosticsPanel: React.FC = () => {
                 <div key={i} style={{
                   display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                   padding: '8px 12px', borderRadius: 6, marginBottom: 4,
-                  background: r.status === 'ok' ? '#052e16' : r.status === 'warning' ? '#451a03' : '#450a0a',
+                  background: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? '#451a03' : 'var(--loss)',
                   border: `1px solid ${r.status === 'ok' ? '#16a34a33' : r.status === 'warning' ? '#d9770633' : '#dc262633'}`,
                 }}>
                   <div>
@@ -556,7 +556,7 @@ const DiagnosticsPanel: React.FC = () => {
                     {r.remediation && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>Fix: {r.remediation}</div>}
                   </div>
                   <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'uppercase', flexShrink: 0, marginLeft: 12,
-                    color: r.status === 'ok' ? '#22c55e' : r.status === 'warning' ? '#f59e0b' : '#ef4444' }}>
+                    color: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? 'var(--warn)' : 'var(--loss)' }}>
                     {r.status}
                   </span>
                 </div>
@@ -608,7 +608,7 @@ const DiagnosticsPanel: React.FC = () => {
               <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--link)', marginBottom: 8 }}>Result: {String(checkResult.check_name)}</div>
               {(checkResult.results as Array<Record<string,string>> ?? []).map((r, i) => (
                 <div key={i} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 4 }}>
-                  <span style={{ fontWeight: 700, color: r.status === 'ok' ? '#22c55e' : r.status === 'warning' ? '#f59e0b' : '#ef4444' }}>[{r.status}]</span>
+                  <span style={{ fontWeight: 700, color: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? 'var(--warn)' : 'var(--loss)' }}>[{r.status}]</span>
                   {' '}{r.message}
                 </div>
               ))}
@@ -686,7 +686,7 @@ const RoutesPanel: React.FC = () => {
   const methodColor = (m: string) => {
     const upper = m.toUpperCase();
     if (upper === 'GET')    return '#22c55e';
-    if (upper === 'POST')   return '#3b82f6';
+    if (upper === 'POST')   return 'var(--link)';
     if (upper === 'PUT' || upper === 'PATCH') return '#f59e0b';
     if (upper === 'DELETE') return '#ef4444';
     return '#94a3b8';
@@ -801,7 +801,7 @@ const ValidatePanel: React.FC = () => {
           <div style={{ background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '14px 16px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
               <span style={{ fontWeight: 700, fontSize: 'var(--fs-body)', color: 'var(--text-strong)' }}>Key: <code style={{ color: 'var(--link)' }}>{String(result.key)}</code></span>
-              <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: result.consistent ? '#22c55e' : '#ef4444' }}>
+              <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: result.consistent ? 'var(--gain)' : 'var(--loss)' }}>
                 {result.consistent ? <><CheckCircle2 size="1em" aria-hidden /> Consistent</> : <><XCircle size="1em" aria-hidden /> Inconsistent</>}
               </span>
             </div>
@@ -810,10 +810,10 @@ const ValidatePanel: React.FC = () => {
                 <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontFamily: 'monospace' }}>{layer}</span>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   {info.error ? (
-                    <span style={{ fontSize: 'var(--fs-label)', color: '#ef4444' }}>Error: {String(info.error)}</span>
+                    <span style={{ fontSize: 'var(--fs-label)', color: 'var(--loss)' }}>Error: {String(info.error)}</span>
                   ) : (
                     <>
-                      <span style={{ fontSize: 'var(--fs-label)', color: info.found ? '#22c55e' : 'var(--text-muted)' }}>{info.found ? 'Found' : 'Not found'}</span>
+                      <span style={{ fontSize: 'var(--fs-label)', color: info.found ? 'var(--gain)' : 'var(--text-muted)' }}>{info.found ? 'Found' : 'Not found'}</span>
                       {info.found && <span style={{ fontSize: 'var(--fs-label)', color: layerColor(info) }}>{info.match ? <><Check size="1em" aria-hidden /> Match</> : <><X size="1em" aria-hidden /> Mismatch</>}</span>}
                     </>
                   )}
@@ -845,14 +845,14 @@ const ValidatePanel: React.FC = () => {
           </div>
         </div>
         {toggleResult && (
-          <div style={{ background: 'var(--surface)', border: `1px solid ${toggleResult.consistent ? '#16a34a' : '#dc2626'}44`, borderRadius: 8, padding: '14px 16px' }}>
-            <div style={{ fontWeight: 700, fontSize: 'var(--fs-body)', color: toggleResult.consistent ? '#22c55e' : '#ef4444', marginBottom: 8 }}>
+          <div style={{ background: 'var(--surface)', border: `1px solid ${toggleResult.consistent ? 'var(--gain)' : 'var(--loss)'}44`, borderRadius: 8, padding: '14px 16px' }}>
+            <div style={{ fontWeight: 700, fontSize: 'var(--fs-body)', color: toggleResult.consistent ? 'var(--gain)' : 'var(--loss)', marginBottom: 8 }}>
               {toggleResult.consistent ? <><CheckCircle2 size="1em" aria-hidden /> Value persisted correctly across all layers</> : <><XCircle size="1em" aria-hidden /> Inconsistency detected — value may not have saved</>}
             </div>
             {Object.entries(toggleResult.layers as Record<string, Record<string, unknown>> ?? {}).map(([layer, info]) => (
               <div key={layer} style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 10px', borderRadius: 6, background: 'var(--raised)', marginBottom: 4 }}>
                 <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontFamily: 'monospace' }}>{layer}</span>
-                <span style={{ fontSize: 'var(--fs-label)', color: info.match ? '#22c55e' : info.error ? '#ef4444' : '#f59e0b' }}>
+                <span style={{ fontSize: 'var(--fs-label)', color: info.match ? 'var(--gain)' : info.error ? 'var(--loss)' : 'var(--warn)' }}>
                   {info.error ? `Error: ${String(info.error)}` : info.match ? <><Check size="1em" aria-hidden /> {JSON.stringify(info.value)}</> : <><X size="1em" aria-hidden /> got {JSON.stringify(info.value)}</>}
                 </span>
               </div>
@@ -1082,7 +1082,7 @@ const SystemReliabilitySection: React.FC = () => {
               { label: 'Healthy', value: status.ok_count, color: '#22c55e' },
               { label: 'Warning', value: status.warning_count, color: '#f59e0b' },
               { label: 'Error', value: status.error_count, color: '#ef4444' },
-              { label: 'Probe Time', value: `${status.probe_duration_ms}ms`, color: '#60a5fa' },
+              { label: 'Probe Time', value: `${status.probe_duration_ms}ms`, color: 'var(--focus)' },
             ].map((m) => (
               <div key={m.label} style={{
                 background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8,
@@ -1097,11 +1097,11 @@ const SystemReliabilitySection: React.FC = () => {
       </Card>
 
       {error && (
-        <div style={{ background: '#450a0a', border: '1px solid #dc2626', borderRadius: 8, padding: '10px 16px', marginBottom: 12, fontSize: 'var(--fs-body)', color: '#fca5a5', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <div style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 16px', marginBottom: 12, fontSize: 'var(--fs-body)', color: 'var(--loss)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <span><XCircle size="1em" aria-hidden /> {error}</span>
           <button
             onClick={fetchStatus}
-            style={{ padding: '4px 12px', borderRadius: 6, border: '1px solid #dc2626', background: 'transparent', color: '#fca5a5', cursor: 'pointer', fontSize: 'var(--fs-body)', flexShrink: 0 }}
+            style={{ padding: '4px 12px', borderRadius: 6, border: '1px solid var(--loss)', background: 'transparent', color: 'var(--loss)', cursor: 'pointer', fontSize: 'var(--fs-body)', flexShrink: 0 }}
           >
             Retry
           </button>
@@ -1114,7 +1114,7 @@ const SystemReliabilitySection: React.FC = () => {
           <button key={t.id} onClick={() => setActiveTab(t.id)} style={{
             padding: '7px 14px', borderRadius: 8, border: 'none', cursor: 'pointer',
             fontSize: 'var(--fs-body)', fontWeight: activeTab === t.id ? 700 : 500,
-            background: activeTab === t.id ? '#1e3a5f' : 'var(--raised)',
+            background: activeTab === t.id ? 'var(--accent-soft)' : 'var(--raised)',
             color: activeTab === t.id ? 'var(--link)' : 'var(--text-dim)',
           }}><t.icon size="1em" aria-hidden /> {t.label}</button>
         ))}
@@ -1161,7 +1161,7 @@ const SystemReliabilitySection: React.FC = () => {
           </div>
           {tracesErr && <ActionBanner message={tracesErr} ok={false} onDismiss={() => setTracesErr('')} />}
           {traceTestResult && (
-            <div style={{ background: '#052e16', border: '1px solid #16a34a', borderRadius: 8, padding: '10px 14px', marginBottom: 12, fontSize: 'var(--fs-body)'}}>
+            <div style={{ background: 'var(--gain)', border: '1px solid var(--gain)', borderRadius: 8, padding: '10px 14px', marginBottom: 12, fontSize: 'var(--fs-body)'}}>
               <CheckCircle2 size="1em" aria-hidden /> Test trace emitted — trace_id: <code style={{ color: '#86efac' }}>{String(traceTestResult.trace_id)}</code>
               {' | '}DB: <strong>{String((traceTestResult.probes as Record<string,string>)?.database)}</strong>
               {' | '}Redis: <strong>{String((traceTestResult.probes as Record<string,string>)?.redis)}</strong>
@@ -1202,7 +1202,7 @@ const SystemReliabilitySection: React.FC = () => {
                   { label: 'Passed', value: selfTest.passed, color: '#22c55e' },
                   { label: 'Failed', value: selfTest.failed, color: '#ef4444' },
                   { label: 'Total', value: selfTest.total, color: '#94a3b8' },
-                  { label: 'Duration', value: `${selfTest.duration_ms}ms`, color: '#60a5fa' },
+                  { label: 'Duration', value: `${selfTest.duration_ms}ms`, color: 'var(--focus)' },
                 ].map((m) => (
                   <div key={m.label} style={{
                     background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8,
@@ -1218,8 +1218,8 @@ const SystemReliabilitySection: React.FC = () => {
                   <div key={r.test} style={{
                     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                     padding: '10px 14px', borderRadius: 8,
-                    background: r.passed ? '#052e16' : '#450a0a',
-                    border: `1px solid ${r.passed ? '#16a34a' : '#dc2626'}33`,
+                    background: r.passed ? 'var(--gain)' : 'var(--loss)',
+                    border: `1px solid ${r.passed ? 'var(--gain)' : 'var(--loss)'}33`,
                   }}>
                     <div>
                       <span style={{ fontWeight: 600, fontSize: 'var(--fs-body)', color: 'var(--text-strong)' }}>
@@ -1318,9 +1318,9 @@ const SystemReliabilitySection: React.FC = () => {
                           <td style={{ padding: '5px 10px' }}>
                             <span style={{ color, fontWeight: 600 }}>{overall.toUpperCase()}</span>
                           </td>
-                          <td style={{ padding: '5px 10px', textAlign: 'right', color: '#22c55e' }}>{String(snap.ok_count ?? 0)}</td>
-                          <td style={{ padding: '5px 10px', textAlign: 'right', color: '#f59e0b' }}>{String(snap.warning_count ?? 0)}</td>
-                          <td style={{ padding: '5px 10px', textAlign: 'right', color: '#ef4444' }}>{String(snap.error_count ?? 0)}</td>
+                          <td style={{ padding: '5px 10px', textAlign: 'right', color: 'var(--gain)' }}>{String(snap.ok_count ?? 0)}</td>
+                          <td style={{ padding: '5px 10px', textAlign: 'right', color: 'var(--warn)' }}>{String(snap.warning_count ?? 0)}</td>
+                          <td style={{ padding: '5px 10px', textAlign: 'right', color: 'var(--loss)' }}>{String(snap.error_count ?? 0)}</td>
                           <td style={{ padding: '5px 10px', textAlign: 'right', color: 'var(--text-muted)' }}>{String(snap.probe_duration_ms ?? '—')}</td>
                         </tr>
                       );
@@ -1358,8 +1358,8 @@ const SystemReliabilitySection: React.FC = () => {
                       <div key={key} style={{
                         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                         padding: '8px 12px', borderRadius: 6,
-                        background: info.set ? '#052e16' : (info.required ? '#450a0a' : 'var(--raised)'),
-                        border: `1px solid ${info.set ? '#16a34a33' : (info.required ? '#dc262633' : '#334155')}`,
+                        background: info.set ? 'var(--gain)' : (info.required ? 'var(--loss)' : 'var(--raised)'),
+                        border: `1px solid ${info.set ? '#16a34a33' : (info.required ? '#dc262633' : 'var(--border-strong)')}`,
                       }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
                           <span style={{ fontFamily: 'monospace', fontSize: 'var(--fs-body)', color: 'var(--text)' }}>{key}</span>
@@ -1369,9 +1369,9 @@ const SystemReliabilitySection: React.FC = () => {
                         </div>
                         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
                           {info.required && (
-                            <span style={{ fontSize: 'var(--fs-micro)', padding: '2px 6px', borderRadius: 4, background: '#1e3a5f', color: 'var(--link)' }}>REQUIRED</span>
+                            <span style={{ fontSize: 'var(--fs-micro)', padding: '2px 6px', borderRadius: 4, background: 'var(--accent-soft)', color: 'var(--link)' }}>REQUIRED</span>
                           )}
-                          <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: info.set ? '#22c55e' : (info.required ? '#ef4444' : 'var(--text-muted)') }}>
+                          <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: info.set ? 'var(--gain)' : (info.required ? 'var(--loss)' : 'var(--text-muted)') }}>
                             {info.set ? <><Check size="1em" aria-hidden /> SET</> : (info.required ? <><X size="1em" aria-hidden /> MISSING</> : '— not set')}
                           </span>
                         </div>

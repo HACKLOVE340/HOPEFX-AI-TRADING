@@ -38,9 +38,9 @@ type StrengthTier = (typeof STRENGTH_ORDER)[number];
 type Direction    = 'buy' | 'sell' | 'hold';
 
 const STRENGTH_COLOR: Record<StrengthTier, string> = {
-  very_strong: '#22c55e', strong: 'var(--gain)', moderate: 'var(--warn)', weak: '#fb923c', very_weak: 'var(--loss)',
+  very_strong: 'var(--gain)', strong: 'var(--gain)', moderate: 'var(--warn)', weak: '#fb923c', very_weak: 'var(--loss)',
 };
-const DIR_COLOR: Record<Direction, string> = { buy: '#22c55e', sell: 'var(--loss)', hold: 'var(--text-dim)' };
+const DIR_COLOR: Record<Direction, string> = { buy: 'var(--gain)', sell: 'var(--loss)', hold: 'var(--text-dim)' };
 
 export const SignalDistribution: React.FC<{ analytics: SignalAnalyticsReport }> = ({ analytics }) => {
   const strengthMax = Math.max(1, ...Object.values(analytics.signals_by_strength ?? {}));
@@ -84,7 +84,7 @@ export const SignalDistribution: React.FC<{ analytics: SignalAnalyticsReport }> 
           <>
             <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)', margin: '12px 0 8px' }}>Top symbols</div>
             {topSymbols.map(([sym, count]) => (
-              <Bar key={sym} label={sym} value={count} max={symMax} color="#3b82f6" />
+              <Bar key={sym} label={sym} value={count} max={symMax} color='var(--link)' />
             ))}
           </>
         )}
@@ -99,7 +99,7 @@ export const SignalDistribution: React.FC<{ analytics: SignalAnalyticsReport }> 
               style={{
                 flex: 1,
                 height: `${Math.max(2, (v / hourMax) * 100)}%`,
-                background: v === hourMax && v > 0 ? '#3b82f6' : '#1e3a5f',
+                background: v === hourMax && v > 0 ? 'var(--link)' : 'var(--accent-soft)',
                 borderRadius: '2px 2px 0 0',
                 minWidth: 3,
               }}

@@ -243,14 +243,14 @@ export function dirColor(dir: 'long' | 'short' | 'neutral' | string): string {
 /** Returns hex color for confidence level */
 export function confColor(confidence: number): string {
   if (confidence >= 0.75) return 'var(--bull)';
-  if (confidence >= 0.55) return '#ffb800';
-  return '#ff6b35';
+  if (confidence >= 0.55) return 'var(--warn)';
+  return 'var(--warn)';
 }
 
 /** Returns hex color for macro impact */
 export function impactColor(impact: string): string {
-  if (impact === 'high')   return '#ff3b5c';
-  if (impact === 'medium') return '#ffb800';
+  if (impact === 'high')   return 'var(--loss)';
+  if (impact === 'medium') return 'var(--warn)';
   if (impact === 'low')    return 'var(--q-mine)';
   return '#475569';
 }
@@ -259,7 +259,7 @@ export function impactColor(impact: string): string {
 export function sentimentColor(score: number): string {
   if (score > 0.2)  return 'var(--bull)';
   if (score < -0.2) return 'var(--bear)';
-  return '#ffb800';
+  return 'var(--warn)';
 }
 
 // ── Time formatting ───────────────────────────────────────────────────────────

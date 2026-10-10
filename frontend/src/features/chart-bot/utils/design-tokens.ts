@@ -22,8 +22,8 @@ export const COLORS = {
   // Neon signal accents — razor-sharp, high-contrast
   neon: {
     cyan:    'var(--q-mine)',   // primary accent / buy signals
-    blue:    '#0ea5e9',   // secondary accent
-    purple:  '#a855f7',   // AI/ML indicators
+    blue:    'var(--link)',   // secondary accent
+    purple:  'var(--accent)',   // AI/ML indicators
     gold:    '#f59e0b',   // XAUUSD gold accent
     amber:   '#fbbf24',   // warnings
     lime:    '#84cc16',   // strong bullish
@@ -31,7 +31,7 @@ export const COLORS = {
 
   // P&L — crystal clear
   profit: {
-    strong:  '#00ff88',   // strong profit
+    strong:  'var(--gain)',   // strong profit
     base:    '#22c55e',   // standard profit
     muted:   '#16a34a',   // muted profit
     bg:      '#052e16',   // profit background
@@ -47,14 +47,14 @@ export const COLORS = {
 
   // Signal confidence spectrum
   confidence: {
-    high:    '#00ff88',   // ≥80%
+    high:    'var(--gain)',   // ≥80%
     medium:  '#f59e0b',   // 50–79%
     low:     '#ef4444',   // <50%
   },
 
   // Sentiment spectrum
   sentiment: {
-    veryBullish: '#00ff88',
+    veryBullish: 'var(--gain)',
     bullish:     '#22c55e',
     neutral:     '#64748b',
     bearish:     '#ef4444',
@@ -72,7 +72,7 @@ export const COLORS = {
 
   // Chart-specific
   chart: {
-    candleUp:      '#00ff88',
+    candleUp:      'var(--gain)',
     candleDown:    '#ff3366',
     wickUp:        '#00cc6a',
     wickDown:      '#cc2952',
@@ -85,7 +85,7 @@ export const COLORS = {
     askLine:       '#ef4444',
     spread:        'rgba(251,191,36,0.08)',
     trendlineUp:   'var(--q-mine)',
-    trendlineDown: '#a855f7',
+    trendlineDown: 'var(--accent)',
     support:       '#22c55e',
     resistance:    '#ef4444',
     pivot:         '#f59e0b',

@@ -39,9 +39,9 @@ type StatusLevel = 'ok' | 'degraded' | 'error' | 'offline' | 'unknown';
 
 function statusColor(s: StatusLevel | string): string {
   switch (s) {
-    case 'ok':       return '#00e676';
-    case 'degraded': return '#ffb800';
-    case 'error':    return '#ff1744';
+    case 'ok':       return 'var(--gain)';
+    case 'degraded': return 'var(--warn)';
+    case 'error':    return 'var(--loss)';
     case 'offline':  return '#475569';
     default:         return '#334155';
   }
@@ -50,10 +50,10 @@ function statusColor(s: StatusLevel | string): string {
 function statusBg(s: StatusLevel | string): string {
   switch (s) {
     case 'ok':       return 'bg-[var(--bull)]/10';
-    case 'degraded': return 'bg-[#ffb800]/10';
+    case 'degraded': return 'bg-warn';
     case 'error':    return 'bg-[var(--bear)]/10';
-    case 'offline':  return 'bg-[#475569]/10';
-    default:         return 'bg-[#334155]/10';
+    case 'offline':  return 'bg-[var(--text-muted)]/10';
+    default:         return 'bg-[var(--border-strong)]/10';
   }
 }
 
@@ -165,7 +165,7 @@ function OverallBadge({ health }: { health: OrchestratorHealth }) {
         <span className={cn(
           'text-[10px] font-semibold',
           health.quality_score >= 0.8 ? 'text-[var(--bull)]' :
-          health.quality_score >= 0.5 ? 'text-[#ffb800]' : 'text-[var(--bear)]',
+          health.quality_score >= 0.5 ? 'text-warn' : 'text-[var(--bear)]',
         )}>
           Q: {(health.quality_score * 100).toFixed(0)}%
         </span>
@@ -213,8 +213,8 @@ function OrchestratorHealthGridInner() {
               className={cn(
                 'px-3 py-1 rounded text-[11px] font-semibold border transition-colors capitalize',
                 tab === t
-                  ? 'bg-[#1e3a5f] border-[#3b82f6] text-[var(--link)]'
-                  : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[#334155]',
+                  ? 'bg-accent-soft border-accent text-[var(--link)]'
+                  : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[var(--border-strong)]',
               )}
             >
               {t}
