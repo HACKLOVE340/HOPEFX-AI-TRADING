@@ -312,6 +312,12 @@ def create_api_app(trading_app=None) -> Any | None:
     from api.superadmin.ai_operations import router as ai_operations_router
 
     app.include_router(ai_operations_router)
+    # Authorised scan runner — mounted here, next to ai_operations, rather than
+    # in api/superadmin/__init__.py, so importing the scan package cannot change
+    # what the superadmin bundle pulls in. Every route is behind 2FA.
+    from security.authorized_scan.api import router as authorized_scan_router
+
+    app.include_router(authorized_scan_router, prefix="/api/superadmin")
     _register_brain_routes(app, trading_app, _get_current_user, _require_admin)
     _register_system_routes(app, trading_app, _require_admin)
 

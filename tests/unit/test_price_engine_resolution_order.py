@@ -22,7 +22,16 @@ from data.real_time_price_engine import OHLCV, RealTimePriceEngine, Tick
 _APP_STATE_MODULE = importlib.import_module("core.app_state")
 
 
-def _bar(ts: int, close: float = 10.0) -> OHLCV:
+def _bar(ts: int, close: float = 2000.0) -> OHLCV:
+    """A bar whose price is inside XAUUSD's validation bounds ([500, 10000]).
+
+    The price used to be 10.0. That is outside the bound, so every bar these
+    tests built was rejected by `validate_ohlcv`, and the tests were really
+    exercising the engine's behaviour when *all* data is invalid rather than
+    the resolution order they document. They passed only because validation
+    that rejected everything used to fall back to the raw input. Keep the
+    price realistic: these tests pin which feed answers, not what is valid.
+    """
     return OHLCV(timestamp=ts, open=close, high=close + 1, low=close - 1, close=close, volume=1.0)
 
 

@@ -965,7 +965,17 @@ async def list_sessions(user_id: str = Depends(_get_current_user_id)):
         finally:
             db.close()
     except Exception as exc:
-        logger.warning("list_sessions error: %s", exc)
+        # An empty list is not a neutral answer here — it is the answer that
+        # means "you have no sessions". Returning it when the query failed
+        # tells someone auditing their account that nobody else is logged in,
+        # which is the one conclusion this endpoint must never manufacture.
+        # Failing closed is the honest response: the caller learns the list is
+        # unknown, not that it is empty.
+        logger.error("list_sessions failed for user %s: %s", user_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Sessions could not be listed; the session list is unknown, not empty",
+        ) from exc
     return {"sessions": sessions}
 
 
@@ -979,14 +989,31 @@ async def revoke_session(session_id: str, user_id: str = Depends(_get_current_us
         db = SessionLocal()
         try:
             s = db.query(UserSession).filter_by(id=session_id, user_id=user_id).first()
-            if s:
-                s.is_revoked = True
-                s.revoked_at = datetime.now(UTC)
-                db.commit()
+            if s is None:
+                # Nothing to revoke, or it belongs to somebody else. Returning
+                # success is deliberate: it keeps the call idempotent and tells
+                # the caller nothing about whether the id exists. This is
+                # *not* the same as a write that failed, which is handled
+                # below.
+                return {"message": "Session revoked"}
+            s.is_revoked = True
+            s.revoked_at = datetime.now(UTC)
+            db.commit()
         finally:
             db.close()
     except Exception as exc:
-        logger.debug("revoke_session: %s", exc)
+        # "Session revoked" over a failed write is a lie that costs something.
+        # Revocation is the control you reach for when you believe a session is
+        # compromised; telling the caller it succeeded when the write never
+        # landed leaves the session live *and* stops them from trying again.
+        # A 503 is the only honest answer — and it is a 503 rather than a 500
+        # because the caller losing access to a database is an availability
+        # problem, so retrying is reasonable.
+        logger.error("revoke_session failed for user %s: %s", user_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Session revocation failed; the session may still be active",
+        ) from exc
     return {"message": "Session revoked"}
 
 
@@ -1215,45 +1242,58 @@ async def get_csrf_token(request: Request, response: Response) -> dict:
 
 
 class _FreeTierBody(BaseModel):
-    user_id: str
+    """Body for POST /activate-free-tier.
+
+    `user_id` is deliberately absent. It used to be client-supplied on a route
+    with no authentication at all, and this endpoint both creates
+    subscriptions and attributes affiliate referrals — so any anonymous caller
+    could grant a subscription to any user id, or farm commission against one.
+    The account now comes from the access token.
+
+    A client that still sends `user_id` is not rejected: pydantic ignores
+    unknown fields, and refusing them would break a stale mobile build at
+    signup. It is simply never read, and
+    `test_a_body_supplied_user_id_is_ignored` holds that line.
+    """
+
     ref_code: str | None = None
 
 
 @router.post("/activate-free-tier", status_code=status.HTTP_201_CREATED)
-async def activate_free_tier(body: _FreeTierBody):
+async def activate_free_tier(
+    body: _FreeTierBody,
+    user_id: str = Depends(_get_current_user_id),
+):
     """
-    Assign the FREE subscription tier immediately after registration.
+    Assign the new-user Starter trial immediately after registration.
 
-    Delegates to the billing subscription manager. Tracks referral when
-    ref_code is present. Called from the post-signup onboarding flow.
+    The account comes from the access token. This route is exempt from CSRF
+    (see `_CSRF_EXEMPT_PREFIXES` in core/middleware.py) because it can run
+    before the session cookie is set, but CSRF exemption is not authentication
+    exemption: registration issues a token, `Register.tsx` logs in and stores
+    it, and this endpoint reads it back.
+
+    Shares `api.billing.grant_free_trial` with the billing alias so the two
+    URLs cannot grant different products.
     """
+    from api.billing import grant_free_trial
+
     try:
-        from api.billing import activate_free_tier as _billing_activate
-
-        # Re-use the billing implementation to avoid duplicating logic
-        from pydantic import BaseModel as _BM
-
-        class _Proxy(_BM):
-            user_id: str
-            ref_code: str | None = None
-
-        return await _billing_activate(_Proxy(user_id=body.user_id, ref_code=body.ref_code))
-    except Exception:
-        # Fallback: create subscription directly
-        try:
-            from monetization.subscription import SubscriptionManager, SubscriptionTier
-
-            mgr = SubscriptionManager()
-            existing = mgr.get_user_subscription(body.user_id)
-            if existing:
-                return {"tier": "free", "message": "Subscription already active.", "features": ["paper_trading"]}
-            sub = mgr.create_subscription(body.user_id, SubscriptionTier.FREE)
-            return {
-                "tier": sub.tier.value if hasattr(sub.tier, "value") else "free",
-                "message": "You're on the Free tier — upgrade for live trading + AI signals.",
-                "features": ["paper_trading"],
-                "upgrade_url": "/subscription",
-            }
-        except Exception as exc:
-            logger.warning("activate_free_tier fallback failed: %s", exc)
-            return {"tier": "free", "message": "Free tier activated.", "features": ["paper_trading"]}
+        return await grant_free_trial(user_id, body.ref_code)
+    except Exception as exc:
+        # There used to be a fallback here: create a FREE subscription
+        # directly, and if *that* failed too, return "Free tier activated."
+        # anyway. Reporting success when nothing was granted is the wrong
+        # answer for the same reason it is wrong everywhere else — the caller
+        # believes the account is provisioned, so nothing retries and the
+        # problem surfaces later as a missing subscription with no cause.
+        #
+        # The fallback was also the code path that actually ran: the
+        # delegation above it called a FastAPI handler by hand, so `user` was
+        # never resolved from `Depends` and `user.sub` raised on every
+        # request. Removing it removes the divergence too.
+        logger.error("activate_free_tier failed for user %s: %s", user_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Free tier activation failed; no subscription was created",
+        ) from exc
