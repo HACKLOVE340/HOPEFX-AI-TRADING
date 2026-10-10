@@ -35,6 +35,12 @@ import { GenerationWorkbench } from '../components/ai/GenerationWorkbench';
 import { PresencePanel } from '../components/ai/PresencePanel';
 import { hubEnabled } from '../hub/flag';
 import { PanelSkeleton } from '../components/ui/Skeleton';
+import { DefensiveIntelligencePanel, type DefensiveIntelligenceData } from '../components/ai/DefensiveIntelligencePanel';
+import { BoundedAgentTrace } from '../components/ai/BoundedAgentTrace';
+import { DefenderContextPanel } from '../components/ai/DefenderContextPanel';
+import { EvidenceExplanationPanel } from '../components/ai/EvidenceExplanationPanel';
+import { GovernedActionPanel } from '../components/ai/GovernedActionPanel';
+import { TransparentOperatorPrototype } from '../components/ai/TransparentOperatorPrototype';
 import { aiCoreApi } from '../hooks/useApi';
 
 // ── shared visual language (matches the intelligence workspaces) ──────────────
@@ -213,6 +219,9 @@ const TABS: { key: Tab; label: string }[] = [
 ];
 
 export const AICore: React.FC = () => {
+  const transparentOperatorPrototype = import.meta.env.DEV
+    && typeof window !== 'undefined'
+    && new URLSearchParams(window.location.search).get('prototype') === 'transparent-operator';
   // What this page opens on.
   //
   // It used to land on Overview, and a comment here said that promoting another
@@ -259,10 +268,16 @@ export const AICore: React.FC = () => {
     queryKey: ['ai-core', 'capabilities'],
     queryFn: async () => (await aiCoreApi.capabilities()).data,
   });
+  const defensiveIntelligence = useQuery<DefensiveIntelligenceData>({
+    queryKey: ['ai-core', 'defensive-intelligence'],
+    queryFn: async () => (await aiCoreApi.defensiveIntelligence()).data,
+    refetchInterval: REFETCH_MS,
+  });
 
   const refreshAll = () => {
     void summary.refetch(); void chain.refetch(); void budget.refetch();
     void calls.refetch(); void cache.refetch(); void evals.refetch(); void capabilities.refetch();
+    void defensiveIntelligence.refetch();
   };
 
   const s = summary.data;
@@ -319,7 +334,9 @@ export const AICore: React.FC = () => {
           it owns live state the read-only panels do not, and because a page
           that already renders six report sections should not also grow a job
           queue inline. */}
-      {tab === 'Presence' && <PresencePanel providersReachable={s?.providers_reachable?.length} ready={!summary.isLoading} onExit={() => setTab('Overview')} />}
+      {tab === 'Presence' && (transparentOperatorPrototype
+        ? <TransparentOperatorPrototype />
+        : <PresencePanel providersReachable={s?.providers_reachable?.length} ready={!summary.isLoading} onExit={() => setTab('Overview')} />)}
 
       {tab === 'Workbench' && <GenerationWorkbench />}
 
@@ -409,6 +426,64 @@ export const AICore: React.FC = () => {
               </>
             )}
           </PanelState>
+        </Section>
+      )}
+
+      {tab === 'Overview' && (
+        <Section
+          title="Defensive intelligence"
+          icon={ShieldCheck}
+          note="Live evidence from the capability registry and telemetry owners. Unknown stays unknown; this workspace reports, correlates, and creates review context but never executes against an external target."
+        >
+          <DefensiveIntelligencePanel
+            data={defensiveIntelligence.data}
+            isLoading={defensiveIntelligence.isLoading}
+            isError={defensiveIntelligence.isError}
+            onRetry={() => void defensiveIntelligence.refetch()}
+          />
+        </Section>
+      )}
+
+      {tab === 'Overview' && (
+        <Section
+          title="Bounded agent trace"
+          icon={Brain}
+          note="The AI can perceive, correlate, plan a review, and retain audit context. The executor stage is deliberately limited to safe review-task context; external execution remains refused."
+        >
+          <BoundedAgentTrace data={defensiveIntelligence.data} />
+        </Section>
+      )}
+
+      {tab === 'Overview' && (
+        <Section
+          title="Evidence explanation"
+          icon={Brain}
+          note="A step-by-step evidence summary, not hidden chain-of-thought: observed inputs, bounded conclusion, supporting facts, unknowns, and the next safe review step."
+        >
+          <EvidenceExplanationPanel
+            data={defensiveIntelligence.data}
+            onOpenGovernance={() => setTab('Governance')}
+          />
+        </Section>
+      )}
+
+      {tab === 'Overview' && (
+        <Section
+          title="Defensive context"
+          icon={ShieldCheck}
+          note="Curated defensive references keep AI reasoning grounded without turning conceptual offensive material into an operational control."
+        >
+          <DefenderContextPanel />
+        </Section>
+      )}
+
+      {tab === 'Overview' && (
+        <Section
+          title="Governed explanation and review loop"
+          icon={ShieldCheck}
+          note="Model output is grounded on an allowlisted evidence projection. Writes create only operator-scoped review records; tools are fixed read-only ToolBus actions; speech, haptics, and avatar form are opt-in presentation controls."
+        >
+          <GovernedActionPanel data={defensiveIntelligence.data} />
         </Section>
       )}
 
