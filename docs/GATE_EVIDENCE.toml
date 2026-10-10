@@ -826,3 +826,10 @@ kind = "runtime_guard"
 runs = "shadow/data_validator.py:ShadowDataValidator._emit"
 evidence = "tests/unit/test_shadow_divergence_handler_delivery.py"
 injected = "Put the handler loop back inside the cooldown branch and delivery collapses to one event per window while the counter keeps climbing to nine — every total still looks right while subscribers miss most events. Control tests keep the repair honest: the log is still rate-limited to one warning per cooldown window, a sustained divergence is delivered in full rather than going quiet, and all four divergence types from a single comparison arrive. Safety finding 2.8."
+
+[[gate]]
+id = "auth_session_endpoints_fail_closed"
+kind = "runtime_guard"
+runs = "auth/router.py:list_sessions;auth/router.py:revoke_session"
+evidence = "tests/unit/test_auth_session_endpoints_fail_closed.py"
+injected = "Restore the swallow and four confident answers come back over a broken database: {'sessions': []} for a failed lookup and 'Session revoked' for a failed write — not one of them true. Control tests keep the repair honest: an account with no sessions is still an empty list, a successful revocation still confirms, and revoking an unknown or foreign session still returns 200 (idempotent and non-enumerating, which is a different thing from a write that failed). Safety finding 2.9."

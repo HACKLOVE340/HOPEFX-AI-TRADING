@@ -965,7 +965,17 @@ async def list_sessions(user_id: str = Depends(_get_current_user_id)):
         finally:
             db.close()
     except Exception as exc:
-        logger.warning("list_sessions error: %s", exc)
+        # An empty list is not a neutral answer here — it is the answer that
+        # means "you have no sessions". Returning it when the query failed
+        # tells someone auditing their account that nobody else is logged in,
+        # which is the one conclusion this endpoint must never manufacture.
+        # Failing closed is the honest response: the caller learns the list is
+        # unknown, not that it is empty.
+        logger.error("list_sessions failed for user %s: %s", user_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Sessions could not be listed; the session list is unknown, not empty",
+        ) from exc
     return {"sessions": sessions}
 
 
@@ -979,14 +989,31 @@ async def revoke_session(session_id: str, user_id: str = Depends(_get_current_us
         db = SessionLocal()
         try:
             s = db.query(UserSession).filter_by(id=session_id, user_id=user_id).first()
-            if s:
-                s.is_revoked = True
-                s.revoked_at = datetime.now(UTC)
-                db.commit()
+            if s is None:
+                # Nothing to revoke, or it belongs to somebody else. Returning
+                # success is deliberate: it keeps the call idempotent and tells
+                # the caller nothing about whether the id exists. This is
+                # *not* the same as a write that failed, which is handled
+                # below.
+                return {"message": "Session revoked"}
+            s.is_revoked = True
+            s.revoked_at = datetime.now(UTC)
+            db.commit()
         finally:
             db.close()
     except Exception as exc:
-        logger.debug("revoke_session: %s", exc)
+        # "Session revoked" over a failed write is a lie that costs something.
+        # Revocation is the control you reach for when you believe a session is
+        # compromised; telling the caller it succeeded when the write never
+        # landed leaves the session live *and* stops them from trying again.
+        # A 503 is the only honest answer — and it is a 503 rather than a 500
+        # because the caller losing access to a database is an availability
+        # problem, so retrying is reasonable.
+        logger.error("revoke_session failed for user %s: %s", user_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Session revocation failed; the session may still be active",
+        ) from exc
     return {"message": "Session revoked"}
 
 
