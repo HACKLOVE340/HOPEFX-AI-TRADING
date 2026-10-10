@@ -118,11 +118,7 @@ class SqlOperatorMemoryBackend:
                 )
                 .all()
             )
-            return [
-                proposal
-                for row in rows
-                if (proposal := self._decode_proposal(row)) is not None
-            ]
+            return [proposal for row in rows if (proposal := self._decode_proposal(row)) is not None]
 
     def approve_proposal(
         self,
@@ -326,9 +322,9 @@ class SqlOperatorMemoryBackend:
                 )
                 ids = [row_id for (row_id,) in stale]
                 if ids:
-                    session.query(OperatorMemoryEntry).filter(
-                        OperatorMemoryEntry.id.in_(ids)
-                    ).delete(synchronize_session=False)
+                    session.query(OperatorMemoryEntry).filter(OperatorMemoryEntry.id.in_(ids)).delete(
+                        synchronize_session=False
+                    )
                     session.commit()
         except Exception:
             logger.exception("ai.memory: durable operator-memory trim failed for tier=%s", tier)

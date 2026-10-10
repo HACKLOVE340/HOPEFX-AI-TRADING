@@ -150,7 +150,7 @@ const DiffModal: React.FC<{ patch: PatchRecord; onClose: () => void }> = ({ patc
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
         <div>
-          <div style={{ fontWeight: 700, color: 'var(--text-strong)', fontSize: 14 }}>Patch Diff — {patch.file}</div>
+          <div style={{ fontWeight: 700, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>Patch Diff — {patch.file}</div>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
             {patch.endpoint} · {new Date(patch.applied_at).toLocaleString()}
           </div>
@@ -159,7 +159,7 @@ const DiffModal: React.FC<{ patch: PatchRecord; onClose: () => void }> = ({ patc
           <span style={{ fontSize: 'var(--fs-body)', padding: '2px 8px', borderRadius: 4, background: patch.success ? '#14532d' : '#450a0a', color: patch.success ? 'var(--gain)' : 'var(--loss)' }}>
             {patch.success ? <><CheckCircle2 size="1em" aria-hidden /> Applied</> : <><XCircle size="1em" aria-hidden /> Failed</>}
           </span>
-          <button onClick={onClose} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 20, lineHeight: 1 }}>×</button>
+          <button onClick={onClose} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-head)', lineHeight: 1 }}>×</button>
         </div>
       </div>
       <div style={{ overflowY: 'auto', padding: '16px 20px', flex: 1 }}>

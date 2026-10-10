@@ -264,7 +264,7 @@ const HealthEnginePanel: React.FC = () => {
             { label: 'Errors', value: report.error_count, color: '#ef4444' },
           ].map(m => (
             <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 0', textAlign: 'center' }}>
-              <div style={{ fontSize: 22, fontWeight: 800, color: m.color }}>{m.value}</div>
+              <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: m.color }}>{m.value}</div>
               <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', marginTop: 2 }}>{m.label}</div>
             </div>
           ))}
@@ -517,7 +517,7 @@ const DiagnosticsPanel: React.FC = () => {
               { label: 'Patches Applied', value: String(summary.healer_patches_applied ?? 0), color: '#60a5fa' },
             ].map(m => (
               <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 16px', textAlign: 'center', minWidth: 80 }}>
-                <div style={{ fontSize: 18, fontWeight: 800, color: m.color }}>{m.value}</div>
+                <div style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: m.color }}>{m.value}</div>
                 <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 2, textTransform: 'uppercase' }}>{m.label}</div>
               </div>
             ))}
@@ -1088,7 +1088,7 @@ const SystemReliabilitySection: React.FC = () => {
                 background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8,
                 padding: '10px 16px', textAlign: 'center', minWidth: 80,
               }}>
-                <div style={{ fontSize: 20, fontWeight: 800, color: m.color }}>{m.value}</div>
+                <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: m.color }}>{m.value}</div>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 2 }}>{m.label}</div>
               </div>
             ))}
@@ -1208,7 +1208,7 @@ const SystemReliabilitySection: React.FC = () => {
                     background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8,
                     padding: '10px 16px', textAlign: 'center',
                   }}>
-                    <div style={{ fontSize: 20, fontWeight: 800, color: m.color }}>{m.value}</div>
+                    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: m.color }}>{m.value}</div>
                     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>{m.label}</div>
                   </div>
                 ))}
@@ -1415,7 +1415,7 @@ const SystemReliabilitySection: React.FC = () => {
                 <div key={key} style={{
                   background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 16px',
                 }}>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--link)' }}>
+                  <div style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: 'var(--link)' }}>
                     {typeof val === 'number' ? (Number.isFinite(val) ? (key.includes('pct') ? `${val}%` : val) : '—') : String(val)}
                   </div>
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
@@ -1427,7 +1427,7 @@ const SystemReliabilitySection: React.FC = () => {
                 <div key={`redis_${key}`} style={{
                   background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 16px',
                 }}>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--ai-model)' }}>
+                  <div style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: 'var(--ai-model)' }}>
                     {typeof val === 'number' ? (Number.isFinite(val) ? val.toLocaleString() : '—') : String(val)}
                   </div>
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>

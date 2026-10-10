@@ -138,11 +138,11 @@ const StabilityBadge: React.FC<{ score: number }> = ({ score }) => {
         display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center',
       }}>
-        <span style={{ fontSize: 20, fontWeight: 800, color }}>{nf(score, 0)}</span>
+        <span style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color }}>{nf(score, 0)}</span>
         <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)' }}>/ 100</span>
       </div>
       <div>
-        <div style={{ fontSize: 16, fontWeight: 700, color }}>{label}</div>
+        <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color }}>{label}</div>
         <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', maxWidth: 180 }}>
           Consistency of returns across all folds
         </div>
@@ -241,17 +241,17 @@ const WalkForward: React.FC = () => {
       <PageShell {...shell}>
         <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 10, padding: '24px', color: 'var(--text-dim)', textAlign: 'center' }}>
           <div style={{ fontSize: 40, marginBottom: 12 }}><BarChart3 size="1em" aria-hidden /></div>
-          <div style={{ fontSize: 16, color: 'var(--text)', marginBottom: 8 }}>
+          <div style={{ fontSize: 'var(--fs-value)', color: 'var(--text)', marginBottom: 8 }}>
             {apiError ?? 'No walk-forward data available.'}
           </div>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
             Go to the Backtesting page and run a walk-forward analysis to see results here.
           </div>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16 }}>
-            <button onClick={() => load()} style={{ background: '#3b82f6', border: 'none', color: '#fff', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 14 }}>
+            <button onClick={() => load()} style={{ background: '#3b82f6', border: 'none', color: '#fff', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
               ↻ Retry
             </button>
-            <button onClick={() => navigate('/backtest')} style={{ background: 'transparent', border: '1px solid #334155', color: 'var(--text-dim)', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 14 }}>
+            <button onClick={() => navigate('/backtest')} style={{ background: 'transparent', border: '1px solid #334155', color: 'var(--text-dim)', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
               <BarChart3 size="1em" aria-hidden /> Go to Backtesting
             </button>
           </div>
@@ -403,7 +403,7 @@ const MetricCard: React.FC<{ label: string; value: string; color: string }> = ({
 const MCCard: React.FC<{ label: string; value: string; color: string }> = ({ label, value, color }) => (
   <div style={s.mcCard}>
     <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 4 }}>{label}</div>
-    <div style={{ fontSize: 22, fontWeight: 700, color }}>{value}</div>
+    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color }}>{value}</div>
   </div>
 );
 

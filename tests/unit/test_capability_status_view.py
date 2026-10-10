@@ -17,12 +17,15 @@ def _status(state=CapabilityState.HEALTHY, reason_code="health_passed", reason="
         state=state,
         reason_code=reason_code,
         reason=reason,
-        installed_version="1.0.0" if state in {
+        installed_version="1.0.0"
+        if state
+        in {
             CapabilityState.INSTALLED,
             CapabilityState.HEALTHY,
             CapabilityState.AUTHORIZED_FOR_CONTEXT,
             CapabilityState.BLOCKED_OR_UNAVAILABLE,
-        } else "",
+        }
+        else "",
     )
 
 

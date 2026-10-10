@@ -67,8 +67,15 @@ def test_stale_cycle_is_recorded_and_never_runs_update_or_retrain(monkeypatch):
     monkeypatch.setattr(trainer, "_full_retrain", retrain)
 
     deferred = []
+    # `data_layer.orchestrator` as an attribute is the MarketDataOrchestrator
+    # instance (the package re-exports it under the module's name), so patch the
+    # module object itself.
+    import importlib
+
+    orchestrator_module = importlib.import_module("data_layer.orchestrator")
     monkeypatch.setattr(
-        "data_layer.orchestrator.defer_feed_work",
+        orchestrator_module,
+        "defer_feed_work",
         lambda **kwargs: deferred.append(kwargs) or kwargs,
     )
 

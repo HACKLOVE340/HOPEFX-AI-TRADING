@@ -128,7 +128,7 @@ const StrategyBuilder: React.FC = () => {
       {/* Configure & deploy the selected template */}
       {selected && (
         <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 20 }}>
-          <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 14px' }}>Configure “{selected.name}”</h2>
+          <h2 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, margin: '0 0 14px' }}>Configure “{selected.name}”</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 14 }}>
             <label>
               <span style={labelStyle}>Symbol</span>
@@ -161,7 +161,7 @@ const StrategyBuilder: React.FC = () => {
             <div style={{ padding: '10px 14px', background: '#0c1a2e', border: '1px solid #1e3a5f', borderRadius: 8, color: 'var(--link)', marginBottom: 12, fontSize: 'var(--fs-body)'}}>{deployMsg}</div>
           )}
 
-          <button onClick={deploy} disabled={deploying} style={{ padding: '10px 20px', background: deploying ? '#1e3a5f' : '#2563eb', border: 'none', borderRadius: 8, color: '#fff', fontSize: 14, fontWeight: 700, cursor: deploying ? 'default' : 'pointer' }}>
+          <button onClick={deploy} disabled={deploying} style={{ padding: '10px 20px', background: deploying ? '#1e3a5f' : '#2563eb', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: deploying ? 'default' : 'pointer' }}>
             {deploying ? 'Deploying…' : <><Rocket size={14} aria-hidden /> Deploy Strategy</>}
           </button>
         </div>

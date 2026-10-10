@@ -34,9 +34,7 @@ def clock(tmp_path, monkeypatch):
         ({"realised_pnl": 25.0}, -2000.0, -2.0),
     ],
 )
-async def test_engine_does_not_invent_return_from_missing_or_invalid_measurement(
-    clock, metadata, price, quantity
-):
+async def test_engine_does_not_invent_return_from_missing_or_invalid_measurement(clock, metadata, price, quantity):
     report = SimpleNamespace(metadata=metadata, average_price=price, filled_quantity=quantity)
     await ExecutionEngine._record_paper_clock_fill(None, SimpleNamespace(symbol="XAUUSD"), report)
     assert clock.sharpe_status()["n_trades"] == 0
@@ -45,9 +43,7 @@ async def test_engine_does_not_invent_return_from_missing_or_invalid_measurement
 @pytest.mark.asyncio
 @pytest.mark.parametrize("pnl,want", [(-40.0, -0.01), (0.0, 0.0), (40.0, 0.01)])
 async def test_engine_preserves_explicit_realised_returns(clock, pnl, want):
-    report = SimpleNamespace(
-        metadata={"realised_pnl": pnl}, average_price=2000.0, filled_quantity=2.0
-    )
+    report = SimpleNamespace(metadata={"realised_pnl": pnl}, average_price=2000.0, filled_quantity=2.0)
     await ExecutionEngine._record_paper_clock_fill(None, SimpleNamespace(symbol="XAUUSD"), report)
     assert clock._sharpe_tracker._returns == [want]
 

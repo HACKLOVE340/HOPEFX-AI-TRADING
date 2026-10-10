@@ -196,7 +196,8 @@ class ModelPerformanceMonitor:
             trade_id = raw.get("trade_id")
             if (
                 raw.get("execution_mode") != "paper"
-                or raw.get("status") != "closed" or raw.get("is_open") is not False
+                or raw.get("status") != "closed"
+                or raw.get("is_open") is not False
                 or not isinstance(outcome, dict)
                 or not isinstance(trade_id, str)
                 or not trade_id
@@ -204,8 +205,10 @@ class ModelPerformanceMonitor:
                 continue
             version, pnl = outcome.get("model_version"), outcome.get("net_pnl")
             if (
-                not isinstance(version, str) or not version.strip()
-                or isinstance(pnl, bool) or not isinstance(pnl, (int, float))
+                not isinstance(version, str)
+                or not version.strip()
+                or isinstance(pnl, bool)
+                or not isinstance(pnl, (int, float))
             ):
                 continue
             try:
@@ -229,8 +232,11 @@ class ModelPerformanceMonitor:
         for _, _, version, measured in sorted(v for v in settled.values() if v is not None)[-1000:]:
             windows.setdefault(version, _VersionWindow(version, WINDOW_TRADES)).record(measured)
         stats = {
-            version: {"mean_net_pnl": window.mean_pnl, "trade_count": window.trade_count,
-                      "evidence_count": window.total_trades}
+            version: {
+                "mean_net_pnl": window.mean_pnl,
+                "trade_count": window.trade_count,
+                "evidence_count": window.total_trades,
+            }
             for version, window in windows.items()
         }
         if stats:
@@ -247,8 +253,10 @@ class ModelPerformanceMonitor:
             "window_trades": WINDOW_TRADES,
             "rollback_threshold": ROLLBACK_THRESHOLD,
             "versions": self.get_stats(),
-            "paper_outcomes": {account: {version: dict(stats) for version, stats in versions.items()}
-                               for account, versions in self._paper_outcomes.items()},
+            "paper_outcomes": {
+                account: {version: dict(stats) for version, stats in versions.items()}
+                for account, versions in self._paper_outcomes.items()
+            },
         }
 
     # ── Background loop ───────────────────────────────────────────────────────

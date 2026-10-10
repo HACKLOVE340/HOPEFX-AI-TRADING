@@ -21,7 +21,7 @@ const stream = vi.fn(async (
 
 vi.mock('../hooks/useApi', () => ({
   aiAssistantApi: {
-    stream: (...args: unknown[]) => stream(...args),
+    stream: (...args: Parameters<typeof stream>) => stream(...args),
     send: vi.fn(),
     clearHistory: vi.fn().mockResolvedValue({}),
     notices: vi.fn().mockResolvedValue({ data: { notices: [] } }),

@@ -46,8 +46,8 @@ function EventRow({ event, onPlanTrade }: { event: MacroEvent; onPlanTrade?: () 
 
   const hasSurprise = event.surprise_pct != null;
   const surpriseColor =
-    hasSurprise && event.surprise_pct! > 0  ? '#00e676' :
-    hasSurprise && event.surprise_pct! < 0  ? '#ff1744' : '#ffb800';
+    hasSurprise && event.surprise_pct! > 0  ? 'var(--bull)' :
+    hasSurprise && event.surprise_pct! < 0  ? 'var(--bear)' : '#ffb800';
 
   return (
     <div

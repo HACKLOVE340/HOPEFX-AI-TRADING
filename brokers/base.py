@@ -409,13 +409,9 @@ class MarketOrderResult:
         # Requested quantity and limit price describe intent, never execution.
         # Keep missing measurements unavailable so every downstream caller can
         # reconcile the acknowledgement without counting a fictional fill.
-        fill_price = _measurement(
-            "average_fill_price", "average_price", "fill_price", "filled_price"
-        )
+        fill_price = _measurement("average_fill_price", "average_price", "fill_price", "filled_price")
         filled_quantity = _measurement("filled_quantity")
-        if status_str in {"filled", "partial"} and (
-            not order_id or filled_quantity is None or filled_quantity <= 0
-        ):
+        if status_str in {"filled", "partial"} and (not order_id or filled_quantity is None or filled_quantity <= 0):
             status_str = "uncertain"
         return cls(
             order_id=order_id,
@@ -578,13 +574,9 @@ class BrokerConnector(ABC):
                     cancelled.append(symbol)
                     logger.info("%s.cancel_all_orders: closed %s", self.name, symbol)
                 else:
-                    logger.warning(
-                        "%s.cancel_all_orders: close_position(%s) returned False", self.name, symbol
-                    )
+                    logger.warning("%s.cancel_all_orders: close_position(%s) returned False", self.name, symbol)
             except Exception as exc:
-                logger.error(
-                    "%s.cancel_all_orders: close_position(%s) raised: %s", self.name, symbol, exc
-                )
+                logger.error("%s.cancel_all_orders: close_position(%s) raised: %s", self.name, symbol, exc)
 
         return cancelled
 

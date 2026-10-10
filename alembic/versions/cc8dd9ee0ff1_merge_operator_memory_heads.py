@@ -11,7 +11,7 @@ migration is rewritten and this merge performs no schema or data mutation.
 from __future__ import annotations
 
 revision = "cc8dd9ee0ff1"
-down_revision = ("bb7cc8dd9ee0", "f2a3b4c5d6e7")
+down_revision = ("bb7cc8dd9ee0", "f2a3b4c5d6e7")  # pragma: allowlist secret - alembic revision IDs, not credentials
 branch_labels = None
 depends_on = None
 

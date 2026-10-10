@@ -292,12 +292,12 @@ const PropFirmTracker: React.FC = () => {
       {/* ── History Tab ── */}
       {activeTab === 'history' && (
         <div style={s.progressCard}>
-          <h3 style={{ fontSize: 16, fontWeight: 700, color: '#f1f5f9', margin: '0 0 16px' }}>Challenge History</h3>
+          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: '#f1f5f9', margin: '0 0 16px' }}>Challenge History</h3>
           {historyQ.isLoading && <div style={s.loading}>Loading…</div>}
           {!historyQ.isLoading && (historyQ.data ?? []).length === 0 && (
             <div style={{ textAlign: 'center', padding: 32, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
               <div style={{ fontSize: 32 }}><Trophy size="1em" aria-hidden /></div>
-              <div style={{ color: 'var(--text-dim)', fontSize: 14, fontWeight: 600 }}>No challenge history yet</div>
+              <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 600 }}>No challenge history yet</div>
               <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>Complete a challenge phase to see your history here.</div>
               <button onClick={() => navigate('/trade')}
                 style={{ padding: '6px 16px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
@@ -308,7 +308,7 @@ const PropFirmTracker: React.FC = () => {
           {(historyQ.data ?? []).map(ch => (
             <div key={ch.challenge_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #1e293b' }}>
               <div>
-                <div style={{ fontWeight: 600, color: '#f1f5f9', fontSize: 14 }}>Phase {ch.phase} — ${fmtPrice(ch.account_size, 0)}</div>
+                <div style={{ fontWeight: 600, color: '#f1f5f9', fontSize: 'var(--fs-body)'}}>Phase {ch.phase} — ${fmtPrice(ch.account_size, 0)}</div>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>{new Date(ch.started_at).toLocaleDateString()} {ch.ended_at ? `→ ${new Date(ch.ended_at).toLocaleDateString()}` : '(active)'}</div>
               </div>
               <div style={{ textAlign: 'right' }}>
@@ -325,7 +325,7 @@ const PropFirmTracker: React.FC = () => {
       {/* ── Alerts Tab ── */}
       {activeTab === 'alerts' && (
         <div style={s.progressCard}>
-          <h3 style={{ fontSize: 16, fontWeight: 700, color: '#f1f5f9', margin: '0 0 16px' }}>Breach Alerts</h3>
+          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: '#f1f5f9', margin: '0 0 16px' }}>Breach Alerts</h3>
           {alertsQ.isLoading && <div style={s.loading}>Loading…</div>}
           {!alertsQ.isLoading && (alertsQ.data ?? []).length === 0 && (
             <div style={{ color: 'var(--gain)', textAlign: 'center', padding: 32 }}><CheckCircle2 size="1em" aria-hidden /> No breach alerts. All limits within bounds.</div>
@@ -354,12 +354,12 @@ const PropFirmTracker: React.FC = () => {
       {/* ── Daily Stats Tab ── */}
       {activeTab === 'daily' && (
         <div style={s.progressCard}>
-          <h3 style={{ fontSize: 16, fontWeight: 700, color: '#f1f5f9', margin: '0 0 16px' }}>Daily P&L Stats</h3>
+          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: '#f1f5f9', margin: '0 0 16px' }}>Daily P&L Stats</h3>
           {dailyQ.isLoading && <div style={s.loading}>Loading…</div>}
           {!dailyQ.isLoading && (dailyQ.data ?? []).length === 0 && (
             <div style={{ textAlign: 'center', padding: 32, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
               <div style={{ fontSize: 32 }}><TrendingUp size="1em" aria-hidden /></div>
-              <div style={{ color: 'var(--text-dim)', fontSize: 14, fontWeight: 600 }}>No daily stats yet</div>
+              <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 600 }}>No daily stats yet</div>
               <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>Trade to start building your daily P&amp;L record.</div>
               <button onClick={() => navigate('/trade')}
                 style={{ padding: '6px 16px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
@@ -454,9 +454,9 @@ const PropFirmTracker: React.FC = () => {
 
           {/* P&L summary */}
           <div style={s.pnlRow}>
-            <span style={{ fontSize: 14, color: 'var(--text-dim)' }}><TrendingUp size="1em" aria-hidden /> P&L:</span>
+            <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}><TrendingUp size="1em" aria-hidden /> P&L:</span>
             <span style={{
-              fontSize: 16, fontWeight: 700,
+              fontSize: 'var(--fs-value)', fontWeight: 700,
               color: status.profit_target_amount >= 0 ? 'var(--gain)' : 'var(--loss)',
             }}>
               {fmtPnl(status.profit_target_amount)}

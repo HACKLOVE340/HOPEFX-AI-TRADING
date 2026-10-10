@@ -305,11 +305,14 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
                   }];
                 }
                 const copy = [...prev];
-                copy[index] = {
-                  ...copy[index],
-                  content: copy[index].content + event.text,
-                  streaming: true,
-                };
+                const current = copy[index];
+                if (current) {
+                  copy[index] = {
+                    ...current,
+                    content: current.content + event.text,
+                    streaming: true,
+                  };
+                }
                 return copy;
               });
             } else if (event.type === 'done') {
@@ -361,11 +364,14 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
             }];
           }
           const copy = [...prev];
-          copy[index] = {
-            ...copy[index],
-            streaming: false,
-            notice: 'Generation stopped by you.',
-          };
+          const stopped = copy[index];
+          if (stopped) {
+            copy[index] = {
+              ...stopped,
+              streaming: false,
+              notice: 'Generation stopped by you.',
+            };
+          }
           return copy;
         });
         return;
@@ -379,12 +385,15 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
           }];
         }
         const copy = [...prev];
-        copy[index] = {
-          ...copy[index],
-          failed: true,
-          streaming: false,
-          notice: failure,
-        };
+        const failedTurn = copy[index];
+        if (failedTurn) {
+          copy[index] = {
+            ...failedTurn,
+            failed: true,
+            streaming: false,
+            notice: failure,
+          };
+        }
         return copy;
       });
     } finally {
@@ -505,7 +514,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
           const own = t.role === 'user';
           return (
             <div key={t.id} style={{ display: 'flex', flexDirection: own ? 'row-reverse' : 'row', gap: 8, alignItems: 'flex-end' }}>
-              <div style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, background: own ? '#1e3a5f' : '#16233a' }}>
+              <div style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: own ? '#1e3a5f' : '#16233a' }}>
                 {own ? <User size="1em" aria-hidden /> : <Bot size="1em" aria-hidden />}
               </div>
               <div style={{
@@ -545,7 +554,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
         })}
         {sending && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-muted)', fontSize: fs }}>
-            <div style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, background: '#16233a' }}><Bot size="1em" aria-hidden /></div>
+            <div style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: '#16233a' }}><Bot size="1em" aria-hidden /></div>
             <span>Thinking…</span>
           </div>
         )}

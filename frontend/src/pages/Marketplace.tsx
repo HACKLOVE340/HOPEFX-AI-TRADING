@@ -74,9 +74,9 @@ const ReviewModal: React.FC<{strategyId:string;onClose:()=>void;onSubmitted:()=>
     <div style={st.overlay} onClick={onClose}>
       <div style={{...st.modal,maxWidth:480}} onClick={e=>e.stopPropagation()}>
         <button onClick={onClose} style={st.closeBtn} aria-label="Close"><X size="1em" aria-hidden /></button>
-        <h2 style={{fontSize:18,fontWeight:700,color:'var(--text-strong)',marginBottom:16}}>Write a Review</h2>
+        <h2 style={{fontSize: 'var(--fs-title)',fontWeight:700,color:'var(--text-strong)',marginBottom:16}}>Write a Review</h2>
         <label style={st.label}>Rating</label>
-        <div style={{display:'flex',gap:6,marginBottom:12}}>{[1,2,3,4,5].map(n=><button key={n} onClick={()=>setRating(n)} style={{background:'transparent',border:'none',cursor:'pointer',fontSize:24,color:n<=rating?'#f59e0b':'var(--text-faint)'}}><Star size="1em" aria-hidden /></button>)}</div>
+        <div style={{display:'flex',gap:6,marginBottom:12}}>{[1,2,3,4,5].map(n=><button key={n} onClick={()=>setRating(n)} style={{background:'transparent',border:'none',cursor:'pointer',fontSize: 'var(--fs-head)',color:n<=rating?'#f59e0b':'var(--text-faint)'}}><Star size="1em" aria-hidden /></button>)}</div>
         <label style={st.label}>Title</label>
         <input aria-label="Summary of your experience" value={title} onChange={e=>setTitle(e.target.value)} style={st.input} placeholder="Summary of your experience"/>
         <label style={{...st.label,marginTop:10}}>Review</label>
@@ -95,8 +95,8 @@ const DetailModal: React.FC<{strategy:Strategy;reviews:Review[];onClose:()=>void
       <div style={st.modal} onClick={e=>e.stopPropagation()}>
         <button onClick={onClose} style={st.closeBtn} aria-label="Close"><X size="1em" aria-hidden /></button>
         <div style={st.modalHeader}>
-          <div><div style={{display:'flex',gap:8,marginBottom:8}}><span style={st.categoryTag}>{strategy.category.replace('_',' ')}</span>{strategy.tags.map(t=><span key={t} style={st.tag}>{t}</span>)}</div><h2 style={st.modalTitle}>{strategy.name}</h2><div style={{display:'flex',alignItems:'center',gap:8,marginTop:6}}><Stars rating={strategy.rating} size={16}/><span style={{color:'var(--text-dim)',fontSize:14}}>{fmt(strategy.rating)} · {strategy.review_count} reviews · {strategy.subscriber_count} subscribers</span></div></div>
-          <div style={st.modalPrice}>{strategy.price===0?<span style={{color:'var(--gain)',fontSize: 'var(--fs-hero)',fontWeight:800}}>Free</span>:<><span style={{fontSize:'var(--fs-display-sm)',fontWeight:800,color:'var(--text-strong)'}}>${strategy.price}</span><span style={{color:'var(--text-muted)',fontSize:14}}>/{strategy.license_type==='one_time'?'one-time':'mo'}</span></>}</div>
+          <div><div style={{display:'flex',gap:8,marginBottom:8}}><span style={st.categoryTag}>{strategy.category.replace('_',' ')}</span>{strategy.tags.map(t=><span key={t} style={st.tag}>{t}</span>)}</div><h2 style={st.modalTitle}>{strategy.name}</h2><div style={{display:'flex',alignItems:'center',gap:8,marginTop:6}}><Stars rating={strategy.rating} size={16}/><span style={{color:'var(--text-dim)',fontSize: 'var(--fs-body)'}}>{fmt(strategy.rating)} · {strategy.review_count} reviews · {strategy.subscriber_count} subscribers</span></div></div>
+          <div style={st.modalPrice}>{strategy.price===0?<span style={{color:'var(--gain)',fontSize: 'var(--fs-hero)',fontWeight:800}}>Free</span>:<><span style={{fontSize:'var(--fs-display-sm)',fontWeight:800,color:'var(--text-strong)'}}>${strategy.price}</span><span style={{color:'var(--text-muted)',fontSize: 'var(--fs-body)'}}>/{strategy.license_type==='one_time'?'one-time':'mo'}</span></>}</div>
         </div>
         <p style={{color:'var(--text-dim)',fontSize: 'var(--fs-value)',lineHeight:1.7,marginBottom:20}}>{strategy.description}</p>
         {p&&<div style={{...st.perfRow,marginBottom:24}}>{p.total_return_pct!=null&&<PerfBadge label="Total return" value={fmtPctRaw(p.total_return_pct, 1)} positive={p.total_return_pct>=0}/>}{p.sharpe_ratio!=null&&<PerfBadge label="Sharpe ratio" value={fmt(p.sharpe_ratio)} positive={p.sharpe_ratio>=0}/>}{p.max_drawdown_pct!=null&&<PerfBadge label="Max drawdown" value={`-${fmt(Math.abs(p.max_drawdown_pct))}%`} positive={false}/>}{p.win_rate_pct!=null&&<PerfBadge label="Win rate" value={`${fmt(p.win_rate_pct,0)}%`}/>}</div>}
@@ -106,7 +106,7 @@ const DetailModal: React.FC<{strategy:Strategy;reviews:Review[];onClose:()=>void
         </div>
         {purchaseError&&<div style={st.purchaseError}>{purchaseError}</div>}
         {reviewsErr&&<div style={{...st.purchaseError,marginTop:12}}>{reviewsErr}</div>}
-        {reviews.length>0&&<div style={{marginTop:28}}><h3 style={st.reviewsTitle}>Reviews</h3>{reviews.map(r=><div key={r.review_id} style={st.reviewCard}><div style={st.reviewHeader}><Stars rating={r.rating}/><strong style={{color:'var(--text)',marginLeft:8}}>{r.title}</strong><span style={{color:'var(--text-faint)',fontSize: 'var(--fs-body)',marginLeft:'auto'}}>{new Date(r.created_at).toLocaleDateString()}</span></div><p style={{color:'var(--text-dim)',fontSize:14,margin:'6px 0 0'}}>{r.content}</p></div>)}</div>}
+        {reviews.length>0&&<div style={{marginTop:28}}><h3 style={st.reviewsTitle}>Reviews</h3>{reviews.map(r=><div key={r.review_id} style={st.reviewCard}><div style={st.reviewHeader}><Stars rating={r.rating}/><strong style={{color:'var(--text)',marginLeft:8}}>{r.title}</strong><span style={{color:'var(--text-faint)',fontSize: 'var(--fs-body)',marginLeft:'auto'}}>{new Date(r.created_at).toLocaleDateString()}</span></div><p style={{color:'var(--text-dim)',fontSize: 'var(--fs-body)',margin:'6px 0 0'}}>{r.content}</p></div>)}</div>}
       </div>
     </div>
   );
@@ -242,7 +242,7 @@ const Marketplace: React.FC = () => {
 
       <div style={{display:'flex',gap:4,marginBottom:20,borderBottom:'1px solid var(--border)'}}>
         {(['browse','my-listings'] as MainTab[]).map(tab=>(
-          <button key={tab} onClick={()=>setMainTab(tab)} style={{padding:'10px 20px',background:'transparent',border:'none',color:mainTab===tab?'#3b82f6':'var(--text-muted)',fontSize:14,cursor:'pointer',borderBottom:`2px solid ${mainTab===tab?'#3b82f6':'transparent'}`,fontWeight:500}}>
+          <button key={tab} onClick={()=>setMainTab(tab)} style={{padding:'10px 20px',background:'transparent',border:'none',color:mainTab===tab?'#3b82f6':'var(--text-muted)',fontSize: 'var(--fs-body)',cursor:'pointer',borderBottom:`2px solid ${mainTab===tab?'#3b82f6':'transparent'}`,fontWeight:500}}>
             {tab==='browse'?'Browse':'My Listings'}
           </button>
         ))}
@@ -289,10 +289,10 @@ const Marketplace: React.FC = () => {
 const st: Record<string,React.CSSProperties> = {
   page:{maxWidth:1100,margin:'0 auto',padding:'32px 16px',fontFamily:'system-ui,-apple-system,sans-serif',color:'var(--text-strong)',background:'var(--surface)',minHeight:'100vh'},
   pageHeader:{marginBottom:24,display:'flex',justifyContent:'space-between',alignItems:'flex-start'},heading:{fontSize: 'var(--fs-hero)',fontWeight:700,color:'var(--text-strong)',marginBottom:4},
-  statsLine:{color:'var(--text-muted)',fontSize:14,margin:0},
+  statsLine:{color:'var(--text-muted)',fontSize: 'var(--fs-body)',margin:0},
   filterBar:{display:'flex',gap:12,marginBottom:16},
-  searchInput:{flex:1,padding:'10px 14px',background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-strong)',fontSize:14,outline:'none'},
-  select:{padding:'10px 14px',background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-strong)',fontSize:14,cursor:'pointer'},
+  searchInput:{flex:1,padding:'10px 14px',background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-strong)',fontSize: 'var(--fs-body)',outline:'none'},
+  select:{padding:'10px 14px',background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-strong)',fontSize: 'var(--fs-body)',cursor:'pointer'},
   categoryRow:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:24},
   categoryPill:{padding:'6px 14px',borderRadius:20,fontSize: 'var(--fs-body)',cursor:'pointer',fontWeight:500,textTransform:'capitalize'},
   grid:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(320px,1fr))',gap:16},
@@ -302,27 +302,27 @@ const st: Record<string,React.CSSProperties> = {
   categoryTag:{fontSize: 'var(--fs-label)',fontWeight:600,padding:'2px 8px',borderRadius:4,background:'#1e3a5f',color:'var(--link)',textTransform:'capitalize'},
   tag:{fontSize: 'var(--fs-label)',padding:'2px 8px',borderRadius:4,background:'var(--raised)',color:'var(--text-muted)',border:'1px solid var(--border-strong)'},
   priceTag:{fontSize: 'var(--fs-value)',whiteSpace:'nowrap'},
-  cardTitle:{fontSize:16,fontWeight:700,color:'var(--text-strong)',margin:'0 0 8px'},
+  cardTitle:{fontSize: 'var(--fs-value)',fontWeight:700,color:'var(--text-strong)',margin:'0 0 8px'},
   cardDesc:{fontSize: 'var(--fs-body)',color:'var(--text-dim)',lineHeight:1.6,margin:'0 0 14px',display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'},
   perfRow:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:14},
   perfBadge:{background:'var(--surface)',border:'1px solid var(--border-strong)',borderRadius:6,padding:'6px 10px',textAlign:'center',minWidth:64},
-  perfValue:{fontSize:14,fontWeight:700},perfLabel:{fontSize: 'var(--fs-micro)',color:'var(--text-muted)',textTransform:'uppercase',letterSpacing:0.3},
+  perfValue:{fontSize: 'var(--fs-body)',fontWeight:700},perfLabel:{fontSize: 'var(--fs-micro)',color:'var(--text-muted)',textTransform:'uppercase',letterSpacing:0.3},
   cardFooter:{display:'flex',justifyContent:'space-between',alignItems:'center'},
   overlay:{position:'fixed',inset:0,background:'rgba(0,0,0,0.7)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:1000,padding:16},
   modal:{background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:14,padding:'28px',maxWidth:680,width:'100%',maxHeight:'90vh',overflowY:'auto',position:'relative'},
-  closeBtn:{position:'absolute',top:16,right:16,background:'transparent',border:'none',color:'var(--text-muted)',fontSize:18,cursor:'pointer'},
+  closeBtn:{position:'absolute',top:16,right:16,background:'transparent',border:'none',color:'var(--text-muted)',fontSize: 'var(--fs-title)',cursor:'pointer'},
   modalHeader:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:16},
-  modalTitle:{fontSize:22,fontWeight:700,color:'var(--text-strong)',margin:0},
+  modalTitle:{fontSize: 'var(--fs-head)',fontWeight:700,color:'var(--text-strong)',margin:0},
   modalPrice:{textAlign:'right',flexShrink:0,marginLeft:16},
   subscribeBtn:{width:'100%',padding:14,background:'#3b82f6',color:'#fff',border:'none',borderRadius:8,fontSize: 'var(--fs-value)',fontWeight:600,cursor:'pointer'},
   purchaseError:{background:'rgba(248,113,113,0.1)',border:'1px solid var(--loss)',borderRadius:6,padding:'8px 12px',marginTop:10,fontSize: 'var(--fs-body)',color:'var(--loss)'},
   errorBox:{background:'rgba(248,113,113,0.1)',border:'1px solid var(--loss)',borderRadius:8,padding:'10px 14px',marginBottom:16,fontSize: 'var(--fs-body)',color:'var(--loss)'},
-  reviewsTitle:{fontSize:16,fontWeight:600,color:'var(--text)',marginBottom:12},
+  reviewsTitle:{fontSize: 'var(--fs-value)',fontWeight:600,color:'var(--text)',marginBottom:12},
   reviewCard:{background:'var(--surface)',border:'1px solid var(--border)',borderRadius:8,padding:'12px 14px',marginBottom:10},
   reviewHeader:{display:'flex',alignItems:'center'},
   label:{display:'block',fontSize: 'var(--fs-body)',color:'var(--text-dim)',marginBottom:6},
-  input:{width:'100%',background:'var(--surface)',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-strong)',padding:'9px 12px',fontSize:14,outline:'none',boxSizing:'border-box'},
-  textarea:{width:'100%',background:'var(--surface)',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-strong)',padding:'9px 12px',fontSize:14,outline:'none',boxSizing:'border-box',resize:'vertical',fontFamily:'inherit'},
+  input:{width:'100%',background:'var(--surface)',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-strong)',padding:'9px 12px',fontSize: 'var(--fs-body)',outline:'none',boxSizing:'border-box'},
+  textarea:{width:'100%',background:'var(--surface)',border:'1px solid var(--border-strong)',borderRadius:8,color:'var(--text-strong)',padding:'9px 12px',fontSize: 'var(--fs-body)',outline:'none',boxSizing:'border-box',resize:'vertical',fontFamily:'inherit'},
 };
 
 export default Marketplace;

@@ -689,7 +689,6 @@ class TestGetSignalEngineStatus:
         assert status["phase2_anomaly"]["fitted"] is True
 
 
-
 def test_tick_has_one_factor_attribution_path():
     """A signal must query/enrich portfolio factor attribution only once."""
     import inspect

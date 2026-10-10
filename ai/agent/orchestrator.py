@@ -138,7 +138,10 @@ def _allocate(steps) -> tuple[tuple[Assignment, ...], tuple[tuple[str, str], ...
         action = available.get(qualified)
         if action is None:
             refused.append(
-                (step.task_id, f"{qualified} is not an implemented action; it cannot be allocated to anything")
+                (
+                    step.task_id,
+                    f"{qualified} is not an implemented action; only implemented read-only actions can be allocated, so it cannot be allocated to anything",
+                )
             )
             continue
         if action.risk.name != "READ_ONLY":

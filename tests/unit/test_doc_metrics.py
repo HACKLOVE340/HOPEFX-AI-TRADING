@@ -27,6 +27,7 @@ from scripts.doc_metrics import (
     CLAIMS,
     MetricsBroken,
     check,
+    distance_is_measurable,
     measure,
     scan,
 )
@@ -34,6 +35,22 @@ from scripts.doc_metrics import (
 pytestmark = [pytest.mark.unit]
 
 REPO = Path(__file__).resolve().parents[2]
+
+#: The three figures that come from git rather than from a script. They are the
+#: only claims that can be *unmeasurable* in a valid checkout, which is why they
+#: are treated as a group here — see `distance_is_measurable`.
+_DISTANCE_METRICS = {"commits_ahead", "commits_behind", "files_ahead"}
+
+
+def _distance_is_measurable() -> bool:
+    """Whether this checkout can measure branch distance at all.
+
+    Delegates to the production helper so the tests and the measurement agree by
+    construction: a test that re-implemented the probe could drift from it, and
+    the drift would be invisible in exactly the clipped checkouts this exists
+    for.
+    """
+    return distance_is_measurable()
 
 
 def _bump(shape: str, metric: str) -> str:
@@ -57,7 +74,18 @@ class TestTheMeasurementsAreReal:
 
     def test_every_claim_resolves_to_a_measurement(self) -> None:
         measured = measure()
+        measurable = _distance_is_measurable()
         for claim in CLAIMS:
+            if claim.metric in _DISTANCE_METRICS and not measurable:
+                # Unmeasurable, not unwired: the history is truncated (a shallow
+                # clone that fetched `main`), and a truncated `rev-list --count`
+                # answers with a WRONG number instead of none. So the requirement
+                # inverts rather than relaxing — the figure must be ABSENT.
+                assert claim.metric not in measured, (
+                    f"{claim.metric} was measured in a checkout whose history has no merge base "
+                    "with origin/main — that number is truncated, not true"
+                )
+                continue
             assert claim.metric in measured, f"{claim.metric} has no measurement"
 
     def test_no_measurement_is_none(self) -> None:
@@ -320,7 +348,13 @@ class TestTheBranchDistanceIsRatcheted:
         The other tests in this class skip when `origin/main` is absent, which
         is right for a shallow clone and useless here: without this, a
         measurement that was never wired would skip forever and read as green.
-        This checkout has the ref, so this test must run.
+
+        Resolution alone is the wrong test, though, and this test used to use it.
+        A shallow clone that HAS fetched `main` resolves the ref while sharing no
+        merge base, and in that state `git rev-list --count` returns a truncated,
+        wrong number (measured here: 8 where the truth is 346). So this asserts
+        in both states: distance must be measured when it is measurable, and must
+        be ABSENT when it is not — never wrong.
         """
         import subprocess
 
@@ -338,8 +372,70 @@ class TestTheBranchDistanceIsRatcheted:
         if not resolves:
             pytest.skip("origin/main is genuinely absent from this checkout")
 
-        missing = {"commits_ahead", "files_ahead", "commits_behind"} - set(measure())
-        assert not missing, f"origin/main resolves but these are not measured: {sorted(missing)}"
+        if not _distance_is_measurable():
+            truncated = _DISTANCE_METRICS & set(measure())
+            assert not truncated, (
+                f"origin/main resolves but shares no merge base with HEAD (truncated history), "
+                f"yet these were measured anyway: {sorted(truncated)}"
+            )
+            pytest.skip(
+                "origin/main resolves but the history is truncated (no merge base): "
+                "asserted the distance is absent rather than wrong"
+            )
+
+        missing = _DISTANCE_METRICS - set(measure())
+        assert not missing, f"origin/main resolves and has a merge base, but these are not measured: {sorted(missing)}"
+
+    def test_the_measurability_probe_agrees_with_git(self) -> None:
+        """A probe that disagrees with git is worse than no probe.
+
+        `distance_is_measurable` decides whether a counted-if-truncated figure is
+        reported at all, so it is cross-checked against the two commands it
+        stands for rather than trusted.
+        """
+        import subprocess
+
+        from scripts.doc_metrics import REPO
+
+        def git(*args: str) -> tuple[int, str]:
+            done = subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True, check=False)
+            return done.returncode, done.stdout.strip()
+
+        refs_ok = all(git("rev-parse", "--verify", "--quiet", ref)[0] == 0 for ref in ("origin/main", "HEAD"))
+        merge_base_ok = git("merge-base", "origin/main", "HEAD")[0] == 0
+        assert _distance_is_measurable() == (refs_ok and merge_base_ok), (
+            f"probe says {_distance_is_measurable()}, git says refs={refs_ok} merge_base={merge_base_ok}"
+        )
+
+    def test_a_truncated_history_is_never_reported_as_a_distance(self, monkeypatch, tmp_path: Path) -> None:
+        """The hazard, pinned without needing a shallow clone to reproduce it.
+
+        A grafted clone answers `rev-list --count` with a WRONG number — measured
+        in this repository's sandbox at 8 where the truth was 346, with the
+        reverse count reporting 1 where the truth was 0. Returning that number
+        would be rule-2 (success reported for work that did not happen); the
+        measurement must return nothing instead.
+        """
+        from scripts import doc_metrics
+
+        class _Done:
+            def __init__(self, returncode: int, stdout: str = "") -> None:
+                self.returncode = returncode
+                self.stdout = stdout
+
+        def fake_run(cmd, **_kwargs):
+            joined = " ".join(cmd)
+            if "merge-base" in joined:
+                return _Done(1, "")  # no merge base: the history is truncated
+            if "rev-list" in joined:
+                return _Done(0, "8\n")  # the truncated, wrong count
+            if "rev-parse" in joined:
+                return _Done(0, "0" * 40 + "\n")
+            return _Done(0, "")
+
+        monkeypatch.setattr(doc_metrics.subprocess, "run", fake_run)
+        assert doc_metrics.distance_is_measurable(tmp_path, "HEAD") is False
+        assert doc_metrics._branch_distance_at(tmp_path, "HEAD") == {}
 
     def test_the_distance_is_measured_from_git(self) -> None:
         import subprocess
@@ -712,15 +808,19 @@ class TestTheVolatilePairIsMaintainedNotPoliced:
         measured = dm.measure()
         if "commits_ahead" not in measured:
             pytest.skip("origin/main is not available in this checkout")
-        previous = dm._branch_distance_at(dm.REPO, "HEAD~1")
-        if previous.get("commits_ahead") == measured["commits_ahead"]:
-            pytest.skip("HEAD and HEAD~1 are the same distance")
+        # The figure one commit stale, derived from the current measurement
+        # rather than from HEAD~1. A shallow checkout has no merge base for
+        # HEAD~1, so measuring it there returns nothing and the test could not
+        # run at all; the tolerance rule is about the count, not the history.
+        stale = measured["commits_ahead"] - 1
+        if stale < 0:
+            pytest.skip("origin/main is not ahead of HEAD, so there is no stale figure to test")
 
         doc = tmp_path / "PLAN.md"
         # Exactly the tolerated value: one commit stale, so `check` reports no
         # drift for it. Before the fix, `refresh` therefore left it alone.
         doc.write_text(
-            f"is **{previous['commits_ahead']} commits and 9 files ahead of `main`**\n",
+            f"is **{stale} commits and 9 files ahead of `main`**\n",
             encoding="utf-8",
         )
         monkeypatch.setattr(dm, "_documents", lambda repo, extra=None: [doc])

@@ -38,8 +38,7 @@ class SnapshotAdapter:
         return self.payload.get("balance")
 
     def load_state_on_boot(self):
-        result = {name: copy.deepcopy(self.payload.get(name, []))
-                  for name in ("orders", "positions")}
+        result = {name: copy.deepcopy(self.payload.get(name, [])) for name in ("orders", "positions")}
         if "market_state" in self.payload:
             result["market_state"] = copy.deepcopy(self.payload["market_state"])
         return result
@@ -59,10 +58,15 @@ class SnapshotAdapter:
 
 class PaperQuoteRecoveryTests(unittest.TestCase):
     def setUp(self):
-        env = patch.dict(os.environ, {
-            "APP_ENV": "test", "API_WORKERS": "1",
-            "PAPER_SLIPPAGE_MODEL": "zero", "PAPER_RAISE_ON_STALE": "true",
-        })
+        env = patch.dict(
+            os.environ,
+            {
+                "APP_ENV": "test",
+                "API_WORKERS": "1",
+                "PAPER_SLIPPAGE_MODEL": "zero",
+                "PAPER_RAISE_ON_STALE": "true",
+            },
+        )
         env.start()
         self.addCleanup(env.stop)
         redis_init = patch.object(PaperTradingBroker, "_init_redis_state")
@@ -80,14 +84,15 @@ class PaperQuoteRecoveryTests(unittest.TestCase):
 
     def tick(self, mid=2000.0, stamp=None):
         return SimpleNamespace(
-            symbol="XAUUSD", bid=mid - 0.1, ask=mid + 0.1, mid=mid,
+            symbol="XAUUSD",
+            bid=mid - 0.1,
+            ask=mid + 0.1,
+            mid=mid,
             timestamp=stamp if stamp is not None else datetime.now(timezone.utc),
         )
 
     def open_long(self, broker):
-        return asyncio.run(broker.place_market_order(
-            "XAUUSD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0
-        ))
+        return asyncio.run(broker.place_market_order("XAUUSD", "BUY", 0.01, stop_loss=1990.0, take_profit=2020.0))
 
     def test_new_worker_can_fill_only_from_preserved_accepted_quote(self):
         first = self.broker()
@@ -134,10 +139,15 @@ class PaperQuoteRecoveryTests(unittest.TestCase):
         self.connect(broker)
         self.assertTrue(broker.observe_tick(self.tick()))
         commits = self.store.commits
-        self.store.payload["market_state"] = [{
-            "symbol": "XAUUSD", "mid": 2000.0, "timestamp": True,
-            "bid": 1999.9, "ask": 2000.1,
-        }]
+        self.store.payload["market_state"] = [
+            {
+                "symbol": "XAUUSD",
+                "mid": 2000.0,
+                "timestamp": True,
+                "bid": 1999.9,
+                "ask": 2000.1,
+            }
+        ]
         restored = self.broker()
         self.assertFalse(asyncio.run(restored.connect()))
         with self.assertRaisesRegex(RuntimeError, "restore incomplete"):
@@ -149,10 +159,15 @@ class PaperQuoteRecoveryTests(unittest.TestCase):
         self.connect(first)
         self.assertTrue(first.observe_tick(self.tick()))
         old = datetime.now(timezone.utc) - timedelta(minutes=10)
-        self.store.payload["market_state"] = [{
-            "symbol": "XAUUSD", "mid": 2000.0, "timestamp": old.timestamp(),
-            "bid": 1999.9, "ask": 2000.1,
-        }]
+        self.store.payload["market_state"] = [
+            {
+                "symbol": "XAUUSD",
+                "mid": 2000.0,
+                "timestamp": old.timestamp(),
+                "bid": 1999.9,
+                "ask": 2000.1,
+            }
+        ]
         second = self.broker()
         self.connect(second)
         self.assertFalse(second.has_live_price("XAUUSD"))
@@ -253,6 +268,4 @@ class PaperQuoteRecoveryTests(unittest.TestCase):
             self.connect(second)
             self.assertTrue(second.has_live_price("XAUUSD"))
             self.assertAlmostEqual(second._latest_ticks["XAUUSD"].ask, 2000.1, places=8)
-            self.assertAlmostEqual(
-                second._latest_ticks["XAUUSD"].timestamp.timestamp(), stamp.timestamp(), places=6
-            )
+            self.assertAlmostEqual(second._latest_ticks["XAUUSD"].timestamp.timestamp(), stamp.timestamp(), places=6)

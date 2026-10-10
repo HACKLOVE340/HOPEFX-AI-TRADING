@@ -203,6 +203,8 @@ const config: Config = {
         card: 'var(--pad-card)',
         row:  'var(--pad-row)',
         grid: 'var(--gap-grid)',
+        'chip-x': 'var(--pad-chip-x)',
+        'chip-y': 'var(--pad-chip-y)',
         // Safe-area aware spacing tokens
         'safe-top':    'env(safe-area-inset-top,    0px)',
         'safe-right':  'env(safe-area-inset-right,  0px)',

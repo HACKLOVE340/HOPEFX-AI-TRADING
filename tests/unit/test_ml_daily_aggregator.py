@@ -102,9 +102,7 @@ class TestToDaily:
         assert result is None
 
     def test_daily_mode_refuses_non_datetime_index(self):
-        df = pd.DataFrame(
-            {"open": [1.0] * 150, "high": [2.0] * 150, "low": [0.5] * 150, "close": [1.5] * 150}
-        )
+        df = pd.DataFrame({"open": [1.0] * 150, "high": [2.0] * 150, "low": [0.5] * 150, "close": [1.5] * 150})
         with patch.object(da_mod, "_INFERENCE_TIMEFRAME", "daily"):
             assert da_mod.ensure_daily(df, min_bars=100) is None
 

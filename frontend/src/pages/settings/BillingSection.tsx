@@ -133,7 +133,7 @@ const BillingSection: React.FC = () => {
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
                   <span style={{
-                    fontSize: 22, fontWeight: 800, color: planColor,
+                    fontSize: 'var(--fs-head)', fontWeight: 800, color: planColor,
                     textTransform: 'uppercase', letterSpacing: '0.05em',
                   }}>
                     {billing.plan}
@@ -151,7 +151,7 @@ const BillingSection: React.FC = () => {
               </div>
               <div style={{ textAlign: 'right' }}>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 4 }}>Wallet balance</div>
-                <div style={{ fontSize: 20, fontWeight: 700, color: '#22c55e', fontFamily: 'JetBrains Mono, monospace' }}>
+                <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: '#22c55e', fontFamily: 'JetBrains Mono, monospace' }}>
                   {billing.currency} {billing.balance?.toLocaleString(undefined, { minimumFractionDigits: 2 }) ?? '0.00'}
                 </div>
               </div>
@@ -213,8 +213,8 @@ const BillingSection: React.FC = () => {
                   MOST POPULAR
                 </div>
               )}
-              <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-strong)', marginBottom: 4 }}>{name}</div>
-              <div style={{ fontSize: 18, fontWeight: 800, color: PLAN_COLORS[id] ?? 'var(--text-dim)', marginBottom: 10 }}>
+              <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 4 }}>{name}</div>
+              <div style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: PLAN_COLORS[id] ?? 'var(--text-dim)', marginBottom: 10 }}>
                 {price}<span style={{ fontSize: 'var(--fs-label)', fontWeight: 400, color: 'var(--text-muted)' }}>/mo</span>
               </div>
               {features.map((f) => (
@@ -258,13 +258,13 @@ const BillingSection: React.FC = () => {
               padding: '12px 0', borderBottom: '1px solid var(--border)',
             }}>
               <div>
-                <div style={{ fontSize: 14, color: 'var(--text)', fontWeight: 500 }}>{tx.description}</div>
+                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 500 }}>{tx.description}</div>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
                   {new Date(tx.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
                 </div>
               </div>
               <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: tx.amount >= 0 ? '#22c55e' : 'var(--loss)', fontFamily: 'JetBrains Mono, monospace' }}>
+                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: tx.amount >= 0 ? '#22c55e' : 'var(--loss)', fontFamily: 'JetBrains Mono, monospace' }}>
                   {tx.amount >= 0 ? '+' : ''}{tx.currency} {Math.abs(tx.amount).toFixed(2)}
                 </div>
                 <StatusBadge

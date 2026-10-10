@@ -602,9 +602,7 @@ class GatewayClient:
             # budget.  A provider that failed first cannot grant the fallback a
             # fresh full timeout.
             remaining = (
-                max(0.0, deadline - time.perf_counter())
-                if deadline is not None
-                else max(0.0, float(request.timeout_s))
+                max(0.0, deadline - time.perf_counter()) if deadline is not None else max(0.0, float(request.timeout_s))
             )
             if remaining <= 0:
                 raise ProviderError("timeout", provider=leg.provider, model=leg.model)

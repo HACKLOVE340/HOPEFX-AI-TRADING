@@ -81,9 +81,7 @@ async def test_broker_connection(
         resolution = await get_account_registry().resolve(str(getattr(_user, "sub", "") or ""))
         broker = resolution.broker
         if not resolution.isolated or not isinstance(broker, PaperTradingBroker):
-            return BrokerTestResponse(
-                ok=False, broker="paper", error="Isolated paper account unavailable"
-            )
+            return BrokerTestResponse(ok=False, broker="paper", error="Isolated paper account unavailable")
         try:
             info = await broker.get_account_info()
             return BrokerTestResponse(
@@ -110,9 +108,7 @@ async def test_broker_connection(
     )
 
 
-def _oanda_response_from_status(
-    status_code: int, account_id: str, data: dict, latency: int
-) -> BrokerTestResponse:
+def _oanda_response_from_status(status_code: int, account_id: str, data: dict, latency: int) -> BrokerTestResponse:
     """Map an OANDA HTTP status code to a BrokerTestResponse."""
     if status_code == 401:
         return BrokerTestResponse(
@@ -126,9 +122,7 @@ def _oanda_response_from_status(
             ok=False, broker="oanda", error=f"Account {account_id!r} not found", latency_ms=latency
         )
     if status_code != 200:
-        return BrokerTestResponse(
-            ok=False, broker="oanda", error=f"HTTP {status_code}", latency_ms=latency
-        )
+        return BrokerTestResponse(ok=False, broker="oanda", error=f"HTTP {status_code}", latency_ms=latency)
     account = data.get("account", {})
     return BrokerTestResponse(
         ok=True,
@@ -329,18 +323,14 @@ async def broker_status(user: TokenPayload = Depends(get_current_user)):
         broker_section: dict = {
             "connected": bool(broker is not None and getattr(broker, "connected", False)),
             "broker_type": (
-                "paper"
-                if isinstance(broker, PaperTradingBroker)
-                else getattr(broker, "broker_type", "none")
+                "paper" if isinstance(broker, PaperTradingBroker) else getattr(broker, "broker_type", "none")
             ),
             "balance": None,
             "currency": None,
             "open_positions": None,
             "isolated": resolution.isolated,
             "credentials_required": not isinstance(broker, PaperTradingBroker),
-            "persistence": (
-                "redis" if getattr(broker, "_redis_state", None) is not None else "memory"
-            ),
+            "persistence": ("redis" if getattr(broker, "_redis_state", None) is not None else "memory"),
         }
         if broker is None:
             broker_section["error"] = resolution.reason or "Account unavailable"
@@ -349,12 +339,8 @@ async def broker_status(user: TokenPayload = Depends(get_current_user)):
                 from execution.broker_call import call_broker
 
                 info = await call_broker(broker.get_account_info)
-                broker_section["balance"] = (
-                    info.get("balance") if isinstance(info, dict) else info.balance
-                )
-                broker_section["currency"] = (
-                    info.get("currency", "USD") if isinstance(info, dict) else info.currency
-                )
+                broker_section["balance"] = info.get("balance") if isinstance(info, dict) else info.balance
+                broker_section["currency"] = info.get("currency", "USD") if isinstance(info, dict) else info.currency
                 broker_section["open_positions"] = len(await call_broker(broker.get_positions))
             except Exception as exc:
                 logger.warning("Broker account status unavailable: %s", type(exc).__name__)
@@ -426,9 +412,7 @@ async def broker_status(user: TokenPayload = Depends(get_current_user)):
         else:
             data_feed = {
                 "active": False,
-                "source": (
-                    "offline_simulation" if isinstance(broker, PaperTradingBroker) else "none"
-                ),
+                "source": ("offline_simulation" if isinstance(broker, PaperTradingBroker) else "none"),
                 "note": (
                     "No streaming keys set and no price engine initialised. "
                     "Set FINNHUB_API_KEY, TWELVE_API_KEY, or POLYGON_API_KEY."
@@ -436,9 +420,7 @@ async def broker_status(user: TokenPayload = Depends(get_current_user)):
             }
 
         # ── Signal engine status ──────────────────────────────────────────────
-        signal_engine_running = any(
-            not t.done() for t in getattr(app_state, "background_tasks", [])
-        )
+        signal_engine_running = any(not t.done() for t in getattr(app_state, "background_tasks", []))
 
         # ── ML engine status ──────────────────────────────────────────────────
         ml_engine: dict = {"status": "unavailable", "model_available": False}
@@ -504,9 +486,7 @@ async def paper_clock_status():
         _raw: dict = get_clock().status()
         # Mask the account_id — expose only the last 4 chars.
         _raw_id: str = str(_raw.get("account_id") or "")
-        _masked_id: str | None = (
-            ("..." + _raw_id[-4:]) if len(_raw_id) > 4 else ("****" if _raw_id else None)
-        )
+        _masked_id: str | None = ("..." + _raw_id[-4:]) if len(_raw_id) > 4 else ("****" if _raw_id else None)
         # Return an explicit allowlist of fields so no internal state leaks.
         return {
             "started": bool(_raw.get("started")),

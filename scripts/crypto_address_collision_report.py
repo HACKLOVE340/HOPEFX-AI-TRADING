@@ -56,6 +56,11 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+# Run directly (`python scripts/crypto_address_collision_report.py`), sys.path[0] is
+# scripts/, so the application package `database` is not importable and the default
+# database URL silently came back empty. Put the repository root on the path first.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import sqlalchemy as sa
 from sqlalchemy.engine import Engine
 from sqlalchemy.engine.url import make_url

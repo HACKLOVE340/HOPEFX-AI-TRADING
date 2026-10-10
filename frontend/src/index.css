@@ -230,6 +230,11 @@
     --pad-card: 14px;   /* card and panel padding                           */
     --pad-row:   9px;   /* table row vertical padding                       */
     --gap-grid: 10px;   /* gap between sibling cards                        */
+    /* status chips and pills: 2px top/bottom, 6px left/right. Identical at
+       every tier on purpose: the pill keeps its look, and the value is now a
+       token the density control can reach (owner decision, 2026-10-09). */
+    --pad-chip-y: 2px;
+    --pad-chip-x: 6px;
 
     /* Radii and elevation. Border, fill, radius and shadow each say
        "separate object" — spend them by role rather than stamping one of
@@ -463,6 +468,8 @@
     --pad-card:   14px;
     --pad-row:     9px;
     --gap-grid:   10px;
+    --pad-chip-y:  2px;
+    --pad-chip-x:  6px;
     --lh-body:    1.5;
   }
 
@@ -480,6 +487,8 @@
     --pad-card:   10px;
     --pad-row:     5px;
     --gap-grid:    7px;
+    --pad-chip-y:  2px;
+    --pad-chip-x:  6px;
     --sp-4:        9px;
     --sp-5:       12px;
     --sp-6:       16px;
@@ -500,6 +509,8 @@
     --pad-card:   20px;
     --pad-row:    12px;
     --gap-grid:   16px;
+    --pad-chip-y:  2px;
+    --pad-chip-x:  6px;
     --sp-4:       14px;
     --sp-5:       20px;
     --sp-6:       26px;

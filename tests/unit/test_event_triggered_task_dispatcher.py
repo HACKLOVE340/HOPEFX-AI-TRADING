@@ -31,7 +31,7 @@ def test_dispatcher_submits_only_named_registered_tasks_and_preserves_operator()
             "review-health-sweep": TriggeredTask(
                 name="review-health-sweep",
                 prompt="Review the failed AI health sweep.",
-                build=lambda payload: (lambda report: {"reviewed": payload["task_id"]}),
+                build=lambda payload: lambda report: {"reviewed": payload["task_id"]},
             )
         },
     )
@@ -106,7 +106,7 @@ def test_task_factory_failure_is_recorded_and_next_item_still_dispatches():
             "good": TriggeredTask(
                 name="good",
                 prompt="Good.",
-                build=lambda payload: (lambda report: payload["message_id"]),
+                build=lambda payload: lambda report: payload["message_id"],
             ),
         },
     )
@@ -135,7 +135,7 @@ def test_dispatcher_never_accepts_a_callable_from_the_queue_payload():
             "safe": TriggeredTask(
                 name="safe",
                 prompt="Safe.",
-                build=lambda payload: (lambda report: payload.get("task")),
+                build=lambda payload: lambda report: payload.get("task"),
             )
         },
     )

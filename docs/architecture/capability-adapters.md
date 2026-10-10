@@ -1,8 +1,8 @@
 # Capability Adapter Architecture and Runtime Inventory
 
-**Backlog items:** CA-01 through CA-04  
-**Status:** CA-01 recorded from repository revision `88c000f`; CA-02 through CA-04 implemented on 2026-10-04  
-**Owner:** engineering  
+**Backlog items:** CA-01 through CA-04
+**Status:** CA-01 recorded from repository revision `88c000f`; CA-02 through CA-04 implemented on 2026-10-04
+**Owner:** engineering
 **Scope:** the architecture, lifecycle, state, and broker boundary that CA-05 through CA-18 must build against
 
 ## Purpose

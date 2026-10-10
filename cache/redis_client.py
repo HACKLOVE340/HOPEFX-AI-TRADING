@@ -1072,3 +1072,28 @@ async def ping_with_telemetry() -> bool:
     except Exception as exc:
         redis_telemetry.record_error(exc)
         return False
+
+
+def __getattr__(name: str) -> Any:
+    """Re-export the one Redis exception another package needs, lazily.
+
+    `execution/redis_state.py` catches ``WatchError`` around ``pipe.execute()``
+    to turn a lost account lease into a ``TimeoutError``. It used to import it
+    from ``redis.exceptions`` directly, which the package register forbids:
+    ``execution`` may import ``cache`` (this facade, which also enforces TLS via
+    ``_enforce_tls``) but not the ``redis`` driver. Routing it through here keeps
+    the reviewed layering intact and, deliberately, adds **no import-time
+    dependency on redis**: resolution happens on first attribute access, raising
+    ``ImportError`` only in an environment where the previous import would have
+    raised it too. That matters because this module imports redis lazily in five
+    places already (lines 133, 173, 332, 730) rather than at module scope.
+
+    A module-level ``__getattr__`` (PEP 562) is consulted only when normal
+    attribute lookup fails, so nothing about the rest of this module's surface
+    changes.
+    """
+    if name == "WatchError":
+        from redis.exceptions import WatchError as _watch_error
+
+        return _watch_error
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

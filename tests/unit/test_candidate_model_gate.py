@@ -43,9 +43,7 @@ def test_candidate_gate_opens_for_measured_skill(tmp_path):
 
 
 def test_candidate_gate_refuses_base_rate_tie(tmp_path):
-    ok, reason = evaluate_candidate(
-        _write_candidate(tmp_path, oos_accuracy=0.55, oos_majority_baseline_accuracy=0.55)
-    )
+    ok, reason = evaluate_candidate(_write_candidate(tmp_path, oos_accuracy=0.55, oos_majority_baseline_accuracy=0.55))
     assert ok is False
     assert "base-rate skill gate" in reason
 

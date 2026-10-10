@@ -236,6 +236,21 @@ class TestPredict:
         # The artifact is in fact 166 days old against a 30-day limit. Pin the
         # gate off so a failure in this class means the prediction path broke.
         monkeypatch.setattr(ie, "_MODEL_MAX_AGE_DAYS", 0.0)
+        # The committed model is not eligible (its out-of-sample skill is unproven),
+        # and the engine correctly refuses an ineligible model before predicting.
+        # These tests exercise the prediction path, so the eligibility verdict is
+        # stubbed for the module under test; the refusal itself is covered elsewhere.
+        from ml.model_eligibility import ModelEligibility
+
+        import ml.model_eligibility as me
+
+        monkeypatch.setattr(
+            me,
+            "active_model_eligibility",
+            lambda symbol, **_kw: ModelEligibility(
+                True, "TEST_STUB", "eligibility stubbed for prediction-path tests", "test-v1"
+            ),
+        )
         pred = MagicMock()
         pred.is_available = True
         pred.version = "test-v1"

@@ -36,6 +36,29 @@ import numpy as np
 import pandas as pd
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def _serve_the_injected_predictor(monkeypatch):
+    """Tests in this module inject their predictor as ``engine._predictor``.
+
+    ``InferenceEngine._get_predictor`` replaces an injected predictor with the
+    process-wide live one, so without this the test would score the committed
+    artifact instead of its fake. Production behaviour is unchanged; only the
+    injection point is made to hold for these unit tests.
+    """
+    from ml.inference_engine import InferenceEngine
+    from ml.model_eligibility import ModelEligibility
+
+    monkeypatch.setattr(InferenceEngine, "_get_predictor", lambda self: self._predictor)
+    # The committed artifact is correctly refused as LEAKAGE_CONTAMINATED, which
+    # returns before scoring. Eligibility has its own tests
+    # (test_model_live_eligibility); these tests are about what reaches the model.
+    monkeypatch.setattr(
+        "ml.model_eligibility.active_model_eligibility",
+        lambda *a, **k: ModelEligibility(allowed=True, code="eligible", reason="test fixture", model="v"),
+    )
+
+
 ROOT = Path(__file__).resolve().parents[2]
 ACTIVE_ARTIFACT = ROOT / "ml" / "saved_models" / "advanced_oos.pkl"
 
@@ -150,7 +173,9 @@ def test_live_scorer_refuses_rather_than_zero_filling():
     )
 
     with pytest.raises(FeatureSetMismatchError):
-        p.predict_proba(pd.DataFrame({"close": [1.0, 2.0]}))
+        p.predict_proba(
+            pd.DataFrame({"close": [1.0, 2.0]}, index=pd.date_range("2024-01-02", periods=2, freq="D", tz="UTC"))
+        )
     assert model.calls == 0, "the mismatched model was scored before the refusal"
     assert p.last_scored_features is None
 

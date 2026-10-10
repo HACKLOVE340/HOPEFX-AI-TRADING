@@ -11,9 +11,7 @@ from execution.position_manager import PositionManager
 async def test_open_refuses_invalid_protection_before_mutation(field, value):
     manager = PositionManager()
     with pytest.raises(ValueError):
-        await manager.open_position(
-            "XAUUSD", "BUY", quantity=2.0, entry_price=2000.0, **{field: value}
-        )
+        await manager.open_position("XAUUSD", "BUY", quantity=2.0, entry_price=2000.0, **{field: value})
     assert manager.get_all_positions() == {}
 
 
@@ -26,9 +24,7 @@ async def test_open_refuses_invalid_protection_before_mutation(field, value):
         (2000.0, 2.0, 2010.0, [0.005]),
     ],
 )
-async def test_close_clock_needs_measured_entry_notional(
-    monkeypatch, tmp_path, entry, quantity, exit_price, want
-):
+async def test_close_clock_needs_measured_entry_notional(monkeypatch, tmp_path, entry, quantity, exit_price, want):
     from brokers.oanda_paper_clock import OandaPaperClock
     from ml.train_advanced import SharpeProgressTracker
 
@@ -101,9 +97,7 @@ async def test_overflowing_closed_pnl_does_not_erase_exposure():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "entry,quantity", [(0.0, 2.0), (float("nan"), 2.0), (2000.0, float("inf"))]
-)
+@pytest.mark.parametrize("entry,quantity", [(0.0, 2.0), (float("nan"), 2.0), (2000.0, float("inf"))])
 async def test_invalid_restored_entry_requires_reconciliation_before_close(entry, quantity):
     manager = PositionManager()
     position = await manager.open_position("XAUUSD", "BUY", quantity=2.0, entry_price=2000.0)

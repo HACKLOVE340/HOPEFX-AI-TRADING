@@ -18,7 +18,7 @@ const SR_CROSS_LINKS = [
   { label: 'System Status',       href: '/status',             icon: CircleDot, color: '#4ade80' },
   { label: 'Auto-Heal',           href: '/auto-heal',          icon: Stethoscope, color: '#34d399' },
   { label: 'Security Dashboard',  href: '/security',           icon: Shield, color: '#f59e0b' },
-  { label: 'Audit Log',           href: '/audit',              icon: Search, color: '#a78bfa' },
+  { label: 'Audit Log',           href: '/audit',              icon: Search, color: 'var(--ai-model)' },
   { label: 'Admin Panel',         href: '/admin',              icon: Wrench, color: '#60a5fa' },
 ];
 

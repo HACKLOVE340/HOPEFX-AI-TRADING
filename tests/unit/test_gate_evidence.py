@@ -30,7 +30,9 @@ from scripts.gate_evidence import (
     EvidenceBroken,
     check,
     discover_gates,
+    evidence_references,
     load,
+    missing_evidence,
 )
 
 pytestmark = [pytest.mark.unit]
@@ -74,9 +76,40 @@ class TestTheLedgerIsHonest:
         )
 
     def test_claimed_evidence_points_at_a_file_that_exists(self) -> None:
+        """Every reference in every row must resolve to something real.
+
+        Read the grammar from the checker rather than re-implementing it here.
+        The ledger cites `path`, `path::nodeid`, and `;`-separated lists of
+        both, and this test used to compare the raw string to `os.path.exists`
+        — so a node reference was looked for as a *filename*, four honest
+        references failed as missing, and the one row that really did write its
+        node with the wrong separator passed by looking like a longer filename.
+        """
+        broken = {}
         for entry in load()[0]:
             if entry.evidence:
-                assert (REPO / entry.evidence).exists(), f"{entry.id} cites missing evidence {entry.evidence}"
+                missing = missing_evidence(REPO, entry.evidence)
+                if missing:
+                    broken[entry.id] = missing
+        assert broken == {}, f"unresolvable evidence: {broken}"
+
+    def test_evidence_references_use_the_canonical_separator(self) -> None:
+        """One form. A form one reader understands is not the same as a form.
+
+        `test_x.py:test_y` and `test_x.py::test_y` are both valid pytest node
+        ids, but the first is indistinguishable from a path with a colon in it,
+        so a checker that splits on `::` reads it as a file that does not
+        exist — which is exactly what this ledger contained once, in a row
+        whose evidence was real.
+        """
+        offenders = [
+            f"{entry.id}: {ref.raw}"
+            for entry in load()[0]
+            if entry.evidence
+            for ref in evidence_references(entry.evidence)
+            if ":" in ref.path
+        ]
+        assert offenders == [], offenders
 
     def test_a_gate_with_evidence_says_what_was_injected(self) -> None:
         # "There is a test" is not the claim Rule 1 makes. The claim is that a

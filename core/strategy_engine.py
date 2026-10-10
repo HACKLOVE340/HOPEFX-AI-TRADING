@@ -192,9 +192,7 @@ class _MLPredictor:
 
                     model_df = ensure_daily(ohlcv_df, min_bars=MIN_BARS)
                     if model_df is None:
-                        logger.warning(
-                            "StrategyEngine: ML serving timeframe unproven/insufficient — EMA fallback"
-                        )
+                        logger.warning("StrategyEngine: ML serving timeframe unproven/insufficient — EMA fallback")
                     elif model_df is not ohlcv_df or len(model_df) != len(ohlcv_df):
                         logger.debug(
                             "StrategyEngine: aligned %d input → %d serving bars",

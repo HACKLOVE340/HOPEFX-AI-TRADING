@@ -44,9 +44,9 @@ const MetricRow: React.FC<{ label: string; a: string; b: string; winner: string;
 }) => (
   <div style={{ display:'flex', gap:8, padding:'8px 0', borderBottom:'1px solid var(--hairline)', alignItems:'center' }}>
     <div style={{ width:140, fontSize: 'var(--fs-body)', color:'var(--text-muted)' }}>{label}</div>
-    <div style={{ flex:1, textAlign:'center', fontSize:14, fontWeight:600,
+    <div style={{ flex:1, textAlign:'center', fontSize: 'var(--fs-body)', fontWeight:600,
       color: winner === stratA ? 'var(--gain)' : 'var(--text-strong)' }}>{a}</div>
-    <div style={{ flex:1, textAlign:'center', fontSize:14, fontWeight:600,
+    <div style={{ flex:1, textAlign:'center', fontSize: 'var(--fs-body)', fontWeight:600,
       color: winner === stratB ? 'var(--gain)' : 'var(--text-strong)' }}>{b}</div>
   </div>
 );
@@ -148,7 +148,7 @@ const ABTesting: React.FC = () => {
             <div style={s.cardTitle}>Results — {sel.symbol}</div>
             <div style={{ ...s.winnerBanner, border: `1px solid ${sel.significant ? 'var(--gain)' : '#facc15'}` }}>
               <div style={{ fontSize: 'var(--fs-body)', color:'var(--text-dim)' }}>Winner</div>
-              <div style={{ fontSize:20, fontWeight:800, color: sel.significant ? 'var(--gain)' : '#facc15' }}>
+              <div style={{ fontSize: 'var(--fs-head)', fontWeight:800, color: sel.significant ? 'var(--gain)' : '#facc15' }}>
                 {sel.winner}
               </div>
               <div style={{ fontSize: 'var(--fs-body)', color:'var(--text-muted)' }}>
@@ -216,14 +216,14 @@ const s: Record<string, React.CSSProperties> = {
   page: { minHeight:'100vh', background:'var(--surface)', color:'var(--text-strong)', fontFamily:"'Inter',system-ui,sans-serif", padding:24 },
   header: { marginBottom:24, display:'flex', justifyContent:'space-between', alignItems:'flex-start', flexWrap:'wrap', gap:12 },
   title: { fontSize: 'var(--fs-hero)', fontWeight:700, margin:0 },
-  subtitle: { fontSize:14, color:'var(--text-dim)', marginTop:4 },
+  subtitle: { fontSize: 'var(--fs-body)', color:'var(--text-dim)', marginTop:4 },
   grid: { display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))', gap:20, marginBottom:20 },
   card: { background:'var(--raised)', borderRadius:12, padding:24, border:'1px solid var(--border-strong)', marginBottom:20 },
   cardTitle: { fontSize: 'var(--fs-body)', fontWeight:600, color:'var(--text-dim)', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:16 },
   label: { fontSize: 'var(--fs-body)', color:'var(--text-dim)', display:'block', marginBottom:6, marginTop:12 },
-  select: { width:'100%', background:'var(--surface)', border:'1px solid var(--border-strong)', borderRadius:8, color:'var(--text-strong)', padding:'9px 12px', fontSize:14, outline:'none' },
-  input: { width:'100%', background:'var(--surface)', border:'1px solid var(--border-strong)', borderRadius:8, color:'var(--text-strong)', padding:'9px 12px', fontSize:14, outline:'none', boxSizing:'border-box' },
-  btn: { width:'100%', background:'#3b82f6', border:'none', borderRadius:8, color:'#fff', padding:'10px', fontSize:14, cursor:'pointer', fontWeight:600 },
+  select: { width:'100%', background:'var(--surface)', border:'1px solid var(--border-strong)', borderRadius:8, color:'var(--text-strong)', padding:'9px 12px', fontSize: 'var(--fs-body)', outline:'none' },
+  input: { width:'100%', background:'var(--surface)', border:'1px solid var(--border-strong)', borderRadius:8, color:'var(--text-strong)', padding:'9px 12px', fontSize: 'var(--fs-body)', outline:'none', boxSizing:'border-box' },
+  btn: { width:'100%', background:'#3b82f6', border:'none', borderRadius:8, color:'#fff', padding:'10px', fontSize: 'var(--fs-body)', cursor:'pointer', fontWeight:600 },
   winnerBanner: { background:'rgba(74,222,128,0.08)', border:'1px solid var(--border-strong)', borderRadius:8, padding:'14px 16px', marginBottom:12 },
   histRow: { display:'flex', gap:16, alignItems:'center', padding:'10px 12px', borderRadius:6, cursor:'pointer', flexWrap:'wrap' },
   errorBox: {

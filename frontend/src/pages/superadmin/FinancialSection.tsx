@@ -72,7 +72,7 @@ const Flash: React.FC<{ msg: string; ok: boolean; onClear: () => void }> = ({ ms
       fontSize: 'var(--fs-body)', fontWeight: 600, border: `1px solid ${isErr ? '#dc262633' : '#16a34a33'}`,
     }}>
       <span>{msg}</span>
-      <button onClick={onClear} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: 16, marginLeft: 12 }}>×</button>
+      <button onClick={onClear} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: 'var(--fs-value)', marginLeft: 12 }}>×</button>
     </div>
   );
 };
@@ -941,7 +941,7 @@ const FinancialSection: React.FC = () => {
                       {Object.entries(revenue.plan_breakdown).map(([plan, amount]) => (
                         <div key={plan} style={{ background: 'var(--raised)', borderRadius: 8, padding: '14px 16px', borderLeft: `3px solid ${PLAN_COLORS[plan as Plan] ?? '#475569'}` }}>
                           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{PLAN_LABELS[plan as Plan] ?? plan}</div>
-                          <div style={{ fontSize: 18, fontWeight: 700, color: PLAN_COLORS[plan as Plan] ?? 'var(--text-dim)' }}>{fmtMoney(amount, revenue.currency)}</div>
+                          <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: PLAN_COLORS[plan as Plan] ?? 'var(--text-dim)' }}>{fmtMoney(amount, revenue.currency)}</div>
                         </div>
                       ))}
                     </div>

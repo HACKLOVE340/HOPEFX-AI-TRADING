@@ -241,9 +241,9 @@ const TradingEngineSection: React.FC = () => {
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ fontSize: 20 }}><OctagonAlert size="1em" aria-hidden /></span>
+            <span style={{ fontSize: 'var(--fs-head)'}}><OctagonAlert size="1em" aria-hidden /></span>
             <div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--loss)' }}>KILL SWITCH ACTIVE</div>
+              <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--loss)' }}>KILL SWITCH ACTIVE</div>
               <div style={{ fontSize: 'var(--fs-body)', color: '#fca5a5' }}>All trading is halted across the entire platform</div>
             </div>
           </div>
@@ -416,7 +416,7 @@ const DecisionEnginePanel: React.FC = () => {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 6 }}>
           {gatekeeperChecks.map((check, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 6, background: 'var(--surface)', border: '1px solid var(--border)' }}>
-              <span style={{ color: 'var(--text-faint)', fontSize: 14 }}>•</span>
+              <span style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>•</span>
               <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>{check}</span>
             </div>
           ))}

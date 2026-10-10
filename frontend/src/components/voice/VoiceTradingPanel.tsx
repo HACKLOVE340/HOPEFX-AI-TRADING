@@ -176,7 +176,7 @@ const VoiceTradingPanel: React.FC = () => {
             </div>
             {heard && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 10 }}>Heard: “{heard}”</div>}
             <div style={{
-              fontSize: 16, fontWeight: 800,
+              fontSize: 'var(--fs-value)', fontWeight: 800,
               color: pending.kind === 'kill_switch' ? '#fca5a5' : 'var(--link)',
               background: '#0f1e35', border: '1px solid #1e3a5f', borderRadius: 9, padding: '12px 14px', marginBottom: 16,
             }}>

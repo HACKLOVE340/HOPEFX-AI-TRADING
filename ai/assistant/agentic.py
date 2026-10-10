@@ -76,9 +76,7 @@ CHAT_TOOLS: dict[str, ChatTool] = {
     ),
     "risk_status": ChatTool(
         action="assistant.risk_status",
-        description=(
-            "The user's own risk snapshot: equity, daily P&L, drawdown, open positions, margin, kill switch."
-        ),
+        description=("The user's own risk snapshot: equity, daily P&L, drawdown, open positions, margin, kill switch."),
     ),
     "account_balance": ChatTool(
         action="assistant.account_balance",
@@ -118,9 +116,7 @@ def protocol_text() -> str:
         "You cannot place, change or cancel orders or settings; tell the user where in the app to do it.",
     ]
     for name, tool in CHAT_TOOLS.items():
-        params = (
-            ", ".join(f"{p} ({t.__name__}: {d})" for p, (t, d) in tool.params.items()) or "none"
-        )
+        params = ", ".join(f"{p} ({t.__name__}: {d})" for p, (t, d) in tool.params.items()) or "none"
         lines.append(f"- {name}: {tool.description} Params: {params}.")
     return "\n".join(lines)
 
@@ -197,18 +193,12 @@ def _absorb(turn: _Turn, observations: list[dict[str, Any]]) -> None:
     for observation in observations[turn.seen :]:
         value = observation.get("value")
         available = isinstance(value, dict) and value.get("available") is True
-        reason = (
-            None
-            if available
-            else str((value or {}).get("reason") if isinstance(value, dict) else "no result")
-        )
+        reason = None if available else str((value or {}).get("reason") if isinstance(value, dict) else "no result")
         turn.outcomes.append(ToolOutcome(observation["tool"], available, value, reason))
         turn.scratch.append(
             {
                 "role": "user",
-                "content": ToolResult(
-                    observation["tool"], True, _model_view(value)
-                ).as_prompt_data(),
+                "content": ToolResult(observation["tool"], True, _model_view(value)).as_prompt_data(),
             }
         )
     turn.seen = len(observations)
@@ -266,9 +256,7 @@ async def converse_with_tools(
             )
             future = asyncio.run_coroutine_threadsafe(coro, loop)
             pending_model = future
-        wait_s = (
-            min(call_timeout, remaining_seconds) if remaining_seconds is not None else call_timeout
-        )
+        wait_s = min(call_timeout, remaining_seconds) if remaining_seconds is not None else call_timeout
         try:
             return future.result(timeout=max(0.0, wait_s))
         except TimeoutError:
@@ -350,9 +338,7 @@ async def converse_with_tools(
         # final answer here used to restart spending after the turn expired.
         raise TimeoutError("chat turn exceeded its deadline")
     if result.stopped_reason == "tool_refused" and turn.planned:
-        refusal = next(
-            (s.detail for s in reversed(result.steps) if s.phase == "execute"), "refused"
-        )
+        refusal = next((s.detail for s in reversed(result.steps) if s.phase == "execute"), "refused")
         turn.outcomes.append(ToolOutcome(turn.planned, False, None, refusal))
 
     if getattr(agent, "last_error", None):
@@ -360,9 +346,7 @@ async def converse_with_tools(
 
     final = turn.final
     if final is None:
-        final = await agent.chat(
-            message, images, extra_context=_FINAL, scratch=tuple(turn.scratch), persist=False
-        )
+        final = await agent.chat(message, images, extra_context=_FINAL, scratch=tuple(turn.scratch), persist=False)
         if getattr(agent, "last_error", None):
             return final, [o.as_dict() for o in turn.outcomes]
     if _TOOL_CALL.search(final or ""):
@@ -373,7 +357,6 @@ async def converse_with_tools(
         )
     agent.remember_exchange(message, final, images=len(images))
     return final, [o.as_dict() for o in turn.outcomes]
-
 
 
 async def converse_with_tools_stream(
@@ -409,11 +392,7 @@ async def converse_with_tools_stream(
         held = ""
         direct = False
         pieces: list[str] = []
-        available = (
-            min(call_timeout, max(0.001, remaining_seconds))
-            if remaining_seconds is not None
-            else call_timeout
-        )
+        available = min(call_timeout, max(0.001, remaining_seconds)) if remaining_seconds is not None else call_timeout
         async for piece in agent.stream_chat(
             message,
             images,
@@ -498,9 +477,7 @@ async def converse_with_tools_stream(
             return Plan(action=None, rationale="answered")
 
         match = _TOOL_CALL.search(text)
-        turn.scratch.append(
-            {"role": "assistant", "content": match.group(0) if match else text}
-        )
+        turn.scratch.append({"role": "assistant", "content": match.group(0) if match else text})
         tool = resolve(call["tool"])
         if tool is None or call.get("malformed"):
             _refuse(
@@ -546,9 +523,7 @@ async def converse_with_tools_stream(
     if turn.timed_out or result.stopped_reason == "time_budget_exhausted":
         raise TimeoutError("chat turn exceeded its deadline")
     if result.stopped_reason == "tool_refused" and turn.planned:
-        refusal = next(
-            (s.detail for s in reversed(result.steps) if s.phase == "execute"), "refused"
-        )
+        refusal = next((s.detail for s in reversed(result.steps) if s.phase == "execute"), "refused")
         turn.outcomes.append(ToolOutcome(turn.planned, False, None, refusal))
 
     if getattr(agent, "last_error", None):

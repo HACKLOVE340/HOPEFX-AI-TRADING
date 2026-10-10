@@ -62,9 +62,9 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
           padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ fontSize: 22 }}>{isLong ? '▲' : '▼'}</span>
+            <span style={{ fontSize: 'var(--fs-head)'}}>{isLong ? '▲' : '▼'}</span>
             <div>
-              <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-strong)', fontFamily: 'monospace' }}>
+              <div style={{ fontSize: 'var(--fs-value)', fontWeight: 800, color: 'var(--text-strong)', fontFamily: 'monospace' }}>
                 {signal.symbol.replace('_', '/')}
               </div>
               <div style={{ fontSize: 'var(--fs-label)', color: accentColor, fontWeight: 700, letterSpacing: 1, display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -79,7 +79,7 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
           </div>
           <button
             onClick={onClose}
-            style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: 20, cursor: 'pointer' }}
+            style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: 'var(--fs-head)', cursor: 'pointer' }}
           >×</button>
         </div>
 
@@ -90,7 +90,7 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
             <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1.5, marginBottom: 6 }}>CONFIDENCE</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <ConfidenceBar value={signal.confidence} height="sm" className="flex-1" />
-              <span style={{ fontSize: 14, fontWeight: 800, color: confColor(signal.confidence), fontFamily: 'monospace' }}>
+              <span style={{ fontSize: 'var(--fs-body)', fontWeight: 800, color: confColor(signal.confidence), fontFamily: 'monospace' }}>
                 {(signal.confidence * 100).toFixed(0)}%
               </span>
             </div>
@@ -107,7 +107,7 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
                 background: 'var(--raised)', border: '1px solid var(--border)',
                 borderRadius: 8, padding: '10px 12px',
               }}>
-                <div style={{ fontSize: 9, color: 'var(--text-muted)', letterSpacing: 1.5, marginBottom: 4 }}>{label}</div>
+                <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1.5, marginBottom: 4 }}>{label}</div>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color, fontFamily: 'monospace' }}>{value}</div>
               </div>
             ))}
@@ -120,9 +120,9 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
                 flex: 1, background: 'var(--raised)', border: '1px solid var(--border)',
                 borderRadius: 8, padding: '10px 12px',
               }}>
-                <div style={{ fontSize: 9, color: 'var(--text-muted)', letterSpacing: 1.5, marginBottom: 4 }}>RISK : REWARD</div>
+                <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1.5, marginBottom: 4 }}>RISK : REWARD</div>
                 <div style={{
-                  fontSize: 16, fontWeight: 900, fontFamily: 'monospace',
+                  fontSize: 'var(--fs-value)', fontWeight: 900, fontFamily: 'monospace',
                   color: rr >= 2 ? 'var(--bull)' : rr >= 1 ? '#ffb800' : '#ff3b5c',
                 }}>
                   1 : {rr.toFixed(2)}
@@ -133,7 +133,7 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
               flex: 2, background: 'var(--raised)', border: '1px solid var(--border)',
               borderRadius: 8, padding: '10px 12px',
             }}>
-              <div style={{ fontSize: 9, color: 'var(--text-muted)', letterSpacing: 1.5, marginBottom: 4 }}>MODEL</div>
+              <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1.5, marginBottom: 4 }}>MODEL</div>
               <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', fontFamily: 'monospace', wordBreak: 'break-all' }}>
                 {signal.model || '—'}
               </div>
@@ -152,7 +152,7 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
               style={{
                 flex: 1, padding: '12px 0',
                 background: `${accentColor}20`, border: `1px solid ${accentColor}60`,
-                borderRadius: 8, color: accentColor, fontSize: 14, fontWeight: 800,
+                borderRadius: 8, color: accentColor, fontSize: 'var(--fs-body)', fontWeight: 800,
                 cursor: 'pointer', fontFamily: 'inherit', letterSpacing: 0.5,
               }}
             >
@@ -211,14 +211,14 @@ function SignalCard({ signal, isNew, onClick }: { signal: Signal; isNew: boolean
             {signal.symbol.replace('_', '/')}
           </span>
           <span style={{
-            fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 4,
+            fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '1px 6px', borderRadius: 4,
             background: `${accentColor}18`, color: accentColor, letterSpacing: 1,
           }}>
             {signal.direction.toUpperCase()}
           </span>
           {isNew && (
             <span style={{
-              fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 4,
+              fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '1px 6px', borderRadius: 4,
               background: '#fbbf2420', color: 'var(--warn)', letterSpacing: 1,
               animation: 'signalPulse 1s ease infinite',
             }}>
@@ -228,13 +228,13 @@ function SignalCard({ signal, isNew, onClick }: { signal: Signal; isNew: boolean
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span style={{
-            fontSize: 9, padding: '1px 6px', borderRadius: 4,
+            fontSize: 'var(--fs-micro)', padding: '1px 6px', borderRadius: 4,
             background: signal.status === 'active' ? '#00e67618' : '#33415518',
             color: signal.status === 'active' ? 'var(--bull)' : 'var(--text-muted)',
           }}>
             {signal.status}
           </span>
-          <span style={{ fontSize: 9, color: 'var(--text-faint)', fontFamily: 'monospace' }}>{fmtRelative(signal.generated_at)}</span>
+          <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontFamily: 'monospace' }}>{fmtRelative(signal.generated_at)}</span>
         </div>
       </div>
 
@@ -249,22 +249,22 @@ function SignalCard({ signal, isNew, onClick }: { signal: Signal; isNew: boolean
       {/* Price levels */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 4 }}>
         <div>
-          <div style={{ fontSize: 9, color: 'var(--text-muted)', letterSpacing: 1 }}>ENTRY</div>
+          <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1 }}>ENTRY</div>
           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text)', fontFamily: 'monospace' }}>{fmtPrice(signal.entry_price)}</div>
         </div>
         <div>
-          <div style={{ fontSize: 9, color: '#ff174490', letterSpacing: 1 }}>SL</div>
+          <div style={{ fontSize: 'var(--fs-micro)', color: '#ff174490', letterSpacing: 1 }}>SL</div>
           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--bear)', fontFamily: 'monospace' }}>{fmtPrice(signal.stop_loss)}</div>
         </div>
         <div>
-          <div style={{ fontSize: 9, color: '#00e67690', letterSpacing: 1 }}>TP</div>
+          <div style={{ fontSize: 'var(--fs-micro)', color: '#00e67690', letterSpacing: 1 }}>TP</div>
           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--bull)', fontFamily: 'monospace' }}>{fmtPrice(signal.take_profit)}</div>
         </div>
       </div>
 
       {/* Footer */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 }}>
-        <span style={{ fontSize: 9, color: 'var(--text-faint)', fontFamily: 'monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 140 }}>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontFamily: 'monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 140 }}>
           {signal.model}
         </span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -276,7 +276,7 @@ function SignalCard({ signal, isNew, onClick }: { signal: Signal; isNew: boolean
               R:R {rr.toFixed(1)}
             </span>
           )}
-          <span style={{ fontSize: 9, color: '#3b82f6' }}>tap for details →</span>
+          <span style={{ fontSize: 'var(--fs-micro)', color: '#3b82f6' }}>tap for details →</span>
         </div>
       </div>
     </div>
@@ -395,7 +395,7 @@ export function LiveSignalFeed() {
                 background: filter === id ? `${color}20` : 'transparent',
                 border: `1px solid ${filter === id ? `${color}60` : '#1e293b'}`,
                 color: filter === id ? color : 'var(--text-faint)',
-                fontSize: 9, fontWeight: 700, letterSpacing: 1,
+                fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: 1,
                 cursor: 'pointer', fontFamily: 'monospace',
                 transition: 'all 0.15s ease',
               }}
@@ -410,7 +410,7 @@ export function LiveSignalFeed() {
           {filter === 'all' && openPositions.length > 0 && (
             <div style={{ borderBottom: '1px solid var(--border)' }}>
               <div style={{ padding: '6px 12px', background: 'var(--raised)' }}>
-                <span style={{ fontSize: 9, color: 'var(--text-muted)', letterSpacing: 1.5, textTransform: 'uppercase' }}>Open Positions</span>
+                <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1.5, textTransform: 'uppercase' }}>Open Positions</span>
               </div>
               {openPositions.map((p) => <PositionRow key={p.id} pos={p} />)}
             </div>

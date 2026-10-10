@@ -33,8 +33,10 @@ assignment, which is why five cookies come from four call sites.)
 Later, the cookie sites moved to ``_cookie_flags(request)``, which returns
 ``(secure, samesite)``: behind an HTTPS-terminating proxy it emits
 ``SameSite=None; Secure`` (required for cross-site iframe embedding), and on
-direct HTTP it delegates to ``_cookies_require_secure()`` with the historical
-``SameSite=Strict`` — so the S-07 single-source-of-truth property is retained.
+direct HTTP it uses the ``lax`` default from ``_cookie_samesite()``. ``Secure``
+still comes from ``_cookies_require_secure()`` — so the S-07 single-source-of-
+truth property is retained. The full policy and its behavioural tests are in
+``tests/unit/test_auth_cookie_policy_hybrid.py``.
 """
 
 from __future__ import annotations
@@ -141,14 +143,12 @@ class TestEverySetCookieUsesTheOneHelper:
             deployments keep working. Tuple-assigned as
             ``_secure, _samesite = _cookie_flags(request)``.
         """
+
         def _is_secure_target(t: ast.expr) -> bool:
             if isinstance(t, ast.Name):
                 return t.id in ("secure", "_secure")
             if isinstance(t, ast.Tuple):
-                return any(
-                    isinstance(e, ast.Name) and e.id in ("secure", "_secure")
-                    for e in t.elts
-                )
+                return any(isinstance(e, ast.Name) and e.id in ("secure", "_secure") for e in t.elts)
             return False
 
         assignments = [

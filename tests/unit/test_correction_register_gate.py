@@ -474,6 +474,50 @@ def test_the_cent_truncation_probe_sees_a_dotted_expression(tmp_path):
     assert "gw.py" in evidence, f"the truncation was not named in the evidence: {evidence}"
 
 
+def test_the_never_asserts_probe_sees_mock_assertions(tmp_path):
+    """A mock assertion is an assertion.
+
+    `_p_f108` reported `tests/unit/test_signal_execution_score_contract.py` as a
+    test file that asserts nothing. It asserts three times, and all three are
+    mock assertions — `risk.assert_not_awaited()`, `execute.assert_not_awaited()`,
+    `execute.assert_awaited_once()` — while the pattern knew only `self.assert*`.
+    So the file read as silent, the probe said OPEN, and the register's generated
+    headline disagreed with it.
+
+    The probe was wrong and the register was right: `--check` passes untouched
+    once the pattern recognises the form, and regenerating on the miscount would
+    have written `OPEN 2 · FIXED 88` into the register as measured truth. That is
+    the whole reason M8's instruction was to read the body before regenerating.
+
+    Both directions are asserted, because widening a pattern to clear a false
+    positive is exactly how a probe goes blind: a mock assertion must count, and
+    a test with no assertion of any kind must still be refused.
+    """
+    cr = _register_module()
+    root, tracked = cr.ROOT, cr._tracked
+    (tmp_path / "tests" / "unit").mkdir(parents=True)
+    scratch = tmp_path / "tests" / "unit" / "scratch.py"
+
+    def drive(body: str):
+        scratch.write_text(body, encoding="utf-8")
+        cr.ROOT = tmp_path
+        cr._tracked = lambda pat: ["tests/unit/scratch.py"]
+        try:
+            return cr._p_f108()
+        finally:
+            cr.ROOT, cr._tracked = root, tracked
+
+    status, evidence = drive("def test_x(mock):\n    mock.assert_called_once()\n")
+    assert status == cr.FIXED, f"a mock assertion was not recognised as one: {status} — {evidence}"
+
+    status, evidence = drive("def test_x(mock):\n    mock.assert_not_awaited()\n")
+    assert status == cr.FIXED, f"assert_not_awaited() was not recognised: {status} — {evidence}"
+
+    status, evidence = drive("def test_x():\n    pass\n")
+    assert status != cr.FIXED, "a test with no assertion of any kind was reported as asserting"
+    assert "scratch.py" in evidence, f"the silent file was not named: {evidence}"
+
+
 # ── no probe may report a clean result from a scan that found nothing ─────────
 #
 # Rule 2 — an unmeasured value is absent, never zero — applied to the register

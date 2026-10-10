@@ -285,6 +285,7 @@ def test_check_allowed_when_all_pass():
     g._check_oos_accuracy = lambda: (True, "ok")
     g._check_sharpe_gate = lambda: (True, "ok")
     g._check_model_evidence = lambda: (True, "ok")
+    g._check_model_eligibility = lambda: (True, "ok")  # see test_live_trading_gate
     g._check_feature_flag = lambda: (True, "ok")
     result = g.check()
     assert result.allowed
@@ -300,8 +301,8 @@ def test_check_all_checks_evaluated_even_after_first_failure():
     g._check_feature_flag = lambda: (False, "flag off")
     result = g.check()
     assert not result.allowed
-    # 7 checks including active model and realized trade evidence.
-    assert len(result.checks) == 7
+    # 9 checks including active model and realized trade evidence (2026-10-09).
+    assert len(result.checks) == 9
 
 
 def test_check_handles_exception_in_check_fn():

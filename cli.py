@@ -102,7 +102,7 @@ def cmd_status(args):
             )
             if cache.health_check():
                 stats = cache.get_statistics()
-                logger.info("✓ Cache: Connected (hit rate: %s%)", stats.hit_rate)
+                logger.info("✓ Cache: Connected (hit rate: %s%%)", stats.hit_rate)
 
             else:
                 logger.warning("⚠ Cache: Connection failed")
@@ -188,7 +188,7 @@ def cmd_cache(args):
 
             logger.info("  Total misses: %s", stats.total_misses)
 
-            logger.info("  Hit rate: %s%", stats.hit_rate)
+            logger.info("  Hit rate: %s%%", stats.hit_rate)
 
             logger.info("  Memory usage: %s MB", stats.memory_usage_bytes / 1024 / 1024)
 
@@ -265,7 +265,7 @@ def cmd_start(args):
         if environment in ("production", "staging"):
             logger.error(
                 "CONFIG_ENCRYPTION_KEY must be set for production. "
-                'Generate one with: python -c "import secrets; logger.info(secrets.token_hex(32))"'
+                'Generate one with: python -c "import secrets; print(secrets.token_hex(32))"'
             )
             return 1
         logger.warning("CONFIG_ENCRYPTION_KEY not set. Using default for development only.")

@@ -224,7 +224,7 @@ const DangerSection: React.FC = () => {
             style={{
               flex: 1, padding: '10px 12px', background: 'var(--surface)',
               border: `1px solid ${deleteError ? '#ef4444' : '#7f1d1d'}`,
-              borderRadius: 8, color: 'var(--text-strong)', fontSize: 14, outline: 'none',
+              borderRadius: 8, color: 'var(--text-strong)', fontSize: 'var(--fs-body)', outline: 'none',
             }}
           />
           <Button

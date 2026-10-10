@@ -2217,6 +2217,17 @@ _ASSERTS_RE = re.compile(
     r"|\bself\.fail\("  # unittest: explicit failure
     r"|\bpytest\.raises\b"  # context-manager assertion
     r"|\bpytest\.fail\b"
+    # mock / AsyncMock call assertions — `execute.assert_awaited_once()`,
+    # `risk.assert_not_awaited()`, `spy.assert_called_once_with(...)`. Each fails
+    # the test when the call did not happen, which is what an assertion is. The
+    # patterns above knew only `self.assert*`, so a file whose every assertion was
+    # a mock assertion read as asserting nothing: F108 reported
+    # `tests/unit/test_signal_execution_score_contract.py` — which asserts three
+    # times, all three of them mock assertions — as a test file that asserts
+    # nothing, and a regenerated headline would have written that miscount into
+    # the register as truth. The probe was wrong; the register's own counts were
+    # right, and this is the difference between the two.
+    r"|\.assert_(?:not_)?(?:called|awaited|any_call|any_await|has_calls|has_awaits)\w*\("
 )
 
 

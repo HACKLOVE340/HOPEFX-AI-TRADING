@@ -541,9 +541,7 @@ class JobRunner:
                 ),
             )
         except Exception:
-            logger.exception(
-                "ai.jobs: could not record job %s; the work itself is unaffected", job.id
-            )
+            logger.exception("ai.jobs: could not record job %s; the work itself is unaffected", job.id)
 
     def recover(self, operator: str) -> list[JobRecord]:
         """One operator's jobs, including those from a process that has gone.
@@ -601,9 +599,7 @@ class JobRunner:
         out: list[JobRecord] = []
         for record in stored:
             if not isinstance(record, JobRecord) or record.operator != operator:
-                logger.warning(
-                    "ai.jobs: refusing a malformed or miskeyed stored job for %s", operator
-                )
+                logger.warning("ai.jobs: refusing a malformed or miskeyed stored job for %s", operator)
                 continue
             out.append(record)
         return out
@@ -718,11 +714,7 @@ class JobRunner:
         while time.monotonic() < deadline:
             with self._lock:
                 self._reap()
-                pending = [
-                    i
-                    for i in job_ids
-                    if self._jobs.get(i) and self._jobs[i].state not in TERMINAL_STATES
-                ]
+                pending = [i for i in job_ids if self._jobs.get(i) and self._jobs[i].state not in TERMINAL_STATES]
             if not pending:
                 return
             await asyncio.sleep(0.01)
@@ -762,9 +754,7 @@ class JobRunner:
         """
         # The store has only per-operator reads. A platform-wide snapshot stays
         # a view of this process; it cannot enumerate other operators' keys.
-        stored = (
-            self._read_stored_for(operator) if operator is not None and operator.strip() else []
-        )
+        stored = self._read_stored_for(operator) if operator is not None and operator.strip() else []
         with self._lock:
             self._reap()
             self._evict()

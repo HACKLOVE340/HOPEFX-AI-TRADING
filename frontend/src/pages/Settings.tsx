@@ -229,16 +229,16 @@ const UpgradeNotice: React.FC<{ requiredPlan: string }> = ({ requiredPlan }) => 
     background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14,
   }}>
     <div style={{ fontSize: 40, marginBottom: 16 }}><Lock size="1em" aria-hidden /></div>
-    <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-strong)', marginBottom: 8 }}>
+    <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 8 }}>
       {requiredPlan.charAt(0).toUpperCase() + requiredPlan.slice(1)} Plan Required
     </div>
-    <div style={{ fontSize: 14, color: 'var(--text-muted)', maxWidth: 360, margin: '0 auto 20px' }}>
+    <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', maxWidth: 360, margin: '0 auto 20px' }}>
       Upgrade your subscription to unlock this feature.
     </div>
     <Link to="/pricing" style={{
       display: 'inline-block', padding: '10px 24px',
       background: '#3b82f6', color: '#fff', borderRadius: 8,
-      fontWeight: 600, fontSize: 14, textDecoration: 'none',
+      fontWeight: 600, fontSize: 'var(--fs-body)', textDecoration: 'none',
     }}>
       View Plans
     </Link>
@@ -412,7 +412,7 @@ const Settings: React.FC = () => {
                 {search && (
                   <button onClick={() => setSearch('')} style={{
                     background: 'transparent', border: 'none', cursor: 'pointer',
-                    color: 'var(--text-muted)', fontSize: 16, padding: 0, lineHeight: 1,
+                    color: 'var(--text-muted)', fontSize: 'var(--fs-value)', padding: 0, lineHeight: 1,
                   }}>×</button>
                 )}
               </div>
@@ -528,7 +528,7 @@ const S: Record<string, React.CSSProperties> = {
   },
   header:    { maxWidth: 1400, margin: '0 auto 28px' },
   heading:   { fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)', margin: 0, letterSpacing: '-0.02em' },
-  subheading: { fontSize: 14, color: 'var(--text-muted)', marginTop: 6, marginBottom: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  subheading: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 6, marginBottom: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   saBadge:   { fontSize: 'var(--fs-label)', fontWeight: 700, padding: '2px 8px', borderRadius: 4, background: '#450a0a', color: '#fca5a5', border: '1px solid #dc2626' },
   layout:    { maxWidth: 1400, margin: '0 auto', display: 'flex', gap: 28, alignItems: 'flex-start' },
   sidebar: {
@@ -549,8 +549,8 @@ const S: Record<string, React.CSSProperties> = {
     textAlign: 'left' as const, transition: 'background 0.15s, color 0.15s', borderRadius: 0,
   },
   tabIcon:     { fontSize: 'var(--fs-body)', flexShrink: 0, width: 16, textAlign: 'center' as const },
-  adminBadge:  { fontSize: 9, fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: '#1e3a5f', color: 'var(--link)', border: '1px solid #1e3a5f' },
-  saBadgeSmall: { fontSize: 9, fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: '#450a0a', color: '#fca5a5', border: '1px solid #dc2626' },
+  adminBadge:  { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: '#1e3a5f', color: 'var(--link)', border: '1px solid #1e3a5f' },
+  saBadgeSmall: { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: '#450a0a', color: '#fca5a5', border: '1px solid #dc2626' },
   content:     { flex: 1, minWidth: 0 },
 };
 

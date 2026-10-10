@@ -99,4 +99,3 @@ def test_active_model_weight_requires_consistent_manifest(monkeypatch):
 
     assert weight.weight == 0.0
     assert "manifest" in weight.reason.lower()
-

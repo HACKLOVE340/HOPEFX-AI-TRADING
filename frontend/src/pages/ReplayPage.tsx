@@ -313,7 +313,7 @@ const ReplayPage: React.FC = () => {
       {showCreate && (
         <div style={{ background: 'var(--raised)', border: '1px solid #3b82f644', borderRadius: 12,
           padding: 20, marginBottom: 20 }}>
-          <h3 style={{ margin: '0 0 14px', fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>New Replay Session</h3>
+          <h3 style={{ margin: '0 0 14px', fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>New Replay Session</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12, marginBottom: 12 }}>
             <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               Symbol
@@ -371,7 +371,7 @@ const ReplayPage: React.FC = () => {
             <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
               padding: 40, textAlign: 'center' }}>
               <div style={{ fontSize: 32, marginBottom: 12 }}><TrendingUp size="1em" aria-hidden /></div>
-              <div style={{ fontSize: 14, color: 'var(--text-dim)', marginBottom: 8 }}>No replay sessions</div>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 8 }}>No replay sessions</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 16 }}>Create a session to replay historical market data</div>
               <button onClick={() => navigate('/ai-chart')}
                 style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
@@ -394,7 +394,7 @@ const ReplayPage: React.FC = () => {
             {/* Header */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
               <div>
-                <h2 style={{ margin: '0 0 2px', fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>
+                <h2 style={{ margin: '0 0 2px', fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)' }}>
                   {selected.symbol} · {selected.timeframe}
                 </h2>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
@@ -405,7 +405,7 @@ const ReplayPage: React.FC = () => {
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 {/* P&L */}
-                <div style={{ fontSize: 14, fontWeight: 700,
+                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700,
                   color: selected.pnl >= 0 ? '#22c55e' : '#ef4444' }}>
                   {Number.isFinite(selected.pnl) ? `${selected.pnl >= 0 ? '+' : ''}${selected.pnl.toFixed(2)}` : '—'}
                 </div>

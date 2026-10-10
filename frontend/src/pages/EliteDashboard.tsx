@@ -33,10 +33,10 @@ import { Bot, Calendar, ClipboardList, Mail, MessageSquare, Package, Phone, Star
 const s = {
   page:    { padding: '32px 40px', maxWidth: 1100, margin: '0 auto' } as React.CSSProperties,
   heading: { fontSize: 'var(--fs-hero)', fontWeight: 800, color: '#f59e0b', marginBottom: 4 } as React.CSSProperties,
-  sub:     { fontSize: 14, color: 'var(--text-dim)', marginBottom: 32 } as React.CSSProperties,
+  sub:     { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 32 } as React.CSSProperties,
   grid:    { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, marginBottom: 32 } as React.CSSProperties,
   card:    { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 24 } as React.CSSProperties,
-  cardH:   { fontSize: 16, fontWeight: 700, color: 'var(--text)', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 } as React.CSSProperties,
+  cardH:   { fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 } as React.CSSProperties,
   label:   { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 4, display: 'block' } as React.CSSProperties,
   input:   { width: '100%', padding: '9px 12px', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', outline: 'none', boxSizing: 'border-box' } as React.CSSProperties,
   textarea:{ width: '100%', padding: '9px 12px', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', outline: 'none', resize: 'vertical', minHeight: 100, boxSizing: 'border-box' } as React.CSSProperties,
@@ -113,7 +113,7 @@ function AccountManagerCard() {
         <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>Account manager details unavailable.</div>
       ) : (
         <>
-          <div style={{ fontSize: 18, fontWeight: 700, color: '#f59e0b', marginBottom: 16 }}>{am.name}</div>
+          <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: '#f59e0b', marginBottom: 16 }}>{am.name}</div>
           {am.email && (
             <div style={s.amRow}>
               <span><Mail size="1em" aria-hidden /></span>
@@ -509,10 +509,10 @@ const EliteDashboard: React.FC = () => {
     return (
       <div style={s.gate}>
         <div style={{ fontSize: 48, marginBottom: 16 }}><Star size="1em" aria-hidden /></div>
-        <div style={{ fontSize: 22, fontWeight: 800, color: '#f59e0b', marginBottom: 8 }}>
+        <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: '#f59e0b', marginBottom: 8 }}>
           Elite Plan Required
         </div>
-        <div style={{ fontSize: 14, color: 'var(--text-dim)', maxWidth: 400, margin: '0 auto 24px' }}>
+        <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', maxWidth: 400, margin: '0 auto 24px' }}>
           Sub-accounts, dedicated support, and custom development are exclusive
           to Elite subscribers ($10,000/mo).
         </div>

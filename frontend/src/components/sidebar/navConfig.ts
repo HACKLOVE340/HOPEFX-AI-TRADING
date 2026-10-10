@@ -50,6 +50,7 @@ import {
   Newspaper,
   NotebookPen,
   PieChart,
+  Power,
   Puzzle,
   Radiation,
   Radio,
@@ -205,6 +206,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/ai-chart-dashboard', label: 'AI Chart Dashboard',icon: BarChart3, group: 'trading', plan: 'professional', featureKey: 'ai-chart', hub: 'ai' },
   { path: '/terminal',           label: 'Terminal',          icon: Terminal, group: 'trading', plan: 'starter',      featureKey: 'terminal'          },
   { path: '/nuclear',            label: 'Nuclear AI',        icon: Radiation, group: 'trading', plan: 'professional', featureKey: 'nuclear', hub: 'ai' },
+  { path: '/bot',                label: 'Bot Operations',    icon: Power, group: 'trading', plan: 'free', featureKey: 'trade' },
 
   // ── Tools ─────────────────────────────────────────────────────────────────
   { path: '/journal',          label: 'Trade Journal',   icon: NotebookPen, group: 'tools', plan: 'free',         featureKey: 'journal'          },

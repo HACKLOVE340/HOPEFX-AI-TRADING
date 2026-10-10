@@ -96,8 +96,7 @@ def evaluate_candidate(candidate_dir: Path) -> tuple[bool, str]:
     if age_days > max_age_days:
         return (
             False,
-            f"stale training data: data_end={data_end_date} age={age_days}d "
-            f"> MODEL_MAX_AGE_DAYS={max_age_days}",
+            f"stale training data: data_end={data_end_date} age={age_days}d > MODEL_MAX_AGE_DAYS={max_age_days}",
         )
 
     return (

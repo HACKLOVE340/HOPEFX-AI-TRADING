@@ -62,6 +62,7 @@ def _active_registry_identity() -> tuple[Path, str, int | None] | None:
     """Return the exact active artifact, version, and target horizon."""
     try:
         from ml.model_registry import get_registry, resolve_target_horizon_bars
+
         registry = get_registry()
         active = registry.active_version()
         if not active:

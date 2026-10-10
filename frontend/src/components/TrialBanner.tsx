@@ -82,7 +82,7 @@ const TrialBanner: React.FC = () => {
             border: 'none',
             color: urgency ? '#fca5a5' : '#93c5fd',
             cursor: 'pointer',
-            fontSize: 16,
+            fontSize: 'var(--fs-value)',
             lineHeight: 1,
             padding: '2px 6px',
           }}

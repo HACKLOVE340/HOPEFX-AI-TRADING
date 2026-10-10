@@ -216,7 +216,7 @@ const RiskManagementSection: React.FC = () => {
             ].map(m => (
               <div key={m.label} style={{ background: 'var(--raised)', borderRadius: 8, padding: '14px 16px' }}>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{m.label}</div>
-                <div style={{ fontSize: 20, fontWeight: 700, color: m.color }}>{m.value}</div>
+                <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: m.color }}>{m.value}</div>
               </div>
             ))}
           </div>

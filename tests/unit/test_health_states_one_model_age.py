@@ -58,6 +58,15 @@ def engine_with_provenance(tmp_path, monkeypatch):
         ),
         encoding="utf-8",
     )
+    # `health()` re-reads the serving predictor, and the live one loads the real
+    # repository model, which would hide this fixture's artifact. Serve a stub
+    # that points at the artifact this test registered.
+    from types import SimpleNamespace
+
+    import ml.live_inference as live
+
+    stub = SimpleNamespace(model_path=str(art), version="fixture-v1")
+    monkeypatch.setattr(live, "get_advanced_predictor", lambda: stub)
     return ie.InferenceEngine(), trained
 
 

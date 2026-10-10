@@ -393,7 +393,7 @@ const s: Record<string, React.CSSProperties> = {
   pageHeader: { marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 },
   pageTitle: {
     margin: 0,
-    fontSize: 22,
+    fontSize: 'var(--fs-head)',
     fontWeight: 800,
     color: 'var(--text)',
     letterSpacing: 0.5,
@@ -429,7 +429,7 @@ const s: Record<string, React.CSSProperties> = {
   wmHeader: { display: 'flex', flexDirection: 'column', gap: 4 },
   wmTitleRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
   wmTitle: { fontSize: 'var(--fs-label)', fontWeight: 800, letterSpacing: 2, color: 'var(--text-muted)' },
-  liveDot: { color: '#00ff88', fontSize: 9, letterSpacing: 1, animation: 'pulse 2s infinite' },
+  liveDot: { color: '#00ff88', fontSize: 'var(--fs-micro)', letterSpacing: 1, animation: 'pulse 2s infinite' },
   wmSubtitle: { margin: 0, fontSize: 'var(--fs-label)', color: 'var(--text-faint)' },
   wmExtLink: { fontSize: 'var(--fs-label)', color: '#3b82f6', textDecoration: 'none' },
 
@@ -497,7 +497,7 @@ const s: Record<string, React.CSSProperties> = {
     alignItems: 'center',
   },
   sectionLabel: {
-    fontSize: 9,
+    fontSize: 'var(--fs-micro)',
     color: 'var(--text-faint)',
     letterSpacing: 2,
     fontWeight: 700,
@@ -509,7 +509,7 @@ const s: Record<string, React.CSSProperties> = {
     border: '1px solid #1e3a5f',
     borderRadius: 4,
     color: 'var(--text-faint)',
-    fontSize: 9,
+    fontSize: 'var(--fs-micro)',
     fontFamily: 'monospace',
     cursor: 'pointer',
     letterSpacing: 1,

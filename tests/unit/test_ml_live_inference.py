@@ -33,6 +33,17 @@ def _ohlcv(n: int = 120) -> pd.DataFrame:
     )
 
 
+def _daily_ohlcv(n: int = 120) -> pd.DataFrame:
+    """Daily bars: the serving frame the model is trained on.
+
+    Intraday bars are refused for conversion to daily without a proven session
+    boundary (ml.daily_aggregator), so tests that must reach scoring use this.
+    """
+    frame = _ohlcv(n)
+    frame.index = pd.date_range("2024-01-01", periods=n, freq="1D", tz="UTC")
+    return frame
+
+
 # ── _FeatureCache ─────────────────────────────────────────────────────────────
 
 
@@ -427,7 +438,9 @@ class TestLiveInferenceLoop:
         cb = MagicMock()
         loop.add_callback(cb)
         with (
-            patch.object(loop, "_fetch_ohlcv", return_value=_ohlcv(120)),
+            patch.object(loop, "_fetch_ohlcv", return_value=_daily_ohlcv(120)),
+            # _tick re-reads the process-wide predictor each tick; hold the fake for this test.
+            patch("ml.live_inference.get_advanced_predictor", return_value=loop._predictor),
             patch.object(loop, "_fetch_macro", return_value=None),
             patch.object(loop, "_apply_signal_filter", side_effect=lambda s, o: s),
         ):
@@ -450,7 +463,9 @@ class TestLiveInferenceLoop:
         loop.add_callback(cb)
 
         with (
-            patch.object(loop, "_fetch_ohlcv", return_value=_ohlcv(120)),
+            patch.object(loop, "_fetch_ohlcv", return_value=_daily_ohlcv(120)),
+            # _tick re-reads the process-wide predictor each tick; hold the fake for this test.
+            patch("ml.live_inference.get_advanced_predictor", return_value=loop._predictor),
             patch.object(loop, "_fetch_macro", return_value=None),
         ):
             await loop._tick()
@@ -469,7 +484,9 @@ class TestLiveInferenceLoop:
         loop = self._make_loop()
         loop._predictor.predict_signal.side_effect = RuntimeError("model crash")
         with (
-            patch.object(loop, "_fetch_ohlcv", return_value=_ohlcv(120)),
+            patch.object(loop, "_fetch_ohlcv", return_value=_daily_ohlcv(120)),
+            # _tick re-reads the process-wide predictor each tick; hold the fake for this test.
+            patch("ml.live_inference.get_advanced_predictor", return_value=loop._predictor),
             patch.object(loop, "_fetch_macro", return_value=None),
         ):
             await loop._tick()
@@ -481,7 +498,9 @@ class TestLiveInferenceLoop:
         bad_cb = MagicMock(side_effect=RuntimeError("cb crash"))
         loop.add_callback(bad_cb)
         with (
-            patch.object(loop, "_fetch_ohlcv", return_value=_ohlcv(120)),
+            patch.object(loop, "_fetch_ohlcv", return_value=_daily_ohlcv(120)),
+            # _tick re-reads the process-wide predictor each tick; hold the fake for this test.
+            patch("ml.live_inference.get_advanced_predictor", return_value=loop._predictor),
             patch.object(loop, "_fetch_macro", return_value=None),
             patch.object(loop, "_apply_signal_filter", side_effect=lambda s, o: s),
         ):

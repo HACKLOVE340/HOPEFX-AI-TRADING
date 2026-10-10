@@ -40,7 +40,7 @@ def test_bootstrap_carries_instrument_from_sidecar(tmp_path):
 
 
 def test_generic_training_registration_uses_real_registry_api(monkeypatch, tmp_path):
-    import ml.run_training as run_training
+    from ml import run_training
 
     artifact = tmp_path / "candidate.pkl"
     artifact.write_bytes(b"candidate")

@@ -9,7 +9,7 @@ The recursive GitHub tree was complete (not truncated). All **443 Markdown
 files** were retrieved at this pinned revision and screened for remaining-work
 markers: **89 archived documents**, and **145 skill documents/references**.
 The reproducible path/SHA inventory is
-`evidence/markdown-inventory-2026-10-06.json`. Keyword hits identify candidates;
+`docs/audit/evidence/markdown-inventory-2026-10-06.json`. Keyword hits identify candidates;
 they do not prove missing features. Living plans and recent evidence were
 inspected to reconcile candidates with completed work.
 

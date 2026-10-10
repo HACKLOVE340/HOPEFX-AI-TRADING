@@ -1524,6 +1524,7 @@ def get_feed_outage_status() -> dict:
 
     return get_supervisor().as_dict()
 
+
 def defer_feed_work(
     *,
     kind: str,
@@ -1545,4 +1546,3 @@ def defer_feed_work(
         price_context=price_context,
     )
     return item.as_dict()
-

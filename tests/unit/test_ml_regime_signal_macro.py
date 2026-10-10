@@ -64,7 +64,6 @@ class TestRegimeDetector:
 
         assert rd.model_path == model_dir() / "regime_hmm.pkl"
 
-
     def test_detect_unfitted_returns_unknown(self):
         from ml.regime import RegimeDetector, MarketRegime
 
@@ -383,13 +382,26 @@ class TestDailyAggregator:
         result = ensure_daily(df)
         assert isinstance(result, pd.DataFrame)
 
-    def test_ensure_daily_intraday_resamples(self):
+    def test_ensure_daily_refuses_intraday_without_a_session_boundary(self):
+        """Intraday bars are not silently resampled into a daily serving frame.
+
+        Resampling needs a proven session-close boundary. Without one the frame is
+        refused, so a caller abstains instead of serving the wrong regime. The old
+        expectation (resample anyway) encoded the behaviour this refusal replaces.
+        """
         from ml.daily_aggregator import ensure_daily
 
         df = self._intraday()
+        assert ensure_daily(df) is None
+
+    def test_ensure_daily_serves_a_frame_already_at_daily_cadence(self):
+        from ml.daily_aggregator import ensure_daily
+
+        idx = pd.date_range("2024-01-01", periods=300, freq="D")
+        df = pd.DataFrame({"close": range(300)}, index=idx)
         result = ensure_daily(df)
         assert isinstance(result, pd.DataFrame)
-        assert len(result) < len(df)
+        assert len(result) == len(df)
 
     def test_needs_resampling_empty_df(self):
         from ml.daily_aggregator import needs_resampling

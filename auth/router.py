@@ -131,26 +131,32 @@ _ENUMERATION_SAFE_VERIFY_MESSAGE = "If that email is registered and unverified, 
 _HTTPS_PROXY_HOST_SUFFIXES: tuple[str, ...] = (".e2b.app",)
 
 
-def _cookie_flags(request: Request) -> tuple[bool, str]:
-    """Return ``(secure, samesite)`` for auth cookies on this request.
-
-    Direct HTTP (local dev) keeps the historical ``SameSite=Strict`` +
-    non-Secure defaults. Behind an HTTPS-terminating proxy — detected via
-    ``X-Forwarded-Proto``, the request scheme, or a known HTTPS preview-proxy
-    host suffix — the SPA may be embedded in a cross-site context (e.g. a
-    preview/review iframe on another domain). Browsers never send
-    ``SameSite=Strict``/``Lax`` cookies in that third-party context, which
-    silently breaks refresh-token rotation and CSRF double-submit entirely.
-    ``SameSite=None`` is the only mode that works there, and browsers only
-    accept it together with ``Secure`` — which the proxied HTTPS connection
-    satisfies.
-    """
+def _request_is_https(request: Request) -> bool:
+    """True when the request reached us over HTTPS, directly or through a proxy."""
     fwd = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
     host = (request.headers.get("host") or request.url.hostname or "").split(":")[0].lower()
-    proxied_https = host.endswith(_HTTPS_PROXY_HOST_SUFFIXES)
-    if fwd == "https" or request.url.scheme == "https" or proxied_https:
-        return True, "none"
-    return _cookies_require_secure(), "strict"
+    return fwd == "https" or request.url.scheme == "https" or host.endswith(_HTTPS_PROXY_HOST_SUFFIXES)
+
+
+def _cookie_flags(request: Request) -> tuple[bool, str]:
+    """Return ``(secure, samesite)`` for every auth cookie set on this request.
+
+    An explicit ``AUTH_COOKIE_SAMESITE`` always wins. Otherwise a request that
+    arrived over HTTPS (directly, via ``X-Forwarded-Proto``, or through a known
+    HTTPS preview-proxy host) gets ``SameSite=None``, because the SPA may be
+    embedded cross-site there and ``None`` is the only mode that survives that.
+    Everywhere else gets the ``lax`` default from ``_cookie_samesite()``.
+
+    ``Secure`` comes from ``_cookies_require_secure()``, and ``SameSite=None``
+    forces it, since browsers reject ``None`` without ``Secure``.
+    """
+    if (os.getenv("AUTH_COOKIE_SAMESITE") or "").strip():
+        samesite = _cookie_samesite()
+    elif _request_is_https(request):
+        samesite = "none"
+    else:
+        samesite = _cookie_samesite()
+    return (_cookies_require_secure() or samesite == "none"), samesite
 
 
 def _cookies_require_secure() -> bool:
@@ -172,6 +178,38 @@ def _cookies_require_secure() -> bool:
     """
     env = os.getenv("APP_ENV") or os.getenv("ENVIRONMENT") or "development"
     return env.strip().lower() in ("production", "staging")
+
+
+def _cookie_samesite() -> str:
+    """The ``SameSite`` attribute for auth/CSRF cookies.
+
+    Default ``lax`` (env-tunable via ``AUTH_COOKIE_SAMESITE``: strict|lax|none).
+
+    The cookies were ``strict``, which silently drops them in two legitimate
+    situations: the app shown embedded in another product's preview pane, and
+    any cross-site redirect back into the app (email links, SSO, chat links).
+    A dropped ``hopefx_refresh_token`` cookie makes the silent refresh fail,
+    which the frontend reads as "session gone" and logs the user out right
+    after login.
+
+    ``lax`` is safe here: CSRF protection does not depend on SameSite — every
+    state-changing request must still echo the ``hopefx_csrf`` cookie value as
+    the ``X-CSRF-Token`` header (double submit), and the refresh endpoint is
+    POST-only, which ``lax`` never sends cross-site. ``strict`` is available
+    for deployments that want it, and ``none`` (requires HTTPS) for embedded
+    cross-site use.
+    """
+    val = (os.getenv("AUTH_COOKIE_SAMESITE") or "lax").strip().lower()
+    return val if val in ("strict", "lax", "none") else "lax"
+
+
+def _cookie_secure() -> bool:
+    """Secure flag for auth cookies — forced on when SameSite=None.
+
+    Browsers reject ``SameSite=None`` without ``Secure``, so asking for
+    ``none`` must imply it.
+    """
+    return _cookies_require_secure() or _cookie_samesite() == "none"
 
 
 logger = logging.getLogger(__name__)
@@ -297,24 +335,31 @@ def _get_rl_redis():
     return _rl_redis
 
 
-def _check_ip_rate_limit(ip: str) -> None:
-    """Raise HTTP 429 if the IP has exceeded the auth rate limit.
+def _check_ip_rate_limit(ip: str, kind: str = "login") -> None:
+    """Raise HTTP 429 if the IP has exceeded the rate limit for *kind*.
+
+    ``kind`` separates the buckets: ``login`` guards credential guessing
+    (tight), ``refresh`` guards token rotation (loose). Sharing one bucket
+    meant a refresh storm — normal when an access token expires and every
+    poller 401s at once — counted against the LOGIN limit, so the user was
+    locked out of logging in at all. Rotations are not credential guesses
+    and get their own, much higher limit (REFRESH_RATE_LIMIT_REQUESTS).
 
     Limits are read dynamically from the environment at call time so that
-    test modules can override AUTH_RATE_LIMIT_REQUESTS via os.environ even
-    after this module has been imported.
+    test modules can override via os.environ even after this module has
+    already been imported.
 
     Uses a module-level Redis client (probed once at startup) to avoid
     per-request TCP connection overhead when Redis is unavailable.
     """
-    limit = _get_rate_limit()
+    limit = int(os.getenv("REFRESH_RATE_LIMIT_REQUESTS", "120")) if kind == "refresh" else _get_rate_limit()
     window = _get_rate_window()
 
     # Try Redis (reuses existing connection — no per-call TCP overhead)
     r = _get_rl_redis()
     if r is not None:
         try:
-            key = f"auth_rl:{ip}"
+            key = f"auth_rl:{kind}:{ip}"
             pipe = r.pipeline()
             now = time.time()
             pipe.zremrangebyscore(key, 0, now - window)
@@ -326,7 +371,7 @@ def _check_ip_rate_limit(ip: str) -> None:
             if count > limit:
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=f"Too many auth attempts. Try again in {window}s.",
+                    detail=f"Too many {kind} attempts. Try again in {window}s.",
                     headers={"Retry-After": str(window)},
                 )
             return
@@ -342,13 +387,14 @@ def _check_ip_rate_limit(ip: str) -> None:
     # In-memory fallback (single-process only, sufficient for dev/single-node)
     now = time.time()
     cutoff = now - window
-    timestamps = [t for t in _ip_windows[ip] if t > cutoff]
+    bucket = _ip_windows[(kind, ip)]
+    timestamps = [t for t in bucket if t > cutoff]
     timestamps.append(now)
-    _ip_windows[ip] = timestamps
+    _ip_windows[(kind, ip)] = timestamps
     if len(timestamps) > limit:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Too many auth attempts. Try again in {window}s.",
+            detail=f"Too many {kind} attempts. Try again in {window}s.",
             headers={"Retry-After": str(window)},
         )
 
@@ -793,7 +839,10 @@ async def refresh(body: RefreshRequest, request: Request, response: Response):
     cookie) is blacklisted immediately after rotation so it cannot be reused
     even within its remaining TTL.
     """
-    _check_ip_rate_limit(_get_client_ip(request))
+    # Token rotations are NOT credential guesses — they get their own (much
+    # higher) rate bucket so a refresh storm can never lock the user out of
+    # the login endpoint.
+    _check_ip_rate_limit(_get_client_ip(request), kind="refresh")
     # Resolve token: body → cookie → 401
     refresh_token = body.refresh_token or request.cookies.get("hopefx_refresh_token")
     if not refresh_token:
@@ -856,15 +905,17 @@ async def refresh(body: RefreshRequest, request: Request, response: Response):
 @router.post("/logout")
 async def logout(
     body: LogoutRequest,
+    request: Request,
     response: Response,
     credentials: HTTPAuthorizationCredentials = Depends(_bearer),
 ):
     """Revoke the current session and blacklist the access token."""
     access_token = body.access_token or (credentials.credentials if credentials else None)
     await asyncio.to_thread(functools.partial(_svc().logout, body.refresh_token, access_token=access_token))
-    # Clear both auth cookies set on login
-    response.delete_cookie(key="hopefx_access_token", path="/", samesite="strict")
-    response.delete_cookie(key="hopefx_refresh_token", path="/api/auth/refresh", samesite="strict")
+    # Clear both auth cookies set on login, with the SameSite they were set with
+    _, _samesite = _cookie_flags(request)
+    response.delete_cookie(key="hopefx_access_token", path="/", samesite=_samesite)
+    response.delete_cookie(key="hopefx_refresh_token", path="/api/auth/refresh", samesite=_samesite)
     return {"message": "Logged out successfully"}
 
 
@@ -1066,7 +1117,7 @@ async def get_me(user_id: str = Depends(_get_current_user_id)):
 
 
 # ── CSRF double-submit cookie ─────────────────────────────────────────────────
-# Pattern: server issues a random token as a cookie (SameSite=Strict) and
+# Pattern: server issues a random token as a cookie (SameSite from _cookie_flags) and
 # returns it in the JSON body.  The SPA reads the body value and echoes it
 # back in the X-CSRF-Token request header on every state-changing call.
 # The middleware (core/middleware.py) calls validate_csrf_token() to compare
@@ -1142,11 +1193,10 @@ def validate_csrf_token(request: Request) -> bool:
 async def get_csrf_token(request: Request, response: Response) -> dict:
     """Issue a CSRF token.
 
-    Sets a ``hopefx_csrf`` cookie (SameSite=Strict on direct HTTP;
-    SameSite=None+Secure behind an HTTPS proxy so embedded deployments
-    work) and returns the token in the JSON body.  The SPA must include
-    this value as the ``X-CSRF-Token`` header on all state-changing
-    requests (POST, PUT, PATCH, DELETE).
+    Sets a ``hopefx_csrf`` cookie (SameSite and Secure from ``_cookie_flags``,
+    the same helper as every auth cookie) and returns the token in the JSON
+    body.  The SPA must include this value as the ``X-CSRF-Token`` header on all
+    state-changing requests (POST, PUT, PATCH, DELETE).
 
     Call once on page load before submitting any form.
     """

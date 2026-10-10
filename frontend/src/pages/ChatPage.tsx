@@ -171,7 +171,7 @@ const ChatPage: React.FC = () => {
       {/* Sidebar — room list */}
       <div style={{ width: 260, borderRight: '1px solid var(--border)', display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
         <div style={{ padding: '16px 16px 12px', borderBottom: '1px solid var(--border)' }}>
-          <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-strong)', margin: 0 }}>Chat</h2>
+          <h2 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: 0 }}>Chat</h2>
         </div>
         <div style={{ overflowY: 'auto', flex: 1 }}>
           {loadingRooms && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: 16 }}>Loading rooms…</div>}
@@ -188,8 +188,8 @@ const ChatPage: React.FC = () => {
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 16 }}><RoomIcon type={room.type} /></span>
-                  <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-strong)' }}>{room.name}</span>
+                  <span style={{ fontSize: 'var(--fs-value)'}}><RoomIcon type={room.type} /></span>
+                  <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{room.name}</span>
                 </div>
                 {room.unread_count > 0 && (
                   <span style={{ background: '#3b82f6', color: '#fff', borderRadius: 10, fontSize: 'var(--fs-label)', fontWeight: 700, padding: '1px 6px' }}>
@@ -212,7 +212,7 @@ const ChatPage: React.FC = () => {
         {/* Room header */}
         {activeRoom && (
           <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ fontSize: 20 }}><RoomIcon type={activeRoom.type} /></span>
+            <span style={{ fontSize: 'var(--fs-head)'}}><RoomIcon type={activeRoom.type} /></span>
             <div>
               <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' }}>{activeRoom.name}</div>
               {activeRoom.description && (
@@ -254,7 +254,7 @@ const ChatPage: React.FC = () => {
                   background: isOwn(msg) ? '#1e3a5f' : 'var(--raised)',
                   border: `1px solid ${isOwn(msg) ? '#1e4a7f' : '#334155'}`,
                   borderRadius: isOwn(msg) ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
-                  padding: '8px 12px', fontSize: 14, color: 'var(--text-strong)', lineHeight: 1.5,
+                  padding: '8px 12px', fontSize: 'var(--fs-body)', color: 'var(--text-strong)', lineHeight: 1.5,
                 }}>
                   {msg.content}
                 </div>
@@ -279,12 +279,12 @@ const ChatPage: React.FC = () => {
               onChange={e => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder={`Message #${activeRoom.name}…`}
-              style={{ flex: 1, background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, color: 'var(--text-strong)', fontSize: 14, outline: 'none', padding: '10px 14px' }}
+              style={{ flex: 1, background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, color: 'var(--text-strong)', fontSize: 'var(--fs-body)', outline: 'none', padding: '10px 14px' }}
             />
             <button
               onClick={handleSend}
               disabled={!input.trim() || sending}
-              style={{ background: input.trim() ? '#3b82f6' : 'var(--raised)', border: 'none', borderRadius: 10, color: input.trim() ? '#fff' : 'var(--text-faint)', cursor: input.trim() ? 'pointer' : 'not-allowed', fontSize: 14, fontWeight: 700, padding: '10px 20px' }}
+              style={{ background: input.trim() ? '#3b82f6' : 'var(--raised)', border: 'none', borderRadius: 10, color: input.trim() ? '#fff' : 'var(--text-faint)', cursor: input.trim() ? 'pointer' : 'not-allowed', fontSize: 'var(--fs-body)', fontWeight: 700, padding: '10px 20px' }}
             >
               {sending ? '…' : 'Send'}
             </button>

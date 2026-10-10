@@ -40,7 +40,6 @@ def test_continuous_learning_start_receives_real_registry_store_and_bus(monkeypa
     }
 
 
-
 def test_continuous_learning_refuses_to_claim_started_without_registry(monkeypatch):
     import core.startup_factories as sf
 

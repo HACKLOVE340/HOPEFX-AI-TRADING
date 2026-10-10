@@ -45,7 +45,7 @@ Brokers (order execution ONLY — no market data)
 
 ## Prerequisites
 
-- Python 3.10, 3.11, or 3.12
+- Python 3.11 or 3.12
 - Redis 7+ (local or remote)
 - PostgreSQL 16+ (production) or SQLite (development)
 - At least one gold price API key (Finnhub, Twelve Data, or Polygon for live streaming)

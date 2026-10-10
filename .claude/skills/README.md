@@ -57,7 +57,7 @@ of the codebase rather than by guesswork.
 | k8s + helm + kubernetes-asyncio | | `k8s-security-policies` |
 | Deep OTel + prometheus-client + structlog + sentry | | `python-observability`, `distributed-tracing`, `prometheus-configuration`, `slo-implementation` |
 | `data_layer/` 19,610 LOC | | `data-quality-frameworks` |
-| **339 invariant predicates across 34 modules** | | **`hopefx-invariants`** (custom) |
+| **347 invariant predicates across 35 modules** | | **`hopefx-invariants`** (custom) |
 | `brokers/ibkr_fix_bridge.py` + quickfix/simplefix | | **`hopefx-fix-bridge`** (custom) |
 | **249 audit findings, one defect shape dominating** | | **`hopefx-dead-controls`** (custom) |
 
@@ -71,7 +71,7 @@ of the codebase rather than by guesswork.
 | `hopefx-fix-bridge` | Session state lifetime — `IBKR_FIX_STORE_PATH` defaults under `$TMPDIR`, so changing `reset_on_logon` without moving it to a persistent volume was a live outage that nothing checked; `start()` now refuses that pairing (2026-09-13); port 4001/7496 vs 4002/7497 is the only thing separating live from paper; `latency_threshold_ms` is a risk limit, not a metric |
 
 Every mechanically checkable claim in these four is verified against the
-codebase by **`scripts/verify_skill_claims.py`** — 53 checks: predicate and
+codebase by **`scripts/verify_skill_claims.py`** — 54 checks: predicate and
 module counts, the resolved `HOPEFX_INVARIANT_MODE` default, FIX ports and
 store path, the reconciliation tolerance, every cited file path, and whether
 each control `hopefx-dead-controls` describes is still wired. It runs in CI.

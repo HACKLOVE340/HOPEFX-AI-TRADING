@@ -660,7 +660,6 @@ class TestMTFFusionStoreYfinanceFallback:
         assert "SI=F" not in code
 
 
-
 class TestRealTimePriceEngineTickerContract:
     def test_it_has_no_private_futures_proxy_map(self):
         from data.real_time_price_engine import RealTimePriceEngine

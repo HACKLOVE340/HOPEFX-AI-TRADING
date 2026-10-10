@@ -480,7 +480,7 @@ const s: Record<string, React.CSSProperties> = {
     background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.3)',
     display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
-  logo:    { fontSize: 24, fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 },
+  logo:    { fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 },
   tagline: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textAlign: 'center', margin: '4px 0 16px' },
   planBadge: {
     fontSize: 'var(--fs-body)', fontWeight: 700, letterSpacing: 0.5,
@@ -495,7 +495,7 @@ const s: Record<string, React.CSSProperties> = {
   input: {
     background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8,
     padding: '12px 14px',
-    fontSize: 16, /* prevents iOS zoom on focus */
+    fontSize: 'var(--fs-value)', /* prevents iOS zoom on focus */
     color: 'var(--text-strong)', outline: 'none',
     transition: 'border-color 0.15s,box-shadow 0.15s', width: '100%', boxSizing: 'border-box',
     WebkitAppearance: 'none',
@@ -515,7 +515,7 @@ const s: Record<string, React.CSSProperties> = {
   successBox: {
     display: 'flex', alignItems: 'center', gap: 10,
     background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.25)',
-    borderRadius: 8, padding: '16px', fontSize: 14, color: '#22c55e',
+    borderRadius: 8, padding: '16px', fontSize: 'var(--fs-body)', color: '#22c55e',
     lineHeight: 1.6, marginBottom: 8,
   },
   refBadge: {

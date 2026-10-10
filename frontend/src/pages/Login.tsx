@@ -257,7 +257,7 @@ const Login: React.FC = () => {
                   onChange={(e) => { setTotpCode(e.target.value.replace(/\D/g, '')); setError(''); }}
                   onFocus={() => setFocusField('totp')}
                   onBlur={() => setFocusField(null)}
-                  style={{ ...inputStyle('totp'), letterSpacing: 4, fontFamily: 'monospace', fontSize: 18 }}
+                  style={{ ...inputStyle('totp'), letterSpacing: 4, fontFamily: 'monospace', fontSize: 'var(--fs-title)'}}
                   placeholder="000000"
                   autoComplete="one-time-code"
                   // autoFocus is deliberate here: this field is revealed only
@@ -345,7 +345,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     flexShrink: 0,
   },
-  logo:    { fontSize: 24, fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 },
+  logo:    { fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 },
   tagline: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textAlign: 'center', margin: '4px 0 24px' },
   form:    { display: 'flex', flexDirection: 'column', gap: 16 },
   field:   { display: 'flex', flexDirection: 'column' },
@@ -359,7 +359,7 @@ const s: Record<string, React.CSSProperties> = {
     borderRadius: 8,
     padding: '12px 14px',
     /* 16px prevents iOS Safari from zooming on focus */
-    fontSize: 16,
+    fontSize: 'var(--fs-value)',
     color: 'var(--text-strong)',
     outline: 'none',
     transition: 'border-color 0.15s, box-shadow 0.15s',

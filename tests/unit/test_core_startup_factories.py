@@ -198,7 +198,7 @@ async def test_init_env_uses_existing_secrets(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_init_model_registry_returns_registry_instance(monkeypatch):
-    import ml.model_registry as model_registry
+    from ml import model_registry
     from core.startup_factories import init_model_registry
 
     registry = MagicMock()

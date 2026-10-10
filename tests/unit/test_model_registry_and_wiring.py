@@ -158,7 +158,7 @@ class TestModelRegistryRegister:
                 sharpe_gate_passed=True,
                 **_BEATS_BASE_RATE,
                 data_end=_FRESH_DATA_END,
-            **_SERVING_PROVENANCE,
+                **_SERVING_PROVENANCE,
             )
             pkl.unlink()
         assert len(reg.list_versions()) == 3

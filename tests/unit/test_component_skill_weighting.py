@@ -35,6 +35,7 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 import pytest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -481,14 +482,27 @@ def test_inference_engine_does_not_blend_an_unmeasured_online_learner():
         index=pd.bdate_range("2024-01-01", periods=150, tz="UTC"),
     )
     engine = InferenceEngine()
-    engine._predictor = _Scorer()
+    scorer = _Scorer()
+    engine._predictor = scorer
     engine._get_online_learner = lambda: SimpleNamespace(predict_proba=lambda o: 0.99)  # type: ignore[method-assign]
     engine._check_model_staleness = lambda: False  # type: ignore[method-assign]
     engine._build_features = (  # type: ignore[method-assign]
         lambda ohlcv, macro_df, mtf_df, symbol: pd.DataFrame({"f": [1.0]}, index=ohlcv.index[-1:])
     )
 
-    res = engine.predict(daily, symbol="XAU_USD")
+    # The committed artifact is LEAKAGE_CONTAMINATED and is correctly refused, which
+    # returns before the blend/nudge stage. These tests exercise that stage, so
+    # they supply an eligible verdict the same way test_ml_live_inference does.
+    from ml.model_eligibility import ModelEligibility
+
+    eligible = ModelEligibility(allowed=True, code="eligible", reason="test fixture", model="v")
+    # _get_predictor() swaps in the process-wide predictor unless it is patched,
+    # which would silently replace this fake with the committed artifact.
+    with (
+        patch("ml.live_inference.get_advanced_predictor", return_value=scorer),
+        patch("ml.model_eligibility.active_model_eligibility", return_value=eligible),
+    ):
+        res = engine.predict(daily, symbol="XAU_USD")
 
     assert res["probability"] == pytest.approx(0.5), res
     assert res["online_active"] is False
@@ -518,7 +532,8 @@ def test_inference_engine_does_not_apply_an_unmeasured_data_layer_nudge():
         index=pd.bdate_range("2024-01-01", periods=150, tz="UTC"),
     )
     engine = InferenceEngine()
-    engine._predictor = _Scorer()
+    scorer = _Scorer()
+    engine._predictor = scorer
     engine._get_online_learner = lambda: None  # type: ignore[method-assign]
     engine._check_model_staleness = lambda: False  # type: ignore[method-assign]
     engine._get_data_layer_nudge = lambda: 0.022  # type: ignore[method-assign]
@@ -526,7 +541,19 @@ def test_inference_engine_does_not_apply_an_unmeasured_data_layer_nudge():
         lambda ohlcv, macro_df, mtf_df, symbol: pd.DataFrame({"f": [1.0]}, index=ohlcv.index[-1:])
     )
 
-    res = engine.predict(daily, symbol="XAU_USD")
+    # The committed artifact is LEAKAGE_CONTAMINATED and is correctly refused, which
+    # returns before the blend/nudge stage. These tests exercise that stage, so
+    # they supply an eligible verdict the same way test_ml_live_inference does.
+    from ml.model_eligibility import ModelEligibility
+
+    eligible = ModelEligibility(allowed=True, code="eligible", reason="test fixture", model="v")
+    # _get_predictor() swaps in the process-wide predictor unless it is patched,
+    # which would silently replace this fake with the committed artifact.
+    with (
+        patch("ml.live_inference.get_advanced_predictor", return_value=scorer),
+        patch("ml.model_eligibility.active_model_eligibility", return_value=eligible),
+    ):
+        res = engine.predict(daily, symbol="XAU_USD")
 
     assert res["dl_nudge"] == 0.0, res
     assert res["dl_nudge_view"] == pytest.approx(0.022)
@@ -574,6 +601,8 @@ def test_an_unmeasured_nuclear_signal_is_not_executed(monkeypatch):
     monkeypatch.setattr(kill_switch, "kill_switch", SimpleNamespace(is_active=lambda: False))
     engine = hopefx_engine.HopeFXEngine.__new__(hopefx_engine.HopeFXEngine)
     engine.primary_symbol = "XAUUSD"
+    # __init__ always sets this from TRADING_MODE; __new__ skips it.
+    engine.trading_mode = "paper"
     calls = []
 
     class _Exec:

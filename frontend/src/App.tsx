@@ -90,6 +90,7 @@ const WalkForward          = React.lazy(() => import('./pages/WalkForward'));
 const ABTesting            = React.lazy(() => import('./pages/ABTesting'));
 const TCADashboard         = React.lazy(() => import('./pages/TCADashboard'));
 const PatternDetector      = React.lazy(() => import('./pages/PatternDetector'));
+const BotOperations         = React.lazy(() => import('./pages/BotOperations'));
 const AIIntelligence       = React.lazy(() => import('./pages/AIIntelligence'));
 const AICore               = React.lazy(() => import('./pages/AICore'));
 const SupportConsole       = React.lazy(() => import('./pages/SupportConsole'));
@@ -261,10 +262,10 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
           <AlertTriangle size={22} aria-hidden />
         </div>
 
-        <h2 style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-strong)', marginBottom: 8 }}>
+        <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 8 }}>
           {this.state.isChunk ? 'Updating to the latest version' : 'Something went wrong'}
         </h2>
-        <p style={{ color: 'var(--text-muted)', fontSize: 14, marginBottom: 24, maxWidth: 420, lineHeight: 1.6 }}>
+        <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', marginBottom: 24, maxWidth: 420, lineHeight: 1.6 }}>
           {this.state.message || 'An unexpected error occurred. The page will reload when you click Retry.'}
         </p>
 
@@ -284,7 +285,7 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
           onClick={this.handleReset}
           style={{
             background: '#3b82f6', border: 'none', borderRadius: 8,
-            color: '#fff', cursor: 'pointer', fontSize: 14, fontWeight: 600,
+            color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
             padding: '10px 24px', transition: 'background 0.2s',
           }}
           onMouseOver={(e) => { (e.target as HTMLButtonElement).style.background = '#2563eb'; }}
@@ -367,7 +368,7 @@ const NoLiveFeedBanner: React.FC = () => {
         aria-label="Dismiss"
         style={{
           marginLeft: 'auto', background: 'transparent', border: 'none',
-          color, cursor: 'pointer', fontSize: 14, lineHeight: 1, padding: '0 4px',
+          color, cursor: 'pointer', fontSize: 'var(--fs-body)', lineHeight: 1, padding: '0 4px',
         }}
       >
         ×
@@ -602,6 +603,7 @@ const AppShell: React.FC = () => {
             <Route path="/terminal"           element={wrap(gated('terminal',     <TradingTerminal />))} />
             {/* /trading kept as alias for backward compat */}
             <Route path="/trading"            element={<Navigate to="/ai-chart" replace />} />
+            <Route path="/bot"          element={wrap(gated('trade',        <BotOperations />))} />
             <Route path="/nuclear"      element={wrap(gated('nuclear',      <NuclearDashboard />))} />
             <Route path="/geopolitical" element={wrap(gated('geopolitical', <GeopoliticalRiskPage />))} />
 

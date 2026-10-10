@@ -78,7 +78,7 @@ const C = {
 } as const;
 
 const label: React.CSSProperties = {
-  fontSize: 9,
+  fontSize: 'var(--fs-micro)',
   fontWeight: 800,
   letterSpacing: '.14em',
   textTransform: 'uppercase',

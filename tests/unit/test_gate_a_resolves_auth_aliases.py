@@ -30,8 +30,7 @@ def _analyse(source: str) -> tuple[frozenset[str], list[ast.AST]]:
     routes = [
         n
         for n in ast.walk(tree)
-        if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
-        and n.name.startswith("route_")
+        if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) and n.name.startswith("route_")
     ]
     return aliases, routes
 

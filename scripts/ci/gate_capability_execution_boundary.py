@@ -15,9 +15,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 DEFAULT_ROOT = REPO / "ai" / "capabilities"
-FORBIDDEN_IMPORT_ROOTS = frozenset(
-    {"subprocess", "docker", "pty", "pexpect", "paramiko", "fabric", "socket"}
-)
+FORBIDDEN_IMPORT_ROOTS = frozenset({"subprocess", "docker", "pty", "pexpect", "paramiko", "fabric", "socket"})
 FORBIDDEN_BUILTINS = frozenset({"eval", "exec", "compile", "open", "__import__"})
 FORBIDDEN_OS_CALLS = frozenset(
     {
@@ -116,4 +114,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-

@@ -955,9 +955,7 @@ class OperatorMemoryProposal(Base):
     proposal_json = Column(Text, nullable=False)
     created_at = Column(DateTime, default=_utcnow, nullable=False, index=True)
 
-    __table_args__ = (
-        Index("ix_ai_operator_memory_proposal_owner", "operator", "created_at"),
-    )
+    __table_args__ = (Index("ix_ai_operator_memory_proposal_owner", "operator", "created_at"),)
 
 
 class SupportTicket(Base):

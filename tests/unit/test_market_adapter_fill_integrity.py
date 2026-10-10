@@ -96,17 +96,13 @@ def test_confirmed_quantity_without_price_preserves_known_exposure():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "quantity,order_id", [(0, "native-1"), (float("nan"), "native-1"), (1, "")]
-)
+@pytest.mark.parametrize("quantity,order_id", [(0, "native-1"), (float("nan"), "native-1"), (1, "")])
 async def test_executor_retains_intent_for_unmeasured_or_unidentified_fill(quantity, order_id):
     from unittest.mock import AsyncMock, patch
     from tests.unit.test_trade_executor_comprehensive import _make_executor, _signal
 
     executor = _make_executor()
-    executor.broker.place_market_order = AsyncMock(
-        return_value=MarketOrderResult(order_id, 2000, quantity, "filled")
-    )
+    executor.broker.place_market_order = AsyncMock(return_value=MarketOrderResult(order_id, 2000, quantity, "filled"))
     executor._journal_intent = AsyncMock()
     executor._clear_intent = AsyncMock()
     with patch("risk.pre_trade_gate.PreTradeGate"):
@@ -174,8 +170,6 @@ async def test_partial_status_alias_tracks_measured_exposure(status, normalize):
 
 @pytest.mark.parametrize("status", ["partially_filled", "partial_fill"])
 def test_partial_status_alias_without_measurements_stays_uncertain(status):
-    result = MarketOrderResult.from_order(
-        SimpleNamespace(id="native-partial", status=status, quantity=2, price=2000)
-    )
+    result = MarketOrderResult.from_order(SimpleNamespace(id="native-partial", status=status, quantity=2, price=2000))
     assert result.status == "uncertain"
     assert result.filled_quantity is None

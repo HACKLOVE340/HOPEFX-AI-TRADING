@@ -6,7 +6,10 @@
  *   `locked` flag computed server-side from the caller's plan).
  * - Locked episodes show a plan badge and route to /upgrade.
  * - Unlocked episodes open a detail panel; if the episode is published it embeds
- *   the player, otherwise it shows the script preview (chapters) + "Coming soon".
+ *   the player, otherwise it shows the written lesson (the full script, parsed
+ *   into blocks from docs/VIDEO_TUTORIALS.md) with the timed chapters beside it.
+ * - Every episode in the series has a script, so "Coming soon" now means only
+ *   what it says — the video is in production — and the reader has the lesson.
  *
  * Gating is enforced by the backend — the frontend lock UI is a convenience, not
  * a security boundary (GET /api/tutorials/{id} returns 403 + required_plan when
@@ -16,7 +19,7 @@
 import { PageShell } from '../components/system/PageShell';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, Clapperboard, GraduationCap, Lock, Play } from 'lucide-react';
+import { AlertTriangle, BookOpen, Clapperboard, GraduationCap, Lock, Play } from 'lucide-react';
 import { tutorialsApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 import { useToast } from '../components/Toast';
@@ -24,6 +27,14 @@ import { Modal } from '../components/Modal';
 import { PLAN_LABELS, PLAN_COLORS, type Plan } from '../lib/subscription';
 
 // ── Types ───────────────────────────────────────────────────────────────────
+
+/** One renderable piece of a lesson: the parser's output, not markdown. */
+type LessonBlock = {
+  kind: 'heading' | 'paragraph' | 'bullets' | 'code';
+  text?: string;
+  level?: number;
+  items?: string[];
+};
 
 interface Episode {
   episode: number;
@@ -39,6 +50,10 @@ interface Episode {
   locked: boolean;
   published: boolean;
   video_url?: string | null;
+  /** True when the server has written content for this episode. */
+  has_lesson?: boolean;
+  /** The lesson blocks — present on the detail endpoint only. */
+  lesson?: LessonBlock[] | null;
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -49,10 +64,94 @@ function planColor(plan: Plan): string {
 
 function levelColor(level: string): string {
   const l = level.toLowerCase();
-  if (l.includes('advanced')) return '#f87171';
-  if (l.includes('intermediate')) return '#fbbf24';
-  return '#4ade80'; // beginner / all levels
+  if (l.includes('advanced')) return 'var(--loss)';
+  if (l.includes('intermediate')) return 'var(--warn)';
+  return 'var(--gain)'; // beginner / all levels
 }
+
+// ── Lesson rendering ─────────────────────────────────────────────────────────
+
+/**
+ * Inline formatting for lesson text: `**bold**` and `` `code` ``.
+ *
+ * A full markdown parser belongs in a dependency; this is the subset the scripts
+ * in docs/VIDEO_TUTORIALS.md actually use, and the split keeps the delimiters so
+ * each part is judged on its own.
+ */
+const INLINE_RE = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+
+const Inline: React.FC<{ text: string }> = ({ text }) => (
+  <>
+    {text.split(INLINE_RE).filter((part) => part !== '').map((part, i) => {
+      if (part.startsWith('**') && part.endsWith('**')) {
+        return <strong key={i} style={{ color: 'var(--text-strong)', fontWeight: 700 }}>{part.slice(2, -2)}</strong>;
+      }
+      if (part.startsWith('`') && part.endsWith('`')) {
+        return (
+          <code key={i} style={{
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.92em',
+            background: 'var(--raised)', border: '1px solid var(--border)', borderRadius: 4, padding: '1px 5px',
+          }}>
+            {part.slice(1, -1)}
+          </code>
+        );
+      }
+      return <React.Fragment key={i}>{part}</React.Fragment>;
+    })}
+  </>
+);
+
+const SECTION_LABEL = {
+  fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)',
+  textTransform: 'uppercase' as const, letterSpacing: '0.08em',
+};
+
+/** The written lesson: headings, prose, bullet lists and the demo commands. */
+const Lesson: React.FC<{ blocks: LessonBlock[] }> = ({ blocks }) => (
+  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    {blocks.map((b, i) => {
+      if (b.kind === 'heading') {
+        return b.level === 2 ? (
+          <h3 key={i} style={{ fontSize: 'var(--fs-body)', fontWeight: 800, color: 'var(--text-strong)', margin: '6px 0 0' }}>
+            {b.text}
+          </h3>
+        ) : (
+          <h4 key={i} style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--accent-ink, var(--text-strong))', margin: '4px 0 0' }}>
+            {b.text}
+          </h4>
+        );
+      }
+      if (b.kind === 'bullets') {
+        return (
+          <ul key={i} style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 5 }}>
+            {(b.items ?? []).map((item, j) => (
+              <li key={j} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.6 }}>
+                <Inline text={item} />
+              </li>
+            ))}
+          </ul>
+        );
+      }
+      if (b.kind === 'code') {
+        return (
+          <pre key={i} style={{
+            margin: 0, padding: '12px 14px', background: 'var(--sunken, #0a1220)',
+            border: '1px solid var(--border)', borderRadius: 8, overflowX: 'auto',
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            fontSize: 'var(--fs-label)', color: 'var(--text-dim)', lineHeight: 1.65,
+          }}>
+            <code>{b.text}</code>
+          </pre>
+        );
+      }
+      return (
+        <p key={i} style={{ margin: 0, fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.65 }}>
+          <Inline text={b.text ?? ''} />
+        </p>
+      );
+    })}
+  </div>
+);
 
 // ── Episode card ──────────────────────────────────────────────────────────────
 
@@ -67,7 +166,7 @@ const EpisodeCard: React.FC<{ ep: Episode; onOpen: (ep: Episode) => void }> = ({
         overflow: 'hidden', transition: 'border-color 0.15s, transform 0.15s',
       }}
       onMouseEnter={(e) => { e.currentTarget.style.borderColor = ep.locked ? '#334155' : '#3b82f6'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
-      onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#1e2d3d'; e.currentTarget.style.transform = 'translateY(0)'; }}
+      onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.transform = 'translateY(0)'; }}
     >
       {/* Thumbnail strip (text-based until artwork is uploaded) */}
       <div style={{
@@ -88,14 +187,16 @@ const EpisodeCard: React.FC<{ ep: Episode; onOpen: (ep: Episode) => void }> = ({
         </span>
         {/* Play / lock overlay */}
         <div style={{
-          position: 'absolute', bottom: 8, right: 10, fontSize: 18,
+          position: 'absolute', bottom: 8, right: 10, fontSize: 'var(--fs-title)',
           opacity: ep.locked ? 0.85 : 1,
         }}>
           {ep.locked
             ? <Lock size={14} strokeWidth={2} aria-label="Locked on your plan" />
             : ep.published
               ? <Play size={14} strokeWidth={2} aria-label="Ready to watch" />
-              : <Clapperboard size={14} strokeWidth={2} aria-label="Not published yet" />}
+              : ep.has_lesson
+                ? <BookOpen size={14} strokeWidth={2} aria-label="Written lesson ready" />
+                : <Clapperboard size={14} strokeWidth={2} aria-label="Not published yet" />}
         </div>
       </div>
 
@@ -115,18 +216,25 @@ const EpisodeCard: React.FC<{ ep: Episode; onOpen: (ep: Episode) => void }> = ({
           <span style={{ flex: 1 }} />
           {ep.locked ? (
             <span style={{
-              fontSize: 9, fontWeight: 800, padding: '2px 7px', borderRadius: 4,
+              fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4,
               background: `${accent}18`, color: accent, border: `1px solid ${accent}40`,
               textTransform: 'uppercase', letterSpacing: '0.05em',
             }}>
               <Lock size="1em" aria-hidden /> {PLAN_LABELS[ep.plan]}
             </span>
           ) : ep.published ? (
-            <span style={{ fontSize: 9, fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'rgba(74,222,128,0.12)', color: 'var(--gain)', border: '1px solid rgba(74,222,128,0.35)', textTransform: 'uppercase' }}>
+            <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'rgba(74,222,128,0.12)', color: 'var(--gain)', border: '1px solid rgba(74,222,128,0.35)', textTransform: 'uppercase' }}>
               Watch
             </span>
+          ) : ep.has_lesson ? (
+            /* The script is written. Saying "Coming soon" over a finished lesson
+               was the page's own defect: it had something to teach and showed a
+               placeholder instead. */
+            <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'rgba(96,165,250,0.12)', color: 'var(--link)', border: '1px solid rgba(96,165,250,0.35)', textTransform: 'uppercase' }}>
+              <BookOpen size="1em" aria-hidden /> Read
+            </span>
           ) : (
-            <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: 'var(--raised)', color: 'var(--text-dim)', border: '1px solid var(--border-strong)', textTransform: 'uppercase' }}>
+            <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: 'var(--raised)', color: 'var(--text-dim)', border: '1px solid var(--border-strong)', textTransform: 'uppercase' }}>
               Coming soon
             </span>
           )}
@@ -149,7 +257,8 @@ const EpisodeCard: React.FC<{ ep: Episode; onOpen: (ep: Episode) => void }> = ({
  * focus trap and no focus restore, and body scroll continued behind the
  * overlay. `Modal` already provides all four, plus a portal.
  */
-const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void }> = ({ ep, onClose }) => {
+const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void; hydrating: boolean }> = ({ ep, onClose, hydrating }) => {
+  const hasLesson = Boolean(ep.lesson && ep.lesson.length > 0);
   return (
     <Modal open onClose={onClose} maxWidth={760}>
       <div>
@@ -159,12 +268,12 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void }> = ({ ep, onC
             <span style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--text-muted)', letterSpacing: '0.08em' }}>
               EPISODE {ep.episode.toString().padStart(2, '0')} · {ep.level} · {ep.duration_min} min
             </span>
-            <h2 id="academy-detail-title" style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-strong)', margin: '4px 0 0' }}>
+            <h2 id="academy-detail-title" style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: 'var(--text-strong)', margin: '4px 0 0' }}>
               {ep.title}
             </h2>
           </div>
           <button onClick={onClose} aria-label="Close"
-            style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: 22, cursor: 'pointer', lineHeight: 1, padding: 0 }}>
+            style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: 'var(--fs-head)', cursor: 'pointer', lineHeight: 1, padding: 0 }}>
             ×
           </button>
         </div>
@@ -181,6 +290,26 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void }> = ({ ep, onC
                 style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 'none' }}
               />
             </div>
+          ) : hasLesson ? (
+            /* The video is what is missing, not the content. Say which. */
+            <div style={{
+              display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px',
+              background: 'var(--raised)', border: '1px solid var(--border)', borderRadius: 8,
+            }}>
+              <Clapperboard size={14} aria-hidden />
+              <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>
+                Video in production — the full written lesson is below.
+              </span>
+            </div>
+          ) : hydrating ? (
+            <div style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              padding: '36px 20px', background: 'var(--raised)',
+              borderRadius: 10, border: '1px dashed var(--border)',
+              fontSize: 'var(--fs-body)', color: 'var(--text-muted)',
+            }}>
+              Loading the lesson…
+            </div>
           ) : (
             <div style={{
               display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
@@ -188,7 +317,7 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void }> = ({ ep, onC
               borderRadius: 10, border: '1px dashed var(--border)',
             }}>
               <span style={{ fontSize: 'var(--fs-hero)'}}><Clapperboard size="1em" aria-hidden /></span>
-              <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-dim)' }}>Coming soon</span>
+              <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)' }}>Coming soon</span>
               <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textAlign: 'center', maxWidth: 420 }}>
                 This episode is scripted and in production. The full chapter outline is below so you
                 can preview what it covers.
@@ -198,11 +327,18 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void }> = ({ ep, onC
 
           <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.6, margin: 0 }}>{ep.summary}</p>
 
-          {/* Chapters */}
+          {hasLesson && (
+            <div>
+              <span style={SECTION_LABEL}>Lesson</span>
+              <div style={{ marginTop: 10 }}>
+                <Lesson blocks={ep.lesson ?? []} />
+              </div>
+            </div>
+          )}
+
+          {/* Timed outline of the video that will be produced from this lesson */}
           <div>
-            <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-              Chapters
-            </span>
+            <span style={SECTION_LABEL}>Chapters</span>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 8 }}>
               {(ep.chapters ?? []).map((c) => {
                 // Chapters arrive as "MM:SS Title". Splitting on the first space
@@ -237,6 +373,10 @@ const Academy: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Episode | null>(null);
+  // The catalogue carries no lesson text, so the dialog opens with the episode's
+  // summary and hydrates. Without this flag the reader saw "Coming soon" for the
+  // moment the request took — the one state the whole page exists to stop showing.
+  const [hydrating, setHydrating] = useState(false);
 
   const mountedRef = useRef(true);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
@@ -269,6 +409,7 @@ const Academy: React.FC = () => {
     // hydrate the playable video_url from the gated detail endpoint in the
     // background. If the fetch fails we keep the preview rather than blanking.
     setSelected(ep);
+    setHydrating(true);
     try {
       const r = await tutorialsApi.get(ep.episode);
       if (!mountedRef.current) return;
@@ -276,6 +417,8 @@ const Academy: React.FC = () => {
       setSelected((cur) => (cur && cur.episode === ep.episode ? { ...cur, ...full } : cur));
     } catch {
       /* keep the preview — detail hydration is best-effort */
+    } finally {
+      if (mountedRef.current) setHydrating(false);
     }
   }, [navigate, toast]);
 
@@ -284,6 +427,8 @@ const Academy: React.FC = () => {
   // 15 episodes were available when none were published (audit F201).
   const unlockedCount  = episodes.filter((e) => !e.locked).length;
   const watchableCount = episodes.filter((e) => !e.locked && e.published).length;
+  // Readable today, on this plan: the written lessons behind the videos.
+  const lessonCount    = episodes.filter((e) => !e.locked && e.has_lesson).length;
 
   return (
     <PageShell
@@ -323,9 +468,11 @@ const Academy: React.FC = () => {
               {episodes.length} episodes ·{' '}
               {watchableCount > 0
                 ? `${watchableCount} available to watch now`
-                : unlockedCount > 0
-                  ? `${unlockedCount} included in your plan — none published yet`
-                  : 'none included in your plan yet'}
+                : lessonCount > 0
+                  ? `${lessonCount} written lessons to read — the videos are in production`
+                  : unlockedCount > 0
+                    ? `${unlockedCount} included in your plan — none published yet`
+                    : 'none included in your plan yet'}
               {unlockedCount < episodes.length && (
                 <>
                   {' · '}
@@ -345,7 +492,13 @@ const Academy: React.FC = () => {
         )}
       </div>
 
-      {selected && <EpisodeDetail ep={selected} onClose={() => setSelected(null)} />}
+      {selected && (
+        <EpisodeDetail
+          ep={selected}
+          hydrating={hydrating}
+          onClose={() => { setSelected(null); setHydrating(false); }}
+        />
+      )}
     </PageShell>
   );
 };

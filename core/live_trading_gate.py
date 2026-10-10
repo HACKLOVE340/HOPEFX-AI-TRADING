@@ -133,9 +133,7 @@ def validate_trading_mode_config() -> tuple[bool, list[str]]:
             f"FEATURE_LIVE_TRADING=true but TRADING_MODE={trading_mode or 'unset'!r}; both controls must explicitly say live"
         )
     if live and broker == "oanda" and venue != "live":
-        blocking.append(
-            "FEATURE_LIVE_TRADING=true with BROKER_TYPE=oanda but the resolved OANDA venue is not live"
-        )
+        blocking.append("FEATURE_LIVE_TRADING=true with BROKER_TYPE=oanda but the resolved OANDA venue is not live")
 
     # Safe but worth surfacing loudly → advisory.
     if not live and broker == "oanda" and venue == "live":
@@ -408,9 +406,7 @@ class LiveTradingGate:
             from ml.model_eligibility import active_model_eligibility
 
             symbols = [
-                symbol.strip()
-                for symbol in os.getenv("SIGNAL_ENGINE_SYMBOLS", "XAUUSD").split(",")
-                if symbol.strip()
+                symbol.strip() for symbol in os.getenv("SIGNAL_ENGINE_SYMBOLS", "XAUUSD").split(",") if symbol.strip()
             ]
             if not symbols:
                 return False, "No live signal symbols are configured"

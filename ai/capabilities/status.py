@@ -27,9 +27,7 @@ class ExecutionClass(str, Enum):
     HIGH_IMPACT = "high_impact"
 
 
-_REVIEW_STATES: Final[frozenset[str]] = frozenset(
-    {"unknown", "required", "reviewed", "not_applicable"}
-)
+_REVIEW_STATES: Final[frozenset[str]] = frozenset({"unknown", "required", "reviewed", "not_applicable"})
 _SYMBOL = re.compile(r"^[A-Za-z][A-Za-z0-9_.:-]{0,127}$")
 _MAX_QUOTA_REQUIREMENT_LENGTH: Final[int] = 200
 

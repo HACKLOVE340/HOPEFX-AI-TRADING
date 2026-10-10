@@ -512,11 +512,7 @@ async def approve_patch(
             record["kind"] = "repair"
             record["requires_quorum"] = True
 
-            approvals = [
-                a
-                for a in list(record.get("approvals") or [])
-                if isinstance(a, dict) and a.get("approver")
-            ]
+            approvals = [a for a in list(record.get("approvals") or []) if isinstance(a, dict) and a.get("approver")]
             if not any(a.get("approver") == subject for a in approvals):
                 approvals.append(
                     {

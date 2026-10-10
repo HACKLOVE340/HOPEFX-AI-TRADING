@@ -186,8 +186,10 @@ def test_a_runaway_strategy_is_killed_and_refused():
     from backtesting.strategy_dry_run import DryRunPolicy
 
     started = time.monotonic()
-    report = _dry(RUNAWAY, policy=DryRunPolicy.from_env().with_timeout(15.0))
-    assert time.monotonic() - started < 60
+    # A short budget is enough: the runaway never finishes on its own, so the kill
+    # path is exercised at any budget. A small one keeps the suite inside the gate.
+    report = _dry(RUNAWAY, policy=DryRunPolicy.from_env().with_timeout(2.0))
+    assert time.monotonic() - started < 30
     assert not report.passed
     assert report.reason_code == "TIMEOUT", report.reason
 

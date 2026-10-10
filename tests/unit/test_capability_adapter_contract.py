@@ -17,8 +17,11 @@ pytestmark = pytest.mark.unit
 def test_the_contract_names_all_five_lifecycle_operations() -> None:
     from ai.capabilities.contracts import CapabilityAdapter
 
+    # `__protocol_attrs__` is private to typing.Protocol on 3.12+ only; the repo
+    # also supports 3.11. The public members of the class are the portable answer.
     names = {"describe", "install", "health", "invoke", "remove"}
-    assert names <= set(CapabilityAdapter.__protocol_attrs__)
+    members = {n for n in dir(CapabilityAdapter) if not n.startswith("_")}
+    assert names <= members
 
 
 def test_a_complete_adapter_satisfies_the_runtime_protocol() -> None:
@@ -112,9 +115,7 @@ def test_requests_are_frozen_including_nested_input() -> None:
         request.arguments["filters"]["kind"] = "changed"  # type: ignore[index]
 
 
-def test_descriptor_refuses_unknown_contract_versions_and_duplicate_operations() -> (
-    None
-):
+def test_descriptor_refuses_unknown_contract_versions_and_duplicate_operations() -> None:
     from ai.capabilities.contracts import AdapterDescription
 
     with pytest.raises(ValueError, match="contract version"):
@@ -149,9 +150,7 @@ def test_lifecycle_inputs_and_outputs_are_structured_and_versioned() -> None:
         InstallRequest(settings={"mode": "reference"}),
         HealthRequest(context={"probe": "readiness"}),
         RemoveRequest(reason="operator request"),
-        LifecycleResult(
-            ok=False, reason_code="not_installed", details={"retryable": False}
-        ),
+        LifecycleResult(ok=False, reason_code="not_installed", details={"retryable": False}),
         HealthResult(healthy=False, reason_code="missing_prerequisite"),
         InvokeResult(ok=False, reason_code="blocked", data={"observations": []}),
     )

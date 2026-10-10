@@ -185,9 +185,7 @@ class OrderLifecycleManager:
         for value in (quantity, filled_quantity, fill_price):
             if not isinstance(value, Decimal) or not value.is_finite() or value <= 0:
                 raise ValueError("Execution measurements must be finite positive Decimals")
-        if price is not None and (
-            not isinstance(price, Decimal) or not price.is_finite() or price <= 0
-        ):
+        if price is not None and (not isinstance(price, Decimal) or not price.is_finite() or price <= 0):
             raise ValueError("Requested price must be finite and positive")
 
         order = self.orders.get(order_id)
@@ -226,9 +224,7 @@ class OrderLifecycleManager:
         order.filled_quantity = filled_quantity
         order.avg_fill_price = fill_price
         order.status = (
-            OrderStatus.FILLED
-            if status == "FILLED" or filled_quantity >= quantity
-            else OrderStatus.PARTIALLY_FILLED
+            OrderStatus.FILLED if status == "FILLED" or filled_quantity >= quantity else OrderStatus.PARTIALLY_FILLED
         )
         order.updated_at = datetime.now(UTC)
         order.metadata["observed_status"] = status

@@ -271,12 +271,12 @@ const KYCPage: React.FC = () => {
                 width: 48, height: 48, borderRadius: 12,
                 background: `${cfg.color}22`, border: `1px solid ${cfg.border}`,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 22, flexShrink: 0,
+                fontSize: 'var(--fs-head)', flexShrink: 0,
               }}>
                 {cfg.icon}
               </div>
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 18, fontWeight: 700, color: cfg.color }}>{cfg.label}</div>
+                <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: cfg.color }}>{cfg.label}</div>
                 <div style={{ display: 'flex', gap: 20, marginTop: 6, flexWrap: 'wrap' }}>
                   {kycState?.submitted_at && (
                     <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
@@ -325,7 +325,7 @@ const KYCPage: React.FC = () => {
           {/* Previously uploaded docs */}
           {(kycState?.documents ?? []).length > 0 && (
             <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '18px 22px', marginBottom: 20 }}>
-              <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 14px', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <h3 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 14px', display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span><FileText size="1em" aria-hidden /></span> Submitted Documents
               </h3>
               {kycState!.documents.map((doc, i) => {
@@ -357,7 +357,7 @@ const KYCPage: React.FC = () => {
           {/* Upload form */}
           {canSubmit && (
             <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '22px 24px', marginBottom: 24 }}>
-              <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span><Upload size="1em" aria-hidden /></span> Upload Documents
               </h3>
               <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: '0 0 20px', lineHeight: 1.5 }}>
@@ -457,7 +457,7 @@ const KYCPage: React.FC = () => {
                   border: `1px solid ${canSubmitDocs ? '#3b82f6' : '#334155'}`,
                   borderRadius: 10, color: canSubmitDocs ? '#fff' : 'var(--text-faint)',
                   cursor: canSubmitDocs ? 'pointer' : 'not-allowed',
-                  fontSize: 14, fontWeight: 700, padding: '13px 28px',
+                  fontSize: 'var(--fs-body)', fontWeight: 700, padding: '13px 28px',
                   marginTop: 18, width: '100%',
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
                 }}
@@ -476,7 +476,7 @@ const KYCPage: React.FC = () => {
               { icon: <Trash2 size={16} aria-hidden />, title: 'GDPR Compliant',     body: 'Documents are retained only as required by regulation.' },
             ].map(({ icon, title, body }) => (
               <div key={title} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: '14px 16px' }}>
-                <div style={{ fontSize: 22, marginBottom: 8 }}>{icon}</div>
+                <div style={{ fontSize: 'var(--fs-head)', marginBottom: 8 }}>{icon}</div>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 4 }}>{title}</div>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', lineHeight: 1.5 }}>{body}</div>
               </div>

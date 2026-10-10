@@ -128,7 +128,7 @@ class _FakeRedis:
 
     def lrange(self, key, start, end):
         rows = self.lists.get(key, [])
-        return rows[start:] if end == -1 else rows[start:end + 1]
+        return rows[start:] if end == -1 else rows[start : end + 1]
 
     def ltrim(self, key, start, end):
         self.lists[key] = self.lrange(key, start, end)
@@ -221,9 +221,7 @@ def test_a_corrupt_balance_payload_refuses_restore(store_factory):
         store.load_balance()
 
 
-@pytest.mark.parametrize(
-    "payload", ['{"balance":NaN}', '{"balance":Infinity}', '{"balance":true}', ""]
-)
+@pytest.mark.parametrize("payload", ['{"balance":NaN}', '{"balance":Infinity}', '{"balance":true}', ""])
 def test_invalid_balance_does_not_look_absent(store_factory, payload):
     from execution.redis_state import _balance_key
 
@@ -241,9 +239,7 @@ def test_invalid_balance_does_not_look_absent(store_factory, payload):
     ],
 )
 @pytest.mark.parametrize("value", [None, "{broken-json"])
-def test_indexed_record_cannot_disappear_from_restore(
-    store_factory, loader, index, key_prefix, value
-):
+def test_indexed_record_cannot_disappear_from_restore(store_factory, loader, index, key_prefix, value):
     store, redis = store_factory()
     redis.sets[getattr(store, index)] = {"present", "missing"}
     redis.kv[getattr(store, key_prefix) + "present"] = "{}"
@@ -260,9 +256,7 @@ def test_corrupt_equity_cannot_disappear_from_snapshot(store_factory):
         store.load_equity_history()
 
 
-@pytest.mark.parametrize(
-    "operation", ["load_balance", "load_orders", "load_positions", "load_equity_history"]
-)
+@pytest.mark.parametrize("operation", ["load_balance", "load_orders", "load_positions", "load_equity_history"])
 def test_redis_read_outage_is_not_an_empty_account(store_factory, operation):
     store, redis = store_factory()
     method = (
@@ -306,9 +300,9 @@ def test_realised_pnl_survives_a_restart():
     assert second.balance == 10_000.0, "a fresh instance starts at initial_balance"
     second._restore_state_from_redis()
 
-    assert second.balance == pytest.approx(
-        12_500.0
-    ), "the account came back at its starting capital — every closed trade was erased"
+    assert second.balance == pytest.approx(12_500.0), (
+        "the account came back at its starting capital — every closed trade was erased"
+    )
     assert second.equity == pytest.approx(12_500.0)
 
 

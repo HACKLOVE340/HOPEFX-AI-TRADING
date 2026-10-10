@@ -36,33 +36,23 @@ def legacy(monkeypatch):
     user = TokenPayload(sub="alice", role="trader")
     app = FastAPI()
     app.dependency_overrides[get_current_user] = lambda: user
-    _register_trading_routes(
-        app, SimpleNamespace(broker=shared), lambda: user, require_role("trader"), {"XAUUSD"}, 100
-    )
+    _register_trading_routes(app, SimpleNamespace(broker=shared), lambda: user, require_role("trader"), {"XAUUSD"}, 100)
     yield TestClient(app), shared, user
     reset_account_registry()
 
 
 def test_legacy_orders_observe_kill_switch(legacy, monkeypatch):
     client, shared, _ = legacy
-    monkeypatch.setattr(
-        trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: True, reason="stop")
-    )
-    response = client.post(
-        "/api/v1/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 1}
-    )
+    monkeypatch.setattr(trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: True, reason="stop"))
+    response = client.post("/api/v1/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 1})
     assert response.status_code == 503
     assert not shared.orders
 
 
 def test_legacy_orders_cannot_trade_on_shared_paper_account(legacy, monkeypatch):
     client, shared, _ = legacy
-    monkeypatch.setattr(
-        trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: False)
-    )
-    response = client.post(
-        "/api/v1/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 0.1}
-    )
+    monkeypatch.setattr(trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: False))
+    response = client.post("/api/v1/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 0.1})
     assert response.status_code == 201, response.text
     assert response.json()["filled_quantity"] == 0.1
     assert not shared.orders
@@ -75,9 +65,7 @@ def test_legacy_orders_cannot_trade_on_shared_paper_account(legacy, monkeypatch)
 def test_legacy_orders_preserve_real_role_guard(legacy):
     client, shared, user = legacy
     user.role = "starter"
-    response = client.post(
-        "/api/v1/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 1}
-    )
+    response = client.post("/api/v1/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 1})
     assert response.status_code == 403
     assert not shared.orders
 
@@ -85,9 +73,7 @@ def test_legacy_orders_preserve_real_role_guard(legacy):
 def test_legacy_orders_require_authentication(legacy):
     client, shared, _ = legacy
     client.app.dependency_overrides.clear()
-    response = client.post(
-        "/api/v1/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 1}
-    )
+    response = client.post("/api/v1/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 1})
     assert response.status_code in (401, 403)
     assert not shared.orders
 
@@ -100,12 +86,8 @@ def test_legacy_orders_observe_independent_risk_halt(legacy, monkeypatch):
     manager._halt = True
     manager._halt_reason = "independent risk refusal"
     monkeypatch.setattr(app_state, "risk_manager", manager)
-    monkeypatch.setattr(
-        trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: False)
-    )
-    response = client.post(
-        "/api/v1/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 1}
-    )
+    monkeypatch.setattr(trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: False))
+    response = client.post("/api/v1/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 1})
     assert response.status_code == 403
     assert "independent risk refusal" in response.text
     assert not shared.orders
@@ -114,13 +96,9 @@ def test_legacy_orders_observe_independent_risk_halt(legacy, monkeypatch):
 def test_legacy_orders_observe_live_deployment_gate(legacy, monkeypatch):
     client, shared, _ = legacy
     monkeypatch.setenv("BROKER_TYPE", "oanda")
-    monkeypatch.setattr(
-        trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: False)
-    )
+    monkeypatch.setattr(trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: False))
     monkeypatch.setattr(trading, "_read_oos_meta", lambda: {})
-    response = client.post(
-        "/api/v1/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 1}
-    )
+    response = client.post("/api/v1/orders", json={"symbol": "XAUUSD", "side": "buy", "quantity": 1})
     assert response.status_code == 503
     assert "Sharpe gate" in response.text
     assert not shared.orders

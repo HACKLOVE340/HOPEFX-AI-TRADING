@@ -56,7 +56,7 @@ function NotificationBell() {
           position: 'absolute', top: 0, right: 2,
           minWidth: 14, height: 14, borderRadius: 7,
           background: '#ef4444', color: '#fff',
-          fontSize: 9, fontWeight: 800, lineHeight: '14px',
+          fontSize: 'var(--fs-micro)', fontWeight: 800, lineHeight: '14px',
           textAlign: 'center', padding: '0 3px',
         }}>
           {count > 99 ? '99+' : count}
@@ -87,7 +87,7 @@ export function AccountBar() {
   // evaluation cycle (audit #37). The shared fmt* helpers already render '—'
   // for null/undefined — this file just wasn't using them for every field.
   const marginColor =
-    marginLevelIsSafe(account.margin_level) ? '#00e676' :
+    marginLevelIsSafe(account.margin_level) ? 'var(--bull)' :
     (account.margin_level ?? 0) > 100 ? '#ffb800' : '#ff3b5c';
 
   return (
@@ -105,7 +105,7 @@ export function AccountBar() {
         to="/portfolio"
         toHint="Portfolio"
         value={`$${fmtPrice(account.equity)}`}
-        valueColor="#00d4ff"
+        valueColor="var(--q-mine)"
         compact
       />
       <div className="w-px h-6 bg-[var(--border)] shrink-0" />
@@ -115,7 +115,7 @@ export function AccountBar() {
         toHint="the P&L breakdown"
         value={fmtPctRaw(account.daily_pnl_pct)}
         sub={fmtPnl(account.daily_pnl)}
-        valueColor={(account.daily_pnl ?? 0) >= 0 ? '#00e676' : '#ff1744'}
+        valueColor={(account.daily_pnl ?? 0) >= 0 ? 'var(--bull)' : 'var(--bear)'}
         compact
       />
       <div className="w-px h-6 bg-[var(--border)] shrink-0" />
@@ -143,7 +143,7 @@ export function AccountBar() {
         to="/journal"
         toHint="the trades behind it"
         value={fmtPctRaw(account.win_rate, 1)}
-        valueColor="#00e676"
+        valueColor="var(--bull)"
         compact
       />
       <div className="w-px h-6 bg-[var(--border)] shrink-0" />
@@ -161,7 +161,7 @@ export function AccountBar() {
         to="/performance"
         toHint="risk-adjusted performance"
         value={fmtRatio(account.sharpe_ratio)}
-        valueColor="#00d4ff"
+        valueColor="var(--q-mine)"
         compact
       />
       {account.sortino_ratio != null && (
@@ -172,7 +172,7 @@ export function AccountBar() {
         to="/performance"
         toHint="risk-adjusted performance"
             value={fmtRatio(account.sortino_ratio)}
-            valueColor="#a78bfa"
+            valueColor="var(--ai-model)"
             compact
           />
         </>

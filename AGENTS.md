@@ -368,7 +368,12 @@ one that arrives without evidence.
    indistinguishable from a gate that cannot fail. That mistake has been made
    here twice.
 4. Add a row to `docs/GATE_EVIDENCE.toml` naming the test and the defect
-   injected. `python scripts/gate_evidence.py --generate` adds the row skeleton.
+   injected. `python scripts/gate_evidence.py --generate` adds the row skeleton
+   for a gate it can discover (`scripts/ci/gate_*.py`, or a hook entry running
+   one of our scripts). A runtime guard — a function inside a module — is not
+   discoverable, so write its row by hand; `--generate` copies it forward
+   rather than dropping it. An `evidence` value is `path` or `path::nodeid`,
+   and `;` separates several references.
 5. Run `python scripts/gate_evidence.py --check`.
 
 Worked examples: `tests/unit/test_gate_l_safety_injections.py` (seven trading

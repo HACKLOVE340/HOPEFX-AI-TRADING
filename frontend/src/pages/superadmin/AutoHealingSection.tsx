@@ -202,7 +202,7 @@ const LiveStatusCard: React.FC<{
           <div style={{
             width: 40, height: 40, borderRadius: 10,
             background: `${stateColor}22`, border: `1px solid ${stateColor}44`,
-            display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20,
+            display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-head)',
           }}><Shield size="1em" aria-hidden /></div>
           <div>
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' }}>Autonomous Healing Engine</div>
@@ -369,12 +369,12 @@ const TestIntelligencePanel: React.FC<{
       }}>
         <div>
           <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>Total Tests</div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--text-strong)', marginTop: 2 }}>{testIndex?.total ?? '—'}</div>
+          <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', marginTop: 2 }}>{testIndex?.total ?? '—'}</div>
         </div>
         {TEST_CATEGORIES.map(cat => (
           <div key={cat.key}>
             <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>{cat.label.split(' ')[0]}</div>
-            <div style={{ fontSize: 18, fontWeight: 700, color: cat.accent, marginTop: 2 }}>
+            <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: cat.accent, marginTop: 2 }}>
               {testIndex?.by_category?.[cat.key] ?? 0}
             </div>
           </div>
@@ -422,7 +422,7 @@ const TestIntelligencePanel: React.FC<{
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontSize: 16 }}>{cat.icon}</span>
+                        <span style={{ fontSize: 'var(--fs-value)'}}>{cat.icon}</span>
                         <div>
                           <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: enabled ? 'var(--text-strong)' : 'var(--text-muted)' }}>{cat.label}</div>
                           <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 1 }}>{cat.description}</div>

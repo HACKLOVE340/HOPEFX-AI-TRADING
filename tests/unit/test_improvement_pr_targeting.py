@@ -48,13 +48,16 @@ def test_full_file_pr_replaces_exact_target_not_a_patch_stub():
     from security.github_pr_publisher import _prepare_target_content, _safe_target_file
 
     assert _safe_target_file("ai/improve/walker.py") == "ai/improve/walker.py"
-    assert _prepare_target_content(
-        "x = 1\n",
-        original_code="",
-        fix_code="x = 2\n",
-        replace_entire_file=True,
-        expected_base_sha256=hashlib.sha256(b"x = 1\n").hexdigest(),
-    ) == "x = 2\n"
+    assert (
+        _prepare_target_content(
+            "x = 1\n",
+            original_code="",
+            fix_code="x = 2\n",
+            replace_entire_file=True,
+            expected_base_sha256=hashlib.sha256(b"x = 1\n").hexdigest(),
+        )
+        == "x = 2\n"
+    )
 
 
 @pytest.mark.parametrize("path", ["../outside.py", "/etc/passwd", ".git/config"])

@@ -54,10 +54,10 @@ interface MarketRegime {
 function regimeColor(r?: string): string {
   if (!r) return '#64748b';
   const l = r.toLowerCase();
-  if (l.includes('bull') || l.includes('trend_up'))   return '#00e676';
-  if (l.includes('bear') || l.includes('trend_down')) return '#ff1744';
+  if (l.includes('bull') || l.includes('trend_up'))   return 'var(--bull)';
+  if (l.includes('bear') || l.includes('trend_down')) return 'var(--bear)';
   if (l.includes('range') || l.includes('chop'))      return '#ffb800';
-  return '#00d4ff';
+  return 'var(--q-mine)';
 }
 
 // ── Regime strip ──────────────────────────────────────────────────────────────

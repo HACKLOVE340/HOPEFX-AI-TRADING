@@ -517,6 +517,15 @@ class AdvancedOrderManager:
         await self._check_trailing_orders()
         await self._check_stop_limit_orders()
 
+    def on_tick(self, message: dict) -> None:
+        """Public tick entry point — the same handler ``start()`` subscribes.
+
+        Exists so event wiring (core/roadmap_event_wiring.py) does not have to
+        reach into the private ``_on_tick``; the monitor loop evaluates OCO /
+        trailing / stop-limit triggers against the prices recorded here.
+        """
+        self._on_tick(message)
+
     # ── OCO Orders ────────────────────────────────────────────────────────────
 
     async def submit_oco(

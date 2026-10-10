@@ -61,7 +61,7 @@ const Stat: React.FC<{ label: string; value: string; sub?: string; color?: strin
     padding: '12px 14px', flex: 1, minWidth: 130,
   }}>
     <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
-    <div style={{ fontSize: 20, fontWeight: 800, color: color ?? 'var(--text-strong)', marginTop: 2 }}>{value}</div>
+    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: color ?? 'var(--text-strong)', marginTop: 2 }}>{value}</div>
     {sub && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 1 }}>{sub}</div>}
   </div>
 );
@@ -171,7 +171,7 @@ export const ModelHealthWorkspace: React.FC = () => {
                 ].map(({ k, v }) => (
                   <div key={k} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px' }}>
                     <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-faint)' }}>{k}</div>
-                    <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)', fontFamily: 'ui-monospace, monospace', marginTop: 3 }}>{v}</div>
+                    <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', fontFamily: 'ui-monospace, monospace', marginTop: 3 }}>{v}</div>
                   </div>
                 ))}
               </div>

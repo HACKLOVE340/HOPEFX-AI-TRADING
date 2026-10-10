@@ -242,7 +242,7 @@ export function dirColor(dir: 'long' | 'short' | 'neutral' | string): string {
 
 /** Returns hex color for confidence level */
 export function confColor(confidence: number): string {
-  if (confidence >= 0.75) return '#00e676';
+  if (confidence >= 0.75) return 'var(--bull)';
   if (confidence >= 0.55) return '#ffb800';
   return '#ff6b35';
 }
@@ -251,14 +251,14 @@ export function confColor(confidence: number): string {
 export function impactColor(impact: string): string {
   if (impact === 'high')   return '#ff3b5c';
   if (impact === 'medium') return '#ffb800';
-  if (impact === 'low')    return '#00d4ff';
+  if (impact === 'low')    return 'var(--q-mine)';
   return '#475569';
 }
 
 /** Returns hex color for sentiment score (-1 to +1) */
 export function sentimentColor(score: number): string {
-  if (score > 0.2)  return '#00e676';
-  if (score < -0.2) return '#ff1744';
+  if (score > 0.2)  return 'var(--bull)';
+  if (score < -0.2) return 'var(--bear)';
   return '#ffb800';
 }
 

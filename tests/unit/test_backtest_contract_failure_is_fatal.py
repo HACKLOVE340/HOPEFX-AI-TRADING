@@ -19,10 +19,12 @@ class UnsupportedStrategy:
 def test_unsupported_strategy_contract_fails_instead_of_becoming_zero_trades():
     from backtesting.strategy_adapter import BacktestStrategyAdapter, StrategyAdapterError
 
-    frame = pd.DataFrame([
-        {"timestamp": datetime(2026, 1, 1), "open": 1, "high": 2, "low": 0, "close": 1, "volume": 1},
-        {"timestamp": datetime(2026, 1, 2), "open": 1, "high": 2, "low": 0, "close": 1, "volume": 1},
-    ])
+    frame = pd.DataFrame(
+        [
+            {"timestamp": datetime(2026, 1, 1), "open": 1, "high": 2, "low": 0, "close": 1, "volume": 1},
+            {"timestamp": datetime(2026, 1, 2), "open": 1, "high": 2, "low": 0, "close": 1, "volume": 1},
+        ]
+    )
     adapter = BacktestStrategyAdapter(UnsupportedStrategy(), "XAUUSD")
 
     with pytest.raises(StrategyAdapterError, match="unsupported input_contract"):
