@@ -38,6 +38,7 @@ import { PanelSkeleton } from '../components/ui/Skeleton';
 import { DefensiveIntelligencePanel, type DefensiveIntelligenceData } from '../components/ai/DefensiveIntelligencePanel';
 import { BoundedAgentTrace } from '../components/ai/BoundedAgentTrace';
 import { DefenderContextPanel } from '../components/ai/DefenderContextPanel';
+import { EvidenceExplanationPanel } from '../components/ai/EvidenceExplanationPanel';
 import { TransparentOperatorPrototype } from '../components/ai/TransparentOperatorPrototype';
 import { aiCoreApi } from '../hooks/useApi';
 
@@ -449,6 +450,19 @@ export const AICore: React.FC = () => {
           note="The AI can perceive, correlate, plan a review, and retain audit context. The executor stage is deliberately limited to safe review-task context; external execution remains refused."
         >
           <BoundedAgentTrace data={defensiveIntelligence.data} />
+        </Section>
+      )}
+
+      {tab === 'Overview' && (
+        <Section
+          title="Evidence explanation"
+          icon={Brain}
+          note="A step-by-step evidence summary, not hidden chain-of-thought: observed inputs, bounded conclusion, supporting facts, unknowns, and the next safe review step."
+        >
+          <EvidenceExplanationPanel
+            data={defensiveIntelligence.data}
+            onOpenGovernance={() => setTab('Governance')}
+          />
         </Section>
       )}
 
