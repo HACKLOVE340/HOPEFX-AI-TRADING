@@ -894,7 +894,44 @@ class RealTimePriceEngine:
             await loop.run_in_executor(None, self._persist_tick_batch, batch)
             logger.debug("Tick flush: persisted %d ticks to DB", len(batch))
         except Exception as exc:
-            logger.error("Tick flush: DB write failed (%s) — %d ticks lost", exc, len(batch))
+            requeued, dropped = self._requeue_failed_batch(batch)
+            logger.error(
+                "Tick flush: DB write failed (%s) — %d ticks requeued for retry, %d lost (buffer full)",
+                exc,
+                requeued,
+                dropped,
+            )
+
+    def _requeue_failed_batch(self, batch: list) -> tuple[int, int]:
+        """Put a batch whose write failed back at the head of the buffer.
+
+        The batch has already been drained, so without this a failed write
+        loses it outright: popped from the buffer, handed to an insert that
+        raised, gone. A failed insert is usually transient — a locked table,
+        a reconnect in progress, a disk that clears — and the retry one flush
+        interval later succeeds. Discarding the batch treats every blip as
+        permanent, and the cost is not visible where it happens: a gap in the
+        tick table is indistinguishable from a market that did not trade, and
+        every backfill and OHLCV rollup built on that table inherits it
+        silently.
+
+        Returns ``(requeued, dropped)``. The buffer is finite, so an outage
+        that never clears cannot grow it without bound; when the batch will
+        not fit, the *oldest* ticks are the ones dropped, because of two ticks
+        that cannot both be kept the recent one is worth more. That same
+        bound is what stops a permanently unwritable row from wedging the
+        flush: new ticks keep evicting the old head, so the buffer stays a
+        moving window of the newest ticks rather than a backlog that never
+        drains.
+        """
+        capacity = self._tick_buffer.maxlen
+        combined = list(batch) + list(self._tick_buffer)  # oldest first
+        kept = combined[-capacity:] if capacity else combined
+        dropped = len(combined) - len(kept)
+
+        self._tick_buffer.clear()
+        self._tick_buffer.extend(kept)
+        return len(kept), dropped
 
     def _persist_tick_batch(self, batch: list) -> None:
         """

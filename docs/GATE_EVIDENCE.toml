@@ -812,3 +812,10 @@ kind = "runtime_guard"
 runs = "data/real_time_price_engine.py:WebSocketPriceFeed._receive_loop"
 evidence = "tests/unit/test_price_feed_stream_end_refusal.py"
 injected = "Remove the finally block and the flag stays True after a cleanly closed stream, which is the defect: a dead feed reporting itself as live. Control tests keep the repair honest — a feed stays marked active while messages are actually flowing, an iteration error also clears the flag, and disconnect() still works. Safety finding 2.7."
+
+[[gate]]
+id = "tick_flush_requeues_a_failed_batch"
+kind = "runtime_guard"
+runs = "data/real_time_price_engine.py:RealTimePriceEngine._flush_ticks"
+evidence = "tests/unit/test_price_engine_tick_flush_retry.py"
+injected = "Restoring the pre-repair shape (drain, try, and on failure only log) loses the batch outright: the drained ticks are gone from the buffer after a failed write. Control tests keep the repair honest — a successful flush requeues nothing and writes no duplicate rows, a retry after a transient failure commits, the flush loop still refuses to raise, and the buffer stays bounded when new ticks arrive during a write that never succeeds. Safety finding 2.6."

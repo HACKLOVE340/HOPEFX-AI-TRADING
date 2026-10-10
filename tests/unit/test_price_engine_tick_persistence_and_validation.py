@@ -75,8 +75,10 @@ async def test_a_failed_write_is_logged_and_does_not_raise():
     session.commit.side_effect = RuntimeError("disk full")
     eng = _engine(_session_factory(session))
     eng._tick_buffer.append(_tick())
-    await eng._flush_ticks()  # logged as lost; the flush loop must keep running
-    assert len(eng._tick_buffer) == 0
+    await eng._flush_ticks()  # the flush loop must keep running
+    # It must also keep the tick. This asserted `== 0` until safety finding 6
+    # was fixed; a failed write used to lose the batch it had already drained.
+    assert len(eng._tick_buffer) == 1, "the batch goes back for a retry, not in the bin"
 
 
 def test_persist_tick_batch_rolls_back_and_reraises_on_session_error():
