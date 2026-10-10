@@ -569,6 +569,26 @@ class TestRunSignalFilter:
             result = _run_signal_filter(self._make_payload(probability=0.70), None, "XAUUSD")
         assert result is True
 
+    @pytest.mark.parametrize(
+        ("direction", "probability", "expected"),
+        [
+            ("SELL", 0.10, True),  # decisive short: conviction 0.90
+            ("SELL", 0.70, False),  # bullish P(up) must never forward a short
+            ("SELL", 0.45, False),  # conviction 0.55 < 0.58
+            ("HOLD", 0.99, False),  # unknown/neutral fails closed
+        ],
+    )
+    def test_fallback_gate_is_direction_relative_S81(self, direction, probability, expected):
+        from core.signal_engine import _run_signal_filter
+
+        payload = self._make_payload(probability=probability)
+        payload["direction"] = direction
+        with (
+            patch.dict("sys.modules", {"ml.signal_filter": None}),
+            patch.dict(os.environ, {"ML_MIN_TRADE_PROB": "0.58"}),
+        ):
+            assert _run_signal_filter(payload, None, "XAUUSD") is expected
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # _compute_signal_strength
