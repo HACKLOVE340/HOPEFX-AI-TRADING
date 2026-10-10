@@ -20,6 +20,7 @@ import hashlib
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
+from threading import Lock
 from typing import Any
 from core.request_correlation import correlation_id
 
@@ -42,12 +43,31 @@ _RECORDS: list[dict[str, Any]] = []
 #: installed, which `durable_sink_installed()` reports honestly rather than
 #: letting the trail quietly become a ring buffer again.
 _SINK: Callable[[dict[str, Any]], Any] | None = None
+_STATUS_LOCK = Lock()
+_WRITE_ATTEMPTS = 0
+_WRITE_ACKNOWLEDGEMENTS = 0
+_WRITE_FAILURES = 0
+_LAST_WRITE_ACKNOWLEDGED: bool | None = None
+_LAST_WRITE_AT: str | None = None
+_LAST_FAILURE: str | None = None
+
+
+class AuditPersistenceUnavailable(RuntimeError):
+    """A call that required an acknowledged durable audit could not be recorded."""
 
 
 def set_durable_sink(sink: Callable[[dict[str, Any]], Any] | None) -> None:
     """Install the durable writer. One writer, so one hash chain."""
-    global _SINK
+    global _SINK, _WRITE_ATTEMPTS, _WRITE_ACKNOWLEDGEMENTS, _WRITE_FAILURES
+    global _LAST_WRITE_ACKNOWLEDGED, _LAST_WRITE_AT, _LAST_FAILURE
     _SINK = sink
+    with _STATUS_LOCK:
+        _WRITE_ATTEMPTS = 0
+        _WRITE_ACKNOWLEDGEMENTS = 0
+        _WRITE_FAILURES = 0
+        _LAST_WRITE_ACKNOWLEDGED = None
+        _LAST_WRITE_AT = None
+        _LAST_FAILURE = None
 
 
 def durable_sink_installed() -> bool:
@@ -58,6 +78,38 @@ def durable_sink_installed() -> bool:
     rather than infer.
     """
     return _SINK is not None
+
+
+def sink_health() -> dict[str, Any]:
+    """Return observed sink health without equating configuration with durability.
+
+    A configured callback is only a seam. It is healthy only after its most
+    recent write returned literal ``True``; no writes means the state is
+    unknown, and a legacy best-effort writer returning ``None`` is not an
+    acknowledgement. Retention and process sequence are explicitly local and
+    must not be mistaken for the compliance store's durable sequence.
+    """
+    configured = _SINK is not None
+    with _STATUS_LOCK:
+        if not configured:
+            state = "not_configured"
+        elif _LAST_WRITE_ACKNOWLEDGED is None:
+            state = "unknown"
+        else:
+            state = "healthy" if _LAST_WRITE_ACKNOWLEDGED else "unhealthy"
+        return {
+            "configured": configured,
+            "state": state,
+            "last_write_acknowledged": _LAST_WRITE_ACKNOWLEDGED,
+            "write_attempts": _WRITE_ATTEMPTS,
+            "write_acknowledgements": _WRITE_ACKNOWLEDGEMENTS,
+            "write_failures": _WRITE_FAILURES,
+            "last_write_at": _LAST_WRITE_AT,
+            "last_failure": _LAST_FAILURE,
+            "process_sequence": _WRITE_ATTEMPTS,
+            "retained_records": len(_RECORDS),
+            "retention_limit": _LIMIT,
+        }
 
 
 def prompt_fingerprint(prompt: str) -> str:
@@ -77,6 +129,7 @@ def record_call(
     cost_usd: float,
     tokens_in: int,
     tokens_out: int,
+    require_durable: bool = False,
 ) -> dict[str, Any]:
     """Append one record and return it.
 
@@ -99,7 +152,9 @@ def record_call(
     }
     _RECORDS.append(entry)
     del _RECORDS[:-_LIMIT]
-    _write_durable(entry)
+    persisted = _write_durable(entry)
+    if require_durable and not persisted:
+        raise AuditPersistenceUnavailable("AI call audit was not durably acknowledged.")
     if served_by is None:
         logger.warning(
             "ai.gateway: no leg served correlation_id=%s role=%s operator=%s attempts=%s",
@@ -111,7 +166,7 @@ def record_call(
     return entry
 
 
-def _write_durable(entry: dict[str, Any]) -> None:
+def _write_durable(entry: dict[str, Any]) -> bool:
     """Persist `entry`, or say loudly that it could not be persisted.
 
     Two rules, and they pull in opposite directions:
@@ -126,11 +181,41 @@ def _write_durable(entry: dict[str, Any]) -> None:
     DEBUG, and never bare. `hopefx-dead-controls` exists for exactly the
     variant of this that logs at DEBUG and moves on.
     """
+    global _WRITE_ATTEMPTS, _WRITE_ACKNOWLEDGEMENTS, _WRITE_FAILURES
+    global _LAST_WRITE_ACKNOWLEDGED, _LAST_WRITE_AT, _LAST_FAILURE
     sink = _SINK
+    now = datetime.now(UTC).isoformat()
+    with _STATUS_LOCK:
+        _WRITE_ATTEMPTS += 1
+        _LAST_WRITE_AT = now
     if sink is None:
-        return
+        with _STATUS_LOCK:
+            _WRITE_FAILURES += 1
+            _LAST_WRITE_ACKNOWLEDGED = False
+            _LAST_FAILURE = "sink_not_configured"
+        return False
     try:
-        sink(entry)
+        acknowledged = sink(entry)
+        if acknowledged is not True:
+            with _STATUS_LOCK:
+                _WRITE_FAILURES += 1
+                _LAST_WRITE_ACKNOWLEDGED = False
+                _LAST_FAILURE = "not_acknowledged"
+            logger.error(
+                "ai.gateway.audit: DURABLE WRITE NOT ACKNOWLEDGED -- this call is not confirmed in the "
+                "permanent record. correlation_id=%s operator=%s role=%s model=%s at=%s",
+                entry.get("correlation_id"),
+                entry.get("operator"),
+                entry.get("role"),
+                entry.get("model"),
+                entry.get("at"),
+            )
+            return False
+        with _STATUS_LOCK:
+            _WRITE_ACKNOWLEDGEMENTS += 1
+            _LAST_WRITE_ACKNOWLEDGED = True
+            _LAST_FAILURE = None
+        return True
     except Exception:
         # A copy of what was lost, minus nothing that was ever secret: the
         # entry holds a fingerprint, not a prompt.
@@ -144,6 +229,11 @@ def _write_durable(entry: dict[str, Any]) -> None:
             entry.get("cost_usd"),
             entry.get("at"),
         )
+        with _STATUS_LOCK:
+            _WRITE_FAILURES += 1
+            _LAST_WRITE_ACKNOWLEDGED = False
+            _LAST_FAILURE = "sink_error"
+        return False
 
 
 def records() -> list[dict[str, Any]]:
@@ -163,9 +253,11 @@ def reset_for_testing() -> None:
 
 __all__ = [
     "durable_sink_installed",
+    "AuditPersistenceUnavailable",
     "prompt_fingerprint",
     "record_call",
     "records",
     "reset_for_testing",
     "set_durable_sink",
+    "sink_health",
 ]

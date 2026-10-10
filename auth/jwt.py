@@ -66,6 +66,8 @@ def __getattr__(name: str) -> str:
 
 
 ALGORITHM = "HS256"
+JWT_ISSUER = os.environ.get("JWT_ISSUER", "hopefx-api")
+JWT_AUDIENCE = os.environ.get("JWT_AUDIENCE", "hopefx-api")
 
 
 def _get_access_token_expire_minutes() -> int:
@@ -126,6 +128,7 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None) -> s
       - ``iat``  — issued-at timestamp
       - ``jti``  — unique token ID (UUID4) for revocation tracking
       - ``type`` — "access" to distinguish from refresh tokens
+      - ``iss`` and ``aud`` — canonical issuer and audience
     """
     to_encode = data.copy()
     now = datetime.now(UTC)
@@ -133,6 +136,8 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None) -> s
     # Inject standard claims — do not overwrite caller-supplied jti if present
     to_encode.setdefault("jti", str(uuid.uuid4()))
     to_encode.setdefault("type", "access")
+    to_encode.setdefault("iss", JWT_ISSUER)
+    to_encode.setdefault("aud", JWT_AUDIENCE)
     to_encode.update({"exp": expire, "iat": now})
     return jwt.encode(to_encode, _get_secret(), algorithm=ALGORITHM)
 
@@ -140,7 +145,14 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None) -> s
 def verify_token(token: str, credentials_exception):
     """Decode and validate a JWT token. Raises credentials_exception on failure."""
     try:
-        payload = jwt.decode(token, _get_secret(), algorithms=[ALGORITHM])
+        payload = jwt.decode(
+            token,
+            _get_secret(),
+            algorithms=[ALGORITHM],
+            issuer=JWT_ISSUER,
+            audience=JWT_AUDIENCE,
+            options={"require": ["sub", "exp", "iss", "aud"]},
+        )
         username: str = payload.get("sub")
         if username is None:
             raise credentials_exception
@@ -159,7 +171,14 @@ def decode_access_token(token: str) -> dict:
 
     Used by GraphQL context auth and WebSocket auth gate.
     """
-    payload = jwt.decode(token, _get_secret(), algorithms=[ALGORITHM])
+    payload = jwt.decode(
+        token,
+        _get_secret(),
+        algorithms=[ALGORITHM],
+        issuer=JWT_ISSUER,
+        audience=JWT_AUDIENCE,
+        options={"require": ["sub", "exp", "iat", "jti", "type", "iss", "aud"]},
+    )
     if payload.get("type") != "access":
         raise jwt.InvalidTokenError("Not an access token")
     # Check revocation list (Redis-backed blacklist)
