@@ -300,6 +300,30 @@ class ShadowDataValidator:
         if _PROM_OK:
             _prom_divergences.labels(type=event.divergence_type).inc()
 
+        # Handlers are notified on every event; the cooldown rate-limits the
+        # log line only.
+        #
+        # `on_divergence` promises a callback "invoked on every divergence
+        # event", and for a while `_emit` did not honour it: the handler loop
+        # sat inside the cooldown branch below, so a subscriber got at most
+        # one event per `_ALERT_COOLDOWN_S` window. A feed that was diverging
+        # continuously — the case a subscriber exists to catch — looked like
+        # a single alert and then silence.
+        #
+        # The cooldown is still right for the log: a human reading it now
+        # gains nothing from the same warning at tick rate. It was never
+        # right for delivery, because the two are not the same thing — a log
+        # is written for a person, an event is delivered to code that has to
+        # act on each one.
+        #
+        # Note the counters above were always outside the branch, so every
+        # total looked correct while subscribers missed most events.
+        for handler in self._handlers:
+            try:
+                handler(event)
+            except Exception as exc:
+                logger.debug("Shadow divergence handler error: %s", exc)
+
         now = time.time()
         if now - self._last_alert_ts >= _ALERT_COOLDOWN_S:
             self._last_alert_ts = now
@@ -311,11 +335,6 @@ class ShadowDataValidator:
                 event.shadow_val,
                 event.gap_bps,
             )
-            for handler in self._handlers:
-                try:
-                    handler(event)
-                except Exception as exc:
-                    logger.debug("Shadow divergence handler error: %s", exc)
 
     # ── Diagnostics ───────────────────────────────────────────────────────────
 

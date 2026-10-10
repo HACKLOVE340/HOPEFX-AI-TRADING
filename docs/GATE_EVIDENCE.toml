@@ -819,3 +819,10 @@ kind = "runtime_guard"
 runs = "data/real_time_price_engine.py:RealTimePriceEngine._flush_ticks"
 evidence = "tests/unit/test_price_engine_tick_flush_retry.py"
 injected = "Restoring the pre-repair shape (drain, try, and on failure only log) loses the batch outright: the drained ticks are gone from the buffer after a failed write. Control tests keep the repair honest — a successful flush requeues nothing and writes no duplicate rows, a retry after a transient failure commits, the flush loop still refuses to raise, and the buffer stays bounded when new ticks arrive during a write that never succeeds. Safety finding 2.6."
+
+[[gate]]
+id = "shadow_divergence_handlers_receive_every_event"
+kind = "runtime_guard"
+runs = "shadow/data_validator.py:ShadowDataValidator._emit"
+evidence = "tests/unit/test_shadow_divergence_handler_delivery.py"
+injected = "Put the handler loop back inside the cooldown branch and delivery collapses to one event per window while the counter keeps climbing to nine — every total still looks right while subscribers miss most events. Control tests keep the repair honest: the log is still rate-limited to one warning per cooldown window, a sustained divergence is delivered in full rather than going quiet, and all four divergence types from a single comparison arrive. Safety finding 2.8."
