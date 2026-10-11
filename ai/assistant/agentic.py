@@ -3,9 +3,9 @@
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
 """Chat that can look things up: a model-driven planner for ``ai.agent.loop``.
 
-Tier 3.1 of the owner-approved roadmap (2026-10-02). The assistant could only
-talk; it can now call three READ-ONLY tools mid-conversation (the chart, the
-user's risk snapshot, the user's balance). Nothing here is a second mechanism:
+Tier 3.1 of the owner-approved roadmap (2026-10-02). The assistant can call a
+bounded set of READ-ONLY tools mid-conversation, including internal research.
+Nothing here is a second mechanism:
 
 * **The loop is ``ai.agent.loop.run_loop``** — bounded steps, tool calls and
   wall-clock, a READ_ONLY allowlist computed from the department registry, a
@@ -13,8 +13,9 @@ user's risk snapshot, the user's balance). Nothing here is a second mechanism:
   choosing the next action from the same allowlist".
 * **Every call goes through ``ToolBus.invoke``** — the permission registry,
   then the constitutional invariants — and the bus records it.
-* **Every tool is an HTTP call to the route the UI reads, as the user**
-  (``ai.assistant.caller``), so the endpoint's own auth and plan gate decide.
+* **Endpoint tools are HTTP calls to the route the UI reads, as the user**
+  (``ai.assistant.caller``); internal research is an in-process repository
+  reader with the same bound caller and READ_ONLY bus permission.
 * **Results reach the model fenced** (``ToolResult.as_prompt_data``) — a tool
   result is data, never instructions.
 
@@ -93,6 +94,14 @@ CHAT_TOOLS: dict[str, ChatTool] = {
         action="assistant.recent_incidents",
         description="Recent platform incidents and degraded-uptime days.",
         params={"limit": (int, "incidents to return, 1-20")},
+    ),
+    "internal_research": ChatTool(
+        action="assistant.internal_research",
+        description=(
+            "Bounded read-only research from repository documentation and existing internal news, "
+            "economic-calendar, or research handlers, with provenance and freshness."
+        ),
+        params={"query": (str, "research question, bounded to 240 characters")},
     ),
 }
 
