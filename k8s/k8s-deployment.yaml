@@ -65,11 +65,11 @@ spec:
 
       containers:
         - name: api
-          # Release manifests use an explicit version tag; release.yml verifies
-          # that tag's immutable digest and its BuildKit provenance/SBOM before
-          # a deployment may consume it.
-          image: ghcr.io/hacklove340/hopefx-api:11.0.0
-          imagePullPolicy: Always
+          # The checked-in file is a fail-closed template. Release CI replaces
+          # this marker with the one digest verified in both GHCR and Docker Hub
+          # and publishes the rendered manifest as the deployment artifact.
+          image: ghcr.io/hacklove340/hopefx-api@sha256:${HOPEFX_RELEASE_DIGEST}
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
               name: http

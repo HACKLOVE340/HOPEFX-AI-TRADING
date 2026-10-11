@@ -17,12 +17,9 @@ import { Activity, ChevronDown, ExternalLink } from 'lucide-react';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { observabilityApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
+import { formatTelemetryMetric, normaliseMetricsPayload, type ObservabilityMetrics } from '../lib/telemetry';
 import TradingDashboard from './TradingDashboard';
 
-interface Metrics {
-  cpu_percent?: number; memory_percent?: number; request_rate?: number;
-  error_rate?: number; active_connections?: number; timestamp?: string;
-}
 interface Service {
   name: string; status: string; uptime_seconds?: number; version?: string; last_heartbeat?: string;
 }
@@ -45,7 +42,7 @@ function fmtUptime(s?: number): string {
 }
 
 const Observability: React.FC = () => {
-  const [metrics, setMetrics] = useState<Metrics | null>(null);
+  const [metrics, setMetrics] = useState<ObservabilityMetrics | null>(null);
   const [services, setServices] = useState<Service[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,9 +60,12 @@ const Observability: React.FC = () => {
       observabilityApi.alerts(),
     ]);
     if (!mountedRef.current) return;
-    if (m.status === 'fulfilled') setMetrics(m.value.data ?? null);
+    if (m.status === 'fulfilled') setMetrics(normaliseMetricsPayload(m.value.data));
+    else setMetrics(null);
     if (s.status === 'fulfilled') setServices(s.value.data?.services ?? []);
+    else setServices([]);
     if (a.status === 'fulfilled') setAlerts(a.value.data?.alerts ?? []);
+    else setAlerts([]);
     if (m.status === 'rejected' && s.status === 'rejected' && a.status === 'rejected') {
       setErr(extractApiError(m.reason, 'Failed to load observability data.'));
     }
@@ -84,11 +84,11 @@ const Observability: React.FC = () => {
     : alerts.filter((a) => (a.severity ?? 'info').toLowerCase() === sevFilter);
 
   const tiles: { label: string; value: string; to: string; hint: string }[] = [
-    { label: 'CPU', value: Number.isFinite(metrics?.cpu_percent) ? `${(metrics!.cpu_percent as number).toFixed(1)}%` : '—', to: '/status', hint: 'component health' },
-    { label: 'Memory', value: Number.isFinite(metrics?.memory_percent) ? `${(metrics!.memory_percent as number).toFixed(1)}%` : '—', to: '/status', hint: 'component health' },
-    { label: 'Req/s', value: Number.isFinite(metrics?.request_rate) ? (metrics!.request_rate as number).toFixed(1) : '—', to: '/status', hint: 'API health' },
-    { label: 'Error rate', value: Number.isFinite(metrics?.error_rate) ? `${((metrics!.error_rate as number) * 100).toFixed(2)}%` : '—', to: '/status', hint: 'API health' },
-    { label: 'Connections', value: metrics?.active_connections != null ? String(metrics.active_connections) : '—', to: '/status', hint: 'live sockets' },
+    { label: 'CPU', value: formatTelemetryMetric(metrics, 'cpu_percent', (value) => `${value.toFixed(1)}%`), to: '/status', hint: 'component health' },
+    { label: 'Memory', value: formatTelemetryMetric(metrics, 'memory_percent', (value) => `${value.toFixed(1)}%`), to: '/status', hint: 'component health' },
+    { label: 'Req/s', value: formatTelemetryMetric(metrics, 'request_rate', (value) => value.toFixed(1)), to: '/status', hint: 'API health' },
+    { label: 'Error rate', value: formatTelemetryMetric(metrics, 'error_rate', (value) => `${(value * 100).toFixed(2)}%`), to: '/status', hint: 'API health' },
+    { label: 'Connections', value: formatTelemetryMetric(metrics, 'active_connections'), to: '/status', hint: 'live sockets' },
   ];
 
   return (
@@ -135,6 +135,11 @@ const Observability: React.FC = () => {
 
       {!loading && (
         <>
+          {metrics && metrics.availability === 'unavailable' && (
+            <div role="status" style={{ padding: '10px 12px', background: 'var(--surface)', border: '1px solid var(--warn)', borderRadius: 8, color: 'var(--text-dim)', marginBottom: 16 }}>
+              Telemetry is unavailable{metrics.unavailable_reason ? `: ${metrics.unavailable_reason.split('_').join(' ')}` : ''}. Values are not shown as zero.
+            </div>
+          )}
           {/* Metrics strip — each tile links to where the number is acted on */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 20 }}>
             {tiles.map((t) => (
@@ -214,6 +219,7 @@ const Observability: React.FC = () => {
                       <button
                         onClick={() => setOpenAlert(open ? null : id)}
                         aria-expanded={open}
+                        aria-label={`${open ? 'Collapse' : 'Expand'} alert ${a.message ?? id}`}
                         style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '8px 10px', background: 'transparent', border: 'none', width: '100%', textAlign: 'left', cursor: 'pointer', color: 'inherit', font: 'inherit' }}
                       >
                         <span style={{ width: 8, height: 8, borderRadius: '50%', marginTop: 6, flexShrink: 0, background: SEV_COLOR[(a.severity ?? 'info').toLowerCase()] ?? 'var(--link)' }} />

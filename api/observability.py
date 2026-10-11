@@ -14,12 +14,86 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
+from collections.abc import Mapping
+from typing import Any, Literal, TypedDict
 
 from fastapi import APIRouter, Depends, Query
 
 from api.auth import require_role
 
 logger = logging.getLogger(__name__)
+
+TelemetryAvailability = Literal["measured", "unavailable"]
+MeasurementStatus = Literal["measured", "partial", "unmeasured"]
+
+
+class TelemetryStatus(TypedDict, total=False):
+    """Additive status contract shared by every observability response."""
+
+    availability: TelemetryAvailability
+    measurement_status: MeasurementStatus
+    unavailable_reason: str | None
+
+
+_METRIC_FIELDS = (
+    "cpu_percent",
+    "memory_percent",
+    "request_rate",
+    "error_rate",
+    "latency_p50_ms",
+    "latency_p95_ms",
+    "latency_p99_ms",
+    "active_connections",
+)
+
+
+def _status(
+    availability: TelemetryAvailability,
+    measurement_status: MeasurementStatus,
+    reason: str | None = None,
+) -> TelemetryStatus:
+    """Build status fields without changing the published numeric field names."""
+    return {
+        "availability": availability,
+        "measurement_status": measurement_status,
+        "unavailable_reason": reason,
+    }
+
+
+def _normalise_metrics(payload: Any, period: str) -> dict[str, Any] | None:
+    """Normalize old and new telemetry payloads at the API boundary.
+
+    Older telemetry providers returned only numeric fields.  Such payloads remain
+    compatible and are inferred as measured when at least one value is present;
+    a provider that explicitly says it is unavailable cannot smuggle sentinel
+    zeroes through to clients.
+    """
+    if not isinstance(payload, Mapping) or not payload:
+        return None
+
+    result = dict(payload)
+    availability = result.get("availability")
+    measurement_status = result.get("measurement_status")
+    present_fields = [field for field in _METRIC_FIELDS if field in result and result[field] is not None]
+
+    if availability not in ("measured", "unavailable"):
+        availability = "measured" if present_fields else "unavailable"
+    if availability == "unavailable":
+        for field in _METRIC_FIELDS:
+            result[field] = None
+        if measurement_status not in ("partial", "unmeasured"):
+            measurement_status = "unmeasured"
+        result.setdefault("unavailable_reason", "telemetry_reported_unavailable")
+    elif measurement_status not in ("measured", "partial", "unmeasured"):
+        measurement_status = "measured" if len(present_fields) == len(_METRIC_FIELDS) else "partial"
+    if availability == "measured" and measurement_status == "unmeasured":
+        measurement_status = "partial"
+
+    result.setdefault("period", period)
+    result.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
+    result.update(_status(availability, measurement_status, result.get("unavailable_reason")))
+    return result
+
 
 # Every route here returns operational internals — trace IDs, service topology,
 # latency distributions, and firing alerts. The frontend already routes
@@ -57,9 +131,7 @@ def _unavailable_metric_response(period: str, reason: str, cpu_percent: float | 
         "active_connections": None,
         "period": period,
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "availability": "unavailable",
-        "measurement_status": "partial",
-        "unavailable_reason": reason,
+        **_status("unavailable", "partial", reason),
     }
 
 
@@ -96,9 +168,15 @@ async def get_traces(
     if min_duration_ms:
         traces = [t for t in traces if t.get("duration_ms", 0) >= min_duration_ms]
 
-    response = {"traces": traces[:limit], "total": len(traces), "availability": availability}
-    if unavailable_reason:
-        response["unavailable_reason"] = unavailable_reason
+    response = {
+        "traces": traces[:limit],
+        "total": len(traces),
+        **_status(
+            availability,
+            "measured" if availability == "measured" else "unmeasured",
+            unavailable_reason if availability == "unavailable" else None,
+        ),
+    }
     return response
 
 
@@ -116,11 +194,8 @@ async def get_metrics(
 
     if telemetry:
         try:
-            metrics = await telemetry.get_metrics(period=period)
-            if metrics:
-                metrics = dict(metrics)
-                metrics.setdefault("availability", "measured")
-                metrics.setdefault("measurement_status", "measured")
+            metrics = _normalise_metrics(await telemetry.get_metrics(period=period), period)
+            if metrics is not None:
                 return metrics
             telemetry_reason = "telemetry_returned_no_measurement"
         except Exception as e:
@@ -149,13 +224,20 @@ async def get_observability_alerts(
     Retrieve active observability alerts (latency spikes, error bursts, etc.).
     """
     alerts_available = True
+    alerts_reason: str | None = None
     try:
         from core.app_state import app_state
 
-        alerts = getattr(app_state, "observability_alerts", [])
+        if not hasattr(app_state, "observability_alerts"):
+            alerts = []
+            alerts_available = False
+            alerts_reason = "observability_alerts_not_configured"
+        else:
+            alerts = app_state.observability_alerts
     except Exception:
         alerts = []
         alerts_available = False
+        alerts_reason = "app_state_unavailable"
 
     entries = list(alerts) if alerts else []
 
@@ -166,8 +248,11 @@ async def get_observability_alerts(
     return {
         "alerts": entries[:limit],
         "total": len(entries),
-        "availability": "measured" if alerts_available else "unavailable",
-        "unavailable_reason": None if alerts_available else "app_state_unavailable",
+        **_status(
+            "measured" if alerts_available else "unavailable",
+            "measured" if alerts_available else "unmeasured",
+            alerts_reason,
+        ),
     }
 
 
@@ -185,6 +270,8 @@ async def get_services():
         registry = None
 
     services = []
+    registry_available = registry is not None
+    registry_reason: str | None = None
     if registry:
         try:
             components = registry.list_components() if hasattr(registry, "list_components") else []
@@ -193,13 +280,17 @@ async def get_services():
                     {
                         "name": comp.get("name", "unknown"),
                         "status": comp.get("status", "unknown"),
-                        "uptime_seconds": comp.get("uptime_seconds", 0),
-                        "last_heartbeat": comp.get("last_heartbeat", ""),
-                        "version": comp.get("version", "1.0.0"),
+                        "uptime_seconds": comp.get("uptime_seconds"),
+                        "last_heartbeat": comp.get("last_heartbeat"),
+                        "version": comp.get("version") or "unknown",
                     }
                 )
         except Exception as e:
             logger.warning(f"Service listing failed: {e}")
+            registry_available = False
+            registry_reason = "component_registry_read_failed"
+    elif registry is None:
+        registry_reason = "component_registry_not_configured"
 
     # Keep the local catalogue useful, but do not claim a service is active
     # when the component registry did not provide a measurement.
@@ -228,8 +319,11 @@ async def get_services():
 
     return {
         "services": services,
-        "availability": "measured" if registry is not None else "unavailable",
-        "unavailable_reason": None if registry is not None else "component_registry_not_configured",
+        **_status(
+            "measured" if registry_available else "unavailable",
+            "measured" if registry_available else "unmeasured",
+            registry_reason,
+        ),
     }
 
 
@@ -245,10 +339,11 @@ async def get_latency_histogram(
     if telemetry:
         try:
             histogram = await telemetry.get_latency_histogram(service=service, period=period)
-            if histogram:
+            if isinstance(histogram, Mapping) and histogram:
                 histogram = dict(histogram)
                 histogram.setdefault("availability", "measured")
                 histogram.setdefault("measurement_status", "measured")
+                histogram.setdefault("unavailable_reason", None)
                 return histogram
         except Exception as _exc:
             logger.debug("latency histogram fetch failed: %s", _exc)

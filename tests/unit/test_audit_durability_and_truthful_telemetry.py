@@ -103,6 +103,62 @@ async def test_metrics_backend_outage_is_not_rendered_as_zero(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_explicit_unavailable_metrics_scrub_legacy_zero_sentinels(monkeypatch):
+    class UnavailableTelemetry:
+        async def get_metrics(self, *, period):
+            return {
+                "availability": "unavailable",
+                "measurement_status": "unmeasured",
+                "request_rate": 0.0,
+                "error_rate": 0.0,
+                "unavailable_reason": "sink_outage",
+            }
+
+    monkeypatch.setattr(observability, "_get_telemetry", lambda: UnavailableTelemetry())
+
+    result = await observability.get_metrics()
+
+    assert result["availability"] == "unavailable"
+    assert result["measurement_status"] == "unmeasured"
+    assert result["request_rate"] is None
+    assert result["error_rate"] is None
+    assert result["unavailable_reason"] == "sink_outage"
+
+
+@pytest.mark.asyncio
+async def test_legacy_metrics_payload_preserves_measured_zero(monkeypatch):
+    class LegacyTelemetry:
+        async def get_metrics(self, *, period):
+            return {"request_rate": 0.0, "error_rate": 0.0}
+
+    monkeypatch.setattr(observability, "_get_telemetry", lambda: LegacyTelemetry())
+
+    result = await observability.get_metrics()
+
+    assert result["availability"] == "measured"
+    assert result["measurement_status"] == "partial"
+    assert result["request_rate"] == 0.0
+    assert result["error_rate"] == 0.0
+
+
+@pytest.mark.asyncio
+async def test_trace_sink_outage_is_explicitly_unmeasured(monkeypatch):
+    class BrokenTelemetry:
+        async def get_recent_traces(self, *, limit):
+            raise OSError("trace sink unavailable")
+
+    monkeypatch.setattr(observability, "_get_telemetry", lambda: BrokenTelemetry())
+
+    result = await observability.get_traces(limit=10)
+
+    assert result["traces"] == []
+    assert result["total"] == 0
+    assert result["availability"] == "unavailable"
+    assert result["measurement_status"] == "unmeasured"
+    assert result["unavailable_reason"] == "telemetry_read_failed"
+
+
+@pytest.mark.asyncio
 async def test_empty_traces_and_histogram_are_distinguished_from_unavailable(monkeypatch):
     class EmptyTelemetry:
         async def get_recent_traces(self, *, limit):
@@ -144,3 +200,64 @@ async def test_measured_zero_metrics_remain_zero(monkeypatch):
     assert result["availability"] == "measured"
     assert result["request_rate"] == 0.0
     assert result["error_rate"] == 0.0
+
+
+@pytest.mark.asyncio
+async def test_services_do_not_invent_zero_uptime_when_component_omits_it(monkeypatch):
+    import importlib
+
+    app_state_module = importlib.import_module("core.app_state")
+
+    class Registry:
+        def list_components(self):
+            return [{"name": "synthetic", "status": "healthy"}]
+
+    class State:
+        component_registry = Registry()
+
+    monkeypatch.setattr(app_state_module, "app_state", State())
+
+    result = await observability.get_services()
+
+    assert result["availability"] == "measured"
+    assert result["measurement_status"] == "measured"
+    assert result["services"][0]["uptime_seconds"] is None
+
+
+@pytest.mark.asyncio
+async def test_component_registry_sink_outage_is_not_an_empty_healthy_result(monkeypatch):
+    import importlib
+
+    app_state_module = importlib.import_module("core.app_state")
+
+    class BrokenRegistry:
+        def list_components(self):
+            raise OSError("component sink unavailable")
+
+    class State:
+        component_registry = BrokenRegistry()
+
+    monkeypatch.setattr(app_state_module, "app_state", State())
+
+    result = await observability.get_services()
+
+    assert result["services"]
+    assert all(service["status"] == "unavailable" for service in result["services"])
+    assert result["availability"] == "unavailable"
+    assert result["measurement_status"] == "unmeasured"
+    assert result["unavailable_reason"] == "component_registry_read_failed"
+
+
+@pytest.mark.asyncio
+async def test_missing_alert_telemetry_is_not_reported_as_no_active_alerts(monkeypatch):
+    import importlib
+
+    app_state_module = importlib.import_module("core.app_state")
+    monkeypatch.setattr(app_state_module, "app_state", object())
+
+    result = await observability.get_observability_alerts(limit=50)
+
+    assert result["alerts"] == []
+    assert result["availability"] == "unavailable"
+    assert result["measurement_status"] == "unmeasured"
+    assert result["unavailable_reason"] == "observability_alerts_not_configured"

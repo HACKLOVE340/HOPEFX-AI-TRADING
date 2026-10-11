@@ -109,6 +109,7 @@ jobs:
     if: ${{ startsWith(github.ref, 'refs/tags/') }}
     permissions:
       contents: read
+      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -125,6 +126,15 @@ jobs:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
+      - name: Login to GHCR
+        # The same BuildKit result is published to both registries. The GitHub
+        # token is scoped only to this package publication.
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f  # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Extract version
         id: get_version
         run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
@@ -137,16 +147,18 @@ jobs:
           context: .
           push: true
           # Keep the version tag and compatibility latest tag, but make the
-          # pushed manifest carry attestations that can be checked below.
+          # pushed manifest carry attestations that can be checked below. Both
+          # registries receive the exact same OCI result from this one build.
           provenance: mode=max
           sbom: true
           tags: |
             hopefx/ai-trading:${{ steps.get_version.outputs.VERSION }}
             hopefx/ai-trading:latest
+            ghcr.io/hacklove340/hopefx-api:${{ steps.get_version.outputs.VERSION }}
+            ghcr.io/hacklove340/hopefx-api:latest
 
-      - name: Verify published image digest
+      - name: Verify published image digests are identical
         env:
-          IMAGE: hopefx/ai-trading
           VERSION: ${{ steps.get_version.outputs.VERSION }}
           PUSHED_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
@@ -163,16 +175,17 @@ jobs:
             sha256:????????????????????????????????????????????????????????????????) ;;
             *) echo "::error::build-push did not return a sha256 image digest" >&2; exit 1 ;;
           esac
-          resolved="$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest.Digest}}' | tr -d '"[:space:]')"
-          if [ "${resolved}" != "${PUSHED_DIGEST}" ]; then
-            echo "::error::version tag resolved to ${resolved}, expected ${PUSHED_DIGEST}" >&2
-            exit 1
-          fi
-          printf 'Published immutable digest: %s\n' "${PUSHED_DIGEST}"
+          for image in hopefx/ai-trading ghcr.io/hacklove340/hopefx-api; do
+            resolved="$(docker buildx imagetools inspect "${image}:${VERSION}" --format '{{json .Manifest.Digest}}' | tr -d '"[:space:]')"
+            if [ "${resolved}" != "${PUSHED_DIGEST}" ]; then
+              echo "::error::${image}:${VERSION} resolved to ${resolved}, expected ${PUSHED_DIGEST}" >&2
+              exit 1
+            fi
+            printf '%s@%s\n' "${image}" "${PUSHED_DIGEST}"
+          done
 
-      - name: Verify provenance and SBOM attestations
+      - name: Verify provenance and SBOM attestations in both registries
         env:
-          IMAGE: hopefx/ai-trading
           PUSHED_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
@@ -180,13 +193,37 @@ jobs:
             echo "::error::docker Buildx and jq are required to inspect provenance/SBOM attestations" >&2
             exit 127
           fi
-          raw="$(docker buildx imagetools inspect "${IMAGE}@${PUSHED_DIGEST}" --raw)"
-          # BuildKit emits attestation manifests for both `provenance: mode=max`
-          # and `sbom: true`. Refuse a registry response that contains no
-          # attestation manifest instead of treating an unmeasured result as OK.
-          jq -e '[.manifests[]? | select(.annotations["vnd.docker.reference.type"] == "attestation-manifest")] | length > 0' <<<"${raw}" >/dev/null || {
-            echo "::error::published image has no BuildKit attestation manifest (provenance/SBOM)" >&2
-            exit 1
-          }
-          printf '%s\n' "${raw}" > image-index.json
-          echo "Verified provenance/SBOM attestation manifest for ${IMAGE}@${PUSHED_DIGEST}"
+          for image in hopefx/ai-trading ghcr.io/hacklove340/hopefx-api; do
+            raw="$(docker buildx imagetools inspect "${image}@${PUSHED_DIGEST}" --raw)"
+            # BuildKit emits attestation manifests for both `provenance: mode=max`
+            # and `sbom: true`. Refuse either registry if it has no attestation.
+            jq -e '[.manifests[]? | select(.annotations["vnd.docker.reference.type"] == "attestation-manifest")] | length > 0' <<<"${raw}" >/dev/null || {
+              echo "::error::${image}@${PUSHED_DIGEST} has no BuildKit attestation manifest (provenance/SBOM)" >&2
+              exit 1
+            }
+            printf '%s\n' "${raw}" > "${image##*/}-image-index.json"
+            echo "Verified provenance/SBOM attestation manifest for ${image}@${PUSHED_DIGEST}"
+          done
+
+      - name: Render and publish digest-bound Kubernetes manifests
+        env:
+          PUSHED_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          case "${PUSHED_DIGEST}" in sha256:????????????????????????????????????????????????????????????????) ;; *) exit 1 ;; esac
+          digest="${PUSHED_DIGEST#sha256:}"
+          mkdir -p release-manifests/k8s release-manifests/deployments-k8s
+          sed "s/\${HOPEFX_RELEASE_DIGEST}/${digest}/g" k8s/k8s-deployment.yaml > release-manifests/k8s/k8s-deployment.yaml
+          sed "s/\${HOPEFX_RELEASE_DIGEST}/${digest}/g" k8s/argocd-app.yaml > release-manifests/k8s/argocd-app.yaml
+          sed "s/\${HOPEFX_RELEASE_DIGEST}/${digest}/g" deployments/k8s/deployment.yaml > release-manifests/deployments-k8s/deployment.yaml
+          ! grep -R '\${HOPEFX_RELEASE_DIGEST}\|:11\.0\.0' release-manifests
+          grep -R -E "@sha256:${digest}$" release-manifests >/dev/null
+          printf 'digest=%s\n' "${PUSHED_DIGEST}" > release-manifests/image-identity.env
+          tar -czf release-image-manifests.tar.gz release-manifests
+
+      - name: Upload digest-bound Kubernetes manifests
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v4.4.3
+        with:
+          name: release-image-manifests-${{ steps.get_version.outputs.VERSION }}
+          path: release-image-manifests.tar.gz
+          if-no-files-found: error

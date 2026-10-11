@@ -16,6 +16,7 @@
 #   DEPLOY_STATE_DIR durable state location (default: ~/.local/state/hopefx)
 # =============================================================================
 set -euo pipefail
+umask 077
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$APP_DIR"
@@ -27,9 +28,22 @@ COMPOSE_ARGS="${COMPOSE_ARGS:-}"
 DEPLOY_COMMIT="${DEPLOY_COMMIT:-}"
 STATE_ROOT="${DEPLOY_STATE_DIR:-${XDG_STATE_HOME:-${HOME:-/var/lib}/.local/state}/hopefx}"
 KNOWN_GOOD="$STATE_ROOT/known-good"
+STATE_LOCK="$STATE_ROOT/deploy.lock"
+STATE_TOOL="$APP_DIR/scripts/rollback_state.sh"
+RELEASE_RETENTION="${RELEASE_RETENTION:-5}"
 
 log() { echo "[deploy $(date -u +%H:%M:%S)] $*"; }
 fail() { log "ERROR: $*" >&2; exit 1; }
+
+[[ "$RELEASE_RETENTION" =~ ^[1-9][0-9]*$ ]] || fail "RELEASE_RETENTION must be a positive integer"
+mkdir -p "$STATE_ROOT"
+chmod 700 "$STATE_ROOT"
+[[ "$(stat -c '%a' "$STATE_ROOT" 2>/dev/null || true)" == "700" ]] || fail "deployment state directory must be mode 700"
+exec 9>"$STATE_LOCK"
+chmod 600 "$STATE_LOCK"
+flock -n 9 || fail "another deployment or rollback operation is already running"
+[[ -x "$STATE_TOOL" ]] || fail "rollback state tool is missing or not executable: $STATE_TOOL"
+export ROLLBACK_STATE_LOCK_HELD=1
 
 # ── Resolve the compose command (plugin `docker compose` or legacy binary) ────
 if docker compose version >/dev/null 2>&1; then
@@ -52,7 +66,8 @@ ACTUAL_COMMIT="$(git rev-parse HEAD)"
   fail "checkout identity $ACTUAL_COMMIT differs from verified commit $DEPLOY_COMMIT."
 
 snapshot_state() {
-  local ids_file="$1" label="$2" generation tmp release_dir id service image_id rollback_tag
+  local ids_file="$1" label="$2" generation tmp release_dir id service image_id rollback_tag old_target
+  old_target="$(readlink "$KNOWN_GOOD" 2>/dev/null || true)"
   generation="$(date -u +%Y%m%dT%H%M%SZ)-${DEPLOY_COMMIT:0:12}-$$"
   tmp="$STATE_ROOT/.release-${generation}.tmp"
   release_dir="$STATE_ROOT/release-${generation}"
@@ -77,8 +92,19 @@ snapshot_state() {
   done < "$ids_file"
   [ -s "$tmp/image-digests.tsv" ] || { rm -rf "$tmp"; return 1; }
   mv "$tmp" "$release_dir"
+  chmod 700 "$release_dir"
+  chmod 600 "$release_dir"/*
   ln -s "$(basename "$release_dir")" "$STATE_ROOT/.known-good-${generation}"
   mv -Tf "$STATE_ROOT/.known-good-${generation}" "$KNOWN_GOOD"
+  if ! "$STATE_TOOL" verify >/dev/null || ! "$STATE_TOOL" prune "$RELEASE_RETENTION" >/dev/null; then
+    rm -f "$KNOWN_GOOD"
+    if [ -n "$old_target" ]; then
+      ln -s "$old_target" "$STATE_ROOT/.known-good-revert-${generation}"
+      mv -Tf "$STATE_ROOT/.known-good-revert-${generation}" "$KNOWN_GOOD"
+    fi
+    rm -rf "$release_dir"
+    return 1
+  fi
   log "recorded $label known-good state at $KNOWN_GOOD (compose/image digests saved)"
 }
 
@@ -111,7 +137,7 @@ wait_for_health() {
 }
 
 rollback_known_good() {
-  [ -d "$KNOWN_GOOD" ] || { log "no prior known-good state exists"; return 1; }
+  "$STATE_TOOL" verify >/dev/null || { log "known-good state failed verification"; return 1; }
   log "rolling back to $(grep '^commit=' "$KNOWN_GOOD/metadata" || echo 'unknown commit')"
   # Saved compose restores configuration; override restores exact image IDs.
   # --no-build prevents a mutable rebuild during rollback.
@@ -130,17 +156,31 @@ if [ ! -f .env ]; then
   fail ".env not found in $APP_DIR. Generate it on the server; never copy a template."
 fi
 mkdir -p "$STATE_ROOT"
+# Validate the candidate's executable runtime contract before Compose can build,
+# create, or replace a container. The verifier emits an audit artifact and exits
+# non-zero on an unknown or weakened control; there is intentionally no bypass.
+python3 "$APP_DIR/deployments/runtime_verify.py" \
+  --compose "$APP_DIR/$COMPOSE_FILE" \
+  --compose-service app \
+  --compose-service trading \
+  --compose-service celery-worker \
+  --compose-service celery-beat \
+  --deploy-script "$APP_DIR/deployments/deploy.sh" \
+  --output "$STATE_ROOT/preflight.json" \
+  >/dev/null || fail "runtime preflight refused candidate; evidence: $STATE_ROOT/preflight.json"
 
 # Preserve the currently running stack before replacing it. First install has
 # no rollback target; later installs fail closed if their snapshot is unsafe.
-if [ -e "$KNOWN_GOOD" ]; then
+if [ -L "$KNOWN_GOOD" ] || [ -e "$KNOWN_GOOD" ]; then
   [ -f "$KNOWN_GOOD/compose.yml" ] && [ -f "$KNOWN_GOOD/override.yml" ] && \
     [ -f "$KNOWN_GOOD/image-digests.tsv" ] || fail "known-good state is incomplete"
+  "$STATE_TOOL" backup >/dev/null || fail "could not create verified backup of current known-good state"
 else
   if capture_running_state "pre-candidate"; then :; else
     result=$?
     [ "$result" -eq 2 ] || fail "could not snapshot existing compose/image state"
-    log "no running stack found; initial deployment has no rollback history"
+    [ "${ALLOW_INITIAL_DEPLOY:-0}" = "1" ] || fail "refusing first deployment without rollback history; set ALLOW_INITIAL_DEPLOY=1 only for an approved isolated bootstrap"
+    log "approved isolated initial deployment: no running stack or rollback history"
   fi
 fi
 

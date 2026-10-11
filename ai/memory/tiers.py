@@ -44,6 +44,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from ai.guardrails.output import scan_output
+from ai.memory.provenance import EvidenceEnvelope, content_digest
 
 logger = logging.getLogger(__name__)
 
@@ -152,6 +153,9 @@ def remember(
     value: Any,
     source: str,
     session_id: str | None = None,
+    tenant_id: str | None = None,
+    scope: str | None = None,
+    version: str = "memory-v1",
     **extra: Any,
 ) -> dict[str, Any]:
     """Store one thing at one tier, and return the stored entry."""
@@ -167,6 +171,12 @@ def remember(
         raise ValueError("a memory entry needs a source; provenance is not optional")
     if session_id is not None and not session_id.strip():
         raise ValueError("a scoped memory entry needs a session id")
+    if tenant_id is not None and not tenant_id.strip():
+        raise ValueError("tenant_id cannot be blank")
+    if scope is not None and not scope.strip():
+        raise ValueError("scope cannot be blank")
+    if not version.strip():
+        raise ValueError("version cannot be blank")
 
     if tier == "long_term":
         raise PermissionError("long-term memory requires the governance approval path")
@@ -185,6 +195,9 @@ def remember(
             "value": value,
             "source": source,
             "session_id": session_id,
+            "tenant_id": tenant_id or operator,
+            "scope": scope or f"{tier}:{session_id or 'operator'}",
+            "version": version,
             "extra": extra,
         }
     )
@@ -201,6 +214,12 @@ def remember(
     }
     if session_id is not None:
         entry["session_id"] = session_id
+    # Deterministic defaults make pre-migration callers provenance-compatible
+    # without changing the existing operator/tier retention contract.
+    entry["tenant_id"] = tenant_id or operator
+    entry["scope"] = scope or f"{tier}:{session_id or 'operator'}"
+    entry["version"] = version
+    entry["digest"] = content_digest(entry["value"])
     with _LOCK:
         _bucket(operator, tier).append(deepcopy(entry))
     _persist(entry)
@@ -215,6 +234,9 @@ def _remember_approved_long_term(
     source: str,
     approved_by: str,
     approved_at: str,
+    tenant_id: str | None = None,
+    scope: str | None = None,
+    version: str = "memory-v1",
 ) -> dict[str, Any]:
     """Governance-only writer for approved long-term facts.
 
@@ -258,6 +280,10 @@ def _remember_approved_long_term(
         "approved_by": approved_by,
         "approved_at": approved_at,
     }
+    entry["tenant_id"] = tenant_id or operator
+    entry["scope"] = scope or "long_term:operator"
+    entry["version"] = version
+    entry["digest"] = content_digest(entry["value"])
     with _LOCK:
         _bucket(operator, "long_term").append(deepcopy(entry))
     _persist(entry)
@@ -301,6 +327,38 @@ def recall(tier: str, *, operator: str, kind: str | None = None, limit: int = 50
 def recall_all(*, operator: str) -> dict[str, list[dict[str, Any]]]:
     """Every tier at once, for review and for deletion."""
     return {tier: recall(tier, operator=operator, limit=LIMITS[tier]) for tier in TIERS}
+
+
+def evidence(
+    tier: str,
+    *,
+    operator: str,
+    tenant_id: str | None = None,
+    scope: str | None = None,
+    limit: int = 50,
+) -> list[EvidenceEnvelope]:
+    """Adapt authoritative SQL rows or the working cache to one envelope.
+
+    The storage source is explicit: durable tiers are ``sql`` and working
+    memory is ``cache``.  The original entry ``source`` remains in the payload
+    as attribution and is never silently replaced.
+    """
+    rows = recall(tier, operator=operator, limit=limit)
+    tenant = tenant_id or operator
+    effective_scope = scope or f"{tier}:{operator}"
+    storage_source = "cache" if tier == "working" else "sql"
+    return [
+        EvidenceEnvelope.from_payload(
+            row["value"],
+            tenant_id=str(row.get("tenant_id", tenant)),
+            scope=str(row.get("scope", effective_scope)),
+            source=storage_source,
+            version=str(row.get("version", "memory-v1")),
+            record_id=str(row["id"]),
+            observed_at=str(row.get("at", "")),
+        )
+        for row in rows
+    ]
 
 
 def end_turn(operator: str, *, session_id: str | None = None) -> int:
@@ -456,6 +514,7 @@ __all__ = [
     "TIERS",
     "backend_is_durable",
     "current_backend",
+    "evidence",
     "end_session",
     "end_turn",
     "find",

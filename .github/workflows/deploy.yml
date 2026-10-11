@@ -23,6 +23,14 @@ on:
         description: "GitHub Actions run id of that successful CI run"
         required: true
         type: string
+      verified_artifact_id:
+        description: "Actions artifact id for the CI deployment evidence"
+        required: true
+        type: string
+      verified_artifact_digest:
+        description: "sha256 digest reported by the Actions artifact API"
+        required: true
+        type: string
 
 concurrency:
   group: deploy-vps
@@ -36,6 +44,9 @@ jobs:
   deploy:
     name: SSH deploy
     runs-on: ubuntu-latest
+    # Configure required reviewers and a wait timer on this protected
+    # environment in repository settings.  The workflow cannot self-approve.
+    environment: production-deploy
     # workflow_run fires for failures too, so the conclusion check is mandatory.
     # Manual dispatch is admitted only when both evidence inputs are present;
     # the API check below verifies that they describe a successful CI run.
@@ -44,43 +55,41 @@ jobs:
        github.event.workflow_run.conclusion == 'success') ||
       (github.event_name == 'workflow_dispatch' &&
        github.event.inputs.verified_commit != '' &&
-       github.event.inputs.verified_run_id != '')
+       github.event.inputs.verified_run_id != '' &&
+       github.event.inputs.verified_artifact_id != '' &&
+       github.event.inputs.verified_artifact_digest != '')
     env:
       VPS_HOST: ${{ secrets.VPS_HOST }}
       DEPLOY_COMMIT: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.event.inputs.verified_commit }}
       VERIFIED_RUN_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || github.event.inputs.verified_run_id }}
+      VERIFIED_ARTIFACT_ID: ${{ github.event_name == 'workflow_run' && '' || github.event.inputs.verified_artifact_id }}
+      VERIFIED_ARTIFACT_DIGEST: ${{ github.event_name == 'workflow_run' && '' || github.event.inputs.verified_artifact_digest }}
     steps:
+      - name: Check out verifier
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
       - name: Verify successful CI evidence and exact commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$DEPLOY_COMMIT" =~ ^[0-9a-fA-F]{40}$ ]] || {
-            echo "DEPLOY_COMMIT must be a 40-character commit SHA" >&2
-            exit 1
-          }
-          [[ "$VERIFIED_RUN_ID" =~ ^[0-9]+$ ]] || {
-            echo "VERIFIED_RUN_ID must be a numeric Actions run id" >&2
-            exit 1
-          }
-          run_json="$(curl --fail-with-body --silent --show-error --location \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer ${GH_TOKEN}" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/runs/${VERIFIED_RUN_ID}")"
-          conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
-          workflow_name="$(jq -r '.name // empty' <<<"$run_json")"
-          head_sha="$(jq -r '.head_sha // empty' <<<"$run_json")"
-          head_branch="$(jq -r '.head_branch // empty' <<<"$run_json")"
-          [[ "$workflow_name" == "CI" && "$conclusion" == "success" ]] || {
-            echo "verified run is not a successful CI run (name=$workflow_name conclusion=$conclusion)" >&2
-            exit 1
-          }
-          [[ "$head_branch" == "main" && "$head_sha" == "$DEPLOY_COMMIT" ]] || {
-            echo "verified run does not prove the requested main commit" >&2
-            exit 1
-          }
-          echo "verified CI run ${VERIFIED_RUN_ID} for ${DEPLOY_COMMIT}"
+          verifier_args=(
+            --api-url "$GITHUB_API_URL"
+            --repository "$GITHUB_REPOSITORY"
+            --run-id "$VERIFIED_RUN_ID"
+            --commit "$DEPLOY_COMMIT"
+          )
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            verifier_args+=(
+              --artifact-id "$VERIFIED_ARTIFACT_ID"
+              --artifact-digest "$VERIFIED_ARTIFACT_DIGEST"
+            )
+          fi
+          python3 scripts/ci/verify_deploy_evidence.py "${verifier_args[@]}"
 
       - name: Deploy over SSH
         if: ${{ env.VPS_HOST != '' }}

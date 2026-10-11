@@ -1,0 +1,123 @@
+{
+  "artifacts": [
+    {
+      "bytes": 11360,
+      "git_tracked": true,
+      "path": "ml/saved_models/registry.json",
+      "role": "artifact",
+      "sha256": "d14be4b2c301fb73793aa019823eceeedba94ff3dace3f5761d38dff8bfc37f8"
+    }
+  ],
+  "created_at": "2026-10-10T23:55:10.506163+00:00",
+  "datasets": [
+    {
+      "bytes": 904791,
+      "git_tracked": true,
+      "path": "data/XAUUSD_50Y.csv",
+      "role": "dataset",
+      "sha256": "663e2053e25c902b584293004d7d8daf68aef214e4dceb1adaace393e3281f6a"
+    }
+  ],
+  "experiment_id": "xgb-horizon5-v3-quarantined",
+  "model": {
+    "bytes": 3713957,
+    "git_tracked": true,
+    "path": "ml/saved_models/advanced_oos.pkl",
+    "role": "model",
+    "sha256": "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed4"
+  },
+  "notes": "Historical local evidence only; registry state remains quarantined and no promotion is authorized.",
+  "registry": {
+    "state": "staging",
+    "version": "xgb_horizon5_v3"
+  },
+  "run": {
+    "command": [
+      "python",
+      "ml/train_advanced.py",
+      "--years",
+      "50",
+      "--oos-years",
+      "4",
+      "--stacking"
+    ],
+    "config": {},
+    "config_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "environment": {
+      "APP_ENV": "PROD"
+    },
+    "git": {
+      "commit": "c94db07bac1d1a0d28dd302b3b443dece8e7d4c3",
+      "dirty": true,
+      "dirty_paths": [
+        "github/workflows/deploy.yml",
+        ".github/workflows/release.yml",
+        "ai/gateway/client.py",
+        "ai/tools/bus.py",
+        "api/admin_jobs.py",
+        "api/ai_core_actions.py",
+        "api/brain.py",
+        "api/observability.py",
+        "api/safe_agent_platform.py",
+        "api/trading.py",
+        "app.py",
+        "core/ai_tool_permissions.py",
+        "deployments/deploy.sh",
+        "deployments/docker/Dockerfile",
+        "deployments/k8s/deployment.yaml",
+        "docker-compose.yml",
+        "docs/GATE_EVIDENCE.toml",
+        "execution/trade_executor.py",
+        "frontend/src/pages/Observability.tsx",
+        "helm/hopefx/templates/deployment-trading.yaml",
+        "helm/hopefx/templates/deployment.yaml",
+        "k8s/argocd-app.yaml",
+        "k8s/k8s-deployment.yaml",
+        "tests/unit/test_audit_durability_and_truthful_telemetry.py",
+        "tests/unit/test_image_provenance_hardening.py",
+        ".github/workflows/ml-lineage.yml",
+        "core/safety_kernel.py",
+        "deployments/runtime_verify.py",
+        "deployments/verify_frontend_surfaces.py",
+        "docs/LEAKAGE_SAFE_MODEL_EVALUATION.md",
+        "docs/ml-experiment-lineage.md",
+        "docs/runbooks/rollback-state-recovery.md",
+        "frontend/production-artifact.json",
+        "frontend/src/lib/telemetry.ts",
+        "frontend/src/test/telemetry_contract.test.ts",
+        "migrations/001_create_ai_approval_records.sql",
+        "migrations/__init__.py",
+        "ml/experiment_lineage.py",
+        "ml/leakage_safe_evaluation.py",
+        "persistence/__init__.py",
+        "persistence/approval_store.py",
+        "scripts/ci/verify_deploy_evidence.py",
+        "scripts/evaluate_leakage_safe.py",
+        "scripts/experiment_lineage.py",
+        "scripts/rollback_state.sh",
+        "tests/fixtures/leakage_safe/synthetic_fixture.json",
+        "tests/unit/test_approval_persistence.py",
+        "tests/unit/test_audit_caller_inventory.py",
+        "tests/unit/test_ci_deploy_evidence.py",
+        "tests/unit/test_experiment_lineage.py",
+        "tests/unit/test_frontend_canonical_artifact.py",
+        "tests/unit/test_leakage_safe_evaluation.py",
+        "tests/unit/test_rollback_state_hardening.py",
+        "tests/unit/test_runtime_preflight.py",
+        "tests/unit/test_safety_kernel.py"
+      ]
+    },
+    "platform": "Linux-6.18.38+-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "seed": 0
+  },
+  "schema_version": 1,
+  "state": "quarantined",
+  "state_history": [
+    {
+      "at": "2026-10-10T23:55:10.525235+00:00",
+      "reason": "record created",
+      "state": "quarantined"
+    }
+  ]
+}

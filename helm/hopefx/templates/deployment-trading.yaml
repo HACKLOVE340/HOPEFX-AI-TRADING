@@ -12,6 +12,7 @@ metadata:
 spec:
   # Hard-coded to 1 — multiple replicas would submit duplicate orders
   replicas: 1
+  revisionHistoryLimit: 3
   selector:
     matchLabels:
       {{- include "hopefx.selectorLabels" . | nindent 6 }}

@@ -1,0 +1,2728 @@
+{
+  "schema_version": 1,
+  "dataset_id": "synthetic-leakage-safe-v1",
+  "feature_columns": [
+    "momentum"
+  ],
+  "label_column": "label",
+  "timestamp_column": "timestamp",
+  "bar_interval_seconds": 86400,
+  "target_horizon_bars": 1,
+  "candidate_state": "candidate",
+  "splits": {
+    "train": [
+      {
+        "row_id": "train-000",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "train-001",
+        "timestamp": "2026-01-02T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "train-002",
+        "timestamp": "2026-01-03T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "train-003",
+        "timestamp": "2026-01-04T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "train-004",
+        "timestamp": "2026-01-05T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "train-005",
+        "timestamp": "2026-01-06T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "train-006",
+        "timestamp": "2026-01-07T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "train-007",
+        "timestamp": "2026-01-08T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "train-008",
+        "timestamp": "2026-01-09T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "train-009",
+        "timestamp": "2026-01-10T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "train-010",
+        "timestamp": "2026-01-11T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "train-011",
+        "timestamp": "2026-01-12T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "train-012",
+        "timestamp": "2026-01-13T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "train-013",
+        "timestamp": "2026-01-14T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "train-014",
+        "timestamp": "2026-01-15T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "train-015",
+        "timestamp": "2026-01-16T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "train-016",
+        "timestamp": "2026-01-17T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "train-017",
+        "timestamp": "2026-01-18T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "train-018",
+        "timestamp": "2026-01-19T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "train-019",
+        "timestamp": "2026-01-20T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "train-020",
+        "timestamp": "2026-01-21T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "train-021",
+        "timestamp": "2026-01-22T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "train-022",
+        "timestamp": "2026-01-23T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "train-023",
+        "timestamp": "2026-01-24T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "train-024",
+        "timestamp": "2026-01-25T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "train-025",
+        "timestamp": "2026-01-26T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "train-026",
+        "timestamp": "2026-01-27T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "train-027",
+        "timestamp": "2026-01-28T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "train-028",
+        "timestamp": "2026-01-29T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "train-029",
+        "timestamp": "2026-01-30T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "train-030",
+        "timestamp": "2026-01-31T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "train-031",
+        "timestamp": "2026-02-01T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "train-032",
+        "timestamp": "2026-02-02T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "train-033",
+        "timestamp": "2026-02-03T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "train-034",
+        "timestamp": "2026-02-04T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "train-035",
+        "timestamp": "2026-02-05T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "train-036",
+        "timestamp": "2026-02-06T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "train-037",
+        "timestamp": "2026-02-07T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "train-038",
+        "timestamp": "2026-02-08T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "train-039",
+        "timestamp": "2026-02-09T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "train-040",
+        "timestamp": "2026-02-10T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "train-041",
+        "timestamp": "2026-02-11T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "train-042",
+        "timestamp": "2026-02-12T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "train-043",
+        "timestamp": "2026-02-13T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "train-044",
+        "timestamp": "2026-02-14T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "train-045",
+        "timestamp": "2026-02-15T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "train-046",
+        "timestamp": "2026-02-16T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "train-047",
+        "timestamp": "2026-02-17T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "train-048",
+        "timestamp": "2026-02-18T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "train-049",
+        "timestamp": "2026-02-19T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "train-050",
+        "timestamp": "2026-02-20T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "train-051",
+        "timestamp": "2026-02-21T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "train-052",
+        "timestamp": "2026-02-22T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "train-053",
+        "timestamp": "2026-02-23T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "train-054",
+        "timestamp": "2026-02-24T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "train-055",
+        "timestamp": "2026-02-25T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "train-056",
+        "timestamp": "2026-02-26T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "train-057",
+        "timestamp": "2026-02-27T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "train-058",
+        "timestamp": "2026-02-28T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "train-059",
+        "timestamp": "2026-03-01T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "train-060",
+        "timestamp": "2026-03-02T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "train-061",
+        "timestamp": "2026-03-03T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "train-062",
+        "timestamp": "2026-03-04T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "train-063",
+        "timestamp": "2026-03-05T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "train-064",
+        "timestamp": "2026-03-06T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "train-065",
+        "timestamp": "2026-03-07T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "train-066",
+        "timestamp": "2026-03-08T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "train-067",
+        "timestamp": "2026-03-09T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "train-068",
+        "timestamp": "2026-03-10T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "train-069",
+        "timestamp": "2026-03-11T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "train-070",
+        "timestamp": "2026-03-12T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "train-071",
+        "timestamp": "2026-03-13T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "train-072",
+        "timestamp": "2026-03-14T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "train-073",
+        "timestamp": "2026-03-15T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "train-074",
+        "timestamp": "2026-03-16T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "train-075",
+        "timestamp": "2026-03-17T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "train-076",
+        "timestamp": "2026-03-18T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "train-077",
+        "timestamp": "2026-03-19T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "train-078",
+        "timestamp": "2026-03-20T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "train-079",
+        "timestamp": "2026-03-21T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "train-080",
+        "timestamp": "2026-03-22T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "train-081",
+        "timestamp": "2026-03-23T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "train-082",
+        "timestamp": "2026-03-24T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "train-083",
+        "timestamp": "2026-03-25T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "train-084",
+        "timestamp": "2026-03-26T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "train-085",
+        "timestamp": "2026-03-27T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "train-086",
+        "timestamp": "2026-03-28T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "train-087",
+        "timestamp": "2026-03-29T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "train-088",
+        "timestamp": "2026-03-30T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "train-089",
+        "timestamp": "2026-03-31T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "train-090",
+        "timestamp": "2026-04-01T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "train-091",
+        "timestamp": "2026-04-02T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "train-092",
+        "timestamp": "2026-04-03T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "train-093",
+        "timestamp": "2026-04-04T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "train-094",
+        "timestamp": "2026-04-05T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "train-095",
+        "timestamp": "2026-04-06T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "train-096",
+        "timestamp": "2026-04-07T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "train-097",
+        "timestamp": "2026-04-08T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "train-098",
+        "timestamp": "2026-04-09T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "train-099",
+        "timestamp": "2026-04-10T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      }
+    ],
+    "calibration": [
+      {
+        "row_id": "calibration-000",
+        "timestamp": "2026-04-12T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-001",
+        "timestamp": "2026-04-13T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-002",
+        "timestamp": "2026-04-14T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-003",
+        "timestamp": "2026-04-15T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-004",
+        "timestamp": "2026-04-16T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-005",
+        "timestamp": "2026-04-17T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-006",
+        "timestamp": "2026-04-18T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-007",
+        "timestamp": "2026-04-19T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-008",
+        "timestamp": "2026-04-20T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-009",
+        "timestamp": "2026-04-21T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-010",
+        "timestamp": "2026-04-22T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-011",
+        "timestamp": "2026-04-23T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-012",
+        "timestamp": "2026-04-24T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-013",
+        "timestamp": "2026-04-25T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-014",
+        "timestamp": "2026-04-26T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-015",
+        "timestamp": "2026-04-27T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-016",
+        "timestamp": "2026-04-28T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-017",
+        "timestamp": "2026-04-29T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-018",
+        "timestamp": "2026-04-30T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-019",
+        "timestamp": "2026-05-01T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-020",
+        "timestamp": "2026-05-02T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-021",
+        "timestamp": "2026-05-03T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-022",
+        "timestamp": "2026-05-04T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-023",
+        "timestamp": "2026-05-05T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-024",
+        "timestamp": "2026-05-06T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-025",
+        "timestamp": "2026-05-07T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-026",
+        "timestamp": "2026-05-08T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-027",
+        "timestamp": "2026-05-09T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-028",
+        "timestamp": "2026-05-10T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-029",
+        "timestamp": "2026-05-11T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-030",
+        "timestamp": "2026-05-12T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-031",
+        "timestamp": "2026-05-13T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-032",
+        "timestamp": "2026-05-14T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-033",
+        "timestamp": "2026-05-15T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-034",
+        "timestamp": "2026-05-16T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-035",
+        "timestamp": "2026-05-17T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-036",
+        "timestamp": "2026-05-18T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-037",
+        "timestamp": "2026-05-19T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-038",
+        "timestamp": "2026-05-20T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-039",
+        "timestamp": "2026-05-21T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-040",
+        "timestamp": "2026-05-22T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-041",
+        "timestamp": "2026-05-23T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-042",
+        "timestamp": "2026-05-24T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-043",
+        "timestamp": "2026-05-25T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-044",
+        "timestamp": "2026-05-26T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-045",
+        "timestamp": "2026-05-27T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-046",
+        "timestamp": "2026-05-28T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-047",
+        "timestamp": "2026-05-29T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-048",
+        "timestamp": "2026-05-30T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-049",
+        "timestamp": "2026-05-31T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-050",
+        "timestamp": "2026-06-01T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-051",
+        "timestamp": "2026-06-02T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-052",
+        "timestamp": "2026-06-03T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-053",
+        "timestamp": "2026-06-04T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-054",
+        "timestamp": "2026-06-05T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-055",
+        "timestamp": "2026-06-06T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-056",
+        "timestamp": "2026-06-07T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-057",
+        "timestamp": "2026-06-08T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-058",
+        "timestamp": "2026-06-09T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-059",
+        "timestamp": "2026-06-10T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-060",
+        "timestamp": "2026-06-11T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-061",
+        "timestamp": "2026-06-12T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-062",
+        "timestamp": "2026-06-13T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-063",
+        "timestamp": "2026-06-14T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-064",
+        "timestamp": "2026-06-15T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-065",
+        "timestamp": "2026-06-16T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-066",
+        "timestamp": "2026-06-17T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-067",
+        "timestamp": "2026-06-18T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-068",
+        "timestamp": "2026-06-19T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-069",
+        "timestamp": "2026-06-20T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-070",
+        "timestamp": "2026-06-21T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-071",
+        "timestamp": "2026-06-22T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-072",
+        "timestamp": "2026-06-23T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-073",
+        "timestamp": "2026-06-24T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-074",
+        "timestamp": "2026-06-25T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-075",
+        "timestamp": "2026-06-26T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-076",
+        "timestamp": "2026-06-27T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-077",
+        "timestamp": "2026-06-28T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-078",
+        "timestamp": "2026-06-29T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-079",
+        "timestamp": "2026-06-30T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-080",
+        "timestamp": "2026-07-01T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-081",
+        "timestamp": "2026-07-02T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-082",
+        "timestamp": "2026-07-03T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-083",
+        "timestamp": "2026-07-04T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-084",
+        "timestamp": "2026-07-05T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-085",
+        "timestamp": "2026-07-06T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-086",
+        "timestamp": "2026-07-07T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-087",
+        "timestamp": "2026-07-08T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-088",
+        "timestamp": "2026-07-09T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-089",
+        "timestamp": "2026-07-10T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-090",
+        "timestamp": "2026-07-11T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-091",
+        "timestamp": "2026-07-12T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-092",
+        "timestamp": "2026-07-13T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-093",
+        "timestamp": "2026-07-14T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-094",
+        "timestamp": "2026-07-15T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-095",
+        "timestamp": "2026-07-16T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-096",
+        "timestamp": "2026-07-17T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "calibration-097",
+        "timestamp": "2026-07-18T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-098",
+        "timestamp": "2026-07-19T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "calibration-099",
+        "timestamp": "2026-07-20T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      }
+    ],
+    "held_out": [
+      {
+        "row_id": "held_out-000",
+        "timestamp": "2026-07-22T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-001",
+        "timestamp": "2026-07-23T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-002",
+        "timestamp": "2026-07-24T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-003",
+        "timestamp": "2026-07-25T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-004",
+        "timestamp": "2026-07-26T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-005",
+        "timestamp": "2026-07-27T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-006",
+        "timestamp": "2026-07-28T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-007",
+        "timestamp": "2026-07-29T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-008",
+        "timestamp": "2026-07-30T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-009",
+        "timestamp": "2026-07-31T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-010",
+        "timestamp": "2026-08-01T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-011",
+        "timestamp": "2026-08-02T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-012",
+        "timestamp": "2026-08-03T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-013",
+        "timestamp": "2026-08-04T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-014",
+        "timestamp": "2026-08-05T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-015",
+        "timestamp": "2026-08-06T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-016",
+        "timestamp": "2026-08-07T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-017",
+        "timestamp": "2026-08-08T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-018",
+        "timestamp": "2026-08-09T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-019",
+        "timestamp": "2026-08-10T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-020",
+        "timestamp": "2026-08-11T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-021",
+        "timestamp": "2026-08-12T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-022",
+        "timestamp": "2026-08-13T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-023",
+        "timestamp": "2026-08-14T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-024",
+        "timestamp": "2026-08-15T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-025",
+        "timestamp": "2026-08-16T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-026",
+        "timestamp": "2026-08-17T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-027",
+        "timestamp": "2026-08-18T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-028",
+        "timestamp": "2026-08-19T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-029",
+        "timestamp": "2026-08-20T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-030",
+        "timestamp": "2026-08-21T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-031",
+        "timestamp": "2026-08-22T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-032",
+        "timestamp": "2026-08-23T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-033",
+        "timestamp": "2026-08-24T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-034",
+        "timestamp": "2026-08-25T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-035",
+        "timestamp": "2026-08-26T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-036",
+        "timestamp": "2026-08-27T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-037",
+        "timestamp": "2026-08-28T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-038",
+        "timestamp": "2026-08-29T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-039",
+        "timestamp": "2026-08-30T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-040",
+        "timestamp": "2026-08-31T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-041",
+        "timestamp": "2026-09-01T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-042",
+        "timestamp": "2026-09-02T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-043",
+        "timestamp": "2026-09-03T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-044",
+        "timestamp": "2026-09-04T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-045",
+        "timestamp": "2026-09-05T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-046",
+        "timestamp": "2026-09-06T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-047",
+        "timestamp": "2026-09-07T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-048",
+        "timestamp": "2026-09-08T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-049",
+        "timestamp": "2026-09-09T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-050",
+        "timestamp": "2026-09-10T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-051",
+        "timestamp": "2026-09-11T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-052",
+        "timestamp": "2026-09-12T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-053",
+        "timestamp": "2026-09-13T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-054",
+        "timestamp": "2026-09-14T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-055",
+        "timestamp": "2026-09-15T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-056",
+        "timestamp": "2026-09-16T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-057",
+        "timestamp": "2026-09-17T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-058",
+        "timestamp": "2026-09-18T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-059",
+        "timestamp": "2026-09-19T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-060",
+        "timestamp": "2026-09-20T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-061",
+        "timestamp": "2026-09-21T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-062",
+        "timestamp": "2026-09-22T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-063",
+        "timestamp": "2026-09-23T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-064",
+        "timestamp": "2026-09-24T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-065",
+        "timestamp": "2026-09-25T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-066",
+        "timestamp": "2026-09-26T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-067",
+        "timestamp": "2026-09-27T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-068",
+        "timestamp": "2026-09-28T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-069",
+        "timestamp": "2026-09-29T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-070",
+        "timestamp": "2026-09-30T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-071",
+        "timestamp": "2026-10-01T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-072",
+        "timestamp": "2026-10-02T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-073",
+        "timestamp": "2026-10-03T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-074",
+        "timestamp": "2026-10-04T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-075",
+        "timestamp": "2026-10-05T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-076",
+        "timestamp": "2026-10-06T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-077",
+        "timestamp": "2026-10-07T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-078",
+        "timestamp": "2026-10-08T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-079",
+        "timestamp": "2026-10-09T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-080",
+        "timestamp": "2026-10-10T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-081",
+        "timestamp": "2026-10-11T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-082",
+        "timestamp": "2026-10-12T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-083",
+        "timestamp": "2026-10-13T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-084",
+        "timestamp": "2026-10-14T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-085",
+        "timestamp": "2026-10-15T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-086",
+        "timestamp": "2026-10-16T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-087",
+        "timestamp": "2026-10-17T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-088",
+        "timestamp": "2026-10-18T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-089",
+        "timestamp": "2026-10-19T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-090",
+        "timestamp": "2026-10-20T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-091",
+        "timestamp": "2026-10-21T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-092",
+        "timestamp": "2026-10-22T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-093",
+        "timestamp": "2026-10-23T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-094",
+        "timestamp": "2026-10-24T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-095",
+        "timestamp": "2026-10-25T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-096",
+        "timestamp": "2026-10-26T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "held_out-097",
+        "timestamp": "2026-10-27T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-098",
+        "timestamp": "2026-10-28T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "held_out-099",
+        "timestamp": "2026-10-29T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      }
+    ],
+    "hidden": [
+      {
+        "row_id": "hidden-000",
+        "timestamp": "2026-10-31T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-001",
+        "timestamp": "2026-11-01T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-002",
+        "timestamp": "2026-11-02T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-003",
+        "timestamp": "2026-11-03T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-004",
+        "timestamp": "2026-11-04T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-005",
+        "timestamp": "2026-11-05T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-006",
+        "timestamp": "2026-11-06T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-007",
+        "timestamp": "2026-11-07T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-008",
+        "timestamp": "2026-11-08T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-009",
+        "timestamp": "2026-11-09T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-010",
+        "timestamp": "2026-11-10T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-011",
+        "timestamp": "2026-11-11T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-012",
+        "timestamp": "2026-11-12T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-013",
+        "timestamp": "2026-11-13T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-014",
+        "timestamp": "2026-11-14T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-015",
+        "timestamp": "2026-11-15T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-016",
+        "timestamp": "2026-11-16T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-017",
+        "timestamp": "2026-11-17T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-018",
+        "timestamp": "2026-11-18T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-019",
+        "timestamp": "2026-11-19T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-020",
+        "timestamp": "2026-11-20T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-021",
+        "timestamp": "2026-11-21T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-022",
+        "timestamp": "2026-11-22T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-023",
+        "timestamp": "2026-11-23T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-024",
+        "timestamp": "2026-11-24T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-025",
+        "timestamp": "2026-11-25T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-026",
+        "timestamp": "2026-11-26T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-027",
+        "timestamp": "2026-11-27T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-028",
+        "timestamp": "2026-11-28T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-029",
+        "timestamp": "2026-11-29T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-030",
+        "timestamp": "2026-11-30T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-031",
+        "timestamp": "2026-12-01T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-032",
+        "timestamp": "2026-12-02T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-033",
+        "timestamp": "2026-12-03T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-034",
+        "timestamp": "2026-12-04T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-035",
+        "timestamp": "2026-12-05T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-036",
+        "timestamp": "2026-12-06T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-037",
+        "timestamp": "2026-12-07T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-038",
+        "timestamp": "2026-12-08T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-039",
+        "timestamp": "2026-12-09T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-040",
+        "timestamp": "2026-12-10T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-041",
+        "timestamp": "2026-12-11T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-042",
+        "timestamp": "2026-12-12T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-043",
+        "timestamp": "2026-12-13T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-044",
+        "timestamp": "2026-12-14T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-045",
+        "timestamp": "2026-12-15T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-046",
+        "timestamp": "2026-12-16T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-047",
+        "timestamp": "2026-12-17T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-048",
+        "timestamp": "2026-12-18T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-049",
+        "timestamp": "2026-12-19T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-050",
+        "timestamp": "2026-12-20T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-051",
+        "timestamp": "2026-12-21T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-052",
+        "timestamp": "2026-12-22T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-053",
+        "timestamp": "2026-12-23T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-054",
+        "timestamp": "2026-12-24T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-055",
+        "timestamp": "2026-12-25T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-056",
+        "timestamp": "2026-12-26T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-057",
+        "timestamp": "2026-12-27T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-058",
+        "timestamp": "2026-12-28T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-059",
+        "timestamp": "2026-12-29T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-060",
+        "timestamp": "2026-12-30T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-061",
+        "timestamp": "2026-12-31T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-062",
+        "timestamp": "2027-01-01T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-063",
+        "timestamp": "2027-01-02T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-064",
+        "timestamp": "2027-01-03T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-065",
+        "timestamp": "2027-01-04T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-066",
+        "timestamp": "2027-01-05T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-067",
+        "timestamp": "2027-01-06T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-068",
+        "timestamp": "2027-01-07T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-069",
+        "timestamp": "2027-01-08T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-070",
+        "timestamp": "2027-01-09T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-071",
+        "timestamp": "2027-01-10T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-072",
+        "timestamp": "2027-01-11T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-073",
+        "timestamp": "2027-01-12T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-074",
+        "timestamp": "2027-01-13T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-075",
+        "timestamp": "2027-01-14T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-076",
+        "timestamp": "2027-01-15T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-077",
+        "timestamp": "2027-01-16T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-078",
+        "timestamp": "2027-01-17T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-079",
+        "timestamp": "2027-01-18T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-080",
+        "timestamp": "2027-01-19T00:00:00Z",
+        "momentum": 0.0,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-081",
+        "timestamp": "2027-01-20T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-082",
+        "timestamp": "2027-01-21T00:00:00Z",
+        "momentum": 0.2,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-083",
+        "timestamp": "2027-01-22T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-084",
+        "timestamp": "2027-01-23T00:00:00Z",
+        "momentum": 0.4,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-085",
+        "timestamp": "2027-01-24T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-086",
+        "timestamp": "2027-01-25T00:00:00Z",
+        "momentum": 0.6,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-087",
+        "timestamp": "2027-01-26T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-088",
+        "timestamp": "2027-01-27T00:00:00Z",
+        "momentum": 0.8,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-089",
+        "timestamp": "2027-01-28T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-090",
+        "timestamp": "2027-01-29T00:00:00Z",
+        "momentum": 0.0,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-091",
+        "timestamp": "2027-01-30T00:00:00Z",
+        "momentum": 0.1,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-092",
+        "timestamp": "2027-01-31T00:00:00Z",
+        "momentum": 0.2,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-093",
+        "timestamp": "2027-02-01T00:00:00Z",
+        "momentum": 0.3,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-094",
+        "timestamp": "2027-02-02T00:00:00Z",
+        "momentum": 0.4,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-095",
+        "timestamp": "2027-02-03T00:00:00Z",
+        "momentum": 0.5,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-096",
+        "timestamp": "2027-02-04T00:00:00Z",
+        "momentum": 0.6,
+        "label": 0
+      },
+      {
+        "row_id": "hidden-097",
+        "timestamp": "2027-02-05T00:00:00Z",
+        "momentum": 0.7,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-098",
+        "timestamp": "2027-02-06T00:00:00Z",
+        "momentum": 0.8,
+        "label": 1
+      },
+      {
+        "row_id": "hidden-099",
+        "timestamp": "2027-02-07T00:00:00Z",
+        "momentum": 0.9,
+        "label": 1
+      }
+    ]
+  },
+  "candidate_probabilities": [
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0
+  ],
+  "champion_probabilities": [
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    0.6
+  ],
+  "calibration_probabilities": [
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0
+  ]
+}

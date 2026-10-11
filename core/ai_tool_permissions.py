@@ -3,10 +3,11 @@ from __future__ import annotations
 """Versioned, fail-closed permissions for AI skills and tools.
 
 Approval is an authority decision, not a boolean supplied beside a tool call.
-For approval-gated actions the registry issues an opaque, single-process approval
+For approval-gated actions the registry issues an opaque, durable approval
 reference and verifies that its binding still matches the exact action,
-JSON-safe parameters, requester, and scope. A bare ``approved=True`` is never
-accepted for an approval-gated permission.
+JSON-safe parameters, requester, and scope, while enforcing expiry and
+revocation. A bare ``approved=True`` is never accepted for an approval-gated
+permission. Storage failures deny the action.
 """
 
 import hashlib
@@ -14,10 +15,13 @@ import hmac
 import json
 import math
 import secrets
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
+
+from persistence.approval_store import ApprovalStorageError, DurableApprovalStore
 
 
 class ToolRisk(StrEnum):
@@ -32,9 +36,9 @@ class ApprovalRef:
     """Opaque server-issued approval bound to one exact invocation.
 
     ``binding_hash`` is a digest of the action, canonical parameter digest,
-    requester, and scope. The random ``ref`` is also tracked by the issuing
-    registry, so an attacker cannot forge a valid approval by calculating the
-    public digest alone.
+    requester, and scope. The random ``ref`` is also tracked by durable storage,
+    so an attacker cannot forge a valid approval by calculating the public digest
+    alone. ``expires_at`` is a mandatory absolute Unix timestamp.
     """
 
     ref: str
@@ -43,6 +47,10 @@ class ApprovalRef:
     requester: str
     scope: str
     binding_hash: str
+    # The registry always supplies a positive expiry. A default keeps legacy
+    # callers that construct an untrusted forged shape from crashing before the
+    # durable store can reject it; the database remains authoritative.
+    expires_at: float = 0.0
 
     def __post_init__(self) -> None:
         if not isinstance(self.ref, str) or not self.ref or len(self.ref) > 128:
@@ -53,6 +61,8 @@ class ApprovalRef:
             raise ValueError("approval parameter hash is invalid")
         if not isinstance(self.binding_hash, str) or len(self.binding_hash) != 64:
             raise ValueError("approval binding hash is invalid")
+        if not isinstance(self.expires_at, (int, float)) or not math.isfinite(self.expires_at):
+            raise ValueError("approval expiry is invalid")
         if any(c not in "0123456789abcdef" for c in self.parameters_hash + self.binding_hash):
             raise ValueError("approval hashes must be lowercase hexadecimal")
         for value, label in ((self.requester, "requester"), (self.scope, "scope")):
@@ -146,12 +156,24 @@ class ToolReview:
 
 
 class ToolPermissionRegistry:
-    def __init__(self, permissions: Iterable[ToolPermission], version: str) -> None:
+    def __init__(
+        self,
+        permissions: Iterable[ToolPermission],
+        version: str,
+        *,
+        approval_store: DurableApprovalStore | None = None,
+        approval_ttl_seconds: float = 300.0,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
         if not version.strip():
             raise ValueError("permission registry version is required")
+        if not math.isfinite(approval_ttl_seconds) or approval_ttl_seconds <= 0:
+            raise ValueError("approval TTL must be a positive finite number")
         self._version = version
         self._permissions = {permission.tool_name: permission for permission in permissions}
-        self._issued_approvals: dict[str, ApprovalRef] = {}
+        self._clock = clock
+        self._approval_ttl_seconds = approval_ttl_seconds
+        self._approval_store = approval_store or DurableApprovalStore.from_env(clock=clock)
 
     @property
     def version(self) -> str:
@@ -164,8 +186,9 @@ class ToolPermissionRegistry:
         parameters: Mapping[str, Any],
         requester: str,
         scope: str,
+        ttl_seconds: float | None = None,
     ) -> ApprovalRef:
-        """Issue a registry-owned approval for one exact invocation."""
+        """Issue a durable approval for one exact invocation."""
         permission = self._permissions.get(tool_name)
         if permission is None:
             raise ValueError("cannot approve an unregistered tool")
@@ -173,6 +196,10 @@ class ToolPermissionRegistry:
             raise ValueError("cannot approve a disabled tool")
         if not self._requires_approval(permission):
             raise ValueError("tool does not require approval")
+        ttl = self._approval_ttl_seconds if ttl_seconds is None else ttl_seconds
+        if not math.isfinite(ttl) or ttl <= 0:
+            raise ValueError("approval TTL must be a positive finite number")
+        expires_at = float(self._clock()) + ttl
         ref = ApprovalRef(
             ref=secrets.token_urlsafe(32),
             action=tool_name,
@@ -180,9 +207,25 @@ class ToolPermissionRegistry:
             requester=requester,
             scope=scope,
             binding_hash=authorization_binding_hash(tool_name, parameters, requester, scope),
+            expires_at=expires_at,
         )
-        self._issued_approvals[ref.ref] = ref
+        self._approval_store.issue(
+            ref=ref.ref,
+            action=ref.action,
+            parameters_hash=ref.parameters_hash,
+            requester=ref.requester,
+            scope=ref.scope,
+            binding_hash=ref.binding_hash,
+            expires_at=ref.expires_at,
+        )
         return ref
+
+    def revoke_approval(self, approval_ref: str, *, revoked_by: str) -> bool:
+        """Durably revoke an approval; subsequent reviews fail closed."""
+        try:
+            return self._approval_store.revoke(approval_ref, revoked_by=revoked_by)
+        except ApprovalStorageError:
+            return False
 
     def verify_approval(
         self,
@@ -193,23 +236,24 @@ class ToolPermissionRegistry:
         scope: str,
         approval: ApprovalRef | None,
     ) -> bool:
-        """Verify ownership and constant-time equality of every binding field."""
+        """Verify durable ownership and exact equality of every binding field."""
         if type(approval) is not ApprovalRef:
-            return False
-        issued = self._issued_approvals.get(approval.ref)
-        if issued is None:
             return False
         expected_params = parameters_hash(parameters)
         expected_binding = authorization_binding_hash(tool_name, parameters, requester, scope)
-        return (
-            hmac.compare_digest(issued.ref, approval.ref)
-            and hmac.compare_digest(issued.action, tool_name)
-            and hmac.compare_digest(issued.parameters_hash, expected_params)
-            and hmac.compare_digest(issued.requester, requester)
-            and hmac.compare_digest(issued.scope, scope)
-            and hmac.compare_digest(issued.binding_hash, expected_binding)
-            and hmac.compare_digest(approval.binding_hash, issued.binding_hash)
-        )
+        try:
+            stored_binding_matches = self._approval_store.is_active(
+                ref=approval.ref,
+                action=tool_name,
+                parameters_hash=expected_params,
+                requester=requester,
+                scope=scope,
+                binding_hash=expected_binding,
+                now=self._clock(),
+            )
+        except ApprovalStorageError:
+            return False
+        return stored_binding_matches and hmac.compare_digest(approval.binding_hash, expected_binding)
 
     @staticmethod
     def _requires_approval(permission: ToolPermission) -> bool:
