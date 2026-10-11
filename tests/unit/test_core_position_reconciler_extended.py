@@ -181,7 +181,10 @@ async def test_reconcile_once_detects_missing_broker_position():
         with patch.object(r, "_get_price", new_callable=AsyncMock, return_value=1950.0):
             await r._reconcile_once()
 
-    assert r._mismatches == 1
+    # Two real discrepancies: XAUUSD is in the DB but missing at the broker, and
+    # EURUSD is held at the broker with no open DB row (F-19 orphan check).
+    assert r._mismatches == 2
+    assert r._consecutive_mismatches.get("broker-orphan:EURUSD") == 1
 
 
 @pytest.mark.asyncio

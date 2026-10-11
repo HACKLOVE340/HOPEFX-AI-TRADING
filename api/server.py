@@ -315,8 +315,11 @@ def create_api_app(trading_app=None) -> Any | None:
     # Authorised scan runner — mounted here, next to ai_operations, rather than
     # in api/superadmin/__init__.py, so importing the scan package cannot change
     # what the superadmin bundle pulls in. Every route is behind 2FA.
+    from data_layer.tick_store import get_tick_store
+    from security.authorized_scan import anomalies as _scan_anomalies
     from security.authorized_scan.api import router as authorized_scan_router
 
+    _scan_anomalies.set_default_tick_provider(lambda symbol, limit: list(get_tick_store().query(symbol, limit=limit)))
     app.include_router(authorized_scan_router, prefix="/api/superadmin")
     _register_brain_routes(app, trading_app, _get_current_user, _require_admin)
     _register_system_routes(app, trading_app, _require_admin)

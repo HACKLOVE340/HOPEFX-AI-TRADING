@@ -416,8 +416,10 @@ def check_tls_configuration(probe: Probe) -> CheckResult:
                         "severity": "medium",
                     }
                 )
-        except (TypeError, ValueError):
-            pass
+        except (TypeError, ValueError) as exc:
+            # The expiry could not be parsed, so no expiry finding is raised. Log it,
+            # so an unreadable certificate date is visible rather than silently skipped.
+            logger.warning("TLS expiry date could not be parsed: %s", exc)
     return CheckResult("tls_configuration", "measured", findings, duration_s=round(time.monotonic() - started, 3))
 
 

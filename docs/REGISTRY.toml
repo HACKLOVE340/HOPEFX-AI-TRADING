@@ -1508,6 +1508,30 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/AI_CORE_DEFENSIVE_INTELLIGENCE_WIRING_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_EVIDENCE_EXPLANATION_LEDGER_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_GOVERNED_EXPLANATION_ACTIONS_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_JOB_RUNNER_INTEGRATION_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/AI_CORE_REMAINING.md"
 tier = "T2"
 subject = "ai_core_remaining"
@@ -1526,6 +1550,24 @@ path = "docs/audit/AI_CORE_SPEC_INTAKE.md"
 tier = "T2"
 subject = "ai_core_spec_intake"
 owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_TRANSPARENT_OPERATOR_PHASE1_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_TRANSPARENT_OPERATOR_PROTOTYPE_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_TRANSPARENT_OPERATOR_RECOMMENDATION_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -2053,4 +2095,22 @@ note = "SEV1 recovery procedure. Every command executed and verified 2026-09-08,
 path = "docs/superpowers/plans/2026-09-15-repository-remediation.md"
 tier = "T4"
 owner = "engineering"
+state = "draft"
+
+[[document]]
+path = "docs/superpowers/plans/2026-10-10-ai-core-defensive-intelligence-wiring.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/superpowers/plans/2026-10-10-ai-core-evidence-explanation-ledger.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/superpowers/plans/2026-10-10-ai-core-governed-explanation-actions.md"
+tier = "T4"
+owner = "hacklove340"
 state = "draft"
