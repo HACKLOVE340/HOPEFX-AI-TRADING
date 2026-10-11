@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    # The audited integration branch must receive the same CI record before
+    # its changes are considered for promotion.
+    branches: [main, develop, manus/phase3-integrated]
     paths-ignore:
       - "frontend/**"
       - "dashboard/**"
