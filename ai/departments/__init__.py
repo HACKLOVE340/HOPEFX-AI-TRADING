@@ -55,8 +55,9 @@ from . import (
 #: permission set cannot be audited after the fact.
 #: Bumped when the per-department `recall_memory` actions landed — spec §2's
 #: `memory/`, which had been a tuple of strings.
-#: Bumped again when the chat assistant's three read-only tools landed (2026-10-02).
-PERMISSIONS_VERSION: Final = "departments-cluster-c-system-vision-memory+assistant-chat-tools-2026-10-02"
+#: Bumped again when the chat assistant's read-only tools landed (2026-10-02)
+#: and when bounded internal research was added (2026-10-11).
+PERMISSIONS_VERSION: Final = "departments-cluster-c-system-vision-memory+assistant-chat-tools+internal-research-2026-10-11"
 ACTION_VERSION: Final = "1.0.0"
 
 
@@ -558,6 +559,13 @@ DEPARTMENTS: Final[dict[str, Department]] = {
                 ToolRisk.READ_ONLY,
                 "Recent platform incidents from GET /api/status/incidents.",
                 assistant_ops.recent_incidents,
+            ),
+            _action(
+                "assistant",
+                "internal_research",
+                ToolRisk.READ_ONLY,
+                "Bounded internal research with source provenance, locators, retrieval time, and freshness.",
+                assistant_ops.internal_research,
             ),
         ),
         memory=("tool calls per turn (names only, never message text)",),
