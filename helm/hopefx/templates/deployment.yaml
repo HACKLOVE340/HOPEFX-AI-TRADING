@@ -60,9 +60,15 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.name
+            # The root filesystem is read-only; keep the cross-process kill
+            # switch on the writable state volume rather than the image layer.
+            - name: KILL_SWITCH_FLAG_FILE
+              value: /app/state/kill_switch.flag
           volumeMounts:
             - name: data
               mountPath: {{ .Values.persistence.mountPath }}
+            - name: kill-switch-state
+              mountPath: /app/state
           livenessProbe:
             httpGet:
               path: {{ .Values.probes.liveness.path }}
@@ -146,6 +152,8 @@ spec:
           {{- else }}
           emptyDir: {}
           {{- end }}
+        - name: kill-switch-state
+          emptyDir: {}
 
       {{- with .Values.nodeSelector }}
       nodeSelector:

@@ -60,6 +60,10 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.name
+            # Keep the file-backed kill switch on the existing writable state
+            # volume; the container root filesystem is intentionally read-only.
+            - name: KILL_SWITCH_FLAG_FILE
+              value: /app/state/kill_switch.flag
           volumeMounts:
             - name: data
               mountPath: {{ .Values.persistence.mountPath }}
