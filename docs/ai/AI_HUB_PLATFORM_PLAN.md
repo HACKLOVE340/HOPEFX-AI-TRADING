@@ -2,7 +2,7 @@
 
 **Purpose:** Additive implementation plan synthesized from the independent audits supplied for branch `manus` at commit `f14137789a3b7417d26b98a7a524e554a2baae6a`.
 
-**Status:** First additive implementation wave is integrated locally on `manus` and is prepared for push after combined validation. Implementation status and exact tests are recorded in §7. No production deployment or connector enablement was performed, and no owner approval is inferred. Every `unknown`, `unwired`, `staged`, or `not_connected` state remains explicit until measured.
+**Status:** First additive implementation wave is integrated on `manus` and pushed to `origin/manus/phase3-integrated`. Implementation status and exact tests are recorded in §7. No production deployment or connector enablement was performed, and no owner approval is inferred. Every `unknown`, `unwired`, `staged`, or `not_connected` state remains explicit until measured.
 
 ## 1. Architecture and non-negotiable invariants
 
@@ -303,7 +303,7 @@ The following changes were implemented on isolated worktrees, reviewed, tested, 
 4. **Measured Hub presence** — replaced fabricated presence literals with current-user WebSocket/job state and safe feed/risk reads. Unsupported metrics (risk headroom and model-provider reachability) remain unknown/unavailable instead of being inferred from unrelated data. Merged as `f51eab81e`.
 5. **Hierarchy alignment** — canonical architecture docs, UI copy, and a focused consistency test now describe Hub/Core/Assistant roles and retain the existing routes and guards. Merged as `e6c85f256`.
 
-The five feature commits from isolated branches are `c137bd920`, `3bb8b8608`, `f144838a8`, `890ffdeed`, and `74e4113b2`, respectively; the `manus` branch also contains merge commits for each slice. No files were deleted. These changes are local/integration evidence only until the push and hosted CI/deployment checks complete.
+The five feature commits from isolated branches are `c137bd920`, `3bb8b8608`, `f144838a8`, `890ffdeed`, and `74e4113b2`, respectively; the `manus` branch also contains merge commits for each slice. No files were deleted. The integrated branch was pushed successfully; hosted CI and production deployment/runtime acceptance remain separate checks.
 
 ### 7.3 Validation evidence
 
@@ -315,11 +315,11 @@ The five feature commits from isolated branches are `c137bd920`, `3bb8b8608`, `f
 - Capability-surface frontend tests: **34 passed**; TypeScript typecheck passed.
 - Hierarchy frontend tests: **11 passed**; TypeScript typecheck passed; build passed; `scripts/doc_metrics.py --check` reported 13 living docs, 39 figures, 0 drift.
 - Internal research scoped Ruff and Python compile checks passed; each merged worktree passed `git diff --check`.
-- A full frontend suite on the capability-only worktree did not complete within its time budget; it showed 2,727 passing tests with two still running. This is not a full-suite pass. Combined frontend validation is still required.
+- Combined frontend validation on the integrated tree: **95 tests passed** across nine Hub/Assistant/Presence files; `npm run typecheck` passed and `npm run build` passed. Build emitted existing non-fatal dynamic-import/plugin timing notices. A full frontend suite was not run.
 
 ### 7.4 Immediate remaining work and acceptance gates
 
-1. **Combined-tree verification (before push):** Run the five-slice frontend tests together, full TypeScript check/build, backend targeted suite, docs metrics, lint, and `git diff --check` on the exact integrated `manus` tree. Repair any merge interaction regression before publishing.
+1. **Combined-tree verification:** The five-slice focused frontend suite, full TypeScript check/build, backend targeted suite, docs metrics, lint, and `git diff --check` passed on the integrated tree. Still run the full hosted CI suite and repair any failures before claiming overall release acceptance.
 2. **Hub capability disclosure scope:** the capability endpoint remains admin-gated and route entries are informational/non-invokable. Review whether route paths, first-line summaries, and dependency-derived auth labels are the approved administrator-visible metadata set; add an explicit route/field disclosure policy and negative tests for excluded internal/sensitive metadata. Do not expose this catalogue to ordinary users without a separate owner policy and sanitized endpoint.
 3. **Complete actual Hub coordinator wiring:** Internal research is one bounded adapter, not complete platform-wide context. Add a canonical, owner-approved inventory tying pages and API capabilities to source evidence, freshness, read/requestable/unavailable state, tests, and consumer reachability. Do not turn raw routes into tools.
 4. **Unified context/evidence:** add owner-scoped memory and task context only under explicit freshness/retention policy; add claim-level source digests, conflict handling (`UNRESOLVED` when necessary), calibrated uncertainty, omitted-evidence manifests, and token/size budgets.
@@ -328,7 +328,7 @@ The five feature commits from isolated branches are `c137bd920`, `3bb8b8608`, `f
 7. **Governed actions and runner boundary:** Hub still must not invoke raw routes or enable writes. Resolve owner policy for exact superadmin identity/quorum and admin delegation; implement typed schemas, exact single-use durable approval binding, owner-bound external runner get/cancel, idempotency, audit acknowledgment, and canonical safety-kernel proofs before any future consequential adapter. Existing write actions remain unimplemented/refused.
 8. **AI interaction completeness:** page context is intentionally simple/advisory. Session transfer, support continuity, attachment references/retention, shared voice preferences, cloud STT consent/policy, accessibility preference behavior, and full page-to-assistant E2E are still pending and require owner choices.
 9. **Evaluation and claims:** bind eval reports to candidate/provider/config/policy/data identities; require per-capability safety cases, durable audit/readiness, production consumer reachability, runtime health, freshness, and outcome/calibration evidence before claiming broad/live operation.
-10. **Deployment/runtime acceptance:** no production DB, Redis, runner, external research provider, broker, or deployment was accessed. The full trading and job-runner CI retries exited 1 at the configured coverage gate and were not proof of full pass; review their detailed CI logs and fix or classify environment/coverage failures. Run the external private-runner integration in an environment with the runner checkout and required services.
+10. **Deployment/runtime acceptance:** no production DB, Redis, runner, external research provider, broker, or deployment was accessed. The two baseline full non-live suites were run against the pre-Hub base commit `f14137789a3b7417d26b98a7a524e554a2baae6a`; both exited 1 with **28,440 passed, 47 failed, 85 skipped, 240 deselected**, and **79.37% coverage** (above the 70% threshold). None of the 47 failure names matched the new Hub/context/research tests, but failures were not individually repaired or proven against a clean main branch, so do not claim full-suite success. Review `/tmp/full-test-trading.log` and `/tmp/full-test-runner.log`, resolve or classify those baseline failures, then run the suites on this integrated revision and run the external private-runner integration with the runner checkout and required services.
 
 ### 7.5 Release stop conditions
 
