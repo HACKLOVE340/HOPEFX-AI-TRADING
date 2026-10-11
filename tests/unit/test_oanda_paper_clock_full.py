@@ -95,13 +95,23 @@ class TestMaybeStart:
         data = json.loads(clock._stamp_path.read_text())
         assert "live_gate_opens" in data
 
-    def test_corrupt_existing_stamp_treated_as_no_stamp(self, tmp_path):
+    def test_corrupt_existing_stamp_is_refused_without_resetting_the_clock(self, tmp_path):
         clock = _make_clock(tmp_path)
-        clock._stamp_path.write_text("INVALID{{{", encoding="utf-8")
-        # Should not raise — treats corrupt file as missing
+        corrupt = "INVALID{{{"
+        clock._stamp_path.write_text(corrupt, encoding="utf-8")
+
         result = clock.maybe_start(account_id="101-001-12345678")
-        # Either True (wrote new stamp) or False (treated as existing)
-        assert isinstance(result, bool)
+
+        assert result is False
+        assert clock._stamp_path.read_text(encoding="utf-8") == corrupt
+
+        status = clock.status()
+        assert status["started"] is False
+        assert status["unmeasured"] is True
+        assert status["refused"] is True
+        assert status["elapsed_days"] is None
+        assert status["remaining_days"] is None
+        assert "Refusing to claim qualification" in status["note"]
 
 
 # ── status — stamp missing ────────────────────────────────────────────────────

@@ -108,8 +108,21 @@ class OandaPaperClock:
         if self._stamp_path.exists():
             try:
                 existing = json.loads(self._stamp_path.read_text(encoding="utf-8"))
-            except Exception:
-                existing = {}
+                if not isinstance(existing, dict):
+                    raise ValueError("stamp root must be a JSON object")
+                started_utc_str = existing.get("started_utc")
+                if not isinstance(started_utc_str, str) or not started_utc_str.strip():
+                    raise ValueError("stamp is missing started_utc")
+                started_dt = datetime.fromisoformat(started_utc_str)
+                if started_dt.tzinfo is None:
+                    started_dt = started_dt.replace(tzinfo=UTC)
+            except Exception as exc:
+                logger.error(
+                    "OandaPaperClock: refusing to start with unreadable qualification stamp %s: %s",
+                    self._stamp_path,
+                    exc,
+                )
+                return False
 
             # If a real account is already stamped, preserve the clock.
             if not existing.get("requires_real_account", False):
@@ -120,24 +133,16 @@ class OandaPaperClock:
                 return False
 
             # PENDING placeholder — overwrite with real account, keep started_utc.
-            started_utc_str = existing.get("started_utc")
             logger.info(
                 "OandaPaperClock: replacing PENDING placeholder with real account %s…",
                 account_id[:8] if account_id else "?",
             )
         else:
             started_utc_str = None
+            started_dt = datetime.now(UTC)
 
-        now = datetime.now(UTC)
-        started_utc_str = started_utc_str or now.isoformat()
-
-        # Parse to compute live_gate_opens
-        try:
-            started_dt = datetime.fromisoformat(started_utc_str)
-            if started_dt.tzinfo is None:
-                started_dt = started_dt.replace(tzinfo=UTC)
-        except (ValueError, TypeError):
-            started_dt = now
+        if started_utc_str is None:
+            started_utc_str = started_dt.isoformat()
 
         from datetime import timedelta
 
@@ -300,6 +305,8 @@ class OandaPaperClock:
 
         try:
             data = json.loads(self._stamp_path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("stamp root must be a JSON object")
 
             # PENDING placeholder — clock is pre-seeded but no real connection yet
             if data.get("requires_real_account", False):
@@ -361,27 +368,38 @@ class OandaPaperClock:
             }
         except Exception as exc:
             logger.warning("OandaPaperClock.status: read error: %s", exc)
-            return {
-                "started": False,
-                "started_utc": None,
-                "elapsed_days": 0.0,
-                "remaining_days": float(_TARGET_DAYS),
-                "target_days": _TARGET_DAYS,
-                "complete": False,
-                "environment": None,
-                "account_id": None,
-                "pending_real_account": False,
-                "note": f"Clock read error: {exc}",
-                "sharpe_progress": self.sharpe_status(),
-            }
+            return self._unmeasured_status(
+                f"qualification stamp is unreadable ({type(exc).__name__})"
+            )
+
+    def _unmeasured_status(self, reason: str) -> dict[str, Any]:
+        """Return an explicit refusal state; unknown elapsed time is not zero."""
+        return {
+            "started": False,
+            "started_utc": None,
+            "elapsed_days": None,
+            "remaining_days": None,
+            "target_days": _TARGET_DAYS,
+            "complete": False,
+            "environment": None,
+            "account_id": None,
+            "pending_real_account": False,
+            "live_gate_opens": None,
+            "unmeasured": True,
+            "refused": True,
+            "refusal_reason": reason,
+            "note": f"Clock unavailable: {reason}. Refusing to claim qualification.",
+            "sharpe_progress": self.sharpe_status(),
+        }
 
     def is_complete(self) -> bool:
         """Return True if the 30-day paper run is complete."""
         return bool(self.status().get("complete", False))
 
-    def elapsed_days(self) -> float:
-        """Return elapsed days as a float."""
-        return float(self.status().get("elapsed_days", 0.0))
+    def elapsed_days(self) -> float | None:
+        """Return elapsed days, or None when the clock is unmeasured."""
+        value = self.status().get("elapsed_days")
+        return float(value) if value is not None else None
 
     def reset(self) -> None:
         """Delete the stamp file (for testing only)."""

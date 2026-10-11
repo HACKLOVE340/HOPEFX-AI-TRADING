@@ -1,3 +1,4 @@
+import { APP_Z_INDEX } from '../lib/layers';
 /**
  * CommandPalette — global Cmd+K / Ctrl+K fuzzy search across all pages and actions.
  *
@@ -296,7 +297,7 @@ export const CommandPalette: React.FC = () => {
           onClick={openPalette}
           title="Open command palette (Cmd+K)"
           style={{
-            position: 'fixed', bottom: 24, left: 24, zIndex: 8000,
+            position: 'fixed', bottom: 24, left: 24, zIndex: APP_Z_INDEX.paletteLauncher,
             background: 'var(--surface)', border: '1px solid var(--border)',
             borderRadius: 8, padding: '6px 10px',
             display: 'flex', alignItems: 'center', gap: 6,
@@ -320,7 +321,7 @@ export const CommandPalette: React.FC = () => {
       {/* Backdrop */}
       <div
         style={{
-          position: 'fixed', inset: 0, zIndex: 9000,
+          position: 'fixed', inset: 0, zIndex: APP_Z_INDEX.paletteBackdrop,
           background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(6px)',
         }}
         onClick={closePalette}
@@ -333,7 +334,7 @@ export const CommandPalette: React.FC = () => {
         aria-label="Command palette"
         style={{
           position: 'fixed', top: '18%', left: '50%', transform: 'translateX(-50%)',
-          zIndex: 9001, width: '90%', maxWidth: 580,
+          zIndex: APP_Z_INDEX.palette, width: '90%', maxWidth: 580,
           background: 'var(--surface)', border: '1px solid var(--border)',
           borderRadius: 14, boxShadow: '0 32px 80px rgba(0,0,0,0.7)',
           overflow: 'hidden',

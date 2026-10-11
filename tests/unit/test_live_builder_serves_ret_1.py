@@ -62,6 +62,7 @@ class _Model:
 
     def __init__(self, names, prob: float = 0.8):
         self.feature_names_in_ = np.array(list(names))
+        self.classes_ = np.array([0, 1])
         setattr(self, MODEL_ATTR, FEATURE_SET_VERSION)
         self.prob = prob
         self.seen: list[pd.DataFrame] = []

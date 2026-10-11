@@ -46,3 +46,27 @@ def test_irreversible_tools_require_approval() -> None:
 
     assert review.allowed is False
     assert review.reason_codes == ("human_approval_required",)
+
+
+def test_requires_approval_is_enforced_for_paper_tools() -> None:
+    registry = ToolPermissionRegistry(
+        [ToolPermission("paper.review", "1.0.0", ToolRisk.PAPER_TRADING, requires_approval=True)],
+        version="permissions-test",
+    )
+
+    assert registry.review("paper.review").reason_codes == ("human_approval_required",)
+    assert registry.review("paper.review", approved=True).allowed is True
+
+
+def test_duplicate_permission_names_fail_closed() -> None:
+    permissions = [
+        ToolPermission("same.tool", "1.0.0", ToolRisk.READ_ONLY),
+        ToolPermission("same.tool", "2.0.0", ToolRisk.PAPER_TRADING),
+    ]
+
+    try:
+        ToolPermissionRegistry(permissions, version="permissions-test")
+    except ValueError as exc:
+        assert "duplicate tool permission" in str(exc)
+    else:
+        raise AssertionError("duplicate registrations must not silently overwrite one another")

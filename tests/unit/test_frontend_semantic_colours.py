@@ -52,9 +52,9 @@ def _write(tmp_path: Path, name: str, body: str) -> Path:
 class TestItReadsTheDesignSystem:
     def test_the_palette_comes_from_the_stylesheet(self, tokens):
         """The map is derived, so a retuned palette retunes the sweep."""
-        assert tokens["#00e676"] == "--bull"
+        assert tokens["#22c55e"] == "--bull"
         assert tokens["#42d392"] == "--ok"
-        assert tokens["#ff1744"] == "--bear"
+        assert tokens["#f43f5e"] == "--bear"
         assert len(tokens) > 50, f"only {len(tokens)} token values found"
 
     def test_the_positive_control_on_a_tree_it_has_never_seen(self, tmp_path, tokens):
@@ -102,7 +102,7 @@ class TestItReadsTheDesignSystem:
 
 class TestWhatItConverts:
     def test_a_foreground_status_colour_becomes_its_token(self, tmp_path, tokens):
-        path = _write(tmp_path, "Ok.tsx", "export const A = () => <i style={{ color: '#00e676' }} />;\n")
+        path = _write(tmp_path, "Ok.tsx", "export const A = () => <i style={{ color: '#22c55e' }} />;\n")
         assert apply_changes([path], tokens) == 1
         assert "var(--bull)" in path.read_text(encoding="utf-8")
 
@@ -136,7 +136,7 @@ class TestWhatItRefuses:
         is worse than a literal.
         """
         assert "#ffffff" not in tokens, "an ambiguous value was treated as convertible"
-        assert "#f5b84b" not in tokens, "`--warn` and `--degraded` share this value"
+        assert tokens["#f5b84b"] == "--degraded", "the current palette has one owner for degraded"
 
     def test_the_ambiguity_is_reported_rather_than_hidden(self):
         owners = token_owners()
@@ -215,8 +215,8 @@ class TestWhatItRefuses:
         assert "hex-alpha" in report.refused_files[0]
 
     def test_the_near_miss_status_palette_is_reported_not_applied(self, tmp_path, tokens):
-        """`#22c55e` means ok but is not `--ok` (#42d392): a pixel would move."""
-        body = "export const A = () => <i style={{ color: '#22c55e' }} />;\n"
+        """`#22c55f` is a near-miss of the current positive status palette."""
+        body = "export const A = () => <i style={{ color: '#22c55f' }} />;\n"
         path = _write(tmp_path, "Near.tsx", body)
         report = scan([path], tokens)
         assert apply_changes([path], tokens) == 0
@@ -229,7 +229,7 @@ class TestWhatItRefuses:
         assert report.changes == []
 
     def test_a_test_file_is_left_alone(self, tmp_path, tokens):
-        body = "expect(el).toHaveStyle('color: #00e676');\n"
+        body = "expect(el).toHaveStyle('color: #22c55e');\n"
         path = _write(tmp_path, "colours.test.tsx", body)
         assert apply_changes([path], tokens) == 0
         assert path.read_text(encoding="utf-8") == body

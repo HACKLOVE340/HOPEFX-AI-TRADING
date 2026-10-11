@@ -35,7 +35,11 @@ class ToolPermissionRegistry:
         if not version.strip():
             raise ValueError("permission registry version is required")
         self._version = version
-        self._permissions = {permission.tool_name: permission for permission in permissions}
+        self._permissions = {}
+        for permission in permissions:
+            if permission.tool_name in self._permissions:
+                raise ValueError(f"duplicate tool permission: {permission.tool_name}")
+            self._permissions[permission.tool_name] = permission
 
     @property
     def version(self) -> str:
@@ -47,6 +51,13 @@ class ToolPermissionRegistry:
             return ToolReview(False, ("tool_not_registered",), self._version)
         if not permission.enabled:
             return ToolReview(False, ("tool_disabled",), self._version)
+        # Approval is an explicit property of the registration, not an
+        # accidental side effect of its risk tier.  In particular, paper and
+        # read-only tools may still require human approval for a deployment's
+        # policy; silently ignoring that bit turns the registry into a weaker
+        # contract than the one it publishes.
+        if permission.requires_approval and not approved:
+            return ToolReview(False, ("human_approval_required",), self._version)
         if permission.risk in {ToolRisk.LIVE_TRADING, ToolRisk.IRREVERSIBLE} and not approved:
             return ToolReview(False, ("human_approval_required",), self._version)
         if permission.risk is ToolRisk.LIVE_TRADING and not live_mode:

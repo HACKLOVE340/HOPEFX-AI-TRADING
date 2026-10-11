@@ -764,18 +764,30 @@ async def paper_trading_status():
         except (TypeError, ValueError):
             return default
 
+    _clock_unmeasured = bool(clock_status.get("unmeasured"))
+    _clock_elapsed = None if _clock_unmeasured else _f(
+        starter_status.get("elapsed_days", clock_status.get("elapsed_days"))
+    )
+    _clock_remaining = None if _clock_unmeasured else max(
+        0.0,
+        30.0 - _f(starter_status.get("elapsed_days", clock_status.get("elapsed_days", 30.0))),
+    )
+
     return {
         "started": bool(clock_status.get("started", bool(starter_status))),
         "started_utc": str(clock_status.get("started_utc") or ""),
-        "elapsed_days": _f(starter_status.get("elapsed_days", clock_status.get("elapsed_days"))),
-        "remaining_days": max(
-            0.0,
-            30.0 - _f(starter_status.get("elapsed_days", clock_status.get("elapsed_days", 30.0))),
-        ),
+        "elapsed_days": _clock_elapsed,
+        "remaining_days": _clock_remaining,
         "target_days": 30,
-        "complete": bool(starter_status.get("complete", clock_status.get("complete", False))),
+        "complete": False
+        if _clock_unmeasured
+        else bool(starter_status.get("complete", clock_status.get("complete", False))),
         "environment": str(clock_status.get("environment") or ""),
         "account_id": _account_id_hint,  # masked — last 4 chars only
+        "unmeasured": _clock_unmeasured,
+        "refused": bool(clock_status.get("refused", _clock_unmeasured)),
+        "refusal_reason": str(clock_status.get("refusal_reason") or "") or None,
+        "note": str(clock_status.get("note") or ""),
         "current_balance": _f(starter_status.get("current_balance")) or None,
         "start_balance": _f(starter_status.get("start_balance")) or None,
         "drawdown_pct": _f(starter_status.get("drawdown_pct")) or None,
