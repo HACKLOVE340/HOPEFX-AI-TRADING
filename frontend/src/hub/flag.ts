@@ -1,14 +1,16 @@
 /**
- * hub/flag.ts — whether the AI Core page opens on the presence.
+ * hub/flag.ts — whether the existing AI Core route opens on the Hub presence.
  *
- * Decision D2, revised: the Hub is not a new destination. It is what the
- * **existing** AI Core page opens on. Every tab that page already has —
+ * Decision D2, revised: AI Hub is the platform coordinator and primary
+ * interface, hosted here on the existing AI Core route for this rollout. Every
+ * tab that page already has —
  * Workbench, Overview, Model chain, Spend, Calls, Governance — stays exactly
  * where it was; what changes is which one you see first.
  *
- * That reading satisfies §4 ("the AI Core is the primary interface", not a
- * permanent dashboard) while deleting nothing at all, and it avoids the thing
- * the first attempt got wrong: a second AI screen beside the AI screen.
+ * This preserves the Hub's primary-interface role without deleting anything or
+ * creating a second AI screen beside the existing AI surfaces. AI Core remains
+ * the backend capability/model/evidence service and its page remains its
+ * operator-facing observability surface.
  *
  * Still behind a flag, per §30-I. Changing what a page opens on is a change to
  * what every operator sees first, and the status board must stay one variable
