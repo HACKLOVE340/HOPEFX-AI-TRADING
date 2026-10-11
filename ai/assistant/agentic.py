@@ -231,6 +231,7 @@ async def converse_with_tools(
     images: tuple[Any, ...],
     caller: Any,
     *,
+    extra_context: str = "",
     bus: Any = None,
     timeout_s: float = 85.0,
 ) -> tuple[str, list[dict[str, Any]]]:
@@ -253,13 +254,14 @@ async def converse_with_tools(
 
     def ask(final: bool, remaining_seconds: float | None) -> str:
         nonlocal pending_model
+        turn_context = "\n\n".join(part for part in (extra_context, _FINAL if final else protocol_text()) if part)
         with pending_lock:
             if cancelled.is_set():
                 raise TimeoutError("chat turn was cancelled")
             coro = agent.chat(
                 message,
                 images,
-                extra_context=_FINAL if final else protocol_text(),
+                extra_context=turn_context,
                 scratch=tuple(turn.scratch),
                 persist=False,
             )
@@ -355,7 +357,8 @@ async def converse_with_tools(
 
     final = turn.final
     if final is None:
-        final = await agent.chat(message, images, extra_context=_FINAL, scratch=tuple(turn.scratch), persist=False)
+        final_context = "\n\n".join(part for part in (extra_context, _FINAL) if part)
+        final = await agent.chat(message, images, extra_context=final_context, scratch=tuple(turn.scratch), persist=False)
         if getattr(agent, "last_error", None):
             return final, [o.as_dict() for o in turn.outcomes]
     if _TOOL_CALL.search(final or ""):
@@ -374,6 +377,7 @@ async def converse_with_tools_stream(
     images: tuple[Any, ...],
     caller: Any,
     *,
+    extra_context: str = "",
     emit: Any,
     bus: Any = None,
     timeout_s: float = 85.0,
@@ -401,11 +405,12 @@ async def converse_with_tools_stream(
         held = ""
         direct = False
         pieces: list[str] = []
+        turn_context = "\n\n".join(part for part in (extra_context, _FINAL if final else protocol_text()) if part)
         available = min(call_timeout, max(0.001, remaining_seconds)) if remaining_seconds is not None else call_timeout
         async for piece in agent.stream_chat(
             message,
             images,
-            extra_context=_FINAL if final else protocol_text(),
+            extra_context=turn_context,
             scratch=tuple(turn.scratch),
             persist=False,
             timeout_s=available,

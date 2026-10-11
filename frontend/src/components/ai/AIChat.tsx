@@ -22,6 +22,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { summonPresence, dismissPresence } from '../../hub/presenceSummons';
+import type { HubChatContext } from '../../hub/chatContext';
 import { aiAssistantApi } from '../../hooks/useApi';
 import { useVoice } from '../../hooks/useVoice';
 import {
@@ -82,6 +83,8 @@ const DEFAULT_IMAGE_QUESTION = 'What does this image show?';
 
 interface AIChatProps {
   sessionId: string;
+  /** Display-only Hub state for this turn; never an auth or action channel. */
+  hubContext?: HubChatContext;
   /** Server resolves the original answer through the authenticated owner's jobs. */
   generationId?: string;
   /** First assistant message shown before any user input. */
@@ -120,7 +123,7 @@ function renderText(text: string): React.ReactNode {
   });
 }
 
-const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeholder, suggestions, compact }) => {
+const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, intro, placeholder, suggestions, compact }) => {
   const [turns, setTurns]     = useState<ChatTurn[]>([]);
   const [input, setInput]     = useState('');
   const [sending, setSending] = useState(false);
@@ -334,11 +337,12 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, generationId, intro, placeho
             }
           },
           controller.signal,
+          hubContext,
         );
       } else {
         const res = generationId
-          ? await aiAssistantApi.send(content, sessionId, imagesPayload, generationId)
-          : await aiAssistantApi.send(content, sessionId, imagesPayload);
+          ? await aiAssistantApi.send(content, sessionId, imagesPayload, generationId, hubContext)
+          : await aiAssistantApi.send(content, sessionId, imagesPayload, undefined, hubContext);
         const data = (res.data ?? {}) as ChatReply;
         const reply = data.response ?? 'No response.';
         const servedBy = data.mode === 'offline'
