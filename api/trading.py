@@ -2433,10 +2433,11 @@ async def get_account(
         except Exception as _exc:
             logger.debug("Paper account DB stats failed: %s", _exc)
             _degraded_reasons.append("trade_history_unavailable")
-            # A configured starting balance is not the current account
-            # balance when realized history cannot be read. Do not present it
-            # (or zero aggregates) as a measured account snapshot.
-            _balance = None
+            # The configured paper starting balance remains a measured seed
+            # even when closed-trade history is unavailable. History-derived
+            # aggregates stay unavailable rather than becoming fabricated
+            # zeroes; the broker snapshot below determines whether the
+            # current balance/equity can still be reported.
             _total_pnl = None
             _daily_pnl = None
             _win_rate = None
@@ -2469,6 +2470,9 @@ async def get_account(
         except Exception as _exc:
             logger.debug("Broker position reconciliation failed: %s", _exc)
             _degraded_reasons.append("positions_unavailable")
+            # Without an authoritative broker snapshot, the configured seed
+            # cannot stand in for the current account balance.
+            _balance = None
             _open_trades = None
             _unrealized = None
             _margin_used = None
