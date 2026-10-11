@@ -57,7 +57,7 @@ export interface PresenceInputs {
   riskHeadroom: number | null;
   alert: PresenceAlert | null;
   /** How many model vendors this deployment can actually reach. */
-  providersReachable: number;
+  providersReachable: number | null;
 }
 
 /**
@@ -158,7 +158,7 @@ export function derivePresence(input: PresenceInputs): Presence {
   // 4 — Degradation, below conversation. A stale price does not stop it hearing
   //     you, and degrading the microphone because a chart is old would be the
   //     tail wagging the dog.
-  if (input.providersReachable <= 0) {
+  if (input.providersReachable !== null && input.providersReachable <= 0) {
     return {
       ...base,
       state: 'degraded',
