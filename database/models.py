@@ -909,6 +909,60 @@ class AuditLogEntry(Base):
     ip_address = Column(String(45), nullable=True)
 
 
+class ApprovalRecord(Base):
+    """Durable authorized-scan approval state.
+
+    The JSON store's record is represented as scalar columns here.  The check
+    list remains ordered in ``checks_json`` without depending on a backend-
+    specific JSON type, while state and actor/timestamp fields stay queryable.
+    """
+
+    __tablename__ = "approval_records"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('pending', 'approved', 'consumed', 'expired', 'rejected', 'revoked')",
+            name="ck_approval_records_state",
+        ),
+    )
+
+    approval_id = Column(String(36), primary_key=True)
+    host = Column(String(255), nullable=False, index=True)
+    checks_json = Column(Text, nullable=False)
+    state = Column(String(20), nullable=False, index=True)
+    requested_by = Column(String(128), nullable=False, index=True)
+    requested_at = Column(DateTime(timezone=True), nullable=False)
+    note = Column(Text, nullable=False, server_default="")
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    approved_by = Column(String(128), nullable=True)
+    approved_at = Column(DateTime(timezone=True), nullable=True)
+    approval_note = Column(Text, nullable=True)
+    rejected_by = Column(String(128), nullable=True)
+    rejected_at = Column(DateTime(timezone=True), nullable=True)
+    rejection_note = Column(Text, nullable=True)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    used_by = Column(String(128), nullable=True)
+    run_id = Column(String(128), nullable=True, index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow)
+
+
+class ApprovalRevocation(Base):
+    """Durable, append-only revocation state for an approval record."""
+
+    __tablename__ = "approval_revocations"
+    __table_args__ = (UniqueConstraint("approval_id", name="uq_approval_revocations_approval_id"),)
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    approval_id = Column(
+        String(36),
+        ForeignKey("approval_records.approval_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    revoked_by = Column(String(128), nullable=False)
+    revoked_at = Column(DateTime(timezone=True), nullable=False)
+    reason = Column(Text, nullable=False)
+
+
 class DepartmentMemoryEntry(Base):
     """Spec §2's `memory/` — what an AI department has observed.
 

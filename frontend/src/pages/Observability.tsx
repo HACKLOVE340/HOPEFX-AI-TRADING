@@ -212,6 +212,7 @@ const Observability: React.FC = () => {
                   return (
                     <div key={id} style={{ background: 'var(--surface)', borderRadius: 8, border: open ? '1px solid var(--accent-edge)' : '1px solid transparent' }}>
                       <button
+                        aria-label={`Toggle alert ${a.message ?? 'details'}`}
                         onClick={() => setOpenAlert(open ? null : id)}
                         aria-expanded={open}
                         style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '8px 10px', background: 'transparent', border: 'none', width: '100%', textAlign: 'left', cursor: 'pointer', color: 'inherit', font: 'inherit' }}

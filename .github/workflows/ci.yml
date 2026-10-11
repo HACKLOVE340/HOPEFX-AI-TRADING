@@ -686,3 +686,100 @@ jobs:
           name: playwright-report
           path: frontend/playwright-report/
           retention-days: 7
+
+  deployment-evidence-tests:
+    name: Test deployment evidence guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run commit and digest mismatch negative tests
+        run: python -m unittest discover -s .github/tests -p 'test_*.py' -v
+
+  # A deployment may consume evidence only from this exact successful commit.
+  # This job is deliberately success-only: a failed or cancelled CI run does
+  # not get an artifact that could be mistaken for deployable evidence.
+  deployment-evidence:
+    name: Produce commit-bound deployment evidence
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.pre-commit.result == 'success' &&
+      needs.dependency-scan.result == 'success' &&
+      needs.typecheck.result == 'success' &&
+      needs.test.result == 'success' &&
+      needs.build-cpp-shim.result == 'success' &&
+      needs.frontend.result == 'success' &&
+      needs.e2e.result == 'success' &&
+      needs.deployment-evidence-tests.result == 'success'
+    needs: [pre-commit, dependency-scan, typecheck, test, build-cpp-shim, frontend, e2e, deployment-evidence-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      TEST_CONCLUSIONS_JSON: >-
+        {"pre-commit":"${{ needs.pre-commit.result }}","dependency-scan":"${{ needs.dependency-scan.result }}","typecheck":"${{ needs.typecheck.result }}","test":"${{ needs.test.result }}","build-cpp-shim":"${{ needs.build-cpp-shim.result }}","frontend":"${{ needs.frontend.result }}","e2e":"${{ needs.e2e.result }}","deployment-evidence-tests":"${{ needs.deployment-evidence-tests.result }}"}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+
+      - name: Build deployable image with provenance and SBOM attestations
+        id: image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v6.18.0
+        with:
+          context: .
+          load: true
+          push: false
+          tags: hopefx/ai-trading:ci-${{ github.sha }}
+          provenance: mode=max
+          sbom: true
+          metadata-file: build-metadata.json
+
+      - name: Record image identity and create evidence
+        env:
+          EVIDENCE_SCRIPT: .github/scripts/deployment_evidence.py
+        run: |
+          set -euo pipefail
+          image_digest="$(docker image inspect "hopefx/ai-trading:ci-${GITHUB_SHA}" --format '{{.Id}}')"
+          test -n "$image_digest"
+          # The VPS must consume these exact image bytes. A later rebuild can
+          # have the same commit while differing in base layers, timestamps, or
+          # dependency resolution, so it is not acceptable evidence.
+          docker save "hopefx/ai-trading:ci-${GITHUB_SHA}" --output deployment-image.tar
+          python "$EVIDENCE_SCRIPT" create \
+            --commit "$GITHUB_SHA" \
+            --ref "$GITHUB_REF" \
+            --image-name "hopefx/ai-trading" \
+            --image-digest "$image_digest" \
+            --image-archive deployment-image.tar \
+            --metadata build-metadata.json \
+            --test-conclusions "$TEST_CONCLUSIONS_JSON" \
+            --repository "$GITHUB_REPOSITORY" \
+            --workflow "$GITHUB_WORKFLOW" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --output deployment-evidence.json
+          python "$EVIDENCE_SCRIPT" verify \
+            --evidence deployment-evidence.json \
+            --artifact-root . \
+            --expected-commit "$GITHUB_SHA" \
+            --print-digest
+
+      - name: Upload deployment evidence
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v4.4.3
+        with:
+          name: deployment-evidence-${{ github.sha }}
+          path: |
+            deployment-evidence.json
+            build-metadata.json
+            deployment-image.tar
+          if-no-files-found: error
+          retention-days: 30

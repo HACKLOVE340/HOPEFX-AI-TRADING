@@ -661,6 +661,12 @@ class TestOrderIntentJournal:
 
         store.save_order = AsyncMock(side_effect=_save)
         store.remove_order = AsyncMock(side_effect=_remove)
+        # The executor checks unresolved prior intents through the state-store
+        # async adapter before opening a replacement order.  Keep this
+        # synthetic store explicit: an unconfigured MagicMock is not awaitable
+        # and would exercise the production fail-closed refusal instead of the
+        # journal ordering under test.
+        store.load_orders = AsyncMock(return_value=[])
 
         broker = _mock_broker()
         original_place = broker.place_market_order
@@ -710,6 +716,11 @@ class TestOrderIntentJournal:
         store = MagicMock()
         store.save_order = AsyncMock(side_effect=RuntimeError("redis down"))
         store.remove_order = AsyncMock()
+        # This test isolates a journal-write failure.  The prior-intent lookup
+        # remains an explicit successful async adapter call, so the fixture
+        # does not accidentally turn an unrelated missing method into a
+        # fail-closed replacement-order refusal.
+        store.load_orders = AsyncMock(return_value=[])
 
         ex = TradeExecutor(
             broker=_mock_broker(),

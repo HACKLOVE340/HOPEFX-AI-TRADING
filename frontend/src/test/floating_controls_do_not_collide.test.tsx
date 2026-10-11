@@ -31,7 +31,7 @@ import {
 } from '../components/ai/AISupportWidget';
 import { clearLanes, reserveLane, readLanes } from '../hub/floatingLanes';
 import { PresenceAnywhereMount } from '../hub/PresenceAnywhereMount';
-import { summonPresence, dismissPresence } from '../hub/presenceSummons';
+import { summonPresence } from '../hub/presenceSummons';
 import { dockFor } from '../hub/presenceDock';
 
 const VIEWPORT = { x: 0, y: 0, width: 1440, height: 1000 };

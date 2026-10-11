@@ -727,7 +727,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           {modeName && (
-            <span style={{ ...label, color: accent ?? C.quiet }}>{modeName} · {registerFor(presentationForm)}</span>
+            <span style={{ ...label, color: accent ?? C.quiet }}><span>{modeName}</span> · {registerFor(presentationForm)}</span>
           )}
           <div role="group" aria-label="AI presentation form" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
             {PRESENTATION_FORMS.map((form) => {

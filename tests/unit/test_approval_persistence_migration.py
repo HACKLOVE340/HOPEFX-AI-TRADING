@@ -1,0 +1,76 @@
+"""Verification for the approval persistence migration.
+
+These tests exercise the real Alembic environment rather than importing the
+revision in isolation.  In particular, reaching ``head`` on an empty database
+proves the new revision is attached to the canonical chain.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import sqlalchemy as sa
+from alembic import command
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+
+REPO = Path(__file__).resolve().parents[2]
+REVISION = "d1e2f3a4b5c6"
+PARENT = "b7c8d9e0f1a2"
+
+
+def _config(url: str) -> Config:
+    config = Config(str(REPO / "alembic.ini"))
+    config.set_main_option("script_location", str(REPO / "alembic"))
+    config.set_main_option("sqlalchemy.url", url)
+    return config
+
+
+def _tables(engine: sa.Engine) -> set[str]:
+    with engine.connect() as connection:
+        return set(sa.inspect(connection).get_table_names())
+
+
+def test_approval_revision_has_one_canonical_parent_and_is_head() -> None:
+    script = ScriptDirectory.from_config(_config("sqlite://"))
+    revision = script.get_revision(REVISION)
+    assert revision.down_revision == PARENT
+    assert script.get_heads() == [REVISION]
+
+
+def test_empty_database_upgrade_and_downgrade_are_reversible(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'approval-chain.db'}"
+    engine = sa.create_engine(url)
+    try:
+        config = _config(url)
+        command.upgrade(config, "head")
+        assert "approval_records" in _tables(engine)
+        assert "approval_revocations" in _tables(engine)
+        with engine.connect() as connection:
+            version = connection.execute(
+                sa.text("SELECT version_num FROM alembic_version")
+            ).scalar_one()
+            assert version == REVISION
+            columns = {
+                column["name"] for column in sa.inspect(connection).get_columns("approval_records")
+            }
+            assert {"approval_id", "checks_json", "state", "expires_at"} <= columns
+
+        command.downgrade(config, PARENT)
+        assert "approval_records" not in _tables(engine)
+        assert "approval_revocations" not in _tables(engine)
+    finally:
+        engine.dispose()
+
+
+def test_upgrade_over_create_all_database_keeps_approval_schema(tmp_path: Path) -> None:
+    from database.models import Base
+
+    url = f"sqlite:///{tmp_path / 'create-all.db'}"
+    engine = sa.create_engine(url)
+    try:
+        Base.metadata.create_all(engine)
+        command.upgrade(_config(url), "head")
+        assert {"approval_records", "approval_revocations"} <= _tables(engine)
+    finally:
+        engine.dispose()

@@ -322,7 +322,7 @@ export const useStore = create<AppStore>()(
 
         setAuth: (token, user, refreshToken) =>
           set(
-            (state) => ({
+            () => ({
               token,
               user,
               isAuthenticated: true,
