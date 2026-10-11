@@ -35,6 +35,8 @@ from collections import deque
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from ai.memory.provenance import EvidenceEnvelope
+
 #: The relations this graph can express. Adding one is a deliberate act.
 RELATIONS: frozenset[str] = frozenset(
     {
@@ -112,6 +114,36 @@ def incoming(entity: str, *, operator: str) -> list[Edge]:
     return [e for e in rows if e.entity == entity]
 
 
+def evidence(
+    *,
+    operator: str,
+    tenant_id: str | None = None,
+    scope: str = "graph",
+) -> list[EvidenceEnvelope]:
+    """Return graph edges in the shared retrieval envelope."""
+    with _LOCK:
+        rows = list(_EDGES.get(operator, ()))
+    tenant = tenant_id or operator
+    return [
+        EvidenceEnvelope.from_payload(
+            {
+                "subject": row.subject,
+                "relation": row.relation,
+                "entity": row.entity,
+                "source": row.source,
+                "at": row.at,
+            },
+            tenant_id=tenant,
+            scope=scope,
+            source="graph",
+            version="graph-v1",
+            record_id=f"{operator}:{row.subject}:{row.relation}:{row.entity}:{row.at}",
+            observed_at=row.at,
+        )
+        for row in rows
+    ]
+
+
 def edge_count(operator: str) -> int:
     with _LOCK:
         return len(_EDGES.get(operator, ()))
@@ -134,6 +166,7 @@ __all__ = [
     "RELATIONS",
     "Edge",
     "edge_count",
+    "evidence",
     "forget_operator",
     "incoming",
     "link",

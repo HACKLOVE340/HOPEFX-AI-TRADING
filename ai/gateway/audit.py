@@ -21,7 +21,7 @@ import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from threading import Lock
-from typing import Any
+from typing import Any, Literal
 from core.request_correlation import correlation_id
 
 logger = logging.getLogger(__name__)
@@ -54,6 +54,9 @@ _LAST_FAILURE: str | None = None
 
 class AuditPersistenceUnavailable(RuntimeError):
     """A call that required an acknowledged durable audit could not be recorded."""
+
+
+AuditImpact = Literal["high", "low"]
 
 
 def set_durable_sink(sink: Callable[[dict[str, Any]], Any] | None) -> None:
@@ -130,12 +133,16 @@ def record_call(
     tokens_in: int,
     tokens_out: int,
     require_durable: bool = False,
+    impact: AuditImpact | None = None,
 ) -> dict[str, Any]:
     """Append one record and return it.
 
     `attempts` names every leg tried and why each failed, so a chain that
     silently degrades to its third vendor is visible rather than merely slower.
     """
+    if impact == "high" and not require_durable:
+        raise AuditPersistenceUnavailable("High-impact AI audit records require an acknowledged durable sink.")
+
     entry: dict[str, Any] = {
         "at": datetime.now(UTC).isoformat(),
         "correlation_id": correlation_id(),
@@ -149,12 +156,25 @@ def record_call(
         "cost_usd": round(cost_usd, 6),
         "tokens_in": tokens_in,
         "tokens_out": tokens_out,
+        # The ring is deliberately retained as a read cache, never presented as
+        # a compliance store.  ``durability`` is updated after the sink result
+        # is known; a record that remains in the ring is therefore still useful
+        # for diagnosis without being misrepresented as durable evidence.
+        "storage": "in_memory_ring_buffer",
+        "durability": "required"
+        if require_durable
+        else ("best_effort_low_impact" if impact == "low" else "legacy_best_effort"),
     }
     _RECORDS.append(entry)
     del _RECORDS[:-_LIMIT]
     persisted = _write_durable(entry)
     if require_durable and not persisted:
+        entry["durability"] = "refused_not_durable"
         raise AuditPersistenceUnavailable("AI call audit was not durably acknowledged.")
+    if persisted:
+        entry["durability"] = "acknowledged_durable"
+    elif impact == "low":
+        entry["durability"] = "best_effort_unavailable"
     if served_by is None:
         logger.warning(
             "ai.gateway: no leg served correlation_id=%s role=%s operator=%s attempts=%s",
@@ -164,6 +184,24 @@ def record_call(
             [a.get("reason") for a in attempts],
         )
     return entry
+
+
+def record_high_impact_call(**kwargs: Any) -> dict[str, Any]:
+    """Record a high-impact call only after a durable sink acknowledges it.
+
+    This named entry point keeps callers from accidentally opting a tool,
+    trading, or other consequential operation into the in-memory fallback.
+    """
+    kwargs["require_durable"] = True
+    kwargs["impact"] = "high"
+    return record_call(**kwargs)
+
+
+def record_low_impact_call(**kwargs: Any) -> dict[str, Any]:
+    """Record an explicitly low-impact operation using best effort semantics."""
+    kwargs["require_durable"] = False
+    kwargs["impact"] = "low"
+    return record_call(**kwargs)
 
 
 def _write_durable(entry: dict[str, Any]) -> bool:
@@ -254,8 +292,11 @@ def reset_for_testing() -> None:
 __all__ = [
     "durable_sink_installed",
     "AuditPersistenceUnavailable",
+    "AuditImpact",
     "prompt_fingerprint",
     "record_call",
+    "record_high_impact_call",
+    "record_low_impact_call",
     "records",
     "reset_for_testing",
     "set_durable_sink",

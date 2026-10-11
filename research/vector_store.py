@@ -40,6 +40,14 @@ from typing import Any
 
 import numpy as np
 
+from ai.memory.provenance import (
+    AVAILABLE,
+    EMPTY,
+    UNAVAILABLE,
+    EvidenceEnvelope,
+    SourceRetrieval,
+)
+
 # Ensure `ta` is importable even when the pure-Python wheel cannot be built.
 # ta_compat injects a talib-backed shim into sys.modules["ta"] on import.
 try:
@@ -233,6 +241,7 @@ class MarketVectorStore:
         self.collection_name = collection
         self._client = None
         self._collection = None
+        self._last_query_status = UNAVAILABLE
         Path(persist_dir).mkdir(parents=True, exist_ok=True)
 
     def _ensure_connected(self) -> None:
@@ -262,6 +271,9 @@ class MarketVectorStore:
         symbol: str,
         timeframe: str,
         stride: int = 10,
+        tenant_id: str = "market",
+        scope: str | None = None,
+        version: str = "vector-v1",
     ) -> int:
         """
         Ingest a list of OHLCV candle dicts into the vector store.
@@ -303,6 +315,10 @@ class MarketVectorStore:
             embeddings.append(vec.tolist())
             metadatas.append(
                 {
+                    "tenant_id": tenant_id,
+                    "scope": scope or f"market:{symbol}:{timeframe}",
+                    "source": "vector",
+                    "version": version,
                     "symbol": symbol,
                     "timeframe": timeframe,
                     "timestamp": ts,
@@ -352,6 +368,7 @@ class MarketVectorStore:
         symbol_filter : If set, restrict results to this symbol.
         """
         self._ensure_connected()
+        self._last_query_status = UNAVAILABLE
 
         try:
             import pandas as pd
@@ -362,6 +379,7 @@ class MarketVectorStore:
         vec = _compute_features(df.iloc[-_WINDOW:])
         if vec is None:
             logger.warning("Not enough candles for query (%d < %d)", len(df), _WINDOW)
+            self._last_query_status = EMPTY
             return []
 
         where = {"symbol": symbol_filter} if symbol_filter else None
@@ -394,7 +412,45 @@ class MarketVectorStore:
                     features=emb,
                 )
             )
+        self._last_query_status = AVAILABLE if out else EMPTY
         return out
+
+    def retrieval_evidence(
+        self,
+        candles: list[dict],
+        *,
+        tenant_id: str,
+        scope: str,
+        top_k: int = 5,
+    ) -> SourceRetrieval:
+        """Return vector results with honest unavailable-versus-empty status."""
+        try:
+            windows = self.query_similar_regimes(candles, top_k=top_k)
+        except Exception as exc:
+            return SourceRetrieval("vector", UNAVAILABLE, error=type(exc).__name__)
+        if self._last_query_status == UNAVAILABLE:
+            return SourceRetrieval("vector", UNAVAILABLE, error="vector_query_failed")
+        envelopes = tuple(
+            EvidenceEnvelope.from_payload(
+                {
+                    "window_id": window.window_id,
+                    "symbol": window.symbol,
+                    "timeframe": window.timeframe,
+                    "timestamp": window.timestamp,
+                    "regime": window.regime,
+                    "next_return": window.next_return,
+                    "distance": window.distance,
+                    "features": window.features,
+                },
+                tenant_id=tenant_id,
+                scope=scope,
+                source="vector",
+                version="vector-v1",
+                record_id=window.window_id,
+            )
+            for window in windows
+        )
+        return SourceRetrieval("vector", AVAILABLE if envelopes else EMPTY, envelopes)
 
     def rag_context_for_llm(
         self,

@@ -751,3 +751,18 @@ kind = "runtime_guard"
 runs = "execution/fix_adapter.py:FIXAdapter.send_order; execution/fix_router.py:FIXRouter._route; FIXRouter._latch_unknown_fix_outcome"
 evidence = "tests/unit/test_fix_router_ambiguous_outcome.py"
 injected = "Allow a FIX send attempt but withhold ExecutionReport; require a typed unknown outcome, no OANDA REST retry, client-order-ID reporting, router latch, and refusal of the next order. Prove that no-session refusal and a parsed zero-fill rejection retain the safe fallback. Nonzero, negative, NaN and infinite rejection quantities and failed breach publication must never reach REST. The initial timeout regression failed against the original code because it submitted OANDA after a possible FIX send. The latch is process-local; durable intent and restart reconciliation remain unproven."
+
+
+[[gate]]
+id = "cross_repository_runner_paper_boundary"
+kind = "integration_guard"
+runs = "cross-repository: hopefx-ai-job-runner/runner/manifest.py:JobManifest.verify; hopefx-ai-job-runner/runner/app.py:submit"
+evidence = "tests/integration/test_runner_control_plane_boundary.py"
+injected = "From the control-plane boundary, alter a signed runner manifest to network=enabled or environment=live; verification must refuse both. The runner-side API negative suite also injects an arbitrary command field and requires 422 before admission. This proves the local signed-contract boundary only; deployed caller wiring, OS isolation, restart orchestration, broker access and live trading remain unverified."
+
+[[gate]]
+id = "leakage_safe_model_evaluation"
+kind = "runtime_guard"
+runs = "ml/leakage_safe_evaluation.py:detect_contamination; ml/leakage_safe_evaluation.py:calibration_report; ml/leakage_safe_evaluation.py:compare_candidate_champion"
+evidence = "tests/unit/test_leakage_safe_evaluation.py::test_contamination_defect_injection_rejects_overlap_and_missing_purge_gap; tests/unit/test_leakage_safe_evaluation.py::test_calibration_floor_refuses_small_or_overconfident_evidence; tests/unit/test_leakage_safe_evaluation.py::test_quarantined_candidate_is_never_comparable_for_promotion"
+injected = "Inject overlapping row identities/timestamps, a missing purge gap, a future_return feature, insufficient or overconfident calibration evidence, a quarantined candidate, and a candidate that does not beat the champion. Each case refuses; the positive synthetic fixture records a byte hash and always returns promotion_decision=not_promoted."

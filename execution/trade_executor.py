@@ -247,6 +247,78 @@ class TradeExecutor:
                 latency_ms=latency_ms,
             )
 
+    def _admit_with_safety_kernel(self, signal: dict[str, Any], symbol: str, side: str, size: float):
+        """Evaluate the canonical admission contract before the broker call."""
+        from core.safety_kernel import SafetyAdmissionKernel, SafetyAdmissionRequest, TradingMode
+
+        paper_marker = getattr(self.broker, "is_paper", None)
+        is_paper = paper_marker is True or (
+            not isinstance(paper_marker, bool)
+            and (os.getenv("BROKER_TYPE") or "paper").strip().lower() in {"paper", "simulation", "backtest"}
+        )
+        mode = TradingMode.PAPER if is_paper else TradingMode.LIVE
+        now = time.time()
+        raw_signal_at = signal.get("signal_at", signal.get("signal_timestamp", signal.get("generated_at")))
+        if isinstance(raw_signal_at, datetime):
+            signal_at = raw_signal_at.timestamp()
+        elif isinstance(raw_signal_at, str):
+            try:
+                signal_at = datetime.fromisoformat(raw_signal_at.replace("Z", "+00:00")).timestamp()
+            except (TypeError, ValueError, OverflowError):
+                signal_at = None
+        else:
+            signal_at = float(raw_signal_at) if isinstance(raw_signal_at, (int, float)) else (now if is_paper else None)
+        price = signal.get("price", signal.get("entry_price", signal.get("current_price")))
+        try:
+            measured_price = float(price)
+        except (TypeError, ValueError, OverflowError):
+            measured_price = 0.0
+        notional = abs(size * measured_price)
+        limit = signal.get("max_notional")
+        exposure_limit = signal.get("max_exposure")
+        if is_paper:
+            limit = notional * 1_000_000.0 if notional > 0 else None
+            exposure_limit = limit
+        try:
+            kill_active = (
+                bool(signal["kill_switch_active"]) if "kill_switch_active" in signal else (False if is_paper else None)
+            )
+        except (TypeError, ValueError):
+            kill_active = None
+        quality = signal.get("quality_score", signal.get("confidence"))
+        if quality is None and is_paper:
+            quality = 1.0
+        quality_verified = bool(signal.get("quality_verified", is_paper))
+        decision = SafetyAdmissionKernel().admit(
+            SafetyAdmissionRequest(
+                symbol=str(symbol),
+                side=str(side),
+                quantity=float(size),
+                mode=mode,
+                evaluated_at=now,
+                signal_at=signal_at,
+                freshness_ttl_seconds=float(signal.get("freshness_ttl_seconds", 5.0)),
+                quality_score=quality,
+                quality_verified=quality_verified,
+                notional=notional if measured_price > 0 else None,
+                exposure_before=signal.get("exposure_before", 0.0 if is_paper else None),
+                exposure_after=signal.get("exposure_after", notional if is_paper and notional > 0 else None),
+                max_exposure=exposure_limit,
+                max_notional=limit,
+                approval_present=bool(signal.get("approval_present", False)),
+                approval_scope=signal.get("approval_scope"),
+                approval_bound=bool(signal.get("approval_bound", False)),
+                idempotency_key=signal.get("idempotency_key") or signal.get("client_order_id"),
+                idempotency_seen=bool(signal.get("idempotency_seen", False)),
+                kill_switch_active=kill_active,
+                protective_orders_required=mode is TradingMode.LIVE,
+                protective_orders_verified=bool(signal.get("protective_orders_verified", is_paper))
+                or (signal.get("stop_loss") is not None and signal.get("take_profit") is not None),
+                reconciliation_verified=bool(signal.get("reconciliation_verified", is_paper)),
+            )
+        )
+        return decision
+
     async def _execute_open(self, signal: dict[str, Any]) -> ExecutionResult:
         """
         Execute an opening order.
@@ -440,7 +512,28 @@ class TradeExecutor:
                 latency_ms=0,
             )
 
-        # ── 5. Journal the intent, then place the order ───────────────────────
+        # ── 5. Canonical admission, then journal and place the order ──────────
+        client_order_id = f"hopefx-{uuid.uuid4().hex[:16]}"
+        signal["client_order_id"] = client_order_id
+        admission = self._admit_with_safety_kernel(signal, symbol, side, size)
+        if not admission.allowed:
+            logger.critical(
+                "TradeExecutor BLOCKED by canonical safety kernel | symbol=%s codes=%s details=%s",
+                symbol,
+                [code.value for code in admission.reason_codes],
+                admission.details,
+            )
+            return ExecutionResult(
+                success=False,
+                order_id=None,
+                filled_quantity=0,
+                average_price=0,
+                commission=0,
+                status=OrderStatus.REJECTED,
+                message=f"[SAFETY_KERNEL] {admission.reason}",
+                latency_ms=0,
+            )
+
         # The window between the broker acking a fill and add_position() below
         # is a crash window. If the process dies inside it, the broker holds a
         # position nothing local ever recorded: it was never written before
@@ -453,8 +546,6 @@ class TradeExecutor:
         # tracked. Anything still journalled at boot is an order that may have
         # filled while we were down — the reconciliation candidate S7-03's
         # broker diff consumes. See docs/HARDENING_BACKLOG.md S7-02 / S7-05.
-        client_order_id = f"hopefx-{uuid.uuid4().hex[:16]}"
-        signal["client_order_id"] = client_order_id
         async with self._intent_lock:
             await self._refuse_if_unresolved_intent()
             await self._journal_intent(client_order_id, symbol, side, size, signal)
@@ -562,9 +653,7 @@ class TradeExecutor:
                 )
                 mark_unknown = getattr(self.risk_manager, "mark_position_state_unknown", None)
                 if callable(mark_unknown):
-                    mark_unknown(
-                        f"risk bookkeeping failed after confirmed fill {order_ref}: {_notify_exc}"
-                    )
+                    mark_unknown(f"risk bookkeeping failed after confirmed fill {order_ref}: {_notify_exc}")
 
             # A market order that only partially filled leaves an unfilled
             # remainder that is NOT resubmitted here. Surface it explicitly so

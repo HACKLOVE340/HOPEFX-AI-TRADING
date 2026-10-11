@@ -476,7 +476,7 @@ async def submit_generation(
 
         report("contacting the model")
         client = GatewayClient(providers)
-        request = ModelRequest(role=body.role, prompt=body.prompt)
+        request = ModelRequest(role=body.role, prompt=body.prompt, require_durable_audit=False)
 
         # Streamed, so the panel fills in as the model speaks rather than
         # staying blank until it stops. `kind="output"` is what keeps the answer

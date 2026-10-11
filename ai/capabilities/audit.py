@@ -49,6 +49,7 @@ class InvocationAuditRecord:
     arguments: InitVar[Mapping[str, Any]]
     approved_fields: InitVar[frozenset[str]]
     error_class: str | None = None
+    binding_hash: str | None = None
     inputs: Mapping[str, FrozenJSON] = field(init=False)
 
     def __post_init__(self, arguments: Mapping[str, Any], approved_fields: frozenset[str]) -> None:
@@ -69,6 +70,8 @@ class InvocationAuditRecord:
                 raise ValueError("success requires allowed authorization")
             if self.error_class is not None and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", self.error_class):
                 raise ValueError("invalid error class")
+            if self.binding_hash is not None and not re.fullmatch(r"[a-f0-9]{64}", self.binding_hash):
+                raise ValueError("invalid invocation binding hash")
             if self.started_at is None or self.finished_at is None:
                 raise ValueError("explicit timestamps required")
             _time(self.started_at, "started_at")
@@ -102,6 +105,7 @@ class InvocationAuditRecord:
             "finished_at": self.finished_at.isoformat(),
             "inputs": _plain(self.inputs),
             "error_class": self.error_class,
+            "binding_hash": self.binding_hash,
         }
 
 
