@@ -38,8 +38,11 @@ def test_approval_revision_has_one_canonical_parent_and_is_head() -> None:
     assert script.get_heads() == [REVISION]
 
 
-def test_empty_database_upgrade_and_downgrade_are_reversible(tmp_path: Path) -> None:
+def test_empty_database_upgrade_and_downgrade_are_reversible(tmp_path: Path, monkeypatch) -> None:
     url = f"sqlite:///{tmp_path / 'approval-chain.db'}"
+    # The Alembic environment gives DATABASE_URL precedence over its Config;
+    # prevent a CI-provided PostgreSQL URL from escaping this isolated test DB.
+    monkeypatch.setenv("DATABASE_URL", url)
     engine = sa.create_engine(url)
     try:
         config = _config(url)
@@ -47,13 +50,9 @@ def test_empty_database_upgrade_and_downgrade_are_reversible(tmp_path: Path) -> 
         assert "approval_records" in _tables(engine)
         assert "approval_revocations" in _tables(engine)
         with engine.connect() as connection:
-            version = connection.execute(
-                sa.text("SELECT version_num FROM alembic_version")
-            ).scalar_one()
+            version = connection.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()
             assert version == REVISION
-            columns = {
-                column["name"] for column in sa.inspect(connection).get_columns("approval_records")
-            }
+            columns = {column["name"] for column in sa.inspect(connection).get_columns("approval_records")}
             assert {"approval_id", "checks_json", "state", "expires_at"} <= columns
 
         command.downgrade(config, PARENT)
@@ -63,10 +62,11 @@ def test_empty_database_upgrade_and_downgrade_are_reversible(tmp_path: Path) -> 
         engine.dispose()
 
 
-def test_upgrade_over_create_all_database_keeps_approval_schema(tmp_path: Path) -> None:
+def test_upgrade_over_create_all_database_keeps_approval_schema(tmp_path: Path, monkeypatch) -> None:
     from database.models import Base
 
     url = f"sqlite:///{tmp_path / 'create-all.db'}"
+    monkeypatch.setenv("DATABASE_URL", url)
     engine = sa.create_engine(url)
     try:
         Base.metadata.create_all(engine)

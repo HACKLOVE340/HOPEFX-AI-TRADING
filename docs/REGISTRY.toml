@@ -354,6 +354,14 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/LEAKAGE_SAFE_MODEL_EVALUATION.md"
+tier = "T2"
+subject = "leakage_safe_model_evaluation"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
 path = "docs/LIVE_DATA_SETUP.md"
 tier = "T2"
 subject = "live_data_setup"
@@ -541,6 +549,14 @@ tier = "T2"
 subject = "ai_hub_decisions"
 owner = ""
 state = "draft"
+
+[[document]]
+path = "docs/ai/AI_HUB_PLATFORM_PLAN.md"
+tier = "T2"
+subject = "ai_hub_platform_plan"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
 
 [[document]]
 path = "docs/ai/AI_HUB_REMAINING_PLAN.md"
@@ -1508,6 +1524,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/2026-10-10-cross-repository-integration-gates.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
 path = "docs/audit/AI_CORE_DEFENSIVE_INTELLIGENCE_WIRING_2026-10-10.md"
 tier = "T3"
 owner = "hacklove340"
@@ -1617,6 +1640,14 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/PHASE3_NEXT_STEPS.md"
+tier = "T2"
+subject = "phase3_next_steps"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
 path = "docs/audit/PLATFORM_ARCHITECTURE.md"
 tier = "T2"
 subject = "platform_architecture"
@@ -1662,6 +1693,62 @@ path = "docs/audit/evidence/ai-trading-tests-2026-10-06.txt"
 tier = "T4"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/audit/evidence/phase2-04.md"
+tier = "T2"
+subject = "phase2-04"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-10.md"
+tier = "T2"
+subject = "phase2-10"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-12.md"
+tier = "T2"
+subject = "phase2-12"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-13.md"
+tier = "T2"
+subject = "phase2-13"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-14.md"
+tier = "T2"
+subject = "phase2-14"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-15.md"
+tier = "T2"
+subject = "phase2-15"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-17.md"
+tier = "T2"
+subject = "phase2-17"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
 
 [[document]]
 path = "docs/audit/evidence/prediction-repairs-2026-10-05.md"
@@ -2063,6 +2150,14 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/ml-experiment-lineage.md"
+tier = "T2"
+subject = "ml-experiment-lineage"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
 path = "docs/model_performance.md"
 tier = "T2"
 subject = "model_performance"
@@ -2084,12 +2179,28 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/runbooks/approval-storage.md"
+tier = "T2"
+subject = "approval-storage"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
 path = "docs/runbooks/database-restore.md"
 tier = "T2"
 subject = "database-restore"
 owner = "hacklove340"
 state = "active"
 note = "SEV1 recovery procedure. Every command executed and verified 2026-09-08, not transcribed."
+
+[[document]]
+path = "docs/runbooks/rollback-state-recovery.md"
+tier = "T2"
+subject = "rollback-state-recovery"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
 
 [[document]]
 path = "docs/superpowers/plans/2026-09-15-repository-remediation.md"

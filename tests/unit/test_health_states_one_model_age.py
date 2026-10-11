@@ -48,12 +48,13 @@ def engine_with_provenance(tmp_path, monkeypatch):
     (tmp_path / "registry.json").write_text(
         json.dumps(
             {
+                "active_version": "v1",
                 "versions": {
                     "v1": {
                         "sha256": hashlib.sha256(b"bytes").hexdigest(),
                         "trained_at": trained.isoformat(),
                     }
-                }
+                },
             }
         ),
         encoding="utf-8",

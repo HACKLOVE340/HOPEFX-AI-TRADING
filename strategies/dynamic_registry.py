@@ -618,9 +618,7 @@ class DynamicStrategyRegistry:
         of the namespace restriction.
         """
         if not _DYNAMIC_STRATEGY_EXECUTION_ENABLED and os.getenv("HOPEFX_SANDBOX") != "1":
-            raise RuntimeError(
-                "DYNAMIC_STRATEGY_EXECUTION_DISABLED: model-authored Python is draft-only"
-            )
+            raise RuntimeError("DYNAMIC_STRATEGY_EXECUTION_DISABLED: model-authored Python is draft-only")
         # Provide a restricted set of allowed modules
         import numpy as np
 

@@ -30,6 +30,9 @@ def _alembic_config(url: str) -> Config:
 def _db_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[ScanStore, sa.Engine]:
     monkeypatch.setenv("APP_ENV", "test")
     engine = sa.create_engine(f"sqlite:///{tmp_path / 'approvals.db'}")
+    # alembic/env.py intentionally lets DATABASE_URL override alembic.ini;
+    # keep this test's migration on its own temporary SQLite database.
+    monkeypatch.setenv("DATABASE_URL", str(engine.url))
     command.upgrade(_alembic_config(str(engine.url)), "head")
     store = ScanStore(root=tmp_path / "json-state", session_factory=sessionmaker(bind=engine))
     return store, engine
@@ -64,9 +67,7 @@ def test_revocation_is_state_and_append_only_row(tmp_path: Path, monkeypatch: py
         assert approvals.usability(revoked) == (False, "Approval was revoked.")
         with engine.connect() as connection:
             row = connection.execute(
-                sa.text(
-                    "SELECT revoked_by, reason FROM approval_revocations WHERE approval_id = :approval_id"
-                ),
+                sa.text("SELECT revoked_by, reason FROM approval_revocations WHERE approval_id = :approval_id"),
                 {"approval_id": requested["id"]},
             ).one()
             assert tuple(row) == ("bob", "host ownership changed")
@@ -88,9 +89,7 @@ def test_create_all_then_migration_can_be_used_by_store(tmp_path: Path, monkeypa
         engine.dispose()
 
 
-def test_production_refuses_ephemeral_or_unverifiable_storage(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_production_refuses_ephemeral_or_unverifiable_storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'ephemeral.db'}")
     monkeypatch.delenv("BACKUP_DIR", raising=False)

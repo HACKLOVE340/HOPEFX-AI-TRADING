@@ -590,7 +590,9 @@ class AdvancedModelPredictor:
             if (
                 not isinstance(labels, list)
                 or len(labels) != 2
-                or any(isinstance(label, (bool, np.bool_)) or not isinstance(label, (int, np.integer)) for label in labels)
+                or any(
+                    isinstance(label, (bool, np.bool_)) or not isinstance(label, (int, np.integer)) for label in labels
+                )
                 or set(int(label) for label in labels) != {0, 1}
             ):
                 raise ValueError("model classes_ must declare the exact binary label set {0, 1}")

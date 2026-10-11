@@ -66,7 +66,7 @@ def test_offline_stream_when_no_model_can_answer(client):
 
 
 def test_online_stream_forwards_deltas_then_a_model_done_line(client):
-    async def fake_converse(agent, message, images, *, caller, emit):
+    async def fake_converse(agent, message, images, *, caller, emit, extra_context=None):
         await emit("Hel")
         await emit("lo")
         return SimpleNamespace(
@@ -98,7 +98,7 @@ def test_online_stream_forwards_deltas_then_a_model_done_line(client):
 
 
 def test_a_model_that_fails_before_speaking_falls_back_to_the_offline_reference(client):
-    async def failing_converse(agent, message, images, *, caller, emit):
+    async def failing_converse(agent, message, images, *, caller, emit, extra_context=None):
         raise RuntimeError("upstream 500")
 
     with (
@@ -118,7 +118,7 @@ def test_a_model_that_fails_before_speaking_falls_back_to_the_offline_reference(
 
 
 def test_a_model_that_fails_after_speaking_reports_a_partial_error(client):
-    async def partial_converse(agent, message, images, *, caller, emit):
+    async def partial_converse(agent, message, images, *, caller, emit, extra_context=None):
         await emit("Partly")
         raise RuntimeError("connection reset")
 

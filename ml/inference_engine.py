@@ -132,7 +132,9 @@ _MIN_CALIBRATION = float(os.getenv("MIN_CALIBRATION", "0.0"))
 # retain an explicit advisory default for development, while core.signal_engine
 # independently requires a passing quality snapshot before its order gate.
 _LOCAL_QUALITY_ENVIRONMENTS = frozenset({"development", "dev", "test", "testing", "local"})
-_QUALITY_BLOCK_DEFAULT = "false" if os.getenv("APP_ENV", "development").strip().lower() in _LOCAL_QUALITY_ENVIRONMENTS else "true"
+_QUALITY_BLOCK_DEFAULT = (
+    "false" if os.getenv("APP_ENV", "development").strip().lower() in _LOCAL_QUALITY_ENVIRONMENTS else "true"
+)
 _MODEL_QUALITY_BLOCK = os.getenv("MODEL_QUALITY_BLOCK", _QUALITY_BLOCK_DEFAULT).lower() == "true"
 # Rolling window of recent feature vectors for drift detection
 _DRIFT_WINDOW = int(os.getenv("DRIFT_WINDOW", "50"))
@@ -388,7 +390,11 @@ def _model_training_time(model_path: Path) -> tuple[float | None, str]:
         if other.get("authoritative") is False:
             continue
         for field_name in ("oos_accuracy", "oos_auc", "oos_p_value", "n_trades", "feature_count"):
-            if entry.get(field_name) is not None and other.get(field_name) is not None and entry[field_name] != other[field_name]:
+            if (
+                entry.get(field_name) is not None
+                and other.get(field_name) is not None
+                and entry[field_name] != other[field_name]
+            ):
                 return None, f"contradictory {field_name} in registry entries {selected_name!r} and {other_name!r}"
 
     sidecar = model_path.with_name(f"{model_path.stem}_meta.json")

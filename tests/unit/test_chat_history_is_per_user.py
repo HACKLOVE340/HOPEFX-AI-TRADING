@@ -41,7 +41,8 @@ class _RecordingAgent:
     def __init__(self, *_args, **_kwargs) -> None:
         self._history: list[dict[str, str]] = []
 
-    async def chat(self, message: str) -> str:
+    async def chat(self, message: str, *, extra_context=None) -> str:
+        del extra_context  # advisory Hub context is outside this history-isolation assertion
         self._history.append({"role": "user", "content": message})
         # What the model would be asked to complete, this call.
         type(self).sent.append(list(self._history))
@@ -134,7 +135,8 @@ def test_two_requests_on_one_conversation_do_not_interleave(monkeypatch):
             self.history: list[str] = []
             type(self).instances.append(self)
 
-        async def chat(self, message: str) -> str:
+        async def chat(self, message: str, *, extra_context=None) -> str:
+            del extra_context
             self.history.append(f"user:{message}")
             await asyncio.sleep(0)  # the model call
             await asyncio.sleep(0)

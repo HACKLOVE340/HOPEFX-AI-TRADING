@@ -61,6 +61,7 @@ def _signal():
         "symbol": "XAU_USD",
         "action": "buy",
         "size": 1.0,
+        "price": 3300.0,
         "risk_approval_token": "rat-test-fixture",
     }
 
@@ -123,6 +124,161 @@ class TestFilledOrderIsNeverAbandoned:
         position = tracker.add_position.await_args.args[0]
         assert position.entry_price == 3300.0
         assert getattr(position, "price_unconfirmed", False) is False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("fill_price", [float("nan"), float("inf"), float("-inf")])
+    async def test_nonfinite_fill_price_is_provisional_and_explicit(self, fill_price):
+        """Non-finite venue prices must never become trusted position prices."""
+        import kill_switch as ks_module
+
+        ex, tracker = _executor(_filled_order(fill_price=fill_price))
+        try:
+            result = await ex.execute_signal(_signal())
+        finally:
+            ks_module.kill_switch.reset_for_testing()
+
+        assert result.success is True
+        assert result.average_price is None
+        position = tracker.add_position.await_args.args[0]
+        assert position.entry_price == 3300.0
+        assert position.price_unconfirmed is True
+
+    @pytest.mark.asyncio
+    async def test_partial_fill_with_missing_price_attribute_and_string_quantity_is_normalized(self):
+        """Unusual connector shapes cannot throw after the broker has filled."""
+        from types import SimpleNamespace
+
+        import kill_switch as ks_module
+
+        order = SimpleNamespace(
+            order_id="ord-partial-normalized",
+            status="partial",
+            filled_quantity="0.5",
+            commission=0.0,
+        )
+        ex, tracker = _executor(order)
+        try:
+            result = await ex.execute_signal(_signal())
+        finally:
+            ks_module.kill_switch.reset_for_testing()
+
+        assert result.success is True
+        assert result.filled_quantity == 0.5
+        assert result.status.value == "partial"
+        tracker.add_position.assert_awaited_once()
+        position = tracker.add_position.await_args.args[0]
+        assert position.quantity == 0.5
+        assert position.price_unconfirmed is True
+
+    @pytest.mark.asyncio
+    async def test_fill_without_measurable_quantity_remains_explicitly_uncertain(self):
+        """A fill lacking a trustworthy quantity is not reported as zero or success."""
+        from types import SimpleNamespace
+
+        import kill_switch as ks_module
+
+        order = SimpleNamespace(order_id="ord-unknown-quantity", status="filled", commission=0.0)
+        ex, tracker = _executor(order)
+        try:
+            result = await ex.execute_signal(_signal())
+        finally:
+            ks_module.kill_switch.reset_for_testing()
+
+        assert result.success is False
+        assert result.status.value == "uncertain"
+        assert result.filled_quantity is None
+        tracker.add_position.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_string_commission_is_normalized_for_result_and_position(self):
+        """Connector numeric strings are accepted as measured commission."""
+        import kill_switch as ks_module
+
+        order = _filled_order(fill_price=3300.0)
+        order.commission = "0.25"
+        ex, tracker = _executor(order)
+        try:
+            result = await ex.execute_signal(_signal())
+        finally:
+            ks_module.kill_switch.reset_for_testing()
+
+        assert result.commission == 0.25
+        position = tracker.add_position.await_args.args[0]
+        assert position.commission == 0.25
+        assert position.commission_unconfirmed is False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("commission", ["not-a-number", float("nan"), float("inf"), float("-inf")])
+    async def test_unusable_commission_is_explicitly_unknown_without_losing_fill(self, commission):
+        """Bad fee metadata must not throw after execution or masquerade as zero."""
+        import kill_switch as ks_module
+
+        order = _filled_order(fill_price=3300.0)
+        order.commission = commission
+        ex, tracker = _executor(order)
+        try:
+            result = await ex.execute_signal(_signal())
+        finally:
+            ks_module.kill_switch.reset_for_testing()
+
+        assert result.success is True
+        assert result.commission is None
+        tracker.add_position.assert_awaited_once()
+        position = tracker.add_position.await_args.args[0]
+        assert position.commission is None
+        assert position.commission_unconfirmed is True
+
+    @pytest.mark.asyncio
+    async def test_missing_commission_attribute_keeps_fill_tracked_and_marks_fee_unknown(self):
+        """A missing connector field is not a reason to abandon confirmed exposure."""
+        from types import SimpleNamespace
+
+        import kill_switch as ks_module
+
+        order = SimpleNamespace(
+            order_id="ord-no-commission",
+            status="filled",
+            filled_quantity=1.0,
+            average_fill_price=3300.0,
+        )
+        ex, tracker = _executor(order)
+        try:
+            result = await ex.execute_signal(_signal())
+        finally:
+            ks_module.kill_switch.reset_for_testing()
+
+        assert result.success is True
+        assert result.commission is None
+        tracker.add_position.assert_awaited_once()
+        position = tracker.add_position.await_args.args[0]
+        assert position.commission is None
+        assert position.commission_unconfirmed is True
+
+    @pytest.mark.asyncio
+    async def test_commission_accessor_error_keeps_fill_tracked_and_marks_fee_unknown(self):
+        """An adapter property failure after a broker fill cannot escape bookkeeping."""
+        import kill_switch as ks_module
+
+        class _BrokenCommissionOrder:
+            order_id = "ord-commission-accessor-error"
+            status = "filled"
+            filled_quantity = 1.0
+            average_fill_price = 3300.0
+
+            @property
+            def commission(self):
+                raise RuntimeError("fee report unavailable")
+
+        ex, tracker = _executor(_BrokenCommissionOrder())
+        try:
+            result = await ex.execute_signal(_signal())
+        finally:
+            ks_module.kill_switch.reset_for_testing()
+
+        assert result.success is True
+        assert result.commission is None
+        tracker.add_position.assert_awaited_once()
+        assert tracker.add_position.await_args.args[0].commission_unconfirmed is True
 
 
 @pytest.mark.unit

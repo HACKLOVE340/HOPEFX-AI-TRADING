@@ -139,8 +139,8 @@ COMPOSE_EXEMPTIONS: frozenset[str] = frozenset(
     }
 )
 
-# Variables that are known CI-only secrets (set via GitHub Actions secrets,
-# not in .env.example — they are never used in production containers).
+# Variables that are known CI-only inputs (set by GitHub Actions or the workflow,
+# not in .env.example — they are never used as production application settings).
 CI_SECRET_EXEMPTIONS: frozenset[str] = frozenset(
     {
         # GitHub Actions built-in variables
@@ -246,6 +246,9 @@ CI_SECRET_EXEMPTIONS: frozenset[str] = frozenset(
         "BUILDX_CACHE_TO",  # BuildKit cache destination for layer caching
         "COMPOSE_DOCKER_CLI_BUILD",  # enables Docker CLI BuildKit integration
         "DOCKER_BUILDKIT",  # enables BuildKit for docker build commands
+        # Deployment evidence packaging inputs (a workflow file path and job-result JSON).
+        "EVIDENCE_SCRIPT",
+        "TEST_CONCLUSIONS_JSON",
     }
 )
 

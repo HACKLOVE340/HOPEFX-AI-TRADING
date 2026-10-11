@@ -99,12 +99,13 @@ class TestCheckModelStaleness:
         (tmp_path / "registry.json").write_text(
             json.dumps(
                 {
+                    "active_version": "v1",
                     "versions": {
                         "v1": {
                             "sha256": digest,
                             "trained_at": datetime.now(timezone.utc).isoformat(),
                         }
-                    }
+                    },
                 }
             ),
             encoding="utf-8",
@@ -128,12 +129,13 @@ class TestCheckModelStaleness:
         (tmp_path / "registry.json").write_text(
             json.dumps(
                 {
+                    "active_version": "v1",
                     "versions": {
                         "v1": {
                             "sha256": hashlib.sha256(b"x").hexdigest(),
                             "trained_at": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(),
                         }
-                    }
+                    },
                 }
             ),
             encoding="utf-8",

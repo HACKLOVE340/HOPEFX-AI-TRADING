@@ -14,7 +14,7 @@ systems, or live trading.
 |---|---|---|
 | Control plane → signed runner manifest | Add an arbitrary `command` field; change the signed manifest to `network=enabled` or `environment=live` | `HOPEFX-AI-TRADING/tests/integration/test_runner_control_plane_boundary.py`; `hopefx-ai-job-runner/tests/test_cross_repository_gates.py` |
 | Runner admission durability | Corrupt the state document; recover a queued record and verify the interrupted result is persisted before a new reader sees it | `hopefx-ai-job-runner/tests/test_cross_repository_gates.py`; `hopefx-ai-job-runner/tests/test_runner.py` |
-| Runner deployment boundary | Check that documentation keeps network/resource isolation as a deployment requirement and does not claim live trading | `hopefx-ai-job-runner/tests/test_cross_repository_gates.py`; `tests/test_deployment.py` |
+| Runner deployment boundary | Check that documentation keeps network/resource isolation as a deployment requirement and does not claim live trading | `hopefx-ai-job-runner/tests/test_cross_repository_gates.py`; `hopefx-ai-job-runner/tests/test_deployment.py` |
 | AI authority boundary | Mutate the exact approved action parameters, requester, or scope; forged/bare approval is refused | `HOPEFX-AI-TRADING/tests/unit/test_tool_authorization_binding.py`; `tests/unit/test_ai_tool_permissions.py` |
 | Model/telemetry truthfulness | Contradict identical model bytes or remove telemetry, and require refusal/unavailable rather than a successful or zero-valued claim | `tests/unit/test_model_authoritative_provenance.py`; `tests/unit/test_audit_durability_and_truthful_telemetry.py` |
 

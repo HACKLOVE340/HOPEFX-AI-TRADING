@@ -2987,7 +2987,10 @@ def _p_meta_registry_agree() -> tuple[str, str]:
     keeps a training date, and nothing had ever compared them.
     """
     try:
-        from datetime import datetime
+        from datetime import datetime, timezone
+
+        if not _exists("ml/saved_models/advanced_oos.pkl"):
+            return UNVERIFIED, "the active artifact could not be measured"
 
         import ml.inference_engine as ie
 
@@ -2998,10 +3001,16 @@ def _p_meta_registry_agree() -> tuple[str, str]:
         if provenance is None:
             return UNVERIFIED, f"no sha-bound provenance to compare against: {why}"
         meta = ie.InferenceEngine()._load_meta() or {}
-        raw = meta.get("validated_at") or meta.get("trained_at")
+        raw = meta.get("trained_at")
         if not raw:
-            return UNVERIFIED, "the meta file states no training date — nothing to compare"
-        meta_at = datetime.fromisoformat(str(raw).replace("Z", "+00:00")).timestamp()
+            return UNVERIFIED, "the meta file states no trained_at timestamp — validation time is not training evidence"
+        try:
+            meta_dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        except (TypeError, ValueError) as exc:
+            return UNVERIFIED, f"the meta trained_at timestamp is malformed ({type(exc).__name__})"
+        if meta_dt.tzinfo is None:
+            meta_dt = meta_dt.replace(tzinfo=timezone.utc)
+        meta_at = meta_dt.timestamp()
         gap_days = abs(meta_at - provenance) / 86_400.0
         if gap_days <= 1.0:
             return FIXED, f"the meta file and the registry agree to within {gap_days:.1f} day(s)"
@@ -3556,34 +3565,21 @@ FINDINGS: list[Finding] = [
     ),
     Finding(
         "MODEL-PROVENANCE-DISAGREES",
-        "Two records disagree by nearly three months about when the same bytes were trained",
+        "A validation timestamp could be mistaken for the model's training timestamp",
         "OWNER",
         "ML",
-        "This session, 2026-09-14 — surfaced by fixing MODEL-AGE-IS-MTIME",
-        "`advanced_oos_meta.json` gives `validated_at` 2026-06-26; the earliest `registry.json` "
-        "version carrying the artifact's sha256 gives 2026-04-01 — the same bytes, and the probe "
-        "above states today's gap rather than a figure typed here that would drift. "
-        "Nothing had ever compared them, and the mtime the staleness gate used to read (0.69 "
-        "days) agreed with neither, which is why the disagreement was invisible. It is now "
-        "visible in one payload: `health()` reports `last_trained_at` 2026-06-26 from the meta "
-        "file beside `model_age_days` 166.75 from the registry, and `MlSafetyStrip.tsx` renders "
-        'the former as "Trained: 26/06/2026" next to a stale badge — an operator reading that '
-        "screen saw a model trained twelve weeks ago flagged stale at twenty-four. Engineering "
-        "has done what it can without deciding: `health()` now also reports "
-        "`model_provenance_at`, the timestamp the gate actually blocked on, so the age it "
-        "enforces is attributable rather than a third unexplained figure — and both screens that "
-        "render a training date (`MlSafetyStrip.tsx`, `ModelHealthWorkspace.tsx`) now show THAT "
-        "date, falling back to the meta file's only when the gate reports no provenance, so the "
-        "date on screen is the one the platform acted on. Which record is right "
-        "is an ML-side call — most likely `validated_at` means validated rather than trained, in "
-        "which case the artifact needs a real `trained_at` — and picking one silently would be "
-        "engineering deciding what a model's age means.",
-        "tests/unit/test_health_states_one_model_age.py — three tests, red before the fix: the "
-        "payload must name the timestamp the gate used, the age must be arithmetic on it, and "
-        "unusable provenance must be reported as unknown WITH a reason rather than omitted. "
-        "frontend/src/test/the_trained_date_matches_the_staleness_claim.test.tsx — three more, "
-        "for the screen: it must prefer the gate's date, fall back to the meta file's when there "
-        "is none, and show nothing rather than a wrong date when neither is known.",
+        "This session, 2026-10-11 — independent review found the probe preferred validated_at",
+        "The probe previously selected `validated_at` before `trained_at`, so validation time "
+        "could be mistaken for when the artifact was trained. It now compares only the sidecar's "
+        "`trained_at` with sha-bound active-registry provenance; absent or malformed training "
+        "timestamps return UNVERIFIED, never FIXED. Regression tests prove a validation-only "
+        "sidecar cannot close the finding and a disagreeing `validated_at` cannot override a "
+        "matching `trained_at`. The current trained-at evidence agrees; the model's separate "
+        "freshness decision remains measured by MODEL-166-DAYS-OLD. Historical non-authoritative "
+        "registry rows do not determine the active model's age.",
+        "tests/unit/test_correction_register_gate.py — validation-only metadata is UNVERIFIED, "
+        "matching trained_at is FIXED regardless of validated_at, and malformed trained_at is "
+        "UNVERIFIED.",
         "python scripts/correction_register.py --id MODEL-PROVENANCE-DISAGREES",
         _p_meta_registry_agree,
         [S_TDD, S_VBC],
@@ -3594,22 +3590,16 @@ FINDINGS: list[Finding] = [
         "OWNER",
         "ML",
         "This session, 2026-09-14 — surfaced by fixing MODEL-AGE-IS-MTIME",
-        "Not a new defect; a fact the old gate was hiding. With age read from the artifact's "
-        "sha256-bound provenance rather than its mtime, the committed advanced_oos.pkl measures "
-        "166 days old against MODEL_MAX_AGE_DAYS=30, while the mtime the gate used to read said "
-        "0.69 days — the file having been written by the clone. Four registry versions "
-        "(advanced_oos_v1/v2, xgb_horizon5_v1/v3) carry the SAME sha256, so the bytes have not "
-        "changed since 2026-04-01 whatever they were re-registered as; even taking the latest of "
-        "those four (2026-06-26) the model is 80 days old, so it is past the limit on any "
-        "reading. STALE_MODEL_BLOCK defaults to true, so with this fix in place inference is "
-        "refused until the situation is resolved. That is the gate doing its job, and it is why "
-        "this is recorded rather than quietly worked around: lowering the check or raising "
-        "MODEL_MAX_AGE_DAYS to make the platform trade again would restore exactly the behaviour "
-        "the fix removed. Three ways out, and all three are the owner's to choose: retrain and "
-        "register a model; decide 30 days is the wrong limit for this strategy and change it "
-        "deliberately, with the reason recorded; or run with MODEL_MAX_AGE_DAYS=0 in a "
-        "non-trading deployment. This entry reports OWNER until the measured age is inside the "
-        "limit, and it cannot be closed by editing a document.",
+        "The active model's age is measured at runtime from sha-bound `trained_at` provenance, "
+        "not file mtime or non-authoritative historical registry rows. The current artifact "
+        "exceeds the 30-day policy; the probe prints the current age rather than freezing a number "
+        "in this explanation. `STALE_MODEL_BLOCK` defaults to true, so inference is refused until "
+        "the owner resolves the finding. Lowering the check or raising `MODEL_MAX_AGE_DAYS` to "
+        "make the platform trade again would restore the behaviour the fix removed. The owner "
+        "may retrain and register a model, deliberately change the limit with its rationale "
+        "recorded, or use `MODEL_MAX_AGE_DAYS=0` only in a non-trading deployment. This entry "
+        "remains OWNER while the measured age exceeds the limit and cannot be closed by editing "
+        "a document.",
         "No test — a test asserting the model is fresh would fail for a true reason and be "
         "deleted. The probe measures the shipped artifact directly, so it closes itself when a "
         "current model is registered.",
@@ -5994,6 +5984,58 @@ def cmd_markdown(rows: list[tuple[Finding, str, str]]) -> None:
             print()
 
 
+RETAINED_OWNER_DECISIONS: dict[str, tuple[str, str]] = {
+    "A9": (FIXED, "duplicate-fill behavior remains an owner-selected money-path decision"),
+    "F61/F107": (PARTIAL, "OANDA venue verification remains owner-blocked"),
+    "F178/F98": (FIXED, "the deployed Kubernetes tree remains owner-selected"),
+    "WALLET-DEAD": (FIXED, "enabling the withdrawal path remains owner-controlled"),
+}
+
+
+def _owner_decision_error(rows: list[tuple[Finding, str, str]], body: str) -> str | None:
+    """Require §4 to equal live OWNER findings plus the reviewed retained decisions."""
+    heading = "## 4. Owner decisions"
+    if body.count(heading) != 1:
+        return "owner-decision section is missing or duplicated"
+    section = body.split(heading, 1)[1].split("\n## ", 1)[0]
+    listed_rows = re.findall(r"^\|\s*\*\*([^*]+)\*\*\s*\|", section, re.MULTILINE)
+    listed = set(listed_rows)
+    if len(listed_rows) != len(listed):
+        return "owner-decision section contains duplicate IDs"
+    if not listed:
+        return "owner-decision section contains no decision rows"
+
+    status_by_id = {finding.id: status for finding, status, _ in rows}
+    measured = {finding_id for finding_id, status in status_by_id.items() if status == OWNER}
+    missing_findings = measured - listed
+    if missing_findings:
+        return f"owner-decision section omits measured OWNER finding(s): {', '.join(sorted(missing_findings))}"
+
+    expected_stale = set(RETAINED_OWNER_DECISIONS)
+    stale = listed - measured
+    unapproved = stale - expected_stale
+    missing_retained = expected_stale - stale
+    if unapproved or missing_retained:
+        details = []
+        if unapproved:
+            details.append(f"unapproved/stale row(s): {', '.join(sorted(unapproved))}")
+        if missing_retained:
+            details.append(f"missing retained decision(s): {', '.join(sorted(missing_retained))}")
+        return "owner-decision section does not match its allowlist (" + "; ".join(details) + ")"
+
+    for finding_id, (expected_status, rationale) in RETAINED_OWNER_DECISIONS.items():
+        if finding_id not in status_by_id:
+            return f"retained owner decision {finding_id} has no measured finding ({rationale})"
+        actual_status = status_by_id[finding_id]
+        if actual_status != expected_status:
+            return (
+                f"retained owner decision {finding_id} changed status from {expected_status} "
+                f"to {actual_status}; review its exception ({rationale})"
+            )
+
+    return None
+
+
 def cmd_check(rows: list[tuple[Finding, str, str]], path: Path = REGISTER) -> int:
     """Fail if the register document disagrees with the probes.
 
@@ -6027,6 +6069,10 @@ def cmd_check(rows: list[tuple[Finding, str, str]], path: Path = REGISTER) -> in
     missing = [f.id for f, _, _ in rows if f"#### {f.id} ·" not in body]
     if missing:
         print(f"STALE — {len(missing)} finding(s) tracked here but absent from the register: {', '.join(missing)}")
+        return 1
+    owner_error = _owner_decision_error(rows, body)
+    if owner_error:
+        print(f"STALE — {owner_error}")
         return 1
     print(
         f"correction register: {len(rows)} findings · OPEN {c[OPEN]} · PARTIAL {c[PARTIAL]} "

@@ -77,6 +77,44 @@ class ApprovalRef:
 ApprovalBinding = ApprovalRef
 
 
+@dataclass(frozen=True)
+class ApprovalInvocationContext:
+    """Server-created binding context for one ToolBus invocation.
+
+    Callers must build this only after authenticating the requester and resolving
+    the account/tenant scope. The bus independently compares the stored canonical
+    parameter digest with the actual handler arguments before it reviews or
+    consumes an approval.
+    """
+
+    requester: str
+    scope: str
+    parameters_hash: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.requester, str) or not self.requester.strip() or len(self.requester) > 128:
+            raise ValueError("approval invocation requester is invalid")
+        if not isinstance(self.scope, str) or not self.scope.strip() or len(self.scope) > 128:
+            raise ValueError("approval invocation scope is invalid")
+        if (
+            not isinstance(self.parameters_hash, str)
+            or len(self.parameters_hash) != 64
+            or any(character not in "0123456789abcdef" for character in self.parameters_hash)
+        ):
+            raise ValueError("approval invocation parameter hash is invalid")
+
+    @classmethod
+    def from_parameters(
+        cls,
+        *,
+        requester: str,
+        scope: str,
+        parameters: Mapping[str, Any],
+    ) -> ApprovalInvocationContext:
+        """Build the binding from authenticated identity and canonical arguments."""
+        return cls(requester=requester, scope=scope, parameters_hash=parameters_hash(parameters))
+
+
 def _canonical_json(value: object) -> str:
     """Return deterministic JSON or refuse data that cannot be safely hashed."""
 
@@ -255,6 +293,49 @@ class ToolPermissionRegistry:
             return False
         return stored_binding_matches and hmac.compare_digest(approval.binding_hash, expected_binding)
 
+    def consume_approval(
+        self,
+        tool_name: str,
+        *,
+        parameters: Mapping[str, Any],
+        requester: str,
+        scope: str,
+        approval: ApprovalRef | None,
+    ) -> bool:
+        """Atomically spend a verified approval immediately before dispatch."""
+        if type(approval) is not ApprovalRef:
+            return False
+        try:
+            expected_params = parameters_hash(parameters)
+            expected_binding = authorization_binding_hash(tool_name, parameters, requester, scope)
+        except (TypeError, ValueError):
+            return False
+        if (
+            approval.action != tool_name
+            or approval.parameters_hash != expected_params
+            or approval.requester != requester
+            or approval.scope != scope
+            or not hmac.compare_digest(approval.binding_hash, expected_binding)
+        ):
+            return False
+        try:
+            return self._approval_store.consume(
+                ref=approval.ref,
+                action=tool_name,
+                parameters_hash=expected_params,
+                requester=requester,
+                scope=scope,
+                binding_hash=expected_binding,
+                now=self._clock(),
+            )
+        except (ApprovalStorageError, TypeError, ValueError):
+            return False
+
+    def approval_required(self, tool_name: str) -> bool:
+        """Whether this registered tool needs a durable human approval."""
+        permission = self._permissions.get(tool_name)
+        return permission is not None and self._requires_approval(permission)
+
     @staticmethod
     def _requires_approval(permission: ToolPermission) -> bool:
         return permission.requires_approval or permission.risk in {ToolRisk.LIVE_TRADING, ToolRisk.IRREVERSIBLE}
@@ -303,6 +384,7 @@ class ToolPermissionRegistry:
 
 __all__ = [
     "ApprovalBinding",
+    "ApprovalInvocationContext",
     "ApprovalRef",
     "ToolPermission",
     "ToolPermissionRegistry",

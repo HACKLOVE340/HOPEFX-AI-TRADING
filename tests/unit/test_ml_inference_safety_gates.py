@@ -83,13 +83,14 @@ def _age(path, days):
     (path.parent / "registry.json").write_text(
         json.dumps(
             {
+                "active_version": "v1",
                 "versions": {
                     "v1": {
                         "file": path.name,
                         "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                         "trained_at": trained.isoformat(),
                     }
-                }
+                },
             }
         ),
         encoding="utf-8",

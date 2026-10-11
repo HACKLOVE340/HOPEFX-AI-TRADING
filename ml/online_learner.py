@@ -59,9 +59,9 @@ _ONLINE_FEATURE_SCHEMA_NAMES = tuple(
     + ["return_volatility_20", "news_sentiment_score", "micro_ofi", "macro_impact_score_now", "macro_is_blackout"]
 )
 _ONLINE_FEATURE_SCHEMA_HASH = hashlib.sha256(
-    (f"v{_ONLINE_FEATURE_SCHEMA_VERSION}|h{_ONLINE_TARGET_HORIZON_BARS}|" + "|".join(_ONLINE_FEATURE_SCHEMA_NAMES)).encode(
-        "utf-8"
-    )
+    (
+        f"v{_ONLINE_FEATURE_SCHEMA_VERSION}|h{_ONLINE_TARGET_HORIZON_BARS}|" + "|".join(_ONLINE_FEATURE_SCHEMA_NAMES)
+    ).encode("utf-8")
 ).hexdigest()
 _ONLINE_FEATURE_COUNT = len(_ONLINE_FEATURE_SCHEMA_NAMES)
 

@@ -983,8 +983,7 @@ def _predict_advanced(
         # every other "there is no model" path in this file already uses, so a
         # caller cannot mistake it for a score.
         logger.warning(
-            "_predict_advanced: %s returned neutral without scoring — "
-            "not blending an unmeasured probability",
+            "_predict_advanced: %s returned neutral without scoring — not blending an unmeasured probability",
             symbol,
         )
         return 0.5, "none"
@@ -1138,7 +1137,11 @@ def _compute_ml_probability(
             or not np.isfinite(probability)
             or not 0.0 <= float(probability) <= 1.0
         ):
-            reason = result.get("reason", "missing measured quality-gated prediction") if isinstance(result, dict) else "invalid prediction result"
+            reason = (
+                result.get("reason", "missing measured quality-gated prediction")
+                if isinstance(result, dict)
+                else "invalid prediction result"
+            )
             logger.warning("Inference refused for %s — %s", symbol, reason)
             return 0.5, "none"
         return float(probability), model_version

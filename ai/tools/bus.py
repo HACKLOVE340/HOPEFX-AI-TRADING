@@ -35,7 +35,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from ai.gateway import audit
-from core.ai_tool_permissions import ToolPermissionRegistry
+from core.ai_tool_permissions import ApprovalInvocationContext, ApprovalRef, ToolPermissionRegistry, parameters_hash
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +106,7 @@ class _Registered:
 #: Keys the permission gate computes for itself. A caller may not supply them
 #: as tool parameters — see the note in `invoke`.
 _RESERVED_CONTEXT_KEYS: frozenset[str] = frozenset(
-    {"action", "allowed_actions", "tool", "allowed_tools", "approved_by"}
+    {"action", "allowed_actions", "tool", "allowed_tools", "approved_by", "approval_context"}
 )
 
 
@@ -154,14 +154,39 @@ class ToolBus:
         *,
         operator: str,
         allowed_actions: set[str] | None = None,
-        approved: bool = False,
+        approved: bool | ApprovalRef = False,
+        approval_context: ApprovalInvocationContext | None = None,
         **context: Any,
     ) -> ToolResult:
-        """Run `tool`, or raise ToolDenied. Both gates are consulted first."""
+        """Run `tool`, or raise ToolDenied. Both gates precede one-use dispatch.
+
+        `approval_context` is a server-created value: requester and account scope
+        must come from authenticated request state, never from model arguments.
+        Its canonical parameter digest must equal the actual handler arguments.
+        """
         reason_codes: list[str] = []
 
         # Gate 1 -- may this tool be used at all, at this risk tier?
-        review = self._registry.review(tool, approved=approved, live_mode=self._live_mode)
+        binding: dict[str, Any] = {}
+        if isinstance(approved, ApprovalRef) and type(approval_context) is ApprovalInvocationContext:
+            try:
+                actual_parameters_hash = parameters_hash(context)
+            except (TypeError, ValueError):
+                actual_parameters_hash = ""
+            if approval_context.requester != operator or approval_context.parameters_hash != actual_parameters_hash:
+                self._record_refusal(tool, operator, ("approval_binding_mismatch",))
+                raise ToolDenied(("approval_binding_mismatch",), f"{tool}: approval context does not match invocation")
+            binding = {
+                "parameters": context,
+                "requester": approval_context.requester,
+                "scope": approval_context.scope,
+            }
+        review = self._registry.review(
+            tool,
+            approved=approved,
+            live_mode=self._live_mode,
+            **binding,
+        )
         if not review.allowed:
             reason_codes.extend(review.reason_codes)
             self._record_refusal(tool, operator, tuple(reason_codes))
@@ -226,13 +251,35 @@ class ToolBus:
             self._record_refusal(tool, operator, tuple(reason_codes))
             raise ToolDenied(tuple(reason_codes), f"{tool}: {getattr(result, 'reason', 'refused')}")
 
+        approval_consumed = False
+        if self._registry.approval_required(tool):
+            if type(approved) is not ApprovalRef or type(approval_context) is not ApprovalInvocationContext:
+                # Gate 1 should already refuse this shape. Keep the dispatch
+                # boundary independently fail-closed if its contract changes.
+                self._record_refusal(tool, operator, ("approval_binding_required",))
+                raise ToolDenied(("approval_binding_required",), f"{tool}: durable approval context is required")
+            approval_consumed = self._registry.consume_approval(
+                tool,
+                parameters=context,
+                requester=approval_context.requester,
+                scope=approval_context.scope,
+                approval=approved,
+            )
+            if not approval_consumed:
+                self._record_refusal(tool, operator, ("approval_consumed_or_unavailable",))
+                raise ToolDenied(
+                    ("approval_consumed_or_unavailable",),
+                    f"{tool}: approval could not be atomically consumed",
+                )
+
         # The authenticated operator, for handlers that asked for it. Appended
         # after `context` so a caller cannot displace it — and it could not
         # anyway, since `operator` binds to this method's own parameter.
         # A paper/live/irreversible tool is consequential even when the
         # handler itself is a local adapter. Acknowledgement must precede the
         # handler so a sink outage cannot become an unaudited action.
-        self._record(tool, operator, True, ("permission_granted",))
+        success_reasons = ("permission_granted", "approval_consumed") if approval_consumed else ("permission_granted",)
+        self._record(tool, operator, True, success_reasons)
         if registered.wants_operator:
             value = registered.handler(**context, operator=operator)
         else:

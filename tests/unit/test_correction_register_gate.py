@@ -580,12 +580,12 @@ def test_the_starvation_harness_actually_starves():
 
 
 def test_section_four_lists_exactly_the_owner_findings():
-    """The register's prose and its probes must name the same owner decisions.
+    """§4 must equal live OWNER findings plus only explicitly retained decisions.
 
-    §4 says what each owner choice *is*; the probes say which findings are
-    waiting on one. Nothing checked the two against each other, so §4 carried
-    five rows while the register measured six — a reader working the owner's
-    queue from §4 would never have seen the sixth.
+    These four rows intentionally outlive their original finding statuses because
+    the associated venue, deployment, or money-path choices remain owner-owned.
+    The expected measured status is pinned so a change forces this rationale to
+    be reviewed instead of silently broadening the exception.
     """
     import re
     from pathlib import Path
@@ -600,19 +600,43 @@ def test_section_four_lists_exactly_the_owner_findings():
     assert listed, "§4's table is empty — this test would otherwise assert nothing"
 
     measured = {f.id for f in cr.FINDINGS if f.measure()[0] == cr.OWNER}
-    known = {f.id for f in cr.FINDINGS}
+    retained_owner_decisions = cr.RETAINED_OWNER_DECISIONS
 
     assert measured - listed == set(), (
         f"owner findings missing from §4: {sorted(measured - listed)} — the owner works their "
         "queue from this table, so a decision absent from it is a decision nobody is asked to make"
     )
-    # The reverse does NOT hold, deliberately. A decision can outlive the status
-    # of the finding that surfaced it: F61/F107 measures PARTIAL and F178/F98
-    # measures FIXED, while "build the OANDA adapter now?" and "which k8s tree is
-    # real?" are both still the owner's to answer. What must hold is that every
-    # row names a finding the register actually knows, so a renamed or dropped id
-    # cannot sit here pointing at nothing.
-    assert listed - known == set(), f"§4 names findings the register does not track: {sorted(listed - known)}"
+    stale = listed - measured
+    expected_stale = set(retained_owner_decisions)
+    assert stale == expected_stale, (
+        f"§4 contains stale/unapproved owner rows: {sorted(stale - expected_stale)}; "
+        f"missing explicitly retained rows: {sorted(expected_stale - stale)}"
+    )
+    findings = {f.id: f for f in cr.FINDINGS}
+    for finding_id, (expected_status, rationale) in retained_owner_decisions.items():
+        assert finding_id in findings, f"retained decision {finding_id} no longer has a measured finding"
+        actual_status = findings[finding_id].measure()[0]
+        assert actual_status == expected_status, (
+            f"retained decision {finding_id} changed from {expected_status} to {actual_status}; "
+            f"reassess its exception: {rationale}"
+        )
+    assert listed == measured | expected_stale, "§4 has an unknown or unapproved row"
+
+
+def test_production_cli_refuses_an_injected_unapproved_owner_row(register_copy):
+    """The executable --check gate, not only this test, owns the §4 allowlist."""
+    copy, original = register_copy
+    heading = "## 4. Owner decisions"
+    assert heading in original, "the source register must retain its owner section"
+    injected = "| **INJECTED-UNAPPROVED** | test-only row that must never pass the gate |"
+    copy.write_text(original.replace(heading, f"{heading}\n\n{injected}", 1), encoding="utf-8")
+
+    result = _check(copy)
+    assert result.returncode != 0, (
+        "correction_register.py --check accepted an unapproved owner decision row; "
+        f"stdout={result.stdout!r} stderr={result.stderr!r}"
+    )
+    assert "owner" in (result.stdout + result.stderr).lower()
 
 
 def test_the_documents_prose_sections_survive_a_regeneration():
@@ -675,3 +699,90 @@ def test_the_splice_refuses_a_document_it_cannot_find_the_block_in():
     cr = _register_module()
     with _pytest.raises(ValueError, match="no generated block"):
         cr.splice("## 1. Only prose here\n\nnothing generated\n", "body")
+
+
+def test_validation_timestamp_alone_cannot_close_training_provenance_finding(tmp_path, monkeypatch):
+    """A matching validation date is not evidence of when the model was trained."""
+    from datetime import datetime, timezone
+
+    sys.path.insert(0, str(ROOT))
+    try:
+        import ml.inference_engine as ie
+        import scripts.correction_register as cr
+
+        artifact = tmp_path / "advanced_oos.pkl"
+        artifact.write_bytes(b"isolated provenance fixture")
+        registry_time = datetime(2026, 6, 26, 22, 30, tzinfo=timezone.utc).timestamp()
+        monkeypatch.setattr(cr, "_exists", lambda _path: True)
+        monkeypatch.setattr(ie, "_saved", lambda _name: artifact)
+        monkeypatch.setattr(ie, "_model_training_time", lambda _path: (registry_time, ""))
+        monkeypatch.setattr(
+            ie.InferenceEngine,
+            "_load_meta",
+            lambda _self: {"validated_at": "2026-06-26T22:30:00+00:00"},
+        )
+
+        status, evidence = cr._p_meta_registry_agree()
+
+        assert status == cr.UNVERIFIED, f"validated_at was treated as trained_at: {status} — {evidence}"
+        assert "trained_at" in evidence
+    finally:
+        sys.path.remove(str(ROOT))
+
+
+def test_training_provenance_probe_uses_trained_at_not_validation_time(tmp_path, monkeypatch):
+    """A disagreeing validation date must not override matching training evidence."""
+    from datetime import datetime, timezone
+
+    sys.path.insert(0, str(ROOT))
+    try:
+        import ml.inference_engine as ie
+        import scripts.correction_register as cr
+
+        artifact = tmp_path / "advanced_oos.pkl"
+        artifact.write_bytes(b"isolated provenance fixture")
+        registry_time = datetime(2026, 6, 26, 22, 30, tzinfo=timezone.utc).timestamp()
+        monkeypatch.setattr(cr, "_exists", lambda _path: True)
+        monkeypatch.setattr(ie, "_saved", lambda _name: artifact)
+        monkeypatch.setattr(ie, "_model_training_time", lambda _path: (registry_time, ""))
+        monkeypatch.setattr(
+            ie.InferenceEngine,
+            "_load_meta",
+            lambda _self: {
+                "trained_at": "2026-06-26T22:30:00+00:00",
+                "validated_at": "2025-01-01T00:00:00+00:00",
+            },
+        )
+
+        status, evidence = cr._p_meta_registry_agree()
+
+        assert status == cr.FIXED, f"trained_at agreement was not measured: {status} — {evidence}"
+        assert "agree" in evidence
+    finally:
+        sys.path.remove(str(ROOT))
+
+
+def test_malformed_training_timestamp_is_unverified(tmp_path, monkeypatch):
+    """An invalid trained_at string is not accepted as provenance evidence."""
+    sys.path.insert(0, str(ROOT))
+    try:
+        import ml.inference_engine as ie
+        import scripts.correction_register as cr
+
+        artifact = tmp_path / "advanced_oos.pkl"
+        artifact.write_bytes(b"isolated provenance fixture")
+        monkeypatch.setattr(cr, "_exists", lambda _path: True)
+        monkeypatch.setattr(ie, "_saved", lambda _name: artifact)
+        monkeypatch.setattr(ie, "_model_training_time", lambda _path: (1_782_509_400.0, ""))
+        monkeypatch.setattr(
+            ie.InferenceEngine,
+            "_load_meta",
+            lambda _self: {"trained_at": "not-a-timestamp", "validated_at": "2026-06-26T22:30:00Z"},
+        )
+
+        status, evidence = cr._p_meta_registry_agree()
+
+        assert status == cr.UNVERIFIED, f"malformed trained_at was accepted: {status} — {evidence}"
+        assert "trained_at" in evidence
+    finally:
+        sys.path.remove(str(ROOT))

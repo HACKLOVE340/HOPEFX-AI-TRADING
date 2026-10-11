@@ -114,9 +114,7 @@ class OandaPaperClock:
             # A stamp with no connection marker (seed file, hand edit) is not
             # evidence of a running clock. Discard it, so the clock restarts on
             # this real connection. Conservative: the live gate cannot open early.
-            if not existing.get("requires_real_account", False) and not existing.get(
-                "verified_by_connection", False
-            ):
+            if not existing.get("requires_real_account", False) and not existing.get("verified_by_connection", False):
                 logger.warning(
                     "OandaPaperClock: ignoring unverified stamp at %s; clock restarts on this connection",
                     self._stamp_path,
