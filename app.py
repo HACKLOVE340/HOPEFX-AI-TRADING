@@ -251,6 +251,22 @@ app = FastAPI(
     ],
 )
 
+# Served-artifact contract: the built ``frontend/`` SPA copied to ``static/``
+# is the only production web application at ``/``. The dashboard and mobile
+# clients remain compatibility adapters; neither may silently become the root
+# application when the canonical build is absent.
+CANONICAL_FRONTEND_ARTIFACT = "frontend/dist"
+CANONICAL_FRONTEND_MOUNT = "/"
+FRONTEND_COMPATIBILITY_ADAPTERS = {
+    "dashboard": "/godmode/",
+    "mobile-app": "/api/",
+}
+app.state.frontend_surface_contract = {
+    "canonical_artifact": CANONICAL_FRONTEND_ARTIFACT,
+    "canonical_mount": CANONICAL_FRONTEND_MOUNT,
+    "compatibility_adapters": FRONTEND_COMPATIBILITY_ADAPTERS,
+}
+
 # All router registrations extracted to core/router_registry.py
 from core.router_registry import register_routers as _register_routers
 

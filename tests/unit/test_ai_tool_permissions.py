@@ -37,8 +37,20 @@ def test_live_trading_requires_approval_and_live_mode() -> None:
     registry = _registry()
 
     assert registry.review("live.order").reason_codes == ("human_approval_required",)
-    assert registry.review("live.order", approved=True).reason_codes == ("live_tool_requires_live_mode",)
-    assert registry.review("live.order", approved=True, live_mode=True).allowed is True
+    approval = registry.issue_approval(
+        "live.order",
+        parameters={"symbol": "XAUUSD"},
+        requester="operator-1",
+        scope="account:paper",
+    )
+    bound = {
+        "approved": approval,
+        "parameters": {"symbol": "XAUUSD"},
+        "requester": "operator-1",
+        "scope": "account:paper",
+    }
+    assert registry.review("live.order", **bound).reason_codes == ("live_tool_requires_live_mode",)
+    assert registry.review("live.order", live_mode=True, **bound).allowed is True
 
 
 def test_irreversible_tools_require_approval() -> None:

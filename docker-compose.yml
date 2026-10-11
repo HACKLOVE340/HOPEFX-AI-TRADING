@@ -18,6 +18,18 @@ services:
         VITE_WS_URL: "${VITE_WS_URL:-}"
         VITE_NUCLEAR_WS_URL: "${VITE_NUCLEAR_WS_URL:-}"
     restart: unless-stopped
+    # Runtime enforcement: production containers are non-root and have no
+    # writable image layer. Only named state volumes and /tmp are writable.
+    user: "1001:1001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:default
+    cap_drop:
+      - ALL
+    pids_limit: 256
     ports:
       - "8000:8000"
     env_file: .env
@@ -145,6 +157,18 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    # Runtime enforcement: production containers are non-root and have no
+    # writable image layer. Only named state volumes and /tmp are writable.
+    user: "1001:1001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:default
+    cap_drop:
+      - ALL
+    pids_limit: 256
     command: ["python", "-m", "core.main_loop"]
     env_file: .env
     environment:
@@ -232,6 +256,18 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    # Runtime enforcement: production containers are non-root and have no
+    # writable image layer. Only named state volumes and /tmp are writable.
+    user: "1001:1001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:default
+    cap_drop:
+      - ALL
+    pids_limit: 256
     command:
       - celery
       - -A
@@ -298,6 +334,18 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    # Runtime enforcement: production containers are non-root and have no
+    # writable image layer. Only named state volumes and /tmp are writable.
+    user: "1001:1001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:default
+    cap_drop:
+      - ALL
+    pids_limit: 256
     command:
       - celery
       - -A

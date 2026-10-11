@@ -12,6 +12,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir --user -r requirements.txt
 
+# The frontend is the sole production web artifact. The dashboard remains a
+# compatibility adapter and is served separately at /godmode/ when present.
+FROM node:20-bookworm-slim AS frontend-builder
+
+WORKDIR /frontend
+COPY frontend/package*.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
 # Production stage
 FROM python:3.11-slim-bookworm AS production
 
@@ -30,6 +40,9 @@ ENV PATH=/home/hopefx/.local/bin:$PATH
 
 # Copy application
 COPY --chown=hopefx:hopefx . .
+# /static is the runtime copy of the canonical frontend/dist artifact declared
+# in frontend/production-artifact.json; dashboard/dist is never the root app.
+COPY --from=frontend-builder --chown=hopefx:hopefx /frontend/dist /app/static
 
 # Switch to non-root
 USER hopefx

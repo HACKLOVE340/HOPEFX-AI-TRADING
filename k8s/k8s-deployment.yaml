@@ -65,8 +65,11 @@ spec:
 
       containers:
         - name: api
-          image: ghcr.io/hacklove340/hopefx-api:latest
-          imagePullPolicy: Always
+          # The checked-in file is a fail-closed template. Release CI replaces
+          # this marker with the one digest verified in both GHCR and Docker Hub
+          # and publishes the rendered manifest as the deployment artifact.
+          image: ghcr.io/hacklove340/hopefx-api@sha256:${HOPEFX_RELEASE_DIGEST}
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
               name: http

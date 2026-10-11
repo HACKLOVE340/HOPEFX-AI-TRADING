@@ -414,7 +414,10 @@ def _draft_ask(full_prompt: str) -> str:
     from ai.gateway.client import GatewayClient, ModelRequest
 
     client = GatewayClient(build_providers())
-    return client.call_sync(ModelRequest(role="reasoning", prompt=full_prompt), operator="admin_jobs.draft").text
+    return client.call_sync(
+        ModelRequest(role="reasoning", prompt=full_prompt, require_durable_audit=False),
+        operator="admin_jobs.draft",
+    ).text
 
 
 def _write_draft(run_id: str, prompt: str, text: str) -> Path:
