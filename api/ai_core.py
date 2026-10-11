@@ -507,7 +507,11 @@ async def ai_core_app_surface(_: TokenPayload = Depends(_viewer)) -> dict[str, A
     """
     from ai.hub.app_surface import describe_app
 
-    return describe_app().summary()
+    surface = describe_app()
+    return {
+        **surface.summary(),
+        **surface.contract(),
+    }
 
 
 @router.get("/summary")
