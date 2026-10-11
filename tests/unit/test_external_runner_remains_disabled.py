@@ -22,7 +22,10 @@ pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[2]
 CANONICAL_COMPOSE = ROOT / "docker-compose.yml"
 RUNNER_URL = "AI_JOB_RUNNER_URL"
+HOSTINGER_COMPOSE = ROOT / "deployments" / "docker-compose.hostinger.yml"
 APP_SOURCE_DIRS = ("api", "ai", "core", "execution", "risk", "ml")
+# The one reviewed bridge that reads the endpoint (see the integration doc).
+ALLOWED_RUNNER_READERS = {"ai/job_runner_client.py"}
 
 
 def _compose() -> dict:
@@ -51,23 +54,34 @@ def test_canonical_compose_does_not_declare_or_attach_an_external_runner():
 
 
 def test_runner_endpoint_has_no_default_or_compose_injection():
-    """No runtime endpoint is configured while the external runner is unreviewed."""
-    env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
-    assert not re.search(rf"^{RUNNER_URL}=", env_example, flags=re.MULTILINE), (
-        f"{RUNNER_URL} must not have a generated/default endpoint"
-    )
+    """The runner URL is declared, but never set to a value by default.
 
-    services = (_compose().get("services") or {})
-    explicit_injections = [
-        service_name
-        for service_name, service in services.items()
-        if RUNNER_URL in (service.get("environment") or {})
-    ]
-    assert not explicit_injections, f"{RUNNER_URL} must not be injected into services: {explicit_injections}"
+    Per docs/audit/AI_CORE_JOB_RUNNER_INTEGRATION_2026-10-10.md the variable is
+    declared with an empty default so the bridge returns 503 until a real runner
+    is deployed. A non-empty default, or Compose injecting a literal endpoint,
+    would be wiring the unreviewed runner by accident.
+    """
+    env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
+    match = re.search(rf"^{RUNNER_URL}=(.*)$", env_example, flags=re.MULTILINE)
+    assert match, f"{RUNNER_URL} should be declared in .env.example (blank)"
+    assert match.group(1).strip() == "", f"{RUNNER_URL} must default to empty in .env.example"
+
+    for compose_path in (CANONICAL_COMPOSE, HOSTINGER_COMPOSE):
+        parsed = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
+        services = (parsed or {}).get("services") or {}
+        for service_name, service in services.items():
+            env = (service or {}).get("environment") or {}
+            if isinstance(env, list):
+                env = dict(item.split("=", 1) if "=" in item else (item, "") for item in env)
+            if RUNNER_URL in env:
+                assert env[RUNNER_URL] == "${AI_JOB_RUNNER_URL:-}", (
+                    f"{compose_path.name}:{service_name} must pass {RUNNER_URL} through with an empty default, "
+                    f"not {env[RUNNER_URL]!r}"
+                )
 
 
 def test_application_code_does_not_consume_a_runner_endpoint():
-    """Prevent an implicit client from turning a manually set env var into wiring."""
+    """Only the designated bridge may read the runner URL; no other code may."""
     references = []
     for source_dir in APP_SOURCE_DIRS:
         for path in (ROOT / source_dir).rglob("*.py"):
@@ -75,7 +89,18 @@ def test_application_code_does_not_consume_a_runner_endpoint():
                 continue
             for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 if RUNNER_URL in line:
-                    references.append(f"{path.relative_to(ROOT)}:{line_number}")
-    assert not references, (
-        f"runner endpoint consumption is blocked pending source/contract review: {references}"
-    )
+                    references.append(f"{path.relative_to(ROOT).as_posix()}:{line_number}")
+    unexpected = [ref for ref in references if ref.split(":", 1)[0] not in ALLOWED_RUNNER_READERS]
+    assert not unexpected, f"runner endpoint read outside the reviewed bridge: {unexpected}"
+
+
+def test_the_bridge_refuses_to_run_when_the_endpoint_is_unset(monkeypatch):
+    """Unset means unconfigured: the client refuses rather than calling anything."""
+    from ai.job_runner_client import RunnerClient
+
+    monkeypatch.delenv(RUNNER_URL, raising=False)
+    monkeypatch.delenv("AI_JOB_RUNNER_SECRET", raising=False)
+    client = RunnerClient()
+    assert client.base_url == ""
+    with pytest.raises(RuntimeError, match="not configured"):
+        client._headers()

@@ -668,6 +668,11 @@ class TestTheCommitBoundaryDoesNotMakeItPermanentlyRed:
         measured = measure()
         if "commits_ahead" not in measured:
             pytest.skip("origin/main is not available in this checkout")
+        if measured["commits_ahead"] < 2:
+            # A two-commit-stale figure would be negative here, which is not a
+            # figure any document can state. The distance depends on branch
+            # state, so this precondition is skipped rather than failed.
+            pytest.skip(f"only {measured['commits_ahead']} commit(s) ahead of origin/main; need >= 2")
 
         doc = tmp_path / "PLAN.md"
         doc.write_text(

@@ -588,7 +588,11 @@ def test_signal_engine_does_not_serve_an_unskilled_hybrid(monkeypatch):
 
     prob, version = se._compute_ml_probability(data, "XAUUSD", 0.61)
 
-    assert (prob, version) == (0.5, "adv")
+    # The legacy direct hybrid/advanced routes are not serving paths (see the
+    # _compute_ml_probability docstring). Neither the hybrid's 0.9 nor the
+    # advanced route's 0.5 may be served as a model opinion; the quality-gated
+    # engine refuses and returns neutral with version "none".
+    assert (prob, version) == (0.5, "none")
 
 
 # ── HopeFXEngine: nuclear signals need measured skill ─────────────────────────

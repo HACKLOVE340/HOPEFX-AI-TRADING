@@ -490,7 +490,10 @@ async def get_redis(
 
     # ── 3. Direct URL mode ────────────────────────────────────────────────────
     if redis_url:
-        client = await _try_direct(redis_url, decode_responses, db)
+        # REDIS_PASSWORD must reach the direct URL too. Without it the client
+        # sends no AUTH, the server refuses, and the process silently falls back
+        # to in-process state (audit F-18).
+        client = await _try_direct(inject_redis_password(redis_url, password), decode_responses, db)
         if client is not None:
             _redis_instance = client
             _connection_mode = "direct"
@@ -507,8 +510,23 @@ async def get_redis(
             f"(mode tried: {'cluster' if cluster_hosts else 'sentinel' if sentinel_hosts else 'direct URL'}). "
             "Check that the server is reachable and the credentials are correct.",
         )
+        # REDIS_REQUIRED=true turns this into a hard failure, for deployments where
+        # shared state (kill switch, budgets, rate limits, jobs) must not be
+        # per-process. The default keeps the local-development fallback.
+        if os.getenv("REDIS_REQUIRED", "false").strip().lower() in ("1", "true", "yes"):
+            raise RuntimeError(
+                "REDIS_REQUIRED is set but Redis is unreachable; refusing the in-process "
+                "fakeredis fallback because shared state would not be shared. "
+                f"Reason: {redis_unavailable_reason()[1]}"
+            )
+        # Always CRITICAL, not WARNING: with fakeredis, every worker and pod holds
+        # its own copy of kill-switch, budget and job state.
         if not _no_config_warned:
-            logger.warning("Redis: configured but unreachable — connection attempts failed. Falling back to fakeredis.")
+            logger.critical(
+                "Redis: configured but unreachable. Falling back to in-process fakeredis; "
+                "shared state (kill switch, budgets, rate limits, jobs) is PER-PROCESS. "
+                "Set REDIS_REQUIRED=true to fail closed."
+            )
             _no_config_warned = True
     else:
         _set_unavailable_reason(

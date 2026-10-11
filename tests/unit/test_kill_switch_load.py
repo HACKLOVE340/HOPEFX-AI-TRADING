@@ -164,8 +164,9 @@ class TestDrawdownAutoActivation:
             halt_state_file=tmp_path / "halt.json",
         )
 
-        # Patch the app-level kill switch so the risk manager fires our test instance
-        with patch("app.kill_switch", ks):
+        # RiskManager._halt_trading fires kill_switch.get_kill_switch() (the single
+        # process-wide switch, which app.kill_switch also is). Patch that accessor.
+        with patch("kill_switch.get_kill_switch", return_value=ks):
             rm.update_equity(100_000)  # establish peak
             rm.update_equity(89_000)  # 11% drawdown — exceeds 10% limit
 
@@ -184,7 +185,7 @@ class TestDrawdownAutoActivation:
             halt_state_file=tmp_path / "halt.json",
         )
 
-        with patch("app.kill_switch", ks):
+        with patch("kill_switch.get_kill_switch", return_value=ks):
             # Seed daily_starting_equity by calling update_equity once so the
             # manager has a non-zero baseline for the daily P&L calculation.
             rm.daily_starting_equity = 100_000
@@ -205,7 +206,7 @@ class TestDrawdownAutoActivation:
             halt_state_file=tmp_path / "halt.json",
         )
 
-        with patch("app.kill_switch", ks):
+        with patch("kill_switch.get_kill_switch", return_value=ks):
             rm.update_equity(100_000)
             rm.update_equity(95_000)  # 5% drawdown — within 10% limit
 

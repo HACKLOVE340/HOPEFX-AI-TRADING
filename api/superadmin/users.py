@@ -520,6 +520,8 @@ async def impersonate_user(user_id: str, user: TokenPayload = Depends(_require_s
 
         import jwt as pyjwt
 
+        import auth.jwt as _jwt_module
+
         from auth.jwt import _get_secret
 
         db = SessionLocal()
@@ -545,6 +547,10 @@ async def impersonate_user(user_id: str, user: TokenPayload = Depends(_require_s
                 "jti": jti,
                 # HOPEFX access-token discriminator — required by decode_access_token()
                 "type": "access",
+                # Issuer and audience — decode_access_token() requires both. Without
+                # them every impersonation token is rejected at validation time.
+                "iss": _jwt_module.JWT_ISSUER,
+                "aud": _jwt_module.JWT_AUDIENCE,
                 # User identity claims
                 "username": u.username,
                 "email": u.email,
