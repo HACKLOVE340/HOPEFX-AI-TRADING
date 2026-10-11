@@ -32,7 +32,7 @@ import { useLocation } from 'react-router-dom';
 
 import { NAV_ITEMS } from '../components/sidebar/navConfig';
 import { PresenceAnywhere } from './PresenceAnywhere';
-import type { SurfaceEntry } from './pageCapabilities';
+import { surfaceFromResponse, type SurfaceEntry, type SurfaceState } from './pageCapabilities';
 import { derivePresence } from './presence';
 import { chooseHeadMode, signalsFromPresence } from './headModes';
 import { useSpeech } from './speechBus';
@@ -78,7 +78,8 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
   const reducedMotion = usePrefersReducedMotion();
   const avoid = useReservedLanes();
 
-  const [surface, setSurface] = useState<SurfaceEntry[] | null>(null);
+  const [surface, setSurface] = useState<SurfaceEntry[]>([]);
+  const [surfaceState, setSurfaceState] = useState<SurfaceState>('unloaded');
   const [surfaceReason, setSurfaceReason] = useState('');
 
   useEffect(() => {
@@ -96,23 +97,19 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
         // Verified in Chromium signed in as a trader: /api/auth/me returned 200
         // over the same cookie, so the platform answered, and the answer was
         // "not you". An empty surface is that answer, stated honestly.
-        if (response.status === 403) {
-          if (!live) return;
-          setSurface([]);
-          setSurfaceReason('');
-          return;
-        }
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const body = await response.json();
+        const body = response.ok || response.status === 403 ? await response.json().catch(() => null) : null;
         if (!live) return;
-        setSurface(Array.isArray(body?.capabilities) ? body.capabilities : []);
-        setSurfaceReason('');
+        const parsed = surfaceFromResponse(response.status, body);
+        setSurface(parsed.entries);
+        setSurfaceState(parsed.state);
+        setSurfaceReason(parsed.reason || '');
       } catch (error) {
         if (!live) return;
         // Everything else IS reported, not swallowed into an empty list: an
         // operator told "nothing here is exposed to me" after a timeout or a
         // 500 would believe the platform, not the network.
-        setSurface(null);
+        setSurface([]);
+        setSurfaceState('unknown');
         setSurfaceReason(`I could not load what I am allowed to do here (${String(error)}).`);
       }
     })();
@@ -168,7 +165,8 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
     <PresenceAnywhere
       pathname={location.pathname}
       nav={NAV_ITEMS}
-      surface={surface ?? []}
+      surface={surface}
+      surfaceState={surfaceState}
       surfaceReason={surfaceReason}
       presence={presence}
       viewport={viewport}
