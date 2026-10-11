@@ -74,7 +74,9 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 # ── Constants ─────────────────────────────────────────────────────────────────
-_SAVED = Path(__file__).parent / "saved_models"
+from ml.model_paths import model_dir as _model_dir
+
+_SAVED = _model_dir()
 _MODEL_FILE = _SAVED / "advanced_oos.pkl"
 _META_FILE = _SAVED / "advanced_oos_meta.json"
 _SCALER_FILE = _SAVED / "feature_scaler.pkl"
@@ -206,7 +208,7 @@ class AdvancedPredictor:
         model_path: Path | None = None,
         min_bars: int = MIN_BARS,
     ) -> None:
-        self._model_path = model_path or _MODEL_FILE
+        self._model_path = model_path if model_path is not None else _MODEL_FILE
         self._min_bars = min_bars
         self._model: Any | None = None
         self._feature_names: list | None = None
@@ -325,8 +327,9 @@ class AdvancedPredictor:
 
     def _load_meta(self) -> None:
         try:
-            if _META_FILE.exists():
-                with Path(_META_FILE).open(encoding="utf-8") as f:
+            meta_file = self._model_path.parent / _META_FILE.name
+            if meta_file.exists():
+                with meta_file.open(encoding="utf-8") as f:
                     self._meta = json.load(f)
                 logger.debug(
                     "Model meta loaded: OOS accuracy=%.4f, AUC=%.4f",

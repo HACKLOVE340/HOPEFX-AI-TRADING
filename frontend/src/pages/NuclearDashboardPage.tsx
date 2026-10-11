@@ -12,7 +12,7 @@ import { PageShell } from '../components/system/PageShell';
 
 const CROSS_LINKS = [
   { label: 'Geopolitical', icon: Globe, to: '/geopolitical', color: '#f59e0b' },
-  { label: 'Correlation', icon: BarChart3,  to: '/correlation',  color: '#60a5fa' },
+  { label: 'Correlation', icon: BarChart3,  to: '/correlation',  color: 'var(--focus)' },
   { label: 'Research', icon: Microscope,     to: '/research',     color: '#a78bfa' },
   { label: 'Nuclear Risk', icon: Radiation,  to: '/geopolitical', color: '#ef4444' },
   { label: 'Trade XAU', icon: Zap,    to: '/trade',        color: '#4ade80' },
@@ -48,7 +48,7 @@ const NuclearDashboardPage: React.FC = () => (
     badge={
       <span style={{
         fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px', borderRadius: 10,
-        background: 'rgba(239,68,68,0.15)', color: '#ef4444',
+        background: 'rgba(239,68,68,0.15)', color: 'var(--loss)',
         border: '1px solid rgba(239,68,68,0.35)', letterSpacing: 1,
       }}>
         ● LIVE

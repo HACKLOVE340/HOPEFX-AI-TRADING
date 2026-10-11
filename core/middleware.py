@@ -285,10 +285,10 @@ def setup_security_headers(app: FastAPI) -> None:
         "Referrer-Policy": "strict-origin-when-cross-origin",
         # Disable unused browser features and hardware APIs
         "Permissions-Policy": (
-            "geolocation=(), microphone=(), camera=(), payment=(), "
+            "geolocation=(), microphone=(self), camera=(self), payment=(), "
             "autoplay=(), fullscreen=(self), gyroscope=(), magnetometer=(), "
             "accelerometer=(), ambient-light-sensor=(), battery=(), "
-            "display-capture=(), document-domain=(), encrypted-media=(), "
+            "display-capture=(self), document-domain=(), encrypted-media=(), "
             "execution-while-not-rendered=(), execution-while-out-of-viewport=(), "
             "publickey-credentials-get=(), screen-wake-lock=(), serial=(), "
             "sync-xhr=(), usb=(), xr-spatial-tracking=()"

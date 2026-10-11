@@ -35,7 +35,7 @@ const COLOR = {
   ok: 'var(--ok)',
   warn: 'var(--degraded)',
   bad: 'var(--failed)',
-  info: '#73a7ff',
+  info: 'var(--link)',
   muted: '#70809a',
   text: '#e7edf7',
   dim: '#a7b5c9',

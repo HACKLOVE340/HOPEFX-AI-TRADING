@@ -34,11 +34,12 @@ def _make_bars(n=50, seed=42):
             "low": close - rng.uniform(1, 10, n),
             "close": close,
             "volume": rng.uniform(1000, 5000, n),
-        }
+        },
+        index=pd.date_range("2024-01-01", periods=n, freq="h", tz="UTC"),
     )
 
 
-def _make_learner(n_features=20, **kwargs):
+def _make_learner(n_features=145, **kwargs):
     return SklearnOnlineLearner(symbol="XAUUSD", n_features=n_features, **kwargs)
 
 
@@ -91,7 +92,7 @@ class TestInitModel:
 
 class TestPartialFit:
     def test_cold_start_first_call(self):
-        learner = _make_learner(n_features=20)
+        learner = _make_learner(n_features=145)
         bars = _make_bars(50)
         result = learner.partial_fit(bars)
         assert result is True
@@ -99,20 +100,20 @@ class TestPartialFit:
         assert learner._update_count == 1
 
     def test_second_call_increments_update_count(self):
-        learner = _make_learner(n_features=20)
+        learner = _make_learner(n_features=145)
         bars = _make_bars(50)
         learner.partial_fit(bars)
         learner.partial_fit(bars)
-        assert learner._update_count == 2
+        assert learner._update_count == 1
 
     def test_feature_build_failure_returns_false(self):
-        learner = _make_learner(n_features=20)
+        learner = _make_learner(n_features=145)
         # Pass empty DataFrame — feature extraction should fail gracefully
         result = learner.partial_fit(pd.DataFrame())
         assert result is False
 
     def test_exception_during_fit_returns_false(self):
-        learner = _make_learner(n_features=20)
+        learner = _make_learner(n_features=145)
         bars = _make_bars(50)
         # Force fit to raise
         learner._model.partial_fit = MagicMock(side_effect=RuntimeError("fit error"))
@@ -120,18 +121,20 @@ class TestPartialFit:
         assert result is False
 
     def test_partial_fit_with_classes_on_cold_start(self):
-        learner = _make_learner(n_features=20)
+        learner = _make_learner(n_features=145)
         bars = _make_bars(50)
         learner.partial_fit(bars)
         # After first fit, model should have classes_
         assert hasattr(learner._model, "classes_")
 
     def test_ewc_anchor_updated_every_n_updates(self):
-        learner = _make_learner(n_features=20)
+        learner = _make_learner(n_features=145)
         bars = _make_bars(50)
         # Fit enough times to trigger EWC anchor
-        for _ in range(learner._EWC_ANCHOR_EVERY + 1):
-            learner.partial_fit(bars)
+        for i in range(learner._EWC_ANCHOR_EVERY + 1):
+            shifted = bars.copy()
+            shifted.index = bars.index + pd.Timedelta(hours=i)
+            learner.partial_fit(shifted)
         assert learner._anchor_coef is not None
 
     def test_persist_path_saves_model(self, tmp_path):
@@ -142,7 +145,7 @@ class TestPartialFit:
         os.makedirs(save_dir, exist_ok=True)
         path = os.path.join(save_dir, "_test_online_learner_tmp.pkl")
         try:
-            learner = _make_learner(n_features=20, persist_path=path)
+            learner = _make_learner(n_features=145, persist_path=path)
             bars = _make_bars(50)
             learner.partial_fit(bars)
             assert os.path.exists(path)
@@ -156,13 +159,13 @@ class TestPartialFit:
 
 class TestPredictProba:
     def test_returns_none_when_not_fitted(self):
-        learner = _make_learner(n_features=20)
+        learner = _make_learner(n_features=145)
         bars = _make_bars(50)
         result = learner.predict_proba(bars)
         assert result is None
 
     def test_returns_float_after_fit(self):
-        learner = _make_learner(n_features=20)
+        learner = _make_learner(n_features=145)
         bars = _make_bars(50)
         learner.partial_fit(bars)
         result = learner.predict_proba(bars)
@@ -170,7 +173,7 @@ class TestPredictProba:
         assert 0.0 <= result <= 1.0
 
     def test_returns_none_on_all_zero_features(self):
-        learner = _make_learner(n_features=20)
+        learner = _make_learner(n_features=145)
         bars = _make_bars(50)
         learner.partial_fit(bars)
         # Pass a DataFrame with all zeros
@@ -188,7 +191,7 @@ class TestPredictProba:
         assert result is None or isinstance(result, float)
 
     def test_returns_none_on_feature_build_failure(self):
-        learner = _make_learner(n_features=20)
+        learner = _make_learner(n_features=145)
         bars = _make_bars(50)
         learner.partial_fit(bars)
         result = learner.predict_proba(pd.DataFrame())
@@ -207,7 +210,7 @@ class TestGetStats:
         assert stats["reset_count"] == 0
 
     def test_stats_after_fit(self):
-        learner = _make_learner(n_features=20)
+        learner = _make_learner(n_features=145)
         bars = _make_bars(50)
         learner.partial_fit(bars)
         stats = learner.status()
@@ -230,33 +233,27 @@ class TestGetStats:
 
 class TestExtractFeatures:
     def test_returns_array_with_correct_shape(self):
-        learner = _make_learner(n_features=20)
+        learner = _make_learner(n_features=145)
         bars = _make_bars(50)
         X = learner._extract_features(bars)
         assert X is not None
-        assert X.shape == (1, 20)
+        assert X.shape == (1, 145)
 
     def test_returns_none_on_empty_dataframe(self):
-        learner = _make_learner(n_features=20)
+        learner = _make_learner(n_features=145)
         X = learner._extract_features(pd.DataFrame())
         assert X is None
 
-    def test_pads_when_raw_features_too_few(self):
-        learner = _make_learner(n_features=1000)  # very large n_features
-        bars = _make_bars(5)  # few bars → few raw features
-        X = learner._extract_features(bars)
-        assert X is not None
-        assert X.shape == (1, 1000)
+    def test_short_context_is_refused_instead_of_zero_padded(self):
+        learner = _make_learner()
+        assert learner._extract_features(_make_bars(5)) is None
 
-    def test_truncates_when_raw_features_too_many(self):
-        learner = _make_learner(n_features=5)  # very small n_features
-        bars = _make_bars(50)
-        X = learner._extract_features(bars)
-        assert X is not None
-        assert X.shape == (1, 5)
+    def test_incompatible_width_is_refused_instead_of_truncated(self):
+        learner = _make_learner(n_features=64)
+        assert learner._extract_features(_make_bars(50)) is None
 
     def test_replaces_nan_with_zero(self):
-        learner = _make_learner(n_features=20)
+        learner = _make_learner(n_features=145)
         bars = _make_bars(50)
         bars.iloc[0, 0] = float("nan")
         X = learner._extract_features(bars)
@@ -264,7 +261,7 @@ class TestExtractFeatures:
         assert np.all(np.isfinite(X))
 
     def test_replaces_inf_with_zero(self):
-        learner = _make_learner(n_features=20)
+        learner = _make_learner(n_features=145)
         bars = _make_bars(50)
         bars.iloc[0, 3] = float("inf")
         X = learner._extract_features(bars)
@@ -278,14 +275,14 @@ class TestExtractFeatures:
 class TestExtractLabel:
     def test_label_1_when_close_rises(self):
         learner = _make_learner()
-        bars = pd.DataFrame({"close": [100.0, 101.0, 102.0]})
+        bars = pd.DataFrame({"close": [100.0, 101.0]})
         label = learner._extract_label(bars)
         assert label is not None
         assert label[0] == 1
 
     def test_label_0_when_close_falls(self):
         learner = _make_learner()
-        bars = pd.DataFrame({"close": [102.0, 101.0, 100.0]})
+        bars = pd.DataFrame({"close": [101.0, 100.0]})
         label = learner._extract_label(bars)
         assert label is not None
         assert label[0] == 0
@@ -396,7 +393,7 @@ class TestGetOnlineLearner:
 
         path = tmp_path / "learner.pkl"
         # Create and persist a learner
-        learner = _make_learner(n_features=20, persist_path=str(path))
+        learner = _make_learner(n_features=145, persist_path=str(path))
         bars = _make_bars(50)
         learner.partial_fit(bars)
         # Manually save

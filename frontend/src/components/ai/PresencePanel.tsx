@@ -47,6 +47,7 @@ import { useStore, selectAiJobs, selectKillSwitch } from '../../store';
 import { useVoice } from '../../hooks/useVoice';
 import { aiAssistantApi } from '../../hooks/useApi';
 import { markFocusedReviewableSurface } from '../../hub/reviewTracking';
+import { readPresentationForm, writePresentationForm, type PresentationForm } from '../../hub/presentationForm';
 
 export interface PresencePanelProps {
   /** From the page's existing summary query — no second request for it. */
@@ -89,6 +90,14 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
 
   const [muted, setMuted] = useState(false);
   const [transcript, setTranscript] = useState<readonly TranscriptLine[]>([]);
+  const [presentationForm, setPresentationForm] = useState<PresentationForm>(readPresentationForm);
+
+  const onPresentationForm = useCallback((next: PresentationForm) => {
+    setPresentationForm(next);
+    writePresentationForm(next);
+    turnRef.current?.say(next === 'human' ? 'I will explain this in plain language, keeping the same evidence.' : next === 'neutral' ? 'Text-first explanation selected. I will keep the evidence visible.' : 'Evidence-first operator selected.');
+    if (turnRef.current) setTranscript([...turnRef.current.transcript]);
+  }, []);
 
   const jobCounts = useMemo(() => {
     const all = Object.values(jobs);
@@ -695,6 +704,8 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
       trail={trail}
       modeName={mode.name}
       accent={mode.accent}
+      presentationForm={presentationForm}
+      onPresentationForm={onPresentationForm}
       onPositions={onPositions}
       onScene={onScene}
       onBreadcrumb={(index) => {

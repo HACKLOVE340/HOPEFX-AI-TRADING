@@ -76,7 +76,7 @@ const ReviewModal: React.FC<{strategyId:string;onClose:()=>void;onSubmitted:()=>
         <button onClick={onClose} style={st.closeBtn} aria-label="Close"><X size="1em" aria-hidden /></button>
         <h2 style={{fontSize: 'var(--fs-title)',fontWeight:700,color:'var(--text-strong)',marginBottom:16}}>Write a Review</h2>
         <label style={st.label}>Rating</label>
-        <div style={{display:'flex',gap:6,marginBottom:12}}>{[1,2,3,4,5].map(n=><button key={n} onClick={()=>setRating(n)} style={{background:'transparent',border:'none',cursor:'pointer',fontSize: 'var(--fs-head)',color:n<=rating?'#f59e0b':'var(--text-faint)'}}><Star size="1em" aria-hidden /></button>)}</div>
+        <div style={{display:'flex',gap:6,marginBottom:12}}>{[1,2,3,4,5].map(n=><button key={n} onClick={()=>setRating(n)} style={{background:'transparent',border:'none',cursor:'pointer',fontSize: 'var(--fs-head)',color:n<=rating?'var(--warn)':'var(--text-faint)'}}><Star size="1em" aria-hidden /></button>)}</div>
         <label style={st.label}>Title</label>
         <input aria-label="Summary of your experience" value={title} onChange={e=>setTitle(e.target.value)} style={st.input} placeholder="Summary of your experience"/>
         <label style={{...st.label,marginTop:10}}>Review</label>
@@ -242,7 +242,7 @@ const Marketplace: React.FC = () => {
 
       <div style={{display:'flex',gap:4,marginBottom:20,borderBottom:'1px solid var(--border)'}}>
         {(['browse','my-listings'] as MainTab[]).map(tab=>(
-          <button key={tab} onClick={()=>setMainTab(tab)} style={{padding:'10px 20px',background:'transparent',border:'none',color:mainTab===tab?'#3b82f6':'var(--text-muted)',fontSize: 'var(--fs-body)',cursor:'pointer',borderBottom:`2px solid ${mainTab===tab?'#3b82f6':'transparent'}`,fontWeight:500}}>
+          <button key={tab} onClick={()=>setMainTab(tab)} style={{padding:'10px 20px',background:'transparent',border:'none',color:mainTab===tab?'var(--link)':'var(--text-muted)',fontSize: 'var(--fs-body)',cursor:'pointer',borderBottom:`2px solid ${mainTab===tab?'var(--link)':'transparent'}`,fontWeight:500}}>
             {tab==='browse'?'Browse':'My Listings'}
           </button>
         ))}
@@ -254,7 +254,7 @@ const Marketplace: React.FC = () => {
             <input aria-label="Search strategies" type="search" placeholder="Search strategies…" value={search} onChange={e=>setSearch(e.target.value)} style={st.searchInput}/>
             <select aria-label="Sort strategies" value={sortBy} onChange={e=>setSortBy(e.target.value as SortOption)} style={st.select}><option value="popular">Most popular</option><option value="rating">Highest rated</option><option value="newest">Newest</option><option value="price_low">Price: low → high</option><option value="price_high">Price: high → low</option></select>
           </div>
-          <div style={st.categoryRow}>{CATEGORIES.map(c=><button key={c} onClick={()=>setCategory(c)} style={{...st.categoryPill,background:category===c?'#3b82f6':'var(--raised)',color:category===c?'#fff':'var(--text-dim)',border:`1px solid ${category===c?'#3b82f6':'#334155'}`}}>{c==='all'?'All':c.replace('_',' ')}</button>)}</div>
+          <div style={st.categoryRow}>{CATEGORIES.map(c=><button key={c} onClick={()=>setCategory(c)} style={{...st.categoryPill,background:category===c?'var(--link)':'var(--raised)',color:category===c?'#fff':'var(--text-dim)',border:`1px solid ${category===c?'var(--link)':'var(--border-strong)'}`}}>{c==='all'?'All':c.replace('_',' ')}</button>)}</div>
           {loadErr&&<div style={st.errorBox}>{loadErr}</div>}
           {loading?<p style={{color:'var(--text-muted)',padding:'40px 0'}}>Loading strategies…</p>:!loadErr&&visible.length===0?(<div style={{padding:'40px 0',textAlign:'center',display:'flex',flexDirection:'column',alignItems:'center',gap:12}}><div style={{fontSize:36}}><ShoppingCart size="1em" aria-hidden /></div><p style={{color:'var(--text-dim)',fontSize: 'var(--fs-value)',fontWeight:600,margin:0}}>No strategies match your filters.</p><p style={{color:'var(--text-muted)',fontSize: 'var(--fs-body)',margin:0}}>Try clearing your filters or browse all categories.</p><button onClick={()=>{setSearch('');setCategory('all');}} style={{padding:'7px 18px',background:'rgba(59,130,246,0.15)',border:'1px solid rgba(59,130,246,0.4)',borderRadius:8,color:'var(--link)',fontSize: 'var(--fs-body)',fontWeight:700,cursor:'pointer',marginTop:4}}>Clear Filters</button></div>):(
             <div style={st.grid}>{visible.map(s=><StrategyCard key={s.strategy_id} strategy={s} onSelect={handleSelect}/>)}</div>
@@ -299,7 +299,7 @@ const st: Record<string,React.CSSProperties> = {
   card:{background:'var(--raised)',border:'1px solid var(--border-strong)',borderRadius:12,padding:20,cursor:'pointer'},
   cardTop:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:10},
   cardMeta:{display:'flex',gap:6,flexWrap:'wrap'},
-  categoryTag:{fontSize: 'var(--fs-label)',fontWeight:600,padding:'2px 8px',borderRadius:4,background:'#1e3a5f',color:'var(--link)',textTransform:'capitalize'},
+  categoryTag:{fontSize: 'var(--fs-label)',fontWeight:600,padding:'2px 8px',borderRadius:4,background:'var(--accent-soft)',color:'var(--link)',textTransform:'capitalize'},
   tag:{fontSize: 'var(--fs-label)',padding:'2px 8px',borderRadius:4,background:'var(--raised)',color:'var(--text-muted)',border:'1px solid var(--border-strong)'},
   priceTag:{fontSize: 'var(--fs-value)',whiteSpace:'nowrap'},
   cardTitle:{fontSize: 'var(--fs-value)',fontWeight:700,color:'var(--text-strong)',margin:'0 0 8px'},
@@ -314,7 +314,7 @@ const st: Record<string,React.CSSProperties> = {
   modalHeader:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:16},
   modalTitle:{fontSize: 'var(--fs-head)',fontWeight:700,color:'var(--text-strong)',margin:0},
   modalPrice:{textAlign:'right',flexShrink:0,marginLeft:16},
-  subscribeBtn:{width:'100%',padding:14,background:'#3b82f6',color:'#fff',border:'none',borderRadius:8,fontSize: 'var(--fs-value)',fontWeight:600,cursor:'pointer'},
+  subscribeBtn:{width:'100%',padding:14,background:'var(--link)',color:'#fff',border:'none',borderRadius:8,fontSize: 'var(--fs-value)',fontWeight:600,cursor:'pointer'},
   purchaseError:{background:'rgba(248,113,113,0.1)',border:'1px solid var(--loss)',borderRadius:6,padding:'8px 12px',marginTop:10,fontSize: 'var(--fs-body)',color:'var(--loss)'},
   errorBox:{background:'rgba(248,113,113,0.1)',border:'1px solid var(--loss)',borderRadius:8,padding:'10px 14px',marginBottom:16,fontSize: 'var(--fs-body)',color:'var(--loss)'},
   reviewsTitle:{fontSize: 'var(--fs-value)',fontWeight:600,color:'var(--text)',marginBottom:12},

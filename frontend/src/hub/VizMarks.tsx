@@ -223,7 +223,7 @@ export const NetworkGraph: React.FC<{ nodes: Node[]; edges: Edge[]; onDrill?: (l
                 cx={p.x} cy={p.y} r={hovered === n.id ? 4 : 3}
                 fill={colour}
                 // A 2px surface ring where marks overlap, not a border.
-                stroke="#0f1a2a"
+                stroke="var(--surface)"
                 strokeWidth={1}
                 tabIndex={0}
                 style={{ ...focusable, transition: markTransition(reducedMotion) }}

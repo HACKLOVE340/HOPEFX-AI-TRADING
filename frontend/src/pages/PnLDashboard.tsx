@@ -13,7 +13,8 @@
  */
 
 import { PageShell } from '../components/system/PageShell';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { tokenColor } from '../lib/tokenColor';
 import { Link } from 'react-router-dom';
 import { CrossLinkBar } from '../components';
 import { useFlashHighlight } from '../hooks/useFlashHighlight';
@@ -184,16 +185,16 @@ function EquitySparkline({ data }: { data: { ts: string; v: number }[] }) {
   const sparkLast  = data[data.length - 1];
   const sparkFirst = data[0];
   const up = sparkLast !== undefined && sparkFirst !== undefined && sparkLast.v >= sparkFirst.v;
-  const color = up ? '#00e676' : '#ff1744';
+  const color = up ? tokenColor('--bull') : tokenColor('--bear');
 
   useEffect(() => {
     if (!containerRef.current) return;
     const chart = createChart(containerRef.current, {
-      layout:    { background: { color: '#0d1421' }, textColor: '#64748b' },
-      grid:      { vertLines: { color: '#1e2d3d' }, horzLines: { color: '#1e2d3d' } },
-      rightPriceScale: { borderColor: '#1e2d3d', visible: false },
+      layout:    { background: { color: tokenColor('--surface') }, textColor: tokenColor('--text-muted') },
+      grid:      { vertLines: { color: tokenColor('--border') }, horzLines: { color: tokenColor('--border') } },
+      rightPriceScale: { borderColor: tokenColor('--border'), visible: false },
       leftPriceScale:  { visible: false },
-      timeScale: { borderColor: '#1e2d3d', visible: false },
+      timeScale: { borderColor: tokenColor('--border'), visible: false },
       crosshair: { vertLine: { visible: false }, horzLine: { visible: false } },
       handleScroll: false,
       handleScale:  false,
@@ -252,11 +253,11 @@ function DrawdownChart({ data }: { data: { ts: string; dd: number }[] }) {
   useEffect(() => {
     if (!containerRef.current) return;
     const chart = createChart(containerRef.current, {
-      layout:    { background: { color: '#0d1421' }, textColor: '#64748b' },
-      grid:      { vertLines: { color: '#1e2d3d' }, horzLines: { color: '#1e2d3d' } },
-      rightPriceScale: { borderColor: '#1e2d3d', visible: false },
+      layout:    { background: { color: tokenColor('--surface') }, textColor: tokenColor('--text-muted') },
+      grid:      { vertLines: { color: tokenColor('--border') }, horzLines: { color: tokenColor('--border') } },
+      rightPriceScale: { borderColor: tokenColor('--border'), visible: false },
       leftPriceScale:  { visible: false },
-      timeScale: { borderColor: '#1e2d3d', visible: false },
+      timeScale: { borderColor: tokenColor('--border'), visible: false },
       crosshair: { vertLine: { visible: false }, horzLine: { visible: false } },
       handleScroll: false,
       handleScale:  false,
@@ -264,14 +265,14 @@ function DrawdownChart({ data }: { data: { ts: string; dd: number }[] }) {
       width:  containerRef.current.clientWidth,
     });
     const series = chart.addSeries(AreaSeries, {
-      lineColor:   '#ff1744',
+      lineColor:   tokenColor('--bear'),
       topColor:    'rgba(255,23,68,0.35)',
       bottomColor: 'rgba(255,23,68,0.02)',
       lineWidth:   2,
       lastValueVisible:  false,
       priceLineVisible:  false,
     });
-    series.createPriceLine({ price: 0, color: '#334155', lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: '' });
+    series.createPriceLine({ price: 0, color: tokenColor('--border-strong'), lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: '' });
     chartApiRef.current = chart;
     seriesRef.current   = series;
 
@@ -364,13 +365,13 @@ const TradeHistogram: React.FC<{ fills: FillEntry[] }> = ({ fills }) => {
           const isNeg = parseFloat(b.label) < 0;
           return (
             <g key={i}>
-              <rect x={x} y={H - barH - 4} width={w} height={barH} fill={isNeg ? '#00e676' : '#ff1744'} opacity={0.7} rx={1}>
+              <rect x={x} y={H - barH - 4} width={w} height={barH} fill={isNeg ? tokenColor('--bull') : tokenColor('--bear')} opacity={0.7} rx={1}>
                 <title>{b.label} bps: {b.count} fills</title>
               </rect>
             </g>
           );
         })}
-        <line x1={0} y1={H - 4} x2={W} y2={H - 4} stroke="#1e2d3d" strokeWidth={1} />
+        <line x1={0} y1={H - 4} x2={W} y2={H - 4} stroke={tokenColor('--border')} strokeWidth={1} />
       </svg>
       <div className="flex justify-between text-[9px] text-slate-600 mt-0.5">
         <span>{min.toFixed(1)} bps</span>
@@ -915,12 +916,12 @@ const PnLDashboard: React.FC = () => {
         )}
 
         <CrossLinkBar title="Related" style={{ marginTop: 8 }} links={[
-          { label: 'Performance', icon: BarChart3,    href: '/performance',     color: '#4ade80' },
-          { label: 'Portfolio', icon: Briefcase,       href: '/portfolio',       color: '#60a5fa' },
-          { label: 'TCA', icon: BarChart3,            href: '/tca',             color: '#a78bfa' },
-          { label: 'Trade Journal', icon: NotebookPen,  href: '/journal',         color: '#fbbf24' },
-          { label: 'Trade', icon: Zap,          href: '/trade',           color: '#34d399' },
-          { label: 'Prop Tracker', icon: Shield,  href: '/prop-firm',       color: '#f97316' },
+          { label: 'Performance', icon: BarChart3,    href: '/performance',     color: tokenColor('--gain') },
+          { label: 'Portfolio', icon: Briefcase,       href: '/portfolio',       color: tokenColor('--link') },
+          { label: 'TCA', icon: BarChart3,            href: '/tca',             color: tokenColor('--ai-model') },
+          { label: 'Trade Journal', icon: NotebookPen,  href: '/journal',         color: tokenColor('--warn') },
+          { label: 'Trade', icon: Zap,          href: '/trade',           color: tokenColor('--gain') },
+          { label: 'Prop Tracker', icon: Shield,  href: '/prop-firm',       color: tokenColor('--warn') },
         ]}/>
       </div>
     </PageShell>

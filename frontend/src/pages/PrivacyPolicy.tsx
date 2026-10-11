@@ -133,8 +133,8 @@ const PrivacyPolicy: React.FC = () => {
       <div style={s.header}>
         <div style={s.headerInner}>
           <Link to="/" style={s.logoLink}>
-            <div style={s.logoIcon}><Activity size={14} color="#3b82f6" /></div>
-            <span style={s.logo}>HOPE<span style={{ color: '#3b82f6' }}>FX</span></span>
+            <div style={s.logoIcon}><Activity size={14} color='var(--link)' /></div>
+            <span style={s.logo}>HOPE<span style={{ color: 'var(--link)' }}>FX</span></span>
           </Link>
           <Link to="/" style={s.backLink}>
             <ArrowLeft size={14} /> Back to home
@@ -239,7 +239,7 @@ const s: Record<string, React.CSSProperties> = {
   sectionTitle: { fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: 0 },
   sectionBody:  { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.7 },
   bullet:       { display: 'flex', gap: 8, marginBottom: 6 },
-  bulletDot:    { color: '#3b82f6', flexShrink: 0, fontWeight: 700 },
+  bulletDot:    { color: 'var(--link)', flexShrink: 0, fontWeight: 700 },
   para:         { margin: '0 0 8px' },
   footerLinks:  { display: 'flex', justifyContent: 'center', gap: 16, marginTop: 48, fontSize: 'var(--fs-body)'},
   footerLink:   { color: 'var(--text-muted)', textDecoration: 'none' },

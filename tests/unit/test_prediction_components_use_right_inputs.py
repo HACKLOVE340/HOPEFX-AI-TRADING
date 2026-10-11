@@ -119,6 +119,7 @@ class _Model:
         from ml.feature_set import FEATURE_SET_VERSION, MODEL_ATTR
 
         self.feature_names_in_ = np.array(list(names))
+        self.classes_ = np.array([0, 1])  # exact binary label contract (ml.live_inference)
         setattr(self, MODEL_ATTR, FEATURE_SET_VERSION)
         self.prob = prob
         self.seen: list[pd.DataFrame] = []
@@ -139,16 +140,27 @@ class _NoCache:
 # ── item 3: the live scorer builds the features the model was trained on ──────
 
 
-# KNOWN DEFECT, owner-flagged, not fixed here: the live AdvancedModelPredictor
-# builder does not produce ``ret_1``, which the committed model requires, so the
-# scorer refuses (1/5 features absent). ``ret_1`` is defined in ml/pipeline.py.
-# Changing the live feature builder changes model inputs and needs retrain
-# approval. Strict xfail keeps the defect visible in every run and fails loudly
-# once the builder is fixed, so this marker must then be removed.
-@pytest.mark.xfail(
-    strict=True,
-    reason="train/serve skew: live _build_features lacks ret_1 (ml/pipeline.py:180); needs retrain approval",
-)
+# FIXED 2026-10-10 (safety finding 2.4). This was xfail(strict=True): the live
+# builder did not produce ``ret_1``, so a model that expects it was refused with
+# 1/5 required features absent. ``build_inference_features`` now defines
+# ``ret_1`` exactly as ml/pipeline.py:180 does.
+#
+# Two things were checked first, because "add the missing feature" is not
+# automatically the right move:
+#
+#   * The COMMITTED model does not want it. ``advanced_oos.pkl`` declares 193
+#     features and ``ret_1`` is not among them, so the finding's premise —
+#     "which the committed model requires" — was wrong. The gap was latent, not
+#     active: live/train parity for the artifact actually in service was
+#     already complete (all 193 present, none zero-filled).
+#   * An extra column is free. ``predict_proba`` reindexes to ``X[expected]``
+#     before scoring, so a model that does not ask for ``ret_1`` never sees it,
+#     and a model that does ask and cannot get it is refused rather than
+#     zero-filled. So adding it cannot degrade the model in service.
+#
+# Closing the latent gap is what makes a future ml/pipeline.py retrain
+# servable instead of silently unservable. The marker is removed, as the
+# comment it replaces instructed.
 def test_live_scorer_builds_extended_features_instead_of_zero_filling_them():
     from ml.live_inference import AdvancedModelPredictor
 
@@ -263,6 +275,7 @@ def test_advanced_predictor_refuses_a_model_built_on_an_older_feature_set(monkey
 
     class _Legacy:
         feature_names_in_ = np.array(["ret_1", "inst_poc"])  # no stamp → feature set 1
+        classes_ = np.array([0, 1])
 
         def __init__(self):
             self.calls = 0

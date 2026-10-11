@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -51,6 +52,7 @@ pytestmark = pytest.mark.unit
 @pytest.fixture
 def model_dir(tmp_path, monkeypatch):
     """An isolated artifact directory wired into the package's seams."""
+    monkeypatch.setenv("APP_ENV", "test")
     d = tmp_path / "models"
     d.mkdir()
     monkeypatch.setattr(ml_pkg, "_SAVED", d)
@@ -93,8 +95,7 @@ class TestSavedSeam:
         """Callers get a path to probe, not a silent redirect elsewhere."""
         assert ml_pkg._saved("absent.pkl").parent == model_dir
 
-    def test_a_configured_directory_falls_back_to_the_packaged_copy(self, tmp_path, monkeypatch):
-        """A pod whose ML_MODEL_DIR is empty must not end up with no model."""
+    def test_a_configured_directory_does_not_fall_back_to_the_packaged_copy(self, tmp_path, monkeypatch):
         configured, packaged = tmp_path / "configured", tmp_path / "packaged"
         configured.mkdir()
         packaged.mkdir()
@@ -103,7 +104,8 @@ class TestSavedSeam:
         monkeypatch.setattr(ml_pkg, "_ENV_RESOLVED", configured)
         monkeypatch.setattr(ml_pkg, "_PACKAGED", packaged)
 
-        assert ml_pkg._saved("advanced_oos.pkl") == packaged / "advanced_oos.pkl"
+        assert ml_pkg._saved("advanced_oos.pkl") == configured / "advanced_oos.pkl"
+        assert not ml_pkg._saved("advanced_oos.pkl").exists()
 
     def test_a_deliberately_reassigned_seam_does_not_fall_back(self, tmp_path, monkeypatch):
         """Reassigning _SAVED means 'read here and nowhere else'."""
@@ -116,6 +118,45 @@ class TestSavedSeam:
         monkeypatch.setattr(ml_pkg, "_PACKAGED", packaged)
 
         assert ml_pkg._saved("advanced_oos.pkl") == isolated / "advanced_oos.pkl"
+
+
+class TestBootstrapFailsClosed:
+    def test_invalid_active_registry_does_not_load_an_alternate_model(self, tmp_path, monkeypatch):
+        registry = {
+            "active_version": "missing-v1",
+            "versions": {"missing-v1": {"file": str(tmp_path / "absent.pkl")}},
+        }
+        (tmp_path / "registry.json").write_text(json.dumps(registry))
+        monkeypatch.setattr(ml_pkg, "_SAVED", tmp_path)
+        monkeypatch.setattr(ml_pkg, "_load_from_registry", lambda: (None, ""))
+        attempts = []
+
+        def _try_load(path):
+            attempts.append(Path(path).name)
+            return object()
+
+        monkeypatch.setattr(ml_pkg, "_try_load", _try_load)
+        ml_pkg._load_models()
+
+        assert attempts == []
+        assert ml_pkg.get_model_version() == ""
+        assert ml_pkg.get_active_model() is None
+
+    def test_missing_advanced_model_does_not_bootstrap_macro_fallback(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(ml_pkg, "_SAVED", tmp_path)
+        monkeypatch.setattr(ml_pkg, "_load_from_registry", lambda: (None, ""))
+        attempts = []
+
+        def _try_load(path):
+            attempts.append(Path(path).name)
+            return object() if Path(path).name == "xgb_macro.pkl" else None
+
+        monkeypatch.setattr(ml_pkg, "_try_load", _try_load)
+        ml_pkg._load_models()
+
+        assert attempts == ["advanced_oos.pkl"]
+        assert ml_pkg.get_model_version() == "none"
+        assert ml_pkg.get_active_model() is None
 
 
 # ── hashing ───────────────────────────────────────────────────────────────────
@@ -506,5 +547,7 @@ class TestPublicAccessors:
     def test_the_version_accessor_returns_a_string(self):
         assert isinstance(ml_pkg.get_model_version(), str)
 
-    def test_the_version_is_never_empty(self):
-        assert ml_pkg.get_model_version() != ""
+    def test_an_empty_version_explicitly_represents_no_eligible_model(self):
+        # Empty is a refusal sentinel after registry/model eligibility failure;
+        # callers must not interpret it as a serving model version.
+        assert ml_pkg.get_model_version() in {"", "none"}

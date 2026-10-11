@@ -22,16 +22,12 @@ reads, and the container keeps serving the artifacts baked in at build time.
 ``ml/hourly_trainer.py``'s ``ml/models`` default was worse — no reader consults
 that path under any configuration at all.
 
-Readers search rather than switch
----------------------------------
-``find_model_file`` prefers ``ML_MODEL_DIR`` and falls back to the packaged
-directory. Switching outright would be the more obviously "correct" refactor
-and the more dangerous one: a pod whose configured directory is empty — first
-boot before any retrain, a volume that failed to mount — would find no model at
-all. On a system that sizes and places real trades, a configuration mistake
-must not become an outage or a silent degradation. Searching means fresh
-artifacts win when they exist and behaviour is unchanged when they do not, with
-a warning naming the directory that came up empty.
+Readers use an explicitly configured directory exclusively
+---------------------------------------------------------
+``find_model_file`` uses ``ML_MODEL_DIR`` when it is set and the packaged
+directory only when it is unset. Falling back from an explicitly configured
+directory can serve a stale or unapproved model when a mount is missing; that
+is a readiness failure, not permission to choose different model bytes.
 """
 
 from __future__ import annotations
@@ -72,34 +68,25 @@ def model_dir() -> Path:
 
 
 def find_model_file(name: str) -> Path | None:
-    """Locate artifact *name*, preferring ``ML_MODEL_DIR``.
+    """Locate artifact *name* under the selected model directory.
 
-    Returns None when neither directory holds it, so callers keep whatever
-    fail-closed behaviour they already had for a missing model rather than
-    receiving a path that does not exist.
+    An explicit ``ML_MODEL_DIR`` is authoritative, including when the requested
+    file is missing. The packaged directory is the default only when the
+    variable is unset; it is never an emergency fallback for a configured path.
+    Returns None when the selected directory does not hold the file.
     """
     if not name:
         return None
 
-    configured = configured_model_dir()
-    if configured is not None:
-        candidate = configured / name
-        if candidate.exists():
-            return candidate
-
-    fallback = packaged_model_dir() / name
-    if fallback.exists():
-        if configured is not None:
-            # The signal that a deployment is misconfigured. Falling back
-            # silently is how "retraining does nothing" went unnoticed.
-            logger.warning(
-                "%s is set to %s but %r is not there; falling back to the packaged %s. "
-                "Retrained artifacts in the configured directory are not being served.",
-                _ENV_VAR,
-                configured,
-                name,
-                fallback.parent,
-            )
-        return fallback
-
+    selected_dir = model_dir()
+    candidate = selected_dir / name
+    if candidate.exists():
+        return candidate
+    if configured_model_dir() is not None:
+        logger.error(
+            "%s is set to %s but required artifact %r is absent; refusing to substitute a packaged model.",
+            _ENV_VAR,
+            selected_dir,
+            name,
+        )
     return None

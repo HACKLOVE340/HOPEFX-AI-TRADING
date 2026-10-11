@@ -59,7 +59,13 @@ async def test_valid_score_reaches_execution(monkeypatch):
     await se._execute_if_approved(
         SimpleNamespace(broker=object(), risk_manager=object()),
         "XAUUSD",
-        {"direction": "BUY", "signal_grade": "GOOD", "signal_strength_score": 0.8},
+        {
+            "direction": "BUY",
+            "signal_grade": "GOOD",
+            "signal_strength_score": 0.8,
+            # Auto-trade requires a measured, quality-gated model result.
+            "prediction_measured": True,
+        },
     )
     execute.assert_awaited_once()
 

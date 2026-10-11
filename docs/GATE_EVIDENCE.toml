@@ -729,23 +729,25 @@ runs = "hopefx_engine.py:HopeFXEngine._on_tick"
 evidence = "tests/unit/test_shared_paper_tick_bridge.py::SharedPaperTickBridgeTests::test_other_worker_committed_close_reaches_matching_tracker"
 injected = "Worker B commits a bracket closure through shared paper snapshot while Worker A alone holds the exact opening-order tracker position. Worker A receives a later accepted tick. Parent leaves a stale tracker position (27 bridge tests, one failure); repaired engine reads committed trade history and closes only exact matched local exposure. 71 local unit tests pass. Shared adapter does not prove real Redis or global exactly-once ownership; transcript at evidence/flows/paper-cross-worker-closure/command-transcript.json."
 
-[[gate]]
-id = "ai_read_worker_admission"
-kind = "runtime_guard"
-runs = "ai/jobs/read_pool.py:ReadPool.submit; ai/agent/runtime.py:execute_read_only"
-evidence = "tests/unit/test_read_pool.py; tests/unit/test_read_runtime_proof.py::RuntimeTests::test_timeout_keeps_physical_reservation_and_cancels_waiter"
-injected = "Block 24 actual workers, fill 16 waiting slots, assert worker-start injection applied and refuse the 41st submission. Cancel a waiting Future and a running Future: only the waiter releases admission. Time out real orchestration while a fake ToolBus remains physically blocked; its reservation remains held and the queued timed-out call never starts."
 
 [[gate]]
-id = "ai_read_tool_permission"
+id = "fix_router_paper_mode_terminal_refusal"
 kind = "runtime_guard"
-runs = "ai/agent/runtime.py:execute; ai/agent/runtime.py:execute_read_only"
-evidence = "tests/unit/test_read_runtime_proof.py::RuntimeTests::test_tool_refusal_is_not_success; tests/unit/test_read_runtime_proof.py::RuntimeTests::test_missing_permission_fails_closed; tests/unit/test_read_runtime_proof.py::RuntimeTests::test_truthy_nonboolean_permission_fails_closed; tests/unit/test_read_runtime_proof.py::RuntimeTests::test_sync_entry_shares_pool_context_and_permission_guard"
-injected = "Return allowed=False, absent permission, and the truthy string false from a fake ToolBus through real orchestration. None may become successful evidence. The False refusal case failed against unchanged main before repair. This is not an HTTP or real provider attestation."
+runs = "execution/fix_router.py:FIXRouter._route; FIXRouter._refuse_paper_order"
+evidence = "tests/unit/test_fix_router_has_a_risk_gate.py"
+injected = "With PAPER_TRADING=true and fake FIX and OANDA routes ready, inject a missing paper broker, a paper send exception, and a failed breach publication. Require no live adapter call or fill; refusal latches the router and increments paper_refused_count. The three refusal cases failed before repair by reaching OANDA REST. The non-paper positive control still uses REST when FIX is unavailable; the focused suite passes under the project pytest configuration."
+
 
 [[gate]]
-id = "supervisor_task_operator_scope"
+id = "fix_router_paper_mode_no_live_fix_startup"
 kind = "runtime_guard"
-runs = "api/safe_agent_platform.py:list_supervisor_tasks; cancel_supervisor_task; plan_supervisor_task; approve_supervisor_task; delegate_supervisor_task; request_external_research; execute_supervisor_task"
-evidence = "tests/unit/test_read_runtime_proof.py::RouteScopeTests; tests/unit/test_task_routing_and_supervisor_scope.py::test_supervisor_task_list_is_scoped_to_the_creator"
-injected = "Insert another operator's task and an unowned legacy task. Actual extracted list body hides both; six extracted mutation bodies return 404 before touching either task. Research budget is not consumed for a foreign task. The list test failed against unchanged main. Extraction does not prove authentication middleware, persistence, or HTTP routing; the full-import pytest test is supplied but was not run in this workspace."
+runs = "execution/fix_router.py:FIXRouter.start"
+evidence = "tests/unit/test_fix_router_has_a_risk_gate.py"
+injected = "Set PAPER_TRADING=true, spy on _init_fix, and start the router with an inert local paper broker and event listeners. Require no _init_fix call, no adapter, and fix_available=false. The startup assertion failed against the original implementation."
+
+[[gate]]
+id = "fix_router_ambiguous_submission_no_duplicate"
+kind = "runtime_guard"
+runs = "execution/fix_adapter.py:FIXAdapter.send_order; execution/fix_router.py:FIXRouter._route; FIXRouter._latch_unknown_fix_outcome"
+evidence = "tests/unit/test_fix_router_ambiguous_outcome.py"
+injected = "Allow a FIX send attempt but withhold ExecutionReport; require a typed unknown outcome, no OANDA REST retry, client-order-ID reporting, router latch, and refusal of the next order. Prove that no-session refusal and a parsed zero-fill rejection retain the safe fallback. Nonzero, negative, NaN and infinite rejection quantities and failed breach publication must never reach REST. The initial timeout regression failed against the original code because it submitted OANDA after a possible FIX send. The latch is process-local; durable intent and restart reconciliation remain unproven."

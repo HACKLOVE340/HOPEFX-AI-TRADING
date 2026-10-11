@@ -286,6 +286,7 @@ def _scan(tree: ast.AST, relative: str, lines: list[str], active: tuple[str, ...
             )
         )
 
+    constants = _module_string_constants(tree)
     for node in ast.walk(tree):
         if "dead_control" in active:
             _collect_controls(node, relative, is_test, collected)
@@ -296,7 +297,7 @@ def _scan(tree: ast.AST, relative: str, lines: list[str], active: tuple[str, ...
         if "float_money" in active:
             _check_float_money(node, add)
         if "permissive_env_default" in active:
-            _check_permissive_env(node, add)
+            _check_permissive_env(node, add, constants)
 
 
 # ── dead_control ──────────────────────────────────────────────────────────────
@@ -450,11 +451,43 @@ def _is_opt_out(variable: str) -> bool:
     return any(marker in upper for marker in _OPT_OUT_MARKERS)
 
 
-def _env_read(node: ast.AST) -> tuple[str, str, list[str]] | None:
+def _string_values(node: ast.AST) -> list[str] | None:
+    """Every string a simple expression can evaluate to, or None if not known.
+
+    Handles a literal and a conditional whose branches are both known, e.g.
+    ``"false" if APP_ENV in LOCAL else "true"`` -> ``["false", "true"]``.
+    """
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    if isinstance(node, ast.IfExp):
+        body = _string_values(node.body)
+        orelse = _string_values(node.orelse)
+        if body is not None and orelse is not None:
+            return body + orelse
+    return None
+
+
+def _module_string_constants(tree: ast.AST) -> dict[str, list[str]]:
+    """Module-level names bound to a known string (or conditional of strings).
+
+    Lets the check fold a default written as a name, such as
+    ``os.getenv("MODEL_QUALITY_BLOCK", _QUALITY_BLOCK_DEFAULT)``, instead of
+    dropping the read because the default is not a literal.
+    """
+    out: dict[str, list[str]] = {}
+    for stmt in getattr(tree, "body", []):
+        if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+            values = _string_values(stmt.value)
+            if values is not None:
+                out[stmt.targets[0].id] = values
+    return out
+
+
+def _env_read(node: ast.AST, constants: dict[str, list[str]] | None = None) -> tuple[str, list[str], list[str]] | None:
     """Unwrap a chained read down to `os.getenv` / `os.environ.get`.
 
-    Returns (variable, default, methods-in-source-order), or None if this is not
-    an environment read carrying a literal default.
+    Returns (variable, possible defaults, methods-in-source-order), or None if
+    this is not an environment read whose default is a known string.
     """
     methods: list[str] = []
     cur = node
@@ -482,11 +515,14 @@ def _env_read(node: ast.AST) -> tuple[str, str, list[str]] | None:
         return None
 
     name_node, default_node = cur.args[0], cur.args[1]
-    if not (isinstance(default_node, ast.Constant) and isinstance(default_node.value, str)):
+    defaults = _string_values(default_node)
+    if defaults is None and isinstance(default_node, ast.Name) and constants and default_node.id in constants:
+        defaults = constants[default_node.id]
+    if defaults is None:
         return None
     variable = name_node.value if isinstance(name_node, ast.Constant) and isinstance(name_node.value, str) else "?"
     # Collected outermost-first while descending; source order is the reverse.
-    return variable, default_node.value, list(reversed(methods))
+    return variable, defaults, list(reversed(methods))
 
 
 def _literal(node: ast.AST):
@@ -532,7 +568,7 @@ def _flag_is_off_by_default(compare: ast.Compare, default: str, methods: list[st
     return _UNDECIDABLE
 
 
-def _check_permissive_env(node: ast.AST, add) -> None:
+def _check_permissive_env(node: ast.AST, add, constants: dict[str, list[str]] | None = None) -> None:
     """A control that is OFF when its variable is unset.
 
     This check passed for the life of the module while finding nothing. It
@@ -557,15 +593,38 @@ def _check_permissive_env(node: ast.AST, add) -> None:
     if not isinstance(value, ast.Compare):
         return
 
-    read = _env_read(value.left)
+    read = _env_read(value.left, constants)
     if read is None:
         return
-    variable, default, methods = read
+    variable, defaults, methods = read
     if _is_opt_out(variable):
         # Off is this flag's safe state; see _OPT_OUT_MARKERS.
         return
 
-    verdict = _flag_is_off_by_default(value, default, methods)
+    if len(defaults) > 1:
+        # The default itself depends on another value (e.g. APP_ENV). Judge each
+        # possible default; a flag off under some of them and not others is an
+        # environment-conditional control, reported as such rather than dropped.
+        verdicts = [_flag_is_off_by_default(value, d, methods) for d in defaults]
+        if not any(v is False for v in verdicts):
+            return
+        if all(v is False for v in verdicts):
+            verdict = False
+            default = defaults[0]
+        else:
+            severity, claim = (
+                "medium",
+                f"{{name}} reads {variable} whose default depends on the environment: it is off when unset in "
+                "some environments and on in others, so its state when unset is not one answer — read it per environment",
+            )
+            for target in targets:
+                name = target.id if isinstance(target, ast.Name) else getattr(target, "attr", "")
+                add("permissive_env_default", node.lineno, claim.format(name=name), severity=severity)
+                return
+            return
+    else:
+        default = defaults[0]
+        verdict = _flag_is_off_by_default(value, default, methods)
     if verdict is _UNDECIDABLE:
         # Surfaced rather than swallowed: the default looks permissive and the
         # expression could not be evaluated, so a reader is told what is unknown

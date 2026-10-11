@@ -11,7 +11,8 @@
 
 import React, {
   useEffect, useRef, useMemo, memo,
-} from 'react';
+} from 'react'
+import { tokenColor } from '../../../lib/tokenColor';
 import {
   createChart,
   IChartApi,
@@ -58,8 +59,8 @@ const TimeframeSelector = memo(({
         style={{
           ...s.tfBtn,
           background: active === tf ? '#1e3a5f' : 'transparent',
-          color: active === tf ? 'var(--link)' : '#475569',
-          borderColor: active === tf ? '#3b82f6' : '#1a2e4a',
+          color: active === tf ? 'var(--link)' : 'var(--text-muted)',
+          borderColor: active === tf ? tokenColor('--link') : 'var(--raised)',
         }}
         onClick={() => onChange(tf)}
       >
@@ -79,7 +80,7 @@ const PriceHeader = memo(() => {
 
   if (!price) return null;
   const changePct = price.change_pct ?? 0;
-  const changeColor = changePct >= 0 ? '#00ff88' : '#ef4444';
+  const changeColor = changePct >= 0 ? tokenColor('--bull') : tokenColor('--loss');
 
   return (
     <div style={s.priceHeader}>
@@ -127,26 +128,26 @@ const NuclearCandleChart = memo(() => {
 
     const chart = createChart(containerRef.current, {
       layout: {
-        background: { color: '#020408' },
-        textColor: '#64748b',
+        background: { color: tokenColor('--sunken') },
+        textColor: tokenColor('--text-muted'),
         fontFamily: 'monospace, system-ui',
         fontSize: 11,
       },
       grid: {
-        vertLines: { color: '#0a1628' },
-        horzLines: { color: '#0a1628' },
+        vertLines: { color: tokenColor('--bg') },
+        horzLines: { color: tokenColor('--bg') },
       },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: '#334155', labelBackgroundColor: '#0f1f35' },
-        horzLine: { color: '#334155', labelBackgroundColor: '#0f1f35' },
+        vertLine: { color: tokenColor('--border-strong'), labelBackgroundColor: '#0f1f35' },
+        horzLine: { color: tokenColor('--border-strong'), labelBackgroundColor: '#0f1f35' },
       },
       rightPriceScale: {
-        borderColor: '#1a2e4a',
-        textColor: '#64748b',
+        borderColor: tokenColor('--raised'),
+        textColor: tokenColor('--text-muted'),
       },
       timeScale: {
-        borderColor: '#1a2e4a',
+        borderColor: tokenColor('--raised'),
         timeVisible: true,
         secondsVisible: activeTimeframe === '1m',
       },
@@ -158,12 +159,12 @@ const NuclearCandleChart = memo(() => {
 
     // Candlestick series
     const candle = chart.addSeries(CandlestickSeries, {
-      upColor:          '#00ff88',
-      downColor:        '#ef4444',
-      borderUpColor:    '#00ff88',
-      borderDownColor:  '#ef4444',
-      wickUpColor:      '#00ff88',
-      wickDownColor:    '#ef4444',
+      upColor:          tokenColor('--bull'),
+      downColor:        tokenColor('--loss'),
+      borderUpColor:    tokenColor('--bull'),
+      borderDownColor:  tokenColor('--loss'),
+      wickUpColor:      tokenColor('--bull'),
+      wickDownColor:    tokenColor('--loss'),
     });
     candleRef.current = candle;
 
@@ -193,7 +194,7 @@ const NuclearCandleChart = memo(() => {
 
     // Prediction midline
     const predMid = chart.addSeries(LineSeries, {
-      color:     '#3b82f6',
+      color:     tokenColor('--link'),
       lineWidth: 1,
       lineStyle: 2, // dashed
       priceLineVisible: false,
@@ -263,7 +264,7 @@ const NuclearCandleChart = memo(() => {
     // Widen cone color under nuclear conditions
     const coneColor = isAlert ? 'rgba(255,0,51,0.3)' : 'rgba(59,130,246,0.08)';
     const lineColor = isAlert ? 'rgba(255,0,51,0.6)' : 'rgba(59,130,246,0.4)';
-    const midColor  = isAlert ? '#ff0033' : '#3b82f6';
+    const midColor  = isAlert ? tokenColor('--bear') : tokenColor('--link');
 
     predHighRef.current?.applyOptions({ lineColor, topColor: coneColor, bottomColor: 'rgba(0,0,0,0)' });
     predLowRef.current?.applyOptions({ lineColor, topColor: 'rgba(0,0,0,0)', bottomColor: coneColor });
@@ -298,7 +299,7 @@ const NuclearCandleChart = memo(() => {
     chartRef.current.applyOptions({
       layout: {
         background: {
-          color: isAlert ? '#0a0205' : '#020408',
+          color: isAlert ? '#0a0205' : tokenColor('--sunken'),
         },
       },
     });
@@ -338,11 +339,11 @@ const NuclearCandleChart = memo(() => {
       {/* Prediction cone legend */}
       <div style={s.legend}>
         <span style={s.legendItem}>
-          <span style={{ ...s.legendDot, background: isAlert ? '#ff0033' : '#3b82f6' }} />
+          <span style={{ ...s.legendDot, background: isAlert ? 'var(--loss)' : tokenColor('--link') }} />
           AI Prediction Path
         </span>
         {isAlert && (
-          <span style={{ ...s.legendItem, color: '#ff0033' }}>
+          <span style={{ ...s.legendItem, color: 'var(--loss)' }}>
             <AlertTriangle size={11} aria-hidden style={{ verticalAlign: '-1px' }} /> Nuclear Cone Active
           </span>
         )}
@@ -358,7 +359,7 @@ export default NuclearCandleChart;
 const s: Record<string, React.CSSProperties> = {
   wrapper: {
     flex: 1, display: 'flex', flexDirection: 'column',
-    background: '#020408', position: 'relative', minWidth: 0,
+    background: tokenColor('--sunken'), position: 'relative', minWidth: 0,
   },
   headerRow: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -370,7 +371,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', alignItems: 'center', gap: 12,
   },
   symbolLabel: {
-    fontSize: 13, fontWeight: 800, color: '#f59e0b', letterSpacing: 1,
+    fontSize: 13, fontWeight: 800, color: tokenColor('--warn'), letterSpacing: 1,
   },
   midPrice: {
     fontSize: 20, fontWeight: 900, color: '#f1f5f9', fontFamily: 'monospace',
@@ -379,7 +380,7 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 12, fontWeight: 700, fontFamily: 'monospace',
   },
   spread: {
-    fontSize: 10, color: '#475569', fontFamily: 'monospace',
+    fontSize: 10, color: tokenColor('--text-muted'), fontFamily: 'monospace',
   },
   severityTag: {
     fontSize: 10, fontWeight: 800, padding: '2px 8px',
@@ -410,7 +411,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   legendItem: {
     display: 'flex', alignItems: 'center', gap: 4,
-    fontSize: 10, color: '#475569',
+    fontSize: 10, color: tokenColor('--text-muted'),
   },
   legendDot: {
     width: 8, height: 8, borderRadius: '50%',

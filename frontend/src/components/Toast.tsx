@@ -64,10 +64,10 @@ export function useToast(): ToastContextValue {
 // ── Config ────────────────────────────────────────────────────────────────────
 
 const VARIANT_STYLES: Record<ToastVariant, { bg: string; border: string; icon: React.ReactNode; color: string }> = {
-  success: { bg: '#052e16', border: '#166534', icon: <Check size={16} aria-hidden />, color: 'var(--gain)' },
-  error:   { bg: '#450a0a', border: '#7f1d1d', icon: <X size={16} aria-hidden />, color: 'var(--loss)' },
-  warning: { bg: '#431407', border: '#92400e', icon: <AlertTriangle size={16} aria-hidden />, color: '#fb923c' },
-  info:    { bg: '#0c1a2e', border: '#1d4ed8', icon: <Info size={16} aria-hidden />, color: 'var(--link)' },
+  success: { bg: 'var(--gain)', border: '#166534', icon: <Check size={16} aria-hidden />, color: 'var(--gain)' },
+  error:   { bg: 'var(--loss)', border: 'var(--loss)', icon: <X size={16} aria-hidden />, color: 'var(--loss)' },
+  warning: { bg: '#431407', border: 'var(--warn)', icon: <AlertTriangle size={16} aria-hidden />, color: '#fb923c' },
+  info:    { bg: '#0c1a2e', border: 'var(--accent)', icon: <Info size={16} aria-hidden />, color: 'var(--link)' },
 };
 
 // ── Single toast item ─────────────────────────────────────────────────────────

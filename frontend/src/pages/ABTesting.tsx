@@ -105,11 +105,11 @@ const ABTesting: React.FC = () => {
       subtitle="Run two strategies in parallel on paper. Auto-select winner after N days."
       actions={<><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button onClick={() => navigate('/ai-strategy')}
-            style={{ padding: '7px 14px', background: 'rgba(6,182,212,0.12)', border: '1px solid rgba(6,182,212,0.35)', borderRadius: 7, color: '#06b6d4', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgba(6,182,212,0.12)', border: '1px solid rgba(6,182,212,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <Bot size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> AI Strategy
           </button>
           <button onClick={() => navigate('/walk-forward')}
-            style={{ padding: '7px 14px', background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)', borderRadius: 7, color: '#8b5cf6', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)', borderRadius: 7, color: 'var(--accent)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <TrendingUp size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> Walk-Forward
           </button>
         </div></>}
@@ -146,9 +146,9 @@ const ABTesting: React.FC = () => {
         {sel && (
           <div style={s.card}>
             <div style={s.cardTitle}>Results — {sel.symbol}</div>
-            <div style={{ ...s.winnerBanner, border: `1px solid ${sel.significant ? 'var(--gain)' : '#facc15'}` }}>
+            <div style={{ ...s.winnerBanner, border: `1px solid ${sel.significant ? 'var(--gain)' : 'var(--warn)'}` }}>
               <div style={{ fontSize: 'var(--fs-body)', color:'var(--text-dim)' }}>Winner</div>
-              <div style={{ fontSize: 'var(--fs-head)', fontWeight:800, color: sel.significant ? 'var(--gain)' : '#facc15' }}>
+              <div style={{ fontSize: 'var(--fs-head)', fontWeight:800, color: sel.significant ? 'var(--gain)' : 'var(--warn)' }}>
                 {sel.winner}
               </div>
               <div style={{ fontSize: 'var(--fs-body)', color:'var(--text-muted)' }}>
@@ -223,7 +223,7 @@ const s: Record<string, React.CSSProperties> = {
   label: { fontSize: 'var(--fs-body)', color:'var(--text-dim)', display:'block', marginBottom:6, marginTop:12 },
   select: { width:'100%', background:'var(--surface)', border:'1px solid var(--border-strong)', borderRadius:8, color:'var(--text-strong)', padding:'9px 12px', fontSize: 'var(--fs-body)', outline:'none' },
   input: { width:'100%', background:'var(--surface)', border:'1px solid var(--border-strong)', borderRadius:8, color:'var(--text-strong)', padding:'9px 12px', fontSize: 'var(--fs-body)', outline:'none', boxSizing:'border-box' },
-  btn: { width:'100%', background:'#3b82f6', border:'none', borderRadius:8, color:'#fff', padding:'10px', fontSize: 'var(--fs-body)', cursor:'pointer', fontWeight:600 },
+  btn: { width:'100%', background:'var(--link)', border:'none', borderRadius:8, color:'#fff', padding:'10px', fontSize: 'var(--fs-body)', cursor:'pointer', fontWeight:600 },
   winnerBanner: { background:'rgba(74,222,128,0.08)', border:'1px solid var(--border-strong)', borderRadius:8, padding:'14px 16px', marginBottom:12 },
   histRow: { display:'flex', gap:16, alignItems:'center', padding:'10px 12px', borderRadius:6, cursor:'pointer', flexWrap:'wrap' },
   errorBox: {

@@ -25,7 +25,7 @@ function DirectionArrow({ direction }: { direction: string }) {
 function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () => void }) {
   const navigate = useNavigate();
   const isLong = signal.direction === 'long';
-  const accentColor = isLong ? '#00e676' : '#ff1744';
+  const accentColor = isLong ? 'var(--gain)' : 'var(--loss)';
   const rr = signal.risk_reward ??
     (signal.entry_price > 0 && signal.stop_loss > 0 && signal.take_profit > 0
       ? Math.abs(signal.take_profit - signal.entry_price) /
@@ -100,8 +100,8 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
             {[
               { label: 'ENTRY', value: fmtPrice(signal.entry_price), color: '#e2e8f0' },
-              { label: 'STOP LOSS', value: fmtPrice(signal.stop_loss), color: '#ff1744' },
-              { label: 'TAKE PROFIT', value: fmtPrice(signal.take_profit), color: '#00e676' },
+              { label: 'STOP LOSS', value: fmtPrice(signal.stop_loss), color: 'var(--loss)' },
+              { label: 'TAKE PROFIT', value: fmtPrice(signal.take_profit), color: 'var(--gain)' },
             ].map(({ label, value, color }) => (
               <div key={label} style={{
                 background: 'var(--raised)', border: '1px solid var(--border)',
@@ -123,7 +123,7 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
                 <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', letterSpacing: 1.5, marginBottom: 4 }}>RISK : REWARD</div>
                 <div style={{
                   fontSize: 'var(--fs-value)', fontWeight: 900, fontFamily: 'monospace',
-                  color: rr >= 2 ? 'var(--bull)' : rr >= 1 ? '#ffb800' : '#ff3b5c',
+                  color: rr >= 2 ? 'var(--bull)' : rr >= 1 ? 'var(--warn)' : 'var(--loss)',
                 }}>
                   1 : {rr.toFixed(2)}
                 </div>
@@ -180,7 +180,7 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
 function SignalCard({ signal, isNew, onClick }: { signal: Signal; isNew: boolean; onClick: () => void }) {
   const isLong = signal.direction === 'long';
   const isExpired = signal.status === 'expired' || signal.status === 'cancelled';
-  const accentColor = isLong ? '#00e676' : '#ff1744';
+  const accentColor = isLong ? 'var(--gain)' : 'var(--loss)';
   const rr = signal.risk_reward ??
     (signal.entry_price > 0 && signal.stop_loss > 0 && signal.take_profit > 0
       ? Math.abs(signal.take_profit - signal.entry_price) /
@@ -191,7 +191,7 @@ function SignalCard({ signal, isNew, onClick }: { signal: Signal; isNew: boolean
     <div
       onClick={onClick}
       style={{
-        borderLeft: `3px solid ${isExpired ? '#334155' : accentColor}`,
+        borderLeft: `3px solid ${isExpired ? 'var(--border-strong)' : accentColor}`,
         background: isNew ? `${accentColor}08` : 'transparent',
         padding: '10px 12px',
         borderBottom: '1px solid var(--border)',
@@ -271,12 +271,12 @@ function SignalCard({ signal, isNew, onClick }: { signal: Signal; isNew: boolean
           {rr != null && (
             <span style={{
               fontSize: 'var(--fs-micro)', fontWeight: 700, fontFamily: 'monospace',
-              color: rr >= 2 ? 'var(--bull)' : rr >= 1 ? '#ffb800' : '#ff3b5c',
+              color: rr >= 2 ? 'var(--bull)' : rr >= 1 ? 'var(--warn)' : 'var(--loss)',
             }}>
               R:R {rr.toFixed(1)}
             </span>
           )}
-          <span style={{ fontSize: 'var(--fs-micro)', color: '#3b82f6' }}>tap for details →</span>
+          <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--link)' }}>tap for details →</span>
         </div>
       </div>
     </div>
@@ -285,7 +285,7 @@ function SignalCard({ signal, isNew, onClick }: { signal: Signal; isNew: boolean
 
 // ── Position row ──────────────────────────────────────────────────────────────
 function PositionRow({ pos }: { pos: import('../../types').Position }) {
-  const pnlColor = (pos.unrealized_pnl ?? 0) >= 0 ? '#00e676' : '#ff1744';
+  const pnlColor = (pos.unrealized_pnl ?? 0) >= 0 ? 'var(--gain)' : 'var(--loss)';
   const isLong = pos.side === 'long';
   return (
     <div style={{
@@ -311,9 +311,9 @@ function PositionRow({ pos }: { pos: import('../../types').Position }) {
 // ── Filter tabs ───────────────────────────────────────────────────────────────
 const FILTERS: { id: Filter; label: string; color: string }[] = [
   { id: 'all',    label: 'ALL',    color: '#64748b' },
-  { id: 'active', label: 'ACTIVE', color: '#00e676' },
-  { id: 'long',   label: 'LONG ▲', color: '#00e676' },
-  { id: 'short',  label: 'SHORT ▼', color: '#ff1744' },
+  { id: 'active', label: 'ACTIVE', color: 'var(--gain)' },
+  { id: 'long',   label: 'LONG ▲', color: 'var(--gain)' },
+  { id: 'short',  label: 'SHORT ▼', color: 'var(--loss)' },
   { id: 'recent', label: 'RECENT', color: '#94a3b8' },
 ];
 
@@ -393,7 +393,7 @@ export function LiveSignalFeed() {
               style={{
                 padding: '3px 10px', borderRadius: 4,
                 background: filter === id ? `${color}20` : 'transparent',
-                border: `1px solid ${filter === id ? `${color}60` : '#1e293b'}`,
+                border: `1px solid ${filter === id ? `${color}60` : 'var(--raised)'}`,
                 color: filter === id ? color : 'var(--text-faint)',
                 fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: 1,
                 cursor: 'pointer', fontFamily: 'monospace',

@@ -592,13 +592,29 @@ class SignalFilter:
         threshold_short = _THRESHOLD_SHORT - tighten
         min_conf = _MIN_CONFIDENCE_ABS + tighten
 
+        # `confidence` is the raw model P(up) (see _extract_confidence and
+        # core/signal_engine.py). Conviction is direction-relative: a short's
+        # conviction is 1 - P(up). Comparing raw P(up) against the floor for a
+        # short blocked every decisive short and admitted bullish ones (S-81).
+        is_long = dir_upper in ("BUY", "LONG")
+        is_short = dir_upper in ("SELL", "SHORT")
+        if not (is_long or is_short):
+            return FilterResult(
+                passed=False,
+                gate="confidence",
+                reason=f"unknown direction {direction!r} — not forwarded to execution",
+                confidence=confidence,
+                regime=regime,
+            )
+        conviction = confidence if is_long else 1.0 - confidence
+
         # Hard floor (regime-adjusted)
-        if confidence < min_conf:
+        if conviction < min_conf:
             return FilterResult(
                 passed=False,
                 gate="confidence",
                 reason=(
-                    f"confidence {confidence:.3f} < floor {min_conf:.3f}"
+                    f"{dir_upper} conviction {conviction:.3f} < floor {min_conf:.3f}"
                     + (f" (regime={regime} tighten={tighten:+.2f})" if tighten else "")
                 ),
                 confidence=confidence,
@@ -606,7 +622,7 @@ class SignalFilter:
             )
 
         # Direction-specific threshold (regime-adjusted)
-        if dir_upper in ("BUY", "LONG"):
+        if is_long:
             if confidence < threshold_long:
                 return FilterResult(
                     passed=False,
@@ -618,12 +634,14 @@ class SignalFilter:
                     confidence=confidence,
                     regime=regime,
                 )
-        elif dir_upper in ("SELL", "SHORT") and confidence < threshold_short:
+        elif confidence > threshold_short:
+            # threshold_short is the LOWER edge of the two-sided band: a short
+            # needs P(up) at or below it.
             return FilterResult(
                 passed=False,
                 gate="confidence",
                 reason=(
-                    f"SELL confidence {confidence:.3f} < threshold {threshold_short:.3f}"
+                    f"SELL P(up) {confidence:.3f} > threshold {threshold_short:.3f}"
                     + (f" (regime={regime})" if tighten else "")
                 ),
                 confidence=confidence,
@@ -804,7 +822,12 @@ class SignalFilter:
 
         Handles both raw probability (0–1) and percentage (0–100) formats.
         """
-        raw = signal.get("probability") or signal.get("confidence") or 0.5
+        # Explicit None checks: P(up)=0.0 is a valid (maximally bearish) value.
+        raw = signal.get("probability")
+        if raw is None:
+            raw = signal.get("confidence")
+        if raw is None:
+            raw = 0.5
         val = float(raw)
         # Normalise percentage to [0, 1]
         if val > 1.0:

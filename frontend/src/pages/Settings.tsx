@@ -216,7 +216,7 @@ const SectionFallback: React.FC = () => (
   <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: '32px 0' }}>
     <div style={{
       width: 20, height: 20, border: '2px solid var(--border-strong)',
-      borderTopColor: '#3b82f6', borderRadius: '50%',
+      borderTopColor: 'var(--link)', borderRadius: '50%',
       animation: 'spin 0.7s linear infinite',
     }} />
     Loading…
@@ -237,7 +237,7 @@ const UpgradeNotice: React.FC<{ requiredPlan: string }> = ({ requiredPlan }) => 
     </div>
     <Link to="/pricing" style={{
       display: 'inline-block', padding: '10px 24px',
-      background: '#3b82f6', color: '#fff', borderRadius: 8,
+      background: 'var(--link)', color: '#fff', borderRadius: 8,
       fontWeight: 600, fontSize: 'var(--fs-body)', textDecoration: 'none',
     }}>
       View Plans
@@ -379,11 +379,11 @@ const Settings: React.FC = () => {
                 <Zap size="1em" aria-hidden /> Trade
               </button>
               <button onClick={() => navigate('/journal')}
-                style={{ padding: '6px 14px', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.35)', borderRadius: 7, color: '#10b981', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+                style={{ padding: '6px 14px', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
                 <NotebookPen size="1em" aria-hidden /> Journal
               </button>
               <button onClick={() => navigate('/wallet')}
-                style={{ padding: '6px 14px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 7, color: '#f59e0b', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+                style={{ padding: '6px 14px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
                 <Banknote size="1em" aria-hidden /> Wallet
               </button>
           </div>
@@ -437,7 +437,7 @@ const Settings: React.FC = () => {
                       style={{
                         padding: '4px 10px',
                         background: activeTab === id ? 'rgba(59,130,246,0.15)' : 'rgba(255,255,255,0.04)',
-                        border: `1px solid ${activeTab === id ? '#3b82f6' : '#1e293b'}`,
+                        border: `1px solid ${activeTab === id ? 'var(--link)' : 'var(--raised)'}`,
                         borderRadius: 6,
                         color: activeTab === id ? 'var(--link)' : 'var(--text-muted)',
                         fontSize: 'var(--fs-label)', cursor: 'pointer', fontFamily: 'inherit',
@@ -477,9 +477,9 @@ const Settings: React.FC = () => {
                       ? userPlanRank < planRank(tab.minPlan)
                       : false;
 
-                    const activeColor   = isDanger || isSA ? '#fca5a5' : '#60a5fa';
+                    const activeColor   = isDanger || isSA ? '#fca5a5' : 'var(--focus)';
                     const inactiveColor = locked ? '#475569' : (isDanger || isSA ? '#f87171' : '#94a3b8');
-                    const borderColor   = isDanger || isSA ? '#ef4444' : '#3b82f6';
+                    const borderColor   = isDanger || isSA ? '#ef4444' : 'var(--link)';
 
                     return (
                       <button
@@ -529,7 +529,7 @@ const S: Record<string, React.CSSProperties> = {
   header:    { maxWidth: 1400, margin: '0 auto 28px' },
   heading:   { fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)', margin: 0, letterSpacing: '-0.02em' },
   subheading: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 6, marginBottom: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  saBadge:   { fontSize: 'var(--fs-label)', fontWeight: 700, padding: '2px 8px', borderRadius: 4, background: '#450a0a', color: '#fca5a5', border: '1px solid #dc2626' },
+  saBadge:   { fontSize: 'var(--fs-label)', fontWeight: 700, padding: '2px 8px', borderRadius: 4, background: 'var(--loss)', color: 'var(--loss)', border: '1px solid var(--loss)' },
   layout:    { maxWidth: 1400, margin: '0 auto', display: 'flex', gap: 28, alignItems: 'flex-start' },
   sidebar: {
     width: 230, flexShrink: 0, background: 'var(--surface)', borderRadius: 12,
@@ -549,8 +549,8 @@ const S: Record<string, React.CSSProperties> = {
     textAlign: 'left' as const, transition: 'background 0.15s, color 0.15s', borderRadius: 0,
   },
   tabIcon:     { fontSize: 'var(--fs-body)', flexShrink: 0, width: 16, textAlign: 'center' as const },
-  adminBadge:  { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: '#1e3a5f', color: 'var(--link)', border: '1px solid #1e3a5f' },
-  saBadgeSmall: { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: '#450a0a', color: '#fca5a5', border: '1px solid #dc2626' },
+  adminBadge:  { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: 'var(--accent-soft)', color: 'var(--link)', border: '1px solid #1e3a5f' },
+  saBadgeSmall: { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: 'var(--loss)', color: 'var(--loss)', border: '1px solid var(--loss)' },
   content:     { flex: 1, minWidth: 0 },
 };
 

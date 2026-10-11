@@ -102,6 +102,15 @@ def test_capability_records_share_the_existing_sequence_with_gateway_records(db)
         assert rows[0].hash_chain != rows[1].hash_chain
 
 
+def test_gateway_writer_acknowledges_only_a_database_commit(db):
+    _, factory = db
+    durable = ComplianceManager(factory)
+    volatile = ComplianceManager()
+
+    assert durable.log_ai_call({"operator": "operator-1", "prompt_sha256": "test"}) is True
+    assert volatile.log_ai_call({"operator": "operator-1", "prompt_sha256": "test"}) is False
+
+
 def test_startup_factory_binds_the_acknowledged_compliance_writer(db):
     from core.startup_factories import init_capability_audit_writer
 

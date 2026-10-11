@@ -90,7 +90,7 @@ export default defineConfig({
       'all',
       // The sandbox preview serves the dev server under *.e2b.app, so the same
       // enumeration rule applies: name the host we use, do not open the door.
-      '.e2b.app'],
+      '.e2b.app', '.manus.computer'],
     proxy: {
       // Forward all /api/* requests to the FastAPI backend
       '/api': {

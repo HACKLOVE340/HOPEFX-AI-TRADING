@@ -134,21 +134,25 @@ def test_in_agreement_feeds_emit_nothing(clock):
     assert v._total_diverge == 0
 
 
-def test_handlers_are_rate_limited_but_every_divergence_is_recorded(clock):
+def test_every_divergence_is_recorded_and_delivered(clock):
+    # This asserted `len(seen) == first` — handlers silent inside the 60 s
+    # cooldown — until safety finding 2.8 was fixed. `on_divergence` promises
+    # a callback "invoked on every divergence event", and the cooldown broke
+    # that promise; it now rate-limits the log line only.
     v = ShadowDataValidator()
     seen = []
     v.on_divergence(seen.append)
     v.on_production_tick(_tick(2000.0))
-    v.on_shadow_tick(_tick(2010.0))  # first divergence: handler fires
+    v.on_shadow_tick(_tick(2010.0))  # first divergence
     first = len(seen)
     assert first >= 1
     v.on_shadow_tick(_tick(2010.0))
     v.on_shadow_tick(_tick(2012.0))
-    assert len(seen) == first  # inside the 60 s cooldown, no new alerts
-    assert v._total_diverge > first  # but recorded
+    assert len(seen) > first  # inside the cooldown, delivery still continues
+    assert len(seen) == v._total_diverge  # nothing counted is left undelivered
     clock["now"] += 61.0
     v.on_shadow_tick(_tick(2030.0))
-    assert len(seen) > first  # cooldown elapsed, alerts resume
+    assert len(seen) == v._total_diverge  # and still, once the cooldown lapses
 
 
 def test_a_failing_handler_does_not_stop_the_others(clock):

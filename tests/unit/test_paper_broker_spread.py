@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import uuid
 import pytest
 
 from brokers.base import OrderSide, OrderType
@@ -63,6 +64,10 @@ class _StaticPriceFeed(PriceFeedBase):
 def _make_broker(seed: int = 42) -> PaperTradingBroker:
     """Return a connected PaperTradingBroker with zero-noise slippage for determinism."""
     broker = PaperTradingBroker(
+        # A unique account per broker: with Redis configured, the "paper" account
+        # is shared and a later broker restores positions and quotes left by an
+        # earlier test.
+        user_id=f"spread-{uuid.uuid4().hex}",
         config={
             "initial_balance": 100_000.0,
             "slippage_model": "zero",  # zero noise so we can assert exact prices
@@ -79,13 +84,16 @@ def _make_tick(bid: float, ask: float) -> SimpleNamespace:
 
 
 def _attach_feed(broker: PaperTradingBroker, bid: float, ask: float) -> None:
-    """Wire a real price feed that returns a tick with real bid/ask."""
-    broker._price_feed = _StaticPriceFeed("XAUUSD", bid, ask)
-    # Also seed market_prices so the staleness guard doesn't fire
-    broker.market_prices["XAUUSD"] = (bid + ask) / 2.0
-    import time
+    """Wire a real price feed and accept its tick through the broker's own path.
 
-    broker._price_timestamps["XAUUSD"] = time.time()
+    The broker only trusts bid/ask from a tick it has accepted via `_apply_tick`,
+    which records the tick's own timestamp. Writing the timestamp by hand (as
+    this helper used to) can never match the tick's stamp, so the broker would
+    correctly fall back to mid and the spread would not be applied.
+    """
+    feed = _StaticPriceFeed("XAUUSD", bid, ask)
+    broker._price_feed = feed
+    broker._apply_tick("XAUUSD", feed.get_last_price("XAUUSD"))
 
 
 class TestBuyFillsAtAsk:
@@ -219,3 +227,29 @@ class TestClosePositionSpread:
         result = broker.close_position("XAUUSD")
         assert result is True
         assert "XAUUSD" not in broker.positions
+
+
+class TestQuoteStampTolerance:
+    """A restored quote's microsecond datetime must still count as the same tick.
+
+    The end-to-end failure was intermittent under Redis (every call reloads the account),
+    so these pin the rule directly rather than relying on timing.
+    """
+
+    def test_microsecond_rounding_is_the_same_tick(self):
+        from datetime import UTC, datetime
+
+        from brokers.paper_trading import _stamps_match
+
+        exact = 1_791_692_486.2199013
+        rounded = datetime.fromtimestamp(exact, UTC).timestamp()
+        assert rounded != exact
+        assert _stamps_match(rounded, exact)
+
+    def test_a_different_tick_does_not_match(self):
+        from brokers.paper_trading import _stamps_match
+
+        exact = 1_791_692_486.2199013
+        assert not _stamps_match(exact + 0.001, exact)
+        assert not _stamps_match(None, exact)
+        assert not _stamps_match(exact, None)

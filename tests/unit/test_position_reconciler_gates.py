@@ -163,6 +163,9 @@ def _kill_switch_module(recorder: list[str]) -> types.ModuleType:
             recorder.append(reason)
 
     module.KillSwitch = _KS
+    # The production call path is kill_switch.get_kill_switch().activate(reason)
+    # (kill_switch.py: module-level get_kill_switch). The fake must expose it too.
+    module.get_kill_switch = lambda: _KS()
     return module
 
 

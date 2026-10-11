@@ -879,6 +879,40 @@ def _apply_lstm_signal_blend(
     return prob
 
 
+def _model_score_was_measured(predictor: Any) -> bool:
+    """True only when the predictor actually ran the model.
+
+    ``AdvancedModelPredictor.predict_proba`` returns 0.5 for two very
+    different outcomes, and the return value cannot tell them apart:
+
+    * the model ran and genuinely predicted a neutral coin-flip, or
+    * the model never ran at all — the active artifact is ineligible
+      (``LEAKAGE_CONTAMINATED`` and the rest of `ml/model_eligibility.py`),
+      the file is missing, there were too few bars, or the feature build
+      produced nothing.
+
+    Both come back as the float 0.5. Only the first is a measurement.
+
+    The distinction decides whether the number may be blended.
+    ``_apply_online_blend`` and ``_apply_deep_ensemble_blend`` move the
+    probability off 0.5 using models of their own, so an unmeasured 0.5
+    fed into them emerges as a *direction* the primary model never
+    predicted — the platform would be trading on a number whose actual
+    meaning is "we do not know". The online learner is worse than a
+    one-off error: it trains on confirmed fills, so an unmeasured input
+    is not merely wrong once, it is absorbed into the next round of
+    learning.
+
+    ``last_scored_features`` is the predictor's own record of the last
+    call — cleared at the top of ``predict_proba`` and set only on the
+    path where the model was applied — so ``None`` means the call did not
+    score. An attribute we cannot find is treated as unmeasured, not as
+    measured: the question here is whether we may trade on the number,
+    and the answer to that is no unless we can prove otherwise.
+    """
+    return getattr(predictor, "last_scored_features", None) is not None
+
+
 def _predict_advanced(
     adv_predictor: Any,
     data: dict[str, Any],
@@ -928,6 +962,10 @@ def _predict_advanced(
         symbol=symbol,
         mtf_df=mtf_df,
     )
+    scored_features = getattr(adv_predictor, "last_scored_features", None)
+    if not isinstance(scored_features, pd.DataFrame) or scored_features.empty:
+        logger.warning("_predict_advanced: scorer did not report a measured prediction for %s", symbol)
+        return 0.5, "none"
     if (
         isinstance(prob, bool)
         or not isinstance(prob, (int, float, np.floating))
@@ -936,6 +974,21 @@ def _predict_advanced(
     ):
         logger.warning("_predict_advanced: no usable model score for %s", symbol)
         return 0.5, "none"
+
+    if not _model_score_was_measured(adv_predictor):
+        # Unmeasured is not neutral. A 0.5 that means "this model was refused"
+        # must not be blended, for the reasons in the helper's docstring: the
+        # blends would turn it into a direction, and the online learner would
+        # learn from it. Returning the neutral pair here is the same shape
+        # every other "there is no model" path in this file already uses, so a
+        # caller cannot mistake it for a score.
+        logger.warning(
+            "_predict_advanced: %s returned neutral without scoring — "
+            "not blending an unmeasured probability",
+            symbol,
+        )
+        return 0.5, "none"
+
     prob = _apply_anomaly_weighting(prob, model_df, symbol)
     prob = _apply_online_blend(prob, model_df, symbol)
     prob = _apply_deep_ensemble_blend(prob, model_df, symbol)
@@ -1054,57 +1107,44 @@ def _compute_ml_probability(
     app_state: Any | None = None,
 ) -> tuple:
     """
-    Compute ML probability using the best available model.
+    Compute a probability through the authoritative, quality-gated inference engine.
 
-    Returns (ml_probability: float, model_version: str).
-
-    Path 1 (preferred): HybridEnsemblePredictor — XGBoost + LSTM + RL ensemble.
-    Path 2:             AdvancedPredictor — XGBoost with full macro + MTF features.
-    Path 3 (fallback):  basic xgb_macro.pkl — stationary OHLCV features.
-    Path 4 (no model):  returns base_confidence unchanged.
+    Returns (ml_probability, model_version). A refusal returns neutral and the
+    sentinel version ``"none"``; strategy confidence is not substituted for an
+    unmeasured model score. The legacy direct hybrid/advanced/basic routes are
+    intentionally not serving paths because they bypass the inference quality
+    snapshot and prediction provenance.
     """
     if not _ML_AVAILABLE:
-        return base_confidence, "none"
+        return 0.5, "none"
 
     try:
-        # Path 1: Full hybrid ensemble (XGBoost + LSTM + RL) — served only when
-        # it has a measured OOS skill record over the base rate. It used to be
-        # served first whenever it loaded; with its components failing it
-        # returned a constant 0.5532 (prediction-component audit).
-        from ml.component_skill import component_weight
+        from ml.inference_engine import get_inference_engine
 
-        hybrid = _get_hybrid_predictor() if component_weight("HybridEnsemblePredictor").weight > 0 else None
-        if hybrid is not None:
-            adv_predictor = get_advanced_predictor()
-            if adv_predictor is not None and adv_predictor.is_available:
-                ohlcv_df = _build_ohlcv_df(data)
-                macro_df = _fetch_macro_df(ohlcv_df, symbol)
-                try:
-                    prob = hybrid.predict_proba(ohlcv_df, macro_df=macro_df)
-                    if isinstance(prob, int | float) and 0.0 <= prob <= 1.0:
-                        logger.debug("HybridEnsemble prob=%.4f for %s", prob, symbol)
-                        return float(prob), "hybrid_ensemble_v1"
-                except Exception as _he:
-                    logger.debug(
-                        "HybridEnsemble predict failed (%s) — falling back to AdvancedPredictor",
-                        _he,
-                    )
-
-        # Path 2: Advanced XGBoost (Phase 1-4 chain)
-        adv_predictor = get_advanced_predictor()
-        if adv_predictor is not None and adv_predictor.is_available:
-            return _predict_advanced(adv_predictor, data, symbol, app_state)
-
-        # Path 3: Basic macro XGBoost
-        active_model = get_active_model()
-        model_ver = get_model_version()
-        if active_model is not None:
-            return _predict_basic(active_model, model_ver, data, symbol, base_confidence)
-
+        result = get_inference_engine().predict(_build_ohlcv_df(data), symbol=symbol)
+        evidence = result.get("evidence") if isinstance(result, dict) else None
+        model_version = result.get("model_version") if isinstance(result, dict) else None
+        probability = result.get("probability") if isinstance(result, dict) else None
+        if (
+            not isinstance(result, dict)
+            or result.get("fallback") is not False
+            or not isinstance(evidence, dict)
+            or evidence.get("model_quality_passed") is not True
+            or not isinstance(model_version, str)
+            or not model_version.strip()
+            or model_version == "fallback"
+            or isinstance(probability, bool)
+            or not isinstance(probability, (int, float, np.integer, np.floating))
+            or not np.isfinite(probability)
+            or not 0.0 <= float(probability) <= 1.0
+        ):
+            reason = result.get("reason", "missing measured quality-gated prediction") if isinstance(result, dict) else "invalid prediction result"
+            logger.warning("Inference refused for %s — %s", symbol, reason)
+            return 0.5, "none"
+        return float(probability), model_version
     except Exception as exc:
-        logger.debug("ML enrichment failed for %s: %s", symbol, exc)
-
-    return base_confidence, "none"
+        logger.warning("Quality-gated inference unavailable for %s: %s", symbol, exc)
+        return 0.5, "none"
 
 
 def notify_fill(
@@ -1476,12 +1516,23 @@ def _run_signal_filter(
         logger.debug("Signal filter error (falling back to ML prob gate): %s", exc)
 
     # Legacy fallback: raw ML probability threshold
-    ml_prob: float = signal_payload.get("probability", 0.5)
+    # `probability` is P(up); a short's conviction is 1 - P(up) (S-81).
+    # Unknown directions fail closed.
+    ml_prob = float(signal_payload.get("probability", 0.5))
     min_prob = float(os.getenv("ML_MIN_TRADE_PROB", "0.58"))
-    if ml_prob < min_prob:
+    direction = str(signal_payload.get("direction", "")).upper()
+    if direction in ("BUY", "LONG"):
+        conviction = ml_prob
+    elif direction in ("SELL", "SHORT"):
+        conviction = 1.0 - ml_prob
+    else:
+        logger.info("Auto-trade skipped (fallback gate): direction %r (%s)", direction, symbol)
+        return False
+    if conviction < min_prob:
         logger.info(
-            "Auto-trade skipped (fallback gate): ML prob %.3f < %.3f (%s)",
-            ml_prob,
+            "Auto-trade skipped (fallback gate): %s conviction %.3f < %.3f (%s)",
+            direction,
+            conviction,
             min_prob,
             symbol,
         )
@@ -1939,6 +1990,12 @@ async def _execute_if_approved(
     if not _AUTO_TRADE:
         return
 
+    # Strategy-brain consensus is publishable for review, but is not a substitute
+    # for the measured, quality-gated model result required for order intent.
+    if signal_payload.get("prediction_measured") is not True:
+        logger.warning("Auto-trade blocked for %s: no measured quality-gated prediction", symbol)
+        return
+
     # The signal loop is started for read-only analysis even when the shared
     # trading engine is idle. Require the same explicit startup opt-in before
     # it may submit orders to the deployment's shared broker.
@@ -2229,6 +2286,7 @@ async def _tick(app_state: Any) -> None:
             "confidence": base_confidence,
             "probability": ml_probability,
             "model_version": model_ver,
+            "prediction_measured": model_ver not in ("none", "fallback"),
             "entry_price": entry_price,
             "stop_loss": round(sl_raw, 5) if sl_raw is not None else None,
             "take_profit": round(tp_raw, 5) if tp_raw is not None else None,

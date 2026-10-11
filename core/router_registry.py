@@ -216,6 +216,8 @@ def register_routers(
     from api.backtesting import _compat_router as backtesting_compat_router
     from api.backtesting import router as backtesting_router
     from api.ai_core import router as ai_core_router
+    from api.ai_core_actions import router as ai_core_actions_router
+    from api.ai_core_jobs import router as ai_core_jobs_router
     from api.ai_memory import router as ai_memory_router
     from api.ai_notifications import router as ai_notifications_router
     from api.brain import router as brain_router
@@ -340,6 +342,8 @@ def register_routers(
         safe_agent_platform_router,
         superadmin_ai_operations_router,
         ai_core_router,
+        ai_core_actions_router,
+        ai_core_jobs_router,
         ai_notifications_router,
         ai_memory_router,
         support_router,

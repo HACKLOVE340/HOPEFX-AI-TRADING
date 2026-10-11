@@ -59,7 +59,7 @@ function ArcGauge({ score }: { score: number }) {
   return (
     <svg width="160" height="100" viewBox="0 0 160 100" className="mx-auto">
       {/* Background arc */}
-      {arcPath(startAngle, startAngle + sweepAngle * 2, '#1e2d3d')}
+      {arcPath(startAngle, startAngle + sweepAngle * 2, 'var(--border)')}
       {/* Bear arc (left half) */}
       {arcPath(startAngle, 270, 'var(--bear)', 0.7)}
       {/* Bull arc (right half) */}
@@ -78,8 +78,8 @@ function ArcGauge({ score }: { score: number }) {
       />
       <circle cx={cx} cy={cy} r="4" fill={needleColor} />
       {/* Labels */}
-      <text x="18" y="92" fill="#ff1744" fontSize="9" fontFamily="monospace" fontWeight="600">BEAR</text>
-      <text x="118" y="92" fill="#00e676" fontSize="9" fontFamily="monospace" fontWeight="600">BULL</text>
+      <text x="18" y="92" fill='var(--loss)' fontSize="9" fontFamily="monospace" fontWeight="600">BEAR</text>
+      <text x="118" y="92" fill='var(--gain)' fontSize="9" fontFamily="monospace" fontWeight="600">BULL</text>
     </svg>
   );
 }

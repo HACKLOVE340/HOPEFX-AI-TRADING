@@ -651,6 +651,27 @@ class Prediction(Base):
     created_at = Column(DateTime, default=_utcnow, index=True)
 
 
+class CalibrationObservation(Base):
+    """Durable stated-confidence observation and its eventual outcome.
+
+    Calibration applies to any AI agent, not only price forecasts, and
+    ``prediction_key`` is the idempotency identity that prevents duplicate
+    resolution across workers.
+    """
+
+    __tablename__ = "calibration_observations"
+    __table_args__ = (UniqueConstraint("agent", "prediction_key", name="uq_calibration_agent_key"),)
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    agent = Column(String(100), nullable=False, index=True)
+    prediction_key = Column(String(200), nullable=False)
+    stated = Column(Float, nullable=False)
+    predicted_at = Column(DateTime, default=_utcnow, nullable=False, index=True)
+    correct = Column(Boolean, nullable=True)
+    resolved_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=_utcnow, nullable=False)
+
+
 class NewsData(Base):
     """News article with sentiment score."""
 

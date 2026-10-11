@@ -661,6 +661,9 @@ class TestOrderIntentJournal:
 
         store.save_order = AsyncMock(side_effect=_save)
         store.remove_order = AsyncMock(side_effect=_remove)
+        # Fail-closed guard reads prior outcomes before a replacement entry;
+        # an empty journal means nothing is unresolved.
+        store.load_orders = AsyncMock(return_value=[])
 
         broker = _mock_broker()
         original_place = broker.place_market_order
@@ -710,6 +713,7 @@ class TestOrderIntentJournal:
         store = MagicMock()
         store.save_order = AsyncMock(side_effect=RuntimeError("redis down"))
         store.remove_order = AsyncMock()
+        store.load_orders = AsyncMock(return_value=[])
 
         ex = TradeExecutor(
             broker=_mock_broker(),

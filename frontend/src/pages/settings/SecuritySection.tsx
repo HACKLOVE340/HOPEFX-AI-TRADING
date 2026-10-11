@@ -160,7 +160,7 @@ const SecuritySection: React.FC = () => {
           />
         </Field>
         {pwMsg && (
-          <div style={{ fontSize: 'var(--fs-body)', color: pwMsg.type === 'ok' ? '#22c55e' : 'var(--loss)', marginBottom: 12 }}>
+          <div style={{ fontSize: 'var(--fs-body)', color: pwMsg.type === 'ok' ? 'var(--gain)' : 'var(--loss)', marginBottom: 12 }}>
             {pwMsg.type === 'ok' ? <CheckCircle2 size="1em" aria-hidden /> : <XCircle size="1em" aria-hidden />} {pwMsg.text}
           </div>
         )}
@@ -185,7 +185,7 @@ const SecuritySection: React.FC = () => {
             </p>
           </div>
           {twoFALoading
-            ? <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+            ? <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
             : is2FA === null
             ? <StatusBadge status="warning" label="Unknown" />
             : <StatusBadge status={is2FA ? 'ok' : 'warning'} label={is2FA ? 'Enabled' : 'Disabled'} />
@@ -196,13 +196,13 @@ const SecuritySection: React.FC = () => {
             role="alert"
             style={{
               marginTop: 12, padding: '10px 14px', borderRadius: 8,
-              background: '#450a0a', border: '1px solid #dc2626', color: '#fecaca', fontSize: 'var(--fs-body)',
+              background: 'var(--loss)', border: '1px solid var(--loss)', color: '#fecaca', fontSize: 'var(--fs-body)',
             }}
           >
             {twoFAErr} — the status above is unknown, not necessarily off.{' '}
             <button
               onClick={load2FA}
-              style={{ background: 'none', border: 0, color: '#fca5a5', textDecoration: 'underline', cursor: 'pointer', padding: 0, font: 'inherit' }}
+              style={{ background: 'none', border: 0, color: 'var(--loss)', textDecoration: 'underline', cursor: 'pointer', padding: 0, font: 'inherit' }}
             >
               Retry
             </button>
@@ -236,7 +236,7 @@ const SecuritySection: React.FC = () => {
             role="alert"
             style={{
               marginBottom: 12, padding: '10px 14px', borderRadius: 8,
-              background: '#450a0a', border: '1px solid #dc2626', color: '#fecaca', fontSize: 'var(--fs-body)',
+              background: 'var(--loss)', border: '1px solid var(--loss)', color: '#fecaca', fontSize: 'var(--fs-body)',
             }}
           >
             {revokeErr}
@@ -250,13 +250,13 @@ const SecuritySection: React.FC = () => {
             role="alert"
             style={{
               padding: '10px 14px', borderRadius: 8,
-              background: '#450a0a', border: '1px solid #dc2626', color: '#fecaca', fontSize: 'var(--fs-body)',
+              background: 'var(--loss)', border: '1px solid var(--loss)', color: '#fecaca', fontSize: 'var(--fs-body)',
             }}
           >
             {sessionsErr}. This is not the same as having no other sessions.{' '}
             <button
               onClick={loadSessions}
-              style={{ background: 'none', border: 0, color: '#fca5a5', textDecoration: 'underline', cursor: 'pointer', padding: 0, font: 'inherit' }}
+              style={{ background: 'none', border: 0, color: 'var(--loss)', textDecoration: 'underline', cursor: 'pointer', padding: 0, font: 'inherit' }}
             >
               Retry
             </button>

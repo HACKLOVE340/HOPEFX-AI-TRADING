@@ -15,28 +15,11 @@ point: at the next boot `PositionManager.audit_order_intents` logs
 
 at CRITICAL, because that order may have filled and be live and unmanaged.
 
-But nothing ever removes it. `_clear_intent` is reached only on the happy path
-inside `TradeExecutor`; no other code in `execution/`, `core/`, `api/` or
-`brokers/` calls `remove_order`. And `audit_order_intents`' return value is
-discarded by its only caller. So one crash three weeks ago produced a CRITICAL
-line on every boot since, forever, and a genuinely new intent — the one that
-means money may be moving unwatched right now — arrives indistinguishable from
-that permanent backlog. An alarm that always fires is an alarm nobody reads.
-
-Two cases, and they are not the same:
-
-* **The symbol is open after broker reconciliation.** `_reconcile_with_broker`
-  has already diffed the persisted positions against `broker.get_positions()`
-  and dropped everything the broker does not hold, so a symbol still present is
-  one the broker itself confirmed. The order completed; only the journal write
-  failed. That is resolved, and the record is cleared — with a log line saying
-  what happened, not silently.
-
-* **The symbol is not open.** Either the order never reached the broker, or it
-  filled and there is no local record. This is the dangerous case and it is
-  never auto-cleared. It does get an age: the record carries how many boots it
-  has survived, so an operator can tell a new intent from a known one instead of
-  reading the same undifferentiated CRITICAL line every restart.
+The audit used to clear an intent whenever a broker position with the same
+symbol existed. That is not proof the position belongs to the intent: it may
+predate the order or come from another order. The intent must remain unresolved
+until the venue confirms the client order ID; it receives an age so operators
+can distinguish new from old reconciliation work.
 
 Nothing here closes or cancels anything at the broker. It only clears journal
 records the broker has already confirmed.
@@ -98,29 +81,27 @@ def _pm(store):
     return pm
 
 
-class TestAConfirmedIntentIsResolved:
-    def test_it_is_cleared_when_the_symbol_is_open(self):
-        """_reconcile_with_broker already proved the broker holds this position."""
+class TestSameSymbolPositionDoesNotResolveIntent:
+    def test_it_is_not_cleared_when_the_symbol_is_open(self):
+        """Position state cannot prove that this client order ID filled."""
         store = _Store([_intent("ord-1", "XAUUSD")])
         pm = _pm(store)
 
-        asyncio.run(pm.audit_order_intents({"XAUUSD": object()}))
+        orphans = asyncio.run(pm.audit_order_intents({"XAUUSD": object()}))
 
-        assert store.removed == ["ord-1"], (
-            "the broker confirmed this position, so the order completed and only the "
-            "journal write failed; leaving the record re-alerts CRITICAL every boot"
-        )
+        assert store.removed == []
+        assert [o["client_order_id"] for o in orphans] == ["ord-1"]
 
-    def test_it_does_not_re_alert_on_the_next_boot(self):
+    def test_it_remains_unresolved_on_the_next_boot(self):
         store = _Store([_intent("ord-1", "XAUUSD")])
         pm = _pm(store)
 
         asyncio.run(pm.audit_order_intents({"XAUUSD": object()}))
         second = asyncio.run(pm.audit_order_intents({"XAUUSD": object()}))
 
-        assert second == [], "the alarm must converge, or nobody reads it"
+        assert [o["client_order_id"] for o in second] == ["ord-1"]
 
-    def test_clearing_is_reported_not_silent(self, caplog):
+    def test_same_symbol_is_explicitly_not_order_identity(self, caplog):
         import logging
 
         store = _Store([_intent("ord-1", "XAUUSD")])
@@ -129,7 +110,11 @@ class TestAConfirmedIntentIsResolved:
         with caplog.at_level(logging.INFO, logger="execution.position_manager"):
             asyncio.run(pm.audit_order_intents({"XAUUSD": object()}))
 
-        assert any("ord-1" in r.message or "ord-1" in str(r.args) for r in caplog.records)
+        assert any(
+            r.levelno >= logging.CRITICAL and "ord-1" in r.message
+            and "same-symbol position does not identify this order" in r.message
+            for r in caplog.records
+        )
 
 
 class TestAnUnconfirmedIntentIsKept:

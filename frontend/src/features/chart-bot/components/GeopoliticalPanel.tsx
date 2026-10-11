@@ -25,7 +25,7 @@ import {
 // ─── Severity colour map ──────────────────────────────────────────────────────
 
 const SEVERITY_COLORS: Record<string, string> = {
-  critical: '#ff0033',
+  critical: 'var(--loss)',
   high:     '#ff6600',
   medium:   '#ffcc00',
   low:      '#00cc66',
@@ -33,11 +33,11 @@ const SEVERITY_COLORS: Record<string, string> = {
 };
 
 const OUTLOOK_COLORS: Record<string, string> = {
-  strongly_bullish: '#00ff88',
+  strongly_bullish: 'var(--gain)',
   bullish:          '#00cc66',
   neutral:          'var(--text-dim)',
   bearish:          '#ff6600',
-  strongly_bearish: '#ff0033',
+  strongly_bearish: 'var(--loss)',
 };
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
@@ -83,7 +83,7 @@ const OutlookBadge = memo(({ outlook }: { outlook: string }) => {
 
 const SignalBadge = memo(({ signal }: { signal: GeopoliticalSignal }) => {
   const dirColor =
-    signal.direction === 'BUY'  ? '#00ff88' :
+    signal.direction === 'BUY'  ? 'var(--gain)' :
     signal.direction === 'SELL' ? '#ff0033' : '#94a3b8';
   return (
     <div style={s.signalRow}>
@@ -185,9 +185,9 @@ const GeopoliticalPanel = memo(({ className }: Props) => {
 
       {/* Counts */}
       <div style={s.countsGrid}>
-        <CountRow label="Conflicts"  value={assessment.active_conflicts} color="#ff0033" />
-        <CountRow label="Sanctions"  value={assessment.sanctions_count}  color="#ff6600" />
-        <CountRow label="Hotspots"   value={assessment.hotspots}         color="#ffcc00" />
+        <CountRow label="Conflicts"  value={assessment.active_conflicts} color="var(--loss)" />
+        <CountRow label="Sanctions"  value={assessment.sanctions_count}  color="var(--warn)" />
+        <CountRow label="Hotspots"   value={assessment.hotspots}         color="var(--warn)" />
       </div>
 
       {/* High-risk regions */}
@@ -231,7 +231,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', flexDirection: 'column', gap: 10,
     padding: '12px 14px',
     background: 'rgba(6,13,24,0.97)',
-    border: '1px solid #1a2e4a',
+    border: '1px solid var(--raised)',
     borderRadius: 8,
     color: 'var(--text)',
     fontFamily: 'monospace',
@@ -256,7 +256,7 @@ const s: Record<string, React.CSSProperties> = {
   gaugeLabel: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 1.5, fontWeight: 700 },
   gaugeScore: { fontSize: 'var(--fs-body)', fontWeight: 700 },
   gaugeTrack: {
-    position: 'relative', height: 6, background: '#1a2e4a', borderRadius: 3,
+    position: 'relative', height: 6, background: 'var(--raised)', borderRadius: 3,
   },
   gaugeFill: {
     position: 'absolute', left: 0, top: 0, height: '100%',

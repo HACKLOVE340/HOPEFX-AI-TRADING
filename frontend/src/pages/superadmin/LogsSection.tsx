@@ -17,11 +17,11 @@ import { ClipboardList, Download, RefreshCw, SlidersHorizontal } from 'lucide-re
 const LEVEL_COLORS_DEFAULT = { color: 'var(--link)', bg: '#0c1a2e' };
 
 const LEVEL_COLORS: Record<string, { color: string; bg: string }> = {
-  DEBUG:    { color: 'var(--text-dim)', bg: '#1e293b' },
+  DEBUG:    { color: 'var(--text-dim)', bg: 'var(--raised)' },
   INFO: LEVEL_COLORS_DEFAULT,
   WARNING:  { color: 'var(--warn)', bg: '#1c1200' },
   ERROR:    { color: 'var(--loss)', bg: '#1a0000' },
-  CRITICAL: { color: '#fca5a5', bg: '#2d0000' },
+  CRITICAL: { color: 'var(--loss)', bg: '#2d0000' },
 };
 
 const LogsSection: React.FC = () => {
@@ -109,7 +109,7 @@ const LogsSection: React.FC = () => {
 
       {/* Log level controls */}
       {Object.keys(logLevels).length > 0 && (
-        <SectionCard title="Log Level Controls" icon={<SlidersHorizontal size={18} aria-hidden />} accent="#8b5cf6"
+        <SectionCard title="Log Level Controls" icon={<SlidersHorizontal size={18} aria-hidden />} accent='var(--accent)'
           subtitle="Adjust verbosity per logger without restarting">
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
             {Object.entries(logLevels).map(([logger, level]) => (
@@ -146,7 +146,7 @@ const LogsSection: React.FC = () => {
       <SectionCard
         title="System Logs"
         icon={<ClipboardList size={18} aria-hidden />}
-        accent="#3b82f6"
+        accent='var(--link)'
         subtitle={`${filteredLogs.length} entries · Auto-refresh 10s`}
         noPad
         actions={

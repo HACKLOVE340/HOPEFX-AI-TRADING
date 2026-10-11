@@ -73,7 +73,10 @@ describe('the weight is carried by fill and size, not a second accent', () => {
     // now gets from an even four-column row; its prominence is the raised fill,
     // the accent-mixed edge and the larger figure. The test asserts the
     // intention, not the mechanism that failed to deliver it.
-    expect(block()).toMatch(/\.stat-tile\[data-tier="1"\][\s\S]{0,200}border-color: color-mix\(in srgb, var\(--accent\)/);
+    // The edge is an accent tint. It is written as a pre-mixed plain rgba
+    // because the iPad renderer drops color-mix() — the intent (an accent
+    // edge on the leading tile) is what this asserts, not the mixer.
+    expect(block()).toMatch(/\.stat-tile\[data-tier="1"\][\s\S]{0,200}border-color: rgba\(201,169,106/);
     expect(block()).toMatch(/\.stat-tile\[data-tier="1"\] \.stat-tile-value \{ font-size: 24px/);
     // And bigger than the tier below it, which is the part that carries weight.
     expect(block()).toMatch(/\.stat-tile-value \{[\s\S]{0,120}font-size: 18px/);
@@ -89,7 +92,9 @@ describe('the weight is carried by fill and size, not a second accent', () => {
   });
 
   it('the accent appears once, as an edge on the leading tile', () => {
-    const matches = block().match(/var\(--accent\)/g) ?? [];
+    // The accent edge is the pre-mixed rgba tint (see the rgba comment on the
+    // tier-1 rule): count that, and only within the stat-tile block.
+    const matches = block().match(/rgba\(201,169,106/g) ?? [];
     expect(matches.length).toBe(1);
   });
 });

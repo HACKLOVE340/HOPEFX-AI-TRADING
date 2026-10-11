@@ -635,6 +635,21 @@ export const aiCoreApi = {
   cache:        ()               => api.get('/ai-core/cache'),
   /** The latest eval report and what the promotion gate would do with it. */
   evals:        ()               => api.get('/ai-core/evals'),
+  /** Live, read-only defensive evidence envelope for the AI Core workspace. */
+  defensiveIntelligence: () => api.get('/ai-core/defensive-intelligence'),
+  explanation:    (payload: { focus?: 'overall' | 'detectors' | 'capabilities' | 'unknowns'; task_id?: string }) =>
+    api.post('/ai-core/explanation', payload),
+  reviewTasks:   ()               => api.get('/ai-core/review-tasks'),
+  createReviewTask: (payload: { title: string; rationale: string; source?: string; evidence_digest?: string | null }) =>
+    api.post('/ai-core/review-tasks', payload),
+  decideReviewTask: (taskId: string, payload: { decision: 'accepted' | 'rejected' | 'deferred'; note?: string }) =>
+    api.post(`/ai-core/review-tasks/${taskId}/decision`, payload),
+  safeTool:      (tool: string) => api.post(`/ai-core/tools/${tool}`, {}),
+  presenceCapabilities: ()      => api.get('/ai-core/presence-capabilities'),
+  jobCatalog:     ()               => api.get('/ai-core/jobs/catalog'),
+  submitJob:      (payload: { job_type: 'report' | 'backtest' | 'walk_forward' | 'monte_carlo' | 'test_suite' | 'docs_check'; approval_ref: string; requested_by: string; profile?: 'smoke' | 'standard' | 'extended'; strategy_ref?: string | null }) => api.post('/ai-core/jobs', payload),
+  getJob:         (jobId: string)  => api.get(`/ai-core/jobs/${jobId}`),
+  cancelJob:      (jobId: string)  => api.post(`/ai-core/jobs/${jobId}/cancel`),
   /** Which models each vendor currently serves. `provider` narrows it to one. */
   models:       (provider?: string) =>
     api.get('/ai-core/models', provider ? { params: { provider } } : undefined),

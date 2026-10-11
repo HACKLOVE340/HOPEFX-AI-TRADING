@@ -102,7 +102,7 @@ const TradingSection: React.FC = () => {
 
   if (loading) return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: 20 }}>
-      <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+      <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       Loading trading preferences…
     </div>
   );
@@ -219,7 +219,7 @@ const TradingSection: React.FC = () => {
         <div style={{ marginTop: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 4 }}>
             <span>Risk per trade</span>
-            <span style={{ color: form.max_risk_per_trade > 3 ? 'var(--warn)' : '#22c55e', fontWeight: 600 }}>
+            <span style={{ color: form.max_risk_per_trade > 3 ? 'var(--warn)' : 'var(--gain)', fontWeight: 600 }}>
               {form.max_risk_per_trade}%
             </span>
           </div>
@@ -227,7 +227,7 @@ const TradingSection: React.FC = () => {
             <div style={{
               height: '100%', borderRadius: 3,
               width: `${Math.min(form.max_risk_per_trade * 10, 100)}%`,
-              background: form.max_risk_per_trade > 3 ? '#f59e0b' : '#22c55e',
+              background: form.max_risk_per_trade > 3 ? 'var(--warn)' : 'var(--gain)',
               transition: 'width 0.3s, background 0.3s',
             }} />
           </div>
@@ -253,8 +253,8 @@ const TradingSection: React.FC = () => {
           </div>
           {form.kill_switch_enabled ? (
             <div style={{
-              padding: '10px 14px', background: '#450a0a',
-              border: '1px solid #7f1d1d', borderRadius: 8, fontSize: 'var(--fs-body)', color: 'var(--loss)',
+              padding: '10px 14px', background: 'var(--loss)',
+              border: '1px solid var(--loss)', borderRadius: 8, fontSize: 'var(--fs-body)', color: 'var(--loss)',
             }}>
               <AlertTriangle size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> Kill switch is active. All automated trading is halted.
             </div>

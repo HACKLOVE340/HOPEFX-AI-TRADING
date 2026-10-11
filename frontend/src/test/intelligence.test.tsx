@@ -6,6 +6,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import React from 'react';
 import { useStore } from '../store';
 import { SignalIntelligenceCard } from '../components/intelligence/SignalIntelligenceCard';
@@ -37,34 +38,34 @@ const sampleSignal: EngineSignal = {
 
 describe('SignalIntelligenceCard', () => {
   it('renders symbol, direction and strength tier', () => {
-    render(<SignalIntelligenceCard signal={sampleSignal} />);
+    render(<MemoryRouter><SignalIntelligenceCard signal={sampleSignal} /></MemoryRouter>);
     expect(screen.getByText('XAU/USD')).toBeTruthy();
     expect(screen.getByText(/BUY/)).toBeTruthy();
     expect(screen.getByText('Very Strong')).toBeTruthy();
   });
 
   it('shows calibrated confidence and raw probability', () => {
-    render(<SignalIntelligenceCard signal={sampleSignal} />);
+    render(<MemoryRouter><SignalIntelligenceCard signal={sampleSignal} /></MemoryRouter>);
     expect(screen.getByText(/82%/)).toBeTruthy();
     expect(screen.getByText(/raw 71%/)).toBeTruthy();
   });
 
   it('renders model consensus as agreeing/total', () => {
-    render(<SignalIntelligenceCard signal={sampleSignal} />);
+    render(<MemoryRouter><SignalIntelligenceCard signal={sampleSignal} /></MemoryRouter>);
     expect(screen.getByText('2/4 agree')).toBeTruthy();
     expect(screen.getByText('momentum')).toBeTruthy();
     expect(screen.getByText('meanrev')).toBeTruthy();
   });
 
   it('surfaces regime, session and model version', () => {
-    render(<SignalIntelligenceCard signal={sampleSignal} />);
+    render(<MemoryRouter><SignalIntelligenceCard signal={sampleSignal} /></MemoryRouter>);
     expect(screen.getByText(/uptrend/)).toBeTruthy();
     expect(screen.getByText(/london/)).toBeTruthy();
     expect(screen.getByText(/xgb-v7/)).toBeTruthy();
   });
 
   it('marks expired signals', () => {
-    render(<SignalIntelligenceCard signal={{ ...sampleSignal, is_valid: false }} />);
+    render(<MemoryRouter><SignalIntelligenceCard signal={{ ...sampleSignal, is_valid: false }} /></MemoryRouter>);
     expect(screen.getByText('expired')).toBeTruthy();
   });
 });
@@ -84,7 +85,7 @@ describe('SignalDistribution', () => {
   };
 
   it('renders strength, direction and top-symbol panels', () => {
-    render(<SignalDistribution analytics={analytics} />);
+    render(<MemoryRouter><SignalDistribution analytics={analytics} /></MemoryRouter>);
     expect(screen.getByText('By strength tier')).toBeTruthy();
     expect(screen.getByText('By direction')).toBeTruthy();
     expect(screen.getByText('Top symbols')).toBeTruthy();
@@ -92,7 +93,7 @@ describe('SignalDistribution', () => {
   });
 
   it('shows direction counts', () => {
-    render(<SignalDistribution analytics={analytics} />);
+    render(<MemoryRouter><SignalDistribution analytics={analytics} /></MemoryRouter>);
     expect(screen.getAllByText('18').length).toBeGreaterThan(0); // buy bar (also hour axis)
     expect(screen.getAllByText('10').length).toBeGreaterThan(0); // sell + EUR/USD
   });

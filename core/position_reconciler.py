@@ -70,6 +70,7 @@ class PositionReconciler:
         self,
         session_factory,
         broker=None,
+        risk_manager=None,
         ws_manager=None,
         alert_engine=None,
         interval_seconds: int = 10,
@@ -78,6 +79,7 @@ class PositionReconciler:
     ):
         self._sf = session_factory
         self._broker = broker
+        self._risk_manager = risk_manager
         self._ws = ws_manager
         self._alert_engine = alert_engine
         self._interval = interval_seconds
@@ -115,15 +117,9 @@ class PositionReconciler:
         except ImportError:
             return
 
-        with self._sf() as session:
-            db_positions = session.query(DBPosition).filter_by(status="open").all()
-
-        if not db_positions:
-            return
-
-        # Fetch broker positions if available. Keep fetch success separate from
-        # mapping truthiness: an honest empty broker book must detect DB-only
-        # positions, while a failed fetch must remain an unknown state.
+        # The broker snapshot is the authority for exposure.  A successful
+        # snapshot, including an honest empty list, is the only event allowed
+        # to clear the RiskManager's restart-persistent unknown-state latch.
         broker_positions: dict = {}
         broker_snapshot_available = False
         if self._broker and hasattr(self._broker, "get_positions"):
@@ -133,18 +129,39 @@ class PositionReconciler:
                     raw = await raw
                 if raw is None:
                     raise RuntimeError("broker returned no position snapshot")
-                broker_positions = {}
-                for position in raw or []:
-                    if isinstance(position, dict):  # noqa: SIM108 — explicit branch is audit-critical
+                raw_positions = list(raw)
+                for position in raw_positions:
+                    if isinstance(position, dict):  # noqa: SIM108 — audit-critical branch
                         symbol = position.get("symbol")
                     else:
                         symbol = getattr(position, "symbol", None)
-
                     if symbol:
                         broker_positions[str(symbol)] = position
                 broker_snapshot_available = True
+                if self._risk_manager is not None:
+                    self._risk_manager.clear_position_state_unknown(raw_positions)
             except Exception as exc:
                 logger.warning("Could not fetch broker positions: %s", exc)
+                if self._risk_manager is not None:
+                    self._risk_manager.mark_position_state_unknown(
+                        f"authoritative broker position snapshot unavailable: {exc}",
+                    )
+        elif self._risk_manager is not None:
+            self._risk_manager.mark_position_state_unknown(
+                "authoritative broker position source is not configured",
+            )
+
+        with self._sf() as session:
+            db_positions = session.query(DBPosition).filter_by(status="open").all()
+
+        # Broker-side orphans: positions the broker holds that no open DB row
+        # covers. Checked before the empty-DB early return so that a broker-only
+        # position is not hidden when the DB has no open rows.
+        if broker_snapshot_available:
+            self._check_broker_orphans({p.symbol for p in db_positions}, broker_positions)
+
+        if not db_positions:
+            return
 
         # Fetch latest prices and update unrealized P&L
         updated = 0
@@ -158,19 +175,10 @@ class PositionReconciler:
         symbol_exposure: dict[str, float] = {}
         for pos in db_positions:
             price = await self._get_price(pos.symbol)
-            if price is None:
-                continue
-
-            symbol_exposure[pos.symbol] = symbol_exposure.get(pos.symbol, 0.0) + abs(float(pos.quantity or 0) * price)
-
-            pnl = self._calc_pnl(pos, price)
-            with self._sf() as session:
-                db_pos = session.query(DBPosition).filter_by(id=pos.id).first()
-                if db_pos:
-                    db_pos.current_price = price
-                    db_pos.unrealized_pnl = pnl
-                    session.commit()
-                    updated += 1
+            if price is not None:
+                updated += self._update_pnl_and_exposure(pos, price, symbol_exposure)
+            # No live price: P&L and exposure are skipped, but the presence and
+            # quantity drift checks below do not need a price and still run.
 
             # ── Drift detection ───────────────────────────────────────────────
             if broker_snapshot_available:
@@ -261,6 +269,43 @@ class PositionReconciler:
             except Exception as _exc:
                 logger.debug("Suppressed exception: %s", _exc)
 
+    def _update_pnl_and_exposure(self, pos, price: float, symbol_exposure: dict) -> int:
+        """Refresh unrealized P&L for one DB position and accumulate its exposure.
+        Needs a live price. Returns 1 if the DB row was updated, else 0."""
+        from database.models import Position as DBPosition
+
+        symbol_exposure[pos.symbol] = symbol_exposure.get(pos.symbol, 0.0) + abs(float(pos.quantity or 0) * price)
+
+        pnl = self._calc_pnl(pos, price)
+        with self._sf() as session:
+            db_pos = session.query(DBPosition).filter_by(id=pos.id).first()
+            if db_pos:
+                db_pos.current_price = price
+                db_pos.unrealized_pnl = pnl
+                session.commit()
+                return 1
+        return 0
+
+    def _check_broker_orphans(self, db_symbols: set, broker_positions: dict) -> None:
+        """Flag broker-open positions that have no open DB row. Uses the same
+        escalation policy as the DB-side missing-from-broker check. Does not need a price."""
+        for symbol in broker_positions:
+            key = "broker-orphan:" + str(symbol)
+            if symbol in db_symbols:
+                self._consecutive_mismatches.pop(key, None)
+                continue
+            self._mismatches += 1
+            count = self._consecutive_mismatches.get(key, 0) + 1
+            self._consecutive_mismatches[key] = count
+            if count >= _MISMATCH_ALERT_THRESHOLD:
+                logger.error(
+                    "RECONCILE_GAP: broker holds %s with no open DB position for %d consecutive cycles — manual review required",
+                    symbol,
+                    count,
+                )
+            else:
+                logger.warning("RECONCILE: broker holds %s with no open DB position", symbol)
+
     async def _enforce_reconciliation(self, db_value: float, broker_value: float) -> None:
         """Run the constitutional reconciliation invariant on aggregate book value
         and, in ENFORCE mode, trip the kill switch on a CONSTITUTIONAL breach.
@@ -282,9 +327,9 @@ class PositionReconciler:
                 )
                 logger.critical("RECONCILE_KILL: %s", reason)
                 try:
-                    from kill_switch import KillSwitch
+                    from kill_switch import get_kill_switch
 
-                    KillSwitch().activate(reason)
+                    get_kill_switch().activate(reason)
                 except Exception as ks_exc:
                     logger.error("Could not activate kill switch on reconciliation breach: %s", ks_exc)
         except Exception as exc:

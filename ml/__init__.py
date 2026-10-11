@@ -125,7 +125,7 @@ _ENV_RESOLVED = _model_dir()
 
 
 def _saved(name: str) -> _Path:
-    """Resolve artifact *name* under `_SAVED`, falling back to the packaged copy.
+    """Resolve artifact *name* under `_SAVED` only.
 
     `_SAVED` is a seam: callers and tests reassign it to point the package at a
     specific directory. The first version of this helper delegated to
@@ -133,29 +133,13 @@ def _saved(name: str) -> _Path:
     directory and never consulted `_SAVED` — so redirecting it silently stopped
     working and an isolated fixture directory read the committed models instead.
 
-    The fallback still applies to the *configured* directory, because a pod
-    whose `ML_MODEL_DIR` is empty must not end up with no model at all. It does
-    not apply once `_SAVED` has been reassigned: that is an explicit instruction
-    to read that directory and nowhere else.
+    An explicitly selected directory is authoritative. A missing artifact is
+    reported to the caller instead of silently substituting packaged bytes.
 
     Returns a path that may not exist, so callers keep the missing-model
     handling they already have.
     """
     candidate = _SAVED / name
-    if candidate.exists():
-        return candidate
-
-    if _SAVED == _ENV_RESOLVED and _SAVED != _PACKAGED:
-        fallback = _PACKAGED / name
-        if fallback.exists():
-            _ml_logger.warning(
-                "%r is not in the configured model directory %s; using the packaged copy. "
-                "Retrained artifacts there are not being served.",
-                name,
-                _SAVED,
-            )
-            return fallback
-
     return candidate
 
 
@@ -647,19 +631,9 @@ class StackingEnsemblePredictor:
 def _load_models() -> None:
     """Lazy-load all saved models on first access.
 
-    Priority (highest to lowest):
-      1. Registry-active model  — resolved from registry.json ``active_version``
-         (currently xgb_horizon5_v1 → advanced_oos.pkl, horizon=5, OOS=59.9%)
-      2. advanced_oos.pkl       — hardcoded fallback (same file, backward-compat)
-      3. xgb_macro.pkl          — basic macro XGBoost, ~50% OOS
-      4. xgb_xauusd.pkl         — baseline XGBoost (no macro)
-
-    FALLBACK WARNING
-    ----------------
-    If the registry-active model fails to load (version mismatch, missing file,
-    import error), the engine falls back to xgb_macro.pkl which has ~50% OOS
-    accuracy — no demonstrated edge above chance.  A CRITICAL log is emitted so
-    operators can detect silent degradation in log aggregators.
+    A registry-active artifact is authoritative when a registry exists. Without
+    a registry, only the selected advanced artifact may load. Failure never
+    activates a different model implicitly.
 
     OOS metadata sidecar
     --------------------
@@ -670,9 +644,28 @@ def _load_models() -> None:
     """
     global _macro_xgb, _macro_rf, _baseline_xgb, _baseline_rf, _model_version
 
+    _macro_xgb = _macro_rf = _baseline_xgb = _baseline_rf = None
+    _model_version = "none"
+
     # ── Priority 1: registry-active model ────────────────────────────────────
     _reg_model, _reg_version = _load_from_registry()
     if _reg_model is not None:
+        try:
+            from ml.model_eligibility import active_model_eligibility
+
+            eligibility = active_model_eligibility("XAU_USD")
+            if not eligibility.allowed:
+                _ml_logger.critical(
+                    "No eligible active model is available: %s (%s)",
+                    eligibility.code,
+                    eligibility.reason,
+                )
+                _model_version = ""
+                return
+        except Exception as exc:
+            _ml_logger.critical("Could not prove active model eligibility: %s", exc)
+            _model_version = ""
+            return
         _macro_xgb = _reg_model
         _model_version = _reg_version
         # Log registry metadata
@@ -690,6 +683,25 @@ def _load_models() -> None:
         except Exception as _meta_exc:
             _ml_logger.debug("Registry metadata log failed: %s", _meta_exc)
         return
+
+    # A registry that exists is authoritative. If its active artifact is absent,
+    # refused, unreadable, or ineligible, do not substitute a different file.
+    _registry_path = _saved("registry.json")
+    if _registry_path.exists():
+        try:
+            _registry_data = _json.loads(_registry_path.read_text())
+            _active_version = _registry_data.get("active_version")
+            _ml_logger.critical(
+                "Registry model %r did not load as an eligible serving artifact; refusing model substitution",
+                _active_version or "<none>",
+            )
+            _macro_xgb = _macro_rf = _baseline_xgb = _baseline_rf = None
+            _model_version = ""
+            return
+        except Exception as exc:
+            _ml_logger.critical("Could not verify model registry state: %s", exc)
+            _model_version = ""
+            return
 
     # ── Priority 2: advanced OOS model (hardcoded fallback path) ─────────────
     _advanced_oos = _try_load(_saved("advanced_oos.pkl"))
@@ -735,79 +747,12 @@ def _load_models() -> None:
             )
         return
 
-    # ── CRITICAL: advanced model unavailable — falling back ──────────────────
-    _ml_logger.critical(
-        "FALLBACK ACTIVATED: registry-active model and advanced_oos.pkl could not be "
-        "loaded from %s. The live signal engine is now running on the basic fallback model "
-        "(xgb_macro.pkl, ~50%% OOS accuracy, no demonstrated edge above chance). "
-        "Fix: ensure ml/saved_models/registry.json points to a valid model file and "
-        "scikit-learn/xgboost versions match the training environment. "
-        "Re-run: python ml/train_advanced.py --years 50 --oos-years 8",
-        _SAVED,
-    )
-    try:
-        from monitoring.sentry_config import capture_ml_fallback_event
-
-        capture_ml_fallback_event(
-            reason=f"registry model not loadable from {_SAVED}",
-            fallback_model="xgb_macro.pkl",
-            fallback_accuracy=0.503,
-        )
-    except Exception as _sentry_exc:
-        _ml_logger.debug("Sentry capture failed (non-fatal): %s", _sentry_exc)
-
-    try:
-        import asyncio as _asyncio
-
-        from notifications.discord_bot import discord_signal_bot
-
-        async def _post_discord_fallback():
-            await discord_signal_bot.post_ml_fallback_alert(
-                reason=f"advanced_oos.pkl not loadable from {_SAVED}",
-                fallback_model="xgb_macro.pkl",
-                fallback_accuracy=0.503,
-            )
-
-        try:
-            loop = _asyncio.get_running_loop()
-            if loop.is_running():
-                _t = loop.create_task(_post_discord_fallback())
-                _t.add_done_callback(lambda _: None)
-            else:
-                loop.run_until_complete(_post_discord_fallback())
-        except RuntimeError:
-            _ml_logger.debug("No event loop available — Discord fallback alert skipped")
-    except Exception as _discord_exc:
-        _ml_logger.debug("Discord alert failed (non-fatal): %s", _discord_exc)
-
-    # ── Priority 3: basic macro XGBoost ──────────────────────────────────────
-    _macro_xgb = _try_load(_saved("xgb_macro.pkl"))
-    _macro_rf = _try_load(_saved("rf_macro.pkl"))
-
-    # ── Priority 4: baseline models (no macro) ───────────────────────────────
-    _baseline_xgb = _try_load(_saved("xgb_xauusd.pkl"))
-    _baseline_rf = _try_load(_saved("rf_xauusd.pkl"))
-
-    if _macro_xgb is not None:
-        _model_version = "macro_xgb_v1"
-        _ml_logger.warning(
-            "FALLBACK MODEL ACTIVE: xgb_macro.pkl (65 stationary features, "
-            "~50%% OOS accuracy, p>0.05 — no demonstrated edge). "
-            "Signals are strategy-only quality. Do not trade live capital.",
-        )
-    elif _baseline_xgb is not None:
-        _model_version = "baseline_xgb_v1"
-        _ml_logger.warning(
-            "FALLBACK MODEL ACTIVE: xgb_xauusd.pkl (baseline, no macro features, "
-            "~49%% OOS accuracy). Signals are strategy-only quality.",
-        )
-    else:
-        _model_version = "none"
-        _ml_logger.warning(
-            "No trained ML model found in %s — signal engine will use "
-            "strategy-only signals (no ML probability enrichment)",
-            _SAVED,
-        )
+    # Legacy macro and baseline artifacts remain available for research, but
+    # none has an explicit emergency-serving authorization. Keep the model
+    # unavailable rather than substituting one after the selected artifact fails.
+    _macro_xgb = _macro_rf = _baseline_xgb = _baseline_rf = None
+    _model_version = "none"
+    _ml_logger.error("No eligible advanced model found in selected directory %s; refusing model fallback", _SAVED)
 
 
 def get_active_model() -> _Any | None:

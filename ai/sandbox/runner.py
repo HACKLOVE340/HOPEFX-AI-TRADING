@@ -235,6 +235,10 @@ def run(
     env = {name: os.environ[name] for name in _ENV_ALLOWLIST if name in os.environ}
     env["PYTHONNOUSERSITE"] = "1"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    # This marker only authorizes code paths explicitly designed for the
+    # disposable, network-disabled sandbox; it must never be present in the
+    # trading process environment.
+    env["HOPEFX_SANDBOX"] = "1"
     env.update(extra_env or {})
     if profile == "heavy":
         # A bounded process should not create one BLAS worker per host CPU.

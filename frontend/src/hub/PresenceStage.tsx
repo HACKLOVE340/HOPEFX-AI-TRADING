@@ -26,7 +26,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Hand, Mic, Minimize2, Monitor, Send, Square, Volume2, VolumeX, X } from 'lucide-react';
+import { Bot, Eye, Hand, Mic, Minimize2, Monitor, Send, Square, UserRound, Volume2, VolumeX, X } from 'lucide-react';
 
 import { PresenceCore } from './PresenceCore';
 import { useRovingFocus } from './useRovingFocus';
@@ -49,6 +49,7 @@ import { CognitiveStream } from './cognitiveStream';
 import { selectSource } from './visionSource';
 import { useDisplays } from './useDisplays';
 import { assignSurfacesToScreens, describeDisplays } from './displays';
+import { PRESENTATION_FORMS, PRESENTATION_FORM_LABEL, registerFor, type PresentationForm } from './presentationForm';
 
 const C = {
   void: '#070c16',
@@ -58,7 +59,7 @@ const C = {
   text: '#e7edf7',
   dim: '#a7b5c9',
   quiet: '#70809a',
-  core: '#73a7ff',
+  core: 'var(--link)',
   bad: 'var(--failed)',
 } as const;
 
@@ -142,6 +143,8 @@ export interface PresenceStageProps {
    */
   modeName?: string;
   accent?: string;
+  presentationForm?: PresentationForm;
+  onPresentationForm?: (form: PresentationForm) => void;
   /** §7 lip sync — a real character index or playback position, or null. */
   utterance?: string;
   speechProgress?: number | null;
@@ -163,7 +166,7 @@ export interface PresenceStageProps {
 
 export const PresenceStage: React.FC<PresenceStageProps> = ({
   presence, surfaces, focusedId, listening, muted, sttSupported, transcript, layout, spokenAbout = [],
-  trail = [], onBreadcrumb, onPositions, modeName, accent,
+  trail = [], onBreadcrumb, onPositions, modeName, accent, presentationForm = 'robot', onPresentationForm,
   utterance = '', speechProgress = null, speaking = false, onScene,
   projections, representation = 'core',
   onCommand, onTalk, onStop, onToggleMute, onCloseSurface, onPinSurface, onDrillSurface, onExit,
@@ -724,8 +727,14 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           {modeName && (
-            <span style={{ ...label, color: accent ?? C.quiet }}>{modeName}</span>
+            <span style={{ ...label, color: accent ?? C.quiet }}>{modeName} · {registerFor(presentationForm)}</span>
           )}
+          <div role="group" aria-label="AI presentation form" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+            {PRESENTATION_FORMS.map((form) => {
+              const Icon = form === 'robot' ? Bot : form === 'human' ? UserRound : Eye;
+              return <button key={form} type="button" aria-label={PRESENTATION_FORM_LABEL[form]} aria-pressed={presentationForm === form} title={`${PRESENTATION_FORM_LABEL[form]} — same evidence, different register`} onClick={() => onPresentationForm?.(form)} style={{ ...control, minHeight: 32, padding: '0 8px', borderColor: presentationForm === form ? (accent ?? C.core) : C.edge2, background: presentationForm === form ? 'rgba(115,167,255,.14)' : 'transparent' }}><Icon size={13} aria-hidden /> <span style={{ display: 'none' }}>{PRESENTATION_FORM_LABEL[form]}</span></button>;
+            })}
+          </div>
           <span style={label}>
             {surfaces.length ? `${layout.replace('_', ' ')} · ${surfaces.length} on the plane` : 'clear'}
             {hidden > 0 && ` · ${hidden} hidden`}
@@ -831,6 +840,13 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
                 </li>
               ))}
             </ol>
+          )}
+          {(speaking || utterance || spokenAbout.length > 0) && (
+            <aside aria-label="Current explanation" style={{ width: 'min(100%, 46ch)', border: `1px solid ${accent ?? C.edge2}`, borderRadius: 9, padding: '9px 11px', background: 'rgba(12,22,38,.72)', textAlign: 'left' }}>
+              <div style={{ ...label, color: accent ?? C.core }}>Explaining now · {PRESENTATION_FORM_LABEL[presentationForm]}</div>
+              <div style={{ color: C.text, fontSize: 'var(--fs-label)', lineHeight: 1.45, marginTop: 4 }}>{utterance || 'The current measured state is being explained in the conversation.'}</div>
+              <div style={{ color: C.quiet, fontSize: 'var(--fs-micro)', marginTop: 5 }}>{spokenAbout.length ? `Focus target: ${spokenAbout.map((id) => surfaces.find((surface) => surface.id === id)?.meaning ?? id).join(', ')}` : 'No measured focus target yet.'}</div>
+            </aside>
           )}
         </div>
 
