@@ -36,6 +36,7 @@ UTC = timezone.utc
 
 from api.auth import TokenPayload, get_current_user
 from core.ai_quota import ai_quota
+from ai.assistant.hub_context import HubChatContext
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -67,6 +68,9 @@ class ChatRequest(BaseModel):
         max_length=4,
         description="Up to 4 images, routed to the vision model chain.",
     )
+    #: Display-only Hub state. It is sanitized and injected ephemerally; it is
+    #: never an identity, permission, route, tool, or attachment channel.
+    hub_context: HubChatContext | None = None
 
 
 class ChatResponse(BaseModel):
@@ -174,9 +178,11 @@ async def ai_chat(
 
     from ai.assistant import caller as caller_mod
     from ai.assistant import routing, service
+    from ai.assistant.hub_context import format_hub_context
     from api.brain import _keyless_chat_reply
 
     session_key = f"{user.sub}:{body.session_id}" if body.session_id else user.sub
+    hub_context = format_hub_context(body.hub_context)
 
     # Refused before anything is spent or any agent is built.
     try:
@@ -232,6 +238,7 @@ async def ai_chat(
                         agent,
                         message,
                         images,
+                        extra_context=hub_context,
                         caller=caller_mod.from_request(request, user.sub),
                     ),
                     timeout=service.chat_timeout_s(),
@@ -307,10 +314,12 @@ async def ai_chat_stream(
     )
     from ai.assistant import caller as caller_mod
     from ai.assistant import routing, service
+    from ai.assistant.hub_context import format_hub_context
     from ai.assistant.workbench import WorkbenchContextError, conversation_message
     from api.brain import _keyless_chat_reply
 
     session_key = f"{user.sub}:{body.session_id}" if body.session_id else user.sub
+    hub_context = format_hub_context(body.hub_context)
     try:
         images = service.parse_images(body.images)
     except ValueError as exc:
@@ -372,6 +381,7 @@ async def ai_chat_stream(
                             agent,
                             message,
                             images,
+                            extra_context=hub_context,
                             caller=caller_mod.from_request(request, user.sub),
                             emit=emit,
                         ),

@@ -9,12 +9,14 @@
  */
 import { PageShell } from '../components/system/PageShell';
 import React from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Sparkles, Brain, Radar, Cpu,
    BookOpen,
 } from 'lucide-react';
 import AIChat from '../components/ai/AIChat';
 import ModelRouteBadge from '../components/ai/ModelRouteBadge';
+import type { HubChatContext } from '../hub/chatContext';
 
 const SUGGESTIONS = [
   'What is my account balance and P&L?',
@@ -34,6 +36,9 @@ const INTRO =
   'You can also attach an image with the paperclip, or paste one.';
 
 const AIAssistant: React.FC = () => {
+  const location = useLocation();
+  const hubContext = (location.state as { hubContext?: HubChatContext } | null)?.hubContext;
+
   return (
     <PageShell title="AI Assistant" width="standard" related={[
           { to: '/intelligence', label: 'AI intelligence', hint: 'What the model knows', icon: Sparkles },
@@ -50,7 +55,7 @@ const AIAssistant: React.FC = () => {
         </div>
       </div>
       <div style={{ flex: 1, minHeight: 0 }}>
-        <AIChat sessionId="assistant" intro={INTRO} suggestions={SUGGESTIONS} placeholder="Ask anything — general questions, platform, account, markets, code…" />
+        <AIChat sessionId="assistant" hubContext={hubContext} intro={INTRO} suggestions={SUGGESTIONS} placeholder="Ask anything — general questions, platform, account, markets, code…" />
       </div>
 
 
