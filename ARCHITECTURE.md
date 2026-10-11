@@ -11,6 +11,28 @@
 
 ## Canonical Module Map
 
+## Confirmed AI surface hierarchy
+
+This is the canonical ownership and interaction model for the AI surfaces. It
+does not change routes, authentication, authorization, or any permission.
+
+1. **The human owner/superadmin is the ultimate authority.** AI systems may
+   observe, analyse, explain, and propose within existing policy, but they
+   cannot grant themselves or anyone else permission.
+2. **AI Hub is the platform coordinator and primary interface.** It organises
+   platform context, capability discovery, evidence, and navigation for the
+   operator-facing experience.
+3. **AI Core is a backend capability, model, and evidence service.** It feeds
+   the Hub with model routing, capability metadata, telemetry, and evidence;
+   it is not the ultimate authority or the primary product interface.
+4. **AI Assistant is one conversational interface.** It is an AI Hub surface
+   backed by AI Core, alongside other Hub surfaces; it is not a separate
+   authority or a replacement for the Hub.
+
+The existing `/ai-core`, `/ai-assistant`, and Hub routes and their auth guards
+remain unchanged. This hierarchy describes responsibility and presentation,
+not a new grant of access.
+
 The measured Python package boundary is [`package_register.toml`](package_register.toml).
 Each top-level package declares its owning **domain**, tier, canonical or shim
 status, current permitted import edges, and forbidden importers. The AST gate in

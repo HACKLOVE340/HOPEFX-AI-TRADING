@@ -6,9 +6,10 @@
  * ## Why it lives here and not on a route of its own
  *
  * The first attempt at this built a separate `/hub` page, which was wrong: it
- * produced a second AI screen beside the AI screen. §4 asks for the AI Core to
- * *be* the primary interface, not to be joined by one. So this is a tab on the
- * page that already exists, and it is the tab that opens first — every other tab
+ * produced a second AI screen beside the AI screen. §4 asks for the AI Hub to
+ * be the primary interface, with AI Core providing its backend capabilities.
+ * So the Hub presence is hosted as a tab on the existing AI Core route, and it
+ * is the tab that opens first — every other tab
  * (Workbench, Overview, Model chain, Spend, Calls, Governance) is exactly where
  * it was.
  *
