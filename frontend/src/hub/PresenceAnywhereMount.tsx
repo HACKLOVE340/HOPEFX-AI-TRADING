@@ -40,6 +40,8 @@ import { isPresenceVisible, useSummoned } from './presenceSummons';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 import { readLanes, subscribeLanes } from './floatingLanes';
 import type { Rect } from './spatial';
+import { useStore } from '../store';
+import { loadPresenceSources, type PresenceSourceData } from './presenceSources';
 
 const SURFACE_URL = '/api/ai-core/capabilities/app';
 
@@ -77,10 +79,31 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
   const viewport = useViewportRect();
   const reducedMotion = usePrefersReducedMotion();
   const avoid = useReservedLanes();
+  const wsStatus = useStore((state) => state.wsStatus);
+  const storeFeedStale = useStore((state) => state.feedStale);
+  const jobs = useStore((state) => state.aiJobs);
+  const systemAlert = useStore((state) => state.systemAlert);
+  const jobCounts = useMemo(() => {
+    const current = Object.values(jobs);
+    return {
+      running: current.filter((job) => job.state === 'running').length,
+      queued: current.filter((job) => job.state === 'queued').length,
+    };
+  }, [jobs]);
+  const [sources, setSources] = useState<PresenceSourceData>({
+    feedStale: true, providersReachable: null, feedReason: 'Feed status has not been measured.',
+    riskHeadroom: null, riskReason: 'Risk headroom has not been measured.',
+  });
 
   const [surface, setSurface] = useState<SurfaceEntry[]>([]);
   const [surfaceState, setSurfaceState] = useState<SurfaceState>('unloaded');
   const [surfaceReason, setSurfaceReason] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    void loadPresenceSources().then((value) => { if (live) setSources(value); });
+    return () => { live = false; };
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -128,22 +151,17 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
   const presence = useMemo(
     () =>
       derivePresence({
-        wsStatus: 'connected',
-        feedStale: false,
+        wsStatus,
+        feedStale: storeFeedStale || sources.feedStale,
         micOpen: false,
         speaking: speech.speaking,
-        jobsRunning: 0,
-        jobsQueued: 0,
-        // Still literals, and still wrong -- but no longer INVISIBLY wrong.
-        // `riskHeadroom: null` resolves to `concerned` at severity 0.35, below
-        // the floor in presenceSummons, so it can no longer put a permanently
-        // worried face on every page. Wiring these to the live risk and job
-        // feeds is the next piece of work, not this one.
-        riskHeadroom: null,
-        alert: null,
-        providersReachable: 1,
+        jobsRunning: jobCounts.running,
+        jobsQueued: jobCounts.queued,
+        riskHeadroom: sources.riskHeadroom,
+        alert: systemAlert ? { severity: 'important', text: systemAlert.reason } : null,
+        providersReachable: sources.providersReachable,
       }),
-    [speech.speaking],
+    [speech.speaking, wsStatus, storeFeedStale, sources, jobCounts, systemAlert],
   );
 
   // Down unless called, talking, listening, or carrying something urgent.
