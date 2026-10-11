@@ -6,7 +6,13 @@ replicaCount: 1
 image:
   repository: hopefx/trading-engine
   pullPolicy: IfNotPresent
-  tag: "latest"
+  # Source-commit tag retained for release metadata and backwards-compatible
+  # values files. The workload templates never fall back to this tag: an
+  # operator must provide a real registry digest before Helm can render.
+  tag: "bced13408e9ccbbe9982187f0329fe7cd37f52b7"
+  # Intentionally empty: this is a fail-closed chart default. Supply an
+  # operator-verified digest, for example with --set image.digest=sha256:... .
+  digest: ""
 
 nameOverride: ""
 fullnameOverride: ""

@@ -1,7 +1,7 @@
 # HOPEFX-AI-TRADING — Auto-deploy to a VPS over SSH
 # =============================================================================
-# On every push to main (and on manual dispatch), SSH into the VPS, pull the
-# latest main, and run deployments/deploy.sh (docker compose build + up + health
+# After CI verifies main (and on manual dispatch with an explicit SHA), SSH into
+# the VPS, fetch that exact commit, and run deployments/deploy.sh (docker compose build + up + health
 # check).
 #
 # One-time setup on GitHub → Settings → Secrets and variables → Actions:
@@ -40,7 +40,12 @@ on:
     workflows: ["CI"]
     types: [completed]
     branches: [main]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      deploy_sha:
+        description: 40-character commit SHA to deploy
+        required: true
+        type: string
 
 # Never run two deploys at once; let an in-flight deploy finish.
 concurrency:
@@ -71,6 +76,7 @@ jobs:
       github.event.workflow_run.conclusion == 'success'
     env:
       VPS_HOST: ${{ secrets.VPS_HOST }}
+      DEPLOY_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.deploy_sha }}
     steps:
       - name: Deploy over SSH
         if: ${{ env.VPS_HOST != '' }}
@@ -86,13 +92,18 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
+          envs: DEPLOY_SHA
           command_timeout: 30m
           script_stop: true
           script: |
             set -euo pipefail
             cd "${{ secrets.VPS_APP_DIR }}"
-            echo "[ci] fetching latest main..."
-            git fetch --all --prune
+            if [[ ! "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "[ci] ERROR: DEPLOY_SHA must be a 40-character lowercase commit SHA"
+              exit 1
+            fi
+            echo "[ci] fetching verified commit $DEPLOY_SHA..."
+            git fetch --no-tags origin "$DEPLOY_SHA"
             # Record any drift before discarding it. `reset --hard` is the right
             # call — the server must match the commit being deployed — but doing
             # it silently means edits made directly on the box vanish with no
@@ -109,6 +120,14 @@ jobs:
               echo "[ci]          restore with: git apply -3 $drift"
               git status --porcelain | head -40
             fi
-            git reset --hard origin/main
+            if ! git cat-file -e "$DEPLOY_SHA^{commit}"; then
+              echo "[ci] ERROR: fetched DEPLOY_SHA is not a commit"
+              exit 1
+            fi
+            git reset --hard "$DEPLOY_SHA"
+            if [[ "$(git rev-parse HEAD)" != "$DEPLOY_SHA" ]]; then
+              echo "[ci] ERROR: server checkout is not the requested DEPLOY_SHA"
+              exit 1
+            fi
             echo "[ci] running deploy script..."
             bash deployments/deploy.sh

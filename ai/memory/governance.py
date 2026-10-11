@@ -163,7 +163,14 @@ def review(*, operator: str) -> dict[str, Any]:
     }
 
 
-def correct(entry_id: str, *, operator: str, value: Any, by: str) -> dict[str, Any] | None:
+def correct(
+    entry_id: str,
+    *,
+    operator: str,
+    value: Any,
+    by: str,
+    require_durable: bool = False,
+) -> dict[str, Any] | None:
     """Replace a remembered value, keeping that it was replaced.
 
     Returns None when the entry is not this operator's — the same answer as
@@ -181,11 +188,18 @@ def correct(entry_id: str, *, operator: str, value: Any, by: str) -> dict[str, A
     entry["corrected_by"] = by
     entry["corrected_at"] = datetime.now(UTC).isoformat()
     entry["value"] = value
-    tiers._replace_entry(entry)
+    tiers._replace_entry(entry, require_durable=require_durable)
     return deepcopy(entry)
 
 
-def propose_long_term(*, operator: str, kind: str, value: Any, source: str) -> dict[str, Any]:
+def propose_long_term(
+    *,
+    operator: str,
+    kind: str,
+    value: Any,
+    source: str,
+    require_durable: bool = False,
+) -> dict[str, Any]:
     """Ask for a fact to be kept permanently. It is not kept until approved."""
     if not operator.strip() or not kind.strip() or not source.strip():
         raise ValueError("a proposal requires operator, kind and source")
@@ -203,14 +217,23 @@ def propose_long_term(*, operator: str, kind: str, value: Any, source: str) -> d
         writer = getattr(backend, "write_proposal", None)
         if not callable(writer):
             raise RuntimeError("durable memory backend cannot persist long-term proposals")
-        writer(deepcopy(proposal))
+        try:
+            acknowledged = writer(deepcopy(proposal))
+        except Exception as exc:
+            if require_durable:
+                raise tiers.MemoryPersistenceUnavailable("long-term proposal persistence failed.") from exc
+            raise
+        if require_durable and acknowledged is not True:
+            raise tiers.MemoryPersistenceUnavailable("long-term proposal persistence was not acknowledged.")
+    elif require_durable:
+        raise tiers.MemoryPersistenceUnavailable("long-term proposals require a durable backend.")
 
     with _LOCK:
         _PENDING.setdefault(operator, {})[proposal["id"]] = deepcopy(proposal)
     return deepcopy(proposal)
 
 
-def approve_long_term(proposal_id: str, *, by: str) -> bool:
+def approve_long_term(proposal_id: str, *, by: str, require_durable: bool = False) -> bool:
     """Approve a proposal. False when there was nothing pending to approve.
 
     Approving twice returns False rather than storing the fact twice: the
@@ -222,11 +245,16 @@ def approve_long_term(proposal_id: str, *, by: str) -> bool:
         approver = getattr(backend, "approve_proposal", None)
         if not callable(approver):
             raise RuntimeError("durable memory backend cannot approve long-term proposals")
-        entry = approver(
-            proposal_id=proposal_id,
-            operator=by,
-            approved_at=approved_at,
-        )
+        try:
+            entry = approver(
+                proposal_id=proposal_id,
+                operator=by,
+                approved_at=approved_at,
+            )
+        except Exception as exc:
+            if require_durable:
+                raise tiers.MemoryPersistenceUnavailable("long-term approval failed.") from exc
+            raise
         if entry is None:
             with _LOCK:
                 _PENDING.get(by, {}).pop(proposal_id, None)
@@ -235,6 +263,9 @@ def approve_long_term(proposal_id: str, *, by: str) -> bool:
             _PENDING.get(by, {}).pop(proposal_id, None)
         tiers._cache_entry(entry)
         return True
+
+    if require_durable:
+        raise tiers.MemoryPersistenceUnavailable("long-term approval requires a durable backend.")
 
     # In-memory fallback for database-free development.
     # Keep lookup, storage and removal under one lock so concurrent retries

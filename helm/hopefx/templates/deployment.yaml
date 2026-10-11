@@ -35,7 +35,10 @@ spec:
       containers:
         # ── Main trading engine ──────────────────────────────────────────────
         - name: hopefx
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          # required() makes an unset/empty digest a render-time error. The
+          # operator must explicitly provide a registry digest; a commit tag
+          # is not an acceptable deployment identity.
+          image: "{{ .Values.image.repository }}@{{ required "image.digest must be set to a real registry digest; refusing to render an unpinned image" .Values.image.digest }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http

@@ -56,6 +56,10 @@ _ENTRIES: dict[tuple[str, str], deque[dict[str, Any]]] = defaultdict(lambda: deq
 _BACKEND: Any | None = None
 
 
+class MemoryPersistenceUnavailable(RuntimeError):
+    """A memory write was requested durably but was not acknowledged."""
+
+
 def set_backend(backend: Any | None) -> None:
     """Install (or remove) the durable store."""
     global _BACKEND
@@ -85,7 +89,34 @@ def _known_departments() -> frozenset[str]:
     return frozenset(DEPARTMENTS)
 
 
-def remember(department: str, kind: str, value: Any) -> dict[str, Any]:
+def _persist(entry: dict[str, Any], *, require_durable: bool = False) -> bool:
+    backend = _BACKEND
+    if backend is None:
+        if require_durable:
+            raise MemoryPersistenceUnavailable("AI department memory has no durable backend.")
+        return False
+    try:
+        acknowledged = backend.write(entry)
+    except Exception as exc:
+        logger.exception("ai.memory: durable write failed for %s/%s", entry["department"], entry["kind"])
+        if require_durable:
+            raise MemoryPersistenceUnavailable("AI department memory write failed.") from exc
+        return False
+    if acknowledged is not True:
+        logger.error("ai.memory: durable write was not acknowledged for %s/%s", entry["department"], entry["kind"])
+        if require_durable:
+            raise MemoryPersistenceUnavailable("AI department memory write was not acknowledged.")
+        return False
+    return True
+
+
+def remember(
+    department: str,
+    kind: str,
+    value: Any,
+    *,
+    require_durable: bool = False,
+) -> dict[str, Any]:
     """Persist one thing a department observed, and return the stored entry."""
     if department not in _known_departments():
         raise ValueError(f"unknown department {department!r}; a typo must not open a memory nobody reads")
@@ -114,21 +145,12 @@ def remember(department: str, kind: str, value: Any) -> dict[str, Any]:
     # The deque's own maxlen does the trimming: appending past it drops from the
     # left, which is the oldest. Per (department, kind), so a busy fill history
     # cannot evict a department's last heartbeat.
-    _ENTRIES[(department, kind)].append(entry)
-
-    if _BACKEND is not None:
-        try:
-            _BACKEND.write(entry)
-        except Exception:
-            # Best-effort, loudly. Memory is not on the trading path, so a
-            # backend fault must not fail the caller — but a department that
-            # has silently stopped remembering is a department whose awareness
-            # and loop are quietly degrading.
-            logger.exception(
-                "ai.memory: DURABLE WRITE FAILED — %s/%s is only in this process now",
-                department,
-                kind,
-            )
+    if require_durable:
+        _persist(entry, require_durable=True)
+        _ENTRIES[(department, kind)].append(entry)
+    else:
+        _ENTRIES[(department, kind)].append(entry)
+        _persist(entry)
     return entry
 
 
@@ -170,6 +192,7 @@ def reset_for_testing() -> None:
 
 __all__ = [
     "current_backend",
+    "MemoryPersistenceUnavailable",
     "MAX_PER_KIND",
     "backend_is_durable",
     "recall",

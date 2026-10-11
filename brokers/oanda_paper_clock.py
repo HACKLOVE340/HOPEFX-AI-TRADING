@@ -32,10 +32,12 @@ Usage
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import math
 import os
+import tempfile
 from datetime import datetime, timezone
 
 UTC = timezone.utc
@@ -86,6 +88,45 @@ class OandaPaperClock:
 
     # ── Clock start ───────────────────────────────────────────────────────────
 
+    @staticmethod
+    def _masked_account_id(account_id: str) -> str:
+        """Return the redacted account binding stored in the stamp."""
+        account_id = str(account_id).strip()
+        return (account_id[:8] + "…") if len(account_id) > 8 else account_id
+
+    def _write_stamp_atomically(self, stamp: dict[str, Any]) -> None:
+        """Write a complete stamp, then publish it with one atomic rename."""
+        fd, temporary_name = tempfile.mkstemp(
+            prefix=f".{self._stamp_path.name}.",
+            dir=str(self._stamp_path.parent),
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                fd = -1
+                handle.write(json.dumps(stamp, indent=2))
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary_name, self._stamp_path)
+            temporary_name = ""
+            try:
+                directory_fd = os.open(
+                    self._stamp_path.parent,
+                    os.O_RDONLY | getattr(os, "O_DIRECTORY", 0),
+                )
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            except OSError:
+                # Rename is atomic even where directory fsync is unsupported.
+                logger.debug("OandaPaperClock: directory fsync unavailable", exc_info=True)
+        finally:
+            if fd >= 0:
+                os.close(fd)
+            if temporary_name:
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(temporary_name)
+
     def maybe_start(
         self,
         account_id: str = "",
@@ -105,6 +146,13 @@ class OandaPaperClock:
         Returns True if the clock was started or updated, False if already
         running with a real account.
         """
+        account_id = str(account_id).strip()
+        environment = str(environment).strip().lower()
+        if not account_id or not environment:
+            logger.error("OandaPaperClock: refusing an unbound account/environment stamp")
+            return False
+        masked = self._masked_account_id(account_id)
+
         if self._stamp_path.exists():
             try:
                 existing = json.loads(self._stamp_path.read_text(encoding="utf-8"))
@@ -124,11 +172,26 @@ class OandaPaperClock:
                 )
                 return False
 
-            # If a real account is already stamped, preserve the clock.
+            stored_environment = str(existing.get("environment", "")).strip().lower()
+            if stored_environment != environment:
+                logger.error(
+                    "OandaPaperClock: refusing stamp bound to environment %s from %s",
+                    stored_environment or "<missing>",
+                    environment,
+                )
+                return False
+
+            # If a real account is already stamped, preserve the clock only for
+            # that exact account. A shared stamp must never turn one account's
+            # qualification into another account's evidence.
             if not existing.get("requires_real_account", False):
+                stored_account = str(existing.get("account_id", "")).strip()
+                if not stored_account or stored_account not in {account_id, masked}:
+                    logger.error("OandaPaperClock: refusing stamp bound to another account")
+                    return False
                 logger.debug(
                     "OandaPaperClock: already running (account=%s…), not overwriting",
-                    str(existing.get("account_id", "?"))[:8],
+                    stored_account[:8],
                 )
                 return False
 
@@ -148,9 +211,6 @@ class OandaPaperClock:
 
         live_gate_opens = (started_dt + timedelta(days=_TARGET_DAYS)).isoformat()
 
-        # Mask account_id: first 8 chars + ellipsis
-        masked = (account_id[:8] + "…") if len(account_id) > 8 else account_id
-
         stamp = {
             "started_utc": started_utc_str,
             "target_days": _TARGET_DAYS,
@@ -165,7 +225,7 @@ class OandaPaperClock:
             ),
         }
         try:
-            self._stamp_path.write_text(json.dumps(stamp, indent=2), encoding="utf-8")
+            self._write_stamp_atomically(stamp)
             logger.info(
                 "OandaPaperClock: clock stamped — started=%s account=%s env=%s gate=%s",
                 started_utc_str,
@@ -307,6 +367,9 @@ class OandaPaperClock:
             data = json.loads(self._stamp_path.read_text(encoding="utf-8"))
             if not isinstance(data, dict):
                 raise ValueError("stamp root must be a JSON object")
+            environment = data.get("environment")
+            if not isinstance(environment, str) or not environment.strip():
+                raise ValueError("stamp is missing environment binding")
 
             # PENDING placeholder — clock is pre-seeded but no real connection yet
             if data.get("requires_real_account", False):
@@ -338,6 +401,9 @@ class OandaPaperClock:
                     "sharpe_progress": self.sharpe_status(),
                 }
 
+            account_id = data.get("account_id")
+            if not isinstance(account_id, str) or not account_id.strip():
+                raise ValueError("stamp is missing account binding")
             started_str = data.get("started_utc", "")
             started_dt = datetime.fromisoformat(started_str)
             if started_dt.tzinfo is None:

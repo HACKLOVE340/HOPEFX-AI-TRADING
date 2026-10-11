@@ -154,6 +154,46 @@ class PositionReconciler:
         with self._sf() as session:
             db_positions = session.query(DBPosition).filter_by(status="open").all()
 
+        # A successful broker snapshot is also authoritative for positions the
+        # DB does not know about.  Iterating only DB rows made broker-only
+        # exposure invisible, which is the most dangerous direction of drift.
+        db_symbols = {str(pos.symbol) for pos in db_positions if getattr(pos, "symbol", None)}
+        if broker_snapshot_available:
+            for symbol, broker_pos in broker_positions.items():
+                if symbol in db_symbols:
+                    continue
+                broker_qty = float(
+                    broker_pos.get("quantity", broker_pos.get("qty", 0))
+                    if isinstance(broker_pos, dict)
+                    else getattr(broker_pos, "quantity", 0)
+                )
+                self._mismatches += 1
+                self._consecutive_mismatches[symbol] = self._consecutive_mismatches.get(symbol, 0) + 1
+                count = self._consecutive_mismatches[symbol]
+                logger.error(
+                    "RECONCILE_GAP: broker position %s (qty=%s) is not owned by any open DB position "
+                    "for %d consecutive cycles — manual review required",
+                    symbol,
+                    broker_qty,
+                    count,
+                )
+
+                # Do not invent a notional when the price feed is unavailable.
+                # The ownership gap is still recorded above; a drift halt needs
+                # a measured value and is therefore deferred until a price exists.
+                price = await self._get_price(symbol)
+                if price is not None:
+                    broker_value = broker_qty * price
+                    await self._trigger_drift_halt(
+                        symbol=symbol,
+                        db_qty=0.0,
+                        broker_qty=broker_qty,
+                        qty_diff=abs(broker_qty),
+                        db_value=0.0,
+                        broker_value=broker_value,
+                        value_diff=abs(broker_value),
+                    )
+
         if not db_positions:
             return
 
@@ -215,7 +255,7 @@ class PositionReconciler:
                     db_qty = float(pos.quantity or 0)
                     qty_diff = abs(db_qty - broker_qty)
 
-                    if price:
+                    if price is not None:
                         db_value = db_qty * price
                         broker_value = broker_qty * price
                         value_diff = abs(db_value - broker_value)
@@ -226,7 +266,7 @@ class PositionReconciler:
                         db_value = broker_value = 0.0
                         value_diff = 0.0
 
-                    if qty_diff > self._drift_qty or (price and value_diff > self._drift_value):
+                    if qty_diff > self._drift_qty or (price is not None and value_diff > self._drift_value):
                         await self._trigger_drift_halt(
                             symbol=pos.symbol,
                             db_qty=db_qty,

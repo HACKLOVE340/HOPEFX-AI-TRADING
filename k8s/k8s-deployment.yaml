@@ -65,7 +65,8 @@ spec:
 
       containers:
         - name: api
-          image: ghcr.io/hacklove340/hopefx-api:latest
+          # Use the reviewed source-commit identity; never fall back to mutable latest.
+          image: ghcr.io/hacklove340/hopefx-api:bced13408e9ccbbe9982187f0329fe7cd37f52b7
           imagePullPolicy: Always
           ports:
             - containerPort: 8000

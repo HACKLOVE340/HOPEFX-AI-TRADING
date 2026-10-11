@@ -39,7 +39,9 @@ spec:
           type: RuntimeDefault
       containers:
         - name: trading-engine
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          # Keep the trading workload fail closed as well: a source tag cannot
+          # substitute for the operator-approved registry digest.
+          image: "{{ .Values.image.repository }}@{{ required "image.digest must be set to a real registry digest; refusing to render an unpinned image" .Values.image.digest }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: {{ .Values.trading.command | toJson }}
           env:

@@ -34,7 +34,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from core.ai_tool_permissions import ToolPermissionRegistry
+from ai.gateway import audit
+from core.ai_tool_permissions import ApprovalInvocationContext, ApprovalRef, ToolPermissionRegistry, parameters_hash
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +106,7 @@ class _Registered:
 #: Keys the permission gate computes for itself. A caller may not supply them
 #: as tool parameters — see the note in `invoke`.
 _RESERVED_CONTEXT_KEYS: frozenset[str] = frozenset(
-    {"action", "allowed_actions", "tool", "allowed_tools", "approved_by"}
+    {"action", "allowed_actions", "tool", "allowed_tools", "approved_by", "approval_context"}
 )
 
 
@@ -133,6 +134,12 @@ class ToolBus:
         Python level with `invoke`'s own argument, making such a tool
         permitted, registered and uncallable.
         """
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("tool name is required")
+        if not callable(handler):
+            raise TypeError("tool handler must be callable")
+        if name in self._tools:
+            raise ValueError(f"duplicate tool registration: {name}")
         wants = False
         try:
             parameters = inspect.signature(handler).parameters
@@ -153,17 +160,42 @@ class ToolBus:
         *,
         operator: str,
         allowed_actions: set[str] | None = None,
-        approved: bool = False,
+        approved: bool | ApprovalRef = False,
+        approval_context: ApprovalInvocationContext | None = None,
         **context: Any,
     ) -> ToolResult:
-        """Run `tool`, or raise ToolDenied. Both gates are consulted first."""
+        """Run `tool`, or raise ToolDenied. Both gates precede one-use dispatch.
+
+        `approval_context` is a server-created value: requester and account scope
+        must come from authenticated request state, never from model arguments.
+        Its canonical parameter digest must equal the actual handler arguments.
+        """
         reason_codes: list[str] = []
 
         # Gate 1 -- may this tool be used at all, at this risk tier?
-        review = self._registry.review(tool, approved=approved, live_mode=self._live_mode)
+        binding: dict[str, Any] = {}
+        if isinstance(approved, ApprovalRef) and type(approval_context) is ApprovalInvocationContext:
+            try:
+                actual_parameters_hash = parameters_hash(context)
+            except (TypeError, ValueError):
+                actual_parameters_hash = ""
+            if approval_context.requester != operator or approval_context.parameters_hash != actual_parameters_hash:
+                self._record_refusal(tool, operator, ("approval_binding_mismatch",))
+                raise ToolDenied(("approval_binding_mismatch",), f"{tool}: approval context does not match invocation")
+            binding = {
+                "parameters": context,
+                "requester": approval_context.requester,
+                "scope": approval_context.scope,
+            }
+        review = self._registry.review(
+            tool,
+            approved=approved,
+            live_mode=self._live_mode,
+            **binding,
+        )
         if not review.allowed:
             reason_codes.extend(review.reason_codes)
-            self._record(tool, operator, False, tuple(reason_codes))
+            self._record_refusal(tool, operator, tuple(reason_codes))
             raise ToolDenied(tuple(reason_codes), f"{tool}: {', '.join(review.reason_codes)}")
 
         registered = self._tools.get(tool)
@@ -171,7 +203,7 @@ class ToolBus:
             # The registry permits it but nothing implements it. Refusing is the
             # only safe answer: a permitted-but-absent tool must not read as a
             # successful no-op.
-            self._record(tool, operator, False, ("tool_not_implemented",))
+            self._record_refusal(tool, operator, ("tool_not_implemented",))
             raise ToolDenied(("tool_not_implemented",), f"{tool} has no handler")
 
         # Gate 2 -- is this agent acting inside the scope it was granted?
@@ -222,17 +254,42 @@ class ToolBus:
         if result.blocking or not result.allowed:
             codes = tuple(getattr(v, "rule", str(v)) for v in getattr(result, "violations", ()))
             reason_codes.extend(codes or ("agent_action_refused",))
-            self._record(tool, operator, False, tuple(reason_codes))
+            self._record_refusal(tool, operator, tuple(reason_codes))
             raise ToolDenied(tuple(reason_codes), f"{tool}: {getattr(result, 'reason', 'refused')}")
+
+        approval_consumed = False
+        if self._registry.approval_required(tool):
+            if type(approved) is not ApprovalRef or type(approval_context) is not ApprovalInvocationContext:
+                # Gate 1 should already refuse this shape. Keep the dispatch
+                # boundary independently fail-closed if its contract changes.
+                self._record_refusal(tool, operator, ("approval_binding_required",))
+                raise ToolDenied(("approval_binding_required",), f"{tool}: durable approval context is required")
+            approval_consumed = self._registry.consume_approval(
+                tool,
+                parameters=context,
+                requester=approval_context.requester,
+                scope=approval_context.scope,
+                approval=approved,
+            )
+            if not approval_consumed:
+                self._record_refusal(tool, operator, ("approval_consumed_or_unavailable",))
+                raise ToolDenied(
+                    ("approval_consumed_or_unavailable",),
+                    f"{tool}: approval could not be atomically consumed",
+                )
 
         # The authenticated operator, for handlers that asked for it. Appended
         # after `context` so a caller cannot displace it — and it could not
         # anyway, since `operator` binds to this method's own parameter.
+        # A paper/live/irreversible tool is consequential even when the
+        # handler itself is a local adapter. Acknowledgement must precede the
+        # handler so a sink outage cannot become an unaudited action.
+        success_reasons = ("permission_granted", "approval_consumed") if approval_consumed else ("permission_granted",)
+        self._record(tool, operator, True, success_reasons)
         if registered.wants_operator:
             value = registered.handler(**context, operator=operator)
         else:
             value = registered.handler(**context)
-        self._record(tool, operator, True, ("permission_granted",))
         return ToolResult(tool=tool, allowed=True, value=value, reason_codes=("permission_granted",))
 
     def _record(self, tool: str, operator: str, allowed: bool, reason_codes: tuple[str, ...]) -> None:
@@ -256,6 +313,49 @@ class ToolBus:
             del self._audit[:-_AUDIT_LIMIT]
         if not allowed:
             logger.warning("ai.tools: refused %s for %s (%s)", tool, operator, ", ".join(reason_codes))
+        try:
+            audit.record_call(
+                operator=operator,
+                role="tool",
+                prompt=f"tool:{tool}",
+                attempts=[{"provider": "tool_bus", "reason": ",".join(reason_codes)}],
+                served_by="tool_bus" if allowed else None,
+                model=None,
+                latency_ms=0.0,
+                cost_usd=0.0,
+                tokens_in=0,
+                tokens_out=0,
+                # A consequential action cannot execute successfully without
+                # an acknowledged durable audit. Refusals remain observable in
+                # the in-process record even when storage is unavailable.
+                require_durable=self._is_high_impact(tool) and allowed,
+            )
+        except audit.AuditPersistenceUnavailable:
+            logger.error(
+                "ai.tools: durable audit unavailable for %s; consequential dispatch refused",
+                tool,
+            )
+            if allowed:
+                raise
+
+    def _record_refusal(self, tool: str, operator: str, reason_codes: tuple[str, ...]) -> None:
+        """Keep the permission refusal visible even if its audit sink is down."""
+        try:
+            self._record(tool, operator, False, reason_codes)
+        except audit.AuditPersistenceUnavailable:
+            logger.error("ai.tools: refusal audit was not durably acknowledged for %s", tool)
+
+    def _is_high_impact(self, tool: str) -> bool:
+        """Read the registry's authoritative risk classification.
+
+        The permission registry intentionally owns the permission table. The
+        bus only needs the risk value to choose its audit contract; it never
+        accepts impact as caller-supplied context.
+        """
+        permissions = getattr(self._registry, "_permissions", {})
+        permission = permissions.get(tool)
+        risk = getattr(getattr(permission, "risk", None), "value", getattr(permission, "risk", None))
+        return risk in {"paper_trading", "live_trading", "irreversible"}
 
 
 __all__ = ["ToolBus", "ToolDenied", "ToolResult"]
