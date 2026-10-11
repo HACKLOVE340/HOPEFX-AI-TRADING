@@ -25,10 +25,17 @@ pytestmark = pytest.mark.unit
 
 
 @pytest.fixture(autouse=True)
-def _clean_bus():
-    """Each test starts with an empty local handler table and leaves one."""
+def _clean_bus(monkeypatch):
+    """Each test starts with an empty local handler table and leaves one.
+
+    The wiring subscribes through the module-level ``core.event_bus.bus``. If an
+    earlier test in the process connected that bus to Redis, wiring takes the
+    Redis subscriber path and these local-delivery assertions see nothing. Pin
+    the local bus so the outcome does not depend on test order.
+    """
     from core.event_bus import _local_bus
 
+    monkeypatch.setattr("core.event_bus.bus", _local_bus)
     saved = {k: list(v) for k, v in _local_bus._handlers.items()}
     _local_bus._handlers.clear()
     yield

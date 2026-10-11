@@ -111,8 +111,20 @@ class OandaPaperClock:
             except Exception:
                 existing = {}
 
+            # A stamp with no connection marker (seed file, hand edit) is not
+            # evidence of a running clock. Discard it, so the clock restarts on
+            # this real connection. Conservative: the live gate cannot open early.
+            if not existing.get("requires_real_account", False) and not existing.get(
+                "verified_by_connection", False
+            ):
+                logger.warning(
+                    "OandaPaperClock: ignoring unverified stamp at %s; clock restarts on this connection",
+                    self._stamp_path,
+                )
+                existing = {}
+
             # If a real account is already stamped, preserve the clock.
-            if not existing.get("requires_real_account", False):
+            if existing and not existing.get("requires_real_account", False):
                 logger.debug(
                     "OandaPaperClock: already running (account=%s…), not overwriting",
                     str(existing.get("account_id", "?"))[:8],
@@ -153,6 +165,7 @@ class OandaPaperClock:
             "account_id": masked,
             "environment": environment,
             "live_gate_opens": live_gate_opens,
+            "verified_by_connection": True,
             "note": (
                 f"{broker} paper trading clock running since {started_dt.date()}. "
                 f"Live trading gate opens after {_TARGET_DAYS} days "
@@ -300,6 +313,23 @@ class OandaPaperClock:
 
         try:
             data = json.loads(self._stamp_path.read_text(encoding="utf-8"))
+            if not data.get("verified_by_connection", False) and not data.get("requires_real_account", False):
+                # A seeded or hand-edited stamp is not evidence of a paper run.
+                return {
+                    "started": False,
+                    "started_utc": None,
+                    "elapsed_days": 0.0,
+                    "remaining_days": float(_TARGET_DAYS),
+                    "target_days": _TARGET_DAYS,
+                    "complete": False,
+                    "environment": None,
+                    "account_id": None,
+                    "note": (
+                        "Stamp file present but not written by a verified broker connection; "
+                        "ignored. Clock not started."
+                    ),
+                    "sharpe_progress": self.sharpe_status(),
+                }
 
             # PENDING placeholder — clock is pre-seeded but no real connection yet
             if data.get("requires_real_account", False):

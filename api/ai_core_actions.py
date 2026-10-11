@@ -5,6 +5,7 @@ separate, explicitly governed surface for operator review work. It does not
 place orders, mutate broker state, expose credentials, run shell commands, or
 accept arbitrary tool arguments.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -28,14 +29,16 @@ from core.ai_quota import ai_quota
 
 router = APIRouter(prefix="/api/ai-core", tags=["AI Core governed actions"])
 
-_SAFE_TOOLS = frozenset({
-    "assistant.platform_status",
-    "assistant.recent_incidents",
-    "data_ops.feed_health",
-    "platform_engineering.check_broken_imports",
-    "system_ops.service_health",
-    "voice_interface.voice_status",
-})
+_SAFE_TOOLS = frozenset(
+    {
+        "assistant.platform_status",
+        "assistant.recent_incidents",
+        "data_ops.feed_health",
+        "platform_engineering.check_broken_imports",
+        "system_ops.service_health",
+        "voice_interface.voice_status",
+    }
+)
 
 
 def _admin(user: TokenPayload = Depends(require_role("admin"))) -> TokenPayload:
@@ -75,7 +78,16 @@ def _projection(evidence: dict[str, Any]) -> dict[str, Any]:
         ],
         "capabilities": {
             key: evidence.get("capabilities", {}).get(key)
-            for key in ("total", "live", "staged", "planned", "verified", "checked", "readiness_measured", "readiness_unknown_reachability")
+            for key in (
+                "total",
+                "live",
+                "staged",
+                "planned",
+                "verified",
+                "checked",
+                "readiness_measured",
+                "readiness_unknown_reachability",
+            )
         },
         "unmeasured": evidence.get("unmeasured", [])[:24],
         "agent_boundary": evidence.get("agent", {}).get("external_execution"),
@@ -109,7 +121,14 @@ async def generate_explanation(
     providers = build_providers()
     if not providers:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="No model provider is reachable.")
-    request = ModelRequest(role="reasoning", prompt=_prompt(projection, body.focus), timeout_s=90.0, tool_state=digest, max_cache_age_s=30.0)
+    request = ModelRequest(
+        role="reasoning",
+        prompt=_prompt(projection, body.focus),
+        timeout_s=90.0,
+        tool_state=digest,
+        max_cache_age_s=30.0,
+        require_durable_audit=False,
+    )
     try:
         response = await asyncio.to_thread(GatewayClient(providers).call_sync, request, operator=user.sub)
     except GuardrailViolation as exc:
@@ -117,7 +136,9 @@ async def generate_explanation(
     except BudgetExceeded as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from None
     except NoProviderAvailable:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="No model provider is reachable.") from None
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="No model provider is reachable."
+        ) from None
     return {
         "text": response.text,
         "generated": True,
@@ -147,7 +168,9 @@ async def create_review_task(body: ReviewTaskCreate, user: TokenPayload = Depend
 
 
 @router.post("/review-tasks/{task_id}/decision")
-async def decide_review_task(task_id: str, body: ReviewDecision, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+async def decide_review_task(
+    task_id: str, body: ReviewDecision, user: TokenPayload = Depends(_admin)
+) -> dict[str, Any]:
     result = review_store.decide_task(user.sub, task_id, decision=body.decision, note=body.note)
     if result is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review task not found for this operator.")
@@ -180,13 +203,26 @@ async def decide_review_task(task_id: str, body: ReviewDecision, user: TokenPayl
 async def execute_safe_tool(tool_name: str, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     """Invoke one fixed, read-only ToolBus action with no caller arguments."""
     if tool_name not in _SAFE_TOOLS:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tool is not in the read-only AI Core allowlist.")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Tool is not in the read-only AI Core allowlist."
+        )
     bus = build_tool_bus(live_mode=False)
     try:
         result = bus.invoke(tool_name, operator=user.sub, allowed_actions={tool_name}, approved=False)
     except Exception as exc:
-        return {"tool": tool_name, "allowed": False, "reason_codes": [type(exc).__name__], "boundary": "read-only ToolBus"}
-    return {"tool": result.tool, "allowed": result.allowed, "value": result.value, "reason_codes": list(result.reason_codes), "boundary": "read-only ToolBus"}
+        return {
+            "tool": tool_name,
+            "allowed": False,
+            "reason_codes": [type(exc).__name__],
+            "boundary": "read-only ToolBus",
+        }
+    return {
+        "tool": result.tool,
+        "allowed": result.allowed,
+        "value": result.value,
+        "reason_codes": list(result.reason_codes),
+        "boundary": "read-only ToolBus",
+    }
 
 
 @router.get("/presence-capabilities")

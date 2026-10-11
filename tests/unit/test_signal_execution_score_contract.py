@@ -64,6 +64,7 @@ async def test_valid_score_reaches_execution(monkeypatch):
             "direction": "BUY",
             "signal_grade": "GOOD",
             "signal_strength_score": 0.8,
+            # Auto-trade requires a measured, quality-gated model result.
             "prediction_measured": True,
         },
     )

@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from ai.gateway import audit
 from core.ai_tool_permissions import ToolPermissionRegistry
 
 logger = logging.getLogger(__name__)
@@ -163,7 +164,7 @@ class ToolBus:
         review = self._registry.review(tool, approved=approved, live_mode=self._live_mode)
         if not review.allowed:
             reason_codes.extend(review.reason_codes)
-            self._record(tool, operator, False, tuple(reason_codes))
+            self._record_refusal(tool, operator, tuple(reason_codes))
             raise ToolDenied(tuple(reason_codes), f"{tool}: {', '.join(review.reason_codes)}")
 
         registered = self._tools.get(tool)
@@ -171,7 +172,7 @@ class ToolBus:
             # The registry permits it but nothing implements it. Refusing is the
             # only safe answer: a permitted-but-absent tool must not read as a
             # successful no-op.
-            self._record(tool, operator, False, ("tool_not_implemented",))
+            self._record_refusal(tool, operator, ("tool_not_implemented",))
             raise ToolDenied(("tool_not_implemented",), f"{tool} has no handler")
 
         # Gate 2 -- is this agent acting inside the scope it was granted?
@@ -222,17 +223,20 @@ class ToolBus:
         if result.blocking or not result.allowed:
             codes = tuple(getattr(v, "rule", str(v)) for v in getattr(result, "violations", ()))
             reason_codes.extend(codes or ("agent_action_refused",))
-            self._record(tool, operator, False, tuple(reason_codes))
+            self._record_refusal(tool, operator, tuple(reason_codes))
             raise ToolDenied(tuple(reason_codes), f"{tool}: {getattr(result, 'reason', 'refused')}")
 
         # The authenticated operator, for handlers that asked for it. Appended
         # after `context` so a caller cannot displace it — and it could not
         # anyway, since `operator` binds to this method's own parameter.
+        # A paper/live/irreversible tool is consequential even when the
+        # handler itself is a local adapter. Acknowledgement must precede the
+        # handler so a sink outage cannot become an unaudited action.
+        self._record(tool, operator, True, ("permission_granted",))
         if registered.wants_operator:
             value = registered.handler(**context, operator=operator)
         else:
             value = registered.handler(**context)
-        self._record(tool, operator, True, ("permission_granted",))
         return ToolResult(tool=tool, allowed=True, value=value, reason_codes=("permission_granted",))
 
     def _record(self, tool: str, operator: str, allowed: bool, reason_codes: tuple[str, ...]) -> None:
@@ -256,6 +260,41 @@ class ToolBus:
             del self._audit[:-_AUDIT_LIMIT]
         if not allowed:
             logger.warning("ai.tools: refused %s for %s (%s)", tool, operator, ", ".join(reason_codes))
+        kwargs = {
+            "operator": operator,
+            "role": "tool",
+            "prompt": f"tool:{tool}",
+            "attempts": [{"provider": "tool_bus", "reason": ",".join(reason_codes)}],
+            "served_by": "tool_bus" if allowed else None,
+            "model": None,
+            "latency_ms": 0.0,
+            "cost_usd": 0.0,
+            "tokens_in": 0,
+            "tokens_out": 0,
+        }
+        if self._is_high_impact(tool):
+            audit.record_high_impact_call(**kwargs)
+        else:
+            audit.record_low_impact_call(**kwargs)
+
+    def _record_refusal(self, tool: str, operator: str, reason_codes: tuple[str, ...]) -> None:
+        """Keep the permission refusal visible even if its audit sink is down."""
+        try:
+            self._record(tool, operator, False, reason_codes)
+        except audit.AuditPersistenceUnavailable:
+            logger.error("ai.tools: refusal audit was not durably acknowledged for %s", tool)
+
+    def _is_high_impact(self, tool: str) -> bool:
+        """Read the registry's authoritative risk classification.
+
+        The permission registry intentionally owns the permission table. The
+        bus only needs the risk value to choose its audit contract; it never
+        accepts impact as caller-supplied context.
+        """
+        permissions = getattr(self._registry, "_permissions", {})
+        permission = permissions.get(tool)
+        risk = getattr(getattr(permission, "risk", None), "value", getattr(permission, "risk", None))
+        return risk in {"paper_trading", "live_trading", "irreversible"}
 
 
 __all__ = ["ToolBus", "ToolDenied", "ToolResult"]

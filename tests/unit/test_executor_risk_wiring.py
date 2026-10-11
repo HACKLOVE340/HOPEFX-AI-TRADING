@@ -234,6 +234,11 @@ class TestRiskApprovalTokenNotForged:
                     "symbol": "XAU_USD",
                     "action": "buy",
                     "size": 1.0,
+                    "price": 3300.0,
+                    "exposure_before": 0.0,
+                    "exposure_after": 3300.0,
+                    "max_exposure": 100_000.0,
+                    "max_notional": 100_000.0,
                     "risk_approval_token": sizing.risk_approval_token,
                 }
             )

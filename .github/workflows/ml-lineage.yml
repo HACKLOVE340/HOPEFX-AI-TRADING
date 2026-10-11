@@ -1,0 +1,43 @@
+name: ML experiment lineage
+
+on:
+  push:
+    branches: [main, develop, manus/hardening-p0]
+    paths:
+      - "ml/experiment_lineage.py"
+      - "ml/experiments/**"
+      - "scripts/experiment_lineage.py"
+      - "tests/unit/test_experiment_lineage.py"
+      - "docs/ml-experiment-lineage.md"
+      - ".github/workflows/ml-lineage.yml"
+  pull_request:
+    paths:
+      - "ml/experiment_lineage.py"
+      - "ml/experiments/**"
+      - "scripts/experiment_lineage.py"
+      - "tests/unit/test_experiment_lineage.py"
+      - "docs/ml-experiment-lineage.md"
+      - ".github/workflows/ml-lineage.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  lineage:
+    name: Validate experiment and artifact lineage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Compile lineage code
+        run: python -m compileall -q ml/experiment_lineage.py scripts/experiment_lineage.py
+      - name: Validate durable records and current hashes
+        run: python scripts/experiment_lineage.py check
+      - name: Run lineage negative tests
+        run: python -m pytest --noconftest -q tests/unit/test_experiment_lineage.py

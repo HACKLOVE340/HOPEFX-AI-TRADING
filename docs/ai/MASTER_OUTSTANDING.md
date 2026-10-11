@@ -26,6 +26,23 @@ they are not equally trustworthy, so they are separated:
 
 ---
 
+## Cross-repository integration gates — 2026-10-10
+
+The control-plane/runner boundary now has local negative evidence. The shared
+test refuses arbitrary execution fields and signed manifests changed to
+`network=enabled` or `environment=live`; runner state corruption is reported as
+non-durable, and restart recovery persists `interrupted` before another reader
+can claim success. AI approval binding tests refuse changed parameters,
+requesters, scopes, forged references and bare booleans. Exact test paths and
+commands are in `docs/audit/2026-10-10-cross-repository-integration-gates.md`
+and `/home/ubuntu/audit-work/fix-reports/10-integration-gates.md`.
+
+This evidence is local and synthetic. It does not prove that a deployed
+control-plane caller reaches the runner, or that a deployed container enforces
+network namespaces, read-only mounts, cgroups/PID limits, seccomp, image
+provenance or restart recovery. The runner remains paper/local-only; broker
+connectivity, credentials, live trading and production deployment remain open.
+
 ## FIXRouter paper-mode live-fallback refusal — 2026-10-10
 
 `execution/fix_router.py:FIXRouter._route` now treats `PAPER_TRADING=true` as a

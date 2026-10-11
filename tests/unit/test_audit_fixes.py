@@ -191,7 +191,9 @@ class TestImpersonateToken:
         secret = "b" * 32
         resp = self._call_impersonate("user-abc", secret=secret)
         assert resp.status_code == 200
-        payload = jwt.decode(resp.json()["access_token"], secret, algorithms=["HS256"])
+        payload = jwt.decode(
+            resp.json()["access_token"], secret, algorithms=["HS256"], audience="hopefx-api", issuer="hopefx-api"
+        )
         assert payload.get("type") == "access", (
             "impersonation token missing 'type':'access' — decode_access_token() will reject it"
         )
@@ -202,7 +204,9 @@ class TestImpersonateToken:
         secret = "c" * 32
         resp = self._call_impersonate("user-abc", secret=secret)
         assert resp.status_code == 200
-        payload = jwt.decode(resp.json()["access_token"], secret, algorithms=["HS256"])
+        payload = jwt.decode(
+            resp.json()["access_token"], secret, algorithms=["HS256"], audience="hopefx-api", issuer="hopefx-api"
+        )
         assert payload.get("jti"), "impersonation token missing 'jti' — token cannot be revoked via blacklist"
 
     def test_impersonate_token_accepted_by_decode_access_token(self):
@@ -225,7 +229,9 @@ class TestImpersonateToken:
         secret = "e" * 32
         resp = self._call_impersonate("user-xyz", secret=secret)
         assert resp.status_code == 200
-        payload = jwt.decode(resp.json()["access_token"], secret, algorithms=["HS256"])
+        payload = jwt.decode(
+            resp.json()["access_token"], secret, algorithms=["HS256"], audience="hopefx-api", issuer="hopefx-api"
+        )
         assert payload.get("impersonated_by") == "sa-001"
 
     def test_impersonate_superadmin_blocked(self):

@@ -119,6 +119,7 @@ class _Model:
         from ml.feature_set import FEATURE_SET_VERSION, MODEL_ATTR
 
         self.feature_names_in_ = np.array(list(names))
+        self.classes_ = np.array([0, 1])  # exact binary label contract (ml.live_inference)
         setattr(self, MODEL_ATTR, FEATURE_SET_VERSION)
         self.prob = prob
         self.seen: list[pd.DataFrame] = []
@@ -274,6 +275,7 @@ def test_advanced_predictor_refuses_a_model_built_on_an_older_feature_set(monkey
 
     class _Legacy:
         feature_names_in_ = np.array(["ret_1", "inst_poc"])  # no stamp → feature set 1
+        classes_ = np.array([0, 1])
 
         def __init__(self):
             self.calls = 0

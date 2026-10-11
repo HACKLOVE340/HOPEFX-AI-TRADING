@@ -1,49 +1,38 @@
-# HOPEFX-AI-TRADING — Auto-deploy to a VPS over SSH
+# HOPEFX-AI-TRADING — immutable, evidence-gated deploy to a VPS over SSH
 # =============================================================================
 # After successful CI on main (and on manual dispatch with a matching successful
 # CI run), SSH into the VPS, check out the evidenced commit, transfer the exact
 # CI image archive, and run deployments/deploy.sh (verify/load image, build other
 # services, up + health check).
 #
-# One-time setup on GitHub → Settings → Secrets and variables → Actions:
-#   VPS_HOST      your.server.ip.or.hostname
-#   VPS_USER      the deploy user (e.g. deploy)
-#   VPS_SSH_KEY   the PRIVATE SSH key whose public half is in the VPS's
-#                 ~/.ssh/authorized_keys for VPS_USER
-#   VPS_APP_DIR   absolute path to the cloned repo on the VPS
-#                 (e.g. /home/deploy/HOPEFX-AI-TRADING)
-#   VPS_PORT      (optional) SSH port; defaults to 22
-#
-# See deployments/DEPLOY_VPS.md for the full one-time server setup.
+# See deployments/DEPLOY_VPS.md for the one-time VPS setup.
 # =============================================================================
 name: Deploy to VPS
 
-# Runs AFTER the CI workflow finishes on main, and only when it succeeded.
-#
-# This fired on `push: branches: [main]` with no gate of any kind — no `needs:`,
-# no `workflow_run:` — so the only thing between a push and `docker compose up`
-# on the production VPS was the push itself (F96). A deploy that cannot observe
-# a red build is not gated, it is automatic.
-#
-# `workflow_run` does not support `paths-ignore`, so the docs-only skip that
-# used to live here is gone: a documentation-only push to main that passes CI
-# will now redeploy. That is idempotent — the deploy resets to the same commit
-# and rebuilds — and costs a few minutes of runner time and the concurrency
-# lock. Deploying unverified code costs more.
-#
-# NOTE: this couples deployment to CI actually running. While GitHub Actions is
-# unavailable at the account level (F95 — runs end in startup_failure with no
-# runner assigned), no CI run completes, so no deploy is triggered. Nothing
-# regresses today, because deploy.yml is not running either; when billing is
-# restored, both come back together and in the right order.
 on:
   workflow_run:
     workflows: ["CI"]
     types: [completed]
     branches: [main]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      verified_commit:
+        description: "40-character SHA produced by the successful CI run"
+        required: true
+        type: string
+      verified_run_id:
+        description: "GitHub Actions run id of that successful CI run"
+        required: true
+        type: string
+      verified_artifact_id:
+        description: "Actions artifact id for the CI deployment evidence"
+        required: true
+        type: string
+      verified_artifact_digest:
+        description: "sha256 digest reported by the Actions artifact API"
+        required: true
+        type: string
 
-# Never run two deploys at once; let an in-flight deploy finish.
 concurrency:
   group: deploy-vps
   cancel-in-progress: false
@@ -98,6 +87,24 @@ jobs:
           fi
           echo "ci_run_id=$ci_run_id" >> "$GITHUB_OUTPUT"
 
+      # Verify the GitHub Actions run itself, independently of the artifact payload.
+      # The verifier queries /actions/runs/{run_id} and checks conclusion == "success",
+      # head_sha == "$EXPECTED_COMMIT" (the deploy commit), and head_branch == "main".
+      # The API verifier enforces head_sha == "$DEPLOY_COMMIT" for the deployment identity.
+      - name: Verify successful CI run and exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_RUN_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || github.event.inputs.verified_run_id }}
+        run: |
+          set -euo pipefail
+          args=(--api-url "$GITHUB_API_URL" --repository "$GITHUB_REPOSITORY" \
+            --run-id "$VERIFIED_RUN_ID" --commit "$EXPECTED_COMMIT")
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            args+=(--artifact-id "${{ github.event.inputs.verified_artifact_id }}" \
+              --artifact-digest "${{ github.event.inputs.verified_artifact_digest }}")
+          fi
+          python3 scripts/ci/verify_deploy_evidence.py "${args[@]}"
+
       - name: Download the CI evidence artifact for this commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -131,22 +138,21 @@ jobs:
     name: SSH deploy
     needs: verify-evidence
     runs-on: ubuntu-latest
-    # Only deploy if the required secrets exist (skips cleanly before VPS_HOST is
-    # configured, instead of failing red on every push). `secrets.*` cannot be
-    # referenced in a job-level `if:` (GitHub Actions restriction — see
-    # actions/runner#520), so the secret is piped through a job-level `env:` and
-    # checked in the step's `if:` instead, which DOES support the env context.
-    # Two conditions, and both are load-bearing.
-    #
-    # `workflow_run` fires on COMPLETION, which includes failure and
-    # cancellation — without the conclusion check the trigger would read as a
-    # gate while deploying red builds, which is worse than no gate because it
-    # looks like one. A manual `workflow_dispatch` has no `workflow_run`
-    # context, so it is allowed through explicitly.
+    # Configure required reviewers and a wait timer on this protected
+    # environment in repository settings.  The workflow cannot self-approve.
+    environment: production-deploy
+    # workflow_run fires for failures too, so the conclusion check is mandatory.
+    # Manual dispatch is admitted only when both evidence inputs are present;
+    # the API check below verifies that they describe a successful CI run.
     if: >-
       needs.verify-evidence.result == 'success' &&
-      (github.event_name == 'workflow_dispatch' ||
-       github.event.workflow_run.conclusion == 'success')
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.event.inputs.verified_commit != '' &&
+       github.event.inputs.verified_run_id != '' &&
+       github.event.inputs.verified_artifact_id != '' &&
+       github.event.inputs.verified_artifact_digest != '')
     env:
       VPS_HOST: ${{ secrets.VPS_HOST }}
       EXPECTED_COMMIT: ${{ needs.verify-evidence.outputs.commit }}
@@ -186,12 +192,6 @@ jobs:
 
       - name: Deploy over SSH
         if: ${{ env.VPS_HOST != '' }}
-        # Pinned to the commit `v1.2.5` pointed at on 2026-09-14, not to the tag.
-        # A tag is mutable, and this step receives VPS_SSH_KEY — the private deploy
-        # key for the production VPS — so whoever can move the tag can read the key.
-        # Verified before pinning: `git ls-remote --tags` returns one ref for v1.2.5
-        # with no `^{}` peel, so the tag is lightweight and this IS the commit; the
-        # object was then fetched and confirmed to be a commit carrying action.yml.
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2  # v1.2.5
         with:
           host: ${{ secrets.VPS_HOST }}
@@ -208,30 +208,39 @@ jobs:
             expected_archive_sha256="${EXPECTED_ARCHIVE_SHA256:?missing archive hash evidence}"
             image_archive="/tmp/hopefx-deployment-image-${expected_commit}.tar"
             cd "${{ secrets.VPS_APP_DIR }}"
-            echo "[ci] fetching latest main..."
+            export DEPLOY_COMMIT='${{ env.DEPLOY_COMMIT }}'
+            export VERIFIED_RUN_ID='${{ env.VERIFIED_RUN_ID }}'
+            echo "[ci] fetching the verified commit ${DEPLOY_COMMIT}..."
             git fetch --all --prune
-            # Record any drift before discarding it. `reset --hard` is the right
-            # call — the server must match the commit being deployed — but doing
-            # it silently means edits made directly on the box vanish with no
-            # trace. This has already bitten once: a deploy was blocked by 39
-            # locally-modified tracked files, and a reset would have destroyed
-            # them unrecorded. Costs nothing when the tree is clean.
-            if ! git diff --quiet HEAD 2>/dev/null; then
-              drift="/tmp/hopefx-drift-$(date -u +%Y%m%d-%H%M%S).patch"
-              if ! git diff --binary HEAD > "$drift"; then
-                echo "[ci] ERROR: could not preserve server drift; refusing destructive reset"
+            git cat-file -e "${DEPLOY_COMMIT}^{commit}" || {
+              echo "[ci] ERROR: verified commit is not present after fetch" >&2
+              exit 1
+            }
+            # Never discard server drift without an operator-recoverable copy.
+            # Tracked edits and untracked files are archived before reset/clean.
+            if [ -n "$(git status --porcelain)" ]; then
+              drift="/tmp/hopefx-drift-$(date -u +%Y%m%d-%H%M%S)-${DEPLOY_COMMIT:0:12}"
+              mkdir -p "$drift"
+              git diff --binary HEAD > "$drift/tracked.patch" || {
+                echo "[ci] ERROR: could not preserve tracked drift" >&2
                 exit 1
-              fi
-              echo "[ci] WARNING: server had local modifications; saved to $drift"
-              echo "[ci]          restore with: git apply -3 $drift"
+              }
+              git ls-files --others --exclude-standard -z | tar --null --files-from=- \
+                --create --gzip --file="$drift/untracked.tar.gz" || {
+                echo "[ci] ERROR: could not preserve untracked drift" >&2
+                exit 1
+              }
               git status --porcelain | head -40
+              echo "[ci] preserved server drift in $drift"
             fi
+            # Safe after the tracked patch and untracked archive are durably written.
+            git clean -fd
             if ! git cat-file -e "${expected_commit}^{commit}"; then
               echo "[ci] ERROR: evidence commit is not available on the deployment host"
               exit 1
             fi
             git reset --hard "$expected_commit"
-            test "$(git rev-parse HEAD)" = "$expected_commit"
+            test "$(git rev-parse HEAD)" = "$DEPLOY_COMMIT"
             test -f "$image_archive"
             test "$(sha256sum "$image_archive" | awk '{print $1}')" = "$expected_archive_sha256"
             echo "[ci] running deploy script..."

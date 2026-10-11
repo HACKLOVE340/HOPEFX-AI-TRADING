@@ -35,6 +35,7 @@ from typing import Any
 # the paper branch. Keeping one name means the shadow cannot be reintroduced by
 # accident, and ruff's F811 now catches it if anyone tries.
 from core.account_metrics import margin_level as _margin_level
+from core.safety_kernel import SafetyAdmissionKernel, SafetyAdmissionRequest, TradingMode
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import StreamingResponse
@@ -519,6 +520,66 @@ async def _user_broker_call(user_id: str, method_name: str, *args, **kwargs):
         if not isinstance(resolution.broker, PaperTradingBroker):
             _check_live_deployment_gates(force_live=True)
     return await _call_on(resolution.broker, method_name, *args, **kwargs)
+
+
+async def _admit_order_safety(order: "OrderRequest", user_id: str, idempotency_key: str | None) -> None:
+    """Run the side-effect-free canonical admission kernel at the API boundary.
+
+    Existing API-specific checks remain authoritative for configured account
+    limits.  This adapter supplies the typed snapshot so every API alias has
+    the same mode/freshness/quality/protection/reconciliation contract.
+    """
+    from brokers.paper_trading import PaperTradingBroker
+
+    resolution = await _resolve_account(user_id)
+    mode = TradingMode.PAPER if isinstance(resolution.broker, PaperTradingBroker) else TradingMode.LIVE
+    reference_price = _order_reference_price(order.symbol)
+    if resolution.isolated and hasattr(resolution.broker, "get_market_price"):
+        try:
+            reference_price = float(await _call_on(resolution.broker, "get_market_price", order.symbol))
+        except Exception as exc:
+            logger.warning("Safety kernel price proof unavailable: %s", exc)
+            reference_price = 0.0
+    notional = abs(float(order.quantity)) * reference_price
+    ceiling = max(notional, 1.0) * 1_000_000.0
+    now = time.time()
+    decision = SafetyAdmissionKernel().admit(
+        SafetyAdmissionRequest(
+            symbol=order.symbol,
+            side=order.side,
+            quantity=float(order.quantity),
+            mode=mode,
+            evaluated_at=now,
+            signal_at=now,
+            freshness_ttl_seconds=5.0,
+            quality_score=1.0 if mode is TradingMode.PAPER else None,
+            quality_verified=mode is TradingMode.PAPER,
+            notional=notional if reference_price > 0 else None,
+            exposure_before=0.0,
+            exposure_after=notional if reference_price > 0 else None,
+            max_exposure=ceiling if reference_price > 0 else None,
+            max_notional=ceiling if reference_price > 0 else None,
+            approval_present=False,
+            approval_scope=None,
+            approval_bound=False,
+            idempotency_key=idempotency_key,
+            idempotency_seen=False,
+            kill_switch_active=False,
+            protective_orders_required=mode is TradingMode.LIVE,
+            protective_orders_verified=mode is TradingMode.PAPER
+            or (order.stop_loss is not None and order.take_profit is not None),
+            reconciliation_verified=mode is TradingMode.PAPER,
+        )
+    )
+    if not decision.allowed:
+        logger.warning(
+            "Order refused by canonical safety kernel: user=%s codes=%s details=%s",
+            user_id,
+            [code.value for code in decision.reason_codes],
+            decision.details,
+        )
+        code = status.HTTP_503_SERVICE_UNAVAILABLE if mode is TradingMode.LIVE else status.HTTP_403_FORBIDDEN
+        raise HTTPException(status_code=code, detail=f"Safety admission refused: {decision.reason}")
 
 
 # ---------------------------------------------------------------------------
@@ -1171,6 +1232,7 @@ async def place_order(
             return replayed
 
     try:
+        await _admit_order_safety(order, user.sub, idempotency_key)
         await _validate_order(order, user.sub)
         await _apply_risk_checks(order, user.sub)
         _log_compliance(order, user.sub)

@@ -289,7 +289,7 @@ class GatewayClient:
         if not allowed:
             # Audited before raising: a refused call is still a call someone
             # made, and the ceiling working is worth being able to show.
-            audit.record_call(
+            self._record_audit(
                 operator=operator,
                 role=request.role,
                 prompt=request.prompt,
@@ -485,7 +485,7 @@ class GatewayClient:
 
         allowed, reason = budget.check(operator, request.estimated_usd)
         if not allowed:
-            audit.record_call(
+            self._record_audit(
                 operator=operator,
                 role=request.role,
                 prompt=request.prompt,
@@ -496,6 +496,7 @@ class GatewayClient:
                 cost_usd=0.0,
                 tokens_in=0,
                 tokens_out=0,
+                require_durable=request.require_durable_audit,
             )
             raise BudgetExceeded(reason)
 
@@ -816,7 +817,7 @@ class GatewayClient:
         cost: float,
         tokens_in: int,
     ) -> None:
-        audit.record_call(
+        self._record_audit(
             operator=operator,
             role="embedding",
             prompt=fingerprint,
@@ -941,7 +942,7 @@ class GatewayClient:
 
     def _audit_cache_hit(self, request: ModelRequest, operator: str, model: str) -> None:
         """A hit is still a call somebody made, and it is recorded as one."""
-        audit.record_call(
+        self._record_audit(
             operator=operator,
             role=request.role,
             prompt=request.prompt,
@@ -967,7 +968,7 @@ class GatewayClient:
         tokens_in: int,
         tokens_out: int,
     ) -> None:
-        audit.record_call(
+        self._record_audit(
             operator=operator,
             role=request.role,
             prompt=request.prompt,
@@ -980,6 +981,18 @@ class GatewayClient:
             tokens_out=tokens_out,
             require_durable=request.require_durable_audit,
         )
+
+    @staticmethod
+    def _record_audit(*, require_durable: bool = False, **kwargs: Any) -> dict[str, Any]:
+        """Emit an explicitly classified audit record.
+
+        Ordinary model and embedding calls use explicit low-impact best effort.
+        Risk-sensitive callers opt into the acknowledgement-required path; no
+        gateway call silently inherits the legacy unclassified mode.
+        """
+        if require_durable:
+            return audit.record_high_impact_call(**kwargs)
+        return audit.record_low_impact_call(**kwargs)
 
 
 __all__ = [

@@ -131,6 +131,13 @@ def _signal():
         "symbol": "XAUUSD",
         "action": "buy",
         "size": 1.0,
+        # A synthetic order needs measured proof, not a price-less mock that
+        # bypasses the canonical kernel's finite notional/exposure admission.
+        "price": 2350.0,
+        "exposure_before": 0.0,
+        "exposure_after": 2350.0,
+        "max_exposure": 100_000.0,
+        "max_notional": 100_000.0,
         "risk_approval_token": "tok-issued-by-risk-manager",
         "stop_loss": 2300.0,
         "take_profit": 2400.0,
