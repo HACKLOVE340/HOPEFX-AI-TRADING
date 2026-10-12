@@ -340,9 +340,18 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
           hubContext,
         );
       } else {
+        // The non-streaming path gets its own controller, registered in the same
+        // ref the stop button reads — the request is a 90 s+ turn on a CPU model,
+        // so "no way to stop it" was a real cost. The context is the SIXTH
+        // argument and the signal the FIFTH, matching `aiAssistantApi.send`:
+        // passing the context as the signal is what broke the production build
+        // (TS2345) and silently dropped cancellation.
+        const controller = new AbortController();
+        streamAbortRef.current = controller;
+        setCanCancel(true);
         const res = generationId
-          ? await aiAssistantApi.send(content, sessionId, imagesPayload, generationId, hubContext)
-          : await aiAssistantApi.send(content, sessionId, imagesPayload, undefined, hubContext);
+          ? await aiAssistantApi.send(content, sessionId, imagesPayload, generationId, controller.signal, hubContext)
+          : await aiAssistantApi.send(content, sessionId, imagesPayload, undefined, controller.signal, hubContext);
         const data = (res.data ?? {}) as ChatReply;
         const reply = data.response ?? 'No response.';
         const servedBy = data.mode === 'offline'
