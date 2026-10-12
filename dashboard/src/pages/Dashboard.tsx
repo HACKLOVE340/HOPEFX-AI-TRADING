@@ -68,9 +68,10 @@ export function Dashboard() {
     return () => clearInterval(id)
   }, [fetchPerf])
 
-  // Prefer live account data from WebSocket; fall back to REST performance stats
-  const displayDailyReturnPct =
-    dailyPnlPct !== null ? dailyPnlPct : perf?.avg_return_pct ?? null
+  // Account-labeled metrics must never fall back to the public aggregate or a
+  // different population. A missing account daily return is unknown, not the
+  // public benchmark's average return.
+  const displayDailyReturnPct = dailyPnlPct
   const displaySharpe = sharpe !== null ? sharpe : perf?.sharpe ?? null
   const displayWinRate = winRate !== null ? winRate : perf?.win_rate ?? null
   const displayMaxDD =
@@ -110,14 +111,8 @@ export function Dashboard() {
         />
         <StatCard
           title="Total Trades"
-          value={
-            perf?.total_trades !== undefined && perf.total_trades > 0
-              ? perf.total_trades.toLocaleString()
-              : openTrades !== null
-              ? openTrades.toString()
-              : '—'
-          }
-          sub={perf?.start_date ? `Since ${perf.start_date}` : 'No history yet'}
+          value="—"
+          sub="Account trade count unavailable"
           icon={Target}
           color="blue"
           loading={perfState === 'loading'}

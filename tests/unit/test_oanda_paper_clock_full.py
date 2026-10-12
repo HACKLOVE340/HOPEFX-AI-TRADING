@@ -85,9 +85,47 @@ class TestMaybeStart:
 
     def test_write_failure_returns_false(self, tmp_path):
         clock = _make_clock(tmp_path)
-        with patch("pathlib.Path.write_text", side_effect=OSError("disk full")):
+        with patch("brokers.oanda_paper_clock.os.fdopen", side_effect=OSError("disk full")):
             result = clock.maybe_start(account_id="101-001-12345678")
         assert result is False
+        assert not clock._stamp_path.exists()
+        assert list(tmp_path.glob(f".{clock._stamp_path.name}.*")) == []
+
+    def test_account_mismatch_is_refused_without_publication(self, tmp_path):
+        clock = _make_clock(tmp_path)
+        assert clock.maybe_start(account_id="101-001-12345678", environment="practice") is True
+        original = clock._stamp_path.read_bytes()
+
+        result = clock.maybe_start(account_id="101-001-87654321", environment="practice")
+
+        assert result is False
+        assert clock._stamp_path.read_bytes() == original
+
+    def test_environment_mismatch_is_refused_without_publication(self, tmp_path):
+        clock = _make_clock(tmp_path)
+        assert clock.maybe_start(account_id="101-001-12345678", environment="practice") is True
+        original = clock._stamp_path.read_bytes()
+
+        result = clock.maybe_start(account_id="101-001-12345678", environment="live")
+
+        assert result is False
+        assert clock._stamp_path.read_bytes() == original
+
+    def test_atomic_publication_replaces_stamp_once(self, tmp_path):
+        clock = _make_clock(tmp_path)
+        old_stamp = {"started_utc": "2026-01-01T00:00:00+00:00"}
+        new_stamp = {"started_utc": "2026-01-02T00:00:00+00:00"}
+        _write_stamp(clock._stamp_path, old_stamp)
+
+        with patch("brokers.oanda_paper_clock.os.replace", wraps=opc_mod.os.replace) as replace:
+            clock._write_stamp_atomically(new_stamp)
+
+        assert json.loads(clock._stamp_path.read_text(encoding="utf-8")) == new_stamp
+        assert replace.call_count == 1
+        published_temp, published_target = replace.call_args.args
+        assert published_target == clock._stamp_path
+        assert not Path(published_temp).exists()
+        assert list(tmp_path.glob(f".{clock._stamp_path.name}.*")) == []
 
     def test_live_gate_opens_computed(self, tmp_path):
         clock = _make_clock(tmp_path)
@@ -95,13 +133,23 @@ class TestMaybeStart:
         data = json.loads(clock._stamp_path.read_text())
         assert "live_gate_opens" in data
 
-    def test_corrupt_existing_stamp_treated_as_no_stamp(self, tmp_path):
+    def test_corrupt_existing_stamp_is_refused_without_resetting_the_clock(self, tmp_path):
         clock = _make_clock(tmp_path)
-        clock._stamp_path.write_text("INVALID{{{", encoding="utf-8")
-        # Should not raise — treats corrupt file as missing
+        corrupt = "INVALID{{{"
+        clock._stamp_path.write_text(corrupt, encoding="utf-8")
+
         result = clock.maybe_start(account_id="101-001-12345678")
-        # Either True (wrote new stamp) or False (treated as existing)
-        assert isinstance(result, bool)
+
+        assert result is False
+        assert clock._stamp_path.read_text(encoding="utf-8") == corrupt
+
+        status = clock.status()
+        assert status["started"] is False
+        assert status["unmeasured"] is True
+        assert status["refused"] is True
+        assert status["elapsed_days"] is None
+        assert status["remaining_days"] is None
+        assert "Refusing to claim qualification" in status["note"]
 
 
 # ── status — stamp missing ────────────────────────────────────────────────────

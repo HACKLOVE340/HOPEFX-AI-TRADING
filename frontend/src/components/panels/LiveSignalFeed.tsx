@@ -1,3 +1,4 @@
+import { APP_Z_INDEX } from '../../lib/layers';
 /**
  * components/panels/LiveSignalFeed.tsx
  * Live signal feed — filter tabs, clickable signal detail with Place Trade,
@@ -40,7 +41,7 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
   return (
     <div
       style={{
-        position: 'fixed', inset: 0, zIndex: 9999,
+        position: 'fixed', inset: 0, zIndex: APP_Z_INDEX.toast,
         background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         padding: 24,

@@ -695,6 +695,13 @@ state = "active"
 note = "CA-01 inventory and binding integration boundary for CA-02 through CA-18."
 
 [[document]]
+path = "docs/architecture/frontend-layers.md"
+tier = "T2"
+subject = "frontend-layers"
+owner = "engineering"
+state = "draft"
+
+[[document]]
 path = "docs/architecture/package-ownership.md"
 tier = "T2"
 subject = "package-ownership"

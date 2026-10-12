@@ -205,6 +205,9 @@ class LiveTradingGate:
                 return False, "Paper clock module unavailable"
             clock = get_clock()
             status = clock.status()
+            if status.get("unmeasured"):
+                reason = status.get("refusal_reason", "qualification state is unavailable")
+                return False, f"Paper clock unavailable: {reason}"
             elapsed = status.get("elapsed_days", 0.0)
             complete = status.get("complete", False)
             if not complete:

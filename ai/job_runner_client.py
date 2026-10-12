@@ -52,7 +52,10 @@ class RunnerJobRequest(BaseModel):
 
 class RunnerClient:
     def __init__(self, *, base_url: str | None = None, secret: str | None = None, timeout_s: float = 20.0) -> None:
-        self.base_url = (base_url or os.getenv("AI_JOB_RUNNER_URL", "")).rstrip("/")
+        # The private runner contract is not reviewed or deployed in this app.
+        # Require an explicit URL from a reviewed caller rather than turning an
+        # environment variable into an accidental external integration.
+        self.base_url = (base_url or "").rstrip("/")
         self.secret = secret or os.getenv("AI_JOB_RUNNER_SECRET", "")
         self.timeout_s = timeout_s
 

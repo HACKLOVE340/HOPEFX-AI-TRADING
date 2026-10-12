@@ -1257,9 +1257,13 @@ async def get_orders(
         except Exception as exc:
             logger.debug("GET /orders broker fetch failed: %s", exc)
 
-    # 2. Filled orders from trade DB when broker unavailable or no open orders
+    # 2. Filled orders from trade DB when broker unavailable or no open orders.
+    # `_query_trades` applies its offset while merging the session and durable
+    # sources. Fetch from zero here and paginate exactly once below; slicing the
+    # already-paged result made offset 200 return an empty page and reported a
+    # total for only that batch.
     if not orders:
-        trades = await _query_trades(user.sub, None, limit, offset)
+        trades = await _query_trades(user.sub, None, 5000, 0)
         for t in trades:
             t_dict = _trade_to_dict(t)
             order_status = "filled"
@@ -2341,6 +2345,7 @@ async def get_account(
         _unrealized = 0.0
         _daily_pnl = 0.0
         _balance = starting
+        _degraded_reasons: list[str] = []
 
         try:
             import datetime as _dt
@@ -2427,6 +2432,20 @@ async def get_account(
                     _open_risk_pct = round(total_notional / equity_est * 100, 2)
         except Exception as _exc:
             logger.debug("Paper account DB stats failed: %s", _exc)
+            _degraded_reasons.append("trade_history_unavailable")
+            # The configured paper starting balance remains a measured seed
+            # even when closed-trade history is unavailable. History-derived
+            # aggregates stay unavailable rather than becoming fabricated
+            # zeroes; the broker snapshot below determines whether the
+            # current balance/equity can still be reported.
+            _total_pnl = None
+            _daily_pnl = None
+            _win_rate = None
+            _sharpe = None
+            _sortino = None
+            _max_dd = None
+            _open_risk_pct = None
+            _cvar_95 = None
 
         # Reconcile currently-open broker positions. The DB stats above cover
         # CLOSED-trade history, but open paper positions live in the broker (not
@@ -2437,23 +2456,34 @@ async def get_account(
         _MARGIN_RATE = 0.02  # 2% paper margin requirement (matches PaperTradingBroker)
         try:
             _bpos = await _user_broker_call(user.sub, "get_positions")
-            if _bpos:
-                _open_trades = len(_bpos)
-                _unrealized = round(sum(float(getattr(p, "unrealized_pnl", 0) or 0.0) for p in _bpos), 2)
-                _margin_used = round(
-                    sum(
-                        abs(float(getattr(p, "quantity", 0) or 0.0))
-                        * float(getattr(p, "current_price", 0) or getattr(p, "entry_price", 0) or 0.0)
-                        * _MARGIN_RATE
-                        for p in _bpos
-                    ),
-                    2,
-                )
+            _open_trades = len(_bpos or [])
+            _unrealized = round(sum(float(getattr(p, "unrealized_pnl", 0) or 0.0) for p in (_bpos or [])), 2)
+            _margin_used = round(
+                sum(
+                    abs(float(getattr(p, "quantity", 0) or 0.0))
+                    * float(getattr(p, "current_price", 0) or getattr(p, "entry_price", 0) or 0.0)
+                    * _MARGIN_RATE
+                    for p in (_bpos or [])
+                ),
+                2,
+            )
         except Exception as _exc:
             logger.debug("Broker position reconciliation failed: %s", _exc)
+            _degraded_reasons.append("positions_unavailable")
+            # Without an authoritative broker snapshot, the configured seed
+            # cannot stand in for the current account balance.
+            _balance = None
+            _open_trades = None
+            _unrealized = None
+            _margin_used = None
+            _open_risk_pct = None
 
-        _equity = round(_balance + _unrealized, 2)
-        _daily_pnl_pct = round((_daily_pnl / _balance * 100) if _balance > 0 else 0.0, 4)
+        _equity = round(_balance + _unrealized, 2) if _balance is not None and _unrealized is not None else None
+        _daily_pnl_pct = (
+            round((_daily_pnl / _balance * 100) if _balance > 0 else 0.0, 4)
+            if _daily_pnl is not None and _balance is not None
+            else None
+        )
 
         # Kill switch state — use the injected helper so tests can override
         _ks_active = False
@@ -2468,7 +2498,11 @@ async def get_account(
             "balance": _balance,
             "equity": _equity,
             "margin_used": _margin_used,
-            "margin_free": round(max(_equity - _margin_used, 0.0), 2),
+            "margin_free": (
+                round(max(_equity - _margin_used, 0.0), 2)
+                if _equity is not None and _margin_used is not None
+                else None
+            ),
             # `_margin_level`, not `margin_level`. Both names are imported at the
             # top of this module for the same function, but further down this
             # same function `margin_level` is *assigned* (twice, in the live
@@ -2480,7 +2514,9 @@ async def get_account(
             # current deployment: GET /api/trading/account returned 500 for
             # every user, every time. It is what the diagnostics suite reported
             # as "route_health: 1 route(s) returning 5xx errors".
-            "margin_level": _margin_level(_equity, _margin_used),
+            "margin_level": _margin_level(_equity, _margin_used)
+            if _equity is not None and _margin_used is not None
+            else None,
             "daily_pnl": _daily_pnl,
             "daily_pnl_pct": _daily_pnl_pct,
             "total_pnl": _total_pnl,
@@ -2494,6 +2530,8 @@ async def get_account(
             "cvar_95": _cvar_95,
             "kill_switch": _ks_active,
             "currency": "USD",
+            "data_quality": "degraded" if _degraded_reasons else "verified",
+            "data_quality_reasons": _degraded_reasons,
         }
 
     raw = await _user_broker_call(user.sub, "get_account_info")

@@ -190,6 +190,16 @@ class DelegationLedger:
         against this ledger's own bounds from here on, and the grant is the
         ceiling the parent already paid for.
         """
+        if not isinstance(lineage, Lineage):
+            raise DelegationRefused("a child process may adopt only a validated lineage")
+        if lineage.depth > self._bounds.max_depth:
+            raise DelegationRefused("the adopted lineage exceeds this process's depth bound")
+        if lineage.grant > self._bounds.max_descendants:
+            raise DelegationRefused("the adopted lineage exceeds this process's descendant bound")
+        if lineage.depth == 0 and (lineage.parent_id is not None or lineage.root_id != lineage.node_id):
+            raise DelegationRefused("a root lineage must identify itself and have no parent")
+        if lineage.depth > 0 and not lineage.parent_id:
+            raise DelegationRefused("a non-root lineage must identify its parent")
         with self._lock:
             self._nodes[lineage.node_id] = _Node(lineage=lineage, remaining=lineage.grant)
             self._own = lineage

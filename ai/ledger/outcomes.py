@@ -94,6 +94,7 @@ def observe(
     observed: str,
     held: bool,
     lesson: str = "",
+    require_durable: bool = False,
 ) -> dict[str, Any]:
     """Attach what actually happened to a decision that was taken.
 
@@ -115,18 +116,21 @@ def observe(
             "revised is one that agrees with whoever looked last."
         )
 
+    if type(held) is not bool:
+        raise TypeError("held must be a boolean; outcome accuracy cannot be inferred or coerced from arbitrary input")
+
     scan_output(f"{observed} {lesson}")
 
     outcome = {
         "observed": str(observed),
-        "held": bool(held),
+        "held": held,
         # Carried so the pair reads from one row: "what did we expect, and what
         # happened" should not need a second lookup.
         "predicted": entry.prediction,
         "lesson": str(lesson),
         "at": datetime.now(UTC).isoformat(),
     }
-    decisions._replace(dataclasses.replace(entry, outcome=outcome))
+    decisions._replace(dataclasses.replace(entry, outcome=outcome), require_durable=require_durable)
 
     _resolve_calibration(entry, held=held)
     return outcome
@@ -159,6 +163,7 @@ def record_failure(
     fixed: str,
     prevented: str,
     decision_id: str | None = None,
+    require_durable: bool = False,
 ) -> Failure:
     """One failure, answered five ways. Not a log entry."""
     given = {"what": what, "why": why, "detected": detected, "fixed": fixed, "prevented": prevented}
@@ -181,6 +186,10 @@ def record_failure(
         prevented=str(prevented),
         decision_id=decision_id,
     )
+    if require_durable:
+        decisions._persist(failure.to_dict(), require_durable=True)
+    else:
+        decisions._persist(failure.to_dict())
     _FAILURES.append(failure)
     return failure
 

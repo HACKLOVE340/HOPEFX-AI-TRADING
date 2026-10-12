@@ -980,12 +980,26 @@ class ModelRegistry:
     # ── Queries ───────────────────────────────────────────────────────────────
 
     def active_version(self) -> dict[str, Any] | None:
-        """Return the active version entry, or None."""
+        """Return the serving version only when its state is explicitly active.
+
+        ``active_version`` is a serving pointer, not merely a name lookup. A
+        quarantined, retired, or otherwise non-active entry must never be
+        returned as eligible inference evidence, even if stale registry data
+        still names it in the pointer.
+        """
         manifest = self._load()
         name = manifest.get("active_version")
         if not name:
             return None
-        return manifest["versions"].get(name)
+        entry = manifest["versions"].get(name)
+        if not entry or not is_active_state(entry.get("state")):
+            logger.error(
+                "ModelRegistry: refusing non-active serving pointer %r (state=%r)",
+                name,
+                entry.get("state") if entry else None,
+            )
+            return None
+        return entry
 
     def active_path(self) -> Path | None:
         """Return the resolved active artifact path, independent of process cwd."""

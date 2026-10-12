@@ -357,7 +357,7 @@ def test_commission_is_persisted_when_charged():
 
 
 def test_persistence_failure_never_breaks_a_fill():
-    """A durability aid must not be able to reject a trade."""
+    """A post-fill durability aid must not reject the fill, but must fail closed."""
     redis = _FakeRedis()
     broker = _broker("user:erin", redis)
 
@@ -368,6 +368,9 @@ def test_persistence_failure_never_breaks_a_fill():
     broker.balance = 11_000.0
     broker._save_balance_to_redis()  # must not raise
     assert broker.balance == 11_000.0
+    assert broker._persistence_failed is True
+    with pytest.raises(RuntimeError, match="persistence is unavailable"):
+        broker.get_orders()
 
 
 def test_a_broker_with_no_redis_still_works():

@@ -25,12 +25,65 @@ connection on every call.
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import logging
+import os
 from contextlib import contextmanager
 from typing import Any, Generator
 
 logger = logging.getLogger(__name__)
+
+_TOTP_SECRET_PREFIX = "2fa:secret:"  # noqa: S105 - persistence key namespace, not a credential
+
+
+def _is_totp_secret_key(key: str) -> bool:
+    return key.startswith(_TOTP_SECRET_PREFIX)
+
+
+def _fernet():
+    """Return the Fernet instance required to protect TOTP secrets."""
+    try:
+        from cryptography.fernet import Fernet
+
+        raw_key = os.getenv("CONFIG_ENCRYPTION_KEY", "")
+        if not raw_key:
+            return None
+        key = base64.urlsafe_b64encode(hashlib.sha256(raw_key.encode()).digest())
+        return Fernet(key)
+    except Exception as exc:
+        logger.debug("db_store: TOTP encryption setup failed: %s", type(exc).__name__)
+        return None
+
+
+def _encode_value(key: str, value: Any) -> str:
+    serialized = json.dumps(value)
+    if not _is_totp_secret_key(key):
+        return serialized
+    fernet = _fernet()
+    if fernet is None:
+        raise RuntimeError(
+            "CONFIG_ENCRYPTION_KEY is required before storing a TOTP secret; refusing plaintext storage"
+        )
+    return json.dumps(fernet.encrypt(serialized.encode()).decode())
+
+
+def _decode_value(key: str, serialized: str) -> Any:
+    if not _is_totp_secret_key(key):
+        return json.loads(serialized)
+    fernet = _fernet()
+    if fernet is None:
+        raise RuntimeError(
+            "CONFIG_ENCRYPTION_KEY is required before reading a TOTP secret; refusing unverified plaintext"
+        )
+    ciphertext = json.loads(serialized)
+    if not isinstance(ciphertext, str):
+        raise ValueError("Stored TOTP secret is not encrypted ciphertext")
+    try:
+        return json.loads(fernet.decrypt(ciphertext.encode()).decode())
+    except Exception as exc:
+        raise ValueError("Stored TOTP secret is not valid encrypted data") from exc
 
 
 @contextmanager
@@ -74,7 +127,7 @@ def db_get(key: str) -> Any | None:
                 return None
             record = session.query(Configuration).filter_by(config_key=key).first()
             if record and record.config_value:
-                return json.loads(record.config_value)
+                return _decode_value(key, record.config_value)
     except Exception as exc:  # pylint: disable=broad-exception-caught
         logger.debug("db_get failed: %s", type(exc).__name__)
     return None
@@ -92,7 +145,7 @@ def db_set(key: str, value: Any, changed_by: str = "system") -> bool:
             if session is None:
                 return False
 
-            serialised = json.dumps(value)
+            serialised = _encode_value(key, value)
             existing = session.query(Configuration).filter_by(config_key=key).first()
             if existing:
                 existing.config_value = serialised

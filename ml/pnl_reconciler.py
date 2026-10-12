@@ -30,9 +30,10 @@ Gate logic
        divergence = |ledger_pnl - broker_pnl|
 4. Compute the relative divergence (when broker_pnl != 0):
        rel_divergence = divergence / |broker_pnl|
-5. Gate passes when BOTH:
+5. Gate passes only when both sides are measured and BOTH:
        divergence     <= PNL_RECON_ABS_TOLERANCE   (default: 1.00 USD)
        rel_divergence <= PNL_RECON_REL_TOLERANCE   (default: 0.01 = 1%)
+       ledger and broker trade counts >= PNL_RECON_MIN_TRADES
 6. When the broker is unreachable, the gate falls back to the persisted
    snapshot (data/pnl_reconciliation.json) if it is fresh enough
    (< PNL_RECON_STALE_HOURS hours old).  If no fresh snapshot exists,
@@ -189,20 +190,21 @@ class PnLReconciler:
         """
         Sum realized P&L from the PositionManager history.
 
-        Returns (total_pnl, n_trades).  Falls back to zero when the
-        PositionManager is not initialised (e.g. during offline gate checks).
+        Returns (total_pnl, n_trades).  A missing or failed PositionManager is
+        reported with ``n_trades=-1``: unavailable evidence is not the same as
+        a measured zero-trade ledger.
         """
         try:
             from execution.position_manager import position_manager as pm
 
             if pm is None:
-                return 0.0, 0
+                return 0.0, -1
             history = list(pm._history)
             total = sum(float(r.realized_pnl) for r in history)
             return round(total, 6), len(history)
         except Exception as exc:
             logger.debug("PnLReconciler: ledger collection failed: %s", exc)
-            return 0.0, 0
+            return 0.0, -1
 
     # ── Broker collection ─────────────────────────────────────────────────────
 
@@ -217,7 +219,9 @@ class PnLReconciler:
         Returns (total_pnl, n_trades).
         """
         if broker is None:
-            return 0.0, 0
+            # No broker is an unavailable measurement, not a broker reporting
+            # zero realised P&L.  The evaluator below must refuse this state.
+            return 0.0, -1
 
         # OANDABroker: fetch closed trades from v3 API
         if hasattr(broker, "get_closed_trades"):
@@ -227,7 +231,8 @@ class PnLReconciler:
                 return round(total, 6), len(trades)
             except Exception as exc:
                 logger.warning("PnLReconciler: broker.get_closed_trades() failed: %s", exc)
-                return 0.0, 0
+                # Continue to the account-info fallback where available.  A
+                # method existing is not proof that its response was usable.
 
         # Fallback: try get_account_info for cumulative realized P&L
         if hasattr(broker, "get_account_info"):
@@ -242,7 +247,10 @@ class PnLReconciler:
             except Exception as exc:
                 logger.debug("PnLReconciler: get_account_info fallback failed: %s", exc)
 
-        return 0.0, 0
+        # ``-1`` is the explicit unmeasured sentinel. Returning zero here
+        # would allow min_trades=0 to turn a missing broker contract into
+        # apparently reconciled evidence.
+        return 0.0, -1
 
     # ── Gate evaluation ───────────────────────────────────────────────────────
 
@@ -260,13 +268,14 @@ class PnLReconciler:
         Gate passes when:
           abs(ledger_pnl - broker_pnl) <= abs_tolerance
           AND rel_divergence <= rel_tolerance  (when broker_pnl != 0)
-          AND n_ledger >= min_trades  (enough data to be meaningful)
+          AND n_ledger >= min_trades  (enough ledger data to be meaningful)
+          AND n_broker >= min_trades  (enough broker data to be meaningful)
         """
         divergence = abs(ledger_pnl - broker_pnl)
         rel_divergence = (divergence / abs(broker_pnl)) if broker_pnl != 0.0 else 0.0
 
         # Insufficient data — gate is inconclusive, treat as blocked
-        if n_ledger < self._min_trades and n_broker < self._min_trades:
+        if n_ledger < self._min_trades or n_broker < self._min_trades:
             reason = (
                 f"P&L reconciliation gate BLOCKED: insufficient trade data "
                 f"(ledger={n_ledger}, broker={n_broker}, min={self._min_trades}). "

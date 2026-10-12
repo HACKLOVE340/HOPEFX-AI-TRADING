@@ -44,6 +44,16 @@ def test_exempt_auth_paths_pass_without_a_token():
     assert router_mod.validate_csrf_token(_request("POST", "/api/auth/refresh")) is True
 
 
+def test_auth_lookalike_paths_are_not_exempt():
+    assert router_mod.validate_csrf_token(_request("POST", "/api/auth/login-evil")) is False
+    assert router_mod.validate_csrf_token(_request("POST", "/api/auth/refresh-extra")) is False
+
+
+def test_only_slash_delimited_webhook_children_use_a_prefix_exemption():
+    assert router_mod.validate_csrf_token(_request("POST", "/api/webhooks/tradingview")) is True
+    assert router_mod.validate_csrf_token(_request("POST", "/api/webhooksevil")) is False
+
+
 def test_a_state_change_with_a_matching_cookie_and_header_passes():
     req = _request("POST", "/api/trading/orders", cookie=TOKEN, header=TOKEN)
     assert router_mod.validate_csrf_token(req) is True

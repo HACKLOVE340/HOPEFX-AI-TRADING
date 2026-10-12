@@ -166,7 +166,7 @@ def _decode_token(token: str, *, require_gateway_claims: bool = False) -> TokenP
         jti = payload.get("jti")
         if jti:
             try:
-                from auth.service import is_access_token_revoked
+                from auth.service import TokenRevocationUnavailable, is_access_token_revoked
 
                 if is_access_token_revoked(jti):
                     raise HTTPException(
@@ -174,21 +174,14 @@ def _decode_token(token: str, *, require_gateway_claims: bool = False) -> TokenP
                         detail="Token has been revoked",
                         headers={"WWW-Authenticate": "Bearer"},
                     )
+            except TokenRevocationUnavailable as exc:
+                logger.error("Token revocation status unavailable; rejecting request: %s", exc)
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Authentication service temporarily unavailable",
+                ) from exc
             except HTTPException:
                 raise
-            except Exception as exc:
-                # Redis is unavailable — fall through and allow the request.
-                # The in-memory fallback in _TokenBlacklist handles revocations
-                # within the same process. A Redis outage does not block logins;
-                # tokens issued before the outage remain valid until they expire
-                # naturally (ACCESS_TOKEN_EXPIRE_MINUTES, default 60 min).
-                # This is the correct trade-off for a trading platform: a brief
-                # window where a logged-out token could be reused is far less
-                # harmful than locking every user out during a Redis restart.
-                logger.warning(
-                    "Token blacklist check failed (Redis unavailable) — allowing request: %s",
-                    exc,
-                )
 
         return TokenPayload(**payload)
     except HTTPException:

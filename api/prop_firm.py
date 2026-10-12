@@ -329,7 +329,14 @@ async def acknowledge_breach_alert(
             updated = True
     if not updated:
         raise HTTPException(status_code=404, detail="Alert not found")
-    db_set(key, alerts)
+    # An acknowledgement is a durable user-visible state transition. Do not
+    # report success when persistence returns its documented failure signal;
+    # the caller can then safely offer a retry.
+    if not db_set(key, alerts, changed_by=user.sub):
+        raise HTTPException(
+            status_code=503,
+            detail="Acknowledgement could not be durably saved; please retry",
+        )
     return {"ok": True, "alert_id": alert_id}
 
 

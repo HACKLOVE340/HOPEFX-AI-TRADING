@@ -25,7 +25,7 @@ import pytest
 
 
 class TestTokenBlacklistRedisFailure:
-    """When Redis is down the blacklist degrades to in-memory."""
+    """When Redis is down, revocation status fails closed."""
 
     def _make_blacklist(self):
         from auth.service import _TokenBlacklist
@@ -37,10 +37,13 @@ class TestTokenBlacklistRedisFailure:
         return bl
 
     def test_revoke_without_redis_uses_memory(self):
+        from auth.service import TokenRevocationUnavailable
+
         bl = self._make_blacklist()
         with patch.object(bl, "_try_connect", return_value=None):
             bl._redis = None  # ensure no Redis
-            bl.revoke("jti-abc123", ttl_seconds=3600)
+            with pytest.raises(TokenRevocationUnavailable):
+                bl.revoke("jti-abc123", ttl_seconds=3600)
         assert "jti-abc123" in bl._mem
 
     def test_is_revoked_without_redis_falls_back_to_memory(self):
@@ -52,20 +55,25 @@ class TestTokenBlacklistRedisFailure:
         assert result is True
 
     def test_unknown_jti_not_revoked_without_redis(self):
+        from auth.service import TokenRevocationUnavailable
+
         bl = self._make_blacklist()
         with patch.object(bl, "_try_connect", return_value=None):
             bl._redis = None
-            result = bl.is_revoked("unknown-jti")
-        assert result is False
+            with pytest.raises(TokenRevocationUnavailable):
+                bl.is_revoked("unknown-jti")
 
     def test_redis_error_during_revoke_falls_back_to_memory(self):
+        from auth.service import TokenRevocationUnavailable
+
         bl = self._make_blacklist()
         broken_redis = MagicMock()
         broken_redis.setex = MagicMock(side_effect=ConnectionError("Redis down"))
         bl._redis = broken_redis
         bl._last_attempt = float("inf")  # skip reconnect
         with patch.object(bl, "_try_connect", return_value=None):
-            bl.revoke("jti-fail", ttl_seconds=60)
+            with pytest.raises(TokenRevocationUnavailable):
+                bl.revoke("jti-fail", ttl_seconds=60)
         assert "jti-fail" in bl._mem
 
     def test_redis_error_during_is_revoked_uses_memory(self):
@@ -225,7 +233,7 @@ class TestTickCacheWriteFailure:
 
 class TestBlacklistCycleNoRedis:
     def test_revoke_then_check_is_consistent(self):
-        from auth.service import _TokenBlacklist
+        from auth.service import TokenRevocationUnavailable, _TokenBlacklist
 
         bl = _TokenBlacklist.__new__(_TokenBlacklist)
         bl._redis = None
@@ -233,6 +241,8 @@ class TestBlacklistCycleNoRedis:
         bl._last_attempt = float("inf")  # bypass reconnect
 
         with patch.object(bl, "_try_connect", return_value=None):
-            bl.revoke("session-jti-001", ttl_seconds=300)
+            with pytest.raises(TokenRevocationUnavailable):
+                bl.revoke("session-jti-001", ttl_seconds=300)
             assert bl.is_revoked("session-jti-001") is True
-            assert bl.is_revoked("other-jti-999") is False
+            with pytest.raises(TokenRevocationUnavailable):
+                bl.is_revoked("other-jti-999")

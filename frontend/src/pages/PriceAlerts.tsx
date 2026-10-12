@@ -72,6 +72,7 @@ const STATUS_COLOR: Record<string, string> = {
 
 const SYMBOLS   = ['XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'BTCUSD', 'ETHUSD'];
 const CHANNELS  = ['discord', 'telegram', 'email', 'push'];
+const HISTORY_LIMIT = 50;
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -80,6 +81,9 @@ const PriceAlerts: React.FC = () => {
   const [alerts, setAlerts]       = useState<Alert[]>([]);
   const [history, setHistory]     = useState<AlertTrigger[]>([]);
   const [loading, setLoading]     = useState(true);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [historyLoadErr, setHistoryLoadErr] = useState<string | null>(null);
   const [loadErr, setLoadErr]     = useState<string | null>(null);
   const [tab, setTab]             = useState<'active' | 'history' | 'live'>('active');
   // Live triggered alerts from WebSocket store
@@ -107,10 +111,15 @@ const PriceAlerts: React.FC = () => {
 
   const fetchAlerts = useCallback(async () => {
     setLoadErr(null);
+    setHistoryLoadErr(null);
+    setHistoryLoading(true);
     try {
       const [alertsRes, histRes] = await Promise.allSettled([
         api.get<Alert[]>('/alerts/'),
-        api.get<AlertTrigger[]>('/alerts/history/triggers'),
+        // The current endpoint supports a limit but not an offset/total. Keep
+        // that contract explicit rather than pretending a local slice is a
+        // complete history or a pageable result.
+        api.get<AlertTrigger[]>('/alerts/history/triggers', { params: { limit: HISTORY_LIMIT } }),
       ]);
       if (!mountedRef.current) return;
       if (alertsRes.status === 'fulfilled') {
@@ -118,13 +127,21 @@ const PriceAlerts: React.FC = () => {
       } else {
         setLoadErr('Failed to load alerts. Ensure the alerts API is running.');
       }
-      if (histRes.status === 'fulfilled') setHistory(histRes.value.data ?? []);
+      if (histRes.status === 'fulfilled') {
+        setHistory(histRes.value.data ?? []);
+        setHistoryLoaded(true);
+      } else {
+        setHistoryLoadErr(extractApiError(histRes.reason, 'Failed to load trigger history.'));
+      }
     } catch (err: unknown) {
       if (!mountedRef.current) return;
       if ((err as {name?:string}).name === 'CanceledError') return;
       setLoadErr(extractApiError(err, 'Failed to load alerts.'));
     } finally {
-      if (mountedRef.current) setLoading(false);
+      if (mountedRef.current) {
+        setLoading(false);
+        setHistoryLoading(false);
+      }
     }
   }, []);
 
@@ -356,8 +373,12 @@ const PriceAlerts: React.FC = () => {
 
       {/* History */}
       {tab === 'history' && (
-        history.length === 0 ? <div style={s.empty}>No triggers yet.</div> :
-        history.slice(0, 50).map((t, i) => (
+        <>
+        {historyLoading && history.length === 0 && <div style={s.empty}>Loading trigger history…</div>}
+        {historyLoadErr && <div style={s.errorBox} role="alert">{historyLoadErr}{history.length > 0 ? ' Showing the last loaded history; it may be stale.' : ''}</div>}
+        {!historyLoading && !historyLoadErr && historyLoaded && history.length === 0 && <div style={s.empty}>No triggers were returned as of this check.</div>}
+        {history.length > 0 && <div style={s.historyMeta} role="status">Showing up to the {HISTORY_LIMIT} most recent triggers. The current history API does not provide older-page navigation.</div>}
+        {history.length > 0 && history.map((t, i) => (
           <div key={i} style={s.historyRow}>
             <span style={{ color: 'var(--warn)', fontSize: 'var(--fs-body)'}}><Zap size="1em" aria-hidden /></span>
             <div style={{ flex: 1 }}>
@@ -371,6 +392,8 @@ const PriceAlerts: React.FC = () => {
             </span>
           </div>
         ))
+        }
+        </>
       )}
     </PageShell>
   );
@@ -401,6 +424,7 @@ const s: Record<string, React.CSSProperties> = {
   statusDot:        { width: 8, height: 8, borderRadius: '50%', flexShrink: 0 },
   iconBtn:          { background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: 'var(--fs-value)', cursor: 'pointer', padding: '4px 6px' },
   historyRow:       { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderBottom: '1px solid var(--border)' },
+  historyMeta:      { color: 'var(--text-muted)', fontSize: 'var(--fs-label)', marginBottom: 12 },
   errorBox:         { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
   empty:            { textAlign: 'center', color: 'var(--text-faint)', padding: 40 },
 };
