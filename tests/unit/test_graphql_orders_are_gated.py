@@ -50,6 +50,7 @@ import ast
 import json
 import tempfile
 import time
+import uuid
 from pathlib import Path
 
 import jwt as pyjwt
@@ -88,10 +89,21 @@ def client():
 
 @pytest.fixture
 def headers():
-    from auth.jwt import ALGORITHM, _get_secret
+    from auth.jwt import ALGORITHM, JWT_AUDIENCE, JWT_ISSUER, _get_secret
 
+    now = int(time.time())
     token = pyjwt.encode(
-        {"sub": "gql-order-user", "type": "access", "role": "trader", "exp": int(time.time()) + 600},
+        {
+            "sub": "gql-order-user",
+            "type": "access",
+            "role": "trader",
+            # Product claims: decode_access_token() requires iat, iss and aud.
+            "iat": now,
+            "jti": uuid.uuid4().hex,
+            "iss": JWT_ISSUER,
+            "aud": JWT_AUDIENCE,
+            "exp": now + 600,
+        },
         _get_secret(),
         algorithm=ALGORITHM,
     )
@@ -293,11 +305,22 @@ class TestAlertsAreActuallyCreated:
 
     @pytest.fixture
     def admin_headers(self):
-        from auth.jwt import ALGORITHM, _get_secret
+        from auth.jwt import ALGORITHM, JWT_AUDIENCE, JWT_ISSUER, _get_secret
 
         # Admin bypasses require_plan("starter"), isolating the storage path.
+        now = int(time.time())
         token = pyjwt.encode(
-            {"sub": "gql-alert-user", "type": "access", "role": "admin", "exp": int(time.time()) + 600},
+            {
+                "sub": "gql-alert-user",
+                "type": "access",
+                "role": "admin",
+                # Product claims: decode_access_token() requires these.
+                "iat": now,
+                "jti": uuid.uuid4().hex,
+                "iss": JWT_ISSUER,
+                "aud": JWT_AUDIENCE,
+                "exp": now + 600,
+            },
             _get_secret(),
             algorithm=ALGORITHM,
         )

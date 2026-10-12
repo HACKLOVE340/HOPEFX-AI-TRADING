@@ -507,7 +507,11 @@ async def ai_core_app_surface(_: TokenPayload = Depends(_viewer)) -> dict[str, A
     """
     from ai.hub.app_surface import describe_app
 
-    return describe_app().summary()
+    surface = describe_app()
+    return {
+        **surface.summary(),
+        **surface.contract(),
+    }
 
 
 @router.get("/summary")
@@ -611,7 +615,6 @@ async def ai_core_review_status(_: TokenPayload = Depends(_viewer)) -> dict[str,
     return get_tracker().report()
 
 
-
 def _defensive_status(*, measured: int, unmeasured: int, discrepancies: int) -> str:
     """Collapse evidence counts without turning unknowns into a healthy value."""
     if measured == 0:
@@ -646,16 +649,27 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
     except Exception as exc:  # reporting must not take the page down
         logger.warning("ai_core: defensive capability evidence unavailable (%s)", exc)
         readiness = {}
-        coverage = {"total": 0, "live": 0, "staged": 0, "planned": 0, "verified": 0,
-                    "checked": 0, "discrepancies": [], "readiness_measured": 0,
-                    "readiness_unknown_reachability": 0}
+        coverage = {
+            "total": 0,
+            "live": 0,
+            "staged": 0,
+            "planned": 0,
+            "verified": 0,
+            "checked": 0,
+            "discrepancies": [],
+            "readiness_measured": 0,
+            "readiness_unknown_reachability": 0,
+        }
 
     unmeasured = [
         {"metric": str(metric), "reason": str(reason)}
         for metric, reason in (telemetry_snapshot.get("unmeasured") or {}).items()
     ]
     unmeasured.extend(
-        {"metric": f"capability:{capability_id}.production_reachability", "reason": "consumer evidence is not registered"}
+        {
+            "metric": f"capability:{capability_id}.production_reachability",
+            "reason": "consumer evidence is not registered",
+        }
         for capability_id, vector in readiness.items()
         if vector.get("production_reachability") == "unknown"
     )
@@ -663,19 +677,23 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
     detectors: list[dict[str, Any]] = []
     for capability_id, vector in sorted(readiness.items()):
         production = vector.get("production_reachability")
-        status = "healthy" if production == "pass" and vector.get("implementation") == "pass" else (
-            "blocked" if vector.get("implementation") == "fail" else "unmeasured"
+        status = (
+            "healthy"
+            if production == "pass" and vector.get("implementation") == "pass"
+            else ("blocked" if vector.get("implementation") == "fail" else "unmeasured")
         )
-        detectors.append({
-            "id": capability_id,
-            "label": capability_id.replace(".", " / "),
-            "status": status,
-            "quality_gate": vector.get("implementation"),
-            "drift": "unmeasured",
-            "calibration": "unmeasured",
-            "served": production == "pass",
-            "reason": ("consumer evidence is not registered" if production == "unknown" else None),
-        })
+        detectors.append(
+            {
+                "id": capability_id,
+                "label": capability_id.replace(".", " / "),
+                "status": status,
+                "quality_gate": vector.get("implementation"),
+                "drift": "unmeasured",
+                "calibration": "unmeasured",
+                "served": production == "pass",
+                "reason": ("consumer evidence is not registered" if production == "unknown" else None),
+            }
+        )
 
     measured = sum(1 for row in detectors if row["status"] in {"healthy", "blocked"})
     evidence_status = _defensive_status(
@@ -726,7 +744,10 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
             "automated": ["capability_registry", "readiness_vectors", "telemetry_snapshot"],
             "static": ["admin_viewer_gate", "read_only_router"],
             "runtime": [],
-            "unverified": ["detector usefulness in production traffic", "live drift and calibration without owner measurements"],
+            "unverified": [
+                "detector usefulness in production traffic",
+                "live drift and calibration without owner measurements",
+            ],
         },
     }
 

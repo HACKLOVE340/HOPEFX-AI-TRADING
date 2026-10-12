@@ -93,6 +93,13 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "LOCALE_ERROR_FIX.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Historical locale-error diagnosis with speculative snippets; verify claims against current source before use."
+
+[[document]]
 path = "NOTICE.md"
 tier = "T0"
 subject = "notice"
@@ -105,6 +112,13 @@ tier = "T2"
 subject = "readme"
 owner = ""
 state = "draft"
+
+[[document]]
+path = "UNFINISHED_WORK.md"
+tier = "T4"
+owner = "hacklove340"
+state = "archived"
+note = "Historical handoff with stale branch and test state; not the current backlog."
 
 [[document]]
 path = "docs/AB_ML_VS_BASELINE.md"
@@ -354,6 +368,14 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/LEAKAGE_SAFE_MODEL_EVALUATION.md"
+tier = "T2"
+subject = "leakage_safe_model_evaluation"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
 path = "docs/LIVE_DATA_SETUP.md"
 tier = "T2"
 subject = "live_data_setup"
@@ -543,6 +565,14 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/ai/AI_HUB_PLATFORM_PLAN.md"
+tier = "T2"
+subject = "ai_hub_platform_plan"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
 path = "docs/ai/AI_HUB_REMAINING_PLAN.md"
 tier = "T2"
 subject = "ai_hub_remaining_plan"
@@ -563,6 +593,13 @@ subject = "group4-analysis"
 owner = "hacklove340"
 state = "active"
 note = "Measured coverage of Group 4 against the working tree, and the umbrella-versus-constitution question."
+
+[[document]]
+path = "docs/ai/LOCAL_CONCURRENCY_PROOF.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Selected-snapshot evidence only; provider, deployment, and full-suite checks were explicitly unverified."
 
 [[document]]
 path = "docs/ai/MASTER_OUTSTANDING.md"
@@ -693,6 +730,13 @@ subject = "capability-adapter-architecture"
 owner = "engineering"
 state = "active"
 note = "CA-01 inventory and binding integration boundary for CA-02 through CA-18."
+
+[[document]]
+path = "docs/architecture/frontend-layers.md"
+tier = "T2"
+subject = "frontend-layers"
+owner = "engineering"
+state = "draft"
 
 [[document]]
 path = "docs/architecture/package-ownership.md"
@@ -1508,6 +1552,37 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/AI_CONSUMER_EVIDENCE_REVIEW_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated feature-branch evidence review; not a current runtime certification."
+
+[[document]]
+path = "docs/audit/AI_CORE_DEFENSIVE_INTELLIGENCE_WIRING_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_EVIDENCE_EXPLANATION_LEDGER_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_GOVERNED_EXPLANATION_ACTIONS_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_JOB_RUNNER_INTEGRATION_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/AI_CORE_REMAINING.md"
 tier = "T2"
 subject = "ai_core_remaining"
@@ -1526,6 +1601,24 @@ path = "docs/audit/AI_CORE_SPEC_INTAKE.md"
 tier = "T2"
 subject = "ai_core_spec_intake"
 owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_TRANSPARENT_OPERATOR_PHASE1_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_TRANSPARENT_OPERATOR_PROTOTYPE_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_TRANSPARENT_OPERATOR_RECOMMENDATION_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -1575,6 +1668,14 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/PHASE3_NEXT_STEPS.md"
+tier = "T2"
+subject = "phase3_next_steps"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
 path = "docs/audit/PLATFORM_ARCHITECTURE.md"
 tier = "T2"
 subject = "platform_architecture"
@@ -1620,6 +1721,62 @@ path = "docs/audit/evidence/ai-trading-tests-2026-10-06.txt"
 tier = "T4"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/audit/evidence/phase2-04.md"
+tier = "T2"
+subject = "phase2-04"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-10.md"
+tier = "T2"
+subject = "phase2-10"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-12.md"
+tier = "T2"
+subject = "phase2-12"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-13.md"
+tier = "T2"
+subject = "phase2-13"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-14.md"
+tier = "T2"
+subject = "phase2-14"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-15.md"
+tier = "T2"
+subject = "phase2-15"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-17.md"
+tier = "T2"
+subject = "phase2-17"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
 
 [[document]]
 path = "docs/audit/evidence/prediction-repairs-2026-10-05.md"
@@ -2021,6 +2178,14 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/ml-experiment-lineage.md"
+tier = "T2"
+subject = "ml-experiment-lineage"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
 path = "docs/model_performance.md"
 tier = "T2"
 subject = "model_performance"
@@ -2042,6 +2207,14 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/runbooks/approval-storage.md"
+tier = "T2"
+subject = "approval-storage"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
 path = "docs/runbooks/database-restore.md"
 tier = "T2"
 subject = "database-restore"
@@ -2050,7 +2223,33 @@ state = "active"
 note = "SEV1 recovery procedure. Every command executed and verified 2026-09-08, not transcribed."
 
 [[document]]
+path = "docs/runbooks/rollback-state-recovery.md"
+tier = "T2"
+subject = "rollback-state-recovery"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
 path = "docs/superpowers/plans/2026-09-15-repository-remediation.md"
 tier = "T4"
 owner = "engineering"
+state = "draft"
+
+[[document]]
+path = "docs/superpowers/plans/2026-10-10-ai-core-defensive-intelligence-wiring.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/superpowers/plans/2026-10-10-ai-core-evidence-explanation-ledger.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/superpowers/plans/2026-10-10-ai-core-governed-explanation-actions.md"
+tier = "T4"
+owner = "hacklove340"
 state = "draft"

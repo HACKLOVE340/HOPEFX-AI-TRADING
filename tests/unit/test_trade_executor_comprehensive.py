@@ -100,6 +100,13 @@ def _signal(**overrides):
         "symbol": "XAUUSD",
         "action": "buy",
         "size": 1.0,
+        # Even paper fixtures must provide measured exposure evidence to the
+        # canonical safety kernel; it must not infer proof from a test double.
+        "price": 2000.0,
+        "exposure_before": 0.0,
+        "exposure_after": 2000.0,
+        "max_exposure": 100_000.0,
+        "max_notional": 100_000.0,
         "risk_approval_token": "rat-test-fixture",
     }
     sig.update(overrides)
@@ -661,6 +668,9 @@ class TestOrderIntentJournal:
 
         store.save_order = AsyncMock(side_effect=_save)
         store.remove_order = AsyncMock(side_effect=_remove)
+        # Fail-closed guard reads prior outcomes before a replacement entry;
+        # an empty journal means nothing is unresolved.
+        store.load_orders = AsyncMock(return_value=[])
 
         broker = _mock_broker()
         original_place = broker.place_market_order
@@ -710,6 +720,7 @@ class TestOrderIntentJournal:
         store = MagicMock()
         store.save_order = AsyncMock(side_effect=RuntimeError("redis down"))
         store.remove_order = AsyncMock()
+        store.load_orders = AsyncMock(return_value=[])
 
         ex = TradeExecutor(
             broker=_mock_broker(),

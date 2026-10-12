@@ -49,7 +49,7 @@ import { PresenceCore } from './PresenceCore';
 import { useSpeech } from './speechBus';
 import type { Presence } from './presence';
 import { describePage, type Landmark, type NavLike } from './pageContext';
-import { pageCapabilities, type SurfaceEntry } from './pageCapabilities';
+import { pageCapabilities, type SurfaceEntry, type SurfaceState } from './pageCapabilities';
 import { DISMISSED, dockFor } from './presenceDock';
 import { FOCUS_RING, HIT_AREA } from './a11yFocus';
 import { liveRegions } from './a11yLiveRegion';
@@ -102,6 +102,8 @@ export interface PresenceAnywhereProps {
    *  to me" and "I could not find out" are different sentences, and only one of
    *  them is true when the request failed. */
   surfaceReason?: string;
+  /** The server response lifecycle; omitted only for direct, already-loaded callers. */
+  surfaceState?: SurfaceState;
 }
 
 /* The panel's own geometry, kept here because this is the component that
@@ -122,6 +124,7 @@ const CLOSED_HEIGHT_GUESS = 200;
 
 export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactElement | null {
   const { pathname, nav, surface, presence, viewport } = props;
+  const surfaceState = props.surfaceState ?? 'visible';
 
   const speech = useSpeech();
 
@@ -237,6 +240,15 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
             : 'Nothing wrong on this page.'
       }`
     : `I don't recognise this page (${page.path}).`;
+  const surfaceMessage =
+    props.surfaceReason ||
+    (surfaceState === 'unloaded'
+      ? 'The capability surface is still loading; availability is unknown.'
+      : surfaceState === 'not-visible'
+        ? 'The capability surface is not visible to this account.'
+        : surfaceState === 'unknown'
+          ? 'The capability surface is unavailable; availability is unknown.'
+          : '');
 
   return (
     <section
@@ -330,8 +342,8 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
         <div className="mt-3 space-y-3 text-xs">
           <div>
             <h3 className="mb-1 font-medium text-slate-400">What I can read here</h3>
-            {props.surfaceReason ? (
-              <p className="text-amber-300/80">{props.surfaceReason}</p>
+            {surfaceState !== 'visible' || props.surfaceReason ? (
+              <p className="text-amber-300/80">{surfaceMessage}</p>
             ) : caps.readable.length === 0 ? (
               <p className="text-slate-400">Nothing on this page is exposed to me.</p>
             ) : (
@@ -350,7 +362,9 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
                 "the AI can do all of this", which is the misunderstanding
                 pageCapabilities exists to prevent. */}
             <h3 className="mb-1 font-medium text-slate-400">What I can do here</h3>
-            {caps.requestable.length === 0 ? (
+            {surfaceState !== 'visible' ? (
+              <p className="text-slate-400">Actions are unavailable until the capability surface is known.</p>
+            ) : caps.requestable.length === 0 ? (
               <p className="text-slate-400">
                 Nothing it can do here — this page is read only for me.
                 {caps.unavailable.length > 0

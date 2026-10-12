@@ -1,3 +1,4 @@
+import { APP_Z_INDEX } from '../lib/layers';
 /**
  * Toast — lightweight global notification system.
  *
@@ -182,7 +183,7 @@ export const ToastContainer: React.FC = () => {
     <div
       aria-live="polite"
       style={{
-        position: 'fixed', bottom: 24, right: 24, zIndex: 9999,
+        position: 'fixed', bottom: 24, right: 24, zIndex: APP_Z_INDEX.toast,
         display: 'flex', flexDirection: 'column', gap: 10,
         alignItems: 'flex-end', pointerEvents: 'none',
       }}

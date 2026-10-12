@@ -212,6 +212,25 @@ def test_capabilities_tell_the_ui_what_this_role_may_do() -> None:
     assert admin["role"] == "admin" and superadmin["role"] == "superadmin"
 
 
+def test_app_surface_returns_versioned_sanitized_entries_to_authorized_callers() -> None:
+    response = _client("admin").get("/api/ai-core/capabilities/app")
+    assert response.status_code == 200
+    body = response.json()
+
+    assert body["version"] == 1
+    assert isinstance(body["capabilities"], list) and body["capabilities"]
+    assert body["visible"] == len(body["capabilities"])
+    assert {"method", "path", "mode", "area", "summary", "auth", "tool", "invokable"} == set(
+        body["capabilities"][0]
+    )
+    assert "schema" not in body and "parameters" not in body
+    assert "api_key" not in response.text.lower()
+    assert "secret_key" not in response.text.lower()
+
+    # The endpoint remains admin-gated; adding entries must not widen its role.
+    assert _client("trader").get("/api/ai-core/capabilities/app").status_code == 403
+
+
 def test_the_chain_panel_reports_the_resolved_chain_and_reachability(monkeypatch) -> None:
     from api.superadmin import platform
 

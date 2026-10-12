@@ -21,6 +21,8 @@ and after cross-site redirects, which is the other half of the logout loop).
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from fastapi import HTTPException
 
@@ -28,7 +30,11 @@ import auth.router as auth_router
 
 
 @pytest.fixture(autouse=True)
-def _clean_buckets():
+def _clean_buckets(monkeypatch):
+    # These are unit tests for bucket semantics. A real Redis server keeps
+    # rate-limit keys beyond this module's process-local reset, so use the
+    # deterministic in-memory fallback rather than sharing external test state.
+    monkeypatch.setattr(auth_router, "_get_rl_redis", lambda: None)
     auth_router.reset_rate_limit_state()
     yield
     auth_router.reset_rate_limit_state()
@@ -41,16 +47,23 @@ def _raises_429(fn, *args, **kwargs) -> HTTPException:
     return exc_info.value
 
 
+@pytest.fixture
+def fresh_ip():
+    """A unique rate-limit key per test. Redis-backed windows (auth_rl:*) survive
+    reset_rate_limit_state(), so fixed IPs made these tests depend on earlier runs."""
+    return f"test-{uuid.uuid4().hex}"
+
+
 class TestSeparateBuckets:
-    def test_login_bucket_still_enforces_its_limit(self, monkeypatch):
+    def test_login_bucket_still_enforces_its_limit(self, monkeypatch, fresh_ip):
         monkeypatch.setenv("AUTH_RATE_LIMIT_REQUESTS", "10")
         monkeypatch.setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60")
         for _ in range(10):
-            auth_router._check_ip_rate_limit("1.2.3.4", kind="login")
-        exc = _raises_429(auth_router._check_ip_rate_limit, "1.2.3.4", kind="login")
+            auth_router._check_ip_rate_limit(fresh_ip, kind="login")
+        exc = _raises_429(auth_router._check_ip_rate_limit, fresh_ip, kind="login")
         assert "login" in exc.detail
 
-    def test_refresh_storm_does_not_lock_out_login(self, monkeypatch):
+    def test_refresh_storm_does_not_lock_out_login(self, monkeypatch, fresh_ip):
         """The regression: exhausting the refresh bucket must not 429 login."""
         monkeypatch.setenv("AUTH_RATE_LIMIT_REQUESTS", "10")
         monkeypatch.setenv("REFRESH_RATE_LIMIT_REQUESTS", "5")
@@ -58,43 +71,43 @@ class TestSeparateBuckets:
 
         # A refresh storm (token expiry → every poller 401s at once).
         for _ in range(5):
-            auth_router._check_ip_rate_limit("1.2.3.4", kind="refresh")
-        _raises_429(auth_router._check_ip_rate_limit, "1.2.3.4", kind="refresh")
+            auth_router._check_ip_rate_limit(fresh_ip, kind="refresh")
+        _raises_429(auth_router._check_ip_rate_limit, fresh_ip, kind="refresh")
 
         # Login is a DIFFERENT bucket — the user can still log in.
         for _ in range(10):
-            auth_router._check_ip_rate_limit("1.2.3.4", kind="login")
-        exc = _raises_429(auth_router._check_ip_rate_limit, "1.2.3.4", kind="login")
+            auth_router._check_ip_rate_limit(fresh_ip, kind="login")
+        exc = _raises_429(auth_router._check_ip_rate_limit, fresh_ip, kind="login")
         assert "login" in exc.detail
 
-    def test_login_lockout_does_not_block_refresh(self, monkeypatch):
+    def test_login_lockout_does_not_block_refresh(self, monkeypatch, fresh_ip):
         monkeypatch.setenv("AUTH_RATE_LIMIT_REQUESTS", "3")
         monkeypatch.setenv("REFRESH_RATE_LIMIT_REQUESTS", "120")
         monkeypatch.setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60")
 
         for _ in range(3):
-            auth_router._check_ip_rate_limit("9.9.9.9", kind="login")
-        _raises_429(auth_router._check_ip_rate_limit, "9.9.9.9", kind="login")
+            auth_router._check_ip_rate_limit(fresh_ip, kind="login")
+        _raises_429(auth_router._check_ip_rate_limit, fresh_ip, kind="login")
 
         # Refresh still works — an expired access token can always be rotated.
         for _ in range(50):
-            auth_router._check_ip_rate_limit("9.9.9.9", kind="refresh")
+            auth_router._check_ip_rate_limit(fresh_ip, kind="refresh")
 
-    def test_default_kind_is_login(self, monkeypatch):
+    def test_default_kind_is_login(self, monkeypatch, fresh_ip):
         """Callers that do not name a kind get the tight login bucket."""
         monkeypatch.setenv("AUTH_RATE_LIMIT_REQUESTS", "2")
         monkeypatch.setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60")
-        auth_router._check_ip_rate_limit("5.5.5.5")
-        auth_router._check_ip_rate_limit("5.5.5.5")
-        _raises_429(auth_router._check_ip_rate_limit, "5.5.5.5")
+        auth_router._check_ip_rate_limit(fresh_ip)
+        auth_router._check_ip_rate_limit(fresh_ip)
+        _raises_429(auth_router._check_ip_rate_limit, fresh_ip)
 
-    def test_buckets_are_per_ip(self, monkeypatch):
+    def test_buckets_are_per_ip(self, monkeypatch, fresh_ip):
         monkeypatch.setenv("AUTH_RATE_LIMIT_REQUESTS", "1")
         monkeypatch.setenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60")
-        auth_router._check_ip_rate_limit("1.1.1.1", kind="login")
-        _raises_429(auth_router._check_ip_rate_limit, "1.1.1.1", kind="login")
+        auth_router._check_ip_rate_limit(fresh_ip, kind="login")
+        _raises_429(auth_router._check_ip_rate_limit, fresh_ip, kind="login")
         # A different IP is unaffected.
-        auth_router._check_ip_rate_limit("2.2.2.2", kind="login")
+        auth_router._check_ip_rate_limit(f"{fresh_ip}-other", kind="login")
 
 
 class TestCookieHelpers:

@@ -1,20 +1,22 @@
 /**
- * AI Assistant — full-page general-purpose AI Core conversation surface.
+ * AI Assistant — one conversational AI Hub surface, backed by AI Core.
  *
  * Wraps the shared <AIChat> core (POST /api/chat). The answering model is the
- * gateway chain configured on AI Core — a hosted vendor or a local Ollama
+ * gateway chain provided by AI Core — a hosted vendor or a local Ollama
  * model, with fall-through — and <ModelRouteBadge> shows which, measured.
  * Images can be attached; with no model able to answer, the platform's own
  * reference answers and says so.
  */
 import { PageShell } from '../components/system/PageShell';
 import React from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Sparkles, Brain, Radar, Cpu,
    BookOpen,
 } from 'lucide-react';
 import AIChat from '../components/ai/AIChat';
 import ModelRouteBadge from '../components/ai/ModelRouteBadge';
+import type { HubChatContext } from '../hub/chatContext';
 
 const SUGGESTIONS = [
   'What is my account balance and P&L?',
@@ -34,6 +36,9 @@ const INTRO =
   'You can also attach an image with the paperclip, or paste one.';
 
 const AIAssistant: React.FC = () => {
+  const location = useLocation();
+  const hubContext = (location.state as { hubContext?: HubChatContext } | null)?.hubContext;
+
   return (
     <PageShell title="AI Assistant" width="standard" related={[
           { to: '/intelligence', label: 'AI intelligence', hint: 'What the model knows', icon: Sparkles },
@@ -45,12 +50,12 @@ const AIAssistant: React.FC = () => {
         <Brain size={20} strokeWidth={1.75} aria-hidden />
         <div>
           <h2 style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: 0 }}>AI Assistant</h2>
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>General AI Core assistant — with specialist trading intelligence</div>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Conversational AI Hub interface — backed by AI Core with specialist trading intelligence</div>
           <ModelRouteBadge />
         </div>
       </div>
       <div style={{ flex: 1, minHeight: 0 }}>
-        <AIChat sessionId="assistant" intro={INTRO} suggestions={SUGGESTIONS} placeholder="Ask anything — general questions, platform, account, markets, code…" />
+        <AIChat sessionId="assistant" hubContext={hubContext} intro={INTRO} suggestions={SUGGESTIONS} placeholder="Ask anything — general questions, platform, account, markets, code…" />
       </div>
 
 

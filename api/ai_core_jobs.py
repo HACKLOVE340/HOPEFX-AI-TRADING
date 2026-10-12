@@ -19,19 +19,25 @@ async def catalog(_: TokenPayload = Depends(_admin)):
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
     except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"job runner unavailable: {type(exc).__name__}") from None
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"job runner unavailable: {type(exc).__name__}"
+        ) from None
 
 
 @router.post("", status_code=status.HTTP_202_ACCEPTED)
 async def submit(body: RunnerJobRequest, user: TokenPayload = Depends(_admin)):
     if body.requested_by != user.sub:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="requested_by must match the signed-in operator")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="requested_by must match the signed-in operator"
+        )
     try:
         return await RunnerClient().submit(body)
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
     except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"job runner submission failed: {type(exc).__name__}") from None
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=f"job runner submission failed: {type(exc).__name__}"
+        ) from None
 
 
 @router.get("/{job_id}")
@@ -41,7 +47,9 @@ async def get_job(job_id: str, _: TokenPayload = Depends(_admin)):
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
     except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"job runner unavailable: {type(exc).__name__}") from None
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=f"job runner unavailable: {type(exc).__name__}"
+        ) from None
 
 
 @router.post("/{job_id}/cancel")
@@ -51,4 +59,6 @@ async def cancel(job_id: str, _: TokenPayload = Depends(_admin)):
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
     except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"job runner cancellation failed: {type(exc).__name__}") from None
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=f"job runner cancellation failed: {type(exc).__name__}"
+        ) from None

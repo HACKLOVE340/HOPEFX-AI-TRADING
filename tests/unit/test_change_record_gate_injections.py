@@ -151,6 +151,9 @@ class TestTheKpiIsMeasured:
     100 — which is fine, and only fine if the number is visible."""
 
     def test_it_reports_a_coverage_figure(self, monkeypatch) -> None:
+        # Fixed history, not the checkout's: a shallow clone has no HEAD~5, so
+        # reading real git history made this depend on clone depth.
+        monkeypatch.setattr(cr, "_commits_in", lambda _r: [("abc", "Change core engine", ("core/engine.py",))])
         report = cr.coverage_report("HEAD~5..HEAD")
         assert set(report) >= {"changes", "needing_prediction", "with_prediction", "coverage"}
         assert report["changes"] >= 1

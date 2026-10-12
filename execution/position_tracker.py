@@ -31,11 +31,12 @@ class Position:
     current_price: float
     unrealized_pnl: float = 0.0
     realized_pnl: float = 0.0
-    commission: float = 0.0
+    commission: float | None = 0.0
     opened_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     stop_loss: float | None = None
     take_profit: float | None = None
+    commission_unconfirmed: bool = False
 
     def update_price(self, new_price: float) -> None:
         """Update position with new price"""
@@ -54,8 +55,10 @@ class Position:
         return self.quantity * self.current_price
 
     @property
-    def total_pnl(self) -> float:
-        """Total P&L"""
+    def total_pnl(self) -> float | None:
+        """Net P&L, or ``None`` when any broker commission is unmeasured."""
+        if self.commission_unconfirmed or self.commission is None:
+            return None
         return self.unrealized_pnl + self.realized_pnl - self.commission
 
 
@@ -96,7 +99,7 @@ class PositionTracker:
         self,
         position_id: str,
         exit_price: float,
-        commission: float = 0,
+        commission: float | None = None,
         *,
         expected: tuple[Position, str, str, float, float] | None = None,
     ) -> Position | None:
@@ -124,7 +127,14 @@ class PositionTracker:
             else:
                 pos.realized_pnl = (pos.entry_price - exit_price) * pos.quantity
 
-            pos.commission += commission
+            # ``commission`` is the measured exit fee, not the entry total.
+            # Missing exit-fee evidence makes the position's cumulative fee and
+            # net P&L unknown; never substitute zero or add the entry fee twice.
+            if commission is None or pos.commission is None or pos.commission_unconfirmed:
+                pos.commission = None
+                pos.commission_unconfirmed = True
+            else:
+                pos.commission += commission
             pos.unrealized_pnl = 0
 
             # Remove from tracking
@@ -132,11 +142,12 @@ class PositionTracker:
             if position_id in self._price_subscriptions[pos.symbol]:
                 self._price_subscriptions[pos.symbol].remove(position_id)
 
+            commission_label = f"${pos.commission}" if pos.commission is not None else "unconfirmed"
             logger.info(
-                "Position closed: %s | Realized P&L: $%s | Commission: $%s",
+                "Position closed: %s | Realized P&L: $%s | Commission: %s",
                 position_id,
                 pos.realized_pnl,
-                pos.commission,
+                commission_label,
             )
 
             return pos
@@ -181,17 +192,20 @@ class PositionTracker:
             "net": total_long - total_short,
         }
 
-    def get_total_pnl(self) -> dict[str, float]:
-        """Get total P&L across all positions"""
+    def get_total_pnl(self) -> dict[str, float | bool | None]:
+        """Get P&L across open positions; net totals are unknown if any fee is unknown."""
         # Snapshot once so all three sums see a consistent set of positions.
         positions = list(self.positions.values())
         unrealized = sum(p.unrealized_pnl for p in positions)
         realized = sum(p.realized_pnl for p in positions)
-        commission = sum(p.commission for p in positions)
+        commission_confirmed = all(p.commission is not None and not p.commission_unconfirmed for p in positions)
+        commission = sum(p.commission for p in positions if p.commission is not None) if commission_confirmed else None
+        total = unrealized + realized - commission if commission is not None else None
 
         return {
             "unrealized": unrealized,
             "realized": realized,
             "commission": commission,
-            "total": unrealized + realized - commission,
+            "total": total,
+            "commission_unconfirmed": not commission_confirmed,
         }

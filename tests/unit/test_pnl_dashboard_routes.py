@@ -49,6 +49,7 @@ def _engine(fills=None, open_positions=None, pnls=None, current_equity=10_500.0)
         rolling_stats=lambda: {"win_rate": 0.6},
     )
     return SimpleNamespace(
+        _user_id="test-user",
         _fill_history=fills or [],
         _starting_equity=10_000.0,
         _current_equity=current_equity,
@@ -104,12 +105,14 @@ def test_summary_reports_win_rate_once_enough_fills(client):
     assert body["note"] == "Live data. All metrics computed from real fills."
 
 
-def test_summary_with_no_fills_is_zeroed_not_fabricated(client):
+def test_summary_with_no_fills_is_marked_empty_not_fabricated(client):
     with _with_engine(_engine()):
         body = client.get("/api/pnl/summary").json()
     assert body["total_fills"] == 0
     assert body["last_fill_at"] is None
     assert body["avg_latency_ms"] == 0
+    assert body["data_quality"] == "empty"
+    assert body["data_quality_reasons"] == ["no_fills"]
 
 
 # ── Curves ───────────────────────────────────────────────────────────────────
@@ -278,7 +281,7 @@ def test_summary_falls_back_to_db_when_engine_absent(client):
         patch("api.pnl_dashboard._pnl_summary_from_db", return_value=sentinel) as db,
     ):
         body = client.get("/api/pnl/summary").json()
-    db.assert_awaited_once()
+    db.assert_awaited_once_with("test-user")
     assert body["note"] == "db"
 
 
@@ -288,7 +291,7 @@ def test_trade_log_falls_back_to_db_when_engine_absent(client):
         patch("api.pnl_dashboard._trade_log_from_db", return_value=[]) as db,
     ):
         assert client.get("/api/pnl/trade-log").json() == []
-    assert db.called
+    db.assert_called_once_with("test-user", limit=100, offset=0, symbol=None, direction=None)
 
 
 # ── DB fallback, exercised through the real TradeRepository ───────────────────
@@ -354,12 +357,13 @@ def _trade(i: int, *, pnl: float, side: str = "long"):
 
 
 def test_trade_log_serves_closed_db_trades_when_engine_offline(client):
-    """Regression: the DB trade log returned [] whenever the engine was offline.
+    """Regression: the offline DB log must use the authenticated user's query.
 
-    `_trade_log_from_db` called `TradeRepository(session).get_by_user(user_id=None,
-    status=...)`. Neither the constructor nor that signature matches, so the call
-    raised, was swallowed by the broad except, and the trade history silently
-    disappeared. It must go through `get_recent(session, status="closed", ...)`.
+    The old call constructed the repository with a session and passed unsupported
+    arguments to ``get_by_user``. The exception was swallowed, so history
+    disappeared whenever the engine was offline. The repair uses the stateless
+    repository's ``get_by_user(session, user_id=...)`` contract and then applies
+    the closed-trade filter.
     """
     rows = [_trade(0, pnl=10.0), _trade(1, pnl=-5.0)]
     pool = _FakePool(rows)
@@ -405,3 +409,16 @@ def test_summary_from_db_reports_unavailable_pool_honestly(client):
         body = client.get("/api/pnl/summary").json()
     assert body["total_fills"] == 0
     assert body["note"] == "Engine not started and DB unavailable."
+    assert body["data_quality"] == "unavailable"
+    assert body["data_quality_reasons"] == ["database_unavailable"]
+
+
+def test_summary_from_db_distinguishes_empty_from_unavailable(client):
+    with (
+        _with_engine(None),
+        patch("database.async_connection._default_pool", _FakePool([])),
+    ):
+        body = client.get("/api/pnl/summary").json()
+    assert body["total_fills"] == 0
+    assert body["data_quality"] == "empty"
+    assert body["data_quality_reasons"] == ["no_closed_trades"]

@@ -61,7 +61,11 @@ class ApprovalRef:
             raise ValueError("approval parameter hash is invalid")
         if not isinstance(self.binding_hash, str) or len(self.binding_hash) != 64:
             raise ValueError("approval binding hash is invalid")
-        if not isinstance(self.expires_at, (int, float)) or not math.isfinite(self.expires_at):
+        if (
+            isinstance(self.expires_at, bool)
+            or not isinstance(self.expires_at, (int, float))
+            or not math.isfinite(self.expires_at)
+        ):
             raise ValueError("approval expiry is invalid")
         if any(c not in "0123456789abcdef" for c in self.parameters_hash + self.binding_hash):
             raise ValueError("approval hashes must be lowercase hexadecimal")
@@ -70,11 +74,51 @@ class ApprovalRef:
                 raise ValueError(f"approval {label} is invalid")
         if not self.requester.strip():
             raise ValueError("approval requester is required")
+        if not self.scope.strip():
+            raise ValueError("approval scope is required")
 
 
 # A descriptive alias for callers that use the domain term rather than the
 # transport term. Both names refer to the same immutable, validated object.
 ApprovalBinding = ApprovalRef
+
+
+@dataclass(frozen=True)
+class ApprovalInvocationContext:
+    """Server-created binding context for one ToolBus invocation.
+
+    Callers must build this only after authenticating the requester and resolving
+    the account/tenant scope. The bus independently compares the stored canonical
+    parameter digest with the actual handler arguments before it reviews or
+    consumes an approval.
+    """
+
+    requester: str
+    scope: str
+    parameters_hash: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.requester, str) or not self.requester.strip() or len(self.requester) > 128:
+            raise ValueError("approval invocation requester is invalid")
+        if not isinstance(self.scope, str) or not self.scope.strip() or len(self.scope) > 128:
+            raise ValueError("approval invocation scope is invalid")
+        if (
+            not isinstance(self.parameters_hash, str)
+            or len(self.parameters_hash) != 64
+            or any(character not in "0123456789abcdef" for character in self.parameters_hash)
+        ):
+            raise ValueError("approval invocation parameter hash is invalid")
+
+    @classmethod
+    def from_parameters(
+        cls,
+        *,
+        requester: str,
+        scope: str,
+        parameters: Mapping[str, Any],
+    ) -> ApprovalInvocationContext:
+        """Build the binding from authenticated identity and canonical arguments."""
+        return cls(requester=requester, scope=scope, parameters_hash=parameters_hash(parameters))
 
 
 def _canonical_json(value: object) -> str:
@@ -130,6 +174,8 @@ def authorization_binding_hash(
         raise ValueError("requester is required")
     if not isinstance(scope, str):
         raise TypeError("scope must be text")
+    if not scope.strip():
+        raise ValueError("scope is required")
     payload = {
         "action": action,
         "parameters_hash": parameters_hash(parameters),
@@ -170,7 +216,11 @@ class ToolPermissionRegistry:
         if not math.isfinite(approval_ttl_seconds) or approval_ttl_seconds <= 0:
             raise ValueError("approval TTL must be a positive finite number")
         self._version = version
-        self._permissions = {permission.tool_name: permission for permission in permissions}
+        self._permissions: dict[str, ToolPermission] = {}
+        for permission in permissions:
+            if permission.tool_name in self._permissions:
+                raise ValueError(f"duplicate tool permission: {permission.tool_name}")
+            self._permissions[permission.tool_name] = permission
         self._clock = clock
         self._approval_ttl_seconds = approval_ttl_seconds
         self._approval_store = approval_store or DurableApprovalStore.from_env(clock=clock)
@@ -196,6 +246,8 @@ class ToolPermissionRegistry:
             raise ValueError("cannot approve a disabled tool")
         if not self._requires_approval(permission):
             raise ValueError("tool does not require approval")
+        if not isinstance(scope, str) or not scope.strip():
+            raise ValueError("approval scope is required")
         ttl = self._approval_ttl_seconds if ttl_seconds is None else ttl_seconds
         if not math.isfinite(ttl) or ttl <= 0:
             raise ValueError("approval TTL must be a positive finite number")
@@ -239,8 +291,19 @@ class ToolPermissionRegistry:
         """Verify durable ownership and exact equality of every binding field."""
         if type(approval) is not ApprovalRef:
             return False
-        expected_params = parameters_hash(parameters)
-        expected_binding = authorization_binding_hash(tool_name, parameters, requester, scope)
+        try:
+            expected_params = parameters_hash(parameters)
+            expected_binding = authorization_binding_hash(tool_name, parameters, requester, scope)
+        except (TypeError, ValueError):
+            return False
+        if (
+            approval.action != tool_name
+            or approval.parameters_hash != expected_params
+            or approval.requester != requester
+            or approval.scope != scope
+            or not hmac.compare_digest(approval.binding_hash, expected_binding)
+        ):
+            return False
         try:
             stored_binding_matches = self._approval_store.is_active(
                 ref=approval.ref,
@@ -249,11 +312,56 @@ class ToolPermissionRegistry:
                 requester=requester,
                 scope=scope,
                 binding_hash=expected_binding,
+                expires_at=approval.expires_at,
                 now=self._clock(),
             )
-        except ApprovalStorageError:
+        except (ApprovalStorageError, TypeError, ValueError):
             return False
-        return stored_binding_matches and hmac.compare_digest(approval.binding_hash, expected_binding)
+        return stored_binding_matches
+
+    def consume_approval(
+        self,
+        tool_name: str,
+        *,
+        parameters: Mapping[str, Any],
+        requester: str,
+        scope: str,
+        approval: ApprovalRef | None,
+    ) -> bool:
+        """Atomically spend a verified approval immediately before dispatch."""
+        if type(approval) is not ApprovalRef:
+            return False
+        try:
+            expected_params = parameters_hash(parameters)
+            expected_binding = authorization_binding_hash(tool_name, parameters, requester, scope)
+        except (TypeError, ValueError):
+            return False
+        if (
+            approval.action != tool_name
+            or approval.parameters_hash != expected_params
+            or approval.requester != requester
+            or approval.scope != scope
+            or not hmac.compare_digest(approval.binding_hash, expected_binding)
+        ):
+            return False
+        try:
+            return self._approval_store.consume(
+                ref=approval.ref,
+                action=tool_name,
+                parameters_hash=expected_params,
+                requester=requester,
+                scope=scope,
+                binding_hash=expected_binding,
+                expires_at=approval.expires_at,
+                now=self._clock(),
+            )
+        except (ApprovalStorageError, TypeError, ValueError):
+            return False
+
+    def approval_required(self, tool_name: str) -> bool:
+        """Whether this registered tool needs a durable human approval."""
+        permission = self._permissions.get(tool_name)
+        return permission is not None and self._requires_approval(permission)
 
     @staticmethod
     def _requires_approval(permission: ToolPermission) -> bool:
@@ -279,9 +387,11 @@ class ToolPermissionRegistry:
         if requires_approval:
             # Compatibility callers may still pass approved=True, but that is
             # deliberately not authority. Only a registry-issued, bound ref is.
-            if not isinstance(approved, ApprovalRef):
+            if type(approved) is not ApprovalRef:
                 return ToolReview(False, ("human_approval_required",), self._version)
             if parameters is None or requester is None or scope is None:
+                return ToolReview(False, ("approval_binding_required",), self._version)
+            if not isinstance(scope, str) or not scope.strip():
                 return ToolReview(False, ("approval_binding_required",), self._version)
             try:
                 valid = self.verify_approval(
@@ -303,6 +413,7 @@ class ToolPermissionRegistry:
 
 __all__ = [
     "ApprovalBinding",
+    "ApprovalInvocationContext",
     "ApprovalRef",
     "ToolPermission",
     "ToolPermissionRegistry",

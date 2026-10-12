@@ -154,6 +154,12 @@ class PositionReconciler:
         with self._sf() as session:
             db_positions = session.query(DBPosition).filter_by(status="open").all()
 
+        # Broker-side orphans: positions the broker holds that no open DB row
+        # covers. Checked before the empty-DB early return so that a broker-only
+        # position is not hidden when the DB has no open rows.
+        if broker_snapshot_available:
+            self._check_broker_orphans({p.symbol for p in db_positions}, broker_positions)
+
         if not db_positions:
             return
 
@@ -169,19 +175,10 @@ class PositionReconciler:
         symbol_exposure: dict[str, float] = {}
         for pos in db_positions:
             price = await self._get_price(pos.symbol)
-            if price is None:
-                continue
-
-            symbol_exposure[pos.symbol] = symbol_exposure.get(pos.symbol, 0.0) + abs(float(pos.quantity or 0) * price)
-
-            pnl = self._calc_pnl(pos, price)
-            with self._sf() as session:
-                db_pos = session.query(DBPosition).filter_by(id=pos.id).first()
-                if db_pos:
-                    db_pos.current_price = price
-                    db_pos.unrealized_pnl = pnl
-                    session.commit()
-                    updated += 1
+            if price is not None:
+                updated += self._update_pnl_and_exposure(pos, price, symbol_exposure)
+            # No live price: P&L and exposure are skipped, but the presence and
+            # quantity drift checks below do not need a price and still run.
 
             # ── Drift detection ───────────────────────────────────────────────
             if broker_snapshot_available:
@@ -215,7 +212,7 @@ class PositionReconciler:
                     db_qty = float(pos.quantity or 0)
                     qty_diff = abs(db_qty - broker_qty)
 
-                    if price:
+                    if price is not None:
                         db_value = db_qty * price
                         broker_value = broker_qty * price
                         value_diff = abs(db_value - broker_value)
@@ -226,7 +223,7 @@ class PositionReconciler:
                         db_value = broker_value = 0.0
                         value_diff = 0.0
 
-                    if qty_diff > self._drift_qty or (price and value_diff > self._drift_value):
+                    if qty_diff > self._drift_qty or (price is not None and value_diff > self._drift_value):
                         await self._trigger_drift_halt(
                             symbol=pos.symbol,
                             db_qty=db_qty,
@@ -271,6 +268,43 @@ class PositionReconciler:
                 )
             except Exception as _exc:
                 logger.debug("Suppressed exception: %s", _exc)
+
+    def _update_pnl_and_exposure(self, pos, price: float, symbol_exposure: dict) -> int:
+        """Refresh unrealized P&L for one DB position and accumulate its exposure.
+        Needs a live price. Returns 1 if the DB row was updated, else 0."""
+        from database.models import Position as DBPosition
+
+        symbol_exposure[pos.symbol] = symbol_exposure.get(pos.symbol, 0.0) + abs(float(pos.quantity or 0) * price)
+
+        pnl = self._calc_pnl(pos, price)
+        with self._sf() as session:
+            db_pos = session.query(DBPosition).filter_by(id=pos.id).first()
+            if db_pos:
+                db_pos.current_price = price
+                db_pos.unrealized_pnl = pnl
+                session.commit()
+                return 1
+        return 0
+
+    def _check_broker_orphans(self, db_symbols: set, broker_positions: dict) -> None:
+        """Flag broker-open positions that have no open DB row. Uses the same
+        escalation policy as the DB-side missing-from-broker check. Does not need a price."""
+        for symbol in broker_positions:
+            key = "broker-orphan:" + str(symbol)
+            if symbol in db_symbols:
+                self._consecutive_mismatches.pop(key, None)
+                continue
+            self._mismatches += 1
+            count = self._consecutive_mismatches.get(key, 0) + 1
+            self._consecutive_mismatches[key] = count
+            if count >= _MISMATCH_ALERT_THRESHOLD:
+                logger.error(
+                    "RECONCILE_GAP: broker holds %s with no open DB position for %d consecutive cycles — manual review required",
+                    symbol,
+                    count,
+                )
+            else:
+                logger.warning("RECONCILE: broker holds %s with no open DB position", symbol)
 
     async def _enforce_reconciliation(self, db_value: float, broker_value: float) -> None:
         """Run the constitutional reconciliation invariant on aggregate book value

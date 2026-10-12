@@ -678,12 +678,12 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
       ctx.beginPath();
       ctx.arc(0, 0, C * 0.66, 0, Math.PI * 2);
       ctx.stroke();
-      if (p.headroomKnown) {
+      if (p.riskHeadroom !== null) {
         ctx.strokeStyle = hue;
         ctx.lineCap = 'round';
         ctx.globalAlpha = 0.92;
         ctx.beginPath();
-        ctx.arc(0, 0, C * 0.66, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, headroomOf(p)));
+        ctx.arc(0, 0, C * 0.66, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, p.riskHeadroom));
         ctx.stroke();
       }
       ctx.restore();
@@ -832,7 +832,8 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
     return () => cancelAnimationFrame(raf);
   }, [reducedMotion]);
 
-  const headroom = presence.headroomKnown ? `${Math.round(headroomOf(presence) * 100)}%` : '—';
+  const riskHeadroom = presence.riskHeadroom;
+  const headroom = riskHeadroom !== null ? `${Math.round(riskHeadroom * 100)}%` : '—';
 
   return (
     <section
@@ -885,7 +886,7 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
               already carries that, and saying it twice wastes the one line
               that could tell an operator what the number means. */}
           <div style={{ ...LABEL, marginTop: 6, color: TONE[presence.tone] }}>
-            {presence.headroomKnown ? headroomWord(headroomOf(presence)) : 'Not measured'}
+            {riskHeadroom !== null ? headroomWord(riskHeadroom) : 'Not measured'}
           </div>
         </div>
       </div>
@@ -932,19 +933,3 @@ const LABEL: React.CSSProperties = {
   textTransform: 'uppercase',
   color: '#70809a',
 };
-
-/**
- * The headroom the ring should sweep.
- *
- * `Presence` carries `intensity` for the animation and `headroomKnown` for
- * honesty, but the headroom fraction itself is not on the presence — it is on
- * the inputs. Rather than widen the contract, the reason sentence already
- * contains it, and this reads it back. When it cannot, the ring is not drawn:
- * `headroomKnown` gates that, so an unparsable sentence degrades to no ring
- * rather than to a wrong one.
- */
-function headroomOf(p: Presence): number {
-  const match = /(\d{1,3})%/.exec(p.reason);
-  if (!match) return 0;
-  return Math.max(0, Math.min(1, Number(match[1]) / 100));
-}

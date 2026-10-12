@@ -128,7 +128,14 @@ def _unseen_image_note(count: int) -> str:
     )
 
 
-async def converse(agent: Any, message: str, images: tuple[Any, ...] = (), *, caller: Any = None) -> AssistantReply:
+async def converse(
+    agent: Any,
+    message: str,
+    images: tuple[Any, ...] = (),
+    *,
+    extra_context: str = "",
+    caller: Any = None,
+) -> AssistantReply:
     """One turn on `agent`, routed, grounded and attributed.
 
     `caller` (``ai.assistant.caller.UserCaller``, bound by the route from the
@@ -160,12 +167,17 @@ async def converse(agent: Any, message: str, images: tuple[Any, ...] = (), *, ca
         from ai.assistant.agentic import converse_with_tools
 
         text, tools = await converse_with_tools(
-            agent, send_message, send_images, caller, timeout_s=max(5.0, chat_timeout_s() - 5.0)
+            agent,
+            send_message,
+            send_images,
+            caller,
+            extra_context=extra_context,
+            timeout_s=max(5.0, chat_timeout_s() - 5.0),
         )
     elif send_images:
-        text = await agent.chat(send_message, images=send_images)
+        text = await agent.chat(send_message, images=send_images, extra_context=extra_context)
     else:
-        text = await agent.chat(send_message)
+        text = await agent.chat(send_message, extra_context=extra_context)
 
     failure = getattr(agent, "last_error", None)
     if failure:
@@ -202,6 +214,7 @@ async def converse_stream(
     message: str,
     images: tuple[Any, ...] = (),
     *,
+    extra_context: str = "",
     caller: Any = None,
     emit: Any,
 ) -> AssistantReply:
@@ -231,6 +244,7 @@ async def converse_stream(
             send_message,
             send_images,
             caller,
+            extra_context=extra_context,
             emit=emit,
             timeout_s=max(5.0, chat_timeout_s() - 5.0),
         )
@@ -239,6 +253,7 @@ async def converse_stream(
         async for piece in agent.stream_chat(
             send_message,
             images=send_images,
+            extra_context=extra_context,
             timeout_s=max(5.0, chat_timeout_s() - 5.0),
         ):
             pieces.append(piece)

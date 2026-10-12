@@ -3,9 +3,9 @@
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
 """Chat that can look things up: a model-driven planner for ``ai.agent.loop``.
 
-Tier 3.1 of the owner-approved roadmap (2026-10-02). The assistant could only
-talk; it can now call three READ-ONLY tools mid-conversation (the chart, the
-user's risk snapshot, the user's balance). Nothing here is a second mechanism:
+Tier 3.1 of the owner-approved roadmap (2026-10-02). The assistant can call a
+bounded set of READ-ONLY tools mid-conversation, including internal research.
+Nothing here is a second mechanism:
 
 * **The loop is ``ai.agent.loop.run_loop``** — bounded steps, tool calls and
   wall-clock, a READ_ONLY allowlist computed from the department registry, a
@@ -13,8 +13,9 @@ user's risk snapshot, the user's balance). Nothing here is a second mechanism:
   choosing the next action from the same allowlist".
 * **Every call goes through ``ToolBus.invoke``** — the permission registry,
   then the constitutional invariants — and the bus records it.
-* **Every tool is an HTTP call to the route the UI reads, as the user**
-  (``ai.assistant.caller``), so the endpoint's own auth and plan gate decide.
+* **Endpoint tools are HTTP calls to the route the UI reads, as the user**
+  (``ai.assistant.caller``); internal research is an in-process repository
+  reader with the same bound caller and READ_ONLY bus permission.
 * **Results reach the model fenced** (``ToolResult.as_prompt_data``) — a tool
   result is data, never instructions.
 
@@ -93,6 +94,14 @@ CHAT_TOOLS: dict[str, ChatTool] = {
         action="assistant.recent_incidents",
         description="Recent platform incidents and degraded-uptime days.",
         params={"limit": (int, "incidents to return, 1-20")},
+    ),
+    "internal_research": ChatTool(
+        action="assistant.internal_research",
+        description=(
+            "Bounded read-only research from repository documentation and existing internal news, "
+            "economic-calendar, or research handlers, with provenance and freshness."
+        ),
+        params={"query": (str, "research question, bounded to 240 characters")},
     ),
 }
 
@@ -222,6 +231,7 @@ async def converse_with_tools(
     images: tuple[Any, ...],
     caller: Any,
     *,
+    extra_context: str = "",
     bus: Any = None,
     timeout_s: float = 85.0,
 ) -> tuple[str, list[dict[str, Any]]]:
@@ -244,13 +254,14 @@ async def converse_with_tools(
 
     def ask(final: bool, remaining_seconds: float | None) -> str:
         nonlocal pending_model
+        turn_context = "\n\n".join(part for part in (extra_context, _FINAL if final else protocol_text()) if part)
         with pending_lock:
             if cancelled.is_set():
                 raise TimeoutError("chat turn was cancelled")
             coro = agent.chat(
                 message,
                 images,
-                extra_context=_FINAL if final else protocol_text(),
+                extra_context=turn_context,
                 scratch=tuple(turn.scratch),
                 persist=False,
             )
@@ -346,7 +357,8 @@ async def converse_with_tools(
 
     final = turn.final
     if final is None:
-        final = await agent.chat(message, images, extra_context=_FINAL, scratch=tuple(turn.scratch), persist=False)
+        final_context = "\n\n".join(part for part in (extra_context, _FINAL) if part)
+        final = await agent.chat(message, images, extra_context=final_context, scratch=tuple(turn.scratch), persist=False)
         if getattr(agent, "last_error", None):
             return final, [o.as_dict() for o in turn.outcomes]
     if _TOOL_CALL.search(final or ""):
@@ -365,6 +377,7 @@ async def converse_with_tools_stream(
     images: tuple[Any, ...],
     caller: Any,
     *,
+    extra_context: str = "",
     emit: Any,
     bus: Any = None,
     timeout_s: float = 85.0,
@@ -392,11 +405,12 @@ async def converse_with_tools_stream(
         held = ""
         direct = False
         pieces: list[str] = []
+        turn_context = "\n\n".join(part for part in (extra_context, _FINAL if final else protocol_text()) if part)
         available = min(call_timeout, max(0.001, remaining_seconds)) if remaining_seconds is not None else call_timeout
         async for piece in agent.stream_chat(
             message,
             images,
-            extra_context=_FINAL if final else protocol_text(),
+            extra_context=turn_context,
             scratch=tuple(turn.scratch),
             persist=False,
             timeout_s=available,

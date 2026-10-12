@@ -279,7 +279,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.check:
         current = _OUTPUT.read_text(encoding="utf-8") if _OUTPUT.exists() else ""
         if current != rendered:
-            print(f"{_OUTPUT.relative_to(_REPO_ROOT)} is out of date — run: python {Path(__file__).name}")
+            command = Path(__file__).relative_to(_REPO_ROOT).as_posix()
+            print(f"{_OUTPUT.relative_to(_REPO_ROOT)} is out of date — run: python {command}")
             return 1
         print(f"{_OUTPUT.relative_to(_REPO_ROOT)} is up to date.")
         return 0

@@ -4,16 +4,16 @@
 """What the platform can do, described to the AI by the platform itself.
 
 This answers an architectural question rather than adding a feature: is the AI a
-component inside the application, or is the application a set of capabilities
+    component inside the application, or is the application a set of capabilities
 the AI can see? §4 and §31 want the second — "the AI understands the situation
 and constructs the environment required to help the user" — and the difference
 is not cosmetic.
 
 An AI that only knows the endpoints somebody remembered to wire is permanently
 one commit behind its own platform, and the gap is silent: nothing fails, the AI
-is simply ignorant of a feature that shipped last week. Sixty-five routers are
-mounted here. A hand-maintained list of their endpoints would be wrong within a
-day, and wrong in the direction nobody notices.
+is simply ignorant of a feature that shipped last week. The mounted routers are
+the source of truth; a hand-maintained list of their endpoints would be wrong
+within a day, and wrong in the direction nobody notices.
 
 So this is DERIVED from the running application's route table. Adding a router
 tomorrow makes it visible here with nobody editing anything.
@@ -58,6 +58,11 @@ _SKIP_PREFIXES = ("/openapi", "/docs", "/redoc", "/static", "/assets", "/favicon
 
 #: Shorter than this and a word is punctuation with letters — "of", "an", "id".
 _MIN_SEARCH_WORD = 3
+
+# The response shape is consumed by the whole-app presence. Bump this only when
+# the public entry fields or their meaning change; summary() remains the small
+# server-side shape used by the planner and existing callers.
+APP_SURFACE_CONTRACT_VERSION = 1
 
 #: Words that match everything and therefore distinguish nothing. Without this,
 #: "current" alone matches a third of the docstrings in this repository.
@@ -146,6 +151,35 @@ class AppCapability:
 @dataclass
 class AppSurface:
     entries: list[AppCapability] = field(default_factory=list)
+
+    def public_entries(self) -> list[dict[str, Any]]:
+        """Return only the deliberately safe, versioned app-surface fields.
+
+        Keep this explicit rather than serializing arbitrary route objects or
+        endpoint metadata. The catalogue describes routes and tool reachability;
+        it never carries request bodies, parameter schemas, credentials, or
+        other FastAPI internals. The endpoint remains role-gated by its caller.
+        """
+        return [
+            {
+                "method": entry.method,
+                "path": entry.path,
+                "mode": entry.mode,
+                "area": entry.area,
+                "summary": entry.summary,
+                "auth": entry.auth,
+                "tool": entry.tool,
+                "invokable": entry.invokable,
+            }
+            for entry in self.entries
+        ]
+
+    def contract(self) -> dict[str, Any]:
+        """Return the public contract consumed by authorized app clients."""
+        return {
+            "version": APP_SURFACE_CONTRACT_VERSION,
+            "capabilities": self.public_entries(),
+        }
 
     def summary(self) -> dict[str, Any]:
         """Two numbers, never one.

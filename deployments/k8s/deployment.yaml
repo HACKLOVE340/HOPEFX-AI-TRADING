@@ -33,11 +33,8 @@ spec:
           type: RuntimeDefault
       containers:
       - name: api
-        # The checked-in file is a fail-closed template. Release CI replaces
-        # this marker with the one digest verified in both Docker Hub and GHCR
-        # and publishes the rendered manifest as the deployment artifact.
-        image: hopefx/ai-trading@sha256:${HOPEFX_RELEASE_DIGEST}
-        imagePullPolicy: IfNotPresent
+        # Use the reviewed source-commit identity; never fall back to mutable latest.
+        image: hopefx/ai-trading:bced13408e9ccbbe9982187f0329fe7cd37f52b7
         ports:
         - containerPort: 8000
         envFrom:

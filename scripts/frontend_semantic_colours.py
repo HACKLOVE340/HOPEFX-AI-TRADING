@@ -34,7 +34,7 @@ What it does instead
 Tier 1 conversions are **pixel-identical**: the literal already equals the
 token's value, so nothing moves on screen. What changes is that the surface now
 follows the token when the palette is retuned. Tier 2 names the near-miss status
-hexes (`#22c55e` where `--ok` is `#42d392`) and deliberately does **not** apply
+hexes (`#22c55f` near the current positive status palette) and deliberately does **not** apply
 them: those change a pixel, so they need a person to decide, one site at a time.
 
 Usage
@@ -102,8 +102,8 @@ TOKEN_PREFERENCE = (
 
 #: The near-miss status palette: the same *meaning* as a token, a different
 #: shade. Reported, never applied automatically.
+# #22c55e is no longer here: it is now the exact --bull value (approved 2026-10-11).
 TIER2 = {
-    "#22c55e": "--ok",
     "#4ade80": "--ok",
     "#16a34a": "--ok",
     "#10b981": "--ok",

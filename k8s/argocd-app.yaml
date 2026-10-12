@@ -43,7 +43,9 @@ spec:
   source:
     # Replace with your actual repo URL.
     repoURL: https://github.com/HACKLOVE340/HOPEFX-AI-TRADING.git
-    targetRevision: main
+    # Pin each reviewed Argo release to an immutable Git commit. Update this
+    # value together with image.tag when a new verified release is approved.
+    targetRevision: bced13408e9ccbbe9982187f0329fe7cd37f52b7
     path: helm/hopefx
     helm:
       # Override values at deploy time — do NOT commit secrets here.
@@ -61,7 +63,7 @@ spec:
         - name: image.repository
           value: "hopefx/ai-trading@sha256"
         - name: image.tag
-          value: "${HOPEFX_RELEASE_DIGEST}"
+          value: "bced13408e9ccbbe9982187f0329fe7cd37f52b7"
         - name: env.TRADING_MODE
           value: "paper"
         - name: env.LOG_LEVEL

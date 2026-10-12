@@ -40,7 +40,13 @@ spec:
           type: RuntimeDefault
       containers:
         - name: trading-engine
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          # Keep the trading workload fail closed as well: a source tag cannot
+          # substitute for the operator-approved registry digest.
+          {{- $imageDigest := required "image.digest must be set to a real registry digest; refusing to render an unpinned image" .Values.image.digest }}
+          {{- if not (regexMatch "^sha256:[a-f0-9]{64}$" $imageDigest) }}
+          {{- fail "image.digest must match sha256:<64 lowercase hexadecimal characters>" }}
+          {{- end }}
+          image: "{{ .Values.image.repository }}@{{ $imageDigest }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: {{ .Values.trading.command | toJson }}
           env:
@@ -61,6 +67,10 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.name
+            # Keep the file-backed kill switch on the existing writable state
+            # volume; the container root filesystem is intentionally read-only.
+            - name: KILL_SWITCH_FLAG_FILE
+              value: /app/state/kill_switch.flag
           volumeMounts:
             - name: data
               mountPath: {{ .Values.persistence.mountPath }}

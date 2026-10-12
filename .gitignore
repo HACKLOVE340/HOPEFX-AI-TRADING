@@ -164,6 +164,7 @@ tutorials/generated/*.png
 backtest/results/
 data/paper_trading_gate.json
 data/oanda_paper_start.json
+data/oanda_paper_stamp.json
 data/heal_manifest.json
 data/rollback_history.json
 data/regulatory_dlq/
@@ -350,3 +351,6 @@ backups/
 # Agent worktrees (isolated sub-agent checkouts, never committed)
 .claude/worktrees/
 /drafts/
+
+# Runtime quarantine copies written by security/self_healer.py (generated, not source)
+data/quarantine/

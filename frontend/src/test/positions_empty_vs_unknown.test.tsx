@@ -95,5 +95,9 @@ describe('positions panel: empty vs unknown (S9-03)', () => {
 
     expect(screen.queryByText(/no open positions/i)).toBeNull();
     expect(screen.getByText(/XAUUSD/i)).toBeTruthy();
+    const inspect = screen.getByRole('link', { name: /inspect position XAUUSD p1/i });
+    expect(inspect.getAttribute('href')).toBe('/positions/p1');
+    expect(screen.getByRole('button', { name: /close 50%/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^close$/i })).toBeTruthy();
   });
 });

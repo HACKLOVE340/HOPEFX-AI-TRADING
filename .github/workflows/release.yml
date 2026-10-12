@@ -11,6 +11,49 @@ on:
   workflow_dispatch:
 
 jobs:
+  verify-release-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      verified_commit: ${{ steps.verify.outputs.commit }}
+    steps:
+      - name: Verify protected main source and successful CI evidence
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DEPLOY_COMMIT: ${{ github.sha }}
+          RELEASE_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::invalid source commit"; exit 1; }
+          # Releases may run from main directly or a tag. Tags must resolve to
+          # exactly the tested source commit; no tag-name-based trust is allowed.
+          if [[ "$RELEASE_REF" == refs/tags/* ]]; then
+            git init source
+            git -C source remote add origin "https://github.com/${GH_REPO}.git"
+            git -C source fetch --no-tags --depth=1 origin "$RELEASE_REF"
+            TAG_COMMIT="$(git -C source rev-parse FETCH_HEAD^{commit})"
+            [[ "$TAG_COMMIT" == "$DEPLOY_COMMIT" ]] || { echo "::error::tag does not point at release source commit"; exit 1; }
+          elif [[ "$RELEASE_REF" != refs/heads/main ]]; then
+            echo "::error::release must originate from protected main or an exact-commit tag"; exit 1
+          fi
+          # Locate a completed successful CI push run for this exact SHA on main.
+          RUNS="$(gh api "repos/${GH_REPO}/actions/runs?head_sha=${DEPLOY_COMMIT}&event=push&per_page=100")"
+          RUN="$(jq -ce --arg sha "$DEPLOY_COMMIT" --arg deploy "$DEPLOY_COMMIT" '[.workflow_runs[] | select(.path == ".github/workflows/ci.yml" and .head_sha == $sha and .head_sha == $deploy and .head_branch == "main" and .event == "push" and .status == "completed" and .conclusion == "success")] | sort_by(.run_number) | last' <<<"$RUNS")" || {
+            echo "::error::no successful CI run on main for exact release SHA"; exit 1;
+          }
+          RUN_ID="$(jq -er '.id' <<<"$RUN")"
+          # Confirm the REST run resource as an independent, fail-closed identity check.
+          DETAIL="$(gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}")"
+          jq -e --arg sha "$DEPLOY_COMMIT" --arg deploy "$DEPLOY_COMMIT" '.head_sha == $sha and .head_sha == $deploy and .head_branch == "main" and .event == "push" and .status == "completed" and .conclusion == "success"' <<<"$DETAIL" >/dev/null || {
+            echo "::error::CI run identity or conclusion does not match release source"; exit 1;
+          }
+          echo "commit=$DEPLOY_COMMIT" >> "$GITHUB_OUTPUT"
+          echo "Verified successful CI run $RUN_ID for main@$DEPLOY_COMMIT"
   # ---------------------------------------------------------------------------
   # submit-pypi: satisfies the required status check of the same name.
   # On branch pushes this job exits immediately (no-op).
@@ -23,6 +66,7 @@ jobs:
   submit-pypi:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    needs: verify-release-source
     permissions:
       contents: read
       # id-token: write is required for PyPI Trusted Publishing (OIDC).
@@ -73,7 +117,7 @@ jobs:
   create-release:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: submit-pypi
+    needs: [submit-pypi, verify-release-source]
     if: ${{ startsWith(github.ref, 'refs/tags/') }}
     permissions:
       contents: write   # required to create GitHub Release
@@ -105,7 +149,7 @@ jobs:
   docker-release:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: submit-pypi
+    needs: [submit-pypi, verify-release-source]
     if: ${{ startsWith(github.ref, 'refs/tags/') }}
     permissions:
       contents: read

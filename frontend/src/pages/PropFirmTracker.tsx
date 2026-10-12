@@ -57,6 +57,8 @@ interface BreachAlert {
   acknowledged: boolean;
 }
 
+type AcknowledgementState = 'pending' | 'confirmed' | 'failed';
+
 interface DailyStat {
   date: string;
   pnl: number;
@@ -174,7 +176,7 @@ const PropFirmTracker: React.FC = () => {
   const hydrated = useHasHydrated();
   const enabled  = hydrated && isAuth;
   const [activeTab, setActiveTab] = useState<'live' | 'history' | 'alerts' | 'daily'>('live');
-  const [ackingId, setAckingId]   = useState<string | null>(null);
+  const [acknowledgements, setAcknowledgements] = useState<Record<string, AcknowledgementState>>({});
 
   const { data: status, error, isLoading, refetch } = useQuery<PropFirmStatus>({
     queryKey:        ['prop-firm-status'],
@@ -220,12 +222,17 @@ const PropFirmTracker: React.FC = () => {
   });
 
   const handleAcknowledge = useCallback(async (alertId: string) => {
-    setAckingId(alertId);
+    setAcknowledgements((previous) => ({ ...previous, [alertId]: 'pending' }));
     try {
       await propFirmExtApi.acknowledgeAlert(alertId);
+      // A successful POST is an acknowledgement receipt, not a resolution.
+      setAcknowledgements((previous) => ({ ...previous, [alertId]: 'confirmed' }));
       alertsQ.refetch();
-    } catch { /* non-fatal */ }
-    finally { setAckingId(null); }
+    } catch {
+      // Keep the alert open and make the failed request retryable. Do not turn
+      // a rejected acknowledgement into an optimistic all-clear state.
+      setAcknowledgements((previous) => ({ ...previous, [alertId]: 'failed' }));
+    }
   }, [alertsQ]);
 
   // Pause polling when the tab is hidden; resume + immediate refetch on focus.
@@ -257,7 +264,7 @@ const PropFirmTracker: React.FC = () => {
       icon: Siren,
       // The count was built inline inside a ternary that also chose the label
       // and the emoji. It is a badge; the shell has a slot for one.
-      badge: alertsQ.data?.filter((a) => !a.acknowledged).length || undefined,
+      badge: alertsQ.data?.filter((a) => !a.acknowledged && acknowledgements[a.alert_id] !== 'confirmed').length || undefined,
     },
     { key: 'daily',   label: 'Daily',   icon: Calendar },
   ];
@@ -294,8 +301,16 @@ const PropFirmTracker: React.FC = () => {
       {activeTab === 'history' && (
         <div style={s.progressCard}>
           <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 16px' }}>Challenge History</h3>
-          {historyQ.isLoading && <div style={s.loading}>Loading…</div>}
-          {!historyQ.isLoading && (historyQ.data ?? []).length === 0 && (
+          {!enabled && <div style={s.notice} role="status">Sign in to view challenge history.</div>}
+          {enabled && historyQ.isLoading && <div style={s.loading}>Loading challenge history…</div>}
+          {enabled && historyQ.isError && <div style={s.errorBox}>Challenge history is unavailable right now. No empty result is being inferred.</div>}
+          {enabled && !historyQ.isLoading && historyQ.isError && historyQ.data && historyQ.data.length > 0 && (
+            <div style={s.notice} role="status">Showing the last loaded challenge history; it may be stale.</div>
+          )}
+          {enabled && !historyQ.isLoading && !historyQ.isError && historyQ.isStale && (
+            <div style={s.notice} role="status">Challenge history is stale; the last loaded result may not reflect the current server state.</div>
+          )}
+          {enabled && !historyQ.isLoading && !historyQ.isError && historyQ.isSuccess && (historyQ.data ?? []).length === 0 && (
             <div style={{ textAlign: 'center', padding: 32, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
               <div style={{ fontSize: 32 }}><Trophy size="1em" aria-hidden /></div>
               <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 600 }}>No challenge history yet</div>
@@ -306,7 +321,7 @@ const PropFirmTracker: React.FC = () => {
               </button>
             </div>
           )}
-          {(historyQ.data ?? []).map(ch => (
+          {(enabled && !historyQ.isLoading && (historyQ.data ?? []).length > 0) && (historyQ.data ?? []).map(ch => (
             <div key={ch.challenge_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--raised)' }}>
               <div>
                 <div style={{ fontWeight: 600, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>Phase {ch.phase} — ${fmtPrice(ch.account_size, 0)}</div>
@@ -327,11 +342,21 @@ const PropFirmTracker: React.FC = () => {
       {activeTab === 'alerts' && (
         <div style={s.progressCard}>
           <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 16px' }}>Breach Alerts</h3>
-          {alertsQ.isLoading && <div style={s.loading}>Loading…</div>}
-          {!alertsQ.isLoading && (alertsQ.data ?? []).length === 0 && (
-            <div style={{ color: 'var(--gain)', textAlign: 'center', padding: 32 }}><CheckCircle2 size="1em" aria-hidden /> No breach alerts. All limits within bounds.</div>
+          {!enabled && <div style={s.notice} role="status">Sign in to view breach alerts.</div>}
+          {enabled && alertsQ.isLoading && <div style={s.loading}>Loading breach alerts…</div>}
+          {enabled && alertsQ.isError && <div style={s.errorBox}>Breach alerts are unavailable right now. No empty result is being inferred.</div>}
+          {enabled && !alertsQ.isLoading && alertsQ.isError && alertsQ.data && alertsQ.data.length > 0 && (
+            <div style={s.notice} role="status">Showing the last loaded breach alerts; they may be stale.</div>
           )}
-          {(alertsQ.data ?? []).map(alert => (
+          {enabled && !alertsQ.isLoading && !alertsQ.isError && alertsQ.isStale && (
+            <div style={s.notice} role="status">Breach alerts are stale; the last loaded result may not reflect the current server state.</div>
+          )}
+          {enabled && !alertsQ.isLoading && !alertsQ.isError && alertsQ.isSuccess && (alertsQ.data ?? []).length === 0 && (
+            <div style={{ color: 'var(--text-dim)', textAlign: 'center', padding: 32 }}>No breach alerts were returned as of this check.</div>
+          )}
+          {(enabled && !alertsQ.isLoading && (alertsQ.data ?? []).length > 0) && (alertsQ.data ?? []).map(alert => {
+            const acknowledgement = acknowledgements[alert.alert_id];
+            return (
             <div key={alert.alert_id} style={{ background: alert.severity === 'critical' ? 'var(--loss)' : '#431407', border: `1px solid ${alert.severity === 'critical' ? 'var(--loss)' : 'var(--warn)'}`, borderRadius: 8, padding: '12px 16px', marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: alert.severity === 'critical' ? 'var(--loss)' : 'var(--warn)', marginBottom: 4 }}>
@@ -339,16 +364,18 @@ const PropFirmTracker: React.FC = () => {
                 </div>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>{alert.message}</div>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 4 }}>{new Date(alert.created_at).toLocaleString()}</div>
+                {acknowledgement === 'failed' && <div role="status" style={{ color: 'var(--loss)', fontSize: 'var(--fs-label)', marginTop: 6 }}>Acknowledgement failed. This alert remains open; retry when ready.</div>}
               </div>
-              {!alert.acknowledged && (
-                <button onClick={() => handleAcknowledge(alert.alert_id)} disabled={ackingId === alert.alert_id}
-                  style={{ background: 'var(--border-strong)', border: 'none', borderRadius: 6, color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '4px 10px', flexShrink: 0, marginLeft: 12 }}>
-                  {ackingId === alert.alert_id ? '…' : 'Acknowledge'}
+              {!alert.acknowledged && acknowledgement !== 'confirmed' && (
+                <button onClick={() => handleAcknowledge(alert.alert_id)} disabled={acknowledgement === 'pending'}
+                  style={{ background: 'var(--border-strong)', border: 'none', borderRadius: 6, color: 'var(--text-dim)', cursor: acknowledgement === 'pending' ? 'wait' : 'pointer', fontSize: 'var(--fs-body)', padding: '4px 10px', flexShrink: 0, marginLeft: 12 }}>
+                  {acknowledgement === 'pending' ? 'Submitting…' : acknowledgement === 'failed' ? 'Retry acknowledgement' : 'Acknowledge'}
                 </button>
               )}
-              {alert.acknowledged && <span style={{ fontSize: 'var(--fs-label)', color: 'var(--gain)', flexShrink: 0, marginLeft: 12 }}><Check size="1em" aria-hidden /> Ack</span>}
+              {(alert.acknowledged || acknowledgement === 'confirmed') && <span style={{ fontSize: 'var(--fs-label)', color: 'var(--gain)', flexShrink: 0, marginLeft: 12 }}><Check size="1em" aria-hidden /> Acknowledged by server · alert remains open</span>}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -478,6 +505,7 @@ const s: Record<string, React.CSSProperties> = {
   header:      { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 },
   title:       { fontSize: 22, fontWeight: 700, color: '#f1f5f9', margin: 0, flex: 1 },
   loading:     { textAlign: 'center', color: tokenColor('--text-muted'), padding: 48 },
+  notice:      { background: tokenColor('--raised'), border: '1px solid var(--border-strong)', borderRadius: 8, color: tokenColor('--text-dim'), padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)' },
   errorBox:    { background: tokenColor('--loss'), border: '1px solid #7f1d1d', borderRadius: 8, color: tokenColor('--loss'), padding: '12px 16px', marginBottom: 16, fontSize: 13 },
   banner:      { borderRadius: 8, padding: '12px 16px', marginBottom: 20, fontSize: 14, fontWeight: 500 },
   equityGrid:  { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 },

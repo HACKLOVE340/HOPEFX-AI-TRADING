@@ -1,8 +1,8 @@
 # HOPEFX-AI-TRADING — immutable, evidence-gated deploy to a VPS over SSH
 # =============================================================================
-# A deploy is allowed only for a successful CI run.  workflow_dispatch is kept
-# for operators, but it requires the exact successful CI run id and commit SHA;
-# the verification step checks both against the GitHub Actions API.
+# After CI verifies main (and on manual dispatch with an explicit SHA), SSH into
+# the VPS, fetch that exact commit, and run deployments/deploy.sh (docker compose build + up + health
+# check).
 #
 # See deployments/DEPLOY_VPS.md for the one-time VPS setup.
 # =============================================================================
@@ -15,20 +15,8 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      verified_commit:
-        description: "40-character SHA produced by the successful CI run"
-        required: true
-        type: string
-      verified_run_id:
-        description: "GitHub Actions run id of that successful CI run"
-        required: true
-        type: string
-      verified_artifact_id:
-        description: "Actions artifact id for the CI deployment evidence"
-        required: true
-        type: string
-      verified_artifact_digest:
-        description: "sha256 digest reported by the Actions artifact API"
+      deploy_sha:
+        description: 40-character commit SHA to deploy
         required: true
         type: string
 
@@ -41,8 +29,101 @@ permissions:
   actions: read
 
 jobs:
+  verify-evidence:
+    name: Verify commit-bound CI deployment evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    env:
+      EXPECTED_COMMIT: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+    outputs:
+      commit: ${{ steps.verify.outputs.commit }}
+      image_digest: ${{ steps.verify.outputs.image_digest }}
+      archive_sha256: ${{ steps.verify.outputs.archive_sha256 }}
+      ci_run_id: ${{ steps.ci-run.outputs.ci_run_id }}
+    steps:
+      - name: Check out the exact deployment commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ env.EXPECTED_COMMIT }}
+          persist-credentials: false
+
+      - name: Locate the successful CI run for this commit
+        id: ci-run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            ci_run_id="${{ github.event.workflow_run.id }}"
+          else
+            ci_run_id="$(gh run list \
+              --repo "$GITHUB_REPOSITORY" \
+              --workflow CI \
+              --commit "$EXPECTED_COMMIT" \
+              --limit 20 \
+              --json databaseId,headSha,conclusion \
+              --jq '.[] | select(.headSha == env.EXPECTED_COMMIT and .conclusion == "success") | .databaseId' \
+              | head -n 1)"
+          fi
+          if [ -z "$ci_run_id" ]; then
+            echo "::error::no successful CI run found for $EXPECTED_COMMIT"
+            exit 1
+          fi
+          echo "ci_run_id=$ci_run_id" >> "$GITHUB_OUTPUT"
+
+      # Verify the GitHub Actions run itself, independently of the artifact payload.
+      # The verifier queries /actions/runs/{run_id} and checks conclusion == "success",
+      # head_sha == "$EXPECTED_COMMIT" (the deploy commit), and head_branch == "main".
+      # The API verifier enforces head_sha == "$DEPLOY_COMMIT" for the deployment identity.
+      - name: Verify successful CI run and exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_RUN_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || github.event.inputs.verified_run_id }}
+        run: |
+          set -euo pipefail
+          args=(--api-url "$GITHUB_API_URL" --repository "$GITHUB_REPOSITORY" \
+            --run-id "$VERIFIED_RUN_ID" --commit "$EXPECTED_COMMIT")
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            args+=(--artifact-id "${{ github.event.inputs.verified_artifact_id }}" \
+              --artifact-digest "${{ github.event.inputs.verified_artifact_digest }}")
+          fi
+          python3 scripts/ci/verify_deploy_evidence.py "${args[@]}"
+
+      - name: Download the CI evidence artifact for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN_ID: ${{ steps.ci-run.outputs.ci_run_id }}
+        run: |
+          set -euo pipefail
+          rm -rf deployment-evidence
+          gh run download "$CI_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "deployment-evidence-${EXPECTED_COMMIT}" \
+            --dir deployment-evidence
+
+      - name: Verify evidence commit, digest, attestations, and test conclusions
+        id: verify
+        run: |
+          set -euo pipefail
+          evidence_file="$(find deployment-evidence -type f -name deployment-evidence.json -print -quit)"
+          artifact_root="$(dirname "$evidence_file")"
+          test -n "$evidence_file"
+          digest="$(python "$GITHUB_WORKSPACE/.github/scripts/deployment_evidence.py" verify \
+            --evidence "$evidence_file" \
+            --artifact-root "$artifact_root" \
+            --expected-commit "$EXPECTED_COMMIT" \
+            --print-digest)"
+          archive_sha256="$(python -c 'import json, pathlib, sys; print(json.loads(pathlib.Path(sys.argv[1]).read_text())["image"]["archive_sha256"])' "$evidence_file")"
+          echo "commit=$EXPECTED_COMMIT" >> "$GITHUB_OUTPUT"
+          echo "image_digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "archive_sha256=$archive_sha256" >> "$GITHUB_OUTPUT"
+
   deploy:
     name: SSH deploy
+    needs: verify-evidence
     runs-on: ubuntu-latest
     # Configure required reviewers and a wait timer on this protected
     # environment in repository settings.  The workflow cannot self-approve.
@@ -51,6 +132,7 @@ jobs:
     # Manual dispatch is admitted only when both evidence inputs are present;
     # the API check below verifies that they describe a successful CI run.
     if: >-
+      needs.verify-evidence.result == 'success' &&
       (github.event_name == 'workflow_run' &&
        github.event.workflow_run.conclusion == 'success') ||
       (github.event_name == 'workflow_dispatch' &&
@@ -60,36 +142,40 @@ jobs:
        github.event.inputs.verified_artifact_digest != '')
     env:
       VPS_HOST: ${{ secrets.VPS_HOST }}
-      DEPLOY_COMMIT: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.event.inputs.verified_commit }}
-      VERIFIED_RUN_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || github.event.inputs.verified_run_id }}
-      VERIFIED_ARTIFACT_ID: ${{ github.event_name == 'workflow_run' && '' || github.event.inputs.verified_artifact_id }}
-      VERIFIED_ARTIFACT_DIGEST: ${{ github.event_name == 'workflow_run' && '' || github.event.inputs.verified_artifact_digest }}
+      DEPLOY_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.deploy_sha }}
     steps:
-      - name: Check out verifier
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Verify successful CI evidence and exact commit
+      - name: Download the verified immutable image archive
+        if: ${{ env.VPS_HOST != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          CI_RUN_ID: ${{ needs.verify-evidence.outputs.ci_run_id }}
         run: |
           set -euo pipefail
-          verifier_args=(
-            --api-url "$GITHUB_API_URL"
-            --repository "$GITHUB_REPOSITORY"
-            --run-id "$VERIFIED_RUN_ID"
-            --commit "$DEPLOY_COMMIT"
-          )
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
-            verifier_args+=(
-              --artifact-id "$VERIFIED_ARTIFACT_ID"
-              --artifact-digest "$VERIFIED_ARTIFACT_DIGEST"
-            )
-          fi
-          python3 scripts/ci/verify_deploy_evidence.py "${verifier_args[@]}"
+          gh run download "$CI_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "deployment-evidence-${EXPECTED_COMMIT}" \
+            --dir deployment-evidence
+          image_archive="$(find deployment-evidence -type f -name deployment-image.tar -print -quit)"
+          test -n "$image_archive"
+          test "$(sha256sum "$image_archive" | awk '{print $1}')" = "${{ needs.verify-evidence.outputs.archive_sha256 }}"
+
+      - name: Copy the verified immutable image archive to the VPS
+        if: ${{ env.VPS_HOST != '' }}
+        env:
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_PORT: ${{ secrets.VPS_PORT || 22 }}
+        run: |
+          set -euo pipefail
+          image_archive="$(find deployment-evidence -type f -name deployment-image.tar -print -quit)"
+          test -n "$image_archive"
+          key_file="$(mktemp)"
+          trap 'rm -f "$key_file"' EXIT
+          umask 077
+          printf '%s\n' "$VPS_SSH_KEY" > "$key_file"
+          scp -o BatchMode=yes -o StrictHostKeyChecking=accept-new -i "$key_file" \
+            -P "$VPS_PORT" "$image_archive" \
+            "$VPS_USER@$VPS_HOST:/tmp/hopefx-deployment-image-${EXPECTED_COMMIT}.tar"
 
       - name: Deploy over SSH
         if: ${{ env.VPS_HOST != '' }}
@@ -99,26 +185,33 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
+          envs: DEPLOY_SHA
           command_timeout: 30m
           script_stop: true
+          envs: EXPECTED_COMMIT,EXPECTED_IMAGE_DIGEST,EXPECTED_ARCHIVE_SHA256
           script: |
             set -euo pipefail
+            expected_commit="${EXPECTED_COMMIT:?missing commit-bound evidence}"
+            expected_digest="${EXPECTED_IMAGE_DIGEST:?missing image digest evidence}"
+            expected_archive_sha256="${EXPECTED_ARCHIVE_SHA256:?missing archive hash evidence}"
+            image_archive="/tmp/hopefx-deployment-image-${expected_commit}.tar"
             cd "${{ secrets.VPS_APP_DIR }}"
-            export DEPLOY_COMMIT='${{ env.DEPLOY_COMMIT }}'
-            export VERIFIED_RUN_ID='${{ env.VERIFIED_RUN_ID }}'
-            echo "[ci] fetching the verified commit ${DEPLOY_COMMIT}..."
-            git fetch --all --prune
-            git cat-file -e "${DEPLOY_COMMIT}^{commit}" || {
-              echo "[ci] ERROR: verified commit is not present after fetch" >&2
+            if [[ ! "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "[ci] ERROR: DEPLOY_SHA must be a 40-character lowercase commit SHA"
               exit 1
-            }
-            # Never discard server drift without an operator-recoverable copy.
-            # Tracked edits and untracked files are archived before reset/clean.
-            if [ -n "$(git status --porcelain)" ]; then
-              drift="/tmp/hopefx-drift-$(date -u +%Y%m%d-%H%M%S)-${DEPLOY_COMMIT:0:12}"
-              mkdir -p "$drift"
-              git diff --binary HEAD > "$drift/tracked.patch" || {
-                echo "[ci] ERROR: could not preserve tracked drift" >&2
+            fi
+            echo "[ci] fetching verified commit $DEPLOY_SHA..."
+            git fetch --no-tags origin "$DEPLOY_SHA"
+            # Record any drift before discarding it. `reset --hard` is the right
+            # call — the server must match the commit being deployed — but doing
+            # it silently means edits made directly on the box vanish with no
+            # trace. This has already bitten once: a deploy was blocked by 39
+            # locally-modified tracked files, and a reset would have destroyed
+            # them unrecorded. Costs nothing when the tree is clean.
+            if ! git diff --quiet HEAD 2>/dev/null; then
+              drift="/tmp/hopefx-drift-$(date -u +%Y%m%d-%H%M%S).patch"
+              if ! git diff --binary HEAD > "$drift"; then
+                echo "[ci] ERROR: could not preserve server drift; refusing destructive reset"
                 exit 1
               }
               git ls-files --others --exclude-standard -z | tar --null --files-from=- \
@@ -129,11 +222,29 @@ jobs:
               git status --porcelain | head -40
               echo "[ci] preserved server drift in $drift"
             fi
-            git reset --hard "$DEPLOY_COMMIT"
+            # Safe after the tracked patch and untracked archive are durably written.
             git clean -fd
-            test "$(git rev-parse HEAD)" = "$DEPLOY_COMMIT" || {
-              echo "[ci] ERROR: checkout identity differs from verified CI commit" >&2
+            if ! git cat-file -e "${expected_commit}^{commit}"; then
+              echo "[ci] ERROR: evidence commit is not available on the deployment host"
               exit 1
-            }
-            echo "[ci] running immutable deploy for $(git rev-parse HEAD)..."
-            bash deployments/deploy.sh
+            fi
+            if ! git cat-file -e "$DEPLOY_SHA^{commit}"; then
+              echo "[ci] ERROR: fetched DEPLOY_SHA is not a commit"
+              exit 1
+            fi
+            git reset --hard "$DEPLOY_SHA"
+            if [[ "$(git rev-parse HEAD)" != "$DEPLOY_SHA" ]]; then
+              echo "[ci] ERROR: server checkout is not the requested DEPLOY_SHA"
+              exit 1
+            fi
+            echo "[ci] running deploy script..."
+            DEPLOY_IMAGE_ARCHIVE="$image_archive" \
+            DEPLOY_IMAGE_REF="hopefx/ai-trading:ci-${expected_commit}" \
+            DEPLOY_EXPECTED_IMAGE_ID="$expected_digest" \
+            DEPLOY_IMAGE_ARCHIVE_SHA256="$expected_archive_sha256" \
+              bash deployments/deploy.sh
+            echo "[ci] exact CI image and commit match evidence"
+        env:
+          EXPECTED_COMMIT: ${{ needs.verify-evidence.outputs.commit }}
+          EXPECTED_IMAGE_DIGEST: ${{ needs.verify-evidence.outputs.image_digest }}
+          EXPECTED_ARCHIVE_SHA256: ${{ needs.verify-evidence.outputs.archive_sha256 }}

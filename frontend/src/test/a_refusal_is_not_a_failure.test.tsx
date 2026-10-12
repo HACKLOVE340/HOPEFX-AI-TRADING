@@ -67,12 +67,14 @@ describe('the presence overlay tells a refusal from an outage', () => {
   it('says nothing is wrong when the platform refuses an admin-only surface', async () => {
     await mountWith({ ok: false, status: 403 });
     expect(screen.queryByText(/could not load what I am allowed to do/i)).toBeNull();
-    // and says the true thing instead
-    expect(screen.getByText(/nothing on this page is exposed to me/i)).toBeTruthy();
+    // A 403 is an authorization answer, not proof that the surface is empty.
+    expect(screen.getByText(/the capability surface is not visible to this account/i)).toBeTruthy();
+    expect(screen.getByText(/actions are unavailable until the capability surface is known/i)).toBeTruthy();
   });
 
   it('still reports a surface it genuinely could not load', async () => {
     await mountWith({ ok: false, status: 500 });
-    expect(screen.queryByText(/could not load what I am allowed to do/i)).not.toBeNull();
+    expect(screen.getByText(/the capability surface returned HTTP 500; availability is unknown/i)).toBeTruthy();
+    expect(screen.queryByText(/the capability surface is not visible to this account/i)).toBeNull();
   });
 });

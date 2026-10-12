@@ -83,6 +83,10 @@ _ENTRIES: deque[Decision] = deque(maxlen=MAX_ENTRIES)  # type: ignore[name-defin
 _BACKEND: Any | None = None
 
 
+class LedgerPersistenceUnavailable(RuntimeError):
+    """A qualification-sensitive ledger write was not durably acknowledged."""
+
+
 @dataclasses.dataclass(frozen=True)
 class Decision:
     """One decision, or one refusal, by any actor.
@@ -175,15 +179,38 @@ def _screen(*values: Any) -> None:
     scan_output(json.dumps(values, sort_keys=True, default=str))
 
 
-def _append(entry: Decision) -> Decision:
-    _ENTRIES.append(entry)
-    if _BACKEND is not None:
-        try:
-            _BACKEND.write(entry.to_dict())
-        except Exception as exc:  # pragma: no cover - backend-specific
-            # Loud, not silent: a ledger that lost an entry and said nothing is
-            # a ledger whose coverage KPI is a fiction.
-            logger.error("decision ledger: durable write FAILED for %s: %s", entry.id, exc)
+def _persist(payload: dict[str, Any], *, require_durable: bool = False) -> bool:
+    """Write one ledger payload and require a literal acknowledgement when asked."""
+    backend = _BACKEND
+    if backend is None:
+        if require_durable:
+            raise LedgerPersistenceUnavailable("AI decision ledger has no durable backend.")
+        return False
+    try:
+        acknowledged = backend.write(payload)
+    except Exception as exc:  # pragma: no cover - backend-specific
+        logger.error("decision ledger: durable write FAILED for %s: %s", payload.get("id"), exc)
+        if require_durable:
+            raise LedgerPersistenceUnavailable("AI decision ledger write failed.") from exc
+        return False
+    if acknowledged is not True:
+        logger.error("decision ledger: durable write NOT ACKNOWLEDGED for %s", payload.get("id"))
+        if require_durable:
+            raise LedgerPersistenceUnavailable("AI decision ledger write was not acknowledged.")
+        return False
+    return True
+
+
+def _append(entry: Decision, *, require_durable: bool = False) -> Decision:
+    if require_durable:
+        # Do not expose a locally successful decision when its durable record is
+        # absent. The caller may safely retry with the same input.
+        _persist(entry.to_dict(), require_durable=True)
+    else:
+        _ENTRIES.append(entry)
+        _persist(entry.to_dict())
+    if require_durable:
+        _ENTRIES.append(entry)
     return entry
 
 
@@ -198,6 +225,7 @@ def record(
     prediction: str,
     evidence: dict[str, Any] | None = None,
     confidence: float | None = None,
+    require_durable: bool = False,
 ) -> Decision:
     """Record a decision that was taken.
 
@@ -240,7 +268,8 @@ def record(
             calibration_class=calibration_class,
             refused=False,
             refused_by=None,
-        )
+        ),
+        require_durable=require_durable,
     )
 
 
@@ -253,6 +282,7 @@ def refuse(
     options: tuple[str, ...] | list[str],
     by: str,
     evidence: dict[str, Any] | None = None,
+    require_durable: bool = False,
 ) -> Decision:
     """Record that an action was refused, and by which control.
 
@@ -288,7 +318,8 @@ def refuse(
             calibration_class=None,
             refused=True,
             refused_by=str(by).strip(),
-        )
+        ),
+        require_durable=require_durable,
     )
 
 
@@ -324,13 +355,14 @@ def get(decision_id: str) -> Decision | None:
     return None
 
 
-def _replace(entry: Decision) -> None:
+def _replace(entry: Decision, *, require_durable: bool = False) -> None:
     """Swap an entry for an updated copy, preserving order.
 
     Used only by `ai.ledger.outcomes` to attach an outcome. Frozen entries mean
     this is a replacement rather than a mutation, and the replacement is
     append-only in spirit: nothing already recorded about the decision changes.
     """
+    _persist(entry.to_dict(), require_durable=require_durable)
     for index, existing in enumerate(_ENTRIES):
         if existing.id == entry.id:
             _ENTRIES[index] = entry

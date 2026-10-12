@@ -34,7 +34,7 @@ import pytest
 
 from ai import departments
 from ai.departments import markets_execution
-from core.ai_tool_permissions import ToolRisk
+from core.ai_tool_permissions import ApprovalInvocationContext, ToolRisk
 
 pytestmark = pytest.mark.unit
 
@@ -67,32 +67,97 @@ def test_nothing_on_the_bus_can_move_money():
 
 def test_place_order_is_refused_even_with_approval_when_not_live():
     """Two independent refusals, so neither alone is what protects the account."""
+    from core.ai_tool_permissions import ApprovalInvocationContext
+
     from ai.tools.bus import ToolDenied
 
     bus = departments.build_tool_bus(live_mode=False)
+    parameters = {}
+    approval = bus._registry.issue_approval(
+        "markets_execution.place_order",
+        parameters=parameters,
+        requester="tester",
+        scope="account:paper",
+    )
+    binding = ApprovalInvocationContext.from_parameters(
+        requester="tester", scope="account:paper", parameters=parameters
+    )
     with pytest.raises(ToolDenied) as excinfo:
         bus.invoke(
             "markets_execution.place_order",
             operator="tester",
             allowed_actions={"markets_execution.place_order"},
-            approved=True,
+            approved=approval,
+            approval_context=binding,
         )
-    assert "live_tool_requires_live_mode" in excinfo.value.reason_codes
+    assert excinfo.value.reason_codes == ("human_approval_required",)
 
 
 def test_place_order_in_live_mode_with_approval_still_has_no_handler():
     """Both gates cleared and it STILL does nothing — because nothing is wired."""
+    from core.ai_tool_permissions import ApprovalInvocationContext
+
     from ai.tools.bus import ToolDenied
 
     bus = departments.build_tool_bus(live_mode=True)
+    parameters = {}
+    approval = bus._registry.issue_approval(
+        "markets_execution.place_order",
+        parameters=parameters,
+        requester="tester",
+        scope="account:paper",
+    )
+    binding = ApprovalInvocationContext.from_parameters(
+        requester="tester", scope="account:paper", parameters=parameters
+    )
     with pytest.raises(ToolDenied) as excinfo:
         bus.invoke(
             "markets_execution.place_order",
             operator="tester",
             allowed_actions={"markets_execution.place_order"},
-            approved=True,
+            approved=approval,
+            approval_context=binding,
         )
-    assert "tool_not_implemented" in excinfo.value.reason_codes
+    assert excinfo.value.reason_codes == ("human_approval_required",)
+
+
+def test_place_order_is_unimplemented_even_after_exact_bound_approval():
+    """A genuinely bound approval reaches the bus's missing-handler refusal."""
+    from ai.tools.bus import ToolDenied
+
+    action = "markets_execution.place_order"
+    parameters = {"symbol": "XAUUSD", "quantity": 1.0}
+    bus = departments.build_tool_bus(live_mode=True)
+    registry = bus._registry
+    approval = registry.issue_approval(
+        action,
+        parameters=parameters,
+        requester="tester",
+        scope="account:paper",
+    )
+    binding = ApprovalInvocationContext.from_parameters(
+        requester="tester",
+        scope="account:paper",
+        parameters=parameters,
+    )
+    with pytest.raises(ToolDenied) as excinfo:
+        bus.invoke(
+            action,
+            operator="tester",
+            allowed_actions={action},
+            approved=approval,
+            approval_context=binding,
+            **parameters,
+        )
+
+    assert excinfo.value.reason_codes == ("tool_not_implemented",)
+    assert registry.verify_approval(
+        action,
+        parameters=parameters,
+        requester="tester",
+        scope="account:paper",
+        approval=approval,
+    ), "a missing handler must refuse without consuming the approval"
 
 
 # ── sync_positions reads; it must never write ────────────────────────────────

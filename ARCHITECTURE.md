@@ -11,6 +11,28 @@
 
 ## Canonical Module Map
 
+## Confirmed AI surface hierarchy
+
+This is the canonical ownership and interaction model for the AI surfaces. It
+does not change routes, authentication, authorization, or any permission.
+
+1. **The human owner/superadmin is the ultimate authority.** AI systems may
+   observe, analyse, explain, and propose within existing policy, but they
+   cannot grant themselves or anyone else permission.
+2. **AI Hub is the platform coordinator and primary interface.** It organises
+   platform context, capability discovery, evidence, and navigation for the
+   operator-facing experience.
+3. **AI Core is a backend capability, model, and evidence service.** It feeds
+   the Hub with model routing, capability metadata, telemetry, and evidence;
+   it is not the ultimate authority or the primary product interface.
+4. **AI Assistant is one conversational interface.** It is an AI Hub surface
+   backed by AI Core, alongside other Hub surfaces; it is not a separate
+   authority or a replacement for the Hub.
+
+The existing `/ai-core`, `/ai-assistant`, and Hub routes and their auth guards
+remain unchanged. This hierarchy describes responsibility and presentation,
+not a new grant of access.
+
 The measured Python package boundary is [`package_register.toml`](package_register.toml).
 Each top-level package declares its owning **domain**, tier, canonical or shim
 status, current permitted import edges, and forbidden importers. The AST gate in
@@ -98,6 +120,7 @@ inference-speed or live-venue certification. See the 2026-10-06 audit evidence.
 | `ai/capabilities/results.py` | CA-05 provenance envelope: immutable provider observations, separately attributed model summaries, explicit timestamps/confidence, and artifact digests; broker stamps identity and retrieval time |
 | `ai/capabilities/audit.py` | CA-06 partial: validated immutable invocation records, structured-input redaction and a writer interface requiring persistence acknowledgement; startup binds the existing compliance writer with database-commit acknowledgement; only validated typed records reach the sink; broker wiring remains pending |
 | `compliance/compliance_manager.py` | Capability persistence acknowledges database commits and manager strict typing passes; one-manager audit writes serialize allocation/commit/publication and preserve the head on known pre-commit refusal. Each append reads the durable head for restart and lost-response continuity; SQLite manager writes acquire database ownership before allocation using fresh Engine-bound QueuePool/NullPool leases; shared pools refuse before checkout; PostgreSQL coordination, historical integrity and duplicate retry identity remain pending; legacy failures/pre-storage events remain visibly marked volatile outside the durable chain, with per-buffer 500-record/4-MiB JSON budgets, a 64-KiB record ceiling, and explicit volatile-loss counters |
+| `scripts/import_unsloth_gguf.py` | Operator-only GGUF import into Ollama for an optional Unsloth-trained assistant model; the AI Hub still calls `ai/gateway/`. See `docs/AI_PROVIDER.md`. |
 | `ai/gateway/` | The one door for every model call: `chain.py` (per-role ordered chains, egress policy, local Ollama leg), `client.py` (fall-through, budget, guardrails, audit, images), `adapters.py` (vendors; Ollama sees images per model) |
 | `ai/memory/operator_sql_backend.py` | Durable SQL backend for operator-scoped §16 memory tiers and pending long-term proposals: session, episodic, project and approved long-term survive restart; working memory intentionally stays turn-local. Operator/session columns make recovery, scoped deletion and approval lifecycle enforceable in storage |
 | `ai/agent/runtime.py` | Production executor for reviewed read-only task graphs: graph-ready work runs in bounded parallel batches through ToolBus, lifecycle events go over AgentBus, and failed dependencies block downstream work |

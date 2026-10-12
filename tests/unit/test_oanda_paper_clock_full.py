@@ -85,9 +85,47 @@ class TestMaybeStart:
 
     def test_write_failure_returns_false(self, tmp_path):
         clock = _make_clock(tmp_path)
-        with patch("pathlib.Path.write_text", side_effect=OSError("disk full")):
+        with patch("brokers.oanda_paper_clock.os.fdopen", side_effect=OSError("disk full")):
             result = clock.maybe_start(account_id="101-001-12345678")
         assert result is False
+        assert not clock._stamp_path.exists()
+        assert list(tmp_path.glob(f".{clock._stamp_path.name}.*")) == []
+
+    def test_account_mismatch_is_refused_without_publication(self, tmp_path):
+        clock = _make_clock(tmp_path)
+        assert clock.maybe_start(account_id="101-001-12345678", environment="practice") is True
+        original = clock._stamp_path.read_bytes()
+
+        result = clock.maybe_start(account_id="101-001-87654321", environment="practice")
+
+        assert result is False
+        assert clock._stamp_path.read_bytes() == original
+
+    def test_environment_mismatch_is_refused_without_publication(self, tmp_path):
+        clock = _make_clock(tmp_path)
+        assert clock.maybe_start(account_id="101-001-12345678", environment="practice") is True
+        original = clock._stamp_path.read_bytes()
+
+        result = clock.maybe_start(account_id="101-001-12345678", environment="live")
+
+        assert result is False
+        assert clock._stamp_path.read_bytes() == original
+
+    def test_atomic_publication_replaces_stamp_once(self, tmp_path):
+        clock = _make_clock(tmp_path)
+        old_stamp = {"started_utc": "2026-01-01T00:00:00+00:00"}
+        new_stamp = {"started_utc": "2026-01-02T00:00:00+00:00"}
+        _write_stamp(clock._stamp_path, old_stamp)
+
+        with patch("brokers.oanda_paper_clock.os.replace", wraps=opc_mod.os.replace) as replace:
+            clock._write_stamp_atomically(new_stamp)
+
+        assert json.loads(clock._stamp_path.read_text(encoding="utf-8")) == new_stamp
+        assert replace.call_count == 1
+        published_temp, published_target = replace.call_args.args
+        assert published_target == clock._stamp_path
+        assert not Path(published_temp).exists()
+        assert list(tmp_path.glob(f".{clock._stamp_path.name}.*")) == []
 
     def test_live_gate_opens_computed(self, tmp_path):
         clock = _make_clock(tmp_path)
@@ -95,13 +133,23 @@ class TestMaybeStart:
         data = json.loads(clock._stamp_path.read_text())
         assert "live_gate_opens" in data
 
-    def test_corrupt_existing_stamp_treated_as_no_stamp(self, tmp_path):
+    def test_corrupt_existing_stamp_is_refused_without_resetting_the_clock(self, tmp_path):
         clock = _make_clock(tmp_path)
-        clock._stamp_path.write_text("INVALID{{{", encoding="utf-8")
-        # Should not raise — treats corrupt file as missing
+        corrupt = "INVALID{{{"
+        clock._stamp_path.write_text(corrupt, encoding="utf-8")
+
         result = clock.maybe_start(account_id="101-001-12345678")
-        # Either True (wrote new stamp) or False (treated as existing)
-        assert isinstance(result, bool)
+
+        assert result is False
+        assert clock._stamp_path.read_text(encoding="utf-8") == corrupt
+
+        status = clock.status()
+        assert status["started"] is False
+        assert status["unmeasured"] is True
+        assert status["refused"] is True
+        assert status["elapsed_days"] is None
+        assert status["remaining_days"] is None
+        assert "Refusing to claim qualification" in status["note"]
 
 
 # ── status — stamp missing ────────────────────────────────────────────────────
@@ -151,6 +199,7 @@ class TestStatusWithStamp:
                 "target_days": 30,
                 "account_id": "101-001-…",
                 "environment": "practice",
+                "verified_by_connection": True,
             },
         )
         status = clock.status()
@@ -205,6 +254,7 @@ class TestHelperMethods:
                 "target_days": 30,
                 "account_id": "101-001-…",
                 "environment": "practice",
+                "verified_by_connection": True,
             },
         )
         assert clock.is_complete() is True
@@ -223,6 +273,7 @@ class TestHelperMethods:
                 "target_days": 30,
                 "account_id": "101-001-…",
                 "environment": "practice",
+                "verified_by_connection": True,
             },
         )
         assert clock.elapsed_days() >= 4.9
@@ -327,3 +378,60 @@ class TestGetClock:
             c = get_clock()
         assert isinstance(c, OandaPaperClock)
         opc_mod._clock = None
+
+
+# ── F-20: unverified stamps must not count as a running clock ─────────────────
+
+
+class TestUnverifiedStampIsIgnored:
+    """A seeded or hand-edited stamp (e.g. a committed placeholder) is not evidence
+    of a paper run. It must not report started or complete."""
+
+    def test_unmarked_stamp_past_30_days_is_not_complete(self, tmp_path):
+        clock = _make_clock(tmp_path)
+        started = (datetime.now(UTC) - timedelta(days=172)).isoformat()
+        _write_stamp(
+            clock._stamp_path,
+            {"started_utc": started, "target_days": 30, "account_id": "ACC123", "environment": "practice"},
+        )
+        status = clock.status()
+        assert status["started"] is False
+        assert status["complete"] is False
+        assert status["elapsed_days"] == 0.0
+        assert clock.is_complete() is False
+
+    def test_connection_verified_stamp_is_honoured(self, tmp_path):
+        clock = _make_clock(tmp_path)
+        started = (datetime.now(UTC) - timedelta(days=31)).isoformat()
+        _write_stamp(
+            clock._stamp_path,
+            {"started_utc": started, "target_days": 30, "account_id": "101-001-…",
+             "environment": "practice", "verified_by_connection": True},
+        )
+        assert clock.is_complete() is True
+
+    def test_maybe_start_replaces_unverified_stamp_and_restarts_clock(self, tmp_path):
+        clock = _make_clock(tmp_path)
+        old_started = (datetime.now(UTC) - timedelta(days=172)).isoformat()
+        _write_stamp(
+            clock._stamp_path,
+            {"started_utc": old_started, "target_days": 30, "account_id": "ACC123", "environment": "practice"},
+        )
+        with patch.object(clock, "_sync_gate"):
+            assert clock.maybe_start(account_id="101-001-REAL", environment="practice") is True
+        data = json.loads(clock._stamp_path.read_text(encoding="utf-8"))
+        assert data["verified_by_connection"] is True
+        assert data["started_utc"] != old_started  # conservative: the clock restarts
+        assert clock.is_complete() is False
+
+    def test_maybe_start_does_not_reset_verified_running_clock(self, tmp_path):
+        clock = _make_clock(tmp_path)
+        started = (datetime.now(UTC) - timedelta(days=5)).isoformat()
+        _write_stamp(
+            clock._stamp_path,
+            {"started_utc": started, "target_days": 30, "account_id": "101-001-…",
+             "environment": "practice", "verified_by_connection": True},
+        )
+        assert clock.maybe_start(account_id="101-001-REAL") is False
+        data = json.loads(clock._stamp_path.read_text(encoding="utf-8"))
+        assert data["started_utc"] == started

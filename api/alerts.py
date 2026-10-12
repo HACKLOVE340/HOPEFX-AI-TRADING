@@ -240,7 +240,10 @@ def _get_owned_alert(engine, alert_id: str, user_sub: str):
     alert = engine.get_alert(alert_id)
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
-    if alert.user_id is not None and alert.user_id != user_sub:
+    # ``None`` is not an owner.  Legacy or malformed alerts must be quarantined
+    # rather than treated as public objects for whichever authenticated caller
+    # happens to request them.
+    if getattr(alert, "user_id", None) != user_sub:
         # Return 404 rather than 403 to avoid leaking alert existence to
         # other users.
         raise HTTPException(status_code=404, detail="Alert not found")

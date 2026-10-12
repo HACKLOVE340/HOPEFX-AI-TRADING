@@ -50,7 +50,7 @@
  * motion, and reduced motion removes all of them.
  */
 
-import type { PresenceState, PresenceTone } from './presence';
+import type { Presence, PresenceState, PresenceTone } from './presence';
 
 /**
  * Every face, in the order the brain considers them: most urgent first.
@@ -347,17 +347,12 @@ export function blinkAt(time: number, reducedMotion: boolean): number {
  *
  * What it can NOT recover, and does not pretend to:
  *
- * - **The headroom figure.** `Presence` keeps only whether it was known. So a
- *   known headroom is passed through as healthy, and the worried face for a
- *   thin-but-not-breached account is reachable only from the full inputs. The
- *   alternative — inventing a number to drive a face — is the defect this whole
- *   module is built to avoid.
  * - **Which alert.** `alerting` with a `bad` tone is the platform's own
  *   shorthand for the interrupting severities (§19), so it maps to critical;
  *   `alerting` with any softer tone maps to high.
  */
 export function signalsFromPresence(
-  presence: { state: PresenceState; tone: PresenceTone; intensity: number; headroomKnown: boolean },
+  presence: Pick<Presence, 'state' | 'tone' | 'intensity' | 'riskHeadroom'>,
   extra: Partial<Pick<HeadSignals, 'micOpen' | 'speaking' | 'visionLive' | 'refused' | 'reactedWithinMs'>> = {},
 ): HeadSignals {
   const alerting = presence.state === 'alerting';
@@ -365,7 +360,9 @@ export function signalsFromPresence(
     state: presence.state,
     tone: presence.tone,
     intensity: presence.intensity,
-    riskHeadroom: presence.headroomKnown ? 1 : null,
+    riskHeadroom: typeof presence.riskHeadroom === 'number' && Number.isFinite(presence.riskHeadroom)
+      ? clamp01(presence.riskHeadroom)
+      : null,
     alertSeverity: alerting ? (presence.tone === 'bad' ? 'critical' : 'high') : null,
     feedStale: presence.state === 'degraded',
     providersReachable: presence.state === 'offline' ? 0 : 1,

@@ -17,7 +17,7 @@ evidence; it is not an independent source of serving metrics.
 | Instrument / timeframe | `GC=F` / 86,400 seconds |
 | Target horizon | 5 bars |
 | Features | 193 |
-| OOS accuracy | **57.34%** (`N=2016`) |
+| OOS accuracy | **57.34%** (`N=2016`; majority baseline **55.16%**) |
 | OOS majority baseline | **55.16%** (same window) |
 | OOS AUC | 0.582 |
 | Sharpe evidence | 1.52, `N=2016`, gate recorded as passed |
@@ -28,6 +28,21 @@ contains synthetic/flat bars and the clean-data result is below its majority
 baseline. No AUC confidence bound is recorded, so the base-rate skill gate
 refuses promotion. The 57.34% figure is evidence about these bytes, not a
 claim of deployable edge.
+
+## MTF ensemble leakage registry evidence
+
+**Leakage bug — fixed:** the historical MTF ensemble walk-forward figure of
+**99%** was spurious. The 2026-04-20 change removed base-model refitting during
+calibration and separated fit, OOF, and calibration rows. An independent review
+on 2026-10-11 found that disjoint row indices alone were insufficient: labels
+look forward five bars, so the label horizon itself must not reach the next
+partition. The MTF trainer now purges the full
+`HORIZON`/`PURGE_BARS` gap before outer OOS, walk-forward validation, base-model
+calibration, stacking OOF, and final calibration boundaries. Regression tests
+assert that the last training label ends strictly before the first holdout
+feature row. This is evidence of the separation controls, not a performance
+claim, market-data quality finding, or promotion approval; model promotion
+remains refused pending the independent stale-model and data-quality gates.
 
 ## Conflict handling
 

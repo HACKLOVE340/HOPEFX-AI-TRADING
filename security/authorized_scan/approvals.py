@@ -50,11 +50,12 @@ def _now() -> datetime:
 
 def _parse(moment: Any) -> datetime | None:
     if isinstance(moment, datetime):
-        return moment
+        return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
     if not moment:
         return None
     try:
-        return datetime.fromisoformat(str(moment))
+        parsed = datetime.fromisoformat(str(moment))
+        return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
     except (TypeError, ValueError):
         return None
 
@@ -158,6 +159,26 @@ def reject(store: Any, approval_id: str, actor: str, note: str = "") -> dict:
     return record
 
 
+def revoke(store: Any, approval_id: str, actor: str, reason: str) -> dict:
+    """Withdraw an approval before use and persist the revocation reason.
+
+    A consumed approval is immutable history and cannot be made to look
+    revoked after a scan has started. Database-backed stores append the
+    revocation to ``approval_revocations`` in the same transaction as the
+    state transition; a storage failure raises instead of falling back.
+    """
+    if not actor.strip() or not reason.strip():
+        raise ApprovalError("Revocation requires a non-empty actor and reason.")
+    try:
+        record = store.revoke_approval(approval_id, actor, reason)
+    except ApprovalError:
+        raise
+    except Exception as exc:
+        raise ApprovalError(str(exc)) from exc
+    store.audit(actor, "scan_approval_revoked", {"id": approval_id, "reason": reason})
+    return record
+
+
 def usability(record: dict | None) -> tuple[bool, str]:
     """``(True, "")`` when this approval may start exactly one run, else why not."""
     if record is None:
@@ -171,6 +192,8 @@ def usability(record: dict | None) -> tuple[bool, str]:
         return False, "Approval was rejected."
     if state == "consumed":
         return False, "Approval was already used; approvals are single-use."
+    if state == "revoked":
+        return False, "Approval was revoked."
     if state != "approved":
         return False, f"Approval is in state '{state}'."
     expires_at = _parse(record.get("expires_at"))

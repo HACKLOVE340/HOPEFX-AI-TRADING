@@ -28,6 +28,7 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pandas as pd
+import pytest
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.linear_model import LogisticRegression
 
@@ -156,6 +157,90 @@ class TestCalibrationNeverRefits:
         assert sum(fits) == 1, f"the base model was fitted {sum(fits)} times — calibration must not re-fit it"
         assert getattr(calibrated, "estimator", None) is built[0]
 
+    def test_random_forest_fit_labels_end_before_calibration_features(self):
+        """The RF's internal prefit-calibration split must embargo the full label horizon."""
+        import sklearn.ensemble
+
+        import scripts.retrain_mtf_accuracy as rma
+
+        X_train, y_train = _make_xy(100)
+        fitted_indices = []
+        calibration_indices = []
+        real_rf = sklearn.ensemble.RandomForestClassifier
+
+        def _recording_rf(*args, **kwargs):
+            kwargs["n_estimators"] = 5
+            model = real_rf(*args, **kwargs)
+            real_fit = model.fit
+
+            def _fit(X, y, **fit_kwargs):
+                fitted_indices.extend(X.index.tolist())
+                return real_fit(X, y, **fit_kwargs)
+
+            model.fit = _fit
+            return model
+
+        def _track_calibration(estimator, X_cal, y_cal):
+            calibration_indices.extend(X_cal.index.tolist())
+            return estimator
+
+        with (
+            patch.object(sklearn.ensemble, "RandomForestClassifier", _recording_rf),
+            patch.object(rma, "_calibrate_prefit", side_effect=_track_calibration),
+        ):
+            rma.train_random_forest(X_train, y_train)
+
+        assert fitted_indices and calibration_indices, "RF fit/calibration boundary was not observed"
+        assert max(fitted_indices) + rma.HORIZON < min(calibration_indices), (
+            "RF fit labels reach the calibration feature period; purge the full forecast horizon"
+        )
+
+    def test_lightgbm_calibration_rows_do_not_feed_early_stopping(self, monkeypatch):
+        """The calibration target must not also select the LightGBM iteration count."""
+        from types import ModuleType
+
+        import scripts.retrain_mtf_accuracy as rma
+
+        X_train, y_train = _make_xy(100)
+        X_future, y_future = _make_xy(12, seed=902)
+        X_future.index += len(X_train)
+        y_future.index += len(X_train)
+        state = {}
+
+        class _SpyLGBM:
+            def __init__(self, **kwargs):
+                state["model"] = self
+
+            def fit(self, X, y, **kwargs):
+                state["fit_indices"] = X.index.copy()
+                state["fit_kwargs"] = kwargs
+                return self
+
+            def predict_proba(self, X):
+                return np.column_stack([np.full(len(X), 0.4), np.full(len(X), 0.6)])
+
+        fake_lightgbm = ModuleType("lightgbm")
+        fake_lightgbm.LGBMClassifier = _SpyLGBM
+        fake_lightgbm.early_stopping = lambda *args, **kwargs: ("early_stopping", args, kwargs)
+        fake_lightgbm.log_evaluation = lambda *args, **kwargs: ("log_evaluation", args, kwargs)
+        monkeypatch.setitem(sys.modules, "lightgbm", fake_lightgbm)
+
+        def _track_calibration(estimator, X_cal, y_cal):
+            state["cal_indices"] = X_cal.index.copy()
+            state["cal_y_indices"] = y_cal.index.copy()
+            return estimator
+
+        monkeypatch.setattr(rma, "_calibrate_prefit", _track_calibration)
+        result = rma.train_lightgbm(X_train, y_train, X_future, y_future)
+
+        assert result is state["model"]
+        assert "eval_set" not in state["fit_kwargs"]
+        assert "callbacks" not in state["fit_kwargs"]
+        assert set(state["fit_indices"]).isdisjoint(state["cal_indices"])
+        assert max(state["fit_indices"]) + rma.HORIZON < min(state["cal_indices"])
+        assert set(X_future.index).isdisjoint(state["fit_indices"])
+        assert set(X_future.index).isdisjoint(state["cal_indices"])
+
     def test_the_calibrator_is_fitted_on_the_base_models_output_only(self):
         """The isotonic layer sees probabilities, never the features.
 
@@ -193,6 +278,49 @@ class TestCalibrationNeverRefits:
             f"base model's probabilities ({len(X_val)},), not the {X_val.shape} feature matrix"
         )
 
+    def test_train_xgboost_calibration_rejects_future_rows(self):
+        """Base calibration must not consume an injected future/OOF partition."""
+        import xgboost
+
+        import scripts.retrain_mtf_accuracy as rma
+
+        X_train, y_train = _make_xy(40)
+        X_future, y_future = _make_xy(8, seed=901)
+        X_future.index += len(X_train)
+        y_future.index += len(X_train)
+
+        built = []
+        calibration_inputs = []
+
+        class _SpyXGB:
+            def __init__(self, *args, **kwargs):
+                built.append(self)
+
+            def fit(self, X, y, **kwargs):
+                self.fit_index = X.index.copy()
+                return self
+
+            def predict_proba(self, X):
+                return np.column_stack([np.full(len(X), 0.4), np.full(len(X), 0.6)])
+
+        def _track_calibration(estimator, X_cal, y_cal):
+            calibration_inputs.append((X_cal.index.copy(), y_cal.index.copy()))
+            return estimator
+
+        with (
+            patch.object(xgboost, "XGBClassifier", _SpyXGB),
+            patch.object(rma, "_calibrate_prefit", side_effect=_track_calibration),
+        ):
+            rma.train_xgboost(X_train, y_train, X_future, y_future)
+
+        assert built, "no XGBClassifier was constructed"
+        assert calibration_inputs, "the base calibrator was never fitted"
+        future_indices = set(X_future.index)
+        cal_indices, cal_y_indices = calibration_inputs[0]
+        assert not future_indices.intersection(cal_indices), "future feature rows reached base calibration"
+        assert not future_indices.intersection(cal_y_indices), "future labels reached base calibration"
+        assert set(built[0].fit_index).issubset(set(X_train.index)), "base fit consumed future rows"
+
 
 # ── Test: three-way split in train_stacking_ensemble ─────────────────────────
 
@@ -221,16 +349,15 @@ class TestStackingThreeWaySplit:
 
         fit_sizes_seen = []
 
-        def _track_xgb(X_fit, y_fit, X_oof, y_oof):
+        def _track_xgb(X_fit, y_fit):
             fit_sizes_seen.append(("xgb_fit", len(X_fit)))
-            fit_sizes_seen.append(("xgb_oof", len(X_oof)))
             return _make_calibrated_mock()
 
         def _track_rf(X_fit, y_fit):
             fit_sizes_seen.append(("rf_fit", len(X_fit)))
             return _make_calibrated_mock()
 
-        def _track_lgb(X_fit, y_fit, X_oof, y_oof):
+        def _track_lgb(X_fit, y_fit):
             fit_sizes_seen.append(("lgb_fit", len(X_fit)))
             return _make_calibrated_mock()
 
@@ -241,21 +368,107 @@ class TestStackingThreeWaySplit:
         ):
             rma.train_stacking_ensemble(X_train, y_train, X_cal, y_cal)
 
-        # Same vacuity trap as the two tests above: an empty list satisfies the
-        # loop below, and the list is empty if train_stacking_ensemble stops
-        # calling its base learners at all.
         assert fit_sizes_seen, "train_stacking_ensemble trained no base learners, so nothing was checked"
 
         # Base learners must be trained on a subset of X_train, not X_cal
         cal_size = len(X_cal)
         for label, size in fit_sizes_seen:
-            assert size != cal_size or label.endswith("_oof"), (
+            assert size != cal_size, (
                 f"{label} was called with size={size} which equals X_cal size={cal_size}. "
                 "Base learners must not train on the calibration set."
             )
             # Fit set must be smaller than X_train (it's a 75% split)
             if label.endswith("_fit"):
                 assert size < len(X_train), f"{label} fit size {size} >= X_train size {len(X_train)} — no split applied"
+
+    def test_base_trainers_never_receive_oof_rows(self):
+        """Injecting future OOF rows at the trainer boundary must fail closed."""
+        import scripts.retrain_mtf_accuracy as rma
+
+        X_train, y_train = _make_xy(80)
+        X_cal, y_cal = _make_xy(20, seed=778)
+        oof_indices = set(X_train.iloc[60:].index)
+        seen_frames = []
+
+        def _guard(*args):
+            seen_frames.extend(arg for arg in args if isinstance(arg, pd.DataFrame))
+            return _make_calibrated_mock()
+
+        with (
+            patch.object(rma, "train_xgboost", side_effect=_guard),
+            patch.object(rma, "train_random_forest", side_effect=_guard),
+            patch.object(rma, "train_lightgbm", side_effect=_guard),
+        ):
+            rma.train_stacking_ensemble(X_train, y_train, X_cal, y_cal)
+
+        assert seen_frames, "no base trainer was called"
+        assert all(not oof_indices.intersection(frame.index) for frame in seen_frames), (
+            "OOF/future rows reached a base trainer; this would let future information affect stacking"
+        )
+        oof_start = X_train.index[int(len(X_train) * 0.75)]
+        latest_fit_row = max(frame.index[-1] for frame in seen_frames if not frame.empty)
+        assert latest_fit_row + rma.HORIZON < oof_start, (
+            f"the last fit label reaches row {latest_fit_row + rma.HORIZON}, "
+            f"which overlaps OOF start row {oof_start}; purge the full {rma.HORIZON}-bar horizon"
+        )
+
+    def test_purged_holdout_split_excludes_rows_whose_labels_reach_holdout(self):
+        """Purging is measured against target end dates, not just row disjointness."""
+        import scripts.retrain_mtf_accuracy as rma
+
+        X = pd.DataFrame({"feature": np.arange(100.0)}, index=pd.RangeIndex(100))
+        y = pd.Series(np.arange(100) % 2, index=X.index)
+        holdout_start = 70
+
+        X_fit, y_fit, X_holdout, y_holdout = rma._purged_holdout_split(X, y, split_at=holdout_start, gap=rma.HORIZON)
+
+        assert X_fit.index.equals(y_fit.index)
+        assert X_holdout.index.equals(y_holdout.index)
+        assert X_fit.index[-1] + rma.HORIZON < X_holdout.index[0], (
+            "fit labels must end strictly before the first holdout feature row"
+        )
+        purged_rows = set(range(X_fit.index[-1] + 1, X_holdout.index[0]))
+        assert len(purged_rows) == rma.HORIZON, "the full forecast horizon must be embargoed"
+
+    def test_purged_holdout_rejects_a_gap_shorter_than_the_label_horizon(self):
+        import scripts.retrain_mtf_accuracy as rma
+
+        X, y = _make_xy(100)
+        with pytest.raises(ValueError, match="forecast horizon"):
+            rma._purged_holdout_split(X, y, split_at=70, gap=rma.HORIZON - 1)
+
+    def test_base_fit_and_calibration_are_separated_by_the_label_horizon(self):
+        """Base calibration data starts only after all fit labels have ended."""
+        import scripts.retrain_mtf_accuracy as rma
+
+        X, y = _make_xy(100)
+        X_fit, y_fit, X_cal, y_cal = rma._split_base_calibration(X, y)
+
+        assert X_fit.index.equals(y_fit.index)
+        assert X_cal.index.equals(y_cal.index)
+        assert X_fit.index[-1] + rma.HORIZON < X_cal.index[0], (
+            "base-fit labels overlap calibration features; the horizon gap is missing"
+        )
+
+    def test_walk_forward_cv_purges_full_label_horizon_before_each_test_fold(self):
+        """Every validation feature begins strictly after the last training label ends."""
+        import scripts.retrain_mtf_accuracy as rma
+
+        X, y = _make_xy(160)
+        splits = rma.purged_walk_forward_cv(X, y, n_splits=3, purge=rma.PURGE_BARS)
+
+        assert splits, "walk-forward split produced no folds"
+        for train_idx, test_idx in splits:
+            assert train_idx[-1] + rma.HORIZON < test_idx[0], (
+                f"fold train label at {train_idx[-1] + rma.HORIZON} overlaps test feature row {test_idx[0]}"
+            )
+
+    def test_walk_forward_cv_rejects_a_purge_shorter_than_the_label_horizon(self):
+        import scripts.retrain_mtf_accuracy as rma
+
+        X, y = _make_xy(160)
+        with pytest.raises(ValueError, match="forecast horizon"):
+            rma.purged_walk_forward_cv(X, y, n_splits=3, purge=rma.HORIZON - 1)
 
     def test_meta_learner_trains_on_oof_not_cal(self):
         """

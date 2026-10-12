@@ -856,7 +856,7 @@ class ModelRegistry:
         if manifest.get("authoritative_version") == name:
             try:
                 self.authoritative_entry()
-            except (FileNotFoundError, RuntimeError, OSError) as exc:
+            except (RuntimeError, OSError) as exc:
                 return False, str(exc)
         return True, f"Integrity OK: {name}  sha256={actual[:16]}…"
 
@@ -885,9 +885,7 @@ class ModelRegistry:
         expected = entry.get("sha256")
         actual = sha256_file(artifact)
         if not isinstance(expected, str) or actual != expected:
-            raise RuntimeError(
-                f"authoritative model identity refused: {CHECKSUM_MISMATCH_MARKER} for {name!r}"
-            )
+            raise RuntimeError(f"authoritative model identity refused: {CHECKSUM_MISMATCH_MARKER} for {name!r}")
 
         # A second record for the same bytes is historical evidence only.  It
         # is unsafe if it silently supplies a different metric or serving
@@ -903,8 +901,7 @@ class ModelRegistry:
                     conflicts[field] = (left, right)
             if conflicts and other.get("authoritative") is not False:
                 raise RuntimeError(
-                    f"authoritative model identity refused: {other_name!r} contradicts "
-                    f"{name!r} for {sorted(conflicts)}"
+                    f"authoritative model identity refused: {other_name!r} contradicts {name!r} for {sorted(conflicts)}"
                 )
         return dict(entry)
 
@@ -916,7 +913,7 @@ class ModelRegistry:
             return False, "No active model in registry"
         try:
             authoritative = self.authoritative_entry()
-        except (FileNotFoundError, RuntimeError, OSError) as exc:
+        except (RuntimeError, OSError) as exc:
             return False, str(exc)
         if authoritative.get("name", active) != active:
             return False, f"authoritative model {authoritative.get('name')} differs from active {active}"
@@ -991,7 +988,7 @@ class ModelRegistry:
         if manifest.get("authoritative_version"):
             try:
                 self.authoritative_entry()
-            except (FileNotFoundError, RuntimeError, OSError) as exc:
+            except (RuntimeError, OSError) as exc:
                 authority_error = str(exc)
 
         return {
@@ -1062,12 +1059,26 @@ class ModelRegistry:
     # ── Queries ───────────────────────────────────────────────────────────────
 
     def active_version(self) -> dict[str, Any] | None:
-        """Return the active version entry, or None."""
+        """Return the serving version only when its state is explicitly active.
+
+        ``active_version`` is a serving pointer, not merely a name lookup. A
+        quarantined, retired, or otherwise non-active entry must never be
+        returned as eligible inference evidence, even if stale registry data
+        still names it in the pointer.
+        """
         manifest = self._load()
         name = manifest.get("active_version")
         if not name:
             return None
-        return manifest["versions"].get(name)
+        entry = manifest["versions"].get(name)
+        if not entry or not is_active_state(entry.get("state")):
+            logger.error(
+                "ModelRegistry: refusing non-active serving pointer %r (state=%r)",
+                name,
+                entry.get("state") if entry else None,
+            )
+            return None
+        return entry
 
     def active_path(self) -> Path | None:
         """Return the resolved active artifact path, independent of process cwd."""

@@ -56,7 +56,7 @@ MODELS_DIR = PROJECT_ROOT / "ml" / "saved_models"
 HORIZON = 5
 OOS_YEARS = 8
 MIN_MOVE_ATR = 0.25
-PURGE_BARS = 5  # bars to purge between train/test in walk-forward
+PURGE_BARS = HORIZON  # every temporal boundary must purge the full forward-label horizon
 N_SPLITS = 8
 ABSTAIN_THRESHOLD = 0.55  # only trade when confidence > this
 # Approximate total dataset years used when deriving positional OOS fraction
@@ -307,6 +307,11 @@ def purged_walk_forward_cv(
     Walk-forward CV with purge gap to prevent lookahead leakage.
     Each fold: train on [0..split_end-purge], test on [split_end..next_split].
     """
+    if isinstance(purge, bool) or not isinstance(purge, (int, np.integer)) or int(purge) < HORIZON:
+        raise ValueError(f"purge must be at least the {HORIZON}-bar forecast horizon")
+    if len(X) != len(y):
+        raise ValueError("X and y must contain the same number of rows")
+    purge = int(purge)
     n = len(X)
     fold_size = n // (n_splits + 1)
     splits = []
@@ -325,8 +330,55 @@ def purged_walk_forward_cv(
 # ── Model training ────────────────────────────────────────────────────────────
 
 
-def train_xgboost(X_train, y_train, X_test, y_test):
+def _purged_holdout_split(X, y, *, split_at: int, gap: int = PURGE_BARS):
+    """Split chronologically and omit training rows whose forward labels reach holdout.
+
+    ``split_at`` is the first positional row in the future/holdout partition.
+    Since the label at bar ``t`` uses outcomes through ``t + HORIZON``, the
+    ``gap`` rows immediately before that boundary are excluded from both sets.
+    """
+    if len(X) != len(y):
+        raise ValueError("X and y must contain the same number of rows")
+    split_at = int(split_at)
+    if isinstance(gap, bool) or not isinstance(gap, (int, np.integer)) or int(gap) < HORIZON:
+        raise ValueError(f"purge gap must be at least the {HORIZON}-bar forecast horizon")
+    gap = int(gap)
+    if split_at < 1 or split_at >= len(X):
+        raise ValueError("holdout split must leave non-empty train and holdout partitions")
+    fit_end = split_at - gap
+    if fit_end <= 0:
+        raise ValueError("purge gap leaves an empty training partition")
+
+    return (
+        X.iloc[:fit_end],
+        y.iloc[:fit_end],
+        X.iloc[split_at:],
+        y.iloc[split_at:],
+    )
+
+
+def _split_base_calibration(X_train, y_train):
+    """Reserve the tail of the fit partition for prefit calibration.
+
+    The returned calibration rows must come from the fit partition itself:
+    OOF and final calibration rows are future information for a base learner
+    and must never be used for model selection or probability calibration.
+    """
+    if len(X_train) < 2:
+        raise ValueError("at least two fit rows are required for leakage-safe calibration")
+    cal_split = min(len(X_train) - 1, max(1, int(len(X_train) * 0.80)))
+    return _purged_holdout_split(
+        X_train,
+        y_train,
+        split_at=cal_split,
+        gap=PURGE_BARS,
+    )
+
+
+def train_xgboost(X_train, y_train, X_test=None, y_test=None):
     from xgboost import XGBClassifier
+
+    X_fit, y_fit, X_cal, y_cal = _split_base_calibration(X_train, y_train)
 
     model = XGBClassifier(
         n_estimators=500,
@@ -343,16 +395,11 @@ def train_xgboost(X_train, y_train, X_test, y_test):
         random_state=42,
         n_jobs=-1,
     )
-    model.fit(
-        X_train,
-        y_train,
-        eval_set=[(X_test, y_test)],
-        verbose=False,
-    )
-    # _calibrate_prefit: model is already trained; calibrator is fitted on X_test/y_test
-    # without re-training the base model.  cv=3 caused the XGBoost to be re-fitted
-    # on sub-splits of the test fold, producing spuriously high CV accuracy (data leakage).
-    return _calibrate_prefit(model, X_test, y_test)
+    # X_test/y_test are retained for call compatibility but intentionally not
+    # consumed: in stacking they are OOF rows and therefore future information
+    # for this base learner.  Calibration uses only the internal fit tail.
+    model.fit(X_fit, y_fit, verbose=False)
+    return _calibrate_prefit(model, X_cal, y_cal)
 
 
 def train_random_forest(X_train, y_train):
@@ -367,17 +414,25 @@ def train_random_forest(X_train, y_train):
         random_state=42,
         n_jobs=-1,
     )
-    # Reserve last 20% of training data for calibration to avoid fitting
-    # the calibrator on the same data used to train the base model.
+    # Reserve the tail of the training partition for calibration, with a full
+    # forecast-horizon embargo so fit labels cannot reach calibration features.
     cal_split = max(1, int(len(X_train) * 0.80))
-    model.fit(X_train.iloc[:cal_split], y_train.iloc[:cal_split])
+    X_fit, y_fit, X_cal, y_cal = _purged_holdout_split(
+        X_train,
+        y_train,
+        split_at=cal_split,
+        gap=PURGE_BARS,
+    )
+    model.fit(X_fit, y_fit)
     # _calibrate_prefit: model is already fitted; no re-training during calibration.
-    return _calibrate_prefit(model, X_train.iloc[cal_split:], y_train.iloc[cal_split:])
+    return _calibrate_prefit(model, X_cal, y_cal)
 
 
-def train_lightgbm(X_train, y_train, X_test, y_test):
+def train_lightgbm(X_train, y_train, X_test=None, y_test=None):
     try:
         import lightgbm as lgb
+
+        X_fit, y_fit, X_cal, y_cal = _split_base_calibration(X_train, y_train)
 
         model = lgb.LGBMClassifier(
             n_estimators=500,
@@ -394,14 +449,11 @@ def train_lightgbm(X_train, y_train, X_test, y_test):
             n_jobs=-1,
             verbose=-1,
         )
-        model.fit(
-            X_train,
-            y_train,
-            eval_set=[(X_test, y_test)],
-            callbacks=[lgb.early_stopping(50, verbose=False), lgb.log_evaluation(-1)],
-        )
-        # _calibrate_prefit: model is already fitted; prevents data leakage via re-training.
-        return _calibrate_prefit(model, X_test, y_test)
+        # Keep the estimator count fixed: X_cal/y_cal are reserved exclusively
+        # for probability calibration, not early-stopping/model-selection
+        # feedback. X_test/y_test are OOF rows in stacking and are never used.
+        model.fit(X_fit, y_fit)
+        return _calibrate_prefit(model, X_cal, y_cal)
     except ImportError:
         logger.warning("LightGBM not available — skipping")
         return None
@@ -432,11 +484,15 @@ def train_stacking_ensemble(X_train, y_train, X_cal, y_cal):
     """
     from sklearn.linear_model import LogisticRegression
 
-    # Split training data into fit (60%) and OOF (20%) portions.
-    # X_cal (20%) is passed in from the caller and is never seen here.
+    # Split training data into fit (about 60%) and OOF (about 20%) portions,
+    # purging the horizon immediately before OOF. X_cal remains future holdout.
     oof_split = max(1, int(len(X_train) * 0.75))  # 75% fit, 25% OOF within X_train
-    X_fit, y_fit = X_train.iloc[:oof_split], y_train.iloc[:oof_split]
-    X_oof, y_oof = X_train.iloc[oof_split:], y_train.iloc[oof_split:]
+    X_fit, y_fit, X_oof, y_oof = _purged_holdout_split(
+        X_train,
+        y_train,
+        split_at=oof_split,
+        gap=PURGE_BARS,
+    )
 
     logger.info(
         "Stacking split: fit=%d  oof=%d  cal=%d",
@@ -445,15 +501,17 @@ def train_stacking_ensemble(X_train, y_train, X_cal, y_cal):
         len(X_cal),
     )
 
-    # Train base learners on X_fit only — they never see X_oof or X_cal
+    # Train base learners on X_fit only — they never see X_oof or X_cal.
+    # The optional evaluation arguments are deliberately omitted so future OOF
+    # rows cannot influence early stopping or calibration.
     logger.info("Training XGBoost base learner (fit set)…")
-    xgb_model = train_xgboost(X_fit, y_fit, X_oof, y_oof)
+    xgb_model = train_xgboost(X_fit, y_fit)
 
     logger.info("Training RandomForest base learner (fit set)…")
     rf_model = train_random_forest(X_fit, y_fit)
 
     logger.info("Training LightGBM base learner (fit set)…")
-    lgb_model = train_lightgbm(X_fit, y_fit, X_oof, y_oof)
+    lgb_model = train_lightgbm(X_fit, y_fit)
 
     base_learners = [m for m in [xgb_model, rf_model, lgb_model] if m is not None]
 
@@ -584,23 +642,39 @@ def main() -> int:
         dates = pd.Series(fake_dates, index=X.index)
 
     cutoff = dates.max() - pd.DateOffset(years=OOS_YEARS)
-    train_mask = np.asarray(dates < cutoff)
     oos_mask = np.asarray(dates >= cutoff)
-
-    X_train = X.iloc[train_mask]
-    y_train = y.iloc[train_mask]
-    X_oos = X.iloc[oos_mask]
-    y_oos = y.iloc[oos_mask]
+    oos_positions = np.flatnonzero(oos_mask)
+    if not len(oos_positions):
+        logger.error("The selected OOS period contains no rows")
+        return 1
+    split_at = int(oos_positions[0])
+    expected_oos_positions = np.arange(split_at, len(X))
+    if not np.array_equal(oos_positions, expected_oos_positions):
+        logger.error("The selected OOS period is not a contiguous trailing partition")
+        return 1
+    try:
+        X_train, y_train, X_oos, y_oos = _purged_holdout_split(
+            X,
+            y,
+            split_at=split_at,
+            gap=PURGE_BARS,
+        )
+    except ValueError as exc:
+        logger.error("Cannot construct a purged train/OOS split: %s", exc)
+        return 1
 
     dates_arr = pd.Series(dates.values if hasattr(dates, "values") else dates, index=range(len(dates)))
+    train_dates = dates_arr.iloc[: len(X_train)]
+    oos_dates = dates_arr.iloc[split_at:]
     logger.info(
-        "Train: %d bars (%s → %s)  OOS: %d bars (%s → %s)",
+        "Train: %d bars (%s → %s)  purge=%d bars  OOS: %d bars (%s → %s)",
         len(X_train),
-        dates_arr[train_mask].min().strftime("%Y-%m-%d"),
-        dates_arr[train_mask].max().strftime("%Y-%m-%d"),
+        train_dates.min().strftime("%Y-%m-%d"),
+        train_dates.max().strftime("%Y-%m-%d"),
+        split_at - len(X_train),
         len(X_oos),
-        dates_arr[oos_mask].min().strftime("%Y-%m-%d"),
-        dates_arr[oos_mask].max().strftime("%Y-%m-%d"),
+        oos_dates.min().strftime("%Y-%m-%d"),
+        oos_dates.max().strftime("%Y-%m-%d"),
     )
 
     # 5. Scale features
@@ -636,8 +710,12 @@ def main() -> int:
         # Reserve last 20% of training fold for calibration — avoids data leakage
         # (previously cv=3 on Xte caused model to re-train on the test set itself)
         cal_split = max(1, int(len(Xtr) * 0.80))
-        Xtr_fit, ytr_fit = Xtr.iloc[:cal_split], ytr.iloc[:cal_split]
-        Xtr_cal, ytr_cal = Xtr.iloc[cal_split:], ytr.iloc[cal_split:]
+        Xtr_fit, ytr_fit, Xtr_cal, ytr_cal = _purged_holdout_split(
+            Xtr,
+            ytr,
+            split_at=cal_split,
+            gap=PURGE_BARS,
+        )
 
         fold_xgb = XGBClassifier(
             n_estimators=300,
@@ -686,10 +764,12 @@ def main() -> int:
     logger.info("Training final stacking ensemble…")
     # Use last 20% of train as calibration set for stacking
     cal_split = int(len(X_train_sel) * 0.8)
-    X_fit = X_train_sel.iloc[:cal_split]
-    y_fit = y_train.iloc[:cal_split]
-    X_cal = X_train_sel.iloc[cal_split:]
-    y_cal = y_train.iloc[cal_split:]
+    X_fit, y_fit, X_cal, y_cal = _purged_holdout_split(
+        X_train_sel,
+        y_train,
+        split_at=cal_split,
+        gap=PURGE_BARS,
+    )
 
     base_learners, meta_model = train_stacking_ensemble(X_fit, y_fit, X_cal, y_cal)
 

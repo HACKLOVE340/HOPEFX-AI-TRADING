@@ -1,3 +1,4 @@
+import { APP_Z_INDEX } from '../lib/layers';
 /**
  * ConfirmDialog — accessible modal confirmation replacing window.confirm().
  *
@@ -151,7 +152,7 @@ export const ConfirmDialogProvider: React.FC<{ children: React.ReactNode }> = ({
           aria-modal="true"
           aria-labelledby="confirm-title"
           style={{
-            position: 'fixed', inset: 0, zIndex: 10000,
+            position: 'fixed', inset: 0, zIndex: APP_Z_INDEX.modal,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(4px)',
             animation: 'fadeIn 0.15s ease',

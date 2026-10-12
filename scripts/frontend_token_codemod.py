@@ -73,10 +73,10 @@ SRC = REPO / "frontend" / "src"
 # Verified against frontend/src/index.css by --selftest, which fails if any
 # mapping stops being exact — a token whose palette is retuned must drop out of
 # this table rather than silently start moving 697 call sites.
+# Removed 2026-10-11: --bull and --bear were retuned by the approved colour design
+# (now #22c55e and #f43f5e). The old literals are reported, not repointed.
 EXACT: dict[str, str] = {
     "#7dd3fc": "--info",
-    "#00e676": "--bull",
-    "#ff1744": "--bear",
     "#42d392": "--ok",
     "#f5b84b": "--degraded",
     "#f36d78": "--failed",
@@ -98,26 +98,28 @@ EXACT: dict[str, str] = {
 # Each entry records the token value it was approved against. A further retune
 # fails --selftest, and the entry must be decided again rather than moving call
 # sites silently.
+# Re-approved 2026-10-11 against the current dark stylesheet (owner decision: keep the
+# new colour design). Literal keys are unchanged; approved values now track the tokens.
 APPROVED_OPTION_A: dict[str, tuple[str, str]] = {
-    "#080c14": ("--bg", "#05070d"),
-    "#0d1421": ("--surface", "#0a0e18"),
-    "#111827": ("--raised", "#0f1523"),
-    "#05070c": ("--sunken", "#020408"),
-    "#1e2d3d": ("--border", "#1b2433"),
-    "#2b3f56": ("--border-strong", "#2a3648"),
-    "#16222f": ("--hairline", "#121926"),
-    "#141c2b": ("--surface-hover", "#131a28"),
-    "#e2e8f0": ("--text", "#dbe3ee"),
-    "#f8fafc": ("--text-strong", "#f7f9fc"),
-    "#94a3b8": ("--text-dim", "#93a1b5"),
-    "#64748b": ("--text-muted", "#7286a0"),
-    "#56627a": ("--text-faint", "#5b6d86"),
-    "#00d4ff": ("--accent", "#f0b429"),
-    "#60a5fa": ("--link", "#7cc0ff"),
-    "#38bdf8": ("--focus", "#58b6ff"),
-    "#4ade80": ("--gain", "#3ddc97"),
-    "#f87171": ("--loss", "#ff5c6c"),
-    "#fbbf24": ("--warn", "#f5b84b"),
+    "#080c14": ("--bg", "#0e1013"),
+    "#0d1421": ("--surface", "#14171b"),
+    "#111827": ("--raised", "#1a1e24"),
+    "#05070c": ("--sunken", "#0a0c0f"),
+    "#1e2d3d": ("--border", "#23272e"),
+    "#2b3f56": ("--border-strong", "#343a43"),
+    "#16222f": ("--hairline", "#1b1f24"),
+    "#141c2b": ("--surface-hover", "#1d2127"),
+    "#e2e8f0": ("--text", "#e9eaec"),
+    "#f8fafc": ("--text-strong", "#f7f8f9"),
+    "#94a3b8": ("--text-dim", "#a8adb5"),
+    "#64748b": ("--text-muted", "#7a8087"),
+    "#56627a": ("--text-faint", "#6e7681"),
+    "#00d4ff": ("--accent", "#c9a96a"),
+    "#60a5fa": ("--link", "#d9be8c"),
+    "#38bdf8": ("--focus", "#e3c584"),
+    "#4ade80": ("--gain", "#2fbf71"),
+    "#f87171": ("--loss", "#e5484d"),
+    "#fbbf24": ("--warn", "#f5a524"),
 }
 
 # The mapping the rewrite uses: the exact entries plus the approved retunes.

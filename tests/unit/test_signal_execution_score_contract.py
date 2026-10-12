@@ -41,6 +41,7 @@ async def test_invalid_score_never_reaches_risk_or_execution(monkeypatch, grade,
             "direction": "BUY",
             "signal_grade": grade,
             "signal_strength_score": score,
+            "prediction_measured": True,
         },
     )
     risk.assert_not_awaited()
@@ -59,7 +60,13 @@ async def test_valid_score_reaches_execution(monkeypatch):
     await se._execute_if_approved(
         SimpleNamespace(broker=object(), risk_manager=object()),
         "XAUUSD",
-        {"direction": "BUY", "signal_grade": "GOOD", "signal_strength_score": 0.8},
+        {
+            "direction": "BUY",
+            "signal_grade": "GOOD",
+            "signal_strength_score": 0.8,
+            # Auto-trade requires a measured, quality-gated model result.
+            "prediction_measured": True,
+        },
     )
     execute.assert_awaited_once()
 
@@ -78,7 +85,12 @@ async def test_invalid_threshold_blocks_execution(monkeypatch, threshold):
     await se._execute_if_approved(
         SimpleNamespace(broker=object(), risk_manager=object()),
         "XAUUSD",
-        {"direction": "BUY", "signal_grade": "STRONG", "signal_strength_score": 0.9},
+        {
+            "direction": "BUY",
+            "signal_grade": "STRONG",
+            "signal_strength_score": 0.9,
+            "prediction_measured": True,
+        },
     )
     risk.assert_not_awaited()
     execute.assert_not_awaited()

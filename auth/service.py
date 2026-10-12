@@ -41,14 +41,19 @@ logger = logging.getLogger(__name__)
 # Stores jti (JWT ID) of revoked access tokens until their natural expiry.
 
 
+class TokenRevocationUnavailable(RuntimeError):
+    """Raised when a JWT's revocation status cannot be established safely."""
+
+
 class _TokenBlacklist:
     """
     Thin wrapper around Redis for access-token revocation.
-    Falls back to an in-memory set when Redis is unavailable.
 
     Connection is attempted lazily on first use and retried at most once
     every _RETRY_INTERVAL_S seconds so a Redis restart is picked up without
-    requiring an application restart.
+    requiring an application restart. Revocation checks fail closed when the
+    shared store cannot answer; process-local memory is only authoritative for
+    JTIs this process already recorded.
     """
 
     _RETRY_INTERVAL_S: float = 30.0
@@ -100,10 +105,10 @@ class _TokenBlacklist:
     def revoke(self, jti: str, ttl_seconds: int) -> None:
         """Mark a token JTI as revoked for ttl_seconds.
 
-        A shared-store write failure degrades to this process's memory, which
-        revokes the token *here* and nowhere else. Under more than one worker
-        the token stays live on every other one, so the caller's "signed out"
-        is only partly true — hence ERROR, not a suppressed exception (F248).
+        A shared-store write failure is not reported as success: local memory
+        is retained for this process, then the caller is told that revocation
+        is unavailable so it cannot claim a multi-worker logout that did not
+        happen.
         """
         self._try_connect()
         if self._redis:
@@ -113,24 +118,21 @@ class _TokenBlacklist:
             except Exception as exc:
                 logger.error(
                     "Token revocation could not be written to the shared store (%s); "
-                    "the token is revoked in this process ONLY and remains valid on other workers",
+                    "refusing to report the token as durably revoked",
                     exc,
                 )
         self._mem.add(jti)
+        raise TokenRevocationUnavailable(
+            "Token revocation state is unavailable; the token may still be active"
+        )
 
     def is_revoked(self, jti: str) -> bool:
         """Whether this JTI has been revoked.
 
-        The in-memory set is authoritative only for a process that has never
-        reached the shared store. Once Redis has been serving, the JTIs live
-        there and this set is empty — so a read failure returns False and a
-        REVOKED TOKEN IS TREATED AS VALID.
-
-        That is fail-open, and it is deliberate for now: failing closed would
-        sign every user out during a Redis blip. Which side to fail on is an
-        owner decision, filed rather than taken here. What is not optional is
-        saying so: at DEBUG the one moment revocation stops working is the one
-        moment nobody is told.
+        If Redis cannot answer, a JTI absent from process-local memory has an
+        unknown revocation status. Returning ``False`` here would treat a token
+        revoked by another worker as valid, so the check raises and callers
+        must reject the request or surface a temporary authentication outage.
         """
         self._try_connect()
         if self._redis:
@@ -139,11 +141,19 @@ class _TokenBlacklist:
             except Exception as exc:
                 logger.error(
                     "Could not check token revocation against the shared store (%s); "
-                    "falling back to this process's memory, so a token revoked elsewhere "
-                    "will be accepted as valid",
+                    "refusing to accept an unknown token state",
                     exc,
                 )
-        return jti in self._mem
+                if jti in self._mem:
+                    return True
+                raise TokenRevocationUnavailable(
+                    "Token revocation state is unavailable; refusing the request"
+                ) from exc
+        if jti in self._mem:
+            return True
+        raise TokenRevocationUnavailable(
+            "Token revocation store is unavailable; refusing the request"
+        )
 
 
 _blacklist = _TokenBlacklist()
@@ -232,43 +242,31 @@ def _get_fernet():
 
 
 def encrypt_totp_secret(plain: str) -> str:
-    """Encrypt a TOTP secret for DB storage.
+    """Encrypt a TOTP secret for database storage.
 
-    Returns base64 ciphertext, or — when ``CONFIG_ENCRYPTION_KEY`` is unset or
-    unusable — **the plaintext**, which the caller then writes to the database.
-
-    `config/startup_validator.py` requires that key for production, so this is
-    a misconfiguration path rather than a certain hole. It is still announced
-    at ERROR: a database leak in this state hands over every user's TOTP
-    secret, which is the entire second factor, and the caller's column comment
-    says "encrypted at rest". The previous code carried the comment
-    ``# fallback: store plain (warn in logs)`` and wrote no warning anywhere —
-    a control described in a comment and implemented nowhere (F176).
-
-    Whether enrolment should instead REFUSE without a key is a posture decision
-    for the owner, filed rather than taken here.
+    TOTP secrets are bearer credentials. Falling back to plaintext would make
+    a database read equivalent to bypassing the second factor, so enrolment is
+    refused when the encryption key is not configured.
     """
     f = _get_fernet()
-    if f:
-        return f.encrypt(plain.encode()).decode()
-    logger.error(
-        "TOTP secret stored UNENCRYPTED: CONFIG_ENCRYPTION_KEY is unset or unusable, so the "
-        "second factor is only as safe as the database. Set it (>=32 chars) and re-enrol affected users."
-    )
-    return plain
+    if f is None:
+        raise RuntimeError(
+            "CONFIG_ENCRYPTION_KEY is required before storing a TOTP secret; refusing plaintext storage"
+        )
+    return f.encrypt(plain.encode()).decode()
 
 
 def decrypt_totp_secret(stored: str) -> str:
-    """Decrypt a stored TOTP secret. Returns plain text."""
+    """Decrypt a stored TOTP secret, refusing plaintext or invalid ciphertext."""
     f = _get_fernet()
-    if f:
-        try:
-            return f.decrypt(stored.encode()).decode()
-        except Exception:
-            logger.debug("decrypt_totp_secret: decryption failed (may be plain)", exc_info=True)
-            # May already be plain (migration case)
-            return stored
-    return stored
+    if f is None:
+        raise RuntimeError(
+            "CONFIG_ENCRYPTION_KEY is required before reading a TOTP secret; refusing unverified plaintext"
+        )
+    try:
+        return f.decrypt(stored.encode()).decode()
+    except Exception as exc:
+        raise ValueError("Stored TOTP secret is not valid encrypted data") from exc
 
 
 # ── Password hashing ─────────────────────────────────────────────────────────
@@ -792,6 +790,8 @@ class AuthService:
                 if jti:
                     ttl = max(0, exp - int(_now().timestamp()))
                     revoke_access_token(jti, ttl + 60)  # +60s buffer
+            except TokenRevocationUnavailable:
+                raise
             except Exception as _exc:
                 # Expired or invalid — already unusable, no need to blacklist.
                 logger.debug("refresh: old access token not blacklisted: %s", _exc)
@@ -840,6 +840,8 @@ class AuthService:
                 if jti:
                     ttl = max(0, exp - int(_now().timestamp()))
                     revoke_access_token(jti, ttl + 60)  # +60s buffer
+            except TokenRevocationUnavailable:
+                raise
             except Exception as _exc:
                 logger.debug("Suppressed exception: %s", _exc)  # expired or invalid — no need to blacklist
 
@@ -913,11 +915,11 @@ class AuthService:
             if not user:
                 return False, "User not found", None
             secret = generate_totp_secret()
-            # Encrypted at rest ONLY when CONFIG_ENCRYPTION_KEY is configured;
-            # without it `encrypt_totp_secret` returns the plaintext and logs
-            # at ERROR. The bare "encrypted at rest" this comment used to carry
-            # was true of the intent and not of every deployment.
-            user.totp_secret = encrypt_totp_secret(secret)
+            try:
+                user.totp_secret = encrypt_totp_secret(secret)
+            except RuntimeError:
+                logger.error("2FA setup refused because TOTP encryption is unavailable")
+                return False, "2FA setup unavailable: encryption is not configured", None
             user.totp_enabled = False  # not active until confirmed
             session.commit()
             uri = get_totp_uri(secret, user.email)

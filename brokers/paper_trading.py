@@ -44,6 +44,8 @@ def _consistent_account(method):
 
     @wraps(method)
     def guarded(self, *args, **kwargs):
+        if getattr(self, "_persistence_failed", False):
+            raise RuntimeError("Paper account persistence is unavailable; refusing operation")
         if (self._redis_state is not None or self._api_workers() > 1) and not getattr(
             self._consistency_depth, "value", 0
         ):
@@ -238,6 +240,25 @@ class SlippageModel:
         return max(fill, 1e-8)
 
 
+# A datetime stamp holds microseconds, so a restored quote can differ from its exact
+# float stamp by at most half a microsecond. Anything under 1 µs is the same tick.
+_STAMP_MATCH_TOLERANCE = 1e-6
+
+
+def _stamps_match(a: float | None, b: float | None) -> bool:
+    return a is not None and b is not None and abs(a - b) <= _STAMP_MATCH_TOLERANCE
+
+
+def _tick_stamp_seconds(tick) -> float | None:
+    """A tick's timestamp as epoch seconds, whether stored as float or datetime."""
+    stamp = getattr(tick, "timestamp", None)
+    if isinstance(stamp, datetime):
+        stamp = stamp.timestamp()
+    if isinstance(stamp, bool) or not isinstance(stamp, (int, float)):
+        return None
+    return float(stamp)
+
+
 class PaperTradingBroker(BrokerConnector):
     """
     Paper trading broker for testing.
@@ -409,6 +430,7 @@ class PaperTradingBroker(BrokerConnector):
         # loses all open paper positions, making P&L tracking unreliable.
         self._redis_state = None
         self._suspend_redis_writes = False
+        self._persistence_failed = False
         self._consistency_depth = threading.local()
         self._init_redis_state()
 
@@ -620,7 +642,7 @@ class PaperTradingBroker(BrokerConnector):
             if tick is not None:
                 tick_stamp = tick.timestamp
                 tick_stamp = tick_stamp.timestamp() if isinstance(tick_stamp, datetime) else tick_stamp
-                if tick_stamp == stamp:
+                if _stamps_match(tick_stamp, stamp):
                     quote.update(bid=tick.bid, ask=tick.ask)
             market_state.append(quote)
         return {
@@ -713,15 +735,23 @@ class PaperTradingBroker(BrokerConnector):
         """Persist the cash balance after it moves.
 
         Called from the only two places that move it — commission and realised
-        P&L on close. Persistence must never be able to break a fill, so any
-        failure is logged and swallowed, exactly as position persistence does.
+        P&L on close. A fill has already happened by the time this side effect
+        runs, so a Redis outage must not raise into the execution caller (there
+        is no safe way to un-fill it). Mark the broker unhealthy instead; the
+        account-operation guard then refuses subsequent operations until the
+        account can be restored. Coherent snapshot commits still remain
+        fail-closed in ``invoke_consistent``.
         """
         if self._redis_state is None or self._suspend_redis_writes:
             return
         try:
             self._redis_state.save_balance(self.balance)
         except Exception as exc:
-            logger.warning("PaperTradingBroker: Redis save_balance failed: %s", exc)
+            self._persistence_failed = True
+            logger.error(
+                "PaperTradingBroker: Redis save_balance failed; refusing subsequent paper operations: %s",
+                exc,
+            )
 
     def _restore_state_from_redis(self, *, log_restored: bool = True) -> None:
         """Reload balance, open orders and positions from Redis after a restart.
@@ -1013,7 +1043,7 @@ class PaperTradingBroker(BrokerConnector):
                     if accepted is not None and symbol in self._fed_symbols:
                         stamp = getattr(accepted, "timestamp", None)
                         stamp = stamp.timestamp() if isinstance(stamp, datetime) else stamp
-                        if stamp == self._price_timestamps.get(symbol):
+                        if _stamps_match(stamp, self._price_timestamps.get(symbol)):
                             _live_bid = float(accepted.bid)
                             _live_ask = float(accepted.ask)
             except Exception as _exc:
@@ -1329,7 +1359,13 @@ class PaperTradingBroker(BrokerConnector):
             fresh = self._price_feed.get_last_price(
                 symbol.replace("/", "").replace("_", "")
             ) or self._price_feed.get_last_price(symbol)
-            if fresh is not None and (tick is None or getattr(fresh, "timestamp", 0) >= getattr(tick, "timestamp", 0)):
+            # Compare in one unit. A float stamp against a datetime raised TypeError
+            # here, which silently dropped the live quote and filled at mid.
+            fresh_stamp = _tick_stamp_seconds(fresh)
+            held_stamp = _tick_stamp_seconds(tick)
+            if fresh is not None and (
+                tick is None or held_stamp is None or (fresh_stamp is not None and fresh_stamp >= held_stamp)
+            ):
                 tick = fresh
         return tick
 
@@ -1730,7 +1766,9 @@ class PaperTradingBroker(BrokerConnector):
                 try:
                     self._redis_state.save_equity_point(*point)
                 except Exception as exc:
-                    logger.warning("PaperTradingBroker: Redis equity snapshot failed: %s", exc)
+                    self._persistence_failed = True
+                    logger.error("PaperTradingBroker: Redis equity snapshot failed; refusing paper account: %s", exc)
+                    raise RuntimeError("Paper account equity persistence failed") from exc
         return info
 
     async def get_account(self) -> "AccountInfo":
@@ -1978,7 +2016,12 @@ class PaperTradingBroker(BrokerConnector):
                 try:
                     self._redis_state.remove_position(symbol)
                 except Exception as exc:
-                    logger.error("Closed paper position not removed from persistence: %s", type(exc).__name__)
+                    self._persistence_failed = True
+                    logger.error(
+                        "Closed paper position not removed from persistence; refusing paper account: %s",
+                        type(exc).__name__,
+                    )
+                    raise RuntimeError("Paper position persistence failed") from exc
             if quantity <= 0:
                 return
 
@@ -2054,7 +2097,9 @@ class PaperTradingBroker(BrokerConnector):
                     }
                 )
             except Exception as _rse:
-                logger.warning("PaperTradingBroker: Redis save_position failed: %s", _rse)
+                self._persistence_failed = True
+                logger.error("PaperTradingBroker: Redis save_position failed; refusing paper account: %s", _rse)
+                raise RuntimeError("Paper position persistence failed") from _rse
 
     def _sync_model_outcomes(self) -> None:
         """Publish an isolated measured paper view; no live recovery mutation."""

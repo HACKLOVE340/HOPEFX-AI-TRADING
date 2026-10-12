@@ -8,6 +8,7 @@
  *   const { theme, toggle } = useTheme();
  */
 
+import { invalidateTokenColorCache } from '../lib/tokenColor';
 import React, {
   createContext,
   useCallback,
@@ -51,6 +52,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const applyTheme = useCallback((t: Theme) => {
     document.documentElement.setAttribute('data-theme', t);
+    invalidateTokenColorCache();
     try {
       localStorage.setItem(STORAGE_KEY, t);
     } catch {

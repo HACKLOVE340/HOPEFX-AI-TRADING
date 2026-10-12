@@ -7,6 +7,7 @@
 import axios, { type AxiosInstance } from 'axios';
 import { useStore } from '../store';
 import { getApiBase } from '../lib/utils';
+import type { HubChatContext } from '../hub/chatContext';
 
 // `?? '/api'` here resolved an empty VITE_API_URL to '' rather than '/api',
 // which makes axios resolve every path against the page origin. See getApiBase.
@@ -661,6 +662,7 @@ export const aiCoreApi = {
   generate:       (payload: { prompt: string; role?: string; label?: string }) =>
     api.post('/safe-platform/generate', payload),
   generateJobs:   ()               => api.get('/safe-platform/generate/jobs'),
+  supervisorTasks: ()              => api.get('/safe-platform/supervisor/tasks'),
   cancelGenerate: (jobId: string)  => api.post(`/safe-platform/generate/${jobId}/cancel`, {}),
 };
 
@@ -1704,12 +1706,14 @@ async function _streamChatRequest(
   generationId: string | undefined,
   onEvent: (event: AIChatStreamEvent) => void | Promise<void>,
   signal?: AbortSignal,
+  hubContext?: HubChatContext,
 ): Promise<void> {
   const body = {
     message,
     session_id: sessionId,
     ...(images && images.length ? { images } : {}),
     ...(generationId ? { generation_id: generationId } : {}),
+    ...(hubContext ? { hub_context: hubContext } : {}),
   };
 
   const requestOnce = async (bearer: string | null, csrf: string | null): Promise<Response> => {
@@ -1795,12 +1799,12 @@ export const aiAssistantApi = {
    *  model on a CPU — and the backend caps a turn at CHAT_TIMEOUT_S (90 s by
    *  default), so the client allows that plus headroom. Images go to the
    *  vision chain; each is `{ media_type, data_b64 }`, at most four. */
-  send:         (message: string, sessionId?: string, images?: ChatImagePayload[], generationId?: string) =>
+  send:         (message: string, sessionId?: string, images?: ChatImagePayload[], generationId?: string, signal?: AbortSignal) =>
                   api.post(
                     '/chat',
                     { message, session_id: sessionId, ...(images && images.length ? { images } : {}),
                       ...(generationId ? { generation_id: generationId } : {}) },
-                    { timeout: 130_000 },
+                    { timeout: 130_000, signal },
                   ),
   /** Stream the same chat path as newline-delimited events. */
   stream:       (
@@ -1810,7 +1814,8 @@ export const aiAssistantApi = {
                   generationId: string | undefined,
                   onEvent: (event: AIChatStreamEvent) => void | Promise<void>,
                   signal?: AbortSignal,
-                ) => _streamChatRequest(message, sessionId, images, generationId, onEvent, signal),
+                  hubContext?: HubChatContext,
+                ) => _streamChatRequest(message, sessionId, images, generationId, onEvent, signal, hubContext),
   /** Clear conversation history for a session. */
   clearHistory: (sessionId?: string) =>
                   api.delete('/chat/history', { params: sessionId ? { session_id: sessionId } : {} }),

@@ -31,7 +31,7 @@ class SqlOperatorMemoryBackend:
     def __init__(self, session_factory: Any) -> None:
         self._session_factory = session_factory
 
-    def write_entry(self, entry: dict[str, Any]) -> None:
+    def write_entry(self, entry: dict[str, Any]) -> bool:
         """Insert one durable entry, or update the same id on retry."""
         from database.models import OperatorMemoryEntry
 
@@ -59,8 +59,9 @@ class SqlOperatorMemoryBackend:
             session.commit()
 
         self._trim(entry["operator"], entry["tier"])
+        return True
 
-    def update_entry(self, entry: dict[str, Any]) -> None:
+    def update_entry(self, entry: dict[str, Any]) -> bool:
         """Persist a governed correction; missing ids are refused."""
         from database.models import OperatorMemoryEntry
 
@@ -81,8 +82,9 @@ class SqlOperatorMemoryBackend:
             row.proposal_id = entry.get("proposal_id")
             row.entry_json = encoded
             session.commit()
+        return True
 
-    def write_proposal(self, proposal: dict[str, Any]) -> None:
+    def write_proposal(self, proposal: dict[str, Any]) -> bool:
         """Persist a pending long-term proposal before returning it to the caller."""
         from database.models import OperatorMemoryProposal
 
@@ -104,6 +106,7 @@ class SqlOperatorMemoryBackend:
                 session.add(row)
             row.proposal_json = encoded
             session.commit()
+        return True
 
     def read_proposals(self, *, operator: str) -> list[dict[str, Any]]:
         from database.models import OperatorMemoryProposal

@@ -58,6 +58,8 @@ class PnLSummary(BaseModel):
     avg_latency_ms: float
     last_fill_at: str | None
     note: str
+    data_quality: str = "complete"
+    data_quality_reasons: list[str] = []
 
 
 class EquityPoint(BaseModel):
@@ -101,12 +103,24 @@ class OpenPosition(BaseModel):
 # ── Engine accessor ───────────────────────────────────────────────────────────
 
 
-def _get_engine() -> Any | None:
-    """Return the live HopeFXEngine from app_state, or None if not started."""
+def _get_engine(user_id: str | None = None) -> Any | None:
+    """Return only an engine attributable to ``user_id``.
+
+    A process-wide engine without an owner is not an account boundary.  When a
+    caller is authenticated, refuse that read rather than exposing another
+    account's fills.
+    """
     try:
         from core.app_state import app_state
 
-        return getattr(app_state, "hopefx_engine", None)
+        engine = getattr(app_state, "hopefx_engine", None)
+        if engine is None or user_id is None:
+            return engine
+        owner = getattr(engine, "user_id", None) or getattr(engine, "_user_id", None)
+        if owner != user_id:
+            logger.warning("Refusing unscoped P&L engine read for user=%s", user_id)
+            return None
+        return engine
     except Exception:
         return None
 
@@ -233,10 +247,11 @@ def _get_db_session():
     return None, None
 
 
-async def _pnl_summary_from_db() -> PnLSummary:
+async def _pnl_summary_from_db(user_id: str) -> PnLSummary:
     """
     Compute P&L summary from the DB Trade table via TradeRepository.
-    Uses closed trades only. Returns zeroed summary when DB is unavailable.
+    Uses closed trades for the authenticated user only. An unavailable DB is
+    reported as unavailable rather than as an empty account.
     """
     _empty_note = "Engine not started and DB unavailable."
     try:
@@ -252,7 +267,12 @@ async def _pnl_summary_from_db() -> PnLSummary:
             # signature and was swallowed by the except below — the DB summary
             # silently fell back to its empty default.)
             repo = _TR()
-            trades = await repo.get_recent(_db, status="closed", limit=50000)
+            trades = await repo.get_by_user(_db, user_id=user_id, limit=50000)
+            trades = [
+                t
+                for t in trades
+                if str(getattr(t, "status", "closed")).lower() in ("closed", "tradestatus.closed")
+            ]
     except Exception as exc:
         logger.warning("_pnl_summary_from_db DB fetch failed: %s", exc)
         return PnLSummary(
@@ -269,6 +289,8 @@ async def _pnl_summary_from_db() -> PnLSummary:
             avg_latency_ms=0.0,
             last_fill_at=None,
             note=_empty_note,
+            data_quality="unavailable",
+            data_quality_reasons=["database_unavailable"],
         )
 
     if not trades:
@@ -286,6 +308,8 @@ async def _pnl_summary_from_db() -> PnLSummary:
             avg_latency_ms=0.0,
             last_fill_at=None,
             note="Engine not started. No closed trades in DB yet.",
+            data_quality="empty",
+            data_quality_reasons=["no_closed_trades"],
         )
 
     # Sort by exit_time ascending for equity curve
@@ -325,10 +349,13 @@ async def _pnl_summary_from_db() -> PnLSummary:
         avg_latency_ms=0.0,
         last_fill_at=last_fill_at,
         note=f"Engine offline. Stats from {len(trades_sorted)} closed DB trades.",
+        data_quality="complete",
+        data_quality_reasons=[],
     )
 
 
 async def _trade_log_from_db(
+    user_id: str,
     limit: int = 100,
     offset: int = 0,
     symbol: str | None = None,
@@ -350,13 +377,18 @@ async def _trade_log_from_db(
             # signature, raised, and was swallowed below, so the trade log was empty
             # whenever the engine was offline.
             repo = _TR()
-            trades = await repo.get_recent(
+            trades = await repo.get_by_user(
                 _db,
-                status="closed",
+                user_id=user_id,
                 symbol=symbol.upper() if symbol else None,
-                limit=limit,
-                offset=offset,
+                limit=limit + offset,
+                offset=0,
             )
+            trades = [
+                t
+                for t in trades
+                if str(getattr(t, "status", "closed")).lower() in ("closed", "tradestatus.closed")
+            ][offset : offset + limit]
         result = []
         for t in trades:
             if direction and str(getattr(t, "side", "")).lower() != direction.lower():
@@ -402,7 +434,7 @@ async def _trade_log_from_db(
     summary="Live P&L headline stats",
 )
 async def pnl_summary(
-    _user: TokenPayload = Depends(get_current_user),
+    user: TokenPayload = Depends(get_current_user),
 ) -> PnLSummary:
     """
     Return headline P&L statistics sourced from the live HopeFXEngine.
@@ -411,10 +443,10 @@ async def pnl_summary(
     Sharpe ratio is only shown after _MIN_FILLS_FOR_SHARPE fills to prevent
     misleading statistics from small samples.
     """
-    engine = _get_engine()
+    engine = _get_engine(user.sub)
     if engine is None:
         # DB fallback: compute summary from closed Trade rows
-        return await _pnl_summary_from_db()
+        return await _pnl_summary_from_db(user.sub)
 
     fills = list(getattr(engine, "_fill_history", []))
     starting = float(getattr(engine, "_starting_equity", 10_000.0))
@@ -462,6 +494,8 @@ async def pnl_summary(
         avg_latency_ms=round(avg_lat, 2),
         last_fill_at=last_fill_at,
         note=note,
+        data_quality="empty" if not fills else "complete",
+        data_quality_reasons=["no_fills"] if not fills else [],
     )
 
 
@@ -471,14 +505,14 @@ async def pnl_summary(
     summary="Equity curve time series",
 )
 async def equity_curve(
-    _user: TokenPayload = Depends(get_current_user),
+    user: TokenPayload = Depends(get_current_user),
 ) -> list[EquityPoint]:
     """
     Return the equity curve as a list of {time, value} points.
     One point per fill, sorted chronologically.
     Returns an empty list when no fills have occurred yet.
     """
-    engine = _get_engine()
+    engine = _get_engine(user.sub)
     if engine is None:
         return []
     series = _build_equity_series(engine)
@@ -491,13 +525,13 @@ async def equity_curve(
     summary="Drawdown % time series",
 )
 async def drawdown_curve(
-    _user: TokenPayload = Depends(get_current_user),
+    user: TokenPayload = Depends(get_current_user),
 ) -> list[DrawdownPoint]:
     """
     Return the drawdown curve as a list of {time, drawdown_pct} points.
     drawdown_pct = (peak_equity - current_equity) / peak_equity * 100.
     """
-    engine = _get_engine()
+    engine = _get_engine(user.sub)
     if engine is None:
         return []
     equity_series = _build_equity_series(engine)
@@ -515,7 +549,7 @@ async def trade_log(
     offset: int = Query(default=0, ge=0, description="Pagination offset"),
     symbol: str | None = Query(default=None, description="Filter by symbol"),
     direction: str | None = Query(default=None, description="Filter by direction (long/short)"),
-    _user: TokenPayload = Depends(get_current_user),
+    user: TokenPayload = Depends(get_current_user),
 ) -> list[FillEntry]:
     """
     Return the auditable fill-level trade log from the live engine.
@@ -526,10 +560,10 @@ async def trade_log(
     The fill_id and lineage_id fields link each fill to the lineage store
     for full audit trail (signal → fill → outcome).
     """
-    engine = _get_engine()
+    engine = _get_engine(user.sub)
     if engine is None:
         # DB fallback: serve closed trades from the Trade table
-        return await _trade_log_from_db(limit=limit, offset=offset, symbol=symbol, direction=direction)
+        return await _trade_log_from_db(user.sub, limit=limit, offset=offset, symbol=symbol, direction=direction)
 
     fills = list(getattr(engine, "_fill_history", []))
     # Sort newest-first
@@ -572,7 +606,7 @@ async def trade_log(
     summary="Current open positions with unrealised P&L",
 )
 async def open_positions(
-    _user: TokenPayload = Depends(get_current_user),
+    user: TokenPayload = Depends(get_current_user),
 ) -> list[OpenPosition]:
     """
     Return all currently open positions with unrealised P&L.
@@ -580,7 +614,7 @@ async def open_positions(
     Current price is fetched from the orchestrator tick cache.
     Unrealised P&L = (current_price - entry_price) * quantity * direction_sign.
     """
-    engine = _get_engine()
+    engine = _get_engine(user.sub)
     if engine is None:
         return []
 
@@ -639,27 +673,27 @@ async def pnl_history(
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     symbol: str | None = Query(None),
-    _user: TokenPayload = Depends(get_current_user),
+    user: TokenPayload = Depends(get_current_user),
 ):
     """Return closed trade history for P&L pages.
 
     Queries the DB Trade table directly so paper broker trades persisted
     via _persist_trade_record are visible immediately.
     """
-    return await _trade_log_from_db(limit=limit, offset=offset, symbol=symbol)
+    return await _trade_log_from_db(user.sub, limit=limit, offset=offset, symbol=symbol)
 
 
 @router.get("/export", summary="Export P&L data as CSV or JSON")
 async def export_pnl(
     format: str = "csv",
-    _user: TokenPayload = Depends(get_current_user),
+    user: TokenPayload = Depends(get_current_user),
 ):
     """Export full fill log as CSV or JSON."""
     import csv
     import io
     from fastapi.responses import StreamingResponse, JSONResponse
 
-    engine = _get_engine()
+    engine = _get_engine(user.sub)
     fills = list(getattr(engine, "_fill_history", [])) if engine else []
 
     if format == "json":

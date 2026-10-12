@@ -454,6 +454,13 @@ function PositionRow({
       </td>
       <td className="px-s4 py-2.5">
         <div className="flex items-center gap-1.5">
+          <a
+            href={`/positions/${encodeURIComponent(pos.id)}`}
+            aria-label={`Inspect position ${pos.symbol} ${pos.id}`}
+            className="inline-flex min-h-touch items-center rounded border border-[var(--border-strong)] px-s2 py-s1 text-label font-semibold text-slate-300 hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+          >
+            Inspect
+          </a>
           <CloseBtn
             label="Close 50%"
             onClick={onPartialClose}

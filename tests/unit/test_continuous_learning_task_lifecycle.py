@@ -20,6 +20,12 @@ async def test_cancelled_retraining_releases_local_busy_state():
         await asyncio.Event().wait()
 
     retrainer = cl.RetrainingOrchestrator()
+    # The production environment requires the active model's serving contract
+    # before retraining starts. Keep that safety gate exercised rather than
+    # making the cancellation fixture rely on a development-only fallback.
+    retrainer._model_registry = SimpleNamespace(
+        active_version=lambda: {"target_horizon_bars": 1},
+    )
     retrainer._collect_training_data = collecting
     task = asyncio.create_task(retrainer._trigger_retraining_locked(None, SimpleNamespace()))
     await entered.wait()

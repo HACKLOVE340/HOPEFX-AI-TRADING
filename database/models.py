@@ -49,7 +49,7 @@ try:
         from sqlalchemy.orm import declarative_base
     except ImportError:
         from sqlalchemy.ext.declarative import declarative_base  # SQLAlchemy < 2.0
-    from sqlalchemy.orm import relationship, sessionmaker  # noqa: F401  # pylint: disable=unused-import
+    from sqlalchemy.orm import relationship, sessionmaker, validates  # noqa: F401  # pylint: disable=unused-import
 
     SQLALCHEMY_AVAILABLE = True
 except ImportError:
@@ -907,6 +907,60 @@ class AuditLogEntry(Base):
     user_id = Column(String(100), nullable=True, index=True)
     detail = Column(Text, nullable=True)
     ip_address = Column(String(45), nullable=True)
+
+
+class ApprovalRecord(Base):
+    """Durable authorized-scan approval state.
+
+    The JSON store's record is represented as scalar columns here.  The check
+    list remains ordered in ``checks_json`` without depending on a backend-
+    specific JSON type, while state and actor/timestamp fields stay queryable.
+    """
+
+    __tablename__ = "approval_records"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('pending', 'approved', 'consumed', 'expired', 'rejected', 'revoked')",
+            name="ck_approval_records_state",
+        ),
+    )
+
+    approval_id = Column(String(36), primary_key=True)
+    host = Column(String(255), nullable=False, index=True)
+    checks_json = Column(Text, nullable=False)
+    state = Column(String(20), nullable=False, index=True)
+    requested_by = Column(String(128), nullable=False, index=True)
+    requested_at = Column(DateTime(timezone=True), nullable=False)
+    note = Column(Text, nullable=False, server_default="")
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    approved_by = Column(String(128), nullable=True)
+    approved_at = Column(DateTime(timezone=True), nullable=True)
+    approval_note = Column(Text, nullable=True)
+    rejected_by = Column(String(128), nullable=True)
+    rejected_at = Column(DateTime(timezone=True), nullable=True)
+    rejection_note = Column(Text, nullable=True)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    used_by = Column(String(128), nullable=True)
+    run_id = Column(String(128), nullable=True, index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow)
+
+
+class ApprovalRevocation(Base):
+    """Durable, append-only revocation state for an approval record."""
+
+    __tablename__ = "approval_revocations"
+    __table_args__ = (UniqueConstraint("approval_id", name="uq_approval_revocations_approval_id"),)
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    approval_id = Column(
+        String(36),
+        ForeignKey("approval_records.approval_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    revoked_by = Column(String(128), nullable=False)
+    revoked_at = Column(DateTime(timezone=True), nullable=False)
+    reason = Column(Text, nullable=False)
 
 
 class DepartmentMemoryEntry(Base):
@@ -2396,6 +2450,15 @@ if SQLALCHEMY_AVAILABLE:
         avatar_url = Column(String(500), nullable=True)
         timezone = Column(String(50), nullable=True, default="UTC")
         locale = Column(String(10), nullable=True, default="en")
+
+        @validates("locale")
+        def _validate_locale(self, key, value):
+            if value is None:
+                return "en"
+            if value not in ("en", "en-GB", "ar", "de", "fr", "pt", "zu"):
+                raise ValueError(f"Invalid locale: {value}. Must be one of: en, en-GB, ar, de, fr, pt, zu")
+            return value
+
         theme = Column(String(20), nullable=True, default="dark")
         notification_prefs = Column(Text, nullable=True)  # JSON
         # trading_experience: "beginner" | "intermediate" | "advanced" | "professional"

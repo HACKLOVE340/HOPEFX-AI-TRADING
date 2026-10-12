@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
 # HOPEFX-AI-TRADING — immutable VPS deploy script (runs ON the server)
 # =============================================================================
-# The workflow supplies DEPLOY_COMMIT only after verifying a successful CI run.
-# This script verifies that identity again and keeps the last healthy compose
-# state and image IDs (content digests) for safe rollback.
+# Called by .github/workflows/deploy.yml over SSH after it checks out the
+# requested commit SHA, or run manually:  bash deployments/deploy.sh
 #
-# It rebuilds and (re)starts the Docker stack, then health-checks the API.
-# Idempotent and safe to re-run.
+# It loads an optional immutable CI app image, rebuilds only the other locally
+# built services, and (re)starts the Docker stack, then health-checks the API.
+# Without the CI image variables it retains the manual local rebuild behavior.
 #
 # Env overrides (optional):
 #   COMPOSE_FILE   compose file to use            (default: docker-compose.yml)
 #   HEALTH_URL     health endpoint to poll        (default: http://localhost:8000/api/health/live)
 #   HEALTH_RETRIES how many 3s polls before fail  (default: 40  → ~2 min)
 #   COMPOSE_ARGS   extra args, e.g. a subset of services or a --profile
+#   DEPLOY_IMAGE_ARCHIVE      CI-produced docker save archive (optional)
+#   DEPLOY_IMAGE_REF          tag contained in that archive (required with archive)
+#   DEPLOY_EXPECTED_IMAGE_ID  exact OCI image config ID (required with archive)
+#   DEPLOY_IMAGE_ARCHIVE_SHA256 expected archive hash (required with archive)
 #   DEPLOY_STATE_DIR durable state location (default: ~/.local/state/hopefx)
 # =============================================================================
 set -euo pipefail
@@ -25,6 +29,10 @@ COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}"
 HEALTH_URL="${HEALTH_URL:-http://localhost:8000/api/health/live}"
 HEALTH_RETRIES="${HEALTH_RETRIES:-40}"
 COMPOSE_ARGS="${COMPOSE_ARGS:-}"
+DEPLOY_IMAGE_ARCHIVE="${DEPLOY_IMAGE_ARCHIVE:-}"
+DEPLOY_IMAGE_REF="${DEPLOY_IMAGE_REF:-}"
+DEPLOY_EXPECTED_IMAGE_ID="${DEPLOY_EXPECTED_IMAGE_ID:-}"
+DEPLOY_IMAGE_ARCHIVE_SHA256="${DEPLOY_IMAGE_ARCHIVE_SHA256:-}"
 DEPLOY_COMMIT="${DEPLOY_COMMIT:-}"
 STATE_ROOT="${DEPLOY_STATE_DIR:-${XDG_STATE_HOME:-${HOME:-/var/lib}/.local/state}/hopefx}"
 KNOWN_GOOD="$STATE_ROOT/known-good"
@@ -44,6 +52,42 @@ chmod 600 "$STATE_LOCK"
 flock -n 9 || fail "another deployment or rollback operation is already running"
 [[ -x "$STATE_TOOL" ]] || fail "rollback state tool is missing or not executable: $STATE_TOOL"
 export ROLLBACK_STATE_LOCK_HELD=1
+
+if [ -n "$DEPLOY_IMAGE_ARCHIVE" ] || [ -n "$DEPLOY_IMAGE_REF" ] || [ -n "$DEPLOY_EXPECTED_IMAGE_ID" ]; then
+  if [ -z "$DEPLOY_IMAGE_ARCHIVE" ] || [ -z "$DEPLOY_IMAGE_REF" ] || [ -z "$DEPLOY_EXPECTED_IMAGE_ID" ] || [ -z "$DEPLOY_IMAGE_ARCHIVE_SHA256" ]; then
+    log "ERROR: immutable image deployment requires archive, ref, image ID, and archive SHA-256."
+    exit 1
+  fi
+  if [[ ! "$DEPLOY_IMAGE_REF" =~ ^[A-Za-z0-9._/-]+:ci-[0-9a-f]{40}$ ]]; then
+    log "ERROR: immutable image ref is not a commit-bound CI tag."
+    exit 1
+  fi
+  if [[ ! "$DEPLOY_EXPECTED_IMAGE_ID" =~ ^sha256:[0-9a-f]{64}$ ]] || [[ ! "$DEPLOY_IMAGE_ARCHIVE_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+    log "ERROR: immutable image identity is not canonical."
+    exit 1
+  fi
+  if [ ! -f "$DEPLOY_IMAGE_ARCHIVE" ]; then
+    log "ERROR: immutable image archive is missing."
+    exit 1
+  fi
+  actual_archive_sha256="$(sha256sum "$DEPLOY_IMAGE_ARCHIVE" | awk '{print $1}')"
+  if [ "$actual_archive_sha256" != "$DEPLOY_IMAGE_ARCHIVE_SHA256" ]; then
+    log "ERROR: immutable image archive hash mismatch."
+    exit 1
+  fi
+fi
+
+if [[ -n "${DEPLOY_SHA:-}" ]]; then
+  if [[ ! "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+    log "ERROR: DEPLOY_SHA must be a 40-character lowercase commit SHA."
+    exit 1
+  fi
+  actual_sha="$(git rev-parse HEAD 2>/dev/null || true)"
+  if [[ "$actual_sha" != "$DEPLOY_SHA" ]]; then
+    log "ERROR: checkout $actual_sha does not match DEPLOY_SHA $DEPLOY_SHA."
+    exit 1
+  fi
+fi
 
 # ── Resolve the compose command (plugin `docker compose` or legacy binary) ────
 if docker compose version >/dev/null 2>&1; then
@@ -184,10 +228,39 @@ else
   fi
 fi
 
-# ── Build and start the exact checked-out candidate ───────────────────────────
-log "building + starting containers for verified commit (no mutable pull tag)..."
-# shellcheck disable=SC2086
-"${COMPOSE[@]}" -f "$COMPOSE_FILE" up -d --build --remove-orphans $COMPOSE_ARGS
+# ── Load exact CI image, then build/start the stack ────────────────────────────
+compose_files=(-f "$COMPOSE_FILE")
+image_override=""
+if [ -n "$DEPLOY_IMAGE_ARCHIVE" ]; then
+  log "loading exact CI app image archive..."
+  docker load --input "$DEPLOY_IMAGE_ARCHIVE" >/dev/null
+  actual_image_id="$(docker image inspect "$DEPLOY_IMAGE_REF" --format '{{.Id}}' 2>/dev/null || true)"
+  if [ "$actual_image_id" != "$DEPLOY_EXPECTED_IMAGE_ID" ]; then
+    log "ERROR: loaded app image ID does not match CI evidence."
+    log "       expected: $DEPLOY_EXPECTED_IMAGE_ID"
+    log "       actual:   ${actual_image_id:-unavailable}"
+    exit 1
+  fi
+  image_override="$(mktemp /tmp/hopefx-compose-image.XXXXXX.yml)"
+  trap 'rm -f "$image_override"' EXIT
+  printf 'services:\n  app:\n    image: %s\n' "$DEPLOY_IMAGE_REF" > "$image_override"
+  compose_files+=(-f "$image_override")
+  log "exact CI app image verified: $DEPLOY_IMAGE_REF"
+fi
+
+if [ -n "$DEPLOY_IMAGE_ARCHIVE" ]; then
+  log "building non-app services and starting containers..."
+  # Never pass --build while the immutable app override is active: Compose
+  # would rebuild the evidenced service and make the identity check meaningless.
+  # shellcheck disable=SC2086
+  "${COMPOSE[@]}" "${compose_files[@]}" build trading celery-worker celery-beat alertmanager nginx
+  # shellcheck disable=SC2086
+  "${COMPOSE[@]}" "${compose_files[@]}" up -d --no-build --remove-orphans $COMPOSE_ARGS
+else
+  log "building + starting containers (this can take a few minutes on first run)..."
+  # shellcheck disable=SC2086
+  "${COMPOSE[@]}" "${compose_files[@]}" up -d --build --remove-orphans $COMPOSE_ARGS
+fi
 
 if ! wait_for_health; then
   log "health check failed within ~$((HEALTH_RETRIES * 3))s; candidate logs follow"
