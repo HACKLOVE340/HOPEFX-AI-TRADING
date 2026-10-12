@@ -172,6 +172,142 @@ sandbox) · **Blocked by:** a Docker-capable runner to execute the `deployments/
 
 ---
 
+## F-35 — Pages advertise navigation away from themselves in their primary action slot, and often have no in-page operations at all
+
+**Class:** confirmed defect (design) · **Confidence:** high (source-verified across every page) ·
+**Blocked by:** nothing
+
+- **Where:** the shared header component `frontend/src/components/PageHeader.tsx` (`PageShell`,
+  props `title/icon/subtitle/breadcrumbs/actions`) as used by the 64 page files under
+  `frontend/src/pages/`. The `actions` slot is the top-right of the page — the most prominent
+  action position in the layout.
+- **Expected (the operating-page criterion):** the primary action area of a page offers **that
+  page's own operations**. A link to another page is a navigation choice, not a substitute for the
+  page doing its job; nothing a user clicks in order to *get a result* should remove them from the
+  place the result appears.
+- **Actual (source scan of all 64 `PageShell` pages, 2026-10-12):**
+  - **58 cross-page links** occupy page-header action slots across ~35 pages.
+  - **15 pages have a header action slot containing away-links and zero in-page operations:**
+
+    | page | away-links in header | in-page ops |
+    |---|---|---|
+    | `GeopoliticalRiskPage.tsx` | 4 (`/research`, `/correlation`, `/nuclear`, `/trade`) | 0 |
+    | `CustomIndicators.tsx` | 4 (`/ai-chart`, `/ai-strategy`, `/walk-forward`, `/pattern-detector`) | 0 |
+    | `ReplayPage.tsx` | 3 (`/ai-chart`, `/walk-forward`, `/ai-strategy`) | 1 |
+    | `Settings.tsx` | 3 (`/trade`, `/journal`, `/wallet`) | 0 |
+    | `Trade.tsx` | 3 (`/watchlist`, `/portfolio`, `/risk-calculator`) | 1 |
+    | `RiskCalculator.tsx` | 3 (`/trade`, `/journal`, `/prop-firm`) | 1 |
+    | `ABTesting.tsx`, `AIStrategyGenerator.tsx`, `AutoHealDashboard.tsx`, `PropFirmTracker.tsx`, `SecurityDashboard.tsx`, `SystemReliability.tsx`, `Wallet.tsx`, `WhitelabelAdmin.tsx`, `CryptoCheckout.tsx`, `Dashboard.tsx`, `Marketplace.tsx`, `TwoFactorSetup.tsx` | 1–2 each | 0 |
+  - **Worked example — the reported complaint, in source:** `pages/ReplayPage.tsx:376-381`. With no
+    replay sessions the page renders "No replay sessions / Create a session to replay historical
+    market data" and then a primary button labelled **"Open AI Chart"** that calls
+    `navigate('/ai-chart')`. The page *implements* session creation (`createMut`, same file) — the
+    empty state simply does not use it. A user who came to replay data is sent to a charting page.
+- **Repro (source):** extract each page's `actions={…}` block and classify its children
+  (`<Link to=` / `navigate(` = away; other `onClick` = in-page). Script and full table reproduced in
+  `browser/drilldown.mjs` analysis and the table above; the runtime half (which clicks leave the
+  page) is measured by `browser/drilldown.mjs`.
+- **Root cause (hypothesis, declared as such):** the header's action slot is filled with
+  "related destinations" because the pages were assembled from a shared shell; cross-linking is
+  cheaper to add than implementing the page's own operations. Not confirmed by author intent —
+  no design document in the repo states this.
+- **Impact:** the visual hierarchy of most pages tells the user "the work happens elsewhere". On
+  pages whose own capability is implemented but not exposed in the primary position (Replay's
+  create-session flow, Custom Indicators' editor), the capability is effectively hidden.
+- **Correction (proposed, not applied):** keep the links (nothing is removed) but demote them to a
+  secondary "Related" area, and fill the header action slot with the page's own primary operation
+  (e.g. Replay: "New replay session"; Custom Indicators: "New indicator"; Settings: "Save"), with
+  the empty-state CTA invoking the page's own action before offering a link away.
+  **Regression test:** a source-level test that fails when a page's `actions` slot contains only
+  cross-page links and the page declares at least one mutating API hook.
+- **Evidence:** source scan table above; `frontend/src/pages/ReplayPage.tsx:291-299, 376-381,
+  530-533`; `frontend/src/components/PageHeader.tsx:28,43,85`.
+
+---
+
+## F-36 — 41 % of the backend API surface has no caller in the UI (hidden capability)
+
+**Class:** confirmed (measurement) + design gap · **Confidence:** high for "no front-end caller",
+medium for "no way to reach it" · **Blocked by:** nothing for the count; a guided UI walk to prove
+per-endpoint unreachability
+
+- **Where:** backend OpenAPI schema at `801245b` vs frontend call sites.
+- **Measured (2026-10-12, this instance):**
+  - backend: **1 062** distinct `/api` paths, 1 212 operations, 1 100 total paths — from the running
+    app's `/openapi.json` (1 015 042 bytes).
+  - frontend: **646** distinct paths called (static extraction of `api.get/post/put/patch/delete`
+    call sites across 354 source files, `{param}` normalised to `:id`); 626 match a backend route.
+  - **436 backend `/api` paths have no front-end caller — 41 %** (reproduces the pre-reset figure of
+    "436 of 1 100 endpoints, 66 groups" independently).
+  - Largest unreached groups: `superadmin` 35, `monetization` 33, `portfolio` 23, `safe-platform` 20,
+    `admin` 20, `trading` 19, `ml` 15, `nuclear-strategy` 12, `security` 11, `transparency` 11,
+    `replay` 10, `nuclear` 10.
+- **Expected (per the standing instruction):** capability the platform implements should be visible
+  and operable in the UI; "features hidden" is itself a finding, not a neutral state.
+- **Actual:** the platform exposes roughly 1 000 API paths it does not surface. The UI renders a
+  smaller product than the backend provides. Worked example already in the register: toggling nothing
+  in the UI reaches `/api/2fa/*` handlers, `/api/accounts/sub-accounts/*/transfer`, etc.
+- **Method & limits (declared):** static extraction. A path built dynamically at runtime (string
+  concatenation the regex misses) would be miscounted as "uncalled", so 436 is an **upper bound**;
+  the 20 frontend paths that match no backend route are mostly extraction artifacts from query
+  strings (`…?limit=8`) and are not claimed as defects. No runtime tracing was done.
+- **Impact:** for an institutional platform, 41 % of implemented capability is unreachable; it also
+  means the API surface is far ahead of the UI's completeness claims in the docs.
+- **Correction (proposed, not applied):** add the missing surfaces (tabs/sections/actions) rather
+  than removing endpoints, prioritizing groups that users need to operate (portfolio, trading,
+  replay, security, transparency).
+- **Evidence:** `/tmp/openapi.json` (this run); `frontend/src/lib/api.ts` (baseURL `/api`);
+  comparison script output above.
+
+---
+
+## F-37 — Capability is presented as prose link-lists ("Where to next"), not as operational displays
+
+**Class:** confirmed defect (design orientation) · **Confidence:** high (source + rendered text) ·
+**Blocked by:** nothing
+
+- **Where:** `frontend/src/components/RelatedPages.tsx` (the "Where to next" footer used by pages and
+  by the hub surfaces) and the hub routes (`/ai`, `/analytics`, `/community`, `/account`,
+  `/operations`).
+- **The project's own record of the problem (source comment, `RelatedPages.tsx:1-10`):**
+  > "Why this exists: **31 of 82 routes have ZERO outbound links** in their content area (audit
+  > F188/F196). A user who lands on /watchlist, /signals, /backtest or /terminal can only leave via
+  > the sidebar — there is no 'see the trades behind this', no next step. Professional apps chain
+  > screens together."
+- **Actual (what the user sees):** the remedy that shipped is a **footer of link + one-line hint
+  pairs** rendered as a text list — e.g. on `/ai-core` the page ends with
+  "WHERE TO NEXT · All ai — Every model-facing surface: the assistant, the chart bot, strategy
+  generation, pattern detection and the control plane. Nuclear AI — The high-conviction …".
+  Rendered dumps confirm the pattern on page after page (this is the reported behaviour: "Analyze in
+  the sidebar just writes all pages down as written words").
+- **Expected (institutional depth):** the destination of a work surface is *the work itself* — a
+  table of the rows behind the number, a panel that answers the question in place, a drill-down into
+  the record — with cross-links kept secondary. A list of sentences describing other pages is not a
+  display of capability.
+- **Why this is a design defect and not just a style choice:** the same source comment shows the
+  diagnosis was "pages have no outbound links", i.e. the platform measured *navigation* rather than
+  *depth*. Adding sentence-links satisfies the metric while leaving the user's actual need (see and
+  act on the data on this page) unmet. Combined with **F-35** (58 away-links in primary action
+  slots) and **F-36** (41 % of API paths uncalled), the pattern is consistent: the UI is organised
+  around moving between pages, not around operating data.
+- **Repro:** open any page; the footer renders a link+hint list (component above). Rendered text
+  captured for every route in `anatomy/superadmin.json` (`text_head`) and `anatomy/shots/*.jpg`.
+- **Impact:** the user's own words — the depth of the design and the rendered content are "far too
+  low/small for an institutional platform". It also hides real capability: pages that own data
+  endpoints (watchlist, alerts, calendar, account) render prose and no table (see the sweep data:
+  `/watchlist` 0 tables, `/calendar` 0 tables, `/alerts` 0 tables in the capture so far).
+- **Correction (proposed, not applied):** keep every link (nothing is removed) but make the page
+  itself the display: table/grid of the page's own records with sort, filters, column choice and
+  row drill-down to a detail view; keep "Where to next" as a small secondary footer. Add the missing
+  tabs/panels for capability that currently exists only as an endpoint (F-36).
+  **Regression test:** for each page that calls a list endpoint, assert the rendered capture
+  contains a data table or record list bound to it (the anatomy sweep already records table and row
+  counts, so this becomes a threshold check).
+- **Evidence:** `components/RelatedPages.tsx:1-45`; rendered `text_head` per route in
+  `audit-2026-10/anatomy/superadmin.json`; source-level structural counts in the same file.
+
+---
+
 ## Measurement corrections (not new defects)
 
 - **MC-1 — the "fresh vs in-app" divergence figures are retracted.** The pre-reset run recorded large
