@@ -15,6 +15,36 @@ close it.
 
 ---
 
+## Prioritized index
+
+Ordered by user-visible cost in the environment this audit could actually exercise: what breaks the
+product for an ordinary user first, then what breaks trust in the numbers, then what hides capability.
+Every row links to the entry below; severity is the audit's judgement and the basis is stated, not implied.
+
+| # | Finding | Class | Why it ranks here |
+|---|---|---|---|
+| 1 | **F-43** fixed Tailwind slate palette | confirmed | At 1.10–1.25:1 the page title and the account balance are **invisible** for any user whose OS is in light mode — the default state for most desktops. Nothing else on this list is unreadable. |
+| 2 | **F-33** Redis down ⇒ every authenticated request rejected while `ready:true` | confirmed | A dependency outage presents as a working system that refuses all users, with a health check that says it is healthy. |
+| 3 | **F-42** profile fields + unvalidated follow | confirmed | A rendered link to `/profile/undefined`, two counters showing `undefined`, and an endpoint that reports success for a trader that does not exist while mutating the caller's own counter. |
+| 4 | **F-44** no page drills into a record (0 of 96) | confirmed | The platform has a detail page and no way to reach it: every list is a dead end. This is the mechanism behind the brief's first criterion. |
+| 5 | **F-45** public endpoint reports 138 trades on an empty database | confirmed | A public, unauthenticated "track record" whose headline number counts equity samples, not trades. |
+| 6 | **F-35** pages advertise navigation away instead of acting | confirmed | The user's own complaint: a control on a page sends you somewhere else so you cannot see your result. 58 away-links across ~35 pages, 15 pages with no in-page operation at all. |
+| 7 | **F-41** depth floors across 96 pages | confirmed | 26 pages with no live data surface, 27 with fewer than three in-page controls, 37 scoring ≤2/4. This is the "hidden features / not enough for an institutional pod" measure. |
+| 8 | **F-36** 41 % of the API has no caller | confirmed | 436 of 1 062 paths are unreachable from the UI: capability that exists and cannot be used. |
+| 9 | **F-40** institutional features absent from markup | confirmed | 0 of 82 components have column configuration, runbooks, limit utilisation, days-to-liquidate, TIF, reduce-only or a depth ladder; 2 of 82 link to a detail route. |
+| 10 | **F-39** alias routes, two mismatched | confirmed | `/backtest` → `/ai-strategy` and `/trading` → `/ai-chart` serve functionality the URL does not name. |
+| 11 | **F-31** documented build command fails | confirmed | `AIChat.tsx:344-345` TS2345 at this commit; `npx vite build` is the working path. |
+| 12 | **F-32** five declarations disagree about the frontend artifact | confirmed | A deployment copies a directory the build never creates. |
+| 13 | **F-38** theme tokens below AA | confirmed | 35 token pairs under 4.5:1 in light/dark/AI palettes — real, but 3.5–4.4:1, so legible-but-failing rather than invisible (contrast F-43). |
+| 14 | **F-37** capability as prose, not displays | confirmed | "Where to next" link lists standing in for operational panels. |
+| 15 | **F-34** 15 s post-boot 503 | confirmed | Warm-up only; affects availability windows, not correctness. |
+
+Methodology corrections `MC-1`…`MC-9` are grouped at the end and are **not** defects: they record where
+this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
+themes, a probe that settled too early) and what was retracted as a result.
+
+---
+
 ## F-31 — The documented frontend build command fails at this commit
 
 **Class:** confirmed defect · **Confidence:** high (reproduced directly) · **Blocked by:** nothing
@@ -308,6 +338,447 @@ per-endpoint unreachability
 
 ---
 
+## F-38 — Light theme fails WCAG AA on 19 token pairs, including the money colours and the most-used muted text
+
+**Class:** confirmed defect (colour/contrast) · **Confidence:** high (computed from the tokens,
+usage-counted) · **Blocked by:** nothing
+
+- **Where:** `frontend/src/index.css` — `:root[data-theme="light"]` (line 290), `:root,[data-theme="dark"]`
+  (line 42), `[data-surface="ai"]` (line 402).
+- **Measured (WCAG 2.x contrast, computed from the token hex values; normal-text threshold 4.5:1):**
+
+  | theme | pairs below 4.5:1 | worst pairs |
+  |---|---|---|
+  | light `#f4f2ee` ground | **19** | `--text-faint #7d786f` on `--sunken #eceae5` **3.65**; `--gain #178a50` on `--sunken` **3.65**; `--warn #9a7010` on `--sunken` **3.72**; `--text-faint` on `--bg` **3.92**; `--gain` on `--bg` **3.92**; `--warn` on `--bg` **4.00**; `--accent #8a6d2f` on `--sunken` **4.05**; `--gain` on `--surface #ffffff` **4.39** |
+  | dark `#0e1013` ground | **9** | `--text-faint #6e7681` on `--surface-hover` **3.52**; on `--raised` **3.64**; on `--surface` **3.91**; `--text-muted` on `--raised` **4.19**; `--loss #e5484d` on `--raised` **4.28** |
+  | AI surface `#0b0d10` | **7** | `--text-faint` on `--surface-hover` **3.76**; on `--raised` **3.80**; `--text-muted` on `--raised` **4.38** |
+
+- **Why the large-text exemption does not rescue these (the part that makes it a real failure):**
+  the design tokens in the same file set body text to `--fs-body 13px`, labels `--fs-label 11.5px`,
+  micro `10.5px` (and 12/11/10px in the tighter density set). WCAG's 3.0:1 allowance applies only to
+  text ≥18.66px bold or ≥24px — none of these sizes qualify. `--text-faint` is used **447 times**
+  across the source and is paired with `--fs-micro`, `--fs-label` and `--fs-body` (never with the
+  display sizes), so the failing pairs are the app's small print, its table labels and its muted
+  metadata.
+- **Concrete impact:** the two semantic money colours fail AA for normal text in light theme
+  (`--gain` 3.92 on the page ground, 3.65 on the sunken well; `--loss` 4.35 on sunken). On a trading
+  platform, green/red P&L at 13–15px is exactly the text that must not be the hardest to read; the
+  light theme's own comment block (`index.css:283-289`) shows the authors reasoned about money
+  contrast, but the pairs still land under AA.
+- **Repro:** `python3 audit-2026-10/contrast-audit.py <repo-root>` (exit 1 on any failure). It reads
+  `frontend/src/index.css`, enumerates the theme blocks by brace matching, and computes WCAG 2.1
+  relative-luminance ratios for 10 text tokens × 5 surfaces × 3 themes = 150 pairs. Re-run
+  2026-10-12 reproduces this finding **pair for pair**: dark 9 / light 19 / AI 7 = 35 failures, same
+  ratios to two decimals. The token list is short enough to verify by hand from the file.
+- **Two parser traps this instrument fell into (recorded because both produce a *smaller, plausible*
+  wrong answer, and both were caught only by the script's own guards):**
+  1. the palettes sit inside `@layer base`, so a top-level-only walk finds no theme block at all, and
+     a walk that mishandles the rule header swallows the whole layer (it carries the file's
+     `@import`/`@tailwind` statements, so the header does not start with `@layer`); the AI palette's
+     selector is `[data-surface="ai"]`, which contains no "theme" substring;
+  2. comment text is not CSS, but `/* below --bg: wells, inputs, code */` matches a token regex and
+     swallowed the dark theme's real `--bg`, silently dropping one surface and reporting 34 instead of
+     35. Comments are now blanked offset-preservingly before parsing.
+  The script refuses to report (exit 2) if fewer than three palettes, a named palette, or a named
+  token is missing — a contrast report is not emitted from a partially parsed stylesheet.
+- **Method & limits (declared):** token-level computation, not per-pixel sampling of rendered pages.
+  It establishes that *the palette contains pairs that cannot pass* wherever they are used at these
+  sizes; it does **not** by itself prove a specific pixel on a specific page fails. The pre-reset run
+  sampled pages (291/742 pairs, worst `/trade` 92/148) — that per-page figure was lost with the
+  workspace and is being re-derived separately from the `anatomy/shots/*.jpg` captures.
+- **Enforcement gap (verified — this is why the failures can ship):** the repository *does* have a
+  rigorous contrast gate, but it covers a **different palette**:
+  - `src/test/hub_a11y.test.ts:40-90` asserts every text token from `textPalette(mode)` against every
+    `SURFACES` entry at `TEXT_FLOOR = 4.5` (7 in high-contrast mode), and even re-measures
+    `FORBIDDEN_TEXT` entries. That palette comes from `src/hub/a11yContrast.ts` (`PALETTES`).
+  - That module does **not** read `index.css` (no `readFileSync`, no `--text-faint`/`--gain`
+    references), and `--text-faint` is consumed by **40 page files** and **0 hub files** — so the gate
+    measures the hub's private palette, not the app-wide one used by every page.
+  - `src/test/design_tokens.test.ts` does validate `index.css` — but structurally only (token
+    existence, `var()` completeness, type-scale ordering, density tiers, AI surface not redefining
+    money colours). Grep for `contrastRatio|TEXT_FLOOR|meetsContrast|4.5` in that file returns
+    **nothing**: no contrast assertion on the app palette exists.
+  ⇒ A page can be built entirely from `<4.5:1` theme tokens on 40 page files and the suite stays
+  green. This is the same "a passing test does not prove the flow" pattern the audit brief calls out.
+- **Correction (proposed, not applied):** darken light-theme `--text-faint`/`--gain`/`--warn`/
+  `--accent` (or lighten the `--sunken` well) until each pair clears 4.5:1, keeping the semantic
+  meaning of gain/loss. **Regression test:** extend `design_tokens.test.ts` with the same computation
+  `hub_a11y.test.ts` already uses — every `--text*`/`--gain`/`--loss`/`--warn`/`--accent` × `--bg`/
+  `--surface`/`--raised`/`--sunken`/`--surface-hover` pair, in every theme block, ≥ 4.5:1. The hub
+  test is the working model to copy; the helper (`contrastRatio`) already exists.
+- **Evidence:** `frontend/src/index.css:42,290,402`; token values and ratios in the table above.
+
+---
+
+## F-39 — Twelve alias routes; two of them serve functionality the URL does not name
+
+**Class:** confirmed (router structure) / design decision · **Confidence:** high for the structure;
+impact deliberately limited in the claim (see below) · **Blocked by:** nothing
+
+- **Where:** `frontend/src/App.tsx` (redirect declarations at lines 570, 594, 599, 605, 616, 638-640,
+  675, 676, 695, 698), sidebar `components/sidebar/navConfig.ts`.
+- **Measured (source, 2026-10-12):** 12 `<Route>` elements render `<Navigate …>`, and 4 components
+  are mounted on more than one path:
+
+  | alias | → target | assessment |
+  |---|---|---|
+  | `/backtest` | **`/ai-strategy`** | **mismatch** — a backtesting request is answered with strategy generation |
+  | `/trading` | **`/ai-chart`** | **mismatch** — "trading" is answered with a charting page |
+  | `/trading`, `/ai-charts` | `/ai-chart` | alias (acceptable) |
+  | `/feed`, `/social`, `/social-feed` | `/signals` | three aliases to one page |
+  | `/status` → `/system-status`, `/audit-log` → `/audit`, `/superadmin` → `/master-control`, `/system-reliability` → `/reliability`, `/home` → `/dashboard`, `/risk-calc` → `/risk-calculator` | | alias (acceptable) |
+  | `/upgrade` + `/pricing` | same `PricingPage` | duplicate mount |
+  | `/` + `/landing` | same `LandingPage` | duplicate mount |
+  | `/terms` + `/risk-disclosure` | same component | duplicate mount |
+  | `/profile` + `/profile/:id` | same `Profile` | intentional |
+
+- **Correction of a carried-over claim (important):** a pre-reset note said `/backtest` is "where
+  `/walk-forward` sends users". **That is not supported by the source at `801245b`:** the string
+  `backtest` appears **0 times** outside tests in `frontend/src`, and no UI element links to
+  `/backtest` (likewise for `/trading`). The redirect exists; the inbound link does not. Nothing
+  should report users being misrouted into it.
+- **Actual impact (stated narrowly):** an in-app user is unlikely to hit these two aliases; the
+  mismatch affects bookmarks, external links, documentation and search results — a person who asks
+  for *backtest* is served a strategy page. Combined with the standing criterion ("a link to another
+  page should mean you want to operate on that page"), a route whose name promises an operation it
+  does not perform is the same defect class at the URL layer.
+- **Also measured:** these aliases are absent from the sidebar (0 entries each), so the sidebar's 68
+  entries do not reach them — the earlier "25 sidebar-unreachable routes" figure therefore mixes two
+  different things: pages a user cannot reach at all, and aliases nobody needs to reach. Both matter,
+  but they should not be added together without that qualification.
+- **Correction (proposed, not applied):** make `/backtest` and `/trading` serve their own named
+  surfaces (or rename the aliases), and keep exactly one canonical URL per surface for the three
+  duplicate mounts. **Regression test:** a route test asserting that for every alias whose name
+  appears in the sidebar or in link text, the target's `title` matches the alias semantics.
+- **Evidence:** `App.tsx` redirect table above (extracted programmatically); `grep -rn backtest
+  frontend/src --include=*.tsx --include=*.ts` → 0 non-test hits.
+
+---
+
+## F-40 — Across all 82 page components, whole classes of institutional capability are absent from the markup
+
+**Class:** confirmed gap (capability/hidden features) · **Confidence:** high (source scan with line numbers,
+re-runnable) · **Blocked by:** nothing
+
+- **Instrument:** `source-features.py` maps every `<Route>` in `frontend/src/App.tsx` to its lazily-imported
+  component, resolves the file, and scans it for 36 institutional features, recording the matching line
+  numbers. Output: `source/page-features.tsv` / `.json` (97 routes mapped, 82 components scanned, 13 alias
+  routes, 2 unresolved files). Each feature carries the `INSTITUTIONAL-BASELINE.md` row it serves.
+- **This is a source reading**: it shows what a page's markup can render, not what a data-driven page rendered
+  in one session. Both readings are needed and they disagree in a way that matters (see MC-8).
+
+| Institutional feature (baseline row) | Components | Of 82 |
+|---|---|---|
+| Column configuration (B2.3) | 0 | 0 % |
+| Runbook link per alert/state (B4.5) | 0 | 0 % |
+| Risk-limit utilisation (B3.2) | 0 | 0 % |
+| Days-to-liquidate / liquidity (B3.6) | 0 | 0 % |
+| Bulk order handling (B2.6) | 0 | 0 % |
+| Time-in-force GTC/IOC/FOK/GTD (B1.5) | 0 | 0 % |
+| Reduce-only / post-only (B1.6) | 0 | 0 % |
+| Order-book depth ladder (B1.3) | 0 | 0 % |
+| Stop-limit / trailing / bracket / OCO / iceberg / TWAP (B1.4) | 1 | 1 % |
+| Saved views (B2.3) | 1 | 1 % |
+| Stress testing (B3.3) | 1 | 1 % |
+| Maker/checker approval (B5.2) | 2 | 2 % |
+| Benchmark comparison (B3.5) | 2 | 2 % |
+| Audit trail with before/after (B5.4) | 2 | 2 % |
+| **Link to a parameterised detail route (B4.2, drill-down)** | **2** | **2 %** |
+| Trade allocation across accounts (B2.7) | 4 | 5 % |
+| P&L / risk attribution (B3.8) | 4 | 5 % |
+| Trade form with submit (B1.7) | 6 | 7 % |
+| Sorting / pagination (B2.3) | 6 / 6 | 7 % |
+| Alert rules authored in-page (B4.3) | 7 | 9 % |
+| Export (B4.4) | 9 | 11 % |
+| Modal / drawer for detail (B2.5) | 11 | 13 % |
+| Keyboard handling (B1.9) | 12 | 15 % |
+| Tabs (B6.1) | 14 | 17 % |
+| Time-range / interval control (B4.1) | 14 | 17 % |
+| `<table>` / DataTable in markup (B2.1) | 20 | 24 % |
+| Charts (B6.1) | 23 | 28 % |
+| Websocket / polling (B6.2) | 27 | 33 % |
+| Loading / empty / error handling (B6.5) | 68 | 83 % |
+
+- **The load-bearing number:** **2 of 82 components** contain a link to a parameterised detail route
+  (`navigate(\`/x/${id}\`)`). The platform ships a `/positions/:id` detail page — and almost nothing links into
+  it. This is the source-level statement of the drill-down problem the runtime pass measures (F-29/§B6) and it
+  is why "click a row to see the record" is rare rather than merely imperfect.
+- **Honest limits:** regex detection, so a feature built by composition (a table inside an imported child
+  component that the page renders but does not itself mention) can be missed. 20 components match `<table>`;
+  the runtime capture shows only a handful of pages actually rendering tables, and MC-8 explains why those two
+  numbers are not contradictory. Frequency counts are *presence in markup*, not quality, coverage or correctness.
+- **Correction (proposed, not applied):** these are the "add, do not remove" candidates the brief asks for;
+  `spec/INSTITUTIONAL-PAGE-SPEC.md` attaches the class-appropriate subset to each page.
+- **Evidence:** `audit-2026-10/source/page-features.tsv`, `source/page-features.json`, `source-features.py`.
+
+---
+
+## F-41 — Across all 96 measurable pages, 37 score 2 of 4 or lower on the institutional floor checks; 26 show no live data surface and 27 have fewer than three in-page controls
+
+**Class:** confirmed gap (depth / hidden capability) · **Confidence:** high for the counts (re-runnable),
+medium for the interpretation of any single page (data-emptiness caveat below) · **Blocked by:** nothing
+
+- **Instrument:** `browser/anatomy.mjs` (content-scoped capture, superadmin, 97 routes) →
+  `analyze-anatomy.py` (rubric) → `depth/per-page.tsv`, `depth/SUMMARY.md`. `build-page-spec.py` then
+  turns each page into a spec with its class's baseline rows and its add-list
+  (`spec/page-spec.json`, `spec/INSTITUTIONAL-PAGE-SPEC.md`).
+- **Rubric** (four floors, this pass): F1 a live data surface in content (table / canvas / chart);
+  F2 ≥2 content headings; F3 ≥3 in-page controls; F5 an explicit loading/empty/error/denied marker.
+  F4 (drill-down) is scored by the link/drill-down pass, not here.
+- **Result over the 96 captured route entries** (the 97th is the `*` wildcard route, which is not a
+  page — `Cannot navigate to invalid URL`, expected, not a defect):
+
+  | Floor | Pages failing |
+  |---|---|
+  | F1 no live data surface in content | **26 of 96** |
+  | F2 fewer than 2 content headings | 8 of 96 |
+  | F3 fewer than 3 in-page controls | **27 of 96** |
+  | F5 no state marker captured | 62 of 96 |
+  | **Score ≤2 of 4** | **37 of 96 (39 %)** |
+
+  Score distribution: 4/4 = 17 pages, 3/4 = 42, 2/4 = 31, 1/4 = 5, 0/4 = 1.
+- **What this does NOT mean (the MC-8 caveat, applied):** a page can look thin because its data is
+  empty. Of the 26 F1 failures, **6** have a table or chart in their own component source
+  (`/orders`, `/intelligence`, `/affiliate`, `/profile`, `/profile/:id`, `/ai-core`) — those are
+  data-empty, not design-empty, and the finding says so. The other **20** have neither in the rendered
+  page nor in their component markup: `/alerts`, `/copy-trading`, `/marketplace`, `/teams`, `/elite`,
+  `/notifications`, `/support`, `/kyc`, `/chat`, `/ai-assistant`, `/academy`, `/admin`, `/ml-ops`,
+  `/support-console`, and 6 more. For those the absence is a design absence.
+- **The F3 failures are the ones the brief's first criterion is about** — a page with fewer than three
+  in-page controls cannot be operated from itself. They include the two surfaces a pod lives in:
+  `/dashboard` (0 content buttons, 57 links) and `/positions/:id` (0 buttons, 1 chart, 9 links) — a
+  position detail page with no action on it — plus `/ai`, `/analytics`, `/community`, `/account`,
+  `/operations`, `/watchlist`, `/system-status`, `/status`, `/pnl`, `/walk-forward`, `/replay`,
+  `/research`, `/affiliate`, and 13 more.
+- **Sharpest individual cases** (all measured, none inferred): `/strategy-builder` renders **754 chars
+  and one button** and no live surface — a builder that builds nothing; `/reset-password` 127 chars;
+  `/support-console` 818 chars, 2 controls; `/privacy` 4 878 chars and **0 controls**; and the eight
+  pages that combine *both* failures (no live surface **and** <3 controls): `/strategy-builder`,
+  `/support-console`, `/support`, `/ml-ops`, `/profile/:id`, `/affiliate`, `/privacy`, `/reset-password`.
+- **Correction (proposed, not applied):** per-page additions are listed in
+  `spec/INSTITUTIONAL-PAGE-SPEC.md`, each tagged with the `INSTITUTIONAL-BASELINE.md` row it serves
+  (order-entry, blotter, risk, observability, compliance, cross-surface). This finding is the measure;
+  that file is the add-list the brief authorises.
+- **Evidence:** `anatomy/superadmin.json` (97 routes), `depth/per-page.tsv`, `depth/SUMMARY.md`,
+  `spec/INSTITUTIONAL-PAGE-SPEC.md`, `source/page-features.tsv`.
+
+---
+
+## F-42 — The profile page reads field names the API does not send, and the follow endpoint accepts any string as a trader
+
+**Class:** confirmed defect (two layers, one chain) · **Confidence:** high (rendered DOM + live API calls) ·
+**Blocked by:** nothing
+
+**Layer 1 — frontend reads fields that do not exist in the response.**
+`GET /api/profiles/me` returns `trader_id`, `total_followers`, `total_following` (and no `id`).
+`frontend/src/pages/Profile.tsx` is typed and written against a different shape:
+
+| Page reads (line) | API sends | Consequence |
+|---|---|---|
+| `profile.user_id` (14, 127, 128, 245) | `trader_id` | **undefined** |
+| `profile.followers_count` (227) | `total_followers` | renders `undefined` |
+| `profile.following_count` (228) | `total_following` | renders `undefined` |
+| `profile.display_name` (82, 212) | *(absent)* | falls back to username |
+| `profile.country` (205, 224) | *(absent)* | always empty |
+| `profile.joined_at` (229) | `created_at` | renders **"Joined Invalid Date"** |
+
+- **Rendered proof (not inferred), three independent captures:**
+  1. the links pass captured an in-content `<a>` whose href is **`/profile/undefined`** —
+     `links/links.json`, `/profile`, `detail_links: ["/profile/undefined"]`. `Profile.tsx:245`
+     interpolates `profile.user_id` into `href={\`/profile/${profile.user_id}\`}`.
+  2. the page's rendered text reads **"@superadmin S @superadmin followers following Joined Invalid
+     Date"** (`anatomy/superadmin.json`, `/profile`) — the two counters render with no number at all,
+     and the join date renders as an invalid date because `Profile.tsx:229` uses `joined_at`, which the
+     API does not send (it sends `created_at`).
+  3. the DOM probe that established F-43's mechanism found the same page's error banner rendering
+     `#c6373c` on `#c6373c` (1.0:1) — a third, separate defect on this page, recorded under F-43.
+- **Second consequence:** the Follow control calls `profileApi.follow(profile.user_id)` →
+  `POST /api/profiles/undefined/follow`.
+
+**Layer 2 — the backend accepts it, reports success, and mutates the caller.**
+`api/profiles.py:187-199`:
+
+```python
+@router.post("/{trader_id}/follow")
+async def follow_trader(trader_id: str, user: TokenPayload = Depends(get_current_user)):
+    if trader_id == user.sub: raise HTTPException(400, "Cannot follow yourself")
+    target = _manager.get_profile(trader_id)
+    if target: _manager.update_profile(trader_id, total_followers=target.total_followers + 1)
+    me = _get_or_create(user)
+    _manager.update_profile(user.sub, total_following=me.total_following + 1)   # unconditional
+    return {"followed": True, "trader_id": trader_id}
+```
+
+- `trader_id` is a bare `str`: no UUID validation, no existence check.
+- The caller's `total_following` is incremented **unconditionally**, so a follow that cannot exist still
+  changes state.
+- The response is a **false success**: `{"followed": true}` for an id that matches nothing.
+
+**Reproduction (executed, 2026-10-12):**
+
+| Call | Response | `total_following` (me) |
+|---|---|---|
+| *(baseline)* | — | 2 |
+| `POST /api/profiles/undefined/follow` | `200 {"followed":true,"trader_id":"undefined"}` | 3 |
+| `POST /api/profiles/not-a-real-id/follow` | `200 {"followed":true,"trader_id":"not-a-real-id"}` | 4 |
+
+- Also verified: `hopefx.db` has **no table matching `%follow%`** — a follow is a counter increment, not a
+  stored relationship. So the same trader can be followed repeatedly and each call increments again
+  (not idempotent), and no follower can ever be listed.
+- **State note (honesty):** these two calls were made by this audit against the synthetic superadmin
+  account. They are the only reason the counter moved from 2 to 4, and no financial state was touched.
+- **Impact:** the visible consequence is on `/profile` — a link that navigates to a page for trader
+  `undefined`, two counters rendering `undefined`, and a Follow button that reports success while
+  producing no relationship. On a social/trading platform this is a trust surface.
+- **Correction (proposed, not applied):** read `trader_id`/`total_followers`/`total_following` (or change
+  the API contract in one place and add a test that asserts the page's field names against the response
+  schema); reject unknown `trader_id` with 404 before any counter change; make follow idempotent and
+  store edges. **Regression test:** assert `Profile.tsx`'s consumed fields exist in the `/api/profiles/me`
+  OpenAPI schema, and a backend test that `POST /{random-uuid}/follow` returns 404 and leaves
+  `total_following` unchanged.
+- **Evidence:** `frontend/src/pages/Profile.tsx:14,82,127,128,205,212,224,227,228,245`;
+  `api/profiles.py:187-199`; `links/links.json` (`/profile` detail_links); live calls above;
+  `state/environment.json` for the account used.
+
+---
+
+## F-43 — Page headings and money figures are rendered with Tailwind's fixed slate palette, so in the light theme they are invisible (as low as 1.10:1)
+
+**Class:** confirmed defect (colour + theming) · **Confidence:** high for the mechanism and the rendered
+values; the register is heavy on this one even though it is "only" colour, because of *what* is invisible ·
+**Blocked by:** nothing. **Distinct from F-38:** F-38 is the theme's own tokens landing under 4.5:1
+(3.5–4.4:1). This is component markup that ignores the theme entirely and lands at **1.10–1.25:1**.
+
+- **Where:** ~508 uses of Tailwind's absolute `text-slate-*` scale across 33+ page/component files, of
+  which **146 are the light shades** that assume a dark background (`text-slate-300` 76, `text-slate-200`
+  52, `text-slate-100` 17, `text-slate-50` 1). Tailwind's slate scale is a *fixed* palette: it does not
+  read `index.css`, so it cannot follow `[data-theme]` the way `var(--text)` does.
+- **Rendered evidence** (content-scoped, computed styles, measured text elements):
+
+  | Route | Element | Recorded colour | Ground | Ratio | Text |
+  |---|---|---|---|---|---|
+  | `/dashboard` | `h1.text-slate-100` | `#e8e6e1` | `#f4f2ee` | **1.12** | **"Dashboard"** — the page title |
+  | `/portfolio` | `span.text-slate-100 (18px bold)` | `#e8e6e1` | `#ffffff` | **1.25** | **"$100,000.00"** — the account balance |
+  | `/trade` | `span.text-slate-200` | `#d5d3cd` | `#e7e2d7` | **1.16** | `XAU/USD` — the instrument |
+  | `/nuclear` | `span` (bold) | `#f1f5f9` | `#eceae5` | **1.10** | `$0.00` |
+  | `/prop-firm` | `div` (22px bold) | `#f1f5f9` | `#ffffff` | **1.10** | `$` |
+
+- **Why this is reachable by ordinary users, not a synthetic-only state:** `ThemeContext.getInitialTheme()`
+  resolves stored preference → **OS preference** → dark. A user whose operating system is in light mode —
+  the out-of-the-box state on most desktop systems — is served the light theme on first visit, with no
+  explicit action. In that state these elements are invisible. (Every capture in this audit is light
+  theme for exactly this reason; see the coverage section.)
+- **Severity rationale:** the two worst instances are not decorative. One is the page heading that tells
+  the user where they are; the other is the account balance with two decimal places — the number the
+  platform exists to show. Both are at ~1.1:1, i.e. effectively unreadable, well below even the 3:1 floor
+  WCAG allows for large text.
+- **Not yet resolved (stated so the finding is not over-claimed):** the recorded colours are slightly
+  darker than the raw slate values (`text-slate-100` is `#f1f5f9`; the probe recorded `#e8e6e1`), which
+  means something composes the class value with a background or an alpha step on those elements. The
+  composition does not change the conclusion — the measured ratio is the rendered one — but the exact
+  alpha source is to be confirmed with a targeted computed-style probe and is not asserted here.
+- **Correction (proposed, not applied):** replace the light `text-slate-*` shades with the theme tokens
+  (`--text`, `--text-strong`, `--text-dim`) so the text follows the theme, or scope those components to
+  `[data-surface="ai"]` / dark subtrees where a fixed light-on-dark palette is intended. **Regression
+  test:** extend `design_tokens.test.ts` (which already parses `index.css`) to fail on `text-slate-{50,100,200,300}`
+  in `frontend/src/**/*.tsx` outside a dark-scoped subtree, alongside the contrast assertion F-38 asks for.
+- **Evidence:** `colour/contrast-rendered.json` (per-route, per-element ratios); the class names are in the
+  capture; `frontend/src/**/*.tsx` for the 508 occurrences.
+
+---
+
+## F-44 — No page in the application links to a record's own page: 0 of 96 routes drill into anything
+
+**Class:** confirmed defect (depth / progressive disclosure) · **Confidence:** high — classified offline
+against the route inventory, every href retained · **Blocked by:** nothing
+
+- **Instrument:** `browser/links.mjs` captured the raw `href` of every link inside `<main>` on all 97
+  route entries (12 s settle); `link-classify.py` classified each against `routes.tsv` — the authoritative
+  inventory — rather than by URL shape. Classification happens **offline** because an in-browser shape
+  heuristic (more path segments than the current route) reported all 32 links on `/` as drill-downs.
+- **Result over 96 pages / 1 109 recorded content links:**
+
+  | Class | Links |
+  |---|---|
+  | another page in the inventory (`known-route`) | 960 |
+  | an alias `<Navigate>` path | 65 |
+  | external site | 55 |
+  | in-page anchor (`#…`) | 16 |
+  | other scheme (mailto/tel) | 9 |
+  | **a record's own page (`detail-route`, e.g. `/positions/:id`)** | **0** |
+  | an app-internal href not in the inventory | 4 (three distinct, below) |
+
+- **There is a detail page and nothing reaches it.** `/positions/:id` and `/profile/:id` exist in
+  `App.tsx`; not one link anywhere in the application points at either with a real id. This is the runtime
+  form of the source-level result in F-40 (2 of 82 components contain a parameterised link). It is also
+  the concrete mechanism behind the audit brief's first criterion: if a page cannot hand you a record,
+  the only way to see a record is to leave the page you were on.
+- **The three unknown hrefs, and why only one is a defect:**
+  - `/profile/undefined` (`/profile`) — **defect**, recorded as F-42.
+  - `/api/status/json` (`/status`, `/system-status`) and `/api/performance/public` (`/performance`) —
+    **design decision, not a defect.** Both are labelled in the page as raw machine-readable data
+    ("JSON API", "Raw data: … no authentication required."), both return `200` without auth, and both are
+    deliberate transparency affordances. `StatusPage.tsx:560`, `Performance.tsx:684`.
+- **What this does NOT claim:** that pages are unreachable or orphaned. 960 content links reach 83 real
+  routes, so navigation *within* the app is dense. The gap is specifically **record-level drill-down**
+  (list → one entity), which is the one form of depth the platform does not offer anywhere.
+- **Correction (proposed, not applied):** give the list surfaces row-level links into the detail pages
+  that already exist (`/positions/:id` first, since it is fully built and unreachable), and add the
+  parameterised routes the baseline expects for orders, trades and signals. **Regression test:** a
+  rendered-DOM test that asserts at least one `a[href]` matching each list page's detail pattern, plus a
+  route-inventory test that fails when a parameterised route has no inbound link.
+- **Suggested addition (not a defect):** surface the two raw-data links as copy-to-clipboard with a
+  short description rather than a navigation that drops the user into JSON — a presentation improvement,
+  listed here rather than counted as a bug (F-37 category, not a correctness failure).
+- **Evidence:** `links/links.json` (raw hrefs), `links/link-classification.json`, `link-classify.py`,
+  `source/page-features.json`, `anatomy/superadmin.json`.
+
+---
+
+## F-45 — The public performance endpoint reports `total_trades: 138` while the database holds zero trades, because the field counts equity samples
+
+**Class:** confirmed defect (metric integrity on a public surface) · **Confidence:** high — source line
+plus live response plus DB count · **Blocked by:** nothing
+
+- **Observed, three ways, all on 2026-10-12:**
+  1. `GET /api/performance/public` (no authentication) returns
+     `{"total_trades": 138, "win_rate": 0.0, "avg_return_pct": 0.0, "sharpe": null,
+     "max_drawdown_pct": 0.0, "start_date": "2026-10-12",
+     "note": "Live paper trading results. Sharpe shown only after 50+ data points."}`
+  2. `hopefx.db` contains **0 rows** in `trades`, `orders` and `positions`
+     (`state/environment.json`).
+  3. `api/performance.py:406` — the value is `total_trades=len(returns)`, where `returns` are the
+     period-over-period changes of the **equity curve**, not trades. The same block sets
+     `win_rate` to the share of equity intervals that rose (`api/performance.py:407`).
+- **So the field name and the value disagree by construction.** 138 is the number of equity samples
+  minus one — the polling cadence of the paper broker's snapshot loop (`brokers/paper_trading.py:1785`,
+  `get_equity_history`), which began today. `win_rate: 0.0` is "no sample interval gained value" and
+  `start_date` is the first snapshot's date, not the first trade's.
+- **Why it matters beyond a naming nit:**
+  - the endpoint is **public and unauthenticated**, and the landing page presents it as the platform's
+    real track record (`LandingPage.tsx:1233`, "Fetches real performance summary from
+    /api/performance/public");
+  - the note shipped with the payload asserts "Live paper trading results", so the number is presented as
+    trading activity;
+  - the module's own docstring calls the function "Compute honest public stats" (`api/performance.py:357`)
+    and elsewhere documents a previous off-by-one in exactly this field (`_with_opening_balance`,
+    `api/performance.py:79-89`) — the derivation has been reviewed before, but the unit of the field has not.
+  - a reader comparing "138 trades" with an empty trade table has no way to tell which is wrong.
+- **Correction (proposed, not applied):** report the DB/engine trade count for `total_trades`, and either
+  rename the sample-derived figure (`equity_samples`, `intervals`) or stop shipping it on a public
+  endpoint; compute `win_rate` from closed trades, not from equity intervals. **Regression test:** assert
+  `total_trades` equals the count of closed trades in the store the endpoint reads, with a seeded fixture
+  whose equity-snapshot count deliberately differs from its trade count — the two are equal in most
+  fixtures, which is why this survived.
+- **Evidence:** live response above; `api/performance.py:356-412` (esp. lines 406-407);
+  `brokers/paper_trading.py:1785-1815`; `state/environment.json`; `frontend/src/pages/LandingPage.tsx:1233`.
+- **Suspected, stated as such:** because `_load_equity_curve` falls back through live-engine fills → DB
+  trades → broker snapshot history, the *live* deployment's curve may legitimately hold trades. The
+  finding is about the **field's unit**, which is `len(returns)` on every path, not about this sandbox's
+  empty database.
+
+---
+
 ## Measurement corrections (not new defects)
 
 - **MC-1 — the "fresh vs in-app" divergence figures are retracted.** The pre-reset run recorded large
@@ -331,13 +802,202 @@ per-endpoint unreachability
 - **MC-4 — the first `/api/health/ready` after boot can report 503 with a `"ready":true` body.**
   Observed once, not reproducible in 3 later samples; treated as transient, deliberately **not**
   reported as a finding.
+- **MC-5 — whole-document interactive counts measure the sidebar, not the page.** The first 30-route
+  pass counted 32–56 "buttons" per page, almost all of them the sidebar's "Pin to favorites" control,
+  and `aria-expanded = 7` on *every* route (the sidebar's seven group toggles). Those numbers say
+  nothing about page depth. The probe now records both `counts` (whole document) and
+  `counts_content` (scoped to `main`), and every depth claim in this register uses the content-scoped
+  figure. `/ai-chart` measured `h1 = 0` and 56 buttons under the old metric; the corrected capture is
+  what should be cited.
+- **MC-6 — `<table>` counting was checked against the component that builds tables before being
+  trusted.** `components/DataTable.tsx:135` renders a real `<table>`, so the metric is valid for its
+  three consumer pages — but the platform mostly builds rows from `<div>`/`<li>`: `/journal` renders
+  trades via `trades.map(...)` as cards (`pages/TradeJournal.tsx:346`), which is why it reports
+  `tables = 0` and that is *accurate*, not a metric failure. The probe records `lists`, `list_items`
+  and `cards` alongside so card-style pages are not scored as empty.
+- **MC-7 — 503s from `/api/trading/ohlcv/*` and `/api/risk/live-price/*` are the app refusing to
+  fabricate data, not a defect.** `api/trading.py:2944 _ohlcv_unavailable_detail()` documents the
+  refusal and names the feed to configure; this sandbox has no route to Yahoo/yfinance (every symbol
+  logs `circuit OPEN`). Chart pages therefore show partial/empty panels **as designed** here. Do not
+  report "charts are broken" from this environment. (Their code comment also notes that XAUUSD has no
+  working yfinance ticker at all, so the gold panel fails even with egress; that mitigation is
+  already in place and is recorded as context only.)
+
+## MC-8 — Runtime "0 tables" is often an empty collection, not an absent design
+
+`Orders.tsx:198` renders a real `<table>` (columns Time, Symbol, Side, Type, Qty, Limit, Filled, Status) —
+but only when `loading || rows.length > 0`; with no orders it renders `EmptyState` instead
+(`Orders.tsx:187-195`). In this environment the paper account has no orders, so the content-scoped capture
+records `/orders` with `tables: 0` and the marker `empty_state`.
+
+Consequence for this register: **a runtime count of 0 must never be read as "no such feature exists".** The
+two readings are reported side by side and labelled — `anatomy/superadmin.json` says what rendered in this
+session; `source/page-features.tsv` says what the page can render. Every depth verdict in
+`spec/INSTITUTIONAL-PAGE-SPEC.md` is stated against the runtime capture and says so; where the design does
+contain the feature, the verdict attributes the difference to data rather than to design.
+
+The same caveat applies in the opposite direction to `counts_content` generally: a page whose data failed to
+load looks *thinner* at runtime than its design is. `MC-7` (deliberate 503 for OHLCV) is the other source of
+that effect and it is already labelled in the capture's `api.failed` list.
+
+---
+
+## MC-9 — Settle time is load-bearing: two probes of the same pages disagreed, and the shorter one silently reported a fraction of the page
+
+`links.mjs` settled 6 s after `domcontentloaded`; `anatomy.mjs` settles 12 s. Run over the same 97
+routes and compared page by page, they disagreed on **61 of 96 pages**, always in the same direction:
+
+| Route | anatomy.mjs (12 s) in-content controls | links.mjs (6 s) "controls" |
+|---|---|---|
+| `/terminal` | 44 | **0** |
+| `/settings` | 73 | **4** |
+| `/observability` | 76 | **4** |
+| `/master-control`, `/superadmin` | 45 | 4 |
+
+Re-running `links.mjs` with `SETTLE_MS=12000` on the three worst routes reproduced the anatomy figures
+(`/terminal` 43 controls, `/settings` 73, `/observability` 50 controls + 70 links), so the cause is the
+settle window, not the pages.
+
+**Consequence:** the entire 6 s links pass was discarded
+(`/tmp/links-6s-INVALID.json`, not in the repository, not citable). The pass was re-run at 12 s. Any
+figure about rendered links, drill-down, panels, tabs or filters must come from the 12 s run.
+
+**Why this matters beyond one bad file:** the failure mode was a *plausible* one — "4 controls" looks
+like a real, modest number, not an error, and it would have produced a finding that most pages have no
+in-page controls when in fact several have 40-70. The same trap applies to the rendered-colour pass,
+whose denominator grows with settle time; it too is run at 12 s so its denominator matches the capture
+it is reported beside. Lesson applied across the harness: **instruments that measure the same pages must
+settle identically**, and a probe that reports fewer elements than its sibling is a probe failure until
+proven otherwise.
+
+---
+
+## MC-10 — The first rendered-colour pass did not compose ancestor `opacity`, and mis-measured translucent cards
+
+The first full-page rendered-contrast pass (96 pages, 6 656 text elements measured) walked the ancestor
+chain from the element upward and took the first non-transparent `background-color` it met, ignoring the
+`opacity` property on the elements it passed. On any page built from a translucent panel that returns the
+panel's raw colour rather than what the reader sees.
+
+`/login` is the clearest case. The pass reported the page's labels as `#57534a` on `#101928` (2.30:1) —
+dark text on dark navy — while the screenshot shows the same labels on a **light grey card**. The card is
+translucent, so its real ground is far lighter than its raw background colour.
+
+Correction applied: the chain is now walked **outermost first**, each ancestor's background is composited
+only to the extent its `opacity` allows, and ancestor opacity also fades the glyph before it is composited.
+Both the background and the foreground are therefore the rendered values.
+
+**Status of the numbers:** the first pass (`/tmp` only, superseded) must not be cited. The register's
+rendered-colour figures are the re-run with the corrected compositing. The lesson is the same one MC-2 and
+MC-9 record: an instrument that looks right and returns plausible numbers (2.30:1 is not an obvious error)
+is the dangerous kind, and the counter-check is the screenshot beside it.
+
+---
+
+## MC-11 — Full-page screenshots do not scroll, so scroll-reveal content measures as invisible
+
+The landing page (`/` and `/landing`, the same component) renders **~4 000 px of apparently blank sections**
+in every full-page capture, and the colour pass flagged 111 elements there as indistinguishable from their
+ground. Both readings were wrong.
+
+**Cause:** `LandingPage.tsx:319,358` drives section wrappers with framer-motion
+`useInView(ref, { once: true, margin: '-60px' })` and `animate={inView ? 'visible' : 'hidden'}`. Below the
+fold, `inView` is false until the page is scrolled, so the wrappers sit at `opacity: 0` — by design. A
+`fullPage` screenshot never scrolls, so the reveal never fires and the sections photograph as empty.
+
+**Test that settled it** (`browser/scrolltest.mjs`, run 2026-10-12): scroll the page top-to-bottom in
+600 px steps, then measure the **inner** wrappers (the animation is on them, not on the `<section>`):
+
+| Section | inner divs | still at opacity < 0.05 after scrolling |
+|---|---|---|
+| hero | 22 | 0 |
+| FEATURES | 48 | **9** |
+| HOW IT WORKS | 20 | 0 |
+| PRICING | 27 | 0 |
+| TESTIMONIALS | 27 | 0 |
+| closing CTA | 6 | 0 |
+
+Sections 2–4 reveal completely, so **the blank bands are a capture artifact, not a user-facing defect.**
+
+**Consequences applied to this register:**
+- The rendered-colour figures for `/` and `/landing` are **caveated and not used for any claim** — 202 of
+  the 202 elements measured on those two routes were captured before the reveal fired, so their
+  computed opacity was 0 rather than 1. Every other page's figures come from the app shell, which does not
+  use scroll-reveal.
+- The `indistinguishable` bucket in `colour/ground-sampling.json` is inflated by the same effect on those
+  two routes and must not be quoted without this note.
+- **One residual, NOT asserted as a defect:** the FEATURES section still shows 9 of 48 wrappers at
+  opacity 0 after a full scroll pass. That is either a measurement landing mid-animation or genuinely stuck
+  items; it needs a dedicated re-test with a longer settle before it can be called either way, so it is
+  labelled here and nowhere else.
+
+**Lesson, same family as MC-9:** an instrument that does not reproduce the user's *interaction* (here,
+scrolling) measures a state the user never sees. Screenshots of an animated page must be taken after
+driving it the way a person drives it.
+
+---
 
 ## Coverage / limits of this register
 
-- **Verified in this session:** F-31 (executed), F-32 (source + build-output verification; Docker
-  build itself not executed — no Docker available), F-33 (both variants reproduced), F-34 (measured).
-- **Not covered:** anything requiring physical devices, real broker/market data (outbound market
-  feeds are blocked in this sandbox — Yahoo/yfinance fail, `circuit OPEN` for every symbol), load
-  behaviour, i18n, screen-reader accessibility.
-- **Not claimed:** that every defect has been found. The register is a prioritized subset of what
-  the measurements support, and the pre-reset `F-01`…`F-28` entries are gone from disk.
+Denominators are stated per instrument, because "coverage" means different things for an inventory,
+an execution and a check.
+
+### Inventory coverage
+
+| Inventory | Count | Source |
+|---|---|---|
+| Route entries in the generated inventory | **97** | `routes.tsv` (`extract-routes.py`) |
+| … of which real pages | **96** | 97 minus the `*` wildcard route, which is not a page |
+| … of which alias `<Navigate>` routes | **12** | `App.tsx` lines 570-698 (F-39) |
+| … of which gated by `AuthGuard`/admin gates | **39** | `routes.tsv` column 2 |
+| Sidebar entries | **68** | `navConfig.ts` |
+| Frontend page components | **82** | `App.tsx` lazy imports resolving to a file (2 unresolved) |
+| Backend `/api` paths | **1 062** | OpenAPI 1 100 paths / 1 212 operations (F-36) |
+
+### Execution coverage (what actually ran, over what)
+
+| Instrument | Denominator reached | Status |
+|---|---|---|
+| `browser/anatomy.mjs` (content-scoped DOM capture) | **97 / 97** route entries | complete; 96 scored, 1 wildcard by design |
+| `analyze-anatomy.py` + `build-page-spec.py` | **96 / 96** pages | complete (`depth/`, `spec/`) |
+| `browser/links.mjs` (rendered links/controls) | 97 / 97 at 12 s settle | **being re-run** to add `all_links` for offline classification |
+| `link-classify.py` (drill-down verdict) | — | pending that re-run |
+| `browser/contrast-rendered.mjs` (rendered colour) | 97 routes | **in progress** (was 19/97 at the last check) |
+| `source-features.py` (design-level features) | **82 / 82** components | complete (`source/`) |
+| `contrast-audit.py` (token-level WCAG AA) | **3 / 3** palettes, 150 pairs | complete; reproduces F-38 exactly |
+| `browser/drilldown.mjs` (does a click act on its own page?) | **0 / 97** | written, not yet run |
+| Backend API reachability (`fe_call_paths.json` vs OpenAPI) | 1 062 paths | complete (F-36) |
+| Unit test suite (pass/fail denominator) | **unknown** | full run timed out at 42 %; carried-over open item |
+
+### Critical-invariant coverage
+
+| Invariant | Checked | Result |
+|---|---|---|
+| WCAG AA on theme tokens | all 3 palettes × 10 text tokens × 5 surfaces | 35 failures (F-38) |
+| WCAG AA on rendered text | 96 routes, computed styles | in progress |
+| Every page operable from itself | 96 pages, in-page controls | 27 pages below floor (F-41) |
+| Every page has a live data surface | 96 pages | 26 pages with none (F-41) |
+| In-page result of a click | 0 routes | **not yet measured** (drilldown.mjs) |
+| Record drill-down reachable by link | 96 pages | pending classification; the earlier pass found no link to a detail route on 94 of 96 pages |
+| Alias routes render their own content | 12 aliases | 2 mismatched (F-39) |
+| Backend endpoints called by the UI | 1 062 paths | 436 uncalled (F-36) |
+
+### Known limitations of the evidence (state these with any citation)
+
+- **All runtime captures are the LIGHT theme.** `ThemeContext.getInitialTheme()` falls back to the OS
+  preference and headless Chromium reports light, so every screenshot and DOM capture is light-theme
+  rendering. The dark and AI palettes are measured token-wise (`contrast-audit.py`) but **not rendered
+  in any capture** — no dark-theme page-level claim is made anywhere in this register.
+- **Emulated viewports only.** Headless Chromium 153 at synthetic sizes (1440×900 for these passes);
+  no physical-device testing was done.
+- **No live market data.** Outbound feeds are blocked in this environment, so prices, OHLCV and
+  live-price panels are the platform's documented refusals (MC-7). The paper account holds 0 orders,
+  0 positions, 0 trades, 0 signals (`state/environment.json`), so every "empty" reading is data
+  emptiness — MC-8 gives the per-page reconciliation.
+- **Timing is not measured.** Probes never run concurrently with each other; MC-9 records why settle
+  time is load-bearing and that two probes of the same pages disagreed when it differed.
+- **Not covered at all:** physical devices, real broker/market connectivity, load and concurrency
+  behaviour, i18n/localisation, screen-reader and focus-order accessibility, payment/billing flows,
+  2FA/TOTP enrolment end-to-end, and any page behind a credential the seed does not create.
+- **Not claimed:** that every defect has been found. The register is a prioritized subset of what the
+  measurements support; the pre-reset `F-01`…`F-30` entries are gone from disk and are not re-asserted.

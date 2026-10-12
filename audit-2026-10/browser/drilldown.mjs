@@ -63,17 +63,25 @@ async function login(page, [email, password]) {
   await page.waitForFunction(() => !location.pathname.startsWith("/login"), { timeout: 25000 });
 }
 
+// Content-scoped snapshot. The whole-document version of this measurement is
+// what produced the retracted "33/48 clicks leave the page" figure: body text
+// includes the sidebar, whose own state changes made unrelated clicks look
+// effective. Everything below is measured inside <main>; body figures are kept
+// alongside purely so the difference is auditable.
 const snapshot = (page) =>
   page.evaluate(() => {
-    const t = (document.body?.innerText ?? "").replace(/\s+/g, " ").trim();
+    const root = document.querySelector("main") ?? document.body;
+    const t = (root.innerText ?? "").replace(/\s+/g, " ").trim();
+    const q = (sel) => root.querySelectorAll(sel).length;
     return {
       path: location.pathname + location.search,
       text: t,
-      nodes: document.querySelectorAll("*").length,
-      dialogs: document.querySelectorAll("[role=dialog], dialog, [class*=modal], [class*=drawer], [class*=panel]").length,
-      expanded: document.querySelectorAll("[aria-expanded=true]").length,
-      rows: document.querySelectorAll("table tr, [role=row]").length,
-      canvases: document.querySelectorAll("canvas").length,
+      nodes: q("*"),
+      dialogs: q("[role=dialog], dialog, [class*=modal], [class*=drawer], [class*=panel]"),
+      expanded: q("[aria-expanded=true]"),
+      rows: q("table tr, [role=row]"),
+      canvases: q("canvas"),
+      body_chars: (document.body?.innerText ?? "").replace(/\s+/g, " ").trim().length,
     };
   });
 
@@ -156,7 +164,8 @@ async function main() {
 
       const base = await snapshot(page);
       const controls = (await enumerate(page)).filter((c) => !c.disabled && !c.inChrome && !DESTRUCTIVE.test(c.label));
-      row.baseline = { path: base.path, chars: base.text.length, nodes: base.nodes, dialogs: base.dialogs, rows: base.rows };
+      row.baseline = { path: base.path, chars: base.text.length, body_chars: base.body_chars,
+                       nodes: base.nodes, dialogs: base.dialogs, rows: base.rows };
       row.idle_reqs = idleReqs;
 
       for (const c of controls.slice(0, maxPerPage)) {
@@ -185,6 +194,7 @@ async function main() {
           to_path: after.path !== before.path ? after.path : null,
           text_changed: after.text !== before.text,
           char_delta: after.text.length - before.text.length,
+          body_char_delta: after.body_chars - before.body_chars,
           node_delta: after.nodes - before.nodes,
           dialogs_delta: after.dialogs - before.dialogs,
           rows_delta: after.rows - before.rows,

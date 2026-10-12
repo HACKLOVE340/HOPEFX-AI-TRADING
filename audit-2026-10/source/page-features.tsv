@@ -1,0 +1,98 @@
+route	component	file_resolved	loc	navigate_target	table	chart	tabs	filters	time_range	modal_drawer	form	export	column_config	saved_views	sorting	pagination	drilldown	detail_route	alerts_rules	runbook	approval	audit_trail	states	websocket_live	keyboard	benchmark	var_risk	stress	limits	liquidity	attribution	allocation	bulk	venue	tif	order_types	reduce_only	depth_ladder	notional_size
+*	NotFound	frontend/src/pages/NotFound.tsx	171	isAuth ? <NotFound /> : <Navigate to="/login" replace />													L26																						
+/	LandingPage	frontend/src/pages/LandingPage.tsx	1439					L377											L133				L214,275,276	L4,162,164			L94,133,1242							L131,742,1141					
+/*	AppShell																																						
+/2fa-setup	TwoFactorSetup	frontend/src/pages/TwoFactorSetup.tsx	566									L8,70,81											L152,153,333																
+/ab-testing	ABTesting	frontend/src/pages/ABTesting.tsx	236			L9,205		L124,128,132									L55						L62,179				L31,168												
+/academy	Academy	frontend/src/pages/Academy.tsx	507					L85,428,429		L26,252,253							L369						L373,374,450		L255														
+/account	Hub	frontend/src/pages/Hub.tsx	144														L53																						
+/admin	AdminPanel	frontend/src/pages/AdminPanel.tsx	478					L356									L315						L35,206,274											L6,45,46					
+/affiliate	Affiliate	frontend/src/pages/Affiliate.tsx	315		L243,254,268		L64,205										L50						L57,148,163											L13					
+/ai	Hub	frontend/src/pages/Hub.tsx	144														L53																						
+/ai-assistant	AIAssistant	frontend/src/pages/AIAssistant.tsx	67																																				
+/ai-chart	ChartDashboard																																						
+/ai-chart-dashboard	AIChartDashboard	frontend/src/pages/AIChartDashboard.tsx	293			L7,12,13			L222,254,266								L221						L197	L77,88															
+/ai-charts				<Navigate to="/ai-chart" replace />																																			
+/ai-core	AICore	frontend/src/pages/AICore.tsx	774		L508,571,616		L208,313,317	L70,396															L16,31,121	L240,245,250	L311														
+/ai-strategy	AIStrategyGenerator	frontend/src/pages/AIStrategyGenerator.tsx	525			L22,233	L97,223,235	L210,324,333	L61,88,149	L28							L82						L47,55,153				L36,402												
+/alerts	PriceAlerts	frontend/src/pages/PriceAlerts.tsx	433					L175,195,223									L80		L4,27,28				L83,97,213	L89,345															
+/analytics	Hub	frontend/src/pages/Hub.tsx	144														L53																						
+/audit	AuditLog	frontend/src/pages/AuditLog.tsx	416		L17,305			L2,259,261				L5,222			L82,94,106	L310,315,317	L138					L166,222	L21,143,144	L15,149,191	L264,272														
+/audit-log				<Navigate to="/audit" replace />																																			
+/auto-heal	AutoHealDashboard	frontend/src/pages/AutoHealDashboard.tsx	611					L347,348		L142,195							L265						L116,122,191																
+/backtest				<Navigate to="/ai-strategy" replace />																																			
+/bot	BotOperations	frontend/src/pages/BotOperations.tsx	698					L259	L22,85,138														L49,238,257											L5,11,110					
+/calendar	EconomicCalendar	frontend/src/pages/EconomicCalendar.tsx	449					L220,240,253									L215						L218,344,379																
+/chat	ChatPage	frontend/src/pages/ChatPage.tsx	305					L157									L54						L64,65,159	L15,66,118	L280														
+/checkout	CryptoCheckout	frontend/src/pages/CryptoCheckout.tsx	721					L268	L94														L74,245,485	L93,249,612										L6,78,82					
+/community	Hub	frontend/src/pages/Hub.tsx	144														L53																						
+/copy-trading	CopyTrading	frontend/src/pages/CopyTrading.tsx	539				L153,225,280	L397							L141,192,193		L135						L137,404				L204,211					L2,27,31							
+/correlation	CorrelationDashboard	frontend/src/pages/CorrelationDashboard.tsx	311		L166	L125											L46						L49,78,81											L161					
+/dashboard	Dashboard	frontend/src/pages/Dashboard.tsx	1047		L331	L11,22,23		L214,394									L311,353,357	L353,357	L67,76,470				L24,317,397	L5,158	L354		L69,72,78					L825							
+/docs	DocsPage	frontend/src/pages/DocsPage.tsx	440					L196,200																										L146,147					
+/elite	EliteDashboard	frontend/src/pages/EliteDashboard.tsx	571					L206,218,329	L314,337		L192,357						L498						L51,96,110											L353					
+/feed				<Navigate to="/signals" replace />																																			
+/forgot-password	ForgotPassword	frontend/src/pages/ForgotPassword.tsx	174								L74												L14,16,88																
+/geopolitical	GeopoliticalRiskPage	frontend/src/pages/GeopoliticalRiskPage.tsx	554			L16,373																	L234,280,282																
+/home				<Navigate to="/dashboard" replace />																																			
+/indicators	CustomIndicators	frontend/src/pages/CustomIndicators.tsx	349			L15,85,90		L187,264,292															L132,133,159																
+/intelligence	AIIntelligence	frontend/src/pages/AIIntelligence.tsx	217			L73,97		L42,116,213		L213				L181,213									L19,93,101	L108,113,186		L151	L151,157							L157,160					
+/journal	TradeJournal	frontend/src/pages/TradeJournal.tsx	628			L22,558	L243	L194,329,521				L220,226					L108						L21,121,281				L557												
+/kyc	KYCPage	frontend/src/pages/KYCPage.tsx	499					L155,194													L25,43,82		L128,129,134																
+/landing	LandingPage	frontend/src/pages/LandingPage.tsx	1439					L377											L133				L214,275,276	L4,162,164			L94,133,1242							L131,742,1141					
+/leaderboard	Leaderboard	frontend/src/pages/Leaderboard.tsx	340		L233	L11,331		L95,113,118							L93,121,122		L76	L76					L9,91,161				L30,290												
+/login	Login	frontend/src/pages/Login.tsx	408					L327,328			L189						L74						L5,83,84											L5					
+/marketplace	Marketplace	frontend/src/pages/Marketplace.tsx	329					L180,212,254		L64,91,132	L64,69,283				L126,140,151		L116						L121,259				L17,58,102												
+/master-control	SuperAdminDashboard	frontend/src/pages/SuperAdminDashboard.tsx	597				L61,236,296	L339				L80											L167,202,206	L201,251	L99,100,133		L74	L74						L67,76,313					
+/ml-ops	MLDashboard	frontend/src/pages/MLDashboard.tsx	252																				L31,187,188								L161								
+/mobile	MobilePage	frontend/src/pages/MobilePage.tsx	393					L208				L2,49											L17,56,59		L317														
+/news	NewsSentiment	frontend/src/pages/NewsSentiment.tsx	144																				L32,77,78																
+/notifications	NotificationsPage	frontend/src/pages/NotificationsPage.tsx	281					L54,85,131								L5	L49						L51,206,209	L18,59,90															
+/nuclear	NuclearDashboard	frontend/src/pages/NuclearDashboardPage.tsx	97																																				
+/observability	Observability	frontend/src/pages/Observability.tsx	273					L50,82,84															L48,131,132																
+/onboarding	Onboarding	frontend/src/pages/Onboarding.tsx	464														L324		L145								L170,171,355							L4,49,96					
+/operations	Hub	frontend/src/pages/Hub.tsx	144														L53																						
+/orders	Orders	frontend/src/pages/Orders.tsx	268		L198		L46,131,134			L16													L15,58,59											L98					
+/pattern-detector	PatternDetector	frontend/src/pages/PatternDetector.tsx	486			L270		L231,261,285	L36,53,54								L193		L312,394				L203,204,331																
+/performance	Performance	frontend/src/pages/Performance.tsx	727		L602	L19,78,448	L407	L219,222,223				L349,351											L18,460,463	L301,316,327		L285,532,535	L32,41,132					L449							
+/pnl	PnLDashboard	frontend/src/pages/PnLDashboard.tsx	932		L752,827	L23,24,192		L532,535	L340			L547,553				L479							L539,540,591	L454,466,475	L124		L4,10,39							L57,862					
+/portfolio	Portfolio	frontend/src/pages/Portfolio.tsx	766		L362	L23,43,496		L234,249,258				L677,680					L237						L24,238,337	L7,246	L73,394		L184,199,501					L692,723							L613,615,616
+/positions/:id	PositionDetail	frontend/src/pages/PositionDetail.tsx	332														L95						L30,98,119													L35,48,63			
+/pricing	PricingPage	frontend/src/pages/PricingPage.tsx	566		L229												L356						L362,448											L30,181,224					L328
+/privacy	PrivacyPolicy	frontend/src/pages/PrivacyPolicy.tsx	249																															L24,56					
+/profile	Profile	frontend/src/pages/Profile.tsx	380		L323												L31						L55,56,64																
+/profile/:id	Profile	frontend/src/pages/Profile.tsx	380		L323												L31						L55,56,64																
+/prop-firm	PropFirmTracker	frontend/src/pages/PropFirmTracker.tsx	520			L16,17,69	L178,258,279	L267									L174						L181,256,305	L186,209			L2,26,27												
+/register	Register	frontend/src/pages/Register.tsx	540					L471			L299						L145						L7,164,166																
+/reliability	SystemReliability	frontend/src/pages/SystemReliability.tsx	83																																				
+/replay	ReplayPage	frontend/src/pages/ReplayPage.tsx	540			L82,378,432		L320,328,336	L44,96,142								L169						L184,197,205		L273,274														
+/research	ResearchPage	frontend/src/pages/ResearchPage.tsx	474			L19,465		L186,195,203	L33,151,159	L148,155,453							L239						L30,76,246	L249							L462								
+/reset-password	ResetPassword	frontend/src/pages/ResetPassword.tsx	297								L140						L39						L46,48,58																
+/risk-calc				<Navigate to="/risk-calculator" replace />																																			
+/risk-calculator	RiskCalculator	frontend/src/pages/RiskCalculator.tsx	841					L169,387,473	L669														L16,446,620	L294,327															L118,119
+/risk-disclosure	TermsAndRiskDisclosure	frontend/src/pages/TermsAndRiskDisclosure.tsx	430				L181,185,189	L303									L177										L138							L128,148					
+/security	SecurityDashboard	frontend/src/pages/SecurityDashboard.tsx	561					L49,191,201									L108						L115,116,202																
+/settings	Settings	frontend/src/pages/Settings.tsx	558				L269,275,286	L82,455									L255										L111							L5,110,129					
+/signals	SocialFeed	frontend/src/pages/SocialFeed.tsx	424			L27,378		L173,176,177							L174,179,180	L3	L42						L13,45,46	L12,91,95	L349														
+/social				<Navigate to="/signals" replace />																																			
+/social-feed				<Navigate to="/signals" replace />																																			
+/status				<Navigate to="/system-status" replace />																																			
+/strategy-builder	StrategyBuilder	frontend/src/pages/StrategyBuilder.tsx	174					L135,141	L7,9,37														L31,90,91																
+/sub-accounts	SubAccounts	frontend/src/pages/SubAccounts.tsx	632		L15,401,439			L416,474,514		L17,189,449					L76,89,97	L406,444	L182						L20,186,187											L28,81,83					
+/superadmin				<Navigate to="/master-control" replace />																																			
+/support	Support	frontend/src/pages/Support.tsx	367																				L17,18,90	L105															
+/support-console	SupportConsole	frontend/src/pages/SupportConsole.tsx	472																		L4,5,62		L19,238,239	L90,91,146															
+/system-reliability				<Navigate to="/reliability" replace />																																			
+/system-status	StatusPage	frontend/src/pages/StatusPage.tsx	665						L225,226								L156						L161,162,232	L414,426,435															
+/tca	TCADashboard	frontend/src/pages/TCADashboard.tsx	855		L547,698	L10,11,23		L341,342,343				L185,189				L14,648	L335		L81,471,488				L348,355,362	L351,358,365										L12,39,67					
+/teams	TeamsPage	frontend/src/pages/TeamsPage.tsx	443					L173									L261						L120,128,129	L273			L52,242				L32,218,219								
+/terminal	TradingTerminal	frontend/src/pages/Trading.tsx	1137		L606,658	L13,15,16	L1050,1095	L139,411,435	L118,122,184								L123						L275,548,586	L594,720,731							L286								
+/terms	TermsAndRiskDisclosure	frontend/src/pages/TermsAndRiskDisclosure.tsx	430				L181,185,189	L303									L177										L138							L128,148					
+/trade	Trade	frontend/src/pages/Trade.tsx	661		L267	L48,553		L322		L26													L245,257,516	L11,253	L450,546,547		L381							L155,171,596					
+/trading				<Navigate to="/ai-chart" replace />																																			
+/transparency	Transparency	frontend/src/pages/Transparency.tsx	245					L55,83,85														L65	L53,110,111																
+/upgrade	PricingPage	frontend/src/pages/PricingPage.tsx	566		L229												L356						L362,448											L30,181,224					L328
+/walk-forward	WalkForward	frontend/src/pages/WalkForward.tsx	473		L339	L14,15,69											L158						L160,220,223				L6,29,44												
+/wallet	Wallet	frontend/src/pages/Wallet.tsx	644				L289,402	L277,278,279		L29													L23,453,494											L239,247,336					
+/watchlist	WatchlistPage	frontend/src/pages/Watchlist.tsx	419		L20,391	L22,339		L236,353,362	L74								L92						L21,97,100	L114															
+/whitelabel	WhitelabelAdmin	frontend/src/pages/WhitelabelAdmin.tsx	503					L71,263,313		L55,57,332							L255						L68,98,257																

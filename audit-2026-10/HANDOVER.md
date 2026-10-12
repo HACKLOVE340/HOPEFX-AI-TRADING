@@ -2,7 +2,8 @@
 
 **Audited commit:** `801245bb84a695d850ecb7affb9c93cce1810181` (`main`, PR #384 "hardening-p0")
 **Date of measurements below:** 2026-10-12, Africa/Lagos
-**Status:** PARTIAL — see "What was lost" and "Open items". Do not treat the figures below as artifact-backed until regenerated.
+**Status:** IN PROGRESS — the register in `FINDINGS.md` is artifact-backed (F-31…F-40 + MC-1…MC-8); the
+runtime per-page depth pass is being rebuilt and is resumable from `anatomy/superadmin.json`.**
 
 ---
 
@@ -23,8 +24,12 @@ restored** — it no longer exists anywhere on the filesystem (searched `/`). Lo
 | `run/audit.db` | runtime DB (orders 0 / positions 0 / trades 2) | **LOST** (re-created by bootstrap) |
 
 **Lesson encoded here:** audit artifacts written **outside the git working tree are not durable**.
-From now on every deliverable is written **inside this repository's working tree** (working-tree
-files only — nothing is committed, staged or pushed; see §6).
+From now on every deliverable is written **inside this repository's working tree**, and — by explicit
+user instruction of 2026-10-12 ("Commit and push your adults so it can be save and continue what Ure
+doing") — committed and pushed to the session branch so a sandbox reset cannot destroy it again. That
+instruction is scoped to audit output under `audit-2026-10/`; production-code changes still require
+separate authorization. Commits so far: `445f5a8` → `7fbb709` → `e743063` → `7eee903` → `8f39c4d` →
+`d82b93e` → `7982152` → `0fe54ec` → `2cd5a11` → `0129a0d` → `ddadd9c` → `87fa1b6` → `034c6db`.
 
 **What survived:** the git checkout only — repo clean at `801245b`, branch `arena/ba94b376-hopefx-ai-trading`
 (no commits on it yet), `main` = `801245b`.
@@ -71,6 +76,28 @@ measurement** before being re-asserted:
 
 ---
 
+## 3b. Instruments rebuilt in the repository (this is what to re-run)
+
+Every instrument is committed next to its output, so a later session re-runs rather than re-derives.
+
+| Instrument | Output | Purpose / status |
+|---|---|---|
+| `browser/anatomy.mjs` | `anatomy/superadmin.json` + `anatomy/shots/*.jpg` | Per-route DOM capture, **content-scoped** (`counts_content`, labels, headings inside `<main>`); records markers, API calls, failures; resumable, reuses existing screenshots. Running as of 2026-10-12 16:2x. |
+| `analyze-anatomy.py` | `depth/per-page.tsv`, `depth/SUMMARY.md` | 4-floor institutional rubric per route (live surface, sections, operability, states). **F4 drill-down is deliberately unscored here.** |
+| `browser/links.mjs` | `links/links.json` | Content-scoped link/control inventory incl. href classification (`detail-child` vs `top-level-nav`) — answers F4. |
+| `browser/drilldown.mjs` | `drilldown/drilldown.json` | Operating-page test: does a click produce its result **on this page**? Snapshots now content-scoped; per-click API attribution; destructive labels never clicked. |
+| `source-features.py` | `source/page-features.tsv` | 36 institutional features per component, with line numbers — the "design vs rendered" half of MC-8. |
+| `contrast-audit.py` | stdout (exit 1 on failure) | Reproduces F-38 pair-for-pair (dark 9 / light 19 / AI 7); refuses to report from a partially parsed stylesheet. |
+| `build-page-spec.py` | `spec/page-specs.json`, `spec/INSTITUTIONAL-PAGE-SPEC.md` | Per-page verdict + class-appropriate additions tagged by baseline row. |
+| `INSTITUTIONAL-BASELINE.md`, `RESEARCH-notebook.md` | — | The yardstick (B1–B6) and the cited sources behind it. |
+| `browser/domcheck.mjs` | stdout | One-off DOM probe that settled the content-root question (kept because it is how the claim was verified). |
+
+**Two instrument traps are recorded in `FINDINGS.md` F-38 and MC-5/MC-8** — a parser that silently
+reported one palette for all three themes, and whole-document counts that measured the sidebar. Both
+produced *plausible smaller* answers, which is why the current scripts carry refusal guards.
+
+---
+
 ## 4. Open items carried over (none of these were completed)
 
 1. **Late-fill re-measure (idle).** Fresh-vs-in-app char gaps (`/ai-core` 370 vs 6 876, `/home`,
@@ -89,6 +116,11 @@ measurement** before being re-asserted:
    else "empty state" and "broken data path" are indistinguishable.
 7. **Kill-switch re-arm at 10:42:59** on 2026-10-12 — re-check whether the kill switch is armed/
    deactivated in the rebuilt environment before running anything that touches trading paths.
+   (Boot log of the rebuilt backend reports kill switch 0 / deactivated; re-check before trading paths.)
+8. **`anatomy.json` mispath incident (2026-10-12 16:07).** One sweep was launched without arguments and
+   wrote 18 routes to `browser/anatomy.json` with no screenshots; it was stopped, its output preserved at
+   `/tmp/sweep-mispath-18.json`, and the run restarted with explicit `anatomy/superadmin.json` + shots
+   directory. Do not merge that file into the register — it is a different schema generation.
 8. **Never covered (state honestly in any report):** physical devices (all UI evidence was
    **emulated** headless Chromium at synthetic viewports), backend authz at endpoint level beyond
    UI-reachable paths, load/performance under concurrency, i18n/localization, accessibility beyond
@@ -117,6 +149,10 @@ LD_LIBRARY_PATH=/tmp/al2023/lib node smoke.mjs   # expect HeadlessChrome/153 SMO
 
 ## 6. Ground rules that still apply
 
-Auditing + isolated harnesses/reproductions only. No merge, deploy, push, retrain/promote, no
-real-money trading. Existing working files and uncommitted work preserved. Files in this directory
-are audit output, not production fixes; proposed fixes stay separate (§5 of the spec).
+Auditing + isolated harnesses/reproductions only. No merge, deploy, retrain/promote, no real-money
+trading. Existing working files and uncommitted work preserved. Files in this directory are audit
+output, not production fixes; proposed fixes stay separate (§5 of the spec).
+
+**Sole exception, per the user's 2026-10-12 instruction:** audit artifacts under `audit-2026-10/` may
+be committed and pushed to `arena/ba94b376-hopefx-ai-trading` so they survive a sandbox reset. Nothing
+under `frontend/`, `api/` or any other production path is modified, staged or pushed by this audit.

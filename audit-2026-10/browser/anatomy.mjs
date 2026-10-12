@@ -58,6 +58,27 @@ async function login(page, [email, password]) {
 function collect(page) {
   return page.evaluate(() => {
     const txt = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+    // Scope matters: the sidebar contributes 30+ buttons ("Pin to favorites") and
+    // 7 aria-expanded group toggles to EVERY page, so whole-document counts measure
+    // chrome, not the page. Count both and label them.
+    const contentRoot = document.querySelector('main') ?? document.body;
+    const count = (root) => ({
+      buttons: txt("button, [role=button], input[type=submit]", root).length,
+      links: txt("a[href]", root).length,
+      tables: txt("table", root).length,
+      table_rows: txt("table", root).reduce((n, t) => n + t.querySelectorAll("tr").length, 0),
+      canvases: txt("canvas", root).length,
+      svg: txt("svg", root).length,
+      inputs: txt("input, select, textarea", root).length,
+      forms: txt("form", root).length,
+      dialogs: txt("[role=dialog], dialog", root).length,
+      tabs_declared: txt("[role=tab]", root).length,
+      aria_expanded: txt("[aria-expanded]", root).length,
+      lists: txt("ul, ol", root).length,
+      list_items: txt("li", root).length,
+      cards: txt("[class*=card], [class*=Card]", root).length,
+      charts: txt("[class*=chart], [class*=Chart], [class*=recharts]", root).length,
+    });
     const body = document.body ?? document.documentElement;
     const inner = (body.innerText ?? "").replace(/\s+/g, " ").trim();
     const content = (body.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -74,7 +95,8 @@ function collect(page) {
       // the app accumulates a "RECENT" breadcrumb trail across navigations; recorded
       // so its size is never mistaken for page content
       doc_height: (document.body?.scrollHeight ?? 0),
-      // structure
+      // structure — whole document (includes sidebar chrome) and content-only
+      counts_content: count(contentRoot),
       counts: {
         headings_h1: txt("h1").length,
         headings_h2: txt("h2").length,
@@ -96,9 +118,12 @@ function collect(page) {
         charts: txt("[class*=chart], [class*=Chart], [class*=recharts]").length,
       },
       // what the user can act on
-      button_labels: buttons.map((b) => clean(b.innerText || b.value || b.getAttribute("aria-label") || "")).filter(Boolean).slice(0, 40),
-      headings: [...txt("h1,h2,h3")].map((h) => clean(h.innerText)).filter(Boolean).slice(0, 30),
-      table_headers: [...tables].slice(0, 4).map((t) =>
+      // label lists are content-scoped: the sidebar's "Pin to favorites" x30 would
+      // otherwise drown out every page's own controls
+      button_labels: txt("button, [role=button], input[type=submit]", contentRoot)
+        .map((b) => clean(b.innerText || b.value || b.getAttribute("aria-label") || "")).filter(Boolean).slice(0, 40),
+      headings: [...txt("h1,h2,h3", contentRoot)].map((h) => clean(h.innerText)).filter(Boolean).slice(0, 30),
+      table_headers: [...txt("table", contentRoot)].slice(0, 4).map((t) =>
         [...t.querySelectorAll("th")].map((th) => clean(th.innerText)).filter(Boolean),
       ),
       // empty-state / gate detection
@@ -165,7 +190,7 @@ async function main() {
       await sleep(SETTLE_MS);
       const snap = await collect(page);
       let shot = null;
-      if (shotDir) {
+      if (shotDir && !existsSync(path.join(shotDir, route.replace(/[^\w-]/g, "_") + ".jpg"))) {
         shot = path.join(shotDir, route.replace(/[^\w-]/g, "_") + ".jpg");
         await page.screenshot({ path: shot, fullPage: true, type: "jpeg", quality: 62 });
       }
@@ -178,7 +203,7 @@ async function main() {
     }
     results.routes.push(row);
     writeFileSync(outPath, JSON.stringify(results, null, 2)); // incremental: survives interruption
-    const r = row.counts;
+    const r = row.counts_content ?? row.counts;
     console.log(
       `  ${route.padEnd(24)} chars=${String(row.chars_innerText ?? "-").padStart(6)} ` +
         `h1=${r?.headings_h1 ?? "-"} h2=${r?.headings_h2 ?? "-"} h3=${r?.headings_h3 ?? "-"} ` +
