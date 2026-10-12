@@ -1,0 +1,86 @@
+{{- if .Values.networkPolicy.enabled }}
+# The ArgoCD Application syncs this chart, so network isolation belongs in the
+# chart rather than only in the legacy k8s/ manifest set.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "hopefx.fullname" . }}-default-deny
+  labels:
+    {{- include "hopefx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: network-policy
+spec:
+  # Isolate every pod in the namespace. The allow policies below are additive.
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "hopefx.fullname" . }}-allow-ingress
+  labels:
+    {{- include "hopefx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    {{- include "hopefx.selectorLabels" . | nindent 4 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressNamespace | quote }}
+        # Permit same-namespace callers such as an in-cluster frontend.
+        - podSelector:
+            {{- include "hopefx.selectorLabels" . | nindent 12 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.service.port }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "hopefx.fullname" . }}-allow-egress
+  labels:
+    {{- include "hopefx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    {{- include "hopefx.selectorLabels" . | nindent 4 }}
+  policyTypes:
+    - Egress
+  egress:
+    # DNS is required before any broker, database, or Kubernetes API request.
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # HTTPS covers broker/API endpoints and the Kubernetes API used by the
+    # ConfigMap kill-switch fallback. No arbitrary outbound ports are allowed.
+    - ports:
+        - protocol: TCP
+          port: 443
+    # Permit separately deployed in-namespace PostgreSQL and Redis pods when
+    # operators do not use the chart's localhost Redis sidecar.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace | quote }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgresql
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace | quote }}
+          podSelector:
+            app.kubernetes.io/name: redis
+      ports:
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 6379
+{{- end }}

@@ -461,7 +461,7 @@ def _replace_entry(entry: dict[str, Any], *, require_durable: bool = False) -> N
             if require_durable:
                 raise MemoryPersistenceUnavailable("AI operator-memory correction failed.") from exc
             raise
-        if require_durable and acknowledged is not True:
+        if acknowledged is not True:
             raise MemoryPersistenceUnavailable("AI operator-memory correction was not acknowledged.")
 
     with _LOCK:

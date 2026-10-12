@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import threading
 import time
 import uuid
@@ -268,6 +269,14 @@ class JobRunner:
         """
         if not prompt or not prompt.strip():
             raise ValueError("a job needs a prompt")
+        if not isinstance(operator, str) or not operator.strip():
+            raise ValueError("a job needs an operator")
+        if not isinstance(timeout_s, (int, float)) or isinstance(timeout_s, bool) or not math.isfinite(timeout_s) or timeout_s <= 0:
+            raise ValueError("timeout_s must be a positive finite number")
+        from ai.hub.contracts import PRIORITIES
+
+        if priority not in PRIORITIES:
+            raise ValueError(f"unknown priority {priority!r}; expected one of {', '.join(PRIORITIES)}")
         if correlation_id_value is not None:
             if not isinstance(correlation_id_value, str):
                 raise TypeError("correlation_id_value must be a string when supplied")

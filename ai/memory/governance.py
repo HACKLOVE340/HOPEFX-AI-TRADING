@@ -223,7 +223,7 @@ def propose_long_term(
             if require_durable:
                 raise tiers.MemoryPersistenceUnavailable("long-term proposal persistence failed.") from exc
             raise
-        if require_durable and acknowledged is not True:
+        if acknowledged is not True:
             raise tiers.MemoryPersistenceUnavailable("long-term proposal persistence was not acknowledged.")
     elif require_durable:
         raise tiers.MemoryPersistenceUnavailable("long-term proposals require a durable backend.")

@@ -716,9 +716,12 @@ class PaperTradingBroker(BrokerConnector):
         """Persist the cash balance after it moves.
 
         Called from the only two places that move it — commission and realised
-        P&L on close. A configured Redis store is part of the account's durable
-        state; if it cannot accept the new balance, mark the broker unhealthy
-        and refuse subsequent account operations rather than hiding the gap.
+        P&L on close. A fill has already happened by the time this side effect
+        runs, so a Redis outage must not raise into the execution caller (there
+        is no safe way to un-fill it). Mark the broker unhealthy instead; the
+        account-operation guard then refuses subsequent operations until the
+        account can be restored. Coherent snapshot commits still remain
+        fail-closed in ``invoke_consistent``.
         """
         if self._redis_state is None or self._suspend_redis_writes:
             return
@@ -726,8 +729,10 @@ class PaperTradingBroker(BrokerConnector):
             self._redis_state.save_balance(self.balance)
         except Exception as exc:
             self._persistence_failed = True
-            logger.error("PaperTradingBroker: Redis save_balance failed; refusing paper account: %s", exc)
-            raise RuntimeError("Paper account balance persistence failed") from exc
+            logger.error(
+                "PaperTradingBroker: Redis save_balance failed; refusing subsequent paper operations: %s",
+                exc,
+            )
 
     def _restore_state_from_redis(self, *, log_restored: bool = True) -> None:
         """Reload balance, open orders and positions from Redis after a restart.

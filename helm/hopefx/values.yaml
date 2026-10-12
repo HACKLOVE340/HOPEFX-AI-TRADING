@@ -22,6 +22,13 @@ service:
   type: ClusterIP
   port: 8000
 
+# ── Network isolation ─────────────────────────────────────────────────────────
+# The chart is the ArgoCD deployment source, so namespace network isolation must
+# be rendered here rather than only from the legacy k8s/ manifest set.
+networkPolicy:
+  enabled: true
+  ingressNamespace: ingress-nginx
+
 # ── Trading engine (core/main_loop.py) ───────────────────────────────────────
 # replicaCount: 2 enables hot-standby mode.
 # HotStandbyReplicator uses Redis SET NX leader election so only one pod
@@ -141,6 +148,15 @@ env:
 # Or use an external secrets manager (Vault, AWS Secrets Manager, etc.)
 # Never commit real values here — all entries default to empty string.
 secrets:
+  # Core application credentials. Supply these through an external values
+  # source or secret manager; empty defaults are placeholders only.
+  DATABASE_URL: ""
+  POSTGRES_PASSWORD: ""
+  REDIS_PASSWORD: ""
+  SECURITY_JWT_SECRET: ""
+  CONFIG_ENCRYPTION_KEY: ""
+  HOPEFX_KILL_SWITCH_TOKEN: ""
+  CRYPTO_WEBHOOK_SECRET: ""
   OANDA_API_KEY: ""
   OANDA_ACCOUNT_ID: ""
   BINANCE_API_KEY: ""
@@ -149,9 +165,14 @@ secrets:
   MT5_PASSWORD: ""
   MT5_SERVER: ""
   STRIPE_SECRET_KEY: ""
+  STRIPE_WEBHOOK_SECRET: ""
   TELEGRAM_BOT_TOKEN: ""
   TELEGRAM_CHAT_ID: ""
+  SENTRY_DSN: ""
   OPENAI_API_KEY: ""
+  FINNHUB_API_KEY: ""
+  FIX_SENDER_COMP_ID: ""
+  FIX_TARGET_COMP_ID: ""
   FIX_USERNAME: ""
   FIX_PASSWORD: ""
   # ── HOPEFXBrain secrets ──────────────────────────────────────────────────

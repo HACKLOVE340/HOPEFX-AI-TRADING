@@ -116,11 +116,14 @@ def observe(
             "revised is one that agrees with whoever looked last."
         )
 
+    if type(held) is not bool:
+        raise TypeError("held must be a boolean; outcome accuracy cannot be inferred or coerced from arbitrary input")
+
     scan_output(f"{observed} {lesson}")
 
     outcome = {
         "observed": str(observed),
-        "held": bool(held),
+        "held": held,
         # Carried so the pair reads from one row: "what did we expect, and what
         # happened" should not need a second lookup.
         "predicted": entry.prediction,

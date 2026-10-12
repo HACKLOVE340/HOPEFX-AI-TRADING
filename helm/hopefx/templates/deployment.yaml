@@ -38,7 +38,11 @@ spec:
           # required() makes an unset/empty digest a render-time error. The
           # operator must explicitly provide a registry digest; a commit tag
           # is not an acceptable deployment identity.
-          image: "{{ .Values.image.repository }}@{{ required "image.digest must be set to a real registry digest; refusing to render an unpinned image" .Values.image.digest }}"
+          {{- $imageDigest := required "image.digest must be set to a real registry digest; refusing to render an unpinned image" .Values.image.digest }}
+          {{- if not (regexMatch "^sha256:[a-f0-9]{64}$" $imageDigest) }}
+          {{- fail "image.digest must match sha256:<64 lowercase hexadecimal characters>" }}
+          {{- end }}
+          image: "{{ .Values.image.repository }}@{{ $imageDigest }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http

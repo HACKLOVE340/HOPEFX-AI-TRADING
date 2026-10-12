@@ -154,7 +154,13 @@ def remember(
     return entry
 
 
-def recall(department: str, *, kind: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+def recall(
+    department: str,
+    *,
+    kind: str | None = None,
+    limit: int = 50,
+    require_durable: bool = False,
+) -> list[dict[str, Any]]:
     """What this department has seen, newest first.
 
     Scoped to one department by construction: Risk & Compliance must not read
@@ -168,6 +174,8 @@ def recall(department: str, *, kind: str | None = None, limit: int = 50) -> list
             return list(_BACKEND.read(department, kind=kind, limit=limit))
         except Exception:
             logger.exception("ai.memory: durable read failed for %s; falling back to this process", department)
+            if require_durable:
+                raise MemoryPersistenceUnavailable("AI department memory read was not available.") from None
 
     keys = [(department, kind)] if kind else [k for k in _ENTRIES if k[0] == department]
     rows: list[dict[str, Any]] = []

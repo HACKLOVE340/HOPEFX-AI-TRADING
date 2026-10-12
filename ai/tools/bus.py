@@ -227,6 +227,7 @@ class ToolBus:
             # would hide a caller attempting exactly this, and a tool that
             # genuinely needs a parameter by one of these names needs renaming,
             # not accommodating.
+            self._record_refusal(tool, operator, ("reserved_context_key",))
             raise ValueError(
                 f"{tool}: {sorted(reserved)} are reserved by the permission gate and "
                 f"may not be passed as tool parameters"
@@ -299,18 +300,14 @@ class ToolBus:
         never happened, which is the repudiation gap the plan's STRIDE notes
         call out.
         """
-        with self._audit_lock:
-            self._audit.append(
-                {
-                    "at": datetime.now(UTC).isoformat(),
-                    "tool": tool,
-                    "operator": operator,
-                    "allowed": allowed,
-                    "reason_codes": list(reason_codes),
-                    "permission_version": self._registry.version,
-                }
-            )
-            del self._audit[:-_AUDIT_LIMIT]
+        entry = {
+            "at": datetime.now(UTC).isoformat(),
+            "tool": tool,
+            "operator": operator,
+            "allowed": allowed,
+            "reason_codes": list(reason_codes),
+            "permission_version": self._registry.version,
+        }
         if not allowed:
             logger.warning("ai.tools: refused %s for %s (%s)", tool, operator, ", ".join(reason_codes))
         try:
@@ -337,6 +334,13 @@ class ToolBus:
             )
             if allowed:
                 raise
+
+        # A successful high-impact entry is added only after the durable audit
+        # acknowledgement. Otherwise a failed dispatch would remain visible as
+        # ``allowed=True`` in this process-local audit ring.
+        with self._audit_lock:
+            self._audit.append(entry)
+            del self._audit[:-_AUDIT_LIMIT]
 
     def _record_refusal(self, tool: str, operator: str, reason_codes: tuple[str, ...]) -> None:
         """Keep the permission refusal visible even if its audit sink is down."""
