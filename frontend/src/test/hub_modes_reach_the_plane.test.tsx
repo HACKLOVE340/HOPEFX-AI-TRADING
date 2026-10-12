@@ -68,7 +68,7 @@ describe('entering a mode', () => {
     // "you have used most of your room" is the whole story.
     await renderPresence();
     say('analyst mode');
-    await waitFor(() => expect(screen.getByText('Market analyst')).toBeTruthy());
+    await waitFor(() => expect(railText()).toMatch(/Market analyst\s+·/));
   });
 
   it('opens the surfaces the mode is for', async () => {
@@ -86,7 +86,7 @@ describe('entering a mode', () => {
     say('mission control');
     await waitFor(() => expect(screen.getByText('Mission control')).toBeTruthy());
     say('back to normal mode');
-    await waitFor(() => expect(screen.getByText('Professional')).toBeTruthy());
+    await waitFor(() => expect(railText()).toMatch(/Professional\s+·/));
   });
 });
 
@@ -96,7 +96,7 @@ describe('a mode is a preference; an alert is a fact', () => {
     // the briefing register five minutes ago.
     await renderPresence({ riskSnapshot: { kill_switch_active: true } });
     say('give me the executive briefing');
-    await waitFor(() => expect(screen.getByText('Emergency')).toBeTruthy());
+    await waitFor(() => expect(railText()).toMatch(/Emergency\s+·/));
     expect(screen.queryByText('Executive briefing')).toBeNull();
   });
 

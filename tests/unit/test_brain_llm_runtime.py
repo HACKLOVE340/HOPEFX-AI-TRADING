@@ -180,12 +180,16 @@ class TestCompleteAnthropicBranch:
         assert SECRET_KEY not in resp.text
 
     def test_complete_503_mentions_all_backends(self, client, monkeypatch):
-        import api.brain as brain_mod
+        import ai.gateway.adapters as adapters_mod
 
-        with patch.object(brain_mod, "_detect_llm_runtime", return_value=(None, None)):
-            resp = client.post("/api/brain/complete", json={"prompt": "hi"})
+        # The route asks the provider factory, not the display/runtime detector.
+        # Keep the test independent from credentials configured in the test host.
+        monkeypatch.setattr(adapters_mod, "build_providers", lambda: {})
+        resp = client.post("/api/brain/complete", json={"prompt": "hi"})
         assert resp.status_code == 503
-        assert "ANTHROPIC_API_KEY" in resp.json()["detail"]
+        detail = resp.json()["detail"]
+        for backend in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY", "OLLAMA_BASE_URL"):
+            assert backend in detail
 
 
 class TestEmbedAnthropicFallback:
