@@ -37,7 +37,7 @@ class SqlMemoryBackend:
         self._session_factory = session_factory
         self._writes_since_trim = 0
 
-    def write(self, entry: dict[str, Any]) -> None:
+    def write(self, entry: dict[str, Any]) -> bool:
         from database.models import DepartmentMemoryEntry
 
         with self._session_factory() as session:
@@ -54,6 +54,7 @@ class SqlMemoryBackend:
         if self._writes_since_trim >= _TRIM_EVERY:
             self._writes_since_trim = 0
             self._trim(entry["department"], entry["kind"])
+        return True
 
     def read(self, department: str, *, kind: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         from database.models import DepartmentMemoryEntry

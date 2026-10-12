@@ -1,3 +1,4 @@
+import { APP_Z_INDEX } from '../../lib/layers';
 /**
  * VoiceTradingPanel — spoken trading commands, SUPER-ADMIN ONLY.
  *
@@ -159,7 +160,7 @@ const VoiceTradingPanel: React.FC = () => {
           role="dialog"
           aria-modal="true"
           style={{
-            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 10000,
+            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: APP_Z_INDEX.modal,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}
           onClick={cancel}

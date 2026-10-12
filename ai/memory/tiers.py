@@ -78,6 +78,10 @@ _LOCK = threading.Lock()
 _BACKEND: Any | None = None
 
 
+class MemoryPersistenceUnavailable(RuntimeError):
+    """A durable operator-memory mutation was not acknowledged."""
+
+
 def set_backend(backend: Any | None) -> None:
     """Install the operator-memory backend used by durable tiers."""
     global _BACKEND
@@ -99,19 +103,30 @@ def _new_id(prefix: str) -> str:
     return f"{prefix}{uuid.uuid4().hex}"
 
 
-def _persist(entry: dict[str, Any]) -> None:
-    """Best-effort durability for every tier except working memory."""
+def _persist(entry: dict[str, Any], *, require_durable: bool = False) -> bool:
+    """Persist every tier except working memory, optionally failing closed."""
     if entry["tier"] == "working" or _BACKEND is None:
-        return
+        if require_durable:
+            raise MemoryPersistenceUnavailable("AI operator memory has no durable backend.")
+        return False
     try:
-        _BACKEND.write_entry(deepcopy(entry))
-    except Exception:
+        acknowledged = _BACKEND.write_entry(deepcopy(entry))
+    except Exception as exc:
         # Remembering context must not take chat/trading down, but the loss of
         # durability must be visible rather than silently presented as stored.
         logger.exception(
             "ai.memory: durable operator-memory write failed for tier=%s",
             entry["tier"],
         )
+        if require_durable:
+            raise MemoryPersistenceUnavailable("AI operator-memory write failed.") from exc
+        return False
+    if acknowledged is not True:
+        logger.error("ai.memory: operator-memory write was not acknowledged for tier=%s", entry["tier"])
+        if require_durable:
+            raise MemoryPersistenceUnavailable("AI operator-memory write was not acknowledged.")
+        return False
+    return True
 
 
 #: A plain dict, not a defaultdict: `_bucket` creates each deque with the
@@ -152,6 +167,7 @@ def remember(
     value: Any,
     source: str,
     session_id: str | None = None,
+    require_durable: bool = False,
     **extra: Any,
 ) -> dict[str, Any]:
     """Store one thing at one tier, and return the stored entry."""
@@ -201,9 +217,12 @@ def remember(
     }
     if session_id is not None:
         entry["session_id"] = session_id
+    if require_durable:
+        _persist(entry, require_durable=True)
     with _LOCK:
         _bucket(operator, tier).append(deepcopy(entry))
-    _persist(entry)
+    if not require_durable:
+        _persist(entry)
     return deepcopy(entry)
 
 
@@ -215,6 +234,7 @@ def _remember_approved_long_term(
     source: str,
     approved_by: str,
     approved_at: str,
+    require_durable: bool = False,
 ) -> dict[str, Any]:
     """Governance-only writer for approved long-term facts.
 
@@ -258,9 +278,12 @@ def _remember_approved_long_term(
         "approved_by": approved_by,
         "approved_at": approved_at,
     }
+    if require_durable:
+        _persist(entry, require_durable=True)
     with _LOCK:
         _bucket(operator, "long_term").append(deepcopy(entry))
-    _persist(entry)
+    if not require_durable:
+        _persist(entry)
     return deepcopy(entry)
 
 
@@ -417,18 +440,29 @@ def _cache_entry(entry: dict[str, Any]) -> None:
             bucket.append(deepcopy(entry))
 
 
-def _replace_entry(entry: dict[str, Any]) -> None:
+def _replace_entry(entry: dict[str, Any], *, require_durable: bool = False) -> None:
     """Persist and cache a governed correction to one existing entry."""
     operator = str(entry.get("operator", ""))
     tier = str(entry.get("tier", ""))
     if tier not in LIMITS or not operator:
         raise ValueError("replacement memory entry must retain its owner and tier")
 
+    if require_durable and tier == "working":
+        raise MemoryPersistenceUnavailable("working memory cannot satisfy durable correction.")
+    if tier != "working" and _BACKEND is None and require_durable:
+        raise MemoryPersistenceUnavailable("AI operator memory has no durable backend.")
     if tier != "working" and _BACKEND is not None:
         # Correcting retained memory is a user-governed mutation. Unlike an
         # ordinary remember(), it must not report success if durable state did
         # not change.
-        _BACKEND.update_entry(deepcopy(entry))
+        try:
+            acknowledged = _BACKEND.update_entry(deepcopy(entry))
+        except Exception as exc:
+            if require_durable:
+                raise MemoryPersistenceUnavailable("AI operator-memory correction failed.") from exc
+            raise
+        if acknowledged is not True:
+            raise MemoryPersistenceUnavailable("AI operator-memory correction was not acknowledged.")
 
     with _LOCK:
         bucket = _bucket(operator, tier)
@@ -453,6 +487,7 @@ def reset_for_testing() -> None:
 
 __all__ = [
     "LIMITS",
+    "MemoryPersistenceUnavailable",
     "TIERS",
     "backend_is_durable",
     "current_backend",

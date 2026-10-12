@@ -22,7 +22,7 @@
  * would be the shape this codebase keeps finding.
  */
 
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Coins } from 'lucide-react';
 
@@ -31,8 +31,10 @@ import { EmptyState } from '../components/EmptyState';
 import { Surface, SurfaceBody } from '../components/system/Surface';
 import { KeyValue, MetricStrip, Tag, toneOf } from '../components/system/Data';
 import { useStore, selectPositions } from '../store';
-import { fmtPnl, fmtPrice, fmtRelative, fmtDateTime, positionSide } from '../lib/utils';
+import { extractApiError, fmtPnl, fmtPrice, fmtRelative, fmtDateTime, positionSide } from '../lib/utils';
 import { bracketProgress, distanceTo, riskReward } from '../lib/position_math';
+import { tradingApi } from '../hooks/useApi';
+import type { Position } from '../types';
 
 /** Absent, not zero. Every unknown on this page renders the same way. */
 const DASH = '—';
@@ -92,11 +94,46 @@ const PositionDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const positions = useStore(selectPositions);
+  const [remotePositions, setRemotePositions] = useState<Position[] | null>(null);
+  const [lookupState, setLookupState] = useState<'loading' | 'loaded' | 'closed-not-found' | 'forbidden' | 'error'>('loading');
+  const [lookupError, setLookupError] = useState<string | null>(null);
 
   const position = useMemo(
-    () => positions.find((p) => p.id === id) ?? null,
-    [positions, id],
+    () => positions.find((p) => p.id === id) ?? remotePositions?.find((p) => p.id === id) ?? null,
+    [positions, remotePositions, id],
   );
+
+  const loadPosition = useCallback(async () => {
+    if (!id) {
+      setLookupState('closed-not-found');
+      return;
+    }
+    // A hydrated store record is already the same account-scoped source used by
+    // the positions surface. Do not replace a live record with an unnecessary
+    // second request, but never infer absence from the store alone.
+    if (positions.some((candidate) => candidate.id === id)) {
+      setLookupState('loaded');
+      setLookupError(null);
+      return;
+    }
+    setLookupState('loading');
+    setLookupError(null);
+    try {
+      const response = await tradingApi.positions();
+      const data = response.data as Position[] | { positions?: Position[] };
+      const rows = Array.isArray(data) ? data : data.positions ?? [];
+      setRemotePositions(rows);
+      setLookupState(rows.some((candidate) => candidate.id === id) ? 'loaded' : 'closed-not-found');
+    } catch (error) {
+      const status = (error as { response?: { status?: number } })?.response?.status;
+      setLookupState(status === 403 ? 'forbidden' : 'error');
+      setLookupError(extractApiError(error, 'Position could not be loaded'));
+    }
+  }, [id, positions]);
+
+  useEffect(() => {
+    void loadPosition();
+  }, [loadPosition]);
 
   const side = positionSide(position);
   const rr = useMemo(() => riskReward(position), [position]);
@@ -109,22 +146,42 @@ const PositionDetail: React.FC = () => {
   ];
 
   if (!position) {
+    const title = lookupState === 'loading'
+      ? 'Checking this position'
+      : lookupState === 'forbidden'
+        ? 'Position access is not permitted'
+        : lookupState === 'error'
+          ? 'Position could not be loaded'
+          : 'That position is not open';
+    const description = lookupState === 'loading'
+      ? (id ? `Checking the account-scoped open-position source for ${id}…` : 'Checking the position link…')
+      : lookupState === 'forbidden'
+        ? 'The existing positions API refused access to this account. No position state is shown.'
+        : lookupState === 'error'
+          ? lookupError ?? 'The position source failed before it could confirm whether this position is open.'
+          : id
+            ? `No open position matches ${id}. It may have closed since the link was made, or it may not belong to this account.`
+            : 'No position was named in the link.';
     return (
       <PageShell title="Position" width="standard" breadcrumbs={crumbs}>
         <Surface>
           <EmptyState
             icon={Coins}
-            title="That position is not open"
-            description={
-              id
-                ? `Nothing open matches ${id}. It may have closed since the link was made, or it belongs to another account.`
-                : 'No position was named in the link.'
-            }
+            title={title}
+            description={description}
             links={[
               { label: 'Open positions', href: '/portfolio' },
               { label: 'Closed trades', href: '/journal' },
             ]}
           />
+          {(lookupState === 'error' || lookupState === 'forbidden') && (
+            <div className="border-t border-hairline px-card py-s3 text-label text-dim" role="alert">
+              {lookupState === 'forbidden' ? 'Access was denied by the positions API.' : 'The source request failed.'}{' '}
+              <button type="button" className="underline cursor-pointer" onClick={() => void loadPosition()}>
+                Try again
+              </button>
+            </div>
+          )}
         </Surface>
       </PageShell>
     );

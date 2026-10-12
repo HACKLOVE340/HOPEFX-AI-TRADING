@@ -487,15 +487,20 @@ async def paper_clock_status():
         # Mask the account_id — expose only the last 4 chars.
         _raw_id: str = str(_raw.get("account_id") or "")
         _masked_id: str | None = ("..." + _raw_id[-4:]) if len(_raw_id) > 4 else ("****" if _raw_id else None)
+        _elapsed = _raw.get("elapsed_days")
+        _remaining = _raw.get("remaining_days")
         # Return an explicit allowlist of fields so no internal state leaks.
         return {
             "started": bool(_raw.get("started")),
-            "elapsed_days": float(_raw.get("elapsed_days") or 0.0),
-            "remaining_days": float(_raw.get("remaining_days") or 0.0),
+            "elapsed_days": float(_elapsed) if _elapsed is not None else None,
+            "remaining_days": float(_remaining) if _remaining is not None else None,
             "complete": bool(_raw.get("complete")),
             "account_id": _masked_id,
             "pending_real_account": bool(_raw.get("pending_real_account")),
             "environment": str(_raw.get("environment") or ""),
+            "unmeasured": bool(_raw.get("unmeasured")),
+            "refusal_reason": str(_raw.get("refusal_reason") or "") or None,
+            "note": str(_raw.get("note") or ""),
         }
     except Exception as exc:
         logger.warning("paper_clock_status: %s", type(exc).__name__)

@@ -546,7 +546,7 @@ def _get_current_user_id(
     try:
         import jwt
 
-        from auth.service import _get_secret, is_access_token_revoked
+        from auth.service import TokenRevocationUnavailable, _get_secret, is_access_token_revoked
 
         secret = _get_secret()  # raises RuntimeError if unset or too short
         payload = jwt.decode(
@@ -563,6 +563,12 @@ def _get_current_user_id(
         if jti and is_access_token_revoked(jti):
             raise ValueError("Token has been revoked")
         return payload["sub"]
+    except TokenRevocationUnavailable as exc:
+        logger.error("Token revocation status unavailable; rejecting request: %s", exc)
+        raise HTTPException(
+            status_code=503,
+            detail="Authentication service temporarily unavailable",
+        ) from exc
     except RuntimeError as exc:
         # Misconfigured secret — do not mask as 401
         logger.critical("JWT secret misconfiguration in auth router: %s", exc)
@@ -859,14 +865,24 @@ async def refresh(body: RefreshRequest, request: Request, response: Response):
     if not old_access_token:
         old_access_token = request.cookies.get("hopefx_access_token") or None
 
-    ok, msg, tokens = await asyncio.to_thread(
-        functools.partial(
-            _svc().refresh,
-            refresh_token,
-            ip_address=_client_ip(request),
-            old_access_token=old_access_token,
+    try:
+        ok, msg, tokens = await asyncio.to_thread(
+            functools.partial(
+                _svc().refresh,
+                refresh_token,
+                ip_address=_client_ip(request),
+                old_access_token=old_access_token,
+            )
         )
-    )
+    except Exception as exc:
+        from auth.service import TokenRevocationUnavailable
+
+        if isinstance(exc, TokenRevocationUnavailable):
+            raise HTTPException(
+                status_code=503,
+                detail="Authentication service temporarily unavailable",
+            ) from exc
+        raise
     if not ok:
         raise HTTPException(status_code=401, detail=msg) from None
     # Rotate the access token cookie to match the new token TTL exactly.
@@ -911,7 +927,17 @@ async def logout(
 ):
     """Revoke the current session and blacklist the access token."""
     access_token = body.access_token or (credentials.credentials if credentials else None)
-    await asyncio.to_thread(functools.partial(_svc().logout, body.refresh_token, access_token=access_token))
+    try:
+        await asyncio.to_thread(functools.partial(_svc().logout, body.refresh_token, access_token=access_token))
+    except Exception as exc:
+        from auth.service import TokenRevocationUnavailable
+
+        if isinstance(exc, TokenRevocationUnavailable):
+            raise HTTPException(
+                status_code=503,
+                detail="Logout could not be completed; the access token may still be active",
+            ) from exc
+        raise
     # Clear both auth cookies set on login, with the SameSite they were set with
     _, _samesite = _cookie_flags(request)
     response.delete_cookie(key="hopefx_access_token", path="/", samesite=_samesite)
@@ -1162,19 +1188,27 @@ _CSRF_COOKIE_MAX_AGE = 3600  # 1 hour
 
 # Paths that are exempt from CSRF validation (GET/HEAD/OPTIONS are always
 # exempt; these are POST paths that must work without a prior cookie fetch,
-# e.g. OAuth callbacks and webhook receivers).
+# e.g. OAuth callbacks and webhook receivers). Exact paths are kept separate
+# from true nested prefixes so ``/api/auth/login-evil`` cannot inherit login's
+# exemption by sharing only its textual prefix.
+_CSRF_EXEMPT_PATHS: frozenset[str] = frozenset(
+    {
+        "/api/auth/login",
+        "/api/auth/register",
+        "/api/auth/refresh",
+        "/api/auth/forgot-password",
+        "/api/auth/reset-password",
+        "/api/auth/verify-email",
+        "/api/billing/webhook",
+        "/api/payments/webhook",
+        "/api/health",
+        "/api/auth/csrf-token",
+    }
+)
 _CSRF_EXEMPT_PREFIXES: tuple[str, ...] = (
-    "/api/auth/login",
-    "/api/auth/register",
-    "/api/auth/refresh",
-    "/api/auth/forgot-password",
-    "/api/auth/reset-password",
-    "/api/auth/verify-email",
-    "/api/billing/webhook",
-    "/api/payments/webhook",
+    "/api/billing/webhook/",
+    "/api/payments/webhook/",
     "/api/webhooks/",  # Inbound webhooks (TradingView etc.) — HMAC-authenticated
-    "/api/health",
-    "/api/auth/csrf-token",
 )
 
 _CSRF_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -1195,6 +1229,8 @@ def validate_csrf_token(request: Request) -> bool:
         return True
 
     path = request.url.path
+    if path in _CSRF_EXEMPT_PATHS:
+        return True
     for prefix in _CSRF_EXEMPT_PREFIXES:
         if path.startswith(prefix):
             return True

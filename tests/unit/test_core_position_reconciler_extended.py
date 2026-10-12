@@ -83,10 +83,10 @@ def test_calc_pnl_sell_loss():
     assert PositionReconciler._calc_pnl(pos, 1950.0) == pytest.approx(-50.0)
 
 
-def test_calc_pnl_unknown_side_returns_zero():
+def test_calc_pnl_unknown_side_uses_conservative_short_fallback():
     pos = _make_db_position(side="unknown", qty=1.0, entry=1900.0)
-    # Unknown side: (entry - current) * qty = (1900 - 1950) * 1 = -50
-    # The code falls through to the sell branch: (entry - current) * qty
+    # Unknown side is logged and conservatively priced as the short branch:
+    # (entry - current) * qty = (1900 - 1950) * 1 = -50.
     result = PositionReconciler._calc_pnl(pos, 1950.0)
     assert isinstance(result, float)
 
@@ -169,7 +169,7 @@ async def test_reconcile_once_detects_empty_broker_snapshot():
 
 @pytest.mark.asyncio
 async def test_reconcile_once_detects_missing_broker_position():
-    """Mismatch detected when DB has XAUUSD but broker only has EURUSD."""
+    """Both sides of the ownership gap are counted when books disagree."""
     pos = _make_db_position(symbol="XAUUSD", side="buy", qty=1.0, entry=1900.0)
     mock_broker = MagicMock()
     # Broker returns a different symbol — XAUUSD is missing
@@ -284,6 +284,45 @@ async def test_reconcile_once_broker_exception(caplog):
         "a broker fetch failure must be logged — otherwise a blind reconciliation "
         "cycle is indistinguishable from a clean one"
     )
+
+
+@pytest.mark.asyncio
+async def test_reconcile_snapshot_empty_clears_unknown_state_but_unavailable_does_not():
+    """An empty snapshot is measured zero exposure; ``None`` is unavailable."""
+
+    class _Risk:
+        def __init__(self):
+            self.cleared = []
+            self.unknown = []
+
+        def clear_position_state_unknown(self, snapshot):
+            self.cleared.append(snapshot)
+
+        def mark_position_state_unknown(self, reason):
+            self.unknown.append(reason)
+
+    empty_broker = MagicMock()
+    empty_broker.get_positions.return_value = []
+    empty_risk = _Risk()
+    empty = _make_reconciler(broker=empty_broker)
+    empty._risk_manager = empty_risk
+
+    with patch.dict("sys.modules", {"database.models": MagicMock(Position=MagicMock())}):
+        await empty._reconcile_once()
+
+    unavailable_broker = MagicMock()
+    unavailable_broker.get_positions.return_value = None
+    unavailable_risk = _Risk()
+    unavailable = _make_reconciler(broker=unavailable_broker)
+    unavailable._risk_manager = unavailable_risk
+
+    with patch.dict("sys.modules", {"database.models": MagicMock(Position=MagicMock())}):
+        await unavailable._reconcile_once()
+
+    assert empty_risk.cleared == [[]]
+    assert empty_risk.unknown == []
+    assert unavailable_risk.cleared == []
+    assert len(unavailable_risk.unknown) == 1
 
 
 # ── _reconcile_once — consecutive mismatch alert ─────────────────────────────

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # HOPEFX-AI-TRADING — VPS deploy script (runs ON the server)
 # =============================================================================
-# Called by .github/workflows/deploy.yml over SSH after `git reset --hard
-# origin/main`, or run manually:  bash deployments/deploy.sh
+# Called by .github/workflows/deploy.yml over SSH after it checks out the
+# requested commit SHA, or run manually:  bash deployments/deploy.sh
 #
 # It rebuilds and (re)starts the Docker stack, then health-checks the API.
 # Idempotent and safe to re-run.
@@ -24,6 +24,18 @@ HEALTH_RETRIES="${HEALTH_RETRIES:-40}"
 COMPOSE_ARGS="${COMPOSE_ARGS:-}"
 
 log() { echo "[deploy $(date -u +%H:%M:%S)] $*"; }
+
+if [[ -n "${DEPLOY_SHA:-}" ]]; then
+  if [[ ! "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+    log "ERROR: DEPLOY_SHA must be a 40-character lowercase commit SHA."
+    exit 1
+  fi
+  actual_sha="$(git rev-parse HEAD 2>/dev/null || true)"
+  if [[ "$actual_sha" != "$DEPLOY_SHA" ]]; then
+    log "ERROR: checkout $actual_sha does not match DEPLOY_SHA $DEPLOY_SHA."
+    exit 1
+  fi
+fi
 
 # ── Resolve the compose command (plugin `docker compose` or legacy binary) ────
 if docker compose version >/dev/null 2>&1; then

@@ -8,7 +8,7 @@
  * to watch the Trade dock to see what they had working.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { ClipboardList, RefreshCw, XCircle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ClipboardList, RefreshCw, XCircle } from 'lucide-react';
 import { api, tradingApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 import { PageShell } from '../components/system/PageShell';
@@ -32,6 +32,16 @@ interface OrderRow {
   timestamp?: string;
 }
 
+interface OrdersResponse {
+  orders?: OrderRow[];
+  count?: number;
+  total?: number;
+  offset?: number;
+  limit?: number;
+}
+
+const PAGE_SIZE = 50;
+
 type Status = 'open' | 'filled' | 'cancelled';
 const TABS: Array<{ id: Status | 'all'; label: string }> = [
   { id: 'all', label: 'All' },
@@ -42,9 +52,12 @@ const TABS: Array<{ id: Status | 'all'; label: string }> = [
 
 const Orders: React.FC = () => {
   const [tab, setTab] = useState<Status | 'all'>('all');
+  const [page, setPage] = useState(0);
   const [rows, setRows] = useState<OrderRow[]>([]);
+  const [total, setTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [source, setSource] = useState('Account-scoped trading orders endpoint');
   const confirm = useConfirm();
   const toast = useToast();
 
@@ -53,17 +66,27 @@ const Orders: React.FC = () => {
     setError(null);
     try {
       const res = await tradingApi.orders(
-        tab === 'all' ? { limit: 200 } : { status: tab, limit: 200 },
+        tab === 'all'
+          ? { limit: PAGE_SIZE, offset: page * PAGE_SIZE }
+          : { status: tab, limit: PAGE_SIZE, offset: page * PAGE_SIZE },
       );
-      const data = res.data;
-      setRows(Array.isArray(data) ? data : data?.orders ?? []);
+      const data = res.data as OrdersResponse | OrderRow[];
+      if (Array.isArray(data)) {
+        setRows(data);
+        setTotal(null);
+        setSource('Account-scoped trading orders endpoint (response total unavailable)');
+      } else {
+        setRows(data.orders ?? []);
+        setTotal(typeof data.total === 'number' ? data.total : null);
+        setSource('Account-scoped trading orders endpoint');
+      }
     } catch (e) {
       // "could not load" must never render as "no orders" (audit F6 shape).
       setError(extractApiError(e, 'Orders could not be loaded'));
     } finally {
       setLoading(false);
     }
-  }, [tab]);
+  }, [page, tab]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -94,7 +117,7 @@ const Orders: React.FC = () => {
     <PageShell
       width="wide"
       title="Orders"
-      subtitle="Every order on this account — open, filled and cancelled — with cancel on anything still working."
+        subtitle="Account-scoped open, filled and cancelled orders. Results are shown in bounded pages."
       actions={
         <button
           onClick={() => void load()}
@@ -120,6 +143,39 @@ const Orders: React.FC = () => {
             {t.label}
           </button>
         ))}
+      </div>
+
+      <div className="mb-grid flex flex-wrap items-center justify-between gap-s2 text-label text-dim" aria-live="polite">
+        <span data-testid="orders-source">
+          Source: {source}. {loading ? 'Loading current page…' : error ? 'The source did not respond.' : total !== null
+            ? rows.length === 0
+              ? 'No rows in this page.'
+              : `Showing ${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + rows.length} of ${total}.`
+            : `Showing ${rows.length} rows from the current response; total unavailable.`}
+        </span>
+        {!error && total !== null && total > PAGE_SIZE && (
+          <div className="flex items-center gap-s2" aria-label="Order pages">
+            <button
+              type="button"
+              onClick={() => setPage((current) => Math.max(0, current - 1))}
+              disabled={page === 0 || loading}
+              aria-label="Previous order page"
+              className="inline-flex min-h-touch items-center gap-s1 rounded-md2 border border-edge px-chip-x py-chip-y text-label font-semibold text-link disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft size={13} aria-hidden /> Previous
+            </button>
+            <span aria-label={`Order page ${page + 1}`}>Page {page + 1}</span>
+            <button
+              type="button"
+              onClick={() => setPage((current) => current + 1)}
+              disabled={loading || (total !== null && (page + 1) * PAGE_SIZE >= total)}
+              aria-label="Next order page"
+              className="inline-flex min-h-touch items-center gap-s1 rounded-md2 border border-edge px-chip-x py-chip-y text-label font-semibold text-link disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Next <ChevronRight size={13} aria-hidden />
+            </button>
+          </div>
+        )}
       </div>
 
       {error && (

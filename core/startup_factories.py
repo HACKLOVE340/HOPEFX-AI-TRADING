@@ -3711,7 +3711,7 @@ def build_component_registry(app, feature_flags):
             "ai_departments",
             F.init_ai_departments,
             required=False,
-            deps=["config"],
+            deps=["config", "ai_audit_sink"],
         )
         .register(
             "ai_response_cache",

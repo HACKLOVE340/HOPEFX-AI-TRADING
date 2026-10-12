@@ -27,7 +27,8 @@ spec:
           type: RuntimeDefault
       containers:
       - name: api
-        image: hopefx/ai-trading:latest
+        # Use the reviewed source-commit identity; never fall back to mutable latest.
+        image: hopefx/ai-trading:bced13408e9ccbbe9982187f0329fe7cd37f52b7
         ports:
         - containerPort: 8000
         envFrom:

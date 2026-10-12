@@ -65,6 +65,11 @@ def session_factory():
     return _Ctx
 
 
+@pytest.fixture(autouse=True)
+def _encryption_key(monkeypatch):
+    monkeypatch.setenv("CONFIG_ENCRYPTION_KEY", "a" * 40)
+
+
 @pytest.fixture
 def svc(session_factory):
     from auth.service import AuthService
@@ -292,67 +297,26 @@ class TestAccountLockout:
 
 
 class TestStoringATotpSecretWithoutAKey:
-    """`encrypt_totp_secret` returns the plaintext when CONFIG_ENCRYPTION_KEY is
-    unset, and `setup_2fa` writes it to the column under a comment that says
-    "encrypted at rest".
+    """A missing encryption key must prevent TOTP secret persistence."""
 
-    `config/startup_validator.py` requires that key for production, so this is a
-    misconfiguration rather than a certain hole — but it is the shape this
-    repository keeps finding: a control that degrades to nothing and does not
-    say so. A database leak in that configuration hands over every user's TOTP
-    secret, which is the whole second factor.
-
-    The behaviour is pinned, not changed: refusing to enrol without a key is a
-    posture decision for the owner (filed). What is asserted is that it is
-    announced.
-    """
-
-    def test_without_a_key_the_secret_is_stored_as_plaintext(self, monkeypatch):
-        from auth.service import decrypt_totp_secret, encrypt_totp_secret
-
-        monkeypatch.delenv("CONFIG_ENCRYPTION_KEY", raising=False)
-        stored = encrypt_totp_secret("SOMESECRET234567")
-
-        assert stored == "SOMESECRET234567", (
-            "encryption now happens without a configured key — a posture change; update this test and the owner task"
-        )
-        assert decrypt_totp_secret(stored) == "SOMESECRET234567"
-
-    def test_storing_plaintext_is_announced(self, monkeypatch, caplog):
-        import logging
-
+    def test_without_a_key_encryption_refuses_plaintext(self, monkeypatch):
         from auth.service import encrypt_totp_secret
 
         monkeypatch.delenv("CONFIG_ENCRYPTION_KEY", raising=False)
-        caplog.set_level(logging.INFO, logger="auth.service")
-        encrypt_totp_secret("SOMESECRET234567")
+        with pytest.raises(RuntimeError, match="refusing plaintext storage"):
+            encrypt_totp_secret("SOMESECRET234567")
 
-        loud = [r for r in caplog.records if r.levelno >= logging.ERROR]
-        assert loud, "a TOTP secret was stored unencrypted and nothing above DEBUG said so"
-
-    def test_the_message_names_what_is_unprotected(self, monkeypatch, caplog):
-        import logging
-
-        from auth.service import encrypt_totp_secret
+    def test_without_a_key_decryption_refuses_unverified_data(self, monkeypatch):
+        from auth.service import decrypt_totp_secret
 
         monkeypatch.delenv("CONFIG_ENCRYPTION_KEY", raising=False)
-        caplog.set_level(logging.INFO, logger="auth.service")
-        encrypt_totp_secret("SOMESECRET234567")
+        with pytest.raises(RuntimeError, match="refusing unverified plaintext"):
+            decrypt_totp_secret("SOMESECRET234567")
 
-        text = " ".join(r.getMessage().lower() for r in caplog.records if r.levelno >= logging.ERROR)
-        assert "totp" in text and ("plaintext" in text or "unencrypted" in text), (
-            f"the log does not say a TOTP secret is unprotected: {text!r}"
-        )
+    def test_setup_without_a_key_is_refused(self, svc, user, monkeypatch):
+        monkeypatch.delenv("CONFIG_ENCRYPTION_KEY", raising=False)
+        ok, message, secret = svc.setup_2fa(user)
 
-    def test_a_configured_key_is_silent(self, monkeypatch, caplog):
-        """Liveness for the three tests above: the warning must be conditional,
-        not unconditional."""
-        import logging
-
-        from auth.service import encrypt_totp_secret
-
-        monkeypatch.setenv("CONFIG_ENCRYPTION_KEY", "a" * 40)
-        caplog.set_level(logging.INFO, logger="auth.service")
-        encrypt_totp_secret("SOMESECRET234567")
-
-        assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+        assert ok is False
+        assert secret is None
+        assert "encryption" in message.lower()
