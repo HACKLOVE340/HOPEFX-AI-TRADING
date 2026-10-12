@@ -1082,6 +1082,36 @@ driving it the way a person drives it.
 
 ---
 
+## Design decisions and suggestions (not defects)
+
+Listed separately so nothing in the numbered register has to be read as a bug when it is a judgement
+call, and so the open questions have one place to live.
+
+- **S-1 — `/mobile` is a marketing page inside the authenticated app shell.** It renders "Mobile App /
+  AVAILABLE NOW / Trade on the go …" with a feature list, 1 live surface, 3 in-page controls, no declared
+  tabs and no detail links (`spec/page-specs.json`), while the account surface the URL implies — 2FA
+  state, active sessions, API keys, data export (baseline B5.1/B5.4, B4.4) — is absent. The copy belongs
+  on the marketing site; the account surface is what the route name promises. Class: suggestion.
+- **S-2 — the two raw-data links are transparency affordances presented as navigation.** `/api/status/json`
+  (`/status`, `/system-status`) and `/api/performance/public` (`/performance`) drop the user into JSON with
+  no way back to the rendered view. Copy-to-clipboard plus a one-line description would keep the
+  transparency and lose the dead end. Class: suggestion. (The links themselves are deliberate — see F-44.)
+- **S-3 — one measurement is explicitly unfinished.** After a scripted scroll, 9 of 48 inner wrappers in
+  the landing page's FEATURES section still measure `opacity:0` while sections 2–4 reveal fully (MC-11).
+  A scrolled re-test with a longer settle settles whether that is a stagger animation still in flight or a
+  section that never reveals. Until then it is neither a defect nor a pass.
+- **S-4 — the theme-switch remainder is cheap.** Every colour measurement in this audit is light theme
+  because headless Chromium reports `prefers-color-scheme: light` (and `getInitialTheme()` follows the OS).
+  `FORCE_THEME=dark` on `contrast-rendered.mjs` is a one-run check of whether the dark palette has its own
+  failures beyond the 9 token pairs F-38 already found.
+- **S-5 — the exact composition of the recorded foreground in F-43 is open.** The capture records
+  `#e8e6e1` where the class says `#f1f5f9`, and that value is not in the source, so a `filter`, a blend or
+  an alpha step on an ancestor is doing something the probe does not model. The failure is established
+  independently on pixels; the composition is a hypothesis until an ancestor-chain probe prints
+  `filter`/`mix-blend-mode`/`opacity` for `/dashboard h1`.
+
+---
+
 ## Coverage / limits of this register
 
 Denominators are stated per instrument, because "coverage" means different things for an inventory,

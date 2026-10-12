@@ -349,6 +349,630 @@
         "/journal"
       ],
       "control_count": 10
+    },
+    {
+      "route": "/backtest",
+      "clicks": [
+        {
+          "label": "Patterns",
+          "tag": "button",
+          "href": null,
+          "restored": false,
+          "entered_from": "/ai-strategy",
+          "clicked_tag": "button",
+          "clicked_label": "Patterns",
+          "clicked_href": null,
+          "clicked_cls": "",
+          "clicked_in_main": true,
+          "label_matches_click": true,
+          "path_after2": "/pattern-detector",
+          "late_bounce": false,
+          "left_page": true,
+          "to_path": "/pattern-detector",
+          "text_changed": true,
+          "char_delta": 4593,
+          "body_char_delta": 4605,
+          "node_delta": 1017,
+          "dialogs_delta": 0,
+          "rows_delta": 0,
+          "canvases_delta": 0,
+          "aria_expanded_after": 0,
+          "click_reqs": [
+            "/api/trading/patterns",
+            "/api/trading/risk",
+            "/api/data-layer/microstructure",
+            "/api/data-layer/quality"
+          ],
+          "reqs_are_idle_only": false
+        },
+        {
+          "label": "A/B Test",
+          "tag": "button",
+          "href": null,
+          "restored": true,
+          "entered_from": "/pattern-detector",
+          "clicked_tag": "button",
+          "clicked_label": "A/B Test",
+          "clicked_href": null,
+          "clicked_cls": "",
+          "clicked_in_main": true,
+          "label_matches_click": true,
+          "path_after2": "/ab-testing",
+          "late_bounce": false,
+          "left_page": true,
+          "to_path": "/ab-testing",
+          "text_changed": true,
+          "char_delta": -630,
+          "body_char_delta": -631,
+          "node_delta": -27,
+          "dialogs_delta": 0,
+          "rows_delta": 0,
+          "canvases_delta": 0,
+          "aria_expanded_after": 0,
+          "click_reqs": [
+            "/api/advanced/ab-tests",
+            "/api/data-layer/sentiment",
+            "/api/data-layer/macro",
+            "/api/data-layer/quality",
+            "/api/performance/account/equity-curve",
+            "/api/trading/performance/summary",
+            "/api/performance/account/weekly",
+            "/api/signals/summary",
+            "/api/signals/analytics",
+            "/api/ml/health",
+            "/api/calendar/high-impact",
+            "/api/data-layer/feeds",
+            "/api/news/latest",
+            "/api/news/geopolitical/signal",
+            "/api/trading/regime",
+            "/api/trading/risk",
+            "/api/pnl/drawdown-curve",
+            "/api/portfolio/summary",
+            "/api/signals/engine",
+            "/api/brain/health",
+            "/api/security/heal/status",
+            "/api/data-layer/microstructure"
+          ],
+          "reqs_are_idle_only": false
+        },
+        {
+          "label": "Generate",
+          "tag": "button",
+          "href": null,
+          "restored": true,
+          "entered_from": "/ab-testing",
+          "clicked_tag": "button",
+          "clicked_label": "Generate",
+          "clicked_href": null,
+          "clicked_cls": "flex min-h-[44px] items-center gap-1.5 px-3 sm:px-4 py-2.5 t",
+          "clicked_in_main": true,
+          "label_matches_click": true,
+          "path_after2": "/ai-strategy",
+          "late_bounce": false,
+          "left_page": false,
+          "to_path": null,
+          "text_changed": false,
+          "char_delta": 0,
+          "body_char_delta": 0,
+          "node_delta": 0,
+          "dialogs_delta": 0,
+          "rows_delta": 0,
+          "canvases_delta": 0,
+          "aria_expanded_after": 0,
+          "click_reqs": [
+            "/api/data-layer/sentiment",
+            "/api/data-layer/macro",
+            "/api/data-layer/quality",
+            "/api/performance/account/equity-curve",
+            "/api/trading/performance/summary",
+            "/api/performance/account/weekly",
+            "/api/signals/summary",
+            "/api/signals/analytics",
+            "/api/ml/health",
+            "/api/calendar/high-impact",
+            "/api/data-layer/feeds",
+            "/api/news/latest",
+            "/api/news/geopolitical/signal",
+            "/api/trading/regime",
+            "/api/trading/risk",
+            "/api/pnl/drawdown-curve",
+            "/api/portfolio/summary",
+            "/api/signals/engine",
+            "/api/brain/health",
+            "/api/security/heal/status",
+            "/api/data-layer/microstructure"
+          ],
+          "reqs_are_idle_only": false
+        },
+        {
+          "label": "History",
+          "tag": "button",
+          "href": null,
+          "restored": false,
+          "entered_from": "/ai-strategy",
+          "clicked_tag": "button",
+          "clicked_label": "History",
+          "clicked_href": null,
+          "clicked_cls": "flex min-h-[44px] items-center gap-1.5 px-3 sm:px-4 py-2.5 t",
+          "clicked_in_main": true,
+          "label_matches_click": true,
+          "path_after2": "/ai-strategy",
+          "late_bounce": false,
+          "left_page": false,
+          "to_path": null,
+          "text_changed": true,
+          "char_delta": -239,
+          "body_char_delta": -239,
+          "node_delta": -25,
+          "dialogs_delta": 0,
+          "rows_delta": 0,
+          "canvases_delta": 0,
+          "aria_expanded_after": 0,
+          "click_reqs": [
+            "/api/data-layer/microstructure",
+            "/api/data-layer/health"
+          ],
+          "reqs_are_idle_only": true
+        },
+        {
+          "label": "Open support chat",
+          "tag": "button",
+          "href": null,
+          "restored": false,
+          "entered_from": "/ai-strategy",
+          "clicked_tag": "button",
+          "clicked_label": "Open support chat",
+          "clicked_href": null,
+          "clicked_cls": "support-launcher",
+          "clicked_in_main": false,
+          "label_matches_click": true,
+          "path_after2": "/ai-strategy",
+          "late_bounce": false,
+          "left_page": false,
+          "to_path": null,
+          "text_changed": false,
+          "char_delta": 0,
+          "body_char_delta": 0,
+          "node_delta": 0,
+          "dialogs_delta": 0,
+          "rows_delta": 0,
+          "canvases_delta": 0,
+          "aria_expanded_after": 0,
+          "click_reqs": [
+            "/api/data-layer/microstructure",
+            "/api/data-layer/health"
+          ],
+          "reqs_are_idle_only": true
+        }
+      ],
+      "baseline": {
+        "path": "/ai-strategy",
+        "chars": 1624,
+        "body_chars": 1958,
+        "nodes": 196,
+        "dialogs": 0,
+        "rows": 0
+      },
+      "idle_reqs": [
+        "/api/data-layer/microstructure",
+        "/api/data-layer/health"
+      ],
+      "controls_all": 66,
+      "skipped": [
+        {
+          "label": "Buy gold when RSI drops below 30 and DXY is falling. Ex…",
+          "tag": "button",
+          "href": null,
+          "reason": "absent-on-re-enumerate"
+        },
+        {
+          "label": "Trend-following strategy: enter long when 20 EMA crosse…",
+          "tag": "button",
+          "href": null,
+          "reason": "absent-on-re-enumerate"
+        },
+        {
+          "label": "Mean-reversion: sell when price is 2 standard deviation…",
+          "tag": "button",
+          "href": null,
+          "reason": "absent-on-re-enumerate"
+        },
+        {
+          "label": "Momentum strategy: buy when MACD histogram turns positi…",
+          "tag": "button",
+          "href": null,
+          "reason": "absent-on-re-enumerate"
+        }
+      ],
+      "trace": [
+        {
+          "label": "Patterns",
+          "here": "/ai-strategy",
+          "kind": "clicked",
+          "attempts": 1,
+          "clicked_label": "Patterns",
+          "path_after": "/pattern-detector",
+          "path_after2": "/pattern-detector"
+        },
+        {
+          "label": "A/B Test",
+          "here": "/pattern-detector",
+          "kind": "clicked",
+          "attempts": 1,
+          "clicked_label": "A/B Test",
+          "path_after": "/ab-testing",
+          "path_after2": "/ab-testing"
+        },
+        {
+          "label": "Generate",
+          "here": "/ab-testing",
+          "kind": "clicked",
+          "attempts": 1,
+          "clicked_label": "Generate",
+          "path_after": "/ai-strategy",
+          "path_after2": "/ai-strategy"
+        },
+        {
+          "label": "History",
+          "here": "/ai-strategy",
+          "kind": "clicked",
+          "attempts": 1,
+          "clicked_label": "History",
+          "path_after": "/ai-strategy",
+          "path_after2": "/ai-strategy"
+        },
+        {
+          "label": "Buy gold when RSI drops below 30 and DXY is falling. Ex…",
+          "here": "/ai-strategy",
+          "kind": "no-match",
+          "attempts": 3
+        },
+        {
+          "label": "Trend-following strategy: enter long when 20 EMA crosse…",
+          "here": "/ai-strategy",
+          "kind": "no-match",
+          "attempts": 3
+        },
+        {
+          "label": "Mean-reversion: sell when price is 2 standard deviation…",
+          "here": "/ai-strategy",
+          "kind": "no-match",
+          "attempts": 3
+        },
+        {
+          "label": "Momentum strategy: buy when MACD histogram turns positi…",
+          "here": "/ai-strategy",
+          "kind": "no-match",
+          "attempts": 3
+        },
+        {
+          "label": "Open support chat",
+          "here": "/ai-strategy",
+          "kind": "clicked",
+          "attempts": 1,
+          "clicked_label": "Open support chat",
+          "path_after": "/ai-strategy",
+          "path_after2": "/ai-strategy"
+        }
+      ],
+      "restores": 2,
+      "restore_paths": [
+        "/pattern-detector",
+        "/ab-testing"
+      ],
+      "control_count": 9
+    },
+    {
+      "route": "/ai-strategy",
+      "clicks": [
+        {
+          "label": "Patterns",
+          "tag": "button",
+          "href": null,
+          "restored": false,
+          "entered_from": "/ai-strategy",
+          "clicked_tag": "button",
+          "clicked_label": "Patterns",
+          "clicked_href": null,
+          "clicked_cls": "",
+          "clicked_in_main": true,
+          "label_matches_click": true,
+          "path_after2": "/pattern-detector",
+          "late_bounce": false,
+          "left_page": true,
+          "to_path": "/pattern-detector",
+          "text_changed": true,
+          "char_delta": 4593,
+          "body_char_delta": 4588,
+          "node_delta": 1017,
+          "dialogs_delta": 0,
+          "rows_delta": 0,
+          "canvases_delta": 0,
+          "aria_expanded_after": 0,
+          "click_reqs": [
+            "/api/trading/patterns",
+            "/api/trading/risk",
+            "/api/data-layer/microstructure",
+            "/api/data-layer/quality"
+          ],
+          "reqs_are_idle_only": false
+        },
+        {
+          "label": "A/B Test",
+          "tag": "button",
+          "href": null,
+          "restored": true,
+          "entered_from": "/pattern-detector",
+          "clicked_tag": "button",
+          "clicked_label": "A/B Test",
+          "clicked_href": null,
+          "clicked_cls": "",
+          "clicked_in_main": true,
+          "label_matches_click": true,
+          "path_after2": "/ab-testing",
+          "late_bounce": false,
+          "left_page": true,
+          "to_path": "/ab-testing",
+          "text_changed": true,
+          "char_delta": -630,
+          "body_char_delta": -630,
+          "node_delta": -27,
+          "dialogs_delta": 0,
+          "rows_delta": 0,
+          "canvases_delta": 0,
+          "aria_expanded_after": 0,
+          "click_reqs": [
+            "/api/advanced/ab-tests",
+            "/api/data-layer/sentiment",
+            "/api/data-layer/macro",
+            "/api/data-layer/quality",
+            "/api/performance/account/equity-curve",
+            "/api/trading/performance/summary",
+            "/api/performance/account/weekly",
+            "/api/signals/summary",
+            "/api/signals/analytics",
+            "/api/ml/health",
+            "/api/calendar/high-impact",
+            "/api/data-layer/feeds",
+            "/api/news/latest",
+            "/api/news/geopolitical/signal",
+            "/api/trading/regime",
+            "/api/trading/risk",
+            "/api/pnl/drawdown-curve",
+            "/api/portfolio/summary",
+            "/api/signals/engine",
+            "/api/brain/health",
+            "/api/security/heal/status",
+            "/api/data-layer/microstructure"
+          ],
+          "reqs_are_idle_only": false
+        },
+        {
+          "label": "Generate",
+          "tag": "button",
+          "href": null,
+          "restored": true,
+          "entered_from": "/ab-testing",
+          "clicked_tag": "button",
+          "clicked_label": "Generate",
+          "clicked_href": null,
+          "clicked_cls": "flex min-h-[44px] items-center gap-1.5 px-3 sm:px-4 py-2.5 t",
+          "clicked_in_main": true,
+          "label_matches_click": true,
+          "path_after2": "/ai-strategy",
+          "late_bounce": false,
+          "left_page": false,
+          "to_path": null,
+          "text_changed": false,
+          "char_delta": 0,
+          "body_char_delta": 0,
+          "node_delta": 0,
+          "dialogs_delta": 0,
+          "rows_delta": 0,
+          "canvases_delta": 0,
+          "aria_expanded_after": 0,
+          "click_reqs": [
+            "/api/data-layer/sentiment",
+            "/api/data-layer/macro",
+            "/api/data-layer/quality",
+            "/api/performance/account/equity-curve",
+            "/api/trading/performance/summary",
+            "/api/performance/account/weekly",
+            "/api/signals/summary",
+            "/api/signals/analytics",
+            "/api/ml/health",
+            "/api/calendar/high-impact",
+            "/api/data-layer/feeds",
+            "/api/news/latest",
+            "/api/news/geopolitical/signal",
+            "/api/trading/regime",
+            "/api/trading/risk",
+            "/api/pnl/drawdown-curve",
+            "/api/portfolio/summary",
+            "/api/signals/engine",
+            "/api/brain/health",
+            "/api/security/heal/status",
+            "/api/data-layer/microstructure"
+          ],
+          "reqs_are_idle_only": false
+        },
+        {
+          "label": "History",
+          "tag": "button",
+          "href": null,
+          "restored": false,
+          "entered_from": "/ai-strategy",
+          "clicked_tag": "button",
+          "clicked_label": "History",
+          "clicked_href": null,
+          "clicked_cls": "flex min-h-[44px] items-center gap-1.5 px-3 sm:px-4 py-2.5 t",
+          "clicked_in_main": true,
+          "label_matches_click": true,
+          "path_after2": "/ai-strategy",
+          "late_bounce": false,
+          "left_page": false,
+          "to_path": null,
+          "text_changed": true,
+          "char_delta": -239,
+          "body_char_delta": -239,
+          "node_delta": -25,
+          "dialogs_delta": 0,
+          "rows_delta": 0,
+          "canvases_delta": 0,
+          "aria_expanded_after": 0,
+          "click_reqs": [
+            "/api/data-layer/microstructure",
+            "/api/data-layer/health"
+          ],
+          "reqs_are_idle_only": true
+        },
+        {
+          "label": "Open support chat",
+          "tag": "button",
+          "href": null,
+          "restored": false,
+          "entered_from": "/ai-strategy",
+          "clicked_tag": "button",
+          "clicked_label": "Open support chat",
+          "clicked_href": null,
+          "clicked_cls": "support-launcher",
+          "clicked_in_main": false,
+          "label_matches_click": true,
+          "path_after2": "/ai-strategy",
+          "late_bounce": false,
+          "left_page": false,
+          "to_path": null,
+          "text_changed": false,
+          "char_delta": 0,
+          "body_char_delta": 0,
+          "node_delta": 0,
+          "dialogs_delta": 0,
+          "rows_delta": 0,
+          "canvases_delta": 0,
+          "aria_expanded_after": 0,
+          "click_reqs": [
+            "/api/data-layer/microstructure",
+            "/api/data-layer/health"
+          ],
+          "reqs_are_idle_only": true
+        }
+      ],
+      "baseline": {
+        "path": "/ai-strategy",
+        "chars": 1624,
+        "body_chars": 1974,
+        "nodes": 196,
+        "dialogs": 0,
+        "rows": 0
+      },
+      "idle_reqs": [
+        "/api/data-layer/microstructure",
+        "/api/data-layer/health"
+      ],
+      "controls_all": 68,
+      "skipped": [
+        {
+          "label": "Buy gold when RSI drops below 30 and DXY is falling. Ex…",
+          "tag": "button",
+          "href": null,
+          "reason": "absent-on-re-enumerate"
+        },
+        {
+          "label": "Trend-following strategy: enter long when 20 EMA crosse…",
+          "tag": "button",
+          "href": null,
+          "reason": "absent-on-re-enumerate"
+        },
+        {
+          "label": "Mean-reversion: sell when price is 2 standard deviation…",
+          "tag": "button",
+          "href": null,
+          "reason": "absent-on-re-enumerate"
+        },
+        {
+          "label": "Momentum strategy: buy when MACD histogram turns positi…",
+          "tag": "button",
+          "href": null,
+          "reason": "absent-on-re-enumerate"
+        }
+      ],
+      "trace": [
+        {
+          "label": "Patterns",
+          "here": "/ai-strategy",
+          "kind": "clicked",
+          "attempts": 1,
+          "clicked_label": "Patterns",
+          "path_after": "/pattern-detector",
+          "path_after2": "/pattern-detector"
+        },
+        {
+          "label": "A/B Test",
+          "here": "/pattern-detector",
+          "kind": "clicked",
+          "attempts": 1,
+          "clicked_label": "A/B Test",
+          "path_after": "/ab-testing",
+          "path_after2": "/ab-testing"
+        },
+        {
+          "label": "Generate",
+          "here": "/ab-testing",
+          "kind": "clicked",
+          "attempts": 1,
+          "clicked_label": "Generate",
+          "path_after": "/ai-strategy",
+          "path_after2": "/ai-strategy"
+        },
+        {
+          "label": "History",
+          "here": "/ai-strategy",
+          "kind": "clicked",
+          "attempts": 1,
+          "clicked_label": "History",
+          "path_after": "/ai-strategy",
+          "path_after2": "/ai-strategy"
+        },
+        {
+          "label": "Buy gold when RSI drops below 30 and DXY is falling. Ex…",
+          "here": "/ai-strategy",
+          "kind": "no-match",
+          "attempts": 3
+        },
+        {
+          "label": "Trend-following strategy: enter long when 20 EMA crosse…",
+          "here": "/ai-strategy",
+          "kind": "no-match",
+          "attempts": 3
+        },
+        {
+          "label": "Mean-reversion: sell when price is 2 standard deviation…",
+          "here": "/ai-strategy",
+          "kind": "no-match",
+          "attempts": 3
+        },
+        {
+          "label": "Momentum strategy: buy when MACD histogram turns positi…",
+          "here": "/ai-strategy",
+          "kind": "no-match",
+          "attempts": 3
+        },
+        {
+          "label": "Open support chat",
+          "here": "/ai-strategy",
+          "kind": "clicked",
+          "attempts": 1,
+          "clicked_label": "Open support chat",
+          "path_after": "/ai-strategy",
+          "path_after2": "/ai-strategy"
+        }
+      ],
+      "restores": 2,
+      "restore_paths": [
+        "/pattern-detector",
+        "/ab-testing"
+      ],
+      "control_count": 9
     }
   ]
 }
