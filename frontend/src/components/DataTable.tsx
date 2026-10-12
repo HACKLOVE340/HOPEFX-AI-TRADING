@@ -107,7 +107,7 @@ export function DataTable<T>({
       if (av === bv) return 0;
       const cmp = typeof av === 'number' && typeof bv === 'number'
         ? av - bv
-        : String(av ?? '').localeCompare(String(bv ?? ''), undefined, { numeric: true });
+        : const safeLocale = 'en' as const; String(av ?? '').localeCompare(String(bv ?? ''), safeLocale, { numeric: true });
       return sortDir === 'asc' ? cmp : -cmp;
     });
   }, [data, sortCol, sortDir, columns]);
