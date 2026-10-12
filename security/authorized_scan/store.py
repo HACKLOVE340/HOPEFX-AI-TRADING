@@ -38,6 +38,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+from .approval_db import ApprovalDatabase, ApprovalStorageRefused
+
 UTC = timezone.utc
 
 ENV_STATE_DIR = "SECURITY_SCAN_STATE_DIR"
@@ -120,9 +122,23 @@ def read_json(path: Path, default: Any) -> Any:
 class ScanStore:
     """All persistent state for the scan runner, under one directory."""
 
-    def __init__(self, root: Path | str | None = None) -> None:
+    def __init__(self, root: Path | str | None = None, *, session_factory: Any = None) -> None:
         self.root = Path(root).resolve() if root else state_dir()
         self.root.mkdir(parents=True, exist_ok=True)
+        # Approval state is the authorization boundary. Production may never
+        # silently use the JSON state directory: ApprovalDatabase validates
+        # DATABASE_URL, the configured durable backup directory, the owner's
+        # backup attestation, and the migrated tables before this store exists.
+        if session_factory is not None:
+            if os.environ.get("APP_ENV", "production").strip().lower() in {"production", "prod"}:
+                from .approval_db import validate_production_storage
+
+                validate_production_storage()
+            self._approval_db: ApprovalDatabase | None = ApprovalDatabase(session_factory)
+        elif os.environ.get("APP_ENV", "production").strip().lower() in {"production", "prod"}:
+            self._approval_db = ApprovalDatabase.from_canonical()
+        else:
+            self._approval_db = None
 
     # -- paths ---------------------------------------------------------------
 
@@ -155,10 +171,36 @@ class ScanStore:
         self._write_list("findings", rows)
 
     def approvals(self) -> list[dict]:
+        if self._approval_db is not None:
+            return self._approval_db.approvals()
         return self._read_list("approvals")
 
     def set_approvals(self, rows: Iterable[dict]) -> None:
+        if self._approval_db is not None:
+            self._approval_db.replace(list(rows))
+            return
         self._write_list("approvals", rows)
+
+    def revoke_approval(self, approval_id: str, actor: str, reason: str) -> dict:
+        """Persist a revocation and its append-only reason when DB-backed."""
+        if self._approval_db is not None:
+            return self._approval_db.revoke(approval_id, actor, reason)
+        rows = self.approvals()
+        record = next((row for row in rows if row.get("id") == approval_id), None)
+        if record is None:
+            raise ApprovalStorageRefused("Approval not found.")
+        if record.get("state") == "consumed":
+            raise ApprovalStorageRefused("Consumed approvals cannot be revoked.")
+        if record.get("state") == "revoked":
+            raise ApprovalStorageRefused("Approval is already revoked.")
+        if not actor.strip() or not reason.strip():
+            raise ApprovalStorageRefused("revocation requires a non-empty actor and reason")
+        record["state"] = "revoked"
+        record["revoked_by"] = actor
+        record["revoked_at"] = _iso(_now())
+        record["revocation_reason"] = reason
+        self.set_approvals(rows)
+        return record
 
     def runs(self) -> list[dict]:
         return self._read_list("runs")

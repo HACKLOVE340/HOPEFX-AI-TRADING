@@ -294,5 +294,6 @@ def test_the_assistant_department_offers_only_read_only_tools():
         "assistant.account_balance",
         "assistant.platform_status",
         "assistant.recent_incidents",
+        "assistant.internal_research",
     }
     assert all(a.risk is ToolRisk.READ_ONLY and a.handler is not None for a in dept.actions)

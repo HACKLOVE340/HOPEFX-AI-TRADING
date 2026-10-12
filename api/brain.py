@@ -1063,7 +1063,7 @@ async def brain_complete(
 
     client = GatewayClient(providers)
     prompt = f"{body.system}\n\n{body.prompt}" if body.system else body.prompt
-    request = ModelRequest(role="reasoning", prompt=prompt, timeout_s=120.0)
+    request = ModelRequest(role="reasoning", prompt=prompt, timeout_s=120.0, require_durable_audit=False)
 
     try:
         response = await asyncio.to_thread(client.call_sync, request, operator=user.sub)

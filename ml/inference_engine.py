@@ -132,7 +132,9 @@ _MIN_CALIBRATION = float(os.getenv("MIN_CALIBRATION", "0.0"))
 # retain an explicit advisory default for development, while core.signal_engine
 # independently requires a passing quality snapshot before its order gate.
 _LOCAL_QUALITY_ENVIRONMENTS = frozenset({"development", "dev", "test", "testing", "local"})
-_QUALITY_BLOCK_DEFAULT = "false" if os.getenv("APP_ENV", "development").strip().lower() in _LOCAL_QUALITY_ENVIRONMENTS else "true"
+_QUALITY_BLOCK_DEFAULT = (
+    "false" if os.getenv("APP_ENV", "development").strip().lower() in _LOCAL_QUALITY_ENVIRONMENTS else "true"
+)
 _MODEL_QUALITY_BLOCK = os.getenv("MODEL_QUALITY_BLOCK", _QUALITY_BLOCK_DEFAULT).lower() == "true"
 # Rolling window of recent feature vectors for drift detection
 _DRIFT_WINDOW = int(os.getenv("DRIFT_WINDOW", "50"))
@@ -345,14 +347,12 @@ def _model_training_time(model_path: Path) -> tuple[float | None, str]:
     `(None, reason)`. Every caller treats a reason as STALE — see the fail-closed
     note in `_check_model_staleness`.
 
-    `trained_at` is preferred and `registered_at` is the fallback: today's
-    registry records only the latter, and it is still sha-bound and still immune
-    to a touch, so the gate is not disabled for want of a better field.
-
-    Where several versions carry the same digest, the EARLIEST timestamp wins.
-    Re-registering unchanged bytes under a new version is the touch defect in
-    another form, and the earliest date is also the conservative one — it can
-    only make a model look older.
+    `trained_at` is preferred and `registered_at` is the fallback.  Only the
+    manifest's selected active/authoritative entry is eligible: looking across
+    every matching historical entry allowed a contradictory future timestamp
+    or stale metric record to become serving evidence.  Duplicate records are
+    checked for conflicting evaluation fields and refuse freshness when they
+    disagree, unless explicitly marked historical (``authoritative: false``).
     """
     registry_path = _saved("registry.json")
     if not registry_path.exists():
@@ -372,27 +372,60 @@ def _model_training_time(model_path: Path) -> tuple[float | None, str]:
     except OSError as exc:
         return None, f"the model artifact could not be read ({exc})"
 
-    stamps: list[float] = []
-    matched = False
-    for entry in versions.values():
-        if not isinstance(entry, dict) or entry.get("sha256") != digest:
-            continue
-        matched = True
-        for field_name in ("trained_at", "registered_at"):
-            when = _parse_provenance_time(entry.get(field_name))
-            if when is not None:
-                stamps.append(when)
-                break
-
-    if not matched:
+    selected_name = registry.get("authoritative_version") or registry.get("active_version")
+    if not isinstance(selected_name, str) or not selected_name.strip():
+        return None, "provenance registry has no selected active/authoritative version"
+    entry = versions.get(selected_name)
+    if not isinstance(entry, dict) or entry.get("sha256") != digest:
         return None, f"no registry entry matches this artifact's sha256 {digest[:12]}…"
-    if not stamps:
-        return None, "the matching registry entry records no usable trained_at/registered_at"
+    if registry.get("authoritative_version") and entry.get("authoritative") is not True:
+        return None, "selected registry entry is not marked authoritative"
 
-    earliest = min(stamps)
-    if earliest > time.time() + _PROVENANCE_FUTURE_TOLERANCE_S:
+    # Historical duplicate rows are retained for auditability, but cannot
+    # override the selected row.  If one repeats a metric with a different
+    # value and is not explicitly historical, provenance is ambiguous.
+    for other_name, other in versions.items():
+        if other_name == selected_name or not isinstance(other, dict) or other.get("sha256") != digest:
+            continue
+        if other.get("authoritative") is False:
+            continue
+        for field_name in ("oos_accuracy", "oos_auc", "oos_p_value", "n_trades", "feature_count"):
+            if (
+                entry.get(field_name) is not None
+                and other.get(field_name) is not None
+                and entry[field_name] != other[field_name]
+            ):
+                return None, f"contradictory {field_name} in registry entries {selected_name!r} and {other_name!r}"
+
+    sidecar = model_path.with_name(f"{model_path.stem}_meta.json")
+    if sidecar.exists():
+        try:
+            metadata = json.loads(sidecar.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            return None, f"authoritative model metadata is unreadable ({exc})"
+        sidecar_digest = metadata.get("artifact_sha256")
+        if sidecar_digest is not None and sidecar_digest != digest:
+            return None, "authoritative model metadata sha256 does not match the artifact"
+        for field_name in ("oos_accuracy", "oos_auc", "oos_p_value", "n_trades", "feature_count", "horizon"):
+            registry_field = "target_horizon_bars" if field_name == "horizon" else field_name
+            if (
+                metadata.get(field_name) is not None
+                and entry.get(registry_field) is not None
+                and metadata[field_name] != entry[registry_field]
+            ):
+                return None, f"contradictory {field_name} between registry and hash-bound metadata"
+
+    stamp = None
+    for field_name in ("trained_at", "registered_at"):
+        stamp = _parse_provenance_time(entry.get(field_name))
+        if stamp is not None:
+            break
+    if stamp is None:
+        return None, "the selected registry entry records no usable trained_at/registered_at"
+
+    if stamp > time.time() + _PROVENANCE_FUTURE_TOLERANCE_S:
         return None, "the recorded training time is in the future"
-    return earliest, ""
+    return stamp, ""
 
 
 class InferenceEngine:

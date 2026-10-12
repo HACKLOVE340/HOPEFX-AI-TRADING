@@ -31,8 +31,70 @@ export interface SurfaceEntry {
   mode: string;
   area: string;
   summary?: string;
+  auth?: string;
   tool?: string;
   invokable?: boolean;
+}
+
+export const APP_SURFACE_CONTRACT_VERSION = 1;
+
+/** The capability request has four honest lifecycle outcomes. */
+export type SurfaceState = 'unloaded' | 'visible' | 'not-visible' | 'unknown';
+
+export interface ParsedAppSurface {
+  state: SurfaceState;
+  entries: SurfaceEntry[];
+  reason: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isSurfaceEntry(value: unknown): value is SurfaceEntry {
+  if (!isRecord(value) || typeof value.method !== 'string' || typeof value.path !== 'string') return false;
+  if (typeof value.mode !== 'string' || typeof value.area !== 'string') return false;
+  if (value.summary !== undefined && typeof value.summary !== 'string') return false;
+  if (value.auth !== undefined && typeof value.auth !== 'string') return false;
+  if (value.tool !== undefined && typeof value.tool !== 'string') return false;
+  return value.invokable === undefined || typeof value.invokable === 'boolean';
+}
+
+/**
+ * Parse only the backend's public, versioned shape. A malformed response is
+ * unknown, never an empty visible surface that could be mistaken for access
+ * being intentionally absent.
+ */
+export function parseAppSurface(body: unknown): ParsedAppSurface {
+  if (!isRecord(body) || body.version !== APP_SURFACE_CONTRACT_VERSION || !Array.isArray(body.capabilities)) {
+    return {
+      state: 'unknown',
+      entries: [],
+      reason: 'The capability surface returned an unknown contract; availability is unknown.',
+    };
+  }
+  if (!body.capabilities.every(isSurfaceEntry)) {
+    return {
+      state: 'unknown',
+      entries: [],
+      reason: 'The capability surface returned invalid entries; availability is unknown.',
+    };
+  }
+  return { state: 'visible', entries: body.capabilities, reason: '' };
+}
+
+export function surfaceFromResponse(status: number, body: unknown): ParsedAppSurface {
+  if (status === 403) {
+    return { state: 'not-visible', entries: [], reason: '' };
+  }
+  if (status < 200 || status >= 300) {
+    return {
+      state: 'unknown',
+      entries: [],
+      reason: `The capability surface returned HTTP ${status}; availability is unknown.`,
+    };
+  }
+  return parseAppSurface(body);
 }
 
 export interface Unavailable {

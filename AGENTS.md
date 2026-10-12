@@ -223,17 +223,17 @@ Test markers: `unit`, `integration`, `e2e`, `slow`, `requires_redis`, `asyncio`
 
 | Model | File | Status |
 |-------|------|--------|
-| XGBoost stacking ensemble | `ml/saved_models/advanced_oos.pkl` | Active production model |
+| XGBoost stacking artifact | `ml/saved_models/advanced_oos.pkl` | Quarantined; not promoted for serving |
 | Nuclear PPO RL agent | `ml/rl_models/nuclear_decision_ppo.zip` | Powers nuclear supervisor |
 | LSTM/Transformer/TCN | `research/pipeline/models_deep.py` | Architecture complete, not trained |
 | PPO RL (live forex) | `ml/rl_agent.py` | Architecture complete, not trained |
 
-Retrain the production model:
+Train a candidate model (this does not promote or enable it for serving):
 ```bash
 # Smoke test (~30 s)
 python ml/train_advanced.py --smoke
 
-# Full production retrain
+# Full candidate retrain (serving stays blocked unless separately approved)
 python ml/train_advanced.py --years 50 --oos-years 4 --stacking
 ```
 
@@ -246,14 +246,16 @@ default.
 `git checkout`, `docker build`, `cp -r` or a restored backup reset it — deploying
 a stale model was how the staleness gate got cleared. Age now comes from a
 timestamp bound to the artifact's **sha256** in `ml/saved_models/registry.json`
-(`trained_at`, falling back to `registered_at`; earliest wins where several
-versions share a digest), so it is a property of the bytes. Provenance that is
-absent, malformed, not matching the bytes or future-dated reports **stale** —
+(`trained_at`, falling back to `registered_at` only when the authoritative entry
+has no usable training time), so it is a property of the bytes. Non-authoritative
+duplicate rows do not override the active entry. Provenance that is
+absent, unusable, not matching the bytes or future-dated reports **stale** —
 fail-closed, because "I cannot tell you how old this model is" is not
 "this model is current". When you register a retrained artifact, record its
 `sha256` and a `trained_at`, or the gate will correctly refuse it.
-Turning this on revealed that the committed model is **167 days old** against a
-30-day limit: see MASTER_OUTSTANDING §A0, which is an owner decision. `DRIFT_BLOCK=true` blocks signals when feature drift is detected, and it is
+As measured on 2026-10-11, the committed model's authoritative `trained_at` is
+2026-06-26 (about 107 days old) against the 30-day limit; inference remains
+blocked. See MASTER_OUTSTANDING §A0, which records the owner decision. `DRIFT_BLOCK=true` blocks signals when feature drift is detected, and it is
 **not** the code default — it defaults `false` and every deployment surface overrides
 it. Whether that changes is an owner decision recorded in ADR 0019, which also measures
 what the guard is comparing: `python scripts/drift_guard_report.py`.

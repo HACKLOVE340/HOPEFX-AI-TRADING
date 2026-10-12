@@ -30,7 +30,11 @@ import auth.router as auth_router
 
 
 @pytest.fixture(autouse=True)
-def _clean_buckets():
+def _clean_buckets(monkeypatch):
+    # These are unit tests for bucket semantics. A real Redis server keeps
+    # rate-limit keys beyond this module's process-local reset, so use the
+    # deterministic in-memory fallback rather than sharing external test state.
+    monkeypatch.setattr(auth_router, "_get_rl_redis", lambda: None)
     auth_router.reset_rate_limit_state()
     yield
     auth_router.reset_rate_limit_state()

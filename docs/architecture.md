@@ -30,6 +30,16 @@ HOPEFX is a self-hosted, institutional-grade automated trading platform for XAUU
 and six additional forex/commodity symbols. It is built on FastAPI, SQLAlchemy,
 Redis, with a gated ML/strategy stack. Historical model metrics are retained as evidence, but the current audit does not certify a usable directional ML edge.
 
+### Confirmed AI surface hierarchy
+
+The human owner/superadmin is the **ultimate authority**. AI Hub is the
+platform coordinator and **primary interface**. AI Core is a backend
+capability/model/evidence service that feeds the Hub, not an authority or the
+primary product interface. AI Assistant is **one conversational interface**
+through the Hub, backed by AI Core. This is an ownership and presentation
+contract only: existing routes, auth guards, authorization, and permissions are
+unchanged, and no AI component gains permission by being represented in the Hub.
+
 **Key architectural decisions:**
 
 | Decision | Rationale |

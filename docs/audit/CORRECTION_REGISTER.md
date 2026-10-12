@@ -271,6 +271,16 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 - **Skills** `hopefx-money-precision`, `hopefx-dead-controls`
 - **Full evidence** docs/ai/MASTER_OUTSTANDING.md §A9
 
+#### MODEL-PROVENANCE-DISAGREES · A validation timestamp could be mistaken for the model's training timestamp
+
+- **Priority** OWNER · **Area** ML
+- **Measured now** the meta file and the registry agree to within 0.0 day(s)
+- **Fix** The probe previously selected `validated_at` before `trained_at`, so validation time could be mistaken for when the artifact was trained. It now compares only the sidecar's `trained_at` with sha-bound active-registry provenance; absent or malformed training timestamps return UNVERIFIED, never FIXED. Regression tests prove a validation-only sidecar cannot close the finding and a disagreeing `validated_at` cannot override a matching `trained_at`. The current trained-at evidence agrees; the model's separate freshness decision remains measured by MODEL-166-DAYS-OLD. Historical non-authoritative registry rows do not determine the active model's age.
+- **Write this test first** tests/unit/test_correction_register_gate.py — validation-only metadata is UNVERIFIED, matching trained_at is FIXED regardless of validated_at, and malformed trained_at is UNVERIFIED.
+- **Verify** `python scripts/correction_register.py --id MODEL-PROVENANCE-DISAGREES`
+- **Skills** `test-driven-development`, `verification-before-completion`
+- **Full evidence** This session, 2026-10-11 — independent review found the probe preferred validated_at
+
 #### A8 · Two committed model artifacts fail the integrity baseline that gates their load
 
 - **Priority** P0 · **Area** ML
@@ -1176,15 +1186,14 @@ measured state; this section says what the choice is.
 | **F61/F107** | Whether to build the OANDA adapter now | Live OANDA is the stated next milestone. The adapter needs a practice venue to test against — guessed at, it can place the opposite side of an intended trade. |
 | **F146** | Whether feature drift blocks inference, and at what z | The code default and all four deployment surfaces disagree. ADR 0019 is drafted and `proposed`; accepting or rejecting it is the decision. Most of today's measured z is zero-filled features, not drift — `python scripts/drift_guard_report.py`. |
 | **AI-SCOPE** | What the AI Core is allowed to claim and to do | Scope, not implementation. Engineering can build whichever answer; it cannot pick which one is honest. |
-| **MODEL-166-DAYS-OLD** | Retrain, change the limit deliberately, or run without the gate | The shipped `advanced_oos.pkl` measures **167 days old** against `MODEL_MAX_AGE_DAYS=30`, and `STALE_MODEL_BLOCK` defaults to true, so inference is refused. This is not new — the gate read the artifact's **mtime**, which the clone rewrote to "0.69 days", so deploying a stale model was how the staleness gate got cleared (MODEL-AGE-IS-MTIME). Four registry versions share one sha256, so the bytes are unchanged since 2026-04-01; even the latest of the four is 80 days. Retrain and register, or decide 30 days is the wrong limit for this strategy and record why, or run `MODEL_MAX_AGE_DAYS=0` in a deployment that is not trading. Raising the limit to get trading back restores exactly what the fix removed. See MASTER_OUTSTANDING §A0. |
-| **MODEL-PROVENANCE-DISAGREES** | Which record says when the model was trained | `advanced_oos_meta.json` gives `validated_at` 2026-06-26; the earliest `registry.json` version carrying the artifact's sha256 gives 2026-04-01 — the same bytes, nearly three months apart. Nothing had ever compared them, and the mtime the gate used to read agreed with neither. `health()` now reports `model_provenance_at` so the age it blocks on is attributable, but which record is *right* decides what a model's age means on this platform — most likely `validated_at` means validated and the artifact needs a real `trained_at`. Engineering picking one silently is engineering deciding policy. |
+| **MODEL-166-DAYS-OLD** | Retrain, change the limit deliberately, or run without the gate | The active artifact's sha-bound `trained_at` exceeds the 30-day limit, so `STALE_MODEL_BLOCK` refuses inference. The correction register measures the current age; older non-authoritative registry rows and file mtime do not override the active timestamp. Retrain and register, or decide 30 days is the wrong limit for this strategy and record why, or run `MODEL_MAX_AGE_DAYS=0` only in a deployment that is not trading. Raising the limit to get trading back restores exactly what the fix removed. See MASTER_OUTSTANDING §A0. |
 | **WALLET-DEAD** | Is the fiat wallet the withdrawal ledger, or is it retired? | `WalletManager` is ~700 lines of correct, tested, exact-`Decimal` ledger with **no production consumer**, and it is the only writer of `wallet_transactions` — which AML's daily withdrawal rules and the health check both read, and therefore both read empty. Either it becomes the ledger the withdrawal path writes through, or it is retired and those two readers are repointed in the same change. Deleting it silently is the one certainly-wrong answer. See MASTER_OUTSTANDING §A20. |
 
-Every finding the register measures as OWNER appears here. It carried five rows
-while the register measured six, because nothing checked the two against each
-other, and a decision absent from this table is a decision nobody is asked to
-make — `tests/unit/test_correction_register_gate.py` now asserts it, and caught
-`MODEL-166-DAYS-OLD` missing from this table on the commit that added it.
+Every finding the register measures as OWNER must appear here; the test suite
+checks that synchronization. The obsolete `MODEL-PROVENANCE-DISAGREES` owner row
+was removed after the probe was corrected to compare only `trained_at` and
+measured the active sidecar and registry as agreeing. The separate stale-model
+owner decision remains open.
 
 The reverse does not hold, deliberately: a decision can outlive the status of
 the finding that surfaced it. F61/F107 measures PARTIAL and F178/F98 measures

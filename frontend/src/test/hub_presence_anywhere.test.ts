@@ -34,7 +34,7 @@ import { describe, it, expect } from 'vitest';
 
 import { describePage } from '../hub/pageContext';
 import { dockFor, DISMISSED } from '../hub/presenceDock';
-import { pageCapabilities } from '../hub/pageCapabilities';
+import { pageCapabilities, surfaceFromResponse } from '../hub/pageCapabilities';
 
 const NAV = [
   { path: '/dashboard', label: 'Dashboard', group: 'core', plan: 'free', featureKey: 'dashboard' },
@@ -194,6 +194,30 @@ const SURFACE = [
   { method: 'POST', path: '/api/trading/close', mode: 'write', area: 'trading', summary: 'Close a position', invokable: true, tool: 'markets_execution.close' },
   { method: 'GET', path: '/api/risk/limits', mode: 'read', area: 'risk', summary: 'Risk limits', invokable: false, tool: '' },
 ];
+
+describe('app capability response contract', () => {
+  it('loads the versioned backend entries as visible capabilities', () => {
+    const result = surfaceFromResponse(200, { version: 1, capabilities: SURFACE });
+    expect(result).toEqual({ state: 'visible', entries: SURFACE, reason: '' });
+  });
+
+  it('keeps a registered route with no tool unavailable rather than hiding it', () => {
+    const result = surfaceFromResponse(200, { version: 1, capabilities: SURFACE });
+    const page = pageCapabilities({ area: 'trading', surface: result.entries });
+    expect(page.unavailable).toEqual([
+      { path: '/api/trading/orders', reason: 'no tool is registered for it, so the AI cannot invoke it' },
+    ]);
+  });
+
+  it('represents an authorized response that refuses this caller as not-visible', () => {
+    expect(surfaceFromResponse(403, null)).toEqual({ state: 'not-visible', entries: [], reason: '' });
+  });
+
+  it('does not turn an unloaded or unknown response into an empty visible surface', () => {
+    expect(surfaceFromResponse(200, { visible: 4 })).toMatchObject({ state: 'unknown', entries: [] });
+    expect(surfaceFromResponse(503, null)).toMatchObject({ state: 'unknown', entries: [] });
+  });
+});
 
 describe('page capabilities', () => {
   it('never merges what can be read with what can be requested', () => {

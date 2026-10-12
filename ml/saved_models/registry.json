@@ -31,7 +31,8 @@
         "feature_count": 222,
         "macro_features": true,
         "oos_auc": 0.7108
-      }
+      },
+      "authoritative": false
     },
     "advanced_oos_v2": {
       "feature_count": 193,
@@ -63,7 +64,8 @@
         "feature_count": 222,
         "macro_features": true,
         "oos_auc": 0.5427
-      }
+      },
+      "authoritative": false
     },
     "rf_gcf_v1": {
       "feature_count": 0,
@@ -78,7 +80,8 @@
       "registered_at": "2026-04-01T05:24:33.244689+00:00",
       "sha256": "b9d8807dd3172786eac8c43de6824f52ccc39174649a90c46b7a4989b6430cbc",
       "sharpe_gate_passed": false,
-      "state": "retired"
+      "state": "retired",
+      "authoritative": false
     },
     "rf_xauusd_v1": {
       "feature_count": 0,
@@ -93,7 +96,8 @@
       "registered_at": "2026-04-01T05:24:33.268954+00:00",
       "sha256": "d9e22a60d57a2677e4c9beb6c5145c53309dbe89e7f6639bef1198d67f8a0635",
       "sharpe_gate_passed": false,
-      "state": "retired"
+      "state": "retired",
+      "authoritative": false
     },
     "stacking_ensemble_v1": {
       "feature_count": 0,
@@ -108,7 +112,8 @@
       "registered_at": "2026-04-01T05:24:33.269742+00:00",
       "sha256": "dc33b5a14a3243161d3432ae22a419c2d04c0657670f3b0ae9e8c04f91a62e4d",
       "sharpe_gate_passed": false,
-      "state": "retired"
+      "state": "retired",
+      "authoritative": false
     },
     "xgb_horizon5_v1": {
       "cv_accuracy": 0.5626,
@@ -162,7 +167,8 @@
         "regime_filter_applied": true,
         "std_accuracy": 0.0626
       },
-      "years": 50
+      "years": 50,
+      "authoritative": false
     },
     "xgb_horizon5_v3": {
       "cv_accuracy": 0.5392,
@@ -198,7 +204,14 @@
       "sharpe_se": 0.0327,
       "state": "quarantined",
       "symbol": "GC=F",
-      "years": 50
+      "years": 50,
+      "authoritative": true,
+      "trained_at": "2026-06-26T22:30:43.543760+00:00",
+      "data_end": "2026-03-25",
+      "timeframe_s": 86400,
+      "target_horizon_bars": 5,
+      "evaluation_status": "measured_but_contaminated"
     }
-  }
+  },
+  "authoritative_version": "xgb_horizon5_v3"
 }

@@ -386,6 +386,50 @@ async def test_signal_engine_does_not_auto_trade_when_engine_autostart_is_off(mo
     assert called == ["risk", "fill"]
 
 
+@pytest.mark.asyncio
+async def test_signal_engine_requires_measured_prediction_proof_before_auto_trade(monkeypatch):
+    from core import signal_engine
+
+    monkeypatch.setenv("ENGINE_AUTOSTART", "true")
+    monkeypatch.setattr(signal_engine, "_AUTO_TRADE", True)
+    monkeypatch.setattr(signal_engine, "_check_live_trading_gate", lambda: True)
+    called = []
+
+    async def size(*args):
+        called.append("risk")
+        return 1
+
+    async def fill(*args):
+        called.append("fill")
+
+    monkeypatch.setattr(signal_engine, "_assess_risk_and_size", size)
+    monkeypatch.setattr(signal_engine, "_place_order_and_notify", fill)
+    state = SimpleNamespace(broker=object(), risk_manager=object())
+    payload = {
+        "direction": "BUY",
+        "signal_grade": "STRONG",
+        "signal_strength_score": 0.9,
+        "confidence": 0.9,
+    }
+
+    # Missing or explicitly unmeasured provenance must fail closed before risk
+    # sizing or order placement. Only an explicit measured proof may proceed.
+    await signal_engine._execute_if_approved(state, "XAUUSD", payload)
+    await signal_engine._execute_if_approved(
+        state,
+        "XAUUSD",
+        {**payload, "prediction_measured": False},
+    )
+    assert called == []
+
+    await signal_engine._execute_if_approved(
+        state,
+        "XAUUSD",
+        {**payload, "prediction_measured": True},
+    )
+    assert called == ["risk", "fill"]
+
+
 def test_http_probe_creates_real_paper_account_without_shared_broker(http_app):
     app, _, _ = http_app
     with TestClient(app) as client:

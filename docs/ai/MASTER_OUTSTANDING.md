@@ -26,6 +26,23 @@ they are not equally trustworthy, so they are separated:
 
 ---
 
+## Cross-repository integration gates — 2026-10-10
+
+The control-plane/runner boundary now has local negative evidence. The shared
+test refuses arbitrary execution fields and signed manifests changed to
+`network=enabled` or `environment=live`; runner state corruption is reported as
+non-durable, and restart recovery persists `interrupted` before another reader
+can claim success. AI approval binding tests refuse changed parameters,
+requesters, scopes, forged references and bare booleans. Exact test paths and
+commands are in `docs/audit/2026-10-10-cross-repository-integration-gates.md`
+and `/home/ubuntu/audit-work/fix-reports/10-integration-gates.md`.
+
+This evidence is local and synthetic. It does not prove that a deployed
+control-plane caller reaches the runner, or that a deployed container enforces
+network namespaces, read-only mounts, cgroups/PID limits, seccomp, image
+provenance or restart recovery. The runner remains paper/local-only; broker
+connectivity, credentials, live trading and production deployment remain open.
+
 ## FIXRouter paper-mode live-fallback refusal — 2026-10-10
 
 `execution/fix_router.py:FIXRouter._route` now treats `PAPER_TRADING=true` as a
@@ -351,7 +368,7 @@ Evidence: `tests/unit/test_api_process_declares_its_trading_role.py`,
 
 These are not blocked on engineering. They are blocked on someone deciding.
 
-### A0. The model the platform ships is 167 days old, and the gate now blocks it *(new, 2026-09-14)*
+### A0. The model the platform ships exceeds its 30-day freshness limit, and the gate blocks it *(new, 2026-09-14; evidence refreshed 2026-10-11)*
 
 > **Owner chose retrain, 2026-09-24. The plan is
 > `docs/audit/plans/2026-09-24-a0-model-retrain.md`.** The key finding:
@@ -654,16 +671,18 @@ against the committed artifact:
 
 | | |
 |---|---|
-| provenance (earliest version carrying this sha256) | **2026-04-01** |
-| measured age | **167 days** |
+| provenance (`trained_at` on the authoritative registry entry) | **2026-06-26** |
+| measured age | **about 107 days as of 2026-10-11** |
 | `MODEL_MAX_AGE_DAYS` | 30 (default) |
-| what the old gate read from mtime | **0.69 days** |
+| historical clone mtime reading | **0.69 days on 2026-09-14** |
 | `STALE_MODEL_BLOCK` | true (default) — so **inference is refused** |
 
-Four registry versions — `advanced_oos_v1`, `advanced_oos_v2`, `xgb_horizon5_v1`,
-`xgb_horizon5_v3` — carry the **same sha256**, so the bytes have not changed since
-April whatever they were re-registered as. Even taking the latest of the four
-(2026-06-26) the model is 80 days old: it is past the limit on any reading.
+The active authoritative entry's `trained_at` is the timestamp used for the
+current age measurement; older non-authoritative rows that share the digest do
+not override it. The 2026-09-14 snapshot's 167-day/earliest-version prose was
+incorrect and is superseded by the measured 2026-06-26 training timestamp. The
+artifact remains beyond the 30-day limit, so the fail-closed owner decision
+still stands.
 
 **Three ways out, and all three are yours:**
 

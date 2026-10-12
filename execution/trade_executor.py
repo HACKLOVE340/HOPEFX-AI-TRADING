@@ -35,12 +35,16 @@ Online-learning wiring
 """
 
 import asyncio
+import inspect
 import logging
 import math
 import os
 import time
 import uuid
 from collections.abc import Callable
+from contextlib import suppress
+from decimal import Decimal
+from numbers import Real
 from typing import Any, cast
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -87,7 +91,7 @@ class ExecutionResult:
     order_id: str | None
     filled_quantity: float | None
     average_price: float | None
-    commission: float
+    commission: float | None
     status: OrderStatus
     message: str
     latency_ms: float = 0.0
@@ -246,6 +250,78 @@ class TradeExecutor:
                 message=str(exc),
                 latency_ms=latency_ms,
             )
+
+    def _admit_with_safety_kernel(self, signal: dict[str, Any], symbol: str, side: str, size: float):
+        """Evaluate the canonical admission contract before the broker call."""
+        from core.safety_kernel import SafetyAdmissionKernel, SafetyAdmissionRequest, TradingMode
+
+        paper_marker = getattr(self.broker, "is_paper", None)
+        is_paper = paper_marker is True or (
+            not isinstance(paper_marker, bool)
+            and (os.getenv("BROKER_TYPE") or "paper").strip().lower() in {"paper", "simulation", "backtest"}
+        )
+        mode = TradingMode.PAPER if is_paper else TradingMode.LIVE
+        now = time.time()
+        raw_signal_at = signal.get("signal_at", signal.get("signal_timestamp", signal.get("generated_at")))
+        if isinstance(raw_signal_at, datetime):
+            signal_at = raw_signal_at.timestamp()
+        elif isinstance(raw_signal_at, str):
+            try:
+                signal_at = datetime.fromisoformat(raw_signal_at.replace("Z", "+00:00")).timestamp()
+            except (TypeError, ValueError, OverflowError):
+                signal_at = None
+        else:
+            signal_at = float(raw_signal_at) if isinstance(raw_signal_at, (int, float)) else (now if is_paper else None)
+        price = signal.get("price", signal.get("entry_price", signal.get("current_price")))
+        try:
+            measured_price = float(price)
+        except (TypeError, ValueError, OverflowError):
+            measured_price = 0.0
+        notional = abs(size * measured_price)
+        limit = signal.get("max_notional")
+        exposure_limit = signal.get("max_exposure")
+        if is_paper:
+            limit = notional * 1_000_000.0 if notional > 0 else None
+            exposure_limit = limit
+        try:
+            kill_active = (
+                bool(signal["kill_switch_active"]) if "kill_switch_active" in signal else (False if is_paper else None)
+            )
+        except (TypeError, ValueError):
+            kill_active = None
+        quality = signal.get("quality_score", signal.get("confidence"))
+        if quality is None and is_paper:
+            quality = 1.0
+        quality_verified = bool(signal.get("quality_verified", is_paper))
+        decision = SafetyAdmissionKernel().admit(
+            SafetyAdmissionRequest(
+                symbol=str(symbol),
+                side=str(side),
+                quantity=float(size),
+                mode=mode,
+                evaluated_at=now,
+                signal_at=signal_at,
+                freshness_ttl_seconds=float(signal.get("freshness_ttl_seconds", 5.0)),
+                quality_score=quality,
+                quality_verified=quality_verified,
+                notional=notional if measured_price > 0 else None,
+                exposure_before=signal.get("exposure_before", 0.0 if is_paper else None),
+                exposure_after=signal.get("exposure_after", notional if is_paper and notional > 0 else None),
+                max_exposure=exposure_limit,
+                max_notional=limit,
+                approval_present=bool(signal.get("approval_present", False)),
+                approval_scope=signal.get("approval_scope"),
+                approval_bound=bool(signal.get("approval_bound", False)),
+                idempotency_key=signal.get("idempotency_key") or signal.get("client_order_id"),
+                idempotency_seen=bool(signal.get("idempotency_seen", False)),
+                kill_switch_active=kill_active,
+                protective_orders_required=mode is TradingMode.LIVE,
+                protective_orders_verified=bool(signal.get("protective_orders_verified", is_paper))
+                or (signal.get("stop_loss") is not None and signal.get("take_profit") is not None),
+                reconciliation_verified=bool(signal.get("reconciliation_verified", is_paper)),
+            )
+        )
+        return decision
 
     async def _execute_open(self, signal: dict[str, Any]) -> ExecutionResult:
         """
@@ -440,7 +516,28 @@ class TradeExecutor:
                 latency_ms=0,
             )
 
-        # ── 5. Journal the intent, then place the order ───────────────────────
+        # ── 5. Canonical admission, then journal and place the order ──────────
+        client_order_id = f"hopefx-{uuid.uuid4().hex[:16]}"
+        signal["client_order_id"] = client_order_id
+        admission = self._admit_with_safety_kernel(signal, symbol, side, size)
+        if not admission.allowed:
+            logger.critical(
+                "TradeExecutor BLOCKED by canonical safety kernel | symbol=%s codes=%s details=%s",
+                symbol,
+                [code.value for code in admission.reason_codes],
+                admission.details,
+            )
+            return ExecutionResult(
+                success=False,
+                order_id=None,
+                filled_quantity=0,
+                average_price=0,
+                commission=0,
+                status=OrderStatus.REJECTED,
+                message=f"[SAFETY_KERNEL] {admission.reason}",
+                latency_ms=0,
+            )
+
         # The window between the broker acking a fill and add_position() below
         # is a crash window. If the process dies inside it, the broker holds a
         # position nothing local ever recorded: it was never written before
@@ -453,8 +550,6 @@ class TradeExecutor:
         # tracked. Anything still journalled at boot is an order that may have
         # filled while we were down — the reconciliation candidate S7-03's
         # broker diff consumes. See docs/HARDENING_BACKLOG.md S7-02 / S7-05.
-        client_order_id = f"hopefx-{uuid.uuid4().hex[:16]}"
-        signal["client_order_id"] = client_order_id
         async with self._intent_lock:
             await self._refuse_if_unresolved_intent()
             await self._journal_intent(client_order_id, symbol, side, size, signal)
@@ -480,13 +575,19 @@ class TradeExecutor:
             order_status = "partial"
         order_ref = getattr(order, "order_id", None) or getattr(order, "id", None) or ""
 
+        measured_quantity: float | None = None
+        reported_fill_price: float | None = None
+        _commission: float | None = 0.0
+        _commission_unconfirmed = False
         if order_status in ("filled", "partial"):
             quantity = getattr(order, "filled_quantity", None)
             try:
-                measured_quantity = float(quantity) if not isinstance(quantity, bool) else math.nan
+                parsed_quantity = float(quantity) if not isinstance(quantity, bool) else math.nan
             except (TypeError, ValueError, OverflowError):
-                measured_quantity = math.nan
-            if not order_ref or not math.isfinite(measured_quantity) or measured_quantity <= 0:
+                parsed_quantity = math.nan
+            if math.isfinite(parsed_quantity) and parsed_quantity > 0:
+                measured_quantity = parsed_quantity
+            if not order_ref or measured_quantity is None:
                 # A fill status alone cannot establish identifiable exposure.
                 # Leave the write-ahead intent for reconciliation; do not clear
                 # it by creating an empty or fictional position.
@@ -506,8 +607,14 @@ class TradeExecutor:
             # Record the position at a provisional price, flag it so nothing
             # downstream treats that price as confirmed, and alert.
             # See docs/HARDENING_BACKLOG.md S7-01.
-            _price_unconfirmed = not order.average_fill_price or not (order.average_fill_price > 0)
-            _entry_price = float(order.average_fill_price or 0.0)
+            raw_fill_price = getattr(order, "average_fill_price", None)
+            try:
+                measured_fill_price = float(raw_fill_price) if not isinstance(raw_fill_price, bool) else math.nan
+            except (TypeError, ValueError, OverflowError):
+                measured_fill_price = math.nan
+            _price_unconfirmed = not math.isfinite(measured_fill_price) or measured_fill_price <= 0
+            reported_fill_price = None if _price_unconfirmed else measured_fill_price
+            _entry_price = measured_fill_price if not _price_unconfirmed else 0.0
             if _price_unconfirmed:
                 _entry_price = self._provisional_fill_price(signal, symbol)
                 logger.critical(
@@ -517,8 +624,30 @@ class TradeExecutor:
                     "trusting P&L for this position.",
                     order_ref,
                     order_status,
-                    order.average_fill_price,
+                    raw_fill_price,
                     _entry_price,
+                )
+
+            try:
+                raw_commission = getattr(order, "commission", None)
+            except Exception as exc:
+                raw_commission = None
+                logger.warning(
+                    "TradeExecutor: commission metadata is unavailable for confirmed fill %s (%s)",
+                    order_ref,
+                    type(exc).__name__,
+                )
+            measured_commission = math.nan
+            if isinstance(raw_commission, (str, Real, Decimal)) and not isinstance(raw_commission, bool):
+                with suppress(TypeError, ValueError, OverflowError):
+                    measured_commission = float(raw_commission)
+            _commission_unconfirmed = not math.isfinite(measured_commission)
+            _commission = None if _commission_unconfirmed else measured_commission
+            if _commission_unconfirmed:
+                logger.critical(
+                    "TradeExecutor: broker confirmed fill %s but commission is unknown; "
+                    "position remains tracked and commission_unconfirmed is set",
+                    order_ref,
                 )
 
             from execution.position_tracker import Position
@@ -527,10 +656,11 @@ class TradeExecutor:
                 id=order_ref,
                 symbol=symbol,
                 side="long" if side == "buy" else "short",
-                quantity=order.filled_quantity,
+                quantity=measured_quantity,
                 entry_price=_entry_price,
                 current_price=_entry_price,
-                commission=order.commission,
+                commission=_commission,
+                commission_unconfirmed=_commission_unconfirmed,
                 stop_loss=signal.get("stop_loss"),
                 take_profit=signal.get("take_profit"),
             )
@@ -562,21 +692,19 @@ class TradeExecutor:
                 )
                 mark_unknown = getattr(self.risk_manager, "mark_position_state_unknown", None)
                 if callable(mark_unknown):
-                    mark_unknown(
-                        f"risk bookkeeping failed after confirmed fill {order_ref}: {_notify_exc}"
-                    )
+                    mark_unknown(f"risk bookkeeping failed after confirmed fill {order_ref}: {_notify_exc}")
 
             # A market order that only partially filled leaves an unfilled
             # remainder that is NOT resubmitted here. Surface it explicitly so
             # the shortfall is observable rather than silently dropped.
             if order_status == "partial":
-                _remainder = size - order.filled_quantity
+                _remainder = size - measured_quantity
                 logger.warning(
                     "TradeExecutor: PARTIAL fill on %s — requested=%s filled=%s "
                     "remainder=%s NOT resubmitted (order_id=%s)",
                     symbol,
                     size,
-                    order.filled_quantity,
+                    measured_quantity,
                     _remainder,
                     order_ref,
                 )
@@ -584,9 +712,9 @@ class TradeExecutor:
         return ExecutionResult(
             success=order_status in ("filled", "partial"),
             order_id=order_ref,
-            filled_quantity=order.filled_quantity,
-            average_price=order.average_fill_price,
-            commission=order.commission,
+            filled_quantity=measured_quantity,
+            average_price=reported_fill_price,
+            commission=_commission,
             status=OrderStatus(order_status),
             message=f"Order {order_status}",
         )
@@ -738,13 +866,13 @@ class TradeExecutor:
         """
         for key in ("entry_price", "price", "current_price"):
             raw = signal.get(key)
-            if isinstance(raw, (int, float)) and not isinstance(raw, bool) and raw > 0:
+            if isinstance(raw, (int, float)) and not isinstance(raw, bool) and math.isfinite(raw) and raw > 0:
                 return float(raw)
         try:
             getter = getattr(self.position_tracker, "get_last_price", None)
             if callable(getter):
                 last = getter(symbol)
-                if isinstance(last, (int, float)) and not isinstance(last, bool) and last > 0:
+                if isinstance(last, (int, float)) and not isinstance(last, bool) and math.isfinite(last) and last > 0:
                     return float(last)
         except Exception as exc:
             logger.debug("provisional fill price lookup failed for %s: %s", symbol, exc)
@@ -805,6 +933,7 @@ class TradeExecutor:
             )
         self._closing_positions.add(position_id)
         closed_position = None
+        close_commission: float | None = None
         # Default to the last cached mark; replaced with the broker's actual
         # executed close fill below when the broker reports one.
         close_fill_price = position.current_price
@@ -821,10 +950,33 @@ class TradeExecutor:
                             close_fill_price = _actual
                     except Exception as _fp_exc:
                         logger.debug("get_last_close_fill_price failed (non-fatal): %s", _fp_exc)
+                _commission_getter = getattr(self.broker, "get_last_close_commission", None)
+                if callable(_commission_getter):
+                    try:
+                        _raw_close_commission = _commission_getter(position_id)
+                        if inspect.isawaitable(_raw_close_commission):
+                            _raw_close_commission = await _raw_close_commission
+                        if isinstance(_raw_close_commission, (str, Real, Decimal)) and not isinstance(
+                            _raw_close_commission, bool
+                        ):
+                            _parsed_close_commission = float(_raw_close_commission)
+                            if math.isfinite(_parsed_close_commission):
+                                close_commission = _parsed_close_commission
+                    except Exception as _fee_exc:
+                        logger.warning(
+                            "TradeExecutor: close commission metadata is unavailable for %s (%s)",
+                            position_id,
+                            type(_fee_exc).__name__,
+                        )
+                if close_commission is None:
+                    logger.warning(
+                        "TradeExecutor: close fill for %s has no measured commission; total position fees are unconfirmed",
+                        position_id,
+                    )
                 closed_position = await self.position_tracker.close_position(
                     position_id,
                     close_fill_price,
-                    commission=position.commission,
+                    commission=close_commission,
                 )
         finally:
             self._closing_positions.discard(position_id)
@@ -900,7 +1052,11 @@ class TradeExecutor:
             order_id=position_id,
             filled_quantity=position.quantity if success else 0,
             average_price=close_fill_price if success else 0,
-            commission=position.commission,
+            commission=(
+                closed_position.commission
+                if success and closed_position is not None
+                else (position.commission if not success else None)
+            ),
             status=OrderStatus.FILLED if success else OrderStatus.ERROR,
             message="Position closed" if success else "Close failed",
         )

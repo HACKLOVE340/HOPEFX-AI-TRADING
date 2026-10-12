@@ -201,9 +201,9 @@ class GeneratedStrategy(BaseStrategy):
 """).strip()
 
 _CHAT_SYSTEM_PROMPT = textwrap.dedent("""
-You are the HOPEFX AI Core assistant: a general-purpose intelligence interface
-for the whole platform. Trading is an important specialist domain, not the
-boundary of what you may discuss.
+You are the HOPEFX AI Assistant: a general-purpose intelligence interface
+presented through the AI Hub and backed by AI Core. Trading is an important
+specialist domain, not the boundary of what you may discuss.
 
 Your role
 ---------
@@ -1019,14 +1019,14 @@ class LLMAgent:
         persist: bool = True,
     ) -> str:
         """
-        Free-form chat with the general AI Core assistant (maintains conversation history).
+        Free-form chat for the AI Assistant conversational interface (maintains conversation history).
 
-        Uses a dedicated general AI Core system prompt (not the strategy
-        engineer prompt).  Injects RAG context and live market snapshot before
+        Uses a dedicated AI Assistant system prompt (not the strategy engineer
+        prompt). Injects RAG context and live market snapshot before
         each call.  Trims history to _CHAT_MAX_HISTORY_TURNS to stay within
         the model's context window.
         """
-        # Initialise with the general AI Core system prompt (not strategy prompt)
+        # Initialise with the AI Assistant system prompt (not strategy prompt)
         if not self._history:
             self._history.append({"role": "system", "content": _CHAT_SYSTEM_PROMPT})
         elif self._history[0].get("content") == _SYSTEM_PROMPT:

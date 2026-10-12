@@ -111,6 +111,20 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 _REGISTRY_FILE = _SAVED / "registry.json"
 _SYMLINK_NAME = "current.pkl"
 _SCHEMA_VERSION = 1
+# ``registry.json`` is the serving authority.  These fields are the minimum
+# identity/evaluation claims that must agree when two records name the same
+# bytes.  Historical records may retain their original claims, but they must
+# never be consumed as serving evidence.
+_AUTHORITATIVE_FIELDS = (
+    "oos_accuracy",
+    "oos_auc",
+    "oos_p_value",
+    "n_trades",
+    "feature_count",
+    "symbol",
+    "timeframe_s",
+    "target_horizon_bars",
+)
 
 # ── Promotion gate thresholds ─────────────────────────────────────────────────
 _MIN_OOS_ACC: float = float(os.getenv("REGISTRY_MIN_OOS_ACC", "0.60"))
@@ -839,7 +853,57 @@ class ModelRegistry:
         actual = sha256_file(artifact)
         if actual != expected:
             return False, (f"{CHECKSUM_MISMATCH_MARKER} for '{name}': expected {expected[:16]}… got {actual[:16]}…")
+        if manifest.get("authoritative_version") == name:
+            try:
+                self.authoritative_entry()
+            except (RuntimeError, OSError) as exc:
+                return False, str(exc)
         return True, f"Integrity OK: {name}  sha256={actual[:16]}…"
+
+    def authoritative_entry(self) -> dict[str, Any]:
+        """Return the sole serving identity, or refuse an ambiguous manifest.
+
+        ``verify()`` proves only that one entry's bytes match its digest.  It
+        cannot prove that the metrics and identity belong to those bytes when
+        several historical entries point at the same artifact.  The optional
+        ``authoritative_version`` marker makes that choice explicit; manifests
+        without it retain the legacy single-active behavior for isolated
+        callers and tests.  When present, every duplicate record for the same
+        digest is compared on the fields that affect evaluation and serving.
+        """
+        manifest = self._load()
+        name = manifest.get("authoritative_version") or manifest.get("active_version")
+        if not isinstance(name, str) or not name.strip():
+            raise RuntimeError("authoritative model identity is missing")
+        entry = manifest.get("versions", {}).get(name)
+        if not isinstance(entry, dict):
+            raise RuntimeError(f"authoritative model identity {name!r} is not registered")
+        if manifest.get("authoritative_version") and entry.get("authoritative") is not True:
+            raise RuntimeError(f"authoritative model identity {name!r} is not marked authoritative")
+
+        artifact = self._require_artifact(name, entry)
+        expected = entry.get("sha256")
+        actual = sha256_file(artifact)
+        if not isinstance(expected, str) or actual != expected:
+            raise RuntimeError(f"authoritative model identity refused: {CHECKSUM_MISMATCH_MARKER} for {name!r}")
+
+        # A second record for the same bytes is historical evidence only.  It
+        # is unsafe if it silently supplies a different metric or serving
+        # contract, because a consumer cannot know which claim to use.
+        for other_name, other in manifest.get("versions", {}).items():
+            if other_name == name or not isinstance(other, dict) or other.get("sha256") != actual:
+                continue
+            conflicts = {}
+            for field in _AUTHORITATIVE_FIELDS:
+                left = entry.get(field)
+                right = other.get(field)
+                if left is not None and right is not None and left != right:
+                    conflicts[field] = (left, right)
+            if conflicts and other.get("authoritative") is not False:
+                raise RuntimeError(
+                    f"authoritative model identity refused: {other_name!r} contradicts {name!r} for {sorted(conflicts)}"
+                )
+        return dict(entry)
 
     def verify_active(self) -> tuple[bool, str]:
         """Verify the integrity of the currently active model."""
@@ -847,6 +911,12 @@ class ModelRegistry:
         active = manifest.get("active_version")
         if not active:
             return False, "No active model in registry"
+        try:
+            authoritative = self.authoritative_entry()
+        except (RuntimeError, OSError) as exc:
+            return False, str(exc)
+        if authoritative.get("name", active) != active:
+            return False, f"authoritative model {authoritative.get('name')} differs from active {active}"
         return self.verify(active)
 
     def audit_manifest(self) -> dict[str, Any]:
@@ -914,10 +984,19 @@ class ModelRegistry:
 
         stale = self._entries_disagreeing_with_their_artifact(versions)
 
+        authority_error = None
+        if manifest.get("authoritative_version"):
+            try:
+                self.authoritative_entry()
+            except (RuntimeError, OSError) as exc:
+                authority_error = str(exc)
+
         return {
-            "ok": not conflicts and not missing and not stale,
+            "ok": not conflicts and not missing and not stale and authority_error is None,
             "total_versions": len(versions),
             "active_version": manifest.get("active_version"),
+            "authoritative_version": manifest.get("authoritative_version"),
+            "authoritative_error": authority_error,
             "duplicate_artifacts": duplicates,
             "metric_conflicts": conflicts,
             "missing_artifacts": missing,

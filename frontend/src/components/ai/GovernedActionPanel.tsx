@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, Bot, CheckCircle2, Headphones, Radio, Save, ShieldCheck, Volume2, VolumeX, Zap, XCircle } from 'lucide-react';
+import { Activity, Bot, CheckCircle2, Headphones, Radio, Save, Volume2, VolumeX, Zap, XCircle } from 'lucide-react';
 import { aiCoreApi } from '../../hooks/useApi';
 import { useStore } from '../../store';
 import { readPresentationForm, writePresentationForm, type PresentationForm, PRESENTATION_FORM_LABEL } from '../../hub/presentationForm';
@@ -15,14 +15,20 @@ function errorText(error: unknown): string {
   return response || 'The action was not completed; the current evidence remains unchanged.';
 }
 
+type ReviewTask = { id: string; title: string; status: string };
+type SafeToolResult = { tool: string; allowed: boolean; reason_codes?: string[]; value?: unknown };
+type JobArtifact = { name: string; sha256: string };
+type GovernedJob = { job_id: string; job_type?: string; status: string; refusal_reason?: string; artifacts?: JobArtifact[]; output_tail?: string };
+type PresenceCapabilities = { avatar?: { forms?: string[] }; speech?: { cloud_tts?: boolean } };
+
 export const GovernedActionPanel: React.FC<{ data?: DefensiveIntelligenceData }> = ({ data }) => {
   const [explanation, setExplanation] = useState<{ text: string; provider?: string; model?: string } | null>(null);
-  const [task, setTask] = useState<any>(null);
-  const [tool, setTool] = useState<any>(null);
-  const [job, setJob] = useState<any>(null);
+  const [task, setTask] = useState<ReviewTask | null>(null);
+  const [tool, setTool] = useState<SafeToolResult | null>(null);
+  const [job, setJob] = useState<GovernedJob | null>(null);
   const [jobType, setJobType] = useState<'report' | 'backtest' | 'walk_forward' | 'monte_carlo' | 'test_suite' | 'docs_check'>('report');
   const [approvalRef, setApprovalRef] = useState('');
-  const [presence, setPresence] = useState<any>(null);
+  const [presence, setPresence] = useState<PresenceCapabilities | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [speak, setSpeak] = useState(false);
@@ -79,7 +85,7 @@ export const GovernedActionPanel: React.FC<{ data?: DefensiveIntelligenceData }>
         <button type="button" style={primary} disabled={!approvalRef || !operatorId || busy !== null || typeof aiCoreApi.submitJob !== 'function'} onClick={() => void run('job', async () => { const response = await aiCoreApi.submitJob({ job_type: jobType, approval_ref: approvalRef, requested_by: operatorId, profile: 'smoke' }); setJob(response.data); })}>Submit approved job</button>
         {job?.job_id && <button type="button" style={button} disabled={busy !== null || typeof aiCoreApi.cancelJob !== 'function'} onClick={() => void run('cancel-job', async () => { const response = await aiCoreApi.cancelJob(job.job_id); setJob({ ...job, ...response.data, status: response.data.cancelled ? 'cancelled' : job.status }); })}><XCircle size={15} aria-hidden /> Cancel</button>}
       </div>
-      {job && <div style={{ marginTop: 12, padding: 10, borderRadius: 8, background: 'var(--raised)', color: 'var(--text-dim)' }}><strong style={{ color: 'var(--text-strong)' }}>{job.job_type || 'job'} · {job.status}</strong><div>Job ID: {job.job_id}</div>{job.refusal_reason && <div style={{ color: 'var(--failed)' }}>Refused: {job.refusal_reason}</div>}{job.artifacts?.length > 0 && <div>Artifacts: {job.artifacts.map((item: any) => `${item.name} (${item.sha256.slice(0, 12)}…)`).join(', ')}</div>}{job.output_tail && <pre style={{ maxHeight: 120, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{job.output_tail}</pre>}</div>}
+      {job && <div style={{ marginTop: 12, padding: 10, borderRadius: 8, background: 'var(--raised)', color: 'var(--text-dim)' }}><strong style={{ color: 'var(--text-strong)' }}>{job.job_type || 'job'} · {job.status}</strong><div>Job ID: {job.job_id}</div>{job.refusal_reason && <div style={{ color: 'var(--failed)' }}>Refused: {job.refusal_reason}</div>}{job.artifacts && job.artifacts.length > 0 && <div>Artifacts: {job.artifacts.map((item: JobArtifact) => `${item.name} (${item.sha256.slice(0, 12)}…)`).join(', ')}</div>}{job.output_tail && <pre style={{ maxHeight: 120, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{job.output_tail}</pre>}</div>}
     </div>
 
     <div style={card}>

@@ -23,6 +23,7 @@ from typing import Any, Final, Literal, Protocol
 from uuid import uuid4
 
 from ai.capabilities.audit import InvocationAuditRecord, InvocationAuditWriter
+from core.ai_tool_permissions import authorization_binding_hash
 
 from ai.capabilities.contracts import (
     AdapterDescription,
@@ -520,6 +521,12 @@ class CapabilityBroker:
         registered = self._adapters.get(adapter_id)
         schema = registered.schemas.get(request.operation) if registered is not None else None
         approved_fields = frozenset(field.name for field in schema.fields) if schema is not None else frozenset()
+        binding_hash = authorization_binding_hash(
+            action_for(adapter_id, request.operation),
+            request.arguments,
+            context.requester,
+            context.active_scope,
+        )
         invocation_id = uuid4().hex
         try:
             if type(audit_writer) is not InvocationAuditWriter:
@@ -539,6 +546,7 @@ class CapabilityBroker:
                 finished_at=started_at,
                 arguments=request.arguments,
                 approved_fields=approved_fields,
+                binding_hash=binding_hash,
             )
             audit_writer.append(attempt)
         except Exception:
@@ -566,6 +574,7 @@ class CapabilityBroker:
                         arguments=request.arguments,
                         approved_fields=approved_fields,
                         error_class=error_class,
+                        binding_hash=binding_hash,
                     )
                 )
             except Exception:

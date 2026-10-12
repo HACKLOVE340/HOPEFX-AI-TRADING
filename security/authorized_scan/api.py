@@ -234,6 +234,19 @@ async def reject(
     return {"ok": True, "approval": record}
 
 
+@router.post("/scans/approvals/{approval_id}/revoke")
+async def revoke(
+    approval_id: str, body: ApprovalDecisionBody, user: TokenPayload = Depends(require_superadmin_2fa)
+) -> dict:
+    """Withdraw an unused approval and retain the reason as durable state."""
+    store = get_store()
+    try:
+        record = approvals.revoke(store, approval_id, user.sub, body.note)
+    except approvals.ApprovalError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    return {"ok": True, "approval": record}
+
+
 # ── Runs ─────────────────────────────────────────────────────────────────────
 
 

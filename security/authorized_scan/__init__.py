@@ -37,7 +37,7 @@ off unless the deployment sets ``SECURITY_SCAN_EXTERNAL_TOOLS``.
 from __future__ import annotations
 
 from .anomalies import SymbolRejected, auth_bursts, detect, order_bursts, tick_spikes, validate_symbols
-from .approvals import ApprovalError, approve, consume, pending, request_approval, usability
+from .approvals import ApprovalError, approve, consume, pending, request_approval, revoke, usability
 from .checks import Budget, CheckResult, Probe, ProbeStopped, available_checks
 from .findings import fingerprint, merge_finding, new_finding, normalise_severity, summarise
 from .runner import ScanRefused, run_scan
@@ -71,6 +71,7 @@ __all__ = [
     "pending",
     "read_json",
     "request_approval",
+    "revoke",
     "run_scan",
     "state_dir",
     "summarise",

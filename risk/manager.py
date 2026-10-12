@@ -2711,6 +2711,7 @@ class RiskManager:
         # switch only when the application is already loaded; otherwise use the
         # module singleton.
         import sys
+
         _app = sys.modules.get("app")
         if _app is not None:
             switch = getattr(_app, "kill_switch", None)

@@ -11,7 +11,7 @@ Status: **plan, not built.** Phase 0 (authorised scan runner) is built. The rest
 | AI core pages | Assistant, strategy generator, generation console on AI Core, and security-analysis agent exist. | `frontend/`, `ai/assistant/` |
 | Evaluation | An `evals` package exists. Its coverage of quant tasks is unknown and needs measuring. | `ai/evals/` |
 | Quant research gates | Leakage-safe OOS split and the ML-beats-baseline gate (Gate M). Walk-forward training and drift checks exist. | `scripts/ci/gate_m_ml_edge.py`, `ml/` |
-| Live model | The committed production model is **167 days old** against a 30-day limit (AGENTS.md; owner decision §A0). It is feature set 1, while the live code builds feature set 2, so it is refused at scoring. | `ml/saved_models/`, `docs/ai/MASTER_OUTSTANDING.md` |
+| Live model | The authoritative registry `trained_at` is 2026-06-26; age is about 107 days as of 2026-10-11, beyond the 30-day limit. It is feature set 1, while the live code builds feature set 2, so it is refused at scoring. | `ml/saved_models/`, `docs/ai/MASTER_OUTSTANDING.md` |
 | Live feature gap | Live `_build_features` lacks `ret_1`. Fixing it changes the live feature builder, so it needs retrain approval (§5 item 4). | `docs/audit/REMAINING_WORK_2026-10-09.md` |
 | Terminal | Frontend pages exist. No single research terminal that combines data, backtests, model cards, and AI chat was found. | `frontend/src/` |
 | Security scans | Built (Phase 0, below). | `docs/SECURITY_SCANS.md` |

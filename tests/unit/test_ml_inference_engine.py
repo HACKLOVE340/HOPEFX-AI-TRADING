@@ -206,13 +206,14 @@ def _write_registry(root, artifact, *, days_ago: float):
     (root / "registry.json").write_text(
         json.dumps(
             {
+                "active_version": "v1",
                 "versions": {
                     "v1": {
                         "file": artifact.name,
                         "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
                         "trained_at": (datetime.now(timezone.utc) - timedelta(days=days_ago)).isoformat(),
                     }
-                }
+                },
             }
         ),
         encoding="utf-8",

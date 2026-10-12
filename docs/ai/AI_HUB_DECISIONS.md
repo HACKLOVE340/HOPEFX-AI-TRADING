@@ -10,6 +10,17 @@ gains a note.
 
 ---
 
+## D0 — Confirmed authority and AI surface hierarchy
+
+**Decided by the user: the human owner/superadmin is the ultimate authority.**
+AI Hub is the platform coordinator and primary interface. AI Core is a backend
+capability, model, and evidence service that feeds the Hub. AI Assistant is one
+conversational interface presented through the Hub and backed by Core.
+
+This decision changes terminology and ownership descriptions only. Existing
+routes, authentication, authorization, and permissions remain unchanged; no AI
+component receives a new ability to approve, execute, or grant access.
+
 ## D1 — The five capabilities §3 says exist but do not
 
 **Decided: build them. There is no second prototype to merge.**
@@ -68,9 +79,9 @@ feature. It was, and it has been made.
 The original entry read: *"a new route the login lands on. The 85 existing
 routes stay."*
 
-§4 forbids a permanent dashboard as the primary interface. The minimum change
-that satisfies it without deleting anything is to move the front door, not to
-remove the rooms behind it.
+§4 requires the AI Hub to be the primary interface rather than a permanent
+dashboard. The minimum change that satisfies it without deleting anything is to
+place the Hub presence on the existing route, not to remove the rooms behind it.
 
 * The Hub becomes the post-login destination.
 * Every existing route stays reachable and unchanged.
@@ -78,9 +89,10 @@ remove the rooms behind it.
 * The change ships behind a feature flag, per §30-I, so the previous landing
   page is one flag away for the life of the rollout.
 
-Nothing is deleted. `AICore` in particular is preserved as the governance and
-observability surface — §29 requires that agent workflows be auditable, and that
-page is where an operator reads the audit.
+Nothing is deleted. `AICore` in particular is preserved as the AI Core
+capability/model/evidence governance and observability surface — §29 requires
+that agent workflows be auditable, and that page is where an operator reads the
+audit. It is not the Hub's authority or primary-interface role.
 
 ---
 

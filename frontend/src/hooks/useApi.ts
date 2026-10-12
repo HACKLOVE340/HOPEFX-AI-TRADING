@@ -7,6 +7,7 @@
 import axios, { type AxiosInstance } from 'axios';
 import { useStore } from '../store';
 import { getApiBase } from '../lib/utils';
+import type { HubChatContext } from '../hub/chatContext';
 
 // `?? '/api'` here resolved an empty VITE_API_URL to '' rather than '/api',
 // which makes axios resolve every path against the page origin. See getApiBase.
@@ -1705,12 +1706,14 @@ async function _streamChatRequest(
   generationId: string | undefined,
   onEvent: (event: AIChatStreamEvent) => void | Promise<void>,
   signal?: AbortSignal,
+  hubContext?: HubChatContext,
 ): Promise<void> {
   const body = {
     message,
     session_id: sessionId,
     ...(images && images.length ? { images } : {}),
     ...(generationId ? { generation_id: generationId } : {}),
+    ...(hubContext ? { hub_context: hubContext } : {}),
   };
 
   const requestOnce = async (bearer: string | null, csrf: string | null): Promise<Response> => {
@@ -1811,7 +1814,8 @@ export const aiAssistantApi = {
                   generationId: string | undefined,
                   onEvent: (event: AIChatStreamEvent) => void | Promise<void>,
                   signal?: AbortSignal,
-                ) => _streamChatRequest(message, sessionId, images, generationId, onEvent, signal),
+                  hubContext?: HubChatContext,
+                ) => _streamChatRequest(message, sessionId, images, generationId, onEvent, signal, hubContext),
   /** Clear conversation history for a session. */
   clearHistory: (sessionId?: string) =>
                   api.delete('/chat/history', { params: sessionId ? { session_id: sessionId } : {} }),

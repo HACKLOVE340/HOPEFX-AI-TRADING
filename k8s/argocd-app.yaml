@@ -57,6 +57,11 @@ spec:
       parameters:
         - name: replicaCount
           value: "2"
+        # The release artifact renders these two parameters from the verified
+        # digest shared by Docker Hub and GHCR. An unresolved marker is invalid
+        # for image pulls and therefore fails closed rather than using latest.
+        - name: image.repository
+          value: "hopefx/ai-trading@sha256"
         - name: image.tag
           value: "bced13408e9ccbbe9982187f0329fe7cd37f52b7"
         - name: env.TRADING_MODE

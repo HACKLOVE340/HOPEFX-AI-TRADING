@@ -206,9 +206,10 @@ const REFETCH_MS = 30_000;
 type Tab = 'Presence' | 'Workbench' | 'Overview' | 'Model chain' | 'Spend' | 'Calls' | 'Governance';
 
 const TABS: { key: Tab; label: string }[] = [
-  // First, and the default when the flag is on: §4 asks that the AI Core BE the
-  // primary interface rather than a permanent dashboard. Nothing below it moved
-  // or was removed — what changed is which one opens.
+  // First, and the default when the flag is on: AI Hub is the primary interface
+  // and its presence is hosted on this existing AI Core route for the rollout.
+  // AI Core remains the backend capability/model/evidence service; nothing below
+  // it moved or was removed — what changed is which one opens.
   { key: 'Presence', label: 'Presence' },
   { key: 'Workbench', label: 'Workbench' },
   { key: 'Overview', label: 'Overview' },
@@ -224,11 +225,10 @@ export const AICore: React.FC = () => {
     && new URLSearchParams(window.location.search).get('prototype') === 'transparent-operator';
   // What this page opens on.
   //
-  // It used to land on Overview, and a comment here said that promoting another
-  // tab "changes what this page IS" and was the owner's call rather than one to
-  // slip in with a feature. The owner has since made that call: the AI Core is
-  // the AI, not a status board about it. So with the flag on it opens on the
-  // presence, and with the flag off it opens exactly where it always did.
+  // It used to land on Overview. With the flag on, the existing route opens on
+  // the Hub presence; with the flag off it opens exactly where it always did.
+  // The owner remains the ultimate authority, and this page's other tabs stay
+  // available for AI Core observability and governance.
   //
   // Every other tab is untouched and one click away, which is what makes this
   // reading of §4 cost nothing.

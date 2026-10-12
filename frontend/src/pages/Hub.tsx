@@ -19,7 +19,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { Link, useLocation, Navigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, Navigate } from 'react-router-dom';
 
 import { PageShell } from '../components/system/PageShell';
 import { Surface, SurfaceBody } from '../components/system/Surface';
@@ -29,6 +29,7 @@ import { hubByPath, itemsInHub, NAV_GROUPS } from '../components/sidebar/navConf
 import { NAV_DESCRIPTIONS } from '../components/sidebar/navDescriptions';
 import { useStore, selectUser } from '../store';
 import { hasFeatureAccess, isAdmin, normalisePlan } from '../lib/subscription';
+import { hubChatContext } from '../hub/chatContext';
 
 /**
  * Cards for one hub, split into what this account can open and what it cannot.
@@ -49,10 +50,21 @@ function toCards(items: ReturnType<typeof itemsInHub>): SubPage[] {
 
 const Hub: React.FC = () => {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const user = useStore(selectUser);
   const hub = hubByPath(pathname);
 
   const items = useMemo(() => (hub ? itemsInHub(hub.id) : []), [hub]);
+  const assistantContext = useMemo(() => hub && hubChatContext({
+    known: true,
+    path: pathname,
+    label: hub.label,
+    area: hub.group,
+    landmarks: [],
+    problems: [],
+    inspected: false,
+    reason: 'Hub navigation context has no landmark inspection.',
+  }), [hub, pathname]);
 
   const { open, locked } = useMemo(() => {
     // Exactly the predicate Sidebar.tsx uses for its lock badges. Two
@@ -87,6 +99,14 @@ const Hub: React.FC = () => {
          the same grid twice. */
       related={false}
     >
+
+      <button
+        type="button"
+        onClick={() => navigate('/ai-assistant', { state: { hubContext: assistantContext } })}
+        style={{ marginBottom: 16, border: '1px solid var(--border-strong)', borderRadius: 8, background: 'var(--accent-soft)', color: 'var(--link)', padding: '8px 12px', fontWeight: 700, cursor: 'pointer' }}
+      >
+        Ask Assistant about this Hub
+      </button>
 
       {open.length > 0 && (
         <SubPageGrid items={toCards(open)} label={`${groupLabel} pages`} />

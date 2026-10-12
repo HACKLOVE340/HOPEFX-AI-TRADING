@@ -1,7 +1,7 @@
 # HOPEFX-AI-TRADING
 # Copyright (c) 2025-2026
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
-"""The chat assistant's tools: three READ-ONLY lookups, each a real endpoint.
+"""The chat assistant's READ-ONLY lookups and bounded internal research.
 
 Every handler reaches the platform the way the user's own browser does —
 ``GET`` on the route the UI itself reads, carrying the user's token, through
@@ -94,6 +94,29 @@ def risk_status(*, operator: str) -> dict[str, Any]:
     return out
 
 
+def internal_research(*, operator: str, query: str = "") -> dict[str, Any]:
+    """Bounded repository research; the bus injects the signed-in operator."""
+    from ai.assistant import caller as caller_mod
+    from ai.assistant.internal_research import search_internal_research
+
+    if not str(operator or "").strip():
+        return {"available": False, "status": "unavailable", "reason": "signed_in_user_scope_required", "scope": "unavailable", "items": [], "sources": []}
+    bound = caller_mod.current()
+    if bound is None:
+        return {"available": False, "status": "unavailable", "reason": "signed_in_user_required", "scope": "unavailable", "items": [], "sources": []}
+    if bound.subject != operator:
+        return {"available": False, "status": "unavailable", "reason": "user_scope_mismatch", "scope": "unavailable", "items": [], "sources": []}
+
+    from ai.departments.news_intelligence import fetch_headlines
+    from ai.departments.research import fetch_market_news
+
+    return search_internal_research(
+        query,
+        news_loader=fetch_headlines,
+        calendar_loader=fetch_market_news,
+    )
+
+
 def account_balance(*, operator: str) -> dict[str, Any]:
     """The user's balance — ``GET /api/billing/balance``, with its source split.
 
@@ -173,6 +196,7 @@ def _as_datetime(value: Any) -> datetime | None:
 __all__ = [
     "CHART_TIMEFRAMES",
     "account_balance",
+    "internal_research",
     "market_chart",
     "platform_status",
     "recent_incidents",
