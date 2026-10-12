@@ -632,16 +632,16 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/pricing/faq` | None | Pricing FAQ | Pricing |
 | `GET` | `/api/pricing/plans` | None | List all subscription plans with full feature matrix | Pricing |
 | `GET` | `/api/pricing/upgrade-path` | None | Available upgrade options from current tier | Pricing |
-| `GET` | `/api/profiles` | None | Return a paginated list of public trader profiles. | Profiles |
+| `GET` | `/api/profiles` | None | Return a paginated directory of trader profiles. | Profiles |
 | `GET` | `/api/profiles/avatar/{name}` | None | Serve a previously-uploaded avatar image by its stored filename. | Profiles |
 | `GET` | `/api/profiles/me` | JWT | Return the authenticated user's profile. | Profiles |
 | `PUT` | `/api/profiles/me` | JWT | Update the authenticated user's profile fields. | Profiles |
 | `POST` | `/api/profiles/me/avatar` | JWT | Store the uploaded avatar image and return its served URL. | Profiles |
-| `GET` | `/api/profiles/{trader_id}` | None | Return a public trader profile. Returns 404 when the trader does not exist. | Profiles |
-| `POST` | `/api/profiles/{trader_id}/follow` | JWT | Follow a trader (increments follower count). | Profiles |
-| `DELETE` | `/api/profiles/{trader_id}/follow` | JWT | Unfollow a trader. | Profiles |
-| `GET` | `/api/profiles/{trader_id}/followers` | None | Return follower count for a trader. | Profiles |
-| `GET` | `/api/profiles/{trader_id}/following` | None | Return following count for a trader. | Profiles |
+| `GET` | `/api/profiles/{trader_id}` | JWT | Return a public trader profile. 404 when the trader does not exist. | Profiles |
+| `POST` | `/api/profiles/{trader_id}/follow` | JWT | Follow a trader. Idempotent; 404 for an unknown trader; 400 for yourself. | Profiles |
+| `DELETE` | `/api/profiles/{trader_id}/follow` | JWT | Unfollow a trader. Removing a follow that is not there is not an error. | Profiles |
+| `GET` | `/api/profiles/{trader_id}/followers` | None | Return the traders following this trader, with their usernames. | Profiles |
+| `GET` | `/api/profiles/{trader_id}/following` | None | Return the traders this trader follows, with their usernames. | Profiles |
 | `GET` | `/api/profiles/{trader_id}/signals` | None | Return recent public signals for a trader. | Profiles |
 | `GET` | `/api/profiles/{trader_id}/stats` | None | Return performance stats for a trader. | Profiles |
 | `GET` | `/api/profiles/{trader_id}/strategies` | None | Return public strategies for a trader. | Profiles |
