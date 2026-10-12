@@ -159,17 +159,39 @@ export function EquityCurveChart() {
   }, [rawCurve, range]);
 
   // ── Derived header stats ───────────────────────────────────────────────────
+  //
+  // Both stats are `number | null`. They used to default to 0, which put a
+  // green "Return +0.00%" and a red "Max DD 0.0%" in the header of a chart
+  // that had not drawn a single point — two direction claims about a window
+  // nothing had been measured in (AGENTS.md rule 2). `EquityPoint.drawdown`
+  // is a negative fraction and `PerformanceSummary.max_drawdown_pct` is the
+  // positive percent magnitude of the same quantity, so the fallback converts
+  // and both branches are then shown the same way: as a loss.
   const { totalReturn, maxDD } = useMemo(() => {
-    if (!rawCurve.length) return { totalReturn: 0, maxDD: 0 };
+    if (!rawCurve.length) return { totalReturn: null, maxDD: null };
     const cutoff = range === 'ALL' ? 0 : Date.now() - RANGE_MS[range];
     const filtered = rawCurve.filter((pt: EquityPoint) => new Date(pt.timestamp).getTime() >= cutoff);
     const start = filtered[0]?.equity ?? 0;
     const end   = filtered[filtered.length - 1]?.equity ?? 0;
-    const tr    = start > 0 ? (end - start) / start : 0;
-    const rawDD = filtered.map((p) => p.drawdown);
-    const md    = perf?.max_drawdown_pct ?? (rawDD.length ? Math.min(...rawDD) * -100 : 0);
-    return { totalReturn: tr, maxDD: md };
+    const tr    = start > 0 && Number.isFinite(end) ? (end - start) / start : null;
+    const rawDD = filtered.map((p) => p.drawdown).filter(Number.isFinite);
+    const fromCurve = rawDD.length ? Math.abs(Math.min(...rawDD)) * 100 : null;
+    // `perf` carries the all-time figure; when a range is selected and the
+    // window has readings of its own, the window wins — the selector sits
+    // next to the tile and promises to scope it.
+    const md = range === 'ALL'
+      ? (perf?.max_drawdown_pct ?? fromCurve)
+      : (fromCurve ?? perf?.max_drawdown_pct ?? null);
+    return { totalReturn: tr, maxDD: typeof md === 'number' && Number.isFinite(md) ? md : null };
   }, [rawCurve, range, perf]);
+
+  /**
+   * A tile's colour is a claim about its number, so an unmeasured tile gets
+   * none. `valueColor` is optional; `undefined` leaves the tile in the theme's
+   * own text colour.
+   */
+  const tint = (value: number | null | undefined, token: string) =>
+    typeof value === 'number' && Number.isFinite(value) ? tokenColor(token) : undefined;
 
   // ── Range selector ─────────────────────────────────────────────────────────
   const rangeSelector = (
@@ -196,10 +218,15 @@ export function EquityCurveChart() {
   const headerRight = (
     <div className="flex items-center gap-4">
       {rangeSelector}
-      <MetricTile label="Return" to="/performance" toHint="performance detail" value={fmtPct(totalReturn)} valueColor={totalReturn >= 0 ? tokenColor('--bull') : tokenColor('--bear')} compact />
-      <MetricTile label="Sharpe" to="/performance" toHint="risk-adjusted performance"  value={perf ? fmtRatio(perf.sharpe_ratio)  : '—'} valueColor={tokenColor('--accent')} compact />
-      <MetricTile label="Sortino" to="/performance" toHint="risk-adjusted performance" value={perf ? fmtRatio(perf.sortino_ratio) : '—'} valueColor="#a855f7" compact />
-      <MetricTile label="Max DD" to="/performance" toHint="the drawdown curve"  value={perf ? `${maxDD.toFixed(1)}%`        : '—'} valueColor="#ff3b5c" compact />
+      <MetricTile label="Return" to="/performance" toHint="performance detail"
+        value={fmtPct(totalReturn)}
+        valueColor={totalReturn == null ? undefined : tokenColor(totalReturn >= 0 ? '--bull' : '--bear')} compact />
+      <MetricTile label="Sharpe" to="/performance" toHint="risk-adjusted performance"
+        value={fmtRatio(perf?.sharpe_ratio)} valueColor={tint(perf?.sharpe_ratio, '--accent')} compact />
+      <MetricTile label="Sortino" to="/performance" toHint="risk-adjusted performance"
+        value={fmtRatio(perf?.sortino_ratio)} valueColor={tint(perf?.sortino_ratio, '--accent')} compact />
+      <MetricTile label="Max DD" to="/performance" toHint="the drawdown curve"
+        value={maxDD == null ? '—' : `-${maxDD.toFixed(1)}%`} valueColor={tint(maxDD, '--bear')} compact />
     </div>
   );
 
@@ -217,11 +244,17 @@ export function EquityCurveChart() {
 
           {perf && (
             <div className="flex items-center gap-6 px-4 py-2.5 border-t border-[var(--border)] shrink-0">
-              <MetricTile label="Win Rate" to="/journal" toHint="the trades behind it"      value={fmtPctRaw(perf.win_rate, 1)} valueColor={tokenColor('--bull')} compact />
-              <MetricTile label="Profit Factor" to="/journal" toHint="the trades behind it" value={fmtRatio(perf.profit_factor)}            valueColor={tokenColor('--accent')} compact />
-              <MetricTile label="Total Trades" to="/journal" toHint="the trade journal"  value={perf.total_trades?.toString() ?? '—'}            compact />
-              <MetricTile label="Avg Trade" to="/journal" toHint="the trade journal"     value={fmtPrice(perf.avg_trade_pnl, 2)}        valueColor={pnlColor(perf.avg_trade_pnl)} compact />
-              <MetricTile label="CVaR 95%" to="/risk-calculator" toHint="the Risk Calculator"      value={fmtPct(perf.cvar_95, 1)} valueColor="#ff3b5c" compact />
+              <MetricTile label="Win Rate" to="/journal" toHint="the trades behind it"
+                value={fmtPctRaw(perf.win_rate, 1)} valueColor={tint(perf.win_rate, '--bull')} compact />
+              <MetricTile label="Profit Factor" to="/journal" toHint="the trades behind it"
+                value={fmtRatio(perf.profit_factor)} valueColor={tint(perf.profit_factor, '--accent')} compact />
+              <MetricTile label="Total Trades" to="/journal" toHint="the trade journal"
+                value={perf.total_trades?.toString() ?? '—'} compact />
+              <MetricTile label="Avg Trade" to="/journal" toHint="the trade journal"
+                value={fmtPrice(perf.avg_trade_pnl, 2)}
+                valueColor={perf.avg_trade_pnl == null ? undefined : pnlColor(perf.avg_trade_pnl)} compact />
+              <MetricTile label="CVaR 95%" to="/risk-calculator" toHint="the Risk Calculator"
+                value={fmtPct(perf.cvar_95, 1)} valueColor={tint(perf.cvar_95, '--bear')} compact />
             </div>
           )}
         </div>
