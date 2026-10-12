@@ -15,6 +15,11 @@ close it.
 
 ---
 
+Documents: this register is the findings; **`spec/INSTITUTIONAL-PAGE-SPEC.md`** scores every page against
+the institutional baseline, and **`spec/DISPLAY-PLAN.md`** is the "add" companion — 12 page classes, 64
+panels, tabs, controls, drill-downs, exports and alerts, each panel naming the backend endpoints that
+would feed it (every citation validated against `api-inventory.json` at build time).
+
 ## Prioritized index
 
 Ordered by user-visible cost in the environment this audit could actually exercise: what breaks the
@@ -31,7 +36,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 6 | **F-45** public endpoint reports 138 trades on an empty database | confirmed | A public, unauthenticated "track record" whose headline number counts equity samples, not trades. |
 | 7 | **F-35** pages advertise navigation away instead of acting | confirmed | The user's own complaint: a control on a page sends you somewhere else so you cannot see your result. 58 away-links across ~35 pages, 15 pages with no in-page operation at all. |
 | 8 | **F-41** depth floors across 96 pages | confirmed | 26 pages with no live data surface, 27 with fewer than three in-page controls, 37 scoring ≤2/4. This is the "hidden features / not enough for an institutional pod" measure. |
-| 9 | **F-36** 41 % of the API has no caller | confirmed | 436 of 1 062 paths are unreachable from the UI: capability that exists and cannot be used. |
+| 9 | **F-36** 43 % of the API has no caller | confirmed | 472 of 1 100 paths (460 excluding `/mobile` duplicates) are unreachable from the UI: capability that exists and cannot be used. See MC-12 for the corrected denominator. |
 | 10 | **F-40** institutional features absent from markup | confirmed | 0 of 82 components have column configuration, runbooks, limit utilisation, days-to-liquidate, TIF, reduce-only or a depth ladder; 2 of 82 link to a detail route. |
 | 11 | **F-39** alias routes, two mismatched | confirmed | `/backtest` → `/ai-strategy` and `/trading` → `/ai-chart` serve functionality the URL does not name. |
 | 12 | **F-31** documented build command fails | confirmed | `AIChat.tsx:344-345` TS2345 at this commit; `npx vite build` is the working path. |
@@ -40,7 +45,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 15 | **F-37** capability as prose, not displays | confirmed | "Where to next" link lists standing in for operational panels. |
 | 16 | **F-34** 15 s post-boot 503 | confirmed | Warm-up only; affects availability windows, not correctness. |
 
-Methodology corrections `MC-1`…`MC-11` are grouped at the end and are **not** defects: they record where
+Methodology corrections `MC-1`…`MC-12` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
 themes, a probe that settled too early, a scroll-reveal capture artifact) and what was retracted or
 caveated as a result.
@@ -257,7 +262,7 @@ sandbox) · **Blocked by:** a Docker-capable runner to execute the `deployments/
 
 ---
 
-## F-36 — 41 % of the backend API surface has no caller in the UI (hidden capability)
+## F-36 — 43 % of the backend API surface has no caller in the UI (hidden capability)
 
 **Class:** confirmed (measurement) + design gap · **Confidence:** high for "no front-end caller",
 medium for "no way to reach it" · **Blocked by:** nothing for the count; a guided UI walk to prove
@@ -267,6 +272,15 @@ per-endpoint unreachability
 - **Measured (2026-10-12, this instance):**
   - backend: **1 062** distinct `/api` paths, 1 212 operations, 1 100 total paths — from the running
     app's `/openapi.json` (1 015 042 bytes).
+  - **Re-derived the same day from a fresh capture and kept, because it is the number to cite:**
+    `GET /openapi.json` on the rebuilt sandbox returns **1 100 paths**, of which **472 have no
+    front-end caller (460 excluding the 12 `/mobile/api/v2/*` duplicates)**. That capture is committed
+    as `api-inventory.json` and the derived list as `api-uncalled.json`; the earlier 436 is a
+    **subset** of it (every one of the 436 normalised paths is in the 471-path normalised set). The 35
+    extra are endpoints served **without** the `/api` prefix — `/health`, `/health/ready`,
+    `/hyperopt/*`, `/kyc/applicants*`, `/kyc/sanctions/screen` — which the first extraction's
+    `/api`-prefix assumption dropped. See MC-12. The share is unchanged in substance: **~43 % of the
+    documented surface has no UI caller.**
   - frontend: **646** distinct paths called (static extraction of `api.get/post/put/patch/delete`
     call sites across 354 source files, `{param}` normalised to `:id`); 626 match a backend route.
   - **436 backend `/api` paths have no front-end caller — 41 %** (reproduces the pre-reset figure of
@@ -287,7 +301,11 @@ per-endpoint unreachability
   means the API surface is far ahead of the UI's completeness claims in the docs.
 - **Correction (proposed, not applied):** add the missing surfaces (tabs/sections/actions) rather
   than removing endpoints, prioritizing groups that users need to operate (portfolio, trading,
-  replay, security, transparency).
+  replay, security, transparency). **The concrete "add" list is now written:** `spec/DISPLAY-PLAN.md`
+  turns this finding into 64 named panels across 12 page classes, each citing the endpoints that would
+  feed it — e.g. `/replay` should carry a transport bar fed by the ten uncalled `/api/replay/*`
+  endpoints, and `/analytics` should carry seven panels fed by endpoints the hub page already calls
+  and discards.
 - **Evidence:** `/tmp/openapi.json` (this run); `frontend/src/lib/api.ts` (baseURL `/api`);
   comparison script output above.
 
@@ -1109,6 +1127,23 @@ call, and so the open questions have one place to live.
   an alpha step on an ancestor is doing something the probe does not model. The failure is established
   independently on pixels; the composition is a hypothesis until an ancestor-chain probe prints
   `filter`/`mix-blend-mode`/`opacity` for `/dashboard h1`.
+
+---
+
+## MC-12 — The API denominator was under-counted by 38 paths because the first extraction assumed an `/api` prefix
+
+The first pass built its inventory by diffing the front-end's call sites against OpenAPI paths that
+start with `/api`, and reported **436 of 1 062**. Re-capturing the schema from the running build
+(`GET /openapi.json`, 1 015 042 bytes, committed as `api-inventory.json`) and normalising both sides
+(`{param}` and `:param` → `*`, trailing slash ignored) gives **472 of 1 100 uncalled** — and every one
+of the 436 earlier paths is in that set, so nothing was invented, 35 endpoints were simply invisible to
+the earlier method because they are served at the root (`/health`, `/health/ready`,
+`/hyperopt/run|status|strategies|metrics`, `/kyc/applicants`, `/kyc/applicants/{id}/status`,
+`/kyc/sanctions/screen`) plus a handful of `/mobile/api/v2/*` duplicates.
+
+Consequence for the register: **cite 472 (or 460 excluding the mobile duplicates) of 1 100**, not 436 of
+1 062. Numbered entries keep both figures where the older one was used in reasoning, with this note as
+the pointer. **Evidence:** `api-inventory.json`, `api-uncalled.json`, `backend_uncalled.json`.
 
 ---
 
