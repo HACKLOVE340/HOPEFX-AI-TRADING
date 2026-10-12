@@ -89,6 +89,8 @@ export interface Presence {
   tone: PresenceTone;
   /** 0..1 for the animation layer, so it never interprets business state itself. */
   intensity: number;
+  /** A finite 0..1 measurement, or null when nobody measured headroom. */
+  riskHeadroom: number | null;
   /** False when risk headroom is unknown — so the ring is not drawn full for a
    *  number nobody has measured. */
   headroomKnown: boolean;
@@ -104,11 +106,16 @@ const INTERRUPTING = new Set<AlertSeverity>(['high', 'critical']);
 const BUSY_SATURATION = 4;
 
 export function derivePresence(input: PresenceInputs): Presence {
-  const headroomKnown = input.riskHeadroom !== null && Number.isFinite(input.riskHeadroom);
+  // Keep the actual measurement on Presence. Invalid numbers mean unknown, and
+  // finite out-of-range fractions are normalized to the documented 0..1 range.
+  const riskHeadroom = typeof input.riskHeadroom === 'number' && Number.isFinite(input.riskHeadroom)
+    ? Math.max(0, Math.min(1, input.riskHeadroom))
+    : null;
+  const headroomKnown = riskHeadroom !== null;
   const inFlight = Math.max(0, input.jobsRunning) + Math.max(0, input.jobsQueued);
   const load = Math.min(1, inFlight / BUSY_SATURATION);
 
-  const base = { headroomKnown };
+  const base = { headroomKnown, riskHeadroom };
 
   // 1 — Offline outranks everything. Nothing on screen can be trusted, so no
   //     other state would be honest to show.
@@ -134,8 +141,8 @@ export function derivePresence(input: PresenceInputs): Presence {
     };
   }
 
-  if (headroomKnown && (input.riskHeadroom as number) <= HEADROOM_ALARM) {
-    const pct = Math.round((input.riskHeadroom as number) * 100);
+  if (riskHeadroom !== null && riskHeadroom <= HEADROOM_ALARM) {
+    const pct = Math.round(riskHeadroom * 100);
     return {
       ...base,
       state: 'alerting',
@@ -205,8 +212,8 @@ export function derivePresence(input: PresenceInputs): Presence {
     state: 'idle',
     tone: 'ok',
     intensity: 0.12,
-    reason: headroomKnown
-      ? `Nothing needs you. ${Math.round((input.riskHeadroom as number) * 100)}% of today's risk limit is unused and the feed is live.`
+    reason: riskHeadroom !== null
+      ? `Nothing needs you. ${Math.round(riskHeadroom * 100)}% of today's risk limit is unused and the feed is live.`
       : 'Nothing needs you. The feed is live; risk headroom has not been measured yet.',
   };
 }

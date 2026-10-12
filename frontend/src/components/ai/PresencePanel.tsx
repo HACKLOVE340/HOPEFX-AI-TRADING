@@ -208,9 +208,22 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
     const controller = new AbortController();
     chatAbortRef.current = controller;
     try {
-      const result = await aiAssistantApi.send(phrase, 'presence', undefined, undefined, controller.signal);
-      if (controller.signal.aborted) return;
-      const data = result.data as { response?: string; mode?: string; provider?: string | null; model?: string | null; notice?: string | null };
+      const completion: {
+        response: { response?: string; mode?: string; provider?: string | null; model?: string | null; notice?: string | null } | null;
+      } = { response: null };
+      await aiAssistantApi.stream(
+        phrase,
+        'presence',
+        undefined,
+        undefined,
+        (event) => {
+          if (event.type === 'done') completion.response = event;
+          else if (event.type === 'error') throw new Error(event.message || 'The assistant stream ended early.');
+        },
+        controller.signal,
+      );
+      const data = completion.response;
+      if (controller.signal.aborted || !data) return;
       const answer = data.response?.trim();
       const provenance = data.mode === 'offline'
         ? 'No model answered; this is the platform reference.'

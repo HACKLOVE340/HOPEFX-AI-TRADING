@@ -11,10 +11,12 @@ callers:
 * **A failure is never cached.** `put` refuses a null value. Caching an error
   makes a transient outage sticky -- the next caller gets a stale failure
   instead of a live attempt, and the outage outlives its cause.
-* **The key includes the tool state.** The same prompt asked against different
+* **The key includes the tool state and operator scope.** The same prompt asked against different
   open positions is a different question. An answer computed under one state
-  must never be served against another, so the state is part of the key and
-  `invalidate_tool_state` drops every entry under a state that has moved.
+  must never be served against another, so the state is part of the key. An
+  answer is also private to the operator that asked for it; the optional scope
+  is part of the key, and `invalidate_tool_state` can drop one scope or all
+  scopes under a state that has moved.
 * **A hit costs nothing.** The gateway returns a hit before `budget.charge`,
   so a ceiling never falls for a call that was not made.
 * **The prompt is not stored.** Prompts here carry position sizes and stop
@@ -80,6 +82,7 @@ class CacheEntry:
     tool_state_digest: str
     stored_at: float
     expires_at: float
+    scope_digest: str = ""
 
     def is_live(self, now: float) -> bool:
         return now < self.expires_at
@@ -94,7 +97,7 @@ class CacheHit:
 
 
 class ResponseCache:
-    """Keyed on (prompt digest, model, tool-state digest), bounded and expiring."""
+    """Keyed on (prompt, model, tool-state, scope), bounded and expiring."""
 
     def __init__(self, ttl_s: float = DEFAULT_TTL_S, *, max_entries: int = DEFAULT_MAX_ENTRIES) -> None:
         if ttl_s < 0:
@@ -113,18 +116,24 @@ class ResponseCache:
     # ── keying ────────────────────────────────────────────────────────────────
 
     @staticmethod
-    def key_for(*, prompt: str, model: str, tool_state: str) -> str:
-        return _digest(prompt, model, tool_state)
+    def key_for(*, prompt: str, model: str, tool_state: str, scope: str = "") -> str:
+        return _digest(prompt, model, tool_state, scope)
 
     # ── reads ─────────────────────────────────────────────────────────────────
 
-    def get(self, *, prompt: str, model: str, tool_state: str = "") -> Any | None:
+    def get(self, *, prompt: str, model: str, tool_state: str = "", scope: str = "") -> Any | None:
         """The cached value, or None on a miss or an expired entry."""
-        hit = self.get_with_age(prompt=prompt, model=model, tool_state=tool_state)
+        hit = self.get_with_age(prompt=prompt, model=model, tool_state=tool_state, scope=scope)
         return hit.value if hit is not None else None
 
     def get_with_age(
-        self, *, prompt: str, model: str, tool_state: str = "", max_age_s: float | None = None
+        self,
+        *,
+        prompt: str,
+        model: str,
+        tool_state: str = "",
+        max_age_s: float | None = None,
+        scope: str = "",
     ) -> CacheHit | None:
         """Return only a live answer within the caller's explicit age tolerance."""
         if max_age_s is not None and (not math.isfinite(max_age_s) or max_age_s < 0):
@@ -132,7 +141,7 @@ class ResponseCache:
         if not _is_cacheable(tool_state):
             # Not counted as a miss: nothing was ever eligible to be stored.
             return None
-        key = self.key_for(prompt=prompt, model=model, tool_state=tool_state)
+        key = self.key_for(prompt=prompt, model=model, tool_state=tool_state, scope=scope)
         now = time.monotonic()
         with self._lock:
             entry = self._entries.get(key)
@@ -184,7 +193,7 @@ class ResponseCache:
 
     # ── writes ────────────────────────────────────────────────────────────────
 
-    def put(self, *, prompt: str, model: str, tool_state: str = "", value: Any) -> str:
+    def put(self, *, prompt: str, model: str, tool_state: str = "", scope: str = "", value: Any) -> str:
         """Store `value`. Refuses a null value: a failure is never cached."""
         if value is None:
             raise ValueError("refusing to cache a failure: a null value is not an answer")
@@ -194,7 +203,7 @@ class ResponseCache:
             # does not exist is the "success for work that did not happen"
             # shape this codebase keeps producing.
             return ""
-        key = self.key_for(prompt=prompt, model=model, tool_state=tool_state)
+        key = self.key_for(prompt=prompt, model=model, tool_state=tool_state, scope=scope)
         now = time.monotonic()
         entry = CacheEntry(
             key=key,
@@ -202,6 +211,7 @@ class ResponseCache:
             tool_state_digest=_digest(tool_state),
             stored_at=now,
             expires_at=now + self._ttl_s,
+            scope_digest=_digest(scope),
         )
         with self._lock:
             self._entries[key] = entry
@@ -209,14 +219,14 @@ class ResponseCache:
             self._evict_locked(now)
         return key
 
-    def invalidate(self, *, prompt: str, model: str, tool_state: str = "") -> bool:
+    def invalidate(self, *, prompt: str, model: str, tool_state: str = "", scope: str = "") -> bool:
         """Drop one entry. True if something was actually dropped."""
-        key = self.key_for(prompt=prompt, model=model, tool_state=tool_state)
+        key = self.key_for(prompt=prompt, model=model, tool_state=tool_state, scope=scope)
         with self._lock:
             self._values.pop(key, None)
             return self._entries.pop(key, None) is not None
 
-    def invalidate_tool_state(self, tool_state: str) -> int:
+    def invalidate_tool_state(self, tool_state: str, *, scope: str | None = None) -> int:
         """Drop every entry computed under `tool_state`; returns how many.
 
         This is the call a position change, a fill, or a config edit makes. An
@@ -224,8 +234,13 @@ class ResponseCache:
         sense -- it is wrong -- so it does not get to wait for its TTL.
         """
         target = _digest(tool_state)
+        target_scope = _digest(scope) if scope is not None else None
         with self._lock:
-            doomed = [key for key, entry in self._entries.items() if entry.tool_state_digest == target]
+            doomed = [
+                key
+                for key, entry in self._entries.items()
+                if entry.tool_state_digest == target and (target_scope is None or entry.scope_digest == target_scope)
+            ]
             for key in doomed:
                 self._entries.pop(key, None)
                 self._values.pop(key, None)

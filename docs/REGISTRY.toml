@@ -93,6 +93,13 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "LOCALE_ERROR_FIX.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Historical locale-error diagnosis with speculative snippets; verify claims against current source before use."
+
+[[document]]
 path = "NOTICE.md"
 tier = "T0"
 subject = "notice"
@@ -105,6 +112,13 @@ tier = "T2"
 subject = "readme"
 owner = ""
 state = "draft"
+
+[[document]]
+path = "UNFINISHED_WORK.md"
+tier = "T4"
+owner = "hacklove340"
+state = "archived"
+note = "Historical handoff with stale branch and test state; not the current backlog."
 
 [[document]]
 path = "docs/AB_ML_VS_BASELINE.md"
@@ -563,6 +577,13 @@ subject = "group4-analysis"
 owner = "hacklove340"
 state = "active"
 note = "Measured coverage of Group 4 against the working tree, and the umbrella-versus-constitution question."
+
+[[document]]
+path = "docs/ai/LOCAL_CONCURRENCY_PROOF.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Selected-snapshot evidence only; provider, deployment, and full-suite checks were explicitly unverified."
 
 [[document]]
 path = "docs/ai/MASTER_OUTSTANDING.md"
@@ -1513,6 +1534,13 @@ path = "docs/audit/2026-10-08-full-repo-verification.md"
 tier = "T4"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CONSUMER_EVIDENCE_REVIEW_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated feature-branch evidence review; not a current runtime certification."
 
 [[document]]
 path = "docs/audit/AI_CORE_DEFENSIVE_INTELLIGENCE_WIRING_2026-10-10.md"

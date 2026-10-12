@@ -241,7 +241,7 @@ describe('blinking', () => {
 
 describe('the collapsed form', () => {
   const base: Parameters<typeof signalsFromPresence>[0] = {
-    state: 'idle', tone: 'ok', intensity: 0.1, headroomKnown: true,
+    state: 'idle', tone: 'ok', intensity: 0.1, riskHeadroom: 0.47,
   };
   const m = (p: Partial<typeof base>, extra: Parameters<typeof signalsFromPresence>[1] = {}) =>
     chooseHeadMode(signalsFromPresence({ ...base, ...p }, extra)).mode;
@@ -258,15 +258,24 @@ describe('the collapsed form', () => {
   });
 
   it('reports an unknown headroom as concerned rather than fine', () => {
-    expect(m({ headroomKnown: false })).toBe('concerned');
+    expect(m({ riskHeadroom: null })).toBe('concerned');
   });
 
-  it('does not invent a headroom figure it was never given', () => {
-    // The collapsed Presence keeps only whether the number was known. Passing a
-    // fabricated low value here to unlock the worried face would be a face
-    // driven by a number nobody measured.
-    expect(signalsFromPresence({ ...base, headroomKnown: true }).riskHeadroom).toBe(1);
-    expect(signalsFromPresence({ ...base, headroomKnown: false }).riskHeadroom).toBeNull();
+  it('preserves numeric evidence rather than replacing every known figure with 1.0', () => {
+    expect(signalsFromPresence({ ...base, riskHeadroom: 0.47 }).riskHeadroom).toBe(0.47);
+    expect(signalsFromPresence({ ...base, riskHeadroom: null }).riskHeadroom).toBeNull();
+  });
+
+  it.each([
+    ['speaking', 'info'],
+    ['listening', 'info'],
+    ['degraded', 'warn'],
+    ['offline', 'dead'],
+    ['alerting', 'warn'],
+    ['alerting', 'bad'],
+  ] as const)('carries known headroom through %s/%s instead of recovering it from prose', (state, tone) => {
+    const signal = signalsFromPresence({ ...base, state, tone, riskHeadroom: 0.47 });
+    expect(signal.riskHeadroom).toBe(0.47);
   });
 
   it('lets the caller override with what it actually measured', () => {
