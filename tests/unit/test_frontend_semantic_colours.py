@@ -3,7 +3,7 @@
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
 """A colour sweep that repaints surfaces is a redesign, not a refactor.
 
-`#00e676` is `--bull`. `#450a0a` is a tinted *background*. `#334155` is a
+`#22c55e` is `--bull`. `#450a0a` is a tinted *background*. `#334155` is a
 surface, `#3b82f6` is the accent blue used 255 times, and a chart series colour
 has to be a literal because a canvas cannot resolve `var(--ok)`. A sweep that
 went by hue would move all of them, and no test in this repository would notice,
@@ -136,7 +136,7 @@ class TestWhatItRefuses:
         is worse than a literal.
         """
         assert "#ffffff" not in tokens, "an ambiguous value was treated as convertible"
-        assert tokens["#f5b84b"] == "--degraded", "the current palette has one owner for degraded"
+        assert "#c9a96a" not in tokens, "`--accent` and `--holo` share this value"
 
     def test_the_ambiguity_is_reported_rather_than_hidden(self):
         owners = token_owners()
@@ -179,7 +179,7 @@ class TestWhatItRefuses:
         """A canvas cannot resolve `var(--ok)`; those files need a person."""
         body = (
             "import { createChart } from 'lightweight-charts';\n"
-            "export const A = () => <div style={{ color: '#00e676' }} />;\n"
+            "export const A = () => <div style={{ color: '#22c55e' }} />;\n"
         )
         path = _write(tmp_path, "Chart.tsx", body)
         report = scan([path], tokens)
@@ -215,8 +215,8 @@ class TestWhatItRefuses:
         assert "hex-alpha" in report.refused_files[0]
 
     def test_the_near_miss_status_palette_is_reported_not_applied(self, tmp_path, tokens):
-        """`#22c55f` is a near-miss of the current positive status palette."""
-        body = "export const A = () => <i style={{ color: '#22c55f' }} />;\n"
+        """`#4ade80` means ok but is not `--ok` (#42d392): a pixel would move."""
+        body = "export const A = () => <i style={{ color: '#4ade80' }} />;\n"
         path = _write(tmp_path, "Near.tsx", body)
         report = scan([path], tokens)
         assert apply_changes([path], tokens) == 0
@@ -239,12 +239,12 @@ class TestTheRoleTestItself:
     @pytest.mark.parametrize(
         ("line", "expected"),
         [
-            ("    color: '#00e676',", "safe"),
-            ("    stroke: '#00e676',", "safe"),
+            ("    color: '#22c55e',", "safe"),
+            ("    stroke: '#22c55e',", "safe"),
             ('<path stroke="#f36d78" />', "safe"),
-            ("    backgroundColor: '#00e676',", "surface"),
-            ("    boxShadow: '0 0 4px #00e676',", "surface"),
-            ("    border: '1px solid #00e676',", "surface"),
+            ("    backgroundColor: '#22c55e',", "surface"),
+            ("    boxShadow: '0 0 4px #22c55e',", "surface"),
+            ("    border: '1px solid #22c55e',", "surface"),
             ("    background: 'rgba(0,0,0,.4)',", "surface"),
             ("    marginTop: 1,", "safe"),
         ],
@@ -254,8 +254,8 @@ class TestTheRoleTestItself:
 
     def test_it_knows_a_declaration_from_a_presentation_attribute(self):
         """The distinction that decides whether a var() would resolve."""
-        assert _literal_role("  color: '#00e676',", 9) == "declaration"
-        assert _literal_role("  stroke: '#00e676',", 10) == "declaration"
+        assert _literal_role("  color: '#22c55e',", 9) == "declaration"
+        assert _literal_role("  stroke: '#22c55e',", 10) == "declaration"
         assert _literal_role('  <path stroke="#f36d78" />', 15) == "attribute"
         assert _literal_role('  <path fill="#f36d78" />', 13) == "attribute"
 

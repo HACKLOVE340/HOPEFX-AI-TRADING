@@ -76,6 +76,7 @@ class _FakeModel:
     """Stands in for the loaded sklearn pipeline."""
 
     feature_names_in_ = np.array(["f_a", "f_b"])
+    classes_ = np.array([0, 1])  # exact binary label contract (ml.live_inference)
 
     def __init__(self):
         self.seen: pd.DataFrame | None = None

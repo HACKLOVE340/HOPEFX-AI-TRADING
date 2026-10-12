@@ -215,10 +215,23 @@ def auth_bursts(rows: Sequence[dict], *, threshold: int = AUTH_BURST_THRESHOLD) 
 # ── Default providers ────────────────────────────────────────────────────────
 
 
-def _default_tick_rows(symbol: str, limit: int) -> list[dict]:
-    from data_layer.tick_store import get_tick_store
+# The tick store lives in data_layer, which the security package may not import
+# (package_register.toml / gate_package_ownership). The application wiring in
+# api/server.py registers it here at mount time. Until then the tick section is
+# reported as unmeasured by _section, never silently empty.
+_default_tick_provider: Callable[[str, int], list[dict]] | None = None
 
-    return list(get_tick_store().query(symbol, limit=limit))
+
+def set_default_tick_provider(provider: Callable[[str, int], list[dict]] | None) -> None:
+    """Register the process-wide tick-row source used when no provider is passed."""
+    global _default_tick_provider
+    _default_tick_provider = provider
+
+
+def _default_tick_rows(symbol: str, limit: int) -> list[dict]:
+    if _default_tick_provider is None:
+        raise RuntimeError("tick provider not registered at application startup")
+    return list(_default_tick_provider(symbol, limit))
 
 
 def _default_order_rows(since: datetime, limit: int) -> list[dict]:

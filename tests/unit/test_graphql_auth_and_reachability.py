@@ -58,6 +58,7 @@ from __future__ import annotations
 
 import ast
 import time
+import uuid
 from pathlib import Path
 
 import jwt as pyjwt
@@ -82,7 +83,18 @@ def _info(token: str):
 def _token(**claims) -> str:
     from auth.jwt import ALGORITHM, _get_secret
 
-    payload = {"sub": "u1", "type": "access", "exp": int(time.time()) + 600}
+    from auth.jwt import JWT_AUDIENCE, JWT_ISSUER
+
+    # Product-shaped access token: decode_access_token() requires iat, iss and aud.
+    payload = {
+        "sub": "u1",
+        "type": "access",
+        "iat": int(time.time()),
+        "jti": uuid.uuid4().hex,
+        "iss": JWT_ISSUER,
+        "aud": JWT_AUDIENCE,
+        "exp": int(time.time()) + 600,
+    }
     payload.update(claims)
     secret = claims.pop("_secret", None) or _get_secret()
     return pyjwt.encode(payload, secret, algorithm=ALGORITHM)

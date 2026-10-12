@@ -251,8 +251,11 @@ class TestAccountState:
 
     @pytest.mark.asyncio
     async def test_custom_initial_balance(self):
-        for balance in [10_000.0, 50_000.0, 200_000.0]:
-            broker = PaperTradingBroker(initial_balance=balance)
+        for i, balance in enumerate([10_000.0, 50_000.0, 200_000.0]):
+            # A restored balance wins over initial_balance by design, so each
+            # balance needs its own account; a shared "paper" account would
+            # restore the first balance into every later broker.
+            broker = PaperTradingBroker(user_id=f"custom-balance-{i}", initial_balance=balance)
             await broker.connect()
             info = await broker.get_account_info()
             assert info.balance == pytest.approx(balance, rel=1e-3)

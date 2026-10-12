@@ -147,23 +147,23 @@ export function DashboardScreen() {
         <Card elevated style={styles.accountCard}>
           <Text style={styles.cardLabel}>ACCOUNT EQUITY</Text>
           <Text style={styles.equityValue}>
-            {account ? formatCurrency(account.equity) : '—'}
+            {account ? formatCurrency(account.equity) : 'Figures unavailable'}
           </Text>
           <View style={styles.accountStats}>
             <View style={styles.accountStat}>
               <Text style={styles.statLabel}>BALANCE</Text>
-              <Text style={styles.statValue}>{account ? formatCurrency(account.balance) : '—'}</Text>
+              <Text style={styles.statValue}>{account ? formatCurrency(account.balance) : 'Figures unavailable'}</Text>
             </View>
             <View style={styles.accountStat}>
               <Text style={styles.statLabel}>DAILY P&L</Text>
               <Text style={[styles.statValue, { color: pnlColor(account?.daily_pnl ?? 0) }]}>
-                {account ? formatPnl(account.daily_pnl) : '—'}
+                {account ? formatPnl(account.daily_pnl) : 'Figures unavailable'}
               </Text>
             </View>
             <View style={styles.accountStat}>
               <Text style={styles.statLabel}>MARGIN</Text>
               <Text style={styles.statValue}>
-                {account ? formatPct((account.margin_used / account.equity) * 100) : '—'}
+                {account ? formatPct((account.margin_used / account.equity) * 100) : 'Figures unavailable'}
               </Text>
             </View>
             <View style={styles.accountStat}>

@@ -240,6 +240,25 @@ class SlippageModel:
         return max(fill, 1e-8)
 
 
+# A datetime stamp holds microseconds, so a restored quote can differ from its exact
+# float stamp by at most half a microsecond. Anything under 1 µs is the same tick.
+_STAMP_MATCH_TOLERANCE = 1e-6
+
+
+def _stamps_match(a: float | None, b: float | None) -> bool:
+    return a is not None and b is not None and abs(a - b) <= _STAMP_MATCH_TOLERANCE
+
+
+def _tick_stamp_seconds(tick) -> float | None:
+    """A tick's timestamp as epoch seconds, whether stored as float or datetime."""
+    stamp = getattr(tick, "timestamp", None)
+    if isinstance(stamp, datetime):
+        stamp = stamp.timestamp()
+    if isinstance(stamp, bool) or not isinstance(stamp, (int, float)):
+        return None
+    return float(stamp)
+
+
 class PaperTradingBroker(BrokerConnector):
     """
     Paper trading broker for testing.
@@ -623,7 +642,7 @@ class PaperTradingBroker(BrokerConnector):
             if tick is not None:
                 tick_stamp = tick.timestamp
                 tick_stamp = tick_stamp.timestamp() if isinstance(tick_stamp, datetime) else tick_stamp
-                if tick_stamp == stamp:
+                if _stamps_match(tick_stamp, stamp):
                     quote.update(bid=tick.bid, ask=tick.ask)
             market_state.append(quote)
         return {
@@ -1024,7 +1043,7 @@ class PaperTradingBroker(BrokerConnector):
                     if accepted is not None and symbol in self._fed_symbols:
                         stamp = getattr(accepted, "timestamp", None)
                         stamp = stamp.timestamp() if isinstance(stamp, datetime) else stamp
-                        if stamp == self._price_timestamps.get(symbol):
+                        if _stamps_match(stamp, self._price_timestamps.get(symbol)):
                             _live_bid = float(accepted.bid)
                             _live_ask = float(accepted.ask)
             except Exception as _exc:
@@ -1340,7 +1359,13 @@ class PaperTradingBroker(BrokerConnector):
             fresh = self._price_feed.get_last_price(
                 symbol.replace("/", "").replace("_", "")
             ) or self._price_feed.get_last_price(symbol)
-            if fresh is not None and (tick is None or getattr(fresh, "timestamp", 0) >= getattr(tick, "timestamp", 0)):
+            # Compare in one unit. A float stamp against a datetime raised TypeError
+            # here, which silently dropped the live quote and filled at mid.
+            fresh_stamp = _tick_stamp_seconds(fresh)
+            held_stamp = _tick_stamp_seconds(tick)
+            if fresh is not None and (
+                tick is None or held_stamp is None or (fresh_stamp is not None and fresh_stamp >= held_stamp)
+            ):
                 tick = fresh
         return tick
 

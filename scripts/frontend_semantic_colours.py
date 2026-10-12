@@ -102,8 +102,8 @@ TOKEN_PREFERENCE = (
 
 #: The near-miss status palette: the same *meaning* as a token, a different
 #: shade. Reported, never applied automatically.
+# #22c55e is no longer here: it is now the exact --bull value (approved 2026-10-11).
 TIER2 = {
-    "#22c55f": "--ok",
     "#4ade80": "--ok",
     "#16a34a": "--ok",
     "#10b981": "--ok",

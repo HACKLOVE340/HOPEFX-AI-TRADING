@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 try:
     from sqlalchemy import (
+    validates,
         BigInteger,
         Boolean,
         CheckConstraint,
@@ -2396,6 +2397,15 @@ if SQLALCHEMY_AVAILABLE:
         avatar_url = Column(String(500), nullable=True)
         timezone = Column(String(50), nullable=True, default="UTC")
         locale = Column(String(10), nullable=True, default="en")
+        
+        @validates("locale")
+        def _validate_locale(self, key, value):
+            if value is None:
+                return "en"
+            if value not in ("en", "en-GB", "ar", "de", "fr", "pt", "zu"):
+                raise ValueError(f"Invalid locale: {value}. Must be one of: en, en-GB, ar, de, fr, pt, zu")
+            return value
+        
         theme = Column(String(20), nullable=True, default="dark")
         notification_prefs = Column(Text, nullable=True)  # JSON
         # trading_experience: "beginner" | "intermediate" | "advanced" | "professional"
