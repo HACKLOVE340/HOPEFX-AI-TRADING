@@ -1,0 +1,496 @@
+# HOPEFX — Combined implementation backlog
+
+**What this is.** One ordered backlog built by merging three evidence sources:
+
+| Source | What it contributes |
+|---|---|
+| `audit-2026-10/FINDINGS.md` (F-31…F-46, MC-1…MC-12) | Executed, reproducible measurements of *this* platform: what breaks, what is invisible, what redirects, what is unmeasured-but-rendered |
+| `audit-2026-10/spec/DISPLAY-PLAN.md` (12 page classes, 64 panels), `spec/INSTITUTIONAL-PAGE-SPEC.md`, `spec/SCORECARD.md` | What each surface should show, and the endpoints that would feed it (every citation validated against `api-inventory.json`) |
+| `audit-2026-10/HOPEFX_100_Platform_Research_Findings_2026-10-12.md` (100 product records, C01–C18) | Complementary interface patterns to select *from*, with each pattern's own evidence class and limitation |
+
+**Authority order when the three disagree** (stated once, applied throughout):
+
+1. **Current code at the pinned commit, read or executed now** — beats any document, including this one.
+2. **Runtime evidence** produced by a committed instrument beats a source reading; a source reading beats a
+   vendor description.
+3. `AGENTS.md` rules and `docs/ai/specs/GROUP4_CONSTITUTION.md` (T0, INV-01…21) beat everything, including
+   this backlog. Where a work package would violate one, it says so and stops.
+
+**Non-negotiables carried into every package below** (they are not repeated per row):
+preserve existing functionality (nothing is removed — the research preserves public/community/education/
+support/billing/identity flows, and the audit's instruction is "do not remove; add");
+no new real-money path, no live-trading enablement, no broker credential use, no deployment, no model
+promotion; every package that touches a control ships **evidence it can fail** (rule 1) and every
+package that shows a number says `unmeasured` rather than `0` (rule 2).
+
+**Status legend.** `LANDED` = implemented and tested in this session, with the commit in the evidence
+row. `READY` = fully specified, small, and safe to start now. `NEEDS-DESIGN-APPROVAL` = a flow-prototype
+approval surface must exist first (`flow-by-flow` rule 5: major UI/UX changes are not implemented before
+that surface, and "questions forbidden" is not approval). `NEEDS-OWNER` = a decision or a cost that this
+audit cannot take. `DEFERRED` = real, but not reachable in this environment.
+
+---
+
+## 1. Conflicts found between the sources — and how each was resolved
+
+These are the places where the research packet, the existing repository documentation, or this audit
+disagreed. Each resolution is stated with what was actually checked.
+
+| # | Conflict | Resolution | Basis |
+|---|---|---|---|
+| X1 | **F-44 said "no page links to a record's own page: 0 of 96 routes".** The research's C08/C11 and §6 assume a record inspector does not exist yet. | **F-44 is revised (MC-13).** `/positions/:id` **is** linked — from `components/panels/PositionsTable.tsx:458` and `pages/Dashboard.tsx:353`. What is true: with this paper account empty, neither row renders, so the capture found **zero record-level links except the broken `/profile/undefined`**. The design gap is narrower and different: only **2 of 97 routes are parameterised** (`/positions/:id`, `/profile/:id`), **no** orders/trades/signals/instrument route exists, and the one inbound link that *did* render was wrong. | `links/links.json` (all 96 pages), `anatomy/superadmin.json` (`/orders` `empty_state: true`, `/dashboard` `table_rows: 2`), source at `PositionsTable.tsx:458`, `Dashboard.tsx:353`, `App.tsx:578` |
+| X2 | **The research packet's §10A finding "light-theme financial values have low contrast, ≈1.25:1"** vs this audit's F-43 (`#e8e6e1` on ground, 1.10–1.25:1, 1 016 confirmed elements). | **Same defect, independently reproduced twice, from two harnesses** (their fixture runtime; this audit's rendered-computed-style capture over 96 routes plus the pixel-sampled pass). They also reached this audit's open question independently: the heading's ancestors are transparent, which is why F-43 records the exact composition as a **labelled hypothesis** (a `filter`/blend on an ancestor) rather than asserting an alpha source. | Research §10A; `colour/contrast-rendered.json`; `colour/ground-sampling.json` |
+| X3 | **`scripts/frontend_colour_ratchet.py`'s rationale says the light/dark toggle "saves the preference and changes nothing"**, and `CLAUDE.md` repeats the 189-literal residual. | **The toggle is no longer inert** — `index.css` defines `:root, [data-theme="dark"]` and a `:root[data-theme="light"]` block (its own comment records the repair: "there was no `[data-theme="dark"]` block"). What remains true is the *literal* debt the ratchet counts (1 516, may only fall) **and** a second mechanism the ratchet does not count at all: Tailwind's fixed palette classes. So F-43 does not duplicate the ratchet — it covers the mechanism outside it. | `frontend/src/index.css` (theme blocks), `docs/FRONTEND_COLOUR_DEBT.json` (`_total: 1516`), `scripts/frontend_colour_ratchet.py:94` (hex-only regex) |
+| X4 | **The research's build-blocker finding (TS2345 in `AIChat.tsx:344-345`)** vs this audit's F-31. | **Identical, down to the line numbers** — and the fix they propose is the one implemented here: preserve context *and* cancellation, then require the production build to pass. | Research §10A; `AIChat.tsx:325-345`; `useApi.ts:1802` (`send` has 5 params, `stream` has 7) |
+| X5 | **The research's "unavailable performance becomes zero"** (`Portfolio.tsx` `?? 0`) vs this repository's own stated rule ("an unmeasured value is absent, never zero") and the repo's own reference page, which implements it. | **The repository is right and `Portfolio.tsx` is the outlier.** `PositionDetail.tsx`'s header says money is "derived from the server's own numbers or shown as absent — never as zero"; `Portfolio.tsx:141-191` renders twelve zero-defaults. This is a rule violation in shipped code, not a style preference. | Research §10A; `AGENTS.md` rule 2; `PositionDetail.tsx` (module docstring); `Portfolio.tsx:141-191` |
+| X6 | **Research C01/C03/C04 (workspaces, layout lock, dock/resize)** vs this audit's DISPLAY-PLAN, which also proposes workspace-level composition. | **Do not duplicate.** `frontend/src/hub/workspace.ts`, `workspaceStore.ts`, `panelSchema.ts`, `layoutStrategy.ts` already exist and are covered by their own tests. The audit's DISPLAY-PLAN panels are therefore expressed as *content* to add to the existing engine, not as a new engine; any package that would build a second workspace is rejected. | Research §3 (baseline table, source-verified); `frontend/src/hub/*` |
+| X7 | **Research C17/density** vs this audit's "depth is too low" verdict. | **Compatible, and the distinction matters.** The audit measured *content depth* (chars, panels, drill-downs); the research measured *capacity* (panels per viewport) and explicitly warns that a large backend does not establish browser capacity. Both hold: add content **and** keep the existing comfortable/promax/ultra names and the data-route ultra floor. No density-token rename. | Research §7; audit `spec/SCORECARD.md`, F-41 |
+| X8 | **Research "0 signed-in competitor sessions… no human usability trials"** vs any temptation to claim parity. | **No parity claim is made anywhere in this backlog.** Where a package selects a pattern, it is a *pattern* selected from cited evidence, and the package says which part of it this platform can actually feed (F-36/MC-12: 472 of 1 100 API paths have no caller, so several panels have data already and several do not). | Research §2; `api-uncalled.json` |
+
+---
+
+## 2. Preservation inventory (what these packages must not break)
+
+Verified against the pinned commit; every package below names the ones it touches.
+
+| Preserved | Where it lives | Why it is listed |
+|---|---|---|
+| Paper/live mode separation, `BROKER_TYPE=paper`, `ENGINE_AUTOSTART=false`, live gating | `risk/manager.py`, `invariants/`, `core/health.py` | No package here enables, arms or routes a live order; the only trading-adjacent packages are read-only projections |
+| Kill switch (POST-only, no GET) | `api/` (`/api/kill-switch/*`) | Not touched; no package adds a GET, and none arms it |
+| Prop-firm rules loaded from `prop_firm_mode.json` | `prop_firm_mode.json` | Not touched |
+| AI assistant authority (look up, never act; 5 read-only tools) | `ai/assistant/`, `ai/agent/loop.py` | New panels must not become tools; X6's rule keeps them as views |
+| Auth/session semantics (httpOnly cookies, CSRF exemptions, rotation) | `auth/`, `hooks/useApi.ts`, `hooks/useWebSocket.ts` | WP-05 changes *when* a rotation is refused, never *whether* revocation happens |
+| Public/community/education/support/billing/identity flows | `/`, `/pricing`, `/docs`, `/status`, `/community`, `/support`, `/wallet`, `/2fa-setup`… | Research §6 requires them preserved when moved into task navigation |
+| Route inventory (97 routes) | `routes.tsv`, `App.tsx` | Nothing is removed or renamed; additions must not orphan a route |
+| Colour ratchet (1 516, may only fall) and a11y debt list (64 files) | `scripts/frontend_colour_ratchet.py`, `frontend/a11y-debt.json` | WP-06 lowers numbers, never raises them; new tests must not add entries to the debt lists |
+
+---
+
+## 3. The backlog
+
+Each package: **flow** (actor → goal) · **group** (one-group rule, `docs/ai/BACKLOG_GROUPS.md`) ·
+**evidence** (finding IDs + research IDs) · **current code facts** · **change** · **acceptance test** ·
+**status**.
+
+---
+
+### WP-01 — Make the documented frontend build pass, preserving chat context *and* cancellation
+
+**Flow:** developer → ship a build · **Group:** 2 (how the platform is built) ·
+**Evidence:** F-31 (confirmed), research §10A finding 1, research §9 order item 1 ·
+**Approval:** none (build integrity; no visual change)
+
+**Current code facts (read now).**
+`hooks/useApi.ts:1802` — `send(message, sessionId?, images?, generationId?, signal?)` takes **five**
+parameters, the fifth being `AbortSignal`. `:1810-1818` — `stream(...)` takes **seven**, the seventh being
+`hubContext`, and `_streamChatRequest` (`:1711-1717`) sends it as `hub_context`.
+`components/ai/AIChat.tsx:344-345` passes `hubContext` as the **fifth** argument of `send` in both
+branches, so TypeScript rejects the file (`TS2345`) and `npm run build` fails (exit 2) — reproduced by
+this audit and independently by the research packet. The same two lines also pass **no** `signal`, so the
+non-streaming path has no cancellation at all.
+
+**Change (additive, no behaviour lost).** `send` gains a sixth parameter `hubContext?: HubChatContext` and
+forwards it into the request body exactly as `stream` does. `AIChat.tsx` passes
+`controller.signal` (already constructed in that scope for the streaming branch) **and** `hubContext`, so
+the non-stream path gains cancellation and keeps its context. No other caller of `send` changes: the
+parameter is optional and appended last.
+
+**Acceptance test.** `frontend/src/test/chat_send_carries_context_and_abort.test.ts` — asserts (a) the
+non-stream call body contains `hub_context` when a context is supplied and omits it when not, (b) the
+`signal` handed to axios is the caller's own `AbortSignal` (abort aborts the request), (c) the two
+arguments are still independent — passing only the signal does not silently become context. **Negative
+control:** the same assertions against the pre-fix signature fail with TS2345 at compile time, which is
+the defect the package exists to catch. Build gate: `npm run build` (or `npx tsc --noEmit` plus
+`npx vite build` on this checkout) must exit 0.
+
+**Status: LANDED** — commit `b0345e7`; evidence row in §5.
+
+---
+
+### WP-02 — An unmeasured performance figure renders as absent, not as zero
+
+**Flow:** trader → read portfolio performance and trust that a `0` means zero · **Group:** 0 (what the
+operator sees) · **Evidence:** research §10A finding 3; `AGENTS.md` rule 2; audit F-41 (depth), and the
+repo's own reference implementation ·
+**Approval:** none — this is a truthfulness correction, and the pattern is already the repository's own
+(`PositionDetail.tsx`, `lib/position_math.ts`)
+
+**Current code facts.** `pages/Portfolio.tsx:181-191` derives twelve metrics with `?? 0` from
+`selectPerformanceSummary`, and `:141-146` does the same for six account figures. The store is only
+populated when a response containing a numeric `total_trades` arrives
+(`hooks/useOrchestratorData.ts:249`), so `perf === null` means **no successful measurement**, and today
+that renders as `+0.00%`, `0.00` and a green/red direction claim. `PositionDetail.tsx` states the
+convention this violates.
+
+**Change.** Replace the zero-defaults with an explicit tri-state: value present → render it; value
+genuinely reported as zero → render `0`; value absent (no measurement, failed fetch, or field omitted) →
+render `—` plus an accessible reason (`title` + `aria-label`, and a single visible line stating that
+performance is unavailable rather than zero), with **no** positive/negative colour, because a direction is
+also unmeasured. Same treatment for the account block's `balance`/`pnl` (the money figures), where the
+fallback `equity = balance` is kept only when equity itself is absent.
+
+**Acceptance test.** `frontend/src/test/portfolio_shows_absent_not_zero.test.tsx` — three states
+(never-measured, measured-zero, measured-nonzero) asserted per metric; a stale-value case asserting the
+last good value is not silently re-labelled as current without its age; and an assertion that an
+unmeasured tile carries **no** directional colour. **Negative control:** inject `perf = null` and assert
+`0` does **not** appear on any of the twelve tiles (this is the injection the research's fixture caught).
+
+**Status: LANDED** — commit `ba3b0cf`; evidence row in §5.
+
+---
+
+### WP-03 — Trader profile: the real contract, and a follow that is a record rather than a counter
+
+**Flow:** trader → view a profile, follow another trader, see who follows whom · **Group:** 0 ·
+**Evidence:** F-42 (confirmed, three rendered proofs), F-44/X1, research C11 (durable entity routes,
+object authorization) ·
+**Approval:** none (defect repair; the existing page and route are preserved)
+
+**Current code facts (verified).** Backend `api/profiles.py`: `_profile_to_response` returns
+`social/profiles.py::TraderProfile.to_dict()` — `trader_id`, `username`, `created_at`,
+`total_followers`, `total_following`. Frontend `pages/Profile.tsx` reads `profile.user_id` (`:127-128`,
+`:245`), `profile.followers_count` / `following_count` (`:227-228`), `profile.joined_at` (`:229`),
+`profile.display_name` (`:166`, `:212`), `profile.country` (`:205`, `:224`) — none of which the API sends.
+Consequences measured live: the rendered page contains `/profile/undefined` (a link), counters rendering
+`undefined`, and "Joined Invalid Date". `POST /api/profiles/{any}/follow` returns `200 {"followed": true}`
+for a trader that does not exist and increments the *caller's* `total_following`; there is no follow
+table, so `get_followers` returns `count` alongside an empty list.
+
+**Change.**
+
+> **Deviation from this plan, recorded rather than hidden.** The plan below said `country` should be
+> *omitted* because "the platform does not store it". That was wrong: `users.country` is a real
+> column (`database/user_models.py:109`) that no code read or wrote. Omitting a stored value would
+> have been the defect, so the field is returned (the code, or `null` when unrecorded) and `PUT /me`
+> writes it. An empty string is refused with 422 instead of stored. The same reading found the
+> display name: `user_profiles.display_name` existed in the schema with no reader or writer, and the
+> request model dropped the page's `display_name` field on the floor.
+
+1. **Backend contract.** Add an explicit `PublicProfile` response built by one function, exposing the
+   canonical names the store has (`trader_id`, `username`, `created_at`, `total_followers`,
+   `total_following`) **plus** the two derived fields the UI legitimately needs and can have from data that
+   exists (`joined_at` = `created_at`; `display_name` = `username` when no separate name is stored). Fields
+   the platform does not store (`country`) are **omitted**, not defaulted — the frontend then renders
+   nothing for them (X5's rule, applied to identity).
+2. **Follow is a relation.** Add a `follows` table (follower_id, followee_id, created_at, unique pair) via
+   the repository's existing SQLAlchemy/`SessionLocal` layer; `total_followers`/`total_following` become
+   **derived counts over that table**, not free-running integers.
+3. **Refusals.** Follow/unfollow return 404 for an unknown trader; follow is idempotent (a second follow
+   does not double-count); unfollow without a follow is a no-op; self-follow stays a 400. `get_followers`
+   / `get_following` return the actual relation rows (id + username), so a count always resolves to
+   records.
+4. **Frontend.** `Profile.tsx` reads the canonical names; the public-profile link uses `trader_id`. The
+   page renders no field the server did not send.
+
+**Acceptance test.** `tests/unit/test_profile_contract_and_follows.py` (backend) — contract fields present;
+`country` absent rather than empty-string; follow on a missing trader is 404 **and changes no counter**;
+double follow counts once; unfollow after unfollow does not go negative; the two counters equal the row
+counts of the relation table in both directions; followers list carries usernames. Plus
+`frontend/src/test/profile_reads_the_contract_it_is_sent.test.tsx` — with a **real-shaped** fixture
+(canonical names only) the page renders a date, a real count, and a link containing the trader id, and
+never renders the string `undefined`. **Negative control:** feeding the page today's payload makes both
+frontend assertions fail (that is the defect).
+
+**Status: LANDED** — commit `c29c5de`; evidence row in §5.
+
+**What was added beyond the plan (all measured, all with tests).**
+* `is_following` was resolved by a helper that called the auth gate with `credentials=None`, so a bearer
+  header was ignored and a signed-in reader was told they follow nobody. Caught by the live check
+  (`is_following: null` with a valid token), fixed, re-measured live: false → true → false across
+  follow/unfollow, and `null` for an anonymous reader (which is an answer, not a zero).
+* The page declared a Strategies card and a Recent Signals table it never fetched — both endpoints exist.
+  They are fetched now, with per-section failure state; the signal table's units were wrong in both
+  directions (confidence 70 → "7000%", P&L in dollars formatted as a percentage).
+* The follow control swallowed every error (`catch { /* ignore */ }`) and moved the counter by ±1 locally;
+  it now shows the failure and takes the count from the server's response.
+* Avatar upload linked the file only in process memory, so a restart orphaned a durable image; the link is
+  written to `user_profiles` too, and the response says where it landed.
+
+---
+
+### WP-04 — The public "track record" reports trades, and names its samples as samples
+
+**Flow:** public visitor → read the performance surface and be told what the number is · **Group:** 2 ·
+**Evidence:** F-45 (confirmed: public endpoint says 138 trades while the DB held 0, because
+`total_trades=len(returns)` at `api/performance.py:406`), research §8 ("a calculation opens contributing
+records and assumptions") ·
+**Approval:** none (the endpoint stays public; its payload stops misnaming a unit)
+
+**Current code facts.** `_compute_public_stats` (`api/performance.py:356-412`) sets
+`total_trades=len(returns)` where `returns` are period-over-period equity changes, and derives `win_rate`
+from the share of equity intervals that rose; the payload's `note` asserts "Live paper trading results".
+The empty-curve branch (`:358-374`) already uses the honest `_db_trade_count()` — so the two branches
+disagree about what the field means.
+
+**Change.** `total_trades` reports the count of closed trades from the same store the rest of the module
+reads (`_db_trade_count()` / engine fills), in both branches. The sample-derived figure is kept, renamed
+(`equity_samples`), because it is genuinely useful and removing it would lose information. `win_rate` is
+computed from closed trades; when there are none it is `null` (unmeasured) rather than `0.0`, with the note
+saying so. `start_date` keeps the first *measurement* date and says which it is.
+
+**Acceptance test.** `tests/unit/test_public_stats_count_trades_not_samples.py` — a fixture with 40 equity
+samples and 3 closed trades asserts `total_trades == 3`, `equity_samples == 39` (samples − 1 intervals),
+`win_rate` computed from the 3 trades; a second fixture with zero trades asserts `win_rate is None` and a
+note that names the absence. **Negative control:** the pre-fix implementation returns 39/0.0 on the same
+fixture — the assertion that fails on it is the one that counts.
+
+**Status: READY** — specified; depends on nothing but WP-03's test fixtures.
+
+---
+
+### WP-05 — A rotated refresh token is refused once, and that must not log the user out mid-page
+
+**Flow:** signed-in operator → keep working while tokens rotate · **Group:** 2 ·
+**Evidence:** F-46 (confirmed: server behaviour reproduced with curl — rotated token → 401; two
+simultaneous refreshes → both 200; 14×200 then 1×401 in the backend log — plus two client refresh paths
+that cannot see each other) · **Approval:** none (session robustness; no UI change)
+
+**Current code facts.** `auth/router.py:857` resolves `body.refresh_token or cookie`, so a stale body token
+beats a valid cookie. `auth/service.py:738-765` looks a session up by `token_hash AND is_revoked = False`,
+revokes it on rotation, and returns "Invalid or expired refresh token" (→ 401) when the lookup misses.
+`hooks/useApi.ts:220-330` dedupes refreshes behind a module-level `_refreshPromise`, but
+`hooks/useWebSocket.ts:157` fires its **own** `fetch('/api/auth/refresh')` outside that promise; both
+`setRefreshToken()` independently. `_isDefiniteAuthRejection` (`useApi.ts:230-236`) treats the 401 as a
+definitive logout.
+
+**Change.**
+1. **Server, refuse-safe:** when the body token is rejected but the request carries a valid refresh
+   cookie, the cookie is used (the reverse is not allowed) — a client that is out of sync with itself is
+   healed instead of logged out. Revocation semantics do not change: a rejected token is still rejected,
+   and this never resurrects a revoked session, it only stops one stale *presentation* from killing a valid
+   one.
+2. **Server, rotation grace:** rotation records which session it rotated *into*; a replay of a
+   just-rotated token within a short window returns the **same** new pair (idempotent) instead of 401, so
+   two racing callers cannot produce a divergence. Outside the window, behaviour is as today.
+3. **Client, one refresher:** `useWebSocket.ts` uses the same single-flight refresher as `useApi.ts`
+   (exported for this purpose) rather than its own fetch.
+
+**Acceptance test.** `tests/unit/test_refresh_rotation_is_idempotent.py` — (a) two calls with the same
+token inside the window both succeed and return the **same** access token; (b) the same replay outside the
+window is 401; (c) a rejected body token with a valid cookie succeeds; (d) a revoked token is still
+refused with no cookie (revocation is not weakened — this is the injection: delete the `is_revoked` filter
+and this assertion must fail). Client side:
+`frontend/src/test/only_one_refresh_per_page_load.test.tsx` — a fresh document with a mounted WebSocket
+issues exactly **one** `POST /auth/refresh`.
+
+**Status: READY** — specified; see the note on rotation grace in the change list.
+
+---
+
+### WP-06 — The invisible-on-light text: fix the worst elements, then ratchet the mechanism
+
+**Flow:** any user whose OS is in light mode → read the page title and the money figures · **Group:** 0 ·
+**Evidence:** F-43 (confirmed on pixels: 1 016 elements below their floor, 113 under 2:1, 93 of 96 routes;
+358 of the confirmed carry `text-slate-*`), F-38 (479 elements in the 3.5–4.5 band from theme tokens),
+research §10A finding 2, X3 ·
+**Approval:** **partly** — see the split below
+
+**Current code facts.** Tailwind's fixed palette cannot follow `[data-theme]`, so
+`text-slate-100/200/300` renders light-on-light in the light theme: `/dashboard` `h1.text-slate-100`
+1.12:1, `/portfolio` `span.text-slate-100` (`$100,000.00`) 1.25:1. The repository's ratchet counts **hex
+literals only** (`frontend_colour_ratchet.py:94`), so this mechanism is outside it. The theme blocks in
+`index.css` already define the tokens that fix it.
+
+**Change, split by risk.**
+- **(a) Now, no approval needed (defect repair on the highest-severity elements):** the page-title and
+  money/equity elements that render at 1.10–1.25:1 move from the fixed palette to the theme tokens
+  (`--text`, `--text-strong`, `--text-dim`, `--gain`/`--loss` semantics already used by
+  `PositionDetail.tsx`). Nothing is restyled; the same text keeps the same size and weight and becomes
+  legible in both themes.
+- **(b) A ratchet in the repository's own style:** `scripts/frontend_light_palette_ratchet.py` counts
+  light-on-dark `text-slate-{50,100,200,300}` uses in `frontend/src/**/*.tsx` outside a
+  `[data-theme="dark"]`/`[data-surface]` scope; the number may only fall; each file that reaches zero is
+  deleted from the baseline rather than left at 0 (the ratchet rule, applied to a second mechanism). This
+  is what stops new instances while the 146 existing ones are worked down.
+- **(c) Needs design approval:** the remaining 479 near-miss elements are a **token-value** change in
+  `index.css` (F-38's 35 token pairs), which changes the look of every page — a design-system decision, so
+  it gets a prototype/approval surface before implementation, not a commit.
+
+**Acceptance test.** (a) `frontend/src/test/page_titles_and_money_follow_the_theme.test.tsx` asserts the
+fixed classes are gone from the named elements and that the computed colour comes from a token in both
+themes; (b) the ratchet script's own `--check` against a deliberately raised count; (c) an entry in
+`docs/FRONTEND_COLOUR_DEBT.json` is **not** added — the ratchet's number must be equal or lower after the
+change (asserted by running `python scripts/frontend_colour_ratchet.py --check`).
+
+**Status: READY** — specified, not started; the design-approved part (c) is `NEEDS-DESIGN-APPROVAL`.
+
+---
+
+### WP-07 — Record-level drill-down: prove the one that exists, add the ones that do not
+
+**Flow:** trader → click a row and inspect the record it stands for · **Group:** 0 ·
+**Evidence:** F-44 **as revised by X1/MC-13**, F-40 (0 of 82 components expose column configuration; 2 of
+82 link to a detail route), research C08 (blotter + event history), C11 (evidence inspector with a durable
+route and return state), §6 (order → risk decision → fills/fees → position/P&L), §8 ·
+**Approval:** **yes for the new inspector surfaces** (they are new interaction containers); the two
+sub-steps below are the pre-approval evidence
+
+**Current code facts.** Only `/positions/:id` and `/profile/:id` are parameterised (2 of 97). The position
+page is fully built (`PositionDetail.tsx`, with its own reachability test) and **is** linked from
+`PositionsTable.tsx:458` and `Dashboard.tsx:353` — but with an empty paper account no row renders, so the
+runtime capture could not reach it. Orders, trades, signals and instruments have **no** detail route; the
+blotter has no column configuration, no saved views and no filter groups anywhere in the product (F-40).
+
+**Change, in dependency order.**
+1. **(no approval) Prove the path that exists:** seed a synthetic paper position in the **dev** database
+   (labelled a fixture, never a real account), then re-run `browser/links.mjs` on `/dashboard` and
+   `/orders` and capture the rendered row link and the detail page. This turns "the markup has it" into
+   "a user reaches it", and it is the evidence the inspector packages need.
+2. **(no approval) Detail routes for the other records:** `/orders/:id`, `/trades/:id`, `/signals/:id`
+   following the `PositionDetail.tsx` pattern (tokens only, absent-not-zero, read-only), each fed by the
+   endpoints that already exist (`/api/trading/orders/{order_id}`, `/api/journal/trades/{trade_id}`,
+   `/api/signals/{alert_id}`-family, `/api/orders/advanced/{order_id}`) — MC-12's uncalled inventory is
+   the source, so no new backend surface is invented.
+3. **(needs approval) The evidence inspector container** — drawer vs route, return-state,
+   focus restoration, and the metric → contributions → ledger chain of research §6/§8 — goes to a
+   `flow-prototype` review surface first, together with the column-configuration/saved-view work (C05).
+
+**Acceptance test.** Step 1's artefact (`links/links.json` re-run + two screenshots) plus
+`tests/integration/test_record_routes_resolve.py` (each new parameterised route returns its record and 404s
+for an unknown id). Step 3's acceptance is the approval record itself, not a test.
+
+**Status:** step 1 `READY` (environment-dependent) · step 2 `READY` · step 3
+`NEEDS-DESIGN-APPROVAL`.
+
+---
+
+### WP-08 — Panels carry their own provenance, so an inspector (or the assistant) can cite a source
+
+**Flow:** operator or AI → ask "where did this number come from" and get an answerable reference ·
+**Group:** 0 · **Evidence:** research C12 (AI-readable widget metadata), C11, §8 (the full panel
+contract), this audit's F-37 (capability presented as prose instead of displays), F-36/MC-12 (472
+endpoints with no caller), `spec/DISPLAY-PLAN.md` (64 panels, each already naming its endpoints) ·
+**Approval:** none for the backend contract (it renders nothing); approval required before any *display*
+of it
+
+**Current code facts.** `frontend/src/hub/panelSchema.ts` already declares panel descriptors with
+accessible label/role, fields, renderability and empty/missing-data behaviour; `scripts/ai_platform_catalogue.py`
+already derives a page catalogue from `navConfig` and is checked in CI. There is no server-side statement
+of where a panel's numbers come from.
+
+**Change.** A read-only `GET /api/evidence/panels/{panel_id}` returning the contract research §8 asks for —
+panel id and type, purpose, context axes (account/instrument/strategy/time), permission required, source
+dataset and endpoint(s), source and received timestamps, freshness state
+(`live`/`paper`/`delayed`/`stale`/`unavailable`), calculation or model version, and related entity ids —
+built from a registry that maps panel ids to the endpoints the panel reads, **validated at import time
+against the running app's own route table** so a panel cannot name an endpoint that does not exist (the
+same discipline `spec/DISPLAY-PLAN.md` uses). Unknown panel id → 404 with the list of known ids. It reads
+nothing user-specific without the caller's own auth, and it never returns another user's data.
+
+**Acceptance test.** `tests/unit/test_panel_evidence_contract.py` — every panel id in the registry resolves
+to at least one real route in `app.routes`; a panel whose endpoint is removed fails the test (injection:
+delete one mapping target and the test must fail); unknown id → 404 naming the alternatives; freshness is
+`unavailable` rather than `live` when the underlying probe cannot answer (rule 2 applied to provenance).
+
+**Status: READY.**
+
+---
+
+### WP-09 — One declaration of the frontend artifact
+
+**Flow:** deployer → build and ship the SPA the application actually serves · **Group:** 2 ·
+**Evidence:** F-32 (five declarations disagree; a deployment copies a directory the build never creates) ·
+**Approval:** none
+
+**Current code facts.** The application serves the built SPA from `static/` (this audit built
+`frontend` → `static/` and served it end-to-end on :8000); the documented command `npm run build` fails
+(WP-01) while `npx vite build` succeeds. Several documents and a Dockerfile still describe a different
+output directory.
+
+**Change.** After WP-01 lands, align the declarations to the one directory the server mounts, and make the
+build command the documented one. Any script that copies a non-existent path is corrected to the real one.
+
+**Acceptance test.** A check that the path named in each declaration equals the path `vite.config.ts`
+emits and the path `app.py` mounts — `scripts/ci/gate_*` style, so drift fails CI rather than review.
+
+**Status: READY.** (Listed after WP-01 because its fix depends on the build passing.)
+
+---
+
+### WP-10 — Selection, filtering and saved views on the tables that hold records
+
+**Flow:** operator → filter a blotter, save the view, come back to it · **Group:** 0 ·
+**Evidence:** F-40 (0 of 82 components: column configuration, saved views, filter groups), F-44/X1
+(drill-down exists in two components only), research C05 (column templates, filter groups and saved views
+— with the caveat that filtering must be server-scoped and totals must use the same scope) ·
+**Approval:** **yes** — new interaction container and a new persistence contract
+
+**Current code facts.** `/orders` in the capture declares 4 tabs but renders 0 tables (empty account);
+`components/DataTable.tsx` serves three pages; the platform mostly builds rows from `<div>`/`<li>` (MC-6).
+
+**Change (to be prototyped first):** a saved-view store scoped to the user (server-side, since a filter
+that only exists in the browser cannot be shared or deep-linked), column templates, and a
+"counts match the scope" rule — with the research's explicit warning implemented as a test: the row count
+the user sees must equal the count the server filtered, and the same scope must drive any total.
+
+**Status: NEEDS-DESIGN-APPROVAL** (specified in `spec/DISPLAY-PLAN.md`; not built).
+
+---
+
+### WP-11 — A workspace composition that adds panels to the engine that exists
+
+**Flow:** operator → arrange linked market/execution/risk panels and have the layout survive a reload ·
+**Group:** 0 · **Evidence:** research C01–C04, C06, C11, X6; this audit's F-41 (26 pages with no live
+surface) and DISPLAY-PLAN's 12 page-class compositions ·
+**Approval:** **yes** — this is the largest UI change in the merged set
+
+**Current code facts.** `hub/workspace.ts`, `workspaceStore.ts` (schema versioning, retained surface
+metadata, dropped-entry reasons), `panelSchema.ts`, `layoutStrategy.ts` and `lib/densityPref.ts` exist with
+their own tests (`workspace_engine.test.ts`, `hub_layout.test.ts`, `hub_a11y_reaches_the_plane.test.tsx`,
+`density_is_not_a_dead_control.test.ts`). The research explicitly refuses to propose a second engine.
+
+**Change.** Extend the existing engine with the DISPLAY-PLAN panels, link groups with per-parameter scope
+(research C02: "a symbol change updates opted-in panels only; order submission never occurs"), layout lock
++ named layouts + restore, and the density floor preserved. **No new workspace module.**
+
+**Status: NEEDS-DESIGN-APPROVAL** — the required artefact is a `flow-prototype` review surface covering
+approve/revise/reject with notes; the research packet's own `HOPEFX_Institutional_Workspace_Prototype.html`
+demonstrates four of the eight flows and is a **local artifact, not committed here**, so it must either be
+brought in or rebuilt under `docs/audit/prototypes/` before implementation.
+
+---
+
+### WP-12 — Alert → incident → trace, with the context preserved
+
+**Flow:** operator → go from a fired alert to the cause and back without losing filters · **Group:** 2 ·
+**Evidence:** research C15, §6 (Operations row); this audit's F-41 (`/observability` has 2 tables and 20
+canvases but no time range, no variables, no drill-down) and the Grafana/Metabase pattern already in
+`RESEARCH-notebook.md` §1.4 ·
+**Approval:** none for the backend (alert rules already exist: `/api/superadmin/alerting/rules`,
+`/api/observability/alerts`); approval for the inspection UI
+
+**Status: READY (backend part) / NEEDS-DESIGN-APPROVAL (UI).**
+
+---
+
+## 4. Deliberately not in the backlog
+
+| Item | Why it is excluded |
+|---|---|
+| Density-token renames ("comfortable/compact/expert") | X7: the current names are contractual (`densityPref.ts`, the data-route ultra floor). Renaming is a design decision with no measured benefit |
+| Any competitor screenshot corpus / density benchmark | Research §2 and §9 item 8: needs licensed sessions and normalised geometry; not obtainable here |
+| Live OANDA / broker execution readiness | Owner decision; this environment has no broker and the audit is forbidden from enabling live trading |
+| Replacing panels with AI-generated content | Research §10A prototype labels its AI/feed placeholders as unmeasured; generating plausible numbers would violate rule 2 |
+| Removing endpoints or pages with no caller | The instruction is explicit: do not remove — add the displays (WP-08/10/11) |
+| A GET route for the kill switch | Not requested by any evidence; the POST-only design is deliberate and untested for POST is out of scope |
+
+---
+
+## 5. What was implemented in this session (evidence manifest)
+
+Recorded per package with the exact commands and their results. Everything below runs against the
+rebuilt dev stack (Redis 6.2.14 :6379, `hopefx.db` from `scripts/bootstrap_dev.py`, backend
+`uvicorn app:app` :8000, frontend built with `vite build`). Nothing here touches a broker, a live flag or
+real money.
+
+| Package | Deliverable | Verification | Status |
+|---|---|---|---|
+| WP-01 | `hooks/useApi.ts` `send()` takes `signal` + `hubContext` and puts `hub_context` in the body; `components/ai/AIChat.tsx` non-stream branch owns an `AbortController` (`streamAbortRef`, `setCanCancel(true)`) | `frontend/src/test/chat_send_carries_context_and_abort.test.ts` — 4/4 pass; **injected defect:** both source files reverted to `b26ec0a` → 2 failed / 2 passed, then restored and verified by `sha256sum -c`. `npx tsc --noEmit` clean; `npm run build` completes (it fails at `b26ec0a` with TS2345 at `AIChat.tsx:344-345`). Commit `b0345e7`, pushed. | **LANDED** |
+| WP-03 | `database/models.py` `Follow` + migration `e7f8a9b0c1d2`; `social/profiles.py` `ProfileStore` / `FollowStore`; `api/profiles.py` one `PublicProfile` builder, persistent `PUT /me`, relation-backed counters, 404/503 refusals; `pages/Profile.tsx` canonical names, sub-collection fetches, absent-not-zero stats | `tests/unit/test_profile_contract_and_follows.py` 16/16; **negative control** with `api/profiles.py` reverted to `b26ec0a` → 1 failed / 14 errors, and a live pre-fix client: follow of a ghost id `200 {"followed": true}`, two follows counted 3, real account id → 404. Frontend `profile_reads_the_contract_it_is_sent.test.tsx` 11/11; **negative control** (pre-fix page + pre-fix payload) rendered `a[href="/profile/undefined"]` and `Invalid Date`. Live dev-stack walk: `is_following` false→true→false, anonymous `null`, PUT /me read back from SQLite, ghost follow 404 with no counter change, `country: ""` → 422. Also `test_profile_avatar_upload` 3/3, `test_api_endpoint_doc_is_generated` 10/10 after regenerating the doc, `pages_register_profile_watchlist` 58/58, `tsc` clean, `npm run build` ok, `doc_metrics --check` 0 drifted. Commit `c29c5de`, pushed. | **LANDED** |
+| WP-02 | `pages/Portfolio.tsx` tri-state figures (`measured()`, `StatTile.measured`, `data-measured`, "Not measured" title), percent fields formatted in the endpoint's own units, CVaR signed as a loss; `components/charts/EquityCurveChart.tsx` header stops defaulting Return/Max DD to `0`, drops range-blind precedence and the two hard-coded hexes | `frontend/src/test/portfolio_shows_absent_not_zero.test.tsx` — 6 tests, 6/6 pass. **Injected defect:** both source files reverted to `b26ec0a` → **6 failed / 0 passed**, restored and verified by `sha256sum -c`, then 6/6 again. Neighbouring suites re-run green: `pages_portfolio_performance` 36/36, `metric_drilldown` 11/11. `python scripts/doc_metrics.py --check` → 13 documents · 39 figures · **0 drifted**. Commit `ba3b0cf`, pushed. | **LANDED** |
+
+---
+
+## 6. Unfinished and blocked, stated plainly
+
+*(filled at the end of the session)*
