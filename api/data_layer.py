@@ -116,11 +116,16 @@ async def get_latest_tick(
                 " Yahoo Finance has no spot XAU/USD ticker (GC=F is gold futures, "
                 "not spot), so no yfinance fallback is used for gold."
             )
+        from data_layer.quotes import get_display_quote
+        from core.app_state import app_state
+        quote = get_display_quote(symbol, price_engine=getattr(app_state, "price_engine", None),
+                                  broker=getattr(app_state, "broker", None))
+        if quote and quote.market_live:
+            return {**quote.to_dict(), "timestamp": datetime.fromtimestamp(quote.timestamp, UTC).isoformat()}
         return {
-            "symbol": symbol,
-            "available": False,
-            "note": note,
-            "timestamp": datetime.now(UTC).isoformat(),
+            "symbol": symbol, "available": False, "market_live": False,
+            "note": note, "timestamp": datetime.now(UTC).isoformat(),
+            "paper_quote": quote.to_dict() if quote else None,
         }
     return {
         "symbol": tick.symbol,
@@ -323,8 +328,11 @@ async def get_feed_health(user: TokenPayload = Depends(get_current_user)) -> dic
     try:
         health = orch.health()
         # health() key is "gold_feed" (not "gold_feeds")
+        from data_feed.multi_source_feed import provider_configuration
+
         return {
             "gold_feed": health.get("gold_feed", {}),
+            "provider_configuration": provider_configuration()["providers"],
             "news_feeds": health.get("sentiment", {}).get("feed_health", {}),
             "macro_bridge": health.get("macro", {}),
             "cache_stats": health.get("redis", {}),
@@ -333,6 +341,20 @@ async def get_feed_health(user: TokenPayload = Depends(get_current_user)) -> dic
     except Exception as exc:
         logger.error("Data layer endpoint error: %s", exc)
         raise HTTPException(status_code=503, detail="Data unavailable — check server logs") from None
+
+
+@router.get("/provider-configuration")
+async def get_provider_configuration(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
+    """Read-only diagnostics under existing authentication; no credential values."""
+    from data_feed.multi_source_feed import provider_configuration
+    from data_layer.quotes import get_display_quote
+    from core.app_state import app_state
+
+    result = provider_configuration()
+    quote = get_display_quote("XAUUSD", price_engine=getattr(app_state, "price_engine", None),
+                              broker=getattr(app_state, "broker", None))
+    result["gold_quote"] = quote.to_dict() if quote else {"available": False}
+    return result
 
 
 @router.get("/feed-status")
@@ -390,15 +412,19 @@ async def get_feed_status(user: TokenPayload = Depends(get_current_user)) -> dic
             simulated = bool(eng.get("simulated_active"))
             status["simulated_feed_active"] = simulated
             status["price_feed_mode"] = eng.get("feed_mode")
-            status["price_source"] = (
-                "simulated"
-                if simulated
-                else ("live" if (eng.get("primary_active") or eng.get("fallback_active")) else "none")
-            )
+            from data_layer.quotes import get_display_quote
+            quote = get_display_quote("XAUUSD", price_engine=pe, broker=getattr(app_state, "broker", None))
+            status["price_source"] = quote.source if quote else "none"
+            status["market_live"] = bool(quote and quote.market_live)
+            status["paper_reference_active"] = bool(quote and quote.paper_only)
+            status["quote"] = quote.to_dict() if quote else {"available": False}
             status["last_real_tick_age_s"] = eng.get("last_real_tick_age_s")
             status["last_sim_tick_age_s"] = eng.get("last_sim_tick_age_s")
     except Exception as exc:
         logger.debug("feed-status provenance enrichment failed: %s", exc)
+    from data_feed.multi_source_feed import provider_configuration
+
+    status["provider_configuration"] = provider_configuration()["providers"]
     return status
 
 

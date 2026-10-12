@@ -675,7 +675,9 @@ export const selectKillSwitch         = (s: AppStore): boolean =>
  * was S10-02 and `PositionsTable` had already started the same drift here.
  */
 export const selectFeedLive           = (s: AppStore): boolean =>
-  s.wsStatus === 'connected' && !s.feedStale && s.lastDataAt != null;
+  s.wsStatus === 'connected' && !s.feedStale && s.lastDataAt != null
+  && s.prices['XAU/USD']?.paper_only !== true;
+
 // Derived from the macro slice — true when a high-impact event blackout is active.
 // Used by OrderEntryForm to disable order submission with a clear UI message.
 export const selectIsBlackout         = (s: AppStore) => s.macro?.is_blackout ?? false;

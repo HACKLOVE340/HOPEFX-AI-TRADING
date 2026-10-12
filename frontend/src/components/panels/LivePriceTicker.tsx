@@ -73,7 +73,7 @@ function TickerCell({ symbol, tick, history, active }: TickerCellProps) {
       <div className="flex flex-col gap-0.5 min-w-[72px]">
         <span className="text-[11px] font-semibold text-slate-200 tracking-wider">{symbol}</span>
         <span className="text-[9px] text-slate-600 uppercase tracking-widest">
-          {tick?.quality ?? '—'}
+          {tick?.paper_only ? 'Paper reference · not live' : (tick?.quality ?? '—')}
         </span>
       </div>
 

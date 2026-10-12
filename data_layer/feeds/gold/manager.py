@@ -59,8 +59,8 @@ _POLL_INTERVALS: dict[FeedSource, float] = {
 }
 
 # Priority order for primary source selection (index 0 = highest priority).
-# Keyed providers rank above Yahoo when configured; Yahoo is the keyless
-# baseline that keeps prices flowing with no API key at all.
+# Yahoo remains a legacy diagnostic identity but cannot supply spot XAUUSD.
+# Only configured genuine spot providers may contribute to this consensus.
 _PRIORITY: list[FeedSource] = [
     FeedSource.GOLDAPI,
     FeedSource.METALS_DEV,

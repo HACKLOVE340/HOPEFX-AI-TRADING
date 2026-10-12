@@ -242,6 +242,18 @@ def _fetch_yf_sync(symbol: str) -> dict | None:
 
 async def _refresh_symbol(symbol: str) -> None:
     """Refresh one symbol in the shared cache: live → Redis → yfinance."""
+    if symbol.replace("/", "").replace("_", "") == "XAUUSD":
+        from data_layer.quotes import get_market_quote
+
+        quote = get_market_quote(symbol)
+        if quote is None:
+            _price_cache.pop(symbol, None)
+        else:
+            _price_cache[symbol] = {
+                **quote.to_dict(), "symbol": symbol, "change_pct": 0.0,
+                "timestamp": datetime.fromtimestamp(quote.timestamp, UTC).isoformat(),
+            }
+        return
     tick = _fetch_orchestrator_tick(symbol)
     if tick is None:
         tick = await _fetch_redis_tick(symbol)

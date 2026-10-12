@@ -45,6 +45,8 @@ interface FeedOutageStatus {
     max_replay_age_s: number;
   };
   outage_since: string | null;
+  provider_configuration?: Record<string, { configured: boolean; status: string }>;
+  paper_reference_active?: boolean;
 }
 
 /** GET /status/live-trading/gate — may the engine trade live right now. */
@@ -471,6 +473,15 @@ const StatusPage: React.FC = () => {
                 ? 'no valid tick observed'
                 : `last valid tick ${Math.max(0, Math.round(feedOutage.health.age_s))}s ago`}
             </div>
+            {feedOutage.provider_configuration && (
+              <div style={{ marginTop: 3, fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
+                {Object.entries(feedOutage.provider_configuration)
+                  .filter(([, provider]) => !provider.configured)
+                  .map(([name, provider]) => `${name.replace(/_/g, ' ')}: ${provider.status}`)
+                  .join(' · ')}
+                {feedOutage.paper_reference_active ? ' · Gold display: paper reference, not live spot' : ''}
+              </div>
+            )}
             {(feedOutage.queue.pending > 0 || feedOutage.queue.dropped > 0 || feedOutage.outage_since) && (
               <div style={{ marginTop: 3, fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>
                 {feedOutage.outage_since ? `Outage since ${fmtTime(feedOutage.outage_since)} · ` : ''}

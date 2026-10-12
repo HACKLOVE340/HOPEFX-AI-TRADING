@@ -1221,20 +1221,26 @@ class RealTimePriceEngine:
         offline/demo seed prices can read the paper broker explicitly; callers
         using this interface are asking for observed market data.
         """
+        from data_layer.quotes import canonical_symbol, fresh_quote, get_market_quote
+
+        symbol = canonical_symbol(symbol)
+        canonical = get_market_quote(symbol)
+        if canonical is not None:
+            return canonical
         # 1. WebSocket buffer
         tick = self._ws_feed.get_last_price(symbol)
-        if tick is not None:
+        if fresh_quote(tick, symbol) is not None:
             return tick
 
         # 2. REST buffer
         tick = self._rest_feed.get_last_price(symbol)
-        if tick is not None:
+        if fresh_quote(tick, symbol) is not None:
             return tick
 
         # 3. Simulated buffer (last resort — moving, but model-generated)
         if self._sim_started:
             tick = self._sim_feed.get_last_price(symbol)
-            if tick is not None:
+            if fresh_quote(tick, symbol) is not None:
                 return tick
 
         return None

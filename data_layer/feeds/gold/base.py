@@ -343,6 +343,7 @@ class GoldFeedBase(ABC):
         return {
             "source": self.name.value,
             "configured": self.is_configured,
+            "status": "unconfigured" if not self.is_configured else "unmeasured",
             "circuit_state": self._cb_state.value,
             "total_calls": self._total_calls,
             "total_ticks": self._total_ticks,
