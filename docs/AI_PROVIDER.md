@@ -107,3 +107,60 @@ user-facing guides, labelled as possibly out of date.
 - `brain/llm_agent.py` — strategy generation and chat history (`backend="gateway"`).
 - `api/chat.py`, `api/brain.py` — the endpoints the UI calls.
 - The `.env.example` block under `LLM_BACKEND` documents every variable.
+
+## Using a model fine-tuned with Unsloth
+
+Unsloth is an **optional training tool**, separate from the API and trading
+engine. HOPEFX does not install it on startup, download weights, start training,
+or give an LLM permission to trade. Export the approved model to GGUF from
+Unsloth on a machine with enough memory, then copy the GGUF to the machine
+running Ollama. Follow the upstream export instructions for that model and its
+chat template; a malformed template can produce unusable answers even when the
+file loads.
+
+On that machine, after reviewing the model source and export:
+
+```bash
+python scripts/import_unsloth_gguf.py /path/to/exported-model.gguf --name hopefx-assistant:trial
+ollama list
+ollama run hopefx-assistant:trial "Explain the difference between paper and live trading."
+```
+
+To import several exports at once, repeat `--model NAME=GGUF`:
+
+```bash
+python scripts/import_unsloth_gguf.py \\
+  --model hopefx-assistant:trial=/path/to/assistant.gguf \\
+  --model hopefx-research:trial=/path/to/research.gguf
+```
+
+For ordinary Ollama library models, use `ollama pull <model-id>` and list the
+chosen identifiers in `LOCAL_MODEL_NAMES` (comma-separated) only when you
+want startup to pull/warm them. Check disk, RAM and the local-model tier first;
+listing many models does not make simultaneous inference free. There is no
+fixed HOPEFX model-count limit in this import command. The operator chooses
+which available model answers each AI role in AI Core. A community model
+labelled "uncensored" is treated like any other local model: the gateway's
+permissions, guardrails, risk controls and audit remain in force.
+
+Google Antigravity is a coding-agent development platform, not an Ollama
+model identifier. It needs a separate tool integration and cannot be imported
+with `ollama pull` or this GGUF command.
+
+The import checks the GGUF header and invokes `ollama create` with fixed argv;
+no shell is involved. It does not change the active model. To opt in for chat,
+set `OLLAMA_MODEL=hopefx-assistant:trial` in the server's private `.env`, keep
+`LOCAL_MODEL_AUTOSTART=false` so startup does not pull a different model, and
+start/restart Ollama and HOPEFX. The AI Core superadmin setting
+`llm_local_model` can override that environment value; select the imported
+model there if a non-default value was previously saved. Check
+`GET /api/chat/status` and run an actual chat to verify which model answered.
+The gateway retains its local-only egress policy, guardrails, budget handling,
+and audit. A missing or failed model is reported as unavailable; it does not
+block paper trading.
+
+This is **model import and inference integration**. It does not embed the Unsloth
+Studio UI or provide an in-app fine-tuning job. Those require a separate
+resource-limited worker, dataset governance, access control, and runtime proof
+on the target hardware. No training or live-inference result was obtained in
+this offline development workspace.

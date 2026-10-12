@@ -19,7 +19,7 @@
  *    two greens are not distinguishable to everyone.
  *
  * The concurrency ceiling is shown rather than hidden. An operator who submits
- * six jobs against a ceiling of four should see why two are waiting instead of
+ * jobs against the configured ceiling should see why work is waiting instead of
  * wondering whether the page is broken.
  */
 
@@ -63,8 +63,8 @@ const button: React.CSSProperties = {
 export interface GenerationJob {
   id: string;
   prompt: string;
-  state: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out';
-  result: { text?: string; provider?: string; model?: string; cost_usd?: number; cached?: boolean } | null;
+  state: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out' | 'interrupted';
+  result: { text?: string; provider?: string; model?: string; cost_usd?: number; cached?: boolean; route_role?: string } | null;
   error: string;
   progress: string[];
   elapsed_s: number;
@@ -99,6 +99,7 @@ const STATE: Record<GenerationJob['state'], { word: string; color: string; Icon:
   succeeded: { word: 'Done',               color: COLOR.ok,    Icon: CheckCircle2 },
   failed:    { word: 'Failed',             color: COLOR.bad,   Icon: XCircle },
   cancelled: { word: 'Cancelled by you',   color: COLOR.muted, Icon: Ban },
+  interrupted: { word: 'Interrupted by restart', color: COLOR.warn, Icon: AlarmClock },
   timed_out: { word: 'Passed its deadline', color: COLOR.warn, Icon: AlarmClock },
 };
 
@@ -315,14 +316,14 @@ export const GenerationWorkbench: React.FC = () => {
     // Live work first, then most recent. An operator looking at this page cares
     // about what is happening now before what already happened.
     const rank: Record<GenerationJob['state'], number> = {
-      running: 0, queued: 1, succeeded: 2, failed: 2, timed_out: 2, cancelled: 3,
+      running: 0, queued: 1, succeeded: 2, failed: 2, timed_out: 2, interrupted: 2, cancelled: 3,
     };
     return [...all].sort((a, b) => rank[a.state] - rank[b.state]);
   }, [snapshot.data, pushedJobs]);
 
-  const running = snapshot.data?.running ?? 0;
-  const queued = snapshot.data?.queued ?? 0;
-  const ceiling = snapshot.data?.max_concurrent ?? 0;
+  const running = snapshot.data?.running;
+  const queued = snapshot.data?.queued;
+  const ceiling = snapshot.data?.max_concurrent;
   const canSubmit = prompt.trim().length > 0 && !submit.isPending;
 
   return (
@@ -335,10 +336,9 @@ export const GenerationWorkbench: React.FC = () => {
       <div style={{ ...panel, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <div style={label}>Run several at once</div>
-          {/* The ceiling is shown, not hidden: six jobs against a ceiling of
-              four should look deliberate rather than broken. */}
-          <div style={{ ...label, color: running > 0 ? COLOR.info : COLOR.muted }}>
-            {running} of {ceiling} running{queued > 0 ? ` · ${queued} waiting` : ''}
+          {/* Show the measured capacity only after the scoped snapshot arrives. */}
+          <div style={{ ...label, color: (running ?? 0) > 0 ? COLOR.info : COLOR.muted }}>
+            {snapshot.isError ? 'Job capacity unavailable' : ceiling === undefined ? 'Loading job capacity…' : `${running} of ${ceiling} running · ${queued} waiting`}
           </div>
         </div>
 
@@ -374,6 +374,7 @@ export const GenerationWorkbench: React.FC = () => {
               cursor: 'pointer',
             }}
           >
+            <option value="auto">Auto — routine formatting uses fast; other work uses reasoning</option>
             <option value="reasoning">Reasoning — slower, more capable</option>
             <option value="fast">Fast — cheaper, for routine work</option>
           </select>

@@ -60,10 +60,24 @@ logger = logging.getLogger(__name__)
 
 #: Jobs in flight at once, by default.
 #:
-#: Four is a screen with four panels working, not a stress test. Each in-flight
-#: job holds a worker for up to its timeout and spends real money, so the
-#: ceiling is deliberately close to what a person can actually read at once.
+#: Keep the cost-conscious default; operators may explicitly provision up to
+#: 24 workers. Each admitted call still passes the gateway budget controls.
 DEFAULT_MAX_CONCURRENT = 4
+MAX_CONFIGURED_CONCURRENT = 24
+
+
+def configured_max_concurrent() -> int:
+    """Read the operator's bounded capacity; invalid configuration stays safe."""
+    raw = os.getenv("HOPEFX_AI_MAX_CONCURRENT", str(DEFAULT_MAX_CONCURRENT))
+    try:
+        value = int(raw)
+    except ValueError:
+        logger.warning("invalid HOPEFX_AI_MAX_CONCURRENT; using %s", DEFAULT_MAX_CONCURRENT)
+        return DEFAULT_MAX_CONCURRENT
+    if not 1 <= value <= MAX_CONFIGURED_CONCURRENT:
+        logger.warning("HOPEFX_AI_MAX_CONCURRENT outside 1..24; using %s", DEFAULT_MAX_CONCURRENT)
+        return DEFAULT_MAX_CONCURRENT
+    return value
 
 #: Jobs waiting for a slot. Past this, submit refuses rather than queues.
 DEFAULT_MAX_QUEUED = 16
@@ -879,7 +893,7 @@ def get_runner() -> JobRunner:
     if _RUNNER is None:
         from ai.jobs.store import build_from_env
 
-        _RUNNER = JobRunner(store=build_from_env())
+        _RUNNER = JobRunner(max_concurrent=configured_max_concurrent(), store=build_from_env())
     return _RUNNER
 
 
