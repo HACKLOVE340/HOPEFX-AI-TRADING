@@ -67,30 +67,56 @@ def test_nothing_on_the_bus_can_move_money():
 
 def test_place_order_is_refused_even_with_approval_when_not_live():
     """Two independent refusals, so neither alone is what protects the account."""
+    from core.ai_tool_permissions import ApprovalInvocationContext
+
     from ai.tools.bus import ToolDenied
 
     bus = departments.build_tool_bus(live_mode=False)
+    parameters = {}
+    approval = bus._registry.issue_approval(
+        "markets_execution.place_order",
+        parameters=parameters,
+        requester="tester",
+        scope="account:paper",
+    )
+    binding = ApprovalInvocationContext.from_parameters(
+        requester="tester", scope="account:paper", parameters=parameters
+    )
     with pytest.raises(ToolDenied) as excinfo:
         bus.invoke(
             "markets_execution.place_order",
             operator="tester",
             allowed_actions={"markets_execution.place_order"},
-            approved=True,
+            approved=approval,
+            approval_context=binding,
         )
     assert "live_tool_requires_live_mode" in excinfo.value.reason_codes
 
 
 def test_place_order_in_live_mode_with_approval_still_has_no_handler():
     """Both gates cleared and it STILL does nothing — because nothing is wired."""
+    from core.ai_tool_permissions import ApprovalInvocationContext
+
     from ai.tools.bus import ToolDenied
 
     bus = departments.build_tool_bus(live_mode=True)
+    parameters = {}
+    approval = bus._registry.issue_approval(
+        "markets_execution.place_order",
+        parameters=parameters,
+        requester="tester",
+        scope="account:paper",
+    )
+    binding = ApprovalInvocationContext.from_parameters(
+        requester="tester", scope="account:paper", parameters=parameters
+    )
     with pytest.raises(ToolDenied) as excinfo:
         bus.invoke(
             "markets_execution.place_order",
             operator="tester",
             allowed_actions={"markets_execution.place_order"},
-            approved=True,
+            approved=approval,
+            approval_context=binding,
         )
     assert "tool_not_implemented" in excinfo.value.reason_codes
 

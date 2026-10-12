@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from ai.jobs.runner import JobPersistenceUnavailable, JobRunner
@@ -124,5 +126,33 @@ def test_strict_job_submission_accepts_explicit_store_acknowledgement():
     try:
         job_id = runner.submit(prompt="durable job", operator="alice", work=lambda _report: "answer")
         assert job_id
+    finally:
+        runner.shutdown()
+
+
+def test_strict_job_becomes_terminal_when_store_fails_after_admission():
+    class _FailsAfterAdmission(InMemoryJobStore):
+        def __init__(self):
+            super().__init__()
+            self.writes = 0
+
+        def write(self, record: JobRecord) -> bool:
+            self.writes += 1
+            if self.writes > 1:
+                raise ConnectionError("database unavailable")
+            return super().write(record)
+
+    runner = JobRunner(store=_FailsAfterAdmission(), require_durable=True)
+    try:
+        job_id = runner.submit(prompt="durable job", operator="alice", work=lambda _report: "answer")
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline:
+            state = runner.get(job_id, operator="alice").state
+            if state == "failed":
+                break
+            time.sleep(0.01)
+        job = runner.get(job_id, operator="alice")
+        assert job.state == "failed"
+        assert "persistence" in job.error
     finally:
         runner.shutdown()

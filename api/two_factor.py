@@ -37,6 +37,7 @@ from pydantic import BaseModel, Field
 
 from api.auth import TokenPayload, get_current_user
 from api.db_store import db_delete, db_get, db_set
+from auth.service import decrypt_totp_secret, encrypt_totp_secret
 
 logger = logging.getLogger(__name__)
 
@@ -59,11 +60,15 @@ def _get_secret(user_id: str) -> str | None:
     val = db_get(_KEY_SECRET.format(user_id))
     if val is not None:
         return str(val)
-    return _secrets_mem.get(user_id)
+    stored = _secrets_mem.get(user_id)
+    return decrypt_totp_secret(stored) if stored else None
 
 
 def _set_secret(user_id: str, secret: str) -> None:
-    _secrets_mem[user_id] = secret
+    # Encrypt before either persistence path. The helper refuses to return
+    # plaintext when CONFIG_ENCRYPTION_KEY is missing.
+    encrypted = encrypt_totp_secret(secret)
+    _secrets_mem[user_id] = encrypted
     db_set(_KEY_SECRET.format(user_id), secret, changed_by="2fa")
 
 
@@ -208,7 +213,13 @@ async def setup_2fa(
     The secret is stored but 2FA is not active until verified.
     """
     secret = _base32_secret()
-    _set_secret(user.sub, secret)
+    try:
+        _set_secret(user.sub, secret)
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="2FA setup is unavailable until encryption is configured",
+        ) from exc
     _set_enabled(user.sub, False)
 
     uri = _otpauth_uri(secret, user.sub)

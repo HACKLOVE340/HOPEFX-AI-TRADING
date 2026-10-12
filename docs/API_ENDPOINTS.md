@@ -110,15 +110,26 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-core/capabilities/readiness` | JWT | Per-capability readiness dimensions, without collapsing unknowns into success. | AI Core |
 | `GET` | `/api/ai-core/capabilities/registry` | JWT | What the AI Hub specification asks for, and how much of it is real. | AI Core |
 | `GET` | `/api/ai-core/chain` | JWT | The resolved chain per role, and which legs this deployment can reach. | AI Core |
+| `GET` | `/api/ai-core/defensive-intelligence` | JWT | One live, read-only evidence envelope for the defensive AI workspace. | AI Core |
 | `GET` | `/api/ai-core/departments` | JWT | The Cluster A department directory, and what is actually wired. | AI Core |
 | `GET` | `/api/ai-core/evals` | JWT | The latest eval report and what the promotion gate would do with it. | AI Core |
+| `POST` | `/api/ai-core/explanation` | JWT | Generate a bounded explanation through the normal gateway chain. | AI Core governed actions |
+| `POST` | `/api/ai-core/jobs` | JWT |  | AI Core jobs |
+| `GET` | `/api/ai-core/jobs/catalog` | JWT |  | AI Core jobs |
+| `GET` | `/api/ai-core/jobs/{job_id}` | JWT |  | AI Core jobs |
+| `POST` | `/api/ai-core/jobs/{job_id}/cancel` | JWT |  | AI Core jobs |
 | `GET` | `/api/ai-core/models` | JWT | Which models each vendor currently serves. | AI Core |
+| `GET` | `/api/ai-core/presence-capabilities` | JWT |  | AI Core governed actions |
 | `GET` | `/api/ai-core/review-status` | JWT | What the operator has looked at, and what is worth surfacing. | AI Core |
+| `GET` | `/api/ai-core/review-tasks` | JWT |  | AI Core governed actions |
+| `POST` | `/api/ai-core/review-tasks` | JWT |  | AI Core governed actions |
+| `POST` | `/api/ai-core/review-tasks/{task_id}/decision` | JWT |  | AI Core governed actions |
 | `GET` | `/api/ai-core/self/calibration` | JWT | How the stated confidences have actually held up (§5). | AI Core |
 | `GET` | `/api/ai-core/self/context` | JWT | What is running for the caller, and what recently finished (§5). | AI Core |
 | `GET` | `/api/ai-core/self/depths` | JWT | The explanation registers, and the rule they all obey (§5). | AI Core |
 | `GET` | `/api/ai-core/summary` | JWT | One request for the page header, so it does not need seven round trips. | AI Core |
 | `GET` | `/api/ai-core/telemetry` | JWT | §22. What the platform can actually measure about itself, and what it cannot. | AI Core |
+| `POST` | `/api/ai-core/tools/{tool_name}` | JWT | Invoke one fixed, read-only ToolBus action with no caller arguments. | AI Core governed actions |
 | `GET` | `/api/ai-memory` | JWT | Everything remembered about the caller, by tier. | AI Memory |
 | `POST` | `/api/ai-memory/forget` | JWT | Delete everything remembered about the caller. | AI Memory |
 | `GET` | `/api/ai-memory/long-term/pending` | JWT | Facts proposed for permanent retention, awaiting the caller's decision. | AI Memory |
@@ -148,7 +159,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/auth/2fa/disable` | JWT | Disable 2FA. Requires a valid TOTP code to confirm. | Authentication |
 | `POST` | `/api/auth/2fa/setup` | JWT | Generate TOTP secret and QR code URI. Call /2fa/confirm to activate. | Authentication |
 | `DELETE` | `/api/auth/account` | JWT | Delete authenticated user account | Settings |
-| `POST` | `/api/auth/activate-free-tier` | None | Assign the FREE subscription tier immediately after registration. | Authentication |
+| `POST` | `/api/auth/activate-free-tier` | JWT | Assign the new-user Starter trial immediately after registration. | Authentication |
 | `POST` | `/api/auth/change-password` | JWT | Change authenticated user password | Settings |
 | `GET` | `/api/auth/csrf-token` | None | Issue a CSRF token. | Authentication |
 | `POST` | `/api/auth/forgot-password` | None | Request a password reset link. | Authentication |
@@ -591,6 +602,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/pnl/open-positions` | JWT | Current open positions with unrealised P&L | P&L Dashboard |
 | `GET` | `/api/pnl/summary` | JWT | Live P&L headline stats | P&L Dashboard |
 | `GET` | `/api/pnl/trade-log` | JWT | Auditable fill-level trade log | P&L Dashboard |
+| `GET` | `/api/portfolio/` | JWT | Portfolio document (alias of /summary) | Portfolio, Portfolio |
 | `GET` | `/api/portfolio/allocator/correlation` | JWT | Pairwise return correlation matrix for validated pods | Portfolio Allocator |
 | `GET` | `/api/portfolio/allocator/pods` | JWT | List all registered strategy pods | Portfolio Allocator |
 | `POST` | `/api/portfolio/allocator/pods/register` | JWT | Register a new strategy pod (admin) | Portfolio Allocator |

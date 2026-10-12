@@ -648,7 +648,22 @@ class JobRunner:
         # Each job is mutated by exactly one worker thread, so a plain increment
         # is sound here; `_reap` is the one other writer and it bumps too.
         job.rev += 1
-        self._persist(job, require_durable=self.require_durable)
+        try:
+            self._persist(job, require_durable=self.require_durable)
+        except JobPersistenceUnavailable:
+            # A strict runner must not leave a job in a non-terminal state when
+            # the store disappears between admission and its first transition.
+            # The failed state cannot itself be durably recorded, but it is the
+            # truthful local state and prevents a dead worker from being shown
+            # as running forever.  Do not call _persist again: the same outage
+            # would only mask the original state transition.
+            job.state = "failed"
+            job.result = None
+            job.error = "job persistence became unavailable before this transition was acknowledged"
+            job.finished_at = datetime.now(UTC).isoformat()
+            job.rev += 1
+            _forget_task(job)
+            logger.error("ai.jobs: job %s failed closed because persistence is unavailable", job.id)
         if on_change is None:
             return
         try:
