@@ -23,25 +23,27 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 
 | # | Finding | Class | Why it ranks here |
 |---|---|---|---|
-| 1 | **F-43** fixed Tailwind slate palette | confirmed | At 1.10–1.25:1 the page title and the account balance are **invisible** for any user whose OS is in light mode — the default state for most desktops. Nothing else on this list is unreadable. |
+| 1 | **F-43** fixed Tailwind slate palette | confirmed | At 1.10–1.25:1 the page title and the account balance are **invisible** for any user whose OS is in light mode — the default state for most desktops. Nothing else on this list is unreadable. Now measured on pixels as well as computed styles: 1 016 confirmed below-floor elements, 113 of them under 2:1, across 93 of 96 routes. |
 | 2 | **F-33** Redis down ⇒ every authenticated request rejected while `ready:true` | confirmed | A dependency outage presents as a working system that refuses all users, with a health check that says it is healthy. |
-| 3 | **F-42** profile fields + unvalidated follow | confirmed | A rendered link to `/profile/undefined`, two counters showing `undefined`, and an endpoint that reports success for a trader that does not exist while mutating the caller's own counter. |
-| 4 | **F-44** no page drills into a record (0 of 96) | confirmed | The platform has a detail page and no way to reach it: every list is a dead end. This is the mechanism behind the brief's first criterion. |
-| 5 | **F-45** public endpoint reports 138 trades on an empty database | confirmed | A public, unauthenticated "track record" whose headline number counts equity samples, not trades. |
-| 6 | **F-35** pages advertise navigation away instead of acting | confirmed | The user's own complaint: a control on a page sends you somewhere else so you cannot see your result. 58 away-links across ~35 pages, 15 pages with no in-page operation at all. |
-| 7 | **F-41** depth floors across 96 pages | confirmed | 26 pages with no live data surface, 27 with fewer than three in-page controls, 37 scoring ≤2/4. This is the "hidden features / not enough for an institutional pod" measure. |
-| 8 | **F-36** 41 % of the API has no caller | confirmed | 436 of 1 062 paths are unreachable from the UI: capability that exists and cannot be used. |
-| 9 | **F-40** institutional features absent from markup | confirmed | 0 of 82 components have column configuration, runbooks, limit utilisation, days-to-liquidate, TIF, reduce-only or a depth ladder; 2 of 82 link to a detail route. |
-| 10 | **F-39** alias routes, two mismatched | confirmed | `/backtest` → `/ai-strategy` and `/trading` → `/ai-chart` serve functionality the URL does not name. |
-| 11 | **F-31** documented build command fails | confirmed | `AIChat.tsx:344-345` TS2345 at this commit; `npx vite build` is the working path. |
-| 12 | **F-32** five declarations disagree about the frontend artifact | confirmed | A deployment copies a directory the build never creates. |
-| 13 | **F-38** theme tokens below AA | confirmed | 35 token pairs under 4.5:1 in light/dark/AI palettes — real, but 3.5–4.4:1, so legible-but-failing rather than invisible (contrast F-43). |
-| 14 | **F-37** capability as prose, not displays | confirmed | "Where to next" link lists standing in for operational panels. |
-| 15 | **F-34** 15 s post-boot 503 | confirmed | Warm-up only; affects availability windows, not correctness. |
+| 3 | **F-46** the session is killed mid-use by a refresh-token race | confirmed (server behaviour reproduced; the racing pair inferred) | The user loses the page they were operating and is returned to a login screen that says they were signed in. Found by being logged out during the click sweep. |
+| 4 | **F-42** profile fields + unvalidated follow | confirmed | A rendered link to `/profile/undefined`, two counters showing `undefined`, and an endpoint that reports success for a trader that does not exist while mutating the caller's own counter. |
+| 5 | **F-44** no page drills into a record (0 of 96) | confirmed | The platform has a detail page and no way to reach it: every list is a dead end. This is the mechanism behind the brief's first criterion. |
+| 6 | **F-45** public endpoint reports 138 trades on an empty database | confirmed | A public, unauthenticated "track record" whose headline number counts equity samples, not trades. |
+| 7 | **F-35** pages advertise navigation away instead of acting | confirmed | The user's own complaint: a control on a page sends you somewhere else so you cannot see your result. 58 away-links across ~35 pages, 15 pages with no in-page operation at all. |
+| 8 | **F-41** depth floors across 96 pages | confirmed | 26 pages with no live data surface, 27 with fewer than three in-page controls, 37 scoring ≤2/4. This is the "hidden features / not enough for an institutional pod" measure. |
+| 9 | **F-36** 41 % of the API has no caller | confirmed | 436 of 1 062 paths are unreachable from the UI: capability that exists and cannot be used. |
+| 10 | **F-40** institutional features absent from markup | confirmed | 0 of 82 components have column configuration, runbooks, limit utilisation, days-to-liquidate, TIF, reduce-only or a depth ladder; 2 of 82 link to a detail route. |
+| 11 | **F-39** alias routes, two mismatched | confirmed | `/backtest` → `/ai-strategy` and `/trading` → `/ai-chart` serve functionality the URL does not name. |
+| 12 | **F-31** documented build command fails | confirmed | `AIChat.tsx:344-345` TS2345 at this commit; `npx vite build` is the working path. |
+| 13 | **F-32** five declarations disagree about the frontend artifact | confirmed | A deployment copies a directory the build never creates. |
+| 14 | **F-38** theme tokens below AA | confirmed | 35 token pairs under 4.5:1 in light/dark/AI palettes — real, but 3.5–4.4:1, so legible-but-failing rather than invisible (contrast F-43); the pixel pass confirms 479 rendered elements in that band. |
+| 15 | **F-37** capability as prose, not displays | confirmed | "Where to next" link lists standing in for operational panels. |
+| 16 | **F-34** 15 s post-boot 503 | confirmed | Warm-up only; affects availability windows, not correctness. |
 
-Methodology corrections `MC-1`…`MC-9` are grouped at the end and are **not** defects: they record where
+Methodology corrections `MC-1`…`MC-11` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
-themes, a probe that settled too early) and what was retracted as a result.
+themes, a probe that settled too early, a scroll-reveal capture artifact) and what was retracted or
+caveated as a result.
 
 ---
 
@@ -653,15 +655,75 @@ values; the register is heavy on this one even though it is "only" colour, becau
   which **146 are the light shades** that assume a dark background (`text-slate-300` 76, `text-slate-200`
   52, `text-slate-100` 17, `text-slate-50` 1). Tailwind's slate scale is a *fixed* palette: it does not
   read `index.css`, so it cannot follow `[data-theme]` the way `var(--text)` does.
-- **Rendered evidence** (content-scoped, computed styles, measured text elements):
+- **Rendered evidence — the pilot became a full pass.** Two methods, in this order, over every route the
+crawler could reach (96 of 97; `/protocol` was not). Both artefacts are committed.
 
-  | Route | Element | Recorded colour | Ground | Ratio | Text |
-  |---|---|---|---|---|---|
-  | `/dashboard` | `h1.text-slate-100` | `#e8e6e1` | `#f4f2ee` | **1.12** | **"Dashboard"** — the page title |
-  | `/portfolio` | `span.text-slate-100 (18px bold)` | `#e8e6e1` | `#ffffff` | **1.25** | **"$100,000.00"** — the account balance |
-  | `/trade` | `span.text-slate-200` | `#d5d3cd` | `#e7e2d7` | **1.16** | `XAU/USD` — the instrument |
-  | `/nuclear` | `span` (bold) | `#f1f5f9` | `#eceae5` | **1.10** | `$0.00` |
-  | `/prop-firm` | `div` (22px bold) | `#f1f5f9` | `#ffffff` | **1.10** | `$` |
+| Method | Instrument | Scope | Result |
+|---|---|---|---|
+| computed styles, content-scoped, 12 s settle | `browser/contrast-rendered.mjs` | 96 routes, every text element inside `<main>` | **2 762 text elements below their WCAG floor** |
+| ground settled from painted pixels | `sample-ground.py` (PIL) | 1 749 of those (see caveat) | **1 016 confirmed**, 403 passing-on-pixels, 330 indistinguishable |
+
+- **What the pixel pass changes:** computed-style resolution cannot see a background painted by a
+  descendant layer, a gradient, or canvas pixels — on `/terminal` it called a white-on-green Buy button
+  1.12:1. Recomputing against the *sampled* ground kept **1 016** failures and cleared **403** as
+  false positives of the computed method. The pilot's 241-flagged → 174-confirmed result on 6 routes was
+  the same shape; these are the full denominators.
+- **Where the failures sit relative to the AA floor** (sampled ratio, per element's own floor — 4.5:1
+  for normal text, 3:1 for large):
+
+  | Sampled ratio | Elements | Reading |
+  |---|---|---|
+  | under 1.5:1 | 62 | invisible |
+  | 1.5–2:1 | 51 | invisible |
+  | 2–3:1 | 264 | below even the large-text floor |
+  | 3–3.5:1 | 160 | fails AA |
+  | 3.5–4:1 | 196 | fails AA by a small margin |
+  | 4–4.5:1 | 283 | fails AA by a small margin |
+
+  ⇒ **113 elements are effectively invisible (<2:1)** and **377 are below 3:1**. The remaining 479 are
+  AA misses in the 3.5–4.5 band; near that boundary a one-level change in the sampled ground can flip a
+  verdict, so those are reported as a band, not as single numbers.
+- **Two mechanisms, and they are not the same defect.** 358 of the 1 016 confirmed elements carry an
+  explicit `text-slate-*` class — this finding's mechanism, the fixed palette that cannot follow
+  `[data-theme]` (1.10–1.92:1). The other 658 inherit their colour from a theme token: the stat-tile
+  label and secondary text tokens (`--text-dim` `#7d786f`, 3.9–4.4:1) and the gain colour (`#178a50`,
+  4.13:1 on near-white). That band is F-38's token finding, now confirmed *as rendered* rather than as a
+  declaration. The register keeps them separate on purpose: F-43 is the invisible class, F-38 is the
+  near-miss class, and a fix for one does not fix the other.
+- **93 of 96 routes carry at least one confirmed failure.** The heaviest, with their indistinguishable
+  rows and the number of elements actually checked:
+
+  | Route | Confirmed | Indistinguishable | Passing on pixels | Checked |
+  |---|---|---|---|---|
+  | `/terminal` | 64 | 3 | 6 | 73 |
+  | `/trade` | 50 | 3 | 0 | 53 |
+  | `/portfolio` | 44 | 8 | 2 | 54 |
+  | `/pnl` | 29 | 9 | 0 | 38 |
+  | `/superadmin` | 29 | 3 | 4 | 36 |
+  | `/geopolitical` | 27 | 1 | 5 | 33 |
+  | `/settings` | 27 | 1 | 1 | 29 |
+  | `/master-control` | 27 | 3 | 6 | 36 |
+  | `/nuclear` | 26 | 1 | 17 | 44 |
+  | `/leaderboard` | 23 | 1 | 1 | 25 |
+  | `/wallet` | 23 | 1 | 13 | 37 |
+  | `/bot`, `/performance` | 22 | 1 | 0 | 23 |
+
+  The three routes with no confirmed failure (`/ai-chart`, `/ai-charts`, `/trading`) are the alias chain
+  of F-39 — they render the same page, and that page is the one page whose failing text sits over a
+  canvas, where the sampler declines to name a ground.
+- **Two routes are excluded from every claim above: `/` and `/landing`.** A full-page screenshot never
+  scrolls, so the `framer-motion` `useInView` sections below the hero measure as `opacity:0`
+  (`LandingPage.tsx:319,358`). That is a capture artifact, not a defect — it is recorded as **MC-11** —
+  and it is why those two routes carry a `caveat` in `colour/contrast-rendered.json`. Their 12 confirmed
+  rows are real but uninteresting (footer links at 3.8–4.13:1); their 111 indistinguishable rows are the
+  un-scrolled sections and are **not** quoted as failures anywhere in this register. A scrolled re-test
+  would settle the 9 remaining wrappers inside FEATURES; that is listed as outstanding, not asserted.
+- **Why 1 013 rows could not be checked at all.** The app shell scrolls internally
+  (`.app-shell-scroller`, `index.css:820-822`) and the captures are viewport-height (1434×900) for app
+  pages, so elements the DOM reports below the fold have no pixel to sample — `/portfolio` alone lists 83.
+  `/` and `/landing` were captured full-height (1434×5 144) precisely because they scroll at the document
+  level. The rows are kept in the artefacts and counted as `out-of-range`, never as passes: **they are
+  unverified, not clean.**
 
 - **Why this is reachable by ordinary users, not a synthetic-only state:** `ThemeContext.getInitialTheme()`
   resolves stored preference → **OS preference** → dark. A user whose operating system is in light mode —
@@ -672,18 +734,28 @@ values; the register is heavy on this one even though it is "only" colour, becau
   the user where they are; the other is the account balance with two decimal places — the number the
   platform exists to show. Both are at ~1.1:1, i.e. effectively unreadable, well below even the 3:1 floor
   WCAG allows for large text.
-- **Not yet resolved (stated so the finding is not over-claimed):** the recorded colours are slightly
-  darker than the raw slate values (`text-slate-100` is `#f1f5f9`; the probe recorded `#e8e6e1`), which
-  means something composes the class value with a background or an alpha step on those elements. The
-  composition does not change the conclusion — the measured ratio is the rendered one — but the exact
-  alpha source is to be confirmed with a targeted computed-style probe and is not asserted here.
+- **Not yet resolved (stated so the finding is not over-claimed):** the recorded foreground is not the
+  raw slate value (`text-slate-100` is `#f1f5f9`; the capture records `#e8e6e1`) — darker *and* warmer
+  than any token in `index.css`, which rules out the obvious explanations: an alpha step over the light
+  ground would composite *lighter*, and `#e8e6e1` appears nowhere in the source. **Labelled hypothesis,
+  not asserted:** a `filter` or blend on an ancestor darkens the painted text (an ancestor-chain probe
+  printing `filter`, `mix-blend-mode`, `opacity` and the full `className` for `/dashboard h1` would settle
+  it in one run). It does not change the conclusion — the measured ratio is the rendered one and the
+  pixel-sampled pass confirms the failure independently of the computed method — but the exact composition
+  is open and is not claimed.
 - **Correction (proposed, not applied):** replace the light `text-slate-*` shades with the theme tokens
   (`--text`, `--text-strong`, `--text-dim`) so the text follows the theme, or scope those components to
-  `[data-surface="ai"]` / dark subtrees where a fixed light-on-dark palette is intended. **Regression
-  test:** extend `design_tokens.test.ts` (which already parses `index.css`) to fail on `text-slate-{50,100,200,300}`
-  in `frontend/src/**/*.tsx` outside a dark-scoped subtree, alongside the contrast assertion F-38 asks for.
-- **Evidence:** `colour/contrast-rendered.json` (per-route, per-element ratios); the class names are in the
-  capture; `frontend/src/**/*.tsx` for the 508 occurrences.
+  `[data-surface="ai"]` / dark subtrees where a fixed light-on-dark palette is intended. The 479
+  near-miss elements are **not** covered by that change and need the token values moved in `index.css`
+  (F-38's correction) — the two lists are disjoint and both must be done. **Regression test:** extend
+  `design_tokens.test.ts` (which already parses `index.css`) to fail on `text-slate-{50,100,200,300}` in
+  `frontend/src/**/*.tsx` outside a dark-scoped subtree, alongside the contrast assertion F-38 asks for;
+  and run `contrast-audit.py` on the rendered palette rather than on declarations.
+- **Evidence:** `colour/contrast-rendered.json` (per-route, per-element computed ratios, 96 routes);
+  `colour/ground-sampling.json` (pixel verdicts per element, per route);
+  `colour/ground-sampling-summary.tsv` (per-route counts);
+  `colour/confirmed-rows.json` (the 1 016 confirmed elements with ratio band, class, tag, size and weight);
+  `sample-ground.py`; the class names are in the capture; `frontend/src/**/*.tsx` for the 508 occurrences.
 
 ---
 
@@ -776,6 +848,79 @@ plus live response plus DB count · **Blocked by:** nothing
   trades → broker snapshot history, the *live* deployment's curve may legitimately hold trades. The
   finding is about the **field's unit**, which is `len(returns)` on every path, not about this sandbox's
   empty database.
+
+---
+
+## F-46 — The session is dropped mid-use because two code paths refresh the same single-use refresh token, and a 401 from the refresh is treated as a definitive logout
+
+**Class:** confirmed defect (auth / session stability) · **Confidence:** high for the server behaviour
+(directly reproduced) and for the two client call sites (source); the specific racing pair during the
+click sweep is inferred from those two facts and labelled as such · **Blocked by:** nothing
+
+- **Why it is in an operating-page audit:** the failure mode is *"the page I was operating throws me to
+  `/login`"*. A page cannot operate on its own if the session is killed while it is open, and every
+  result the user was about to see is lost. It was found by observation, not by reading: during the
+  click-sweep the probe was thrown to `/login` mid-run and every subsequent measurement would have been
+  of the login form (the probe now re-authenticates and counts the event; the counter is
+  `session_recoveries` in `drilldown/drilldown.json`).
+- **Server behaviour, reproduced with curl against the running sandbox build on 2026-10-12** (trader
+  account, its own session — the sweep's superadmin session was not touched):
+
+  | Step | Request | Result |
+  |---|---|---|
+  | 1 | `POST /api/auth/login` | `200`, access + refresh token (64-char refresh) |
+  | 2 | `POST /api/auth/refresh` with that refresh token | `200` — rotation; a new refresh token is issued and the old row is revoked |
+  | 3 | `POST /api/auth/refresh` again with the **same** (now rotated) token | **`401`** `{"detail":"Invalid or expired refresh token"}` |
+  | 4 | two **simultaneous** refreshes with the same current token | **both `200`** — two sessions created |
+
+  Step 3 is the kill switch; step 4 shows the rotation is *not atomic* under SQLite
+  (`with_for_update()` at `auth/service.py:745` is a no-op there), so whether a duplicate refresh
+  succeeds or 401s depends on interleaving — which is why the failure is intermittent and why step 4's
+  two divergent token pairs set up step 3 on a later request.
+- **Source, the three parts of the mechanism:**
+  1. **A rotated token is single-use and cannot be recovered.** `auth/service.py:738-745` looks the
+     session up by `refresh_token_hash` **and `is_revoked = False`**; rotation revokes the old row
+     (`auth/service.py:753`) and mints a new one. Not finding a row returns
+     `"Invalid or expired refresh token"`, which the router turns into `401`
+     (`auth/router.py:837-905`).
+  2. **The body token is preferred over a valid cookie.** `auth/router.py:857`:
+     `refresh_token = body.refresh_token or request.cookies.get("hopefx_refresh_token")`. If the client
+     presents a stale token in the body, a perfectly valid session cookie is ignored — so a client that
+     is merely *out of sync with itself* is logged out rather than healed.
+  3. **Two independent refresh paths fire on the same page load.** `hooks/useApi.ts:245`
+     (`_refreshRequest`, deduplicated by a module-level `_refreshPromise`) and
+     `hooks/useWebSocket.ts:157` (its own bare `fetch('/api/auth/refresh')`, not covered by that
+     promise). Both trigger when the in-memory access token is null — which is **every document load**,
+     because the token is memory-only (`store/index.ts:46` says so explicitly). The two paths then
+     `setRefreshToken(...)` independently (`useApi.ts:258`, `useWebSocket.ts:165`), so the store's token
+     and the cookie can end up holding different pairs from the same rotation window.
+  4. **A 401 from the refresh is treated as "definitely logged out."** `_isDefiniteAuthRejection()`
+     (`useApi.ts:230-236`) returns true for 401/403 and the interceptor clears auth and sends the user to
+     `/login`; a timeout or a 5xx is treated as transient, a rotated-token 401 is not.
+- **The backend log agrees with the mechanism rather than just with the symptom:** across the probing
+  session, `POST /api/auth/refresh` returned `200` **14 times and `401` once** (line 3634 of
+  `/tmp/backend.log`), and that single 401 is when the session died. Fourteen successes then one failure
+  is the signature of a rotation race, not of an expiry (an expiry would fail every subsequent call).
+- **Impact:** an operator loses the page they are working on, at a moment that has nothing to do with
+  their work, and (because `isAuthenticated` is persisted while the token is not) they are returned to a
+  login screen that claims they were signed in. It also silently truncated a measurement run, which is
+  why it is recorded here and in the probe's output rather than only in a log.
+- **Correction (proposed, not applied):** make the two client paths share one single-flight refresher
+  (export `_silentRefresh` and use it from `useWebSocket.ts`), and on the server treat a rotation as
+  idempotent for a short grace window — e.g. keep the previous token valid for ~30 s and return the same
+  new pair instead of 401 — or fall back to the cookie when the body token is rejected. **Regression
+  test:** fire two refreshes with the same token a few milliseconds apart and assert both succeed (or the
+  second returns the same pair); and a client test asserting that only one `POST /auth/refresh` leaves the
+  page on a fresh document load.
+- **What this does NOT claim:** that a *normal single-tab* user is logged out on a schedule. The trigger
+  requires two refresh calls inside one rotation window; the probe creates that situation readily by
+  loading many documents, and a user with two tabs or a slow WebSocket handshake does the same thing by
+  accident. The reproduction above is deterministic for step 3 and intermittent (interleaving-dependent)
+  for step 4.
+- **Evidence:** the curl transcript above (steps 1–4); `auth/router.py:857`; `auth/service.py:738-765`;
+  `hooks/useApi.ts:220-330`; `hooks/useWebSocket.ts:150-176`; `store/index.ts:46,240`;
+  `/tmp/backend.log` (14 × 200, 1 × 401); `drilldown/drilldown.json` (`session_recoveries`,
+  `logged_out_on_entry`).
 
 ---
 

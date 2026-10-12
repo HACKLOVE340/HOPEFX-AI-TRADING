@@ -110,13 +110,70 @@ const enumerate = (page) =>
     return out;
   });
 
+// Wait until the page's content area stops changing shape. A fixed 1.5 s wait
+// after restoring a page was not enough: the restore re-mounts React, the
+// control list is briefly short, and 8 of 10 controls on /replay were silently
+// skipped by the label match. Requires three consecutive equal counts so a
+// page that renders in two waves (stat tiles, then the action block) is not
+// accepted mid-mount.
+async function settleMain(page, targetPath, timeoutMs = 15000) {
+  const probe = () =>
+    page.evaluate(() => {
+      const root = document.querySelector("main") ?? document.body;
+      return {
+        n: root.querySelectorAll("button, a[href], [role=button], [role=tab]").length,
+        path: location.pathname + location.search,
+      };
+    });
+  const deadline = Date.now() + timeoutMs;
+  let last = -1;
+  let stable = 0;
+  while (Date.now() < deadline) {
+    const { n, path } = await probe();
+    if (n > 0 && n === last && (!targetPath || path === targetPath)) {
+      stable += 1;
+      if (stable >= 3) return { n, path };
+    } else {
+      stable = 0;
+    }
+    last = n;
+    await sleep(400);
+  }
+  return { n: last };
+}
+
+// Returns the identity of the element that was actually clicked. The label the
+// row is REPORTED under comes from the enumeration made before the click; if the
+// DOM re-rendered in between, index-based clicking could hit a different control
+// and the row would carry a label that was never clicked. Recording what the
+// click really landed on makes that visible instead of silent.
+// The session can be dropped mid-run: the backend log for this sweep shows 14
+// refresh calls returning 200 and then one returning 401, after which the SPA
+// redirects to /login and every subsequent control probe measures the login
+// form. That is a real observation (recorded as such), but it must not silently
+// poison the sweep, so the probe re-authenticates and records the recovery.
+async function recoverSession(page, route, creds, row) {
+  await login(page, creds);
+  await page.goto(`${BASE}${route}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+  row.session_recoveries = (row.session_recoveries ?? 0) + 1;
+  row.recovery_at = [...(row.recovery_at ?? []), new Date().toISOString()];
+  return await settleMain(page);
+}
+
 async function clickByIndex(page, idx) {
   return page.evaluate((i) => {
     const el = document.querySelectorAll("button, a[href], [role=button], [role=tab]")[i];
-    if (!el) return false;
+    if (!el) return null;
     el.scrollIntoView({ block: "center" });
+    const info = {
+      tag: el.tagName.toLowerCase(),
+      label: (el.innerText || el.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().slice(0, 60),
+      href: el.getAttribute("href"),
+      cls: (el.className ?? "").toString().slice(0, 60),
+      in_main: !!el.closest("main"),
+    };
     el.click();
-    return true;
+    return info;
   }, idx);
 }
 
@@ -156,6 +213,13 @@ async function main() {
     try {
       await page.goto(`${BASE}${route}`, { waitUntil: "domcontentloaded", timeout: 30000 });
       await sleep(SETTLE_MS);
+      // A route can land on /login when the session was dropped by an earlier
+      // route; re-authenticate before taking the baseline.
+      if ((await page.evaluate(() => location.pathname)).startsWith("/login")) {
+        row.logged_out_on_entry = true;
+        await recoverSession(page, route, CREDS[role], row);
+        await sleep(SETTLE_MS);
+      }
 
       // Idle control: what does the page fetch with nobody touching it?
       reqs = [];
@@ -163,33 +227,113 @@ async function main() {
       const idleReqs = [...new Set(reqs)];
 
       const base = await snapshot(page);
-      const controls = (await enumerate(page)).filter((c) => !c.disabled && !c.inChrome && !DESTRUCTIVE.test(c.label));
+      const allControls = await enumerate(page);
+      const controls = allControls.filter((c) => !c.disabled && !c.inChrome && !DESTRUCTIVE.test(c.label));
       row.baseline = { path: base.path, chars: base.text.length, body_chars: base.body_chars,
                        nodes: base.nodes, dialogs: base.dialogs, rows: base.rows };
       row.idle_reqs = idleReqs;
+      row.controls_all = allControls.length;
+      row.skipped = [];
+      row.trace = [];
 
       for (const c of controls.slice(0, maxPerPage)) {
         // Re-read the page each time: a click may have changed the DOM order, and
         // a click that navigated away must not be measured against a stale DOM.
-        if (page.url() !== `${BASE}${route}`) {
+        // Restore decision uses the IN-PAGE path, not page.url(): after a
+        // client-side (pushState) navigation page.url() was observed to still
+        // report the old route, so a page that had been left was clicked a
+        // second time without being re-loaded. `row.baseline.path` is the path
+        // the route actually renders at (an alias like /backtest renders at
+        // /ai-strategy), so it is the correct return target.
+        const here = await page.evaluate(() => location.pathname + location.search);
+        let restored = false;
+        const trace = { label: c.label, here, kind: null };
+        if (here !== row.baseline.path) {
           await page.goto(`${BASE}${route}`, { waitUntil: "domcontentloaded", timeout: 30000 });
-          await sleep(1500);
+          let s = await settleMain(page, row.baseline.path);
+          if ((s.path ?? "").startsWith("/login")) {
+            await recoverSession(page, route, CREDS[role], row);
+            s = await settleMain(page, row.baseline.path);
+          }
+          row.restores = (row.restores ?? 0) + 1;
+          row.restore_paths = [...new Set([...(row.restore_paths ?? []), here])];
+          if (s.path !== row.baseline.path) {
+            row.skipped.push({ label: c.label, tag: c.tag, href: c.href, reason: `restore-failed-stayed-on-${s.path}` });
+            trace.kind = "restore-failed";
+            row.trace.push(trace);
+            continue;
+          }
+          restored = true;
         }
-        const before = await snapshot(page);
-        const fresh = await enumerate(page);
-        const match = fresh.find((f) => f.label === c.label && f.tag === c.tag) ?? fresh.find((f) => f.label === c.label);
-        if (!match) continue;
+        // The control is looked for up to three times. A page that has just been
+        // restored re-mounts in waves, and a control that is present in the DOM
+        // but still zero-sized is skipped by enumerate() -- five of ten controls
+        // on /replay were lost to a single attempt. Each retry is recorded, so a
+        // control that only appears on the third look is visible as such in the
+        // data rather than being silently dropped.
+        let before = null;
+        let match = null;
+        let attempts = 0;
+        for (const waitMs of [0, 2000, 4000]) {
+          if (waitMs) await sleep(waitMs);
+          attempts += 1;
+          if (!before) before = await snapshot(page);
+          const fresh = await enumerate(page);
+          match =
+            fresh.find((f) => f.label === c.label && f.tag === c.tag) ??
+            fresh.find((f) => f.label === c.label) ??
+            fresh.find((f) => c.href && f.href === c.href) ??
+            fresh.find((f) => f.label.slice(0, 24) === c.label.slice(0, 24) && f.tag === c.tag);
+          if (match) break;
+        }
+        trace.attempts = attempts;
+        before = before ?? (await snapshot(page));
+        // A control that cannot be found again is a COVERAGE loss, never a
+        // result: record it so the denominator stays honest rather than letting
+        // `continue` make the page look like it had fewer controls.
+        if (!match) {
+          row.skipped.push({ label: c.label, tag: c.tag, href: c.href,
+                             reason: restored ? "absent-after-restore" : "absent-on-re-enumerate" });
+          trace.kind = "no-match";
+          row.trace.push(trace);
+          continue;
+        }
 
         reqs = [];
         const clicked = await clickByIndex(page, match.idx);
-        if (!clicked) continue;
+        if (!clicked) {
+          row.skipped.push({ label: c.label, tag: c.tag, href: c.href, reason: "click-target-missing" });
+          trace.kind = "no-click-target";
+          row.trace.push(trace);
+          continue;
+        }
         await sleep(CLICK_WAIT_MS);
         const after = await snapshot(page);
+        // A second reading 1.5 s later separates "the click navigated" from "the
+        // click navigated and the app bounced the user back", which the two
+        // endpoint readings cannot tell apart.
+        await sleep(1500);
+        const after2 = await snapshot(page);
 
+        trace.kind = "clicked";
+        trace.clicked_label = clicked.label;
+        trace.path_after = after.path;
+        trace.path_after2 = after2.path;
+        row.trace.push(trace);
         row.clicks.push({
           label: c.label,
           tag: c.tag,
           href: c.href,
+          restored,
+          entered_from: here,
+          clicked_tag: clicked.tag,
+          clicked_label: clicked.label,
+          clicked_href: clicked.href,
+          clicked_cls: clicked.cls,
+          clicked_in_main: clicked.in_main,
+          label_matches_click: clicked.label === c.label,
+          path_after2: after2.path,
+          late_bounce: after2.path !== after.path,
           left_page: after.path !== before.path,
           to_path: after.path !== before.path ? after.path : null,
           text_changed: after.text !== before.text,
@@ -219,9 +363,11 @@ async function main() {
     const away = row.clicks.filter((c) => c.left_page).length;
     const noop = row.clicks.filter((c) => !c.left_page && !c.text_changed).length;
     const inplace = row.clicks.filter((c) => !c.left_page && c.text_changed).length;
-    console.log(`  ${route.padEnd(24)} controls=${String(row.control_count ?? "-").padStart(2)} clicks=${String(row.clicks.length).padStart(2)}  in-place=${inplace} away=${away} no-visible-result=${noop}`);
+    console.log(`  ${route.padEnd(24)} controls=${String(row.control_count ?? "-").padStart(2)} clicks=${String(row.clicks.length).padStart(2)}  in-place=${inplace} away=${away} no-visible-result=${noop} skipped=${row.skipped?.length ?? 0} relogins=${row.session_recoveries ?? 0}${row.logged_out_on_entry ? " LOGGED-OUT-ON-ENTRY" : ""}`);
   }
 
+  results.session_recoveries = results.pages.reduce((n, p) => n + (p.session_recoveries ?? 0), 0);
+  results.routes_logged_out_on_entry = results.pages.filter((p) => p.logged_out_on_entry).map((p) => p.route);
   results.finishedAt = new Date().toISOString();
   writeFileSync(outPath, JSON.stringify(results, null, 2));
   await browser.close();

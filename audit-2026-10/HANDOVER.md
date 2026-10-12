@@ -2,8 +2,27 @@
 
 **Audited commit:** `801245bb84a695d850ecb7affb9c93cce1810181` (`main`, PR #384 "hardening-p0")
 **Date of measurements below:** 2026-10-12, Africa/Lagos
-**Status:** IN PROGRESS — the register in `FINDINGS.md` is artifact-backed (F-31…F-40 + MC-1…MC-8); the
-runtime per-page depth pass is being rebuilt and is resumable from `anatomy/superadmin.json`.**
+**Session branch / tip at the last commit:** `arena/ba94b376-hopefx-ai-trading` — history that survives:
+`801245b → 445f5a8 → 7fbb709 → e743063 → 7eee903 → b166dc9` and later audit commits on top. Anything
+that was committed **locally and never pushed is gone** — the sandbox re-cloned the repository once and
+took the working tree back to `801245b` with the audit outputs still on disk as untracked files. Push
+every checkpoint; the recovery recipe is in §5b.
+**Status:** IN PROGRESS — `FINDINGS.md` now carries F-31…F-46 and MC-1…MC-11, every claim traceable to a
+committed artefact. The click-sweep (`browser/drilldown.mjs` → `drilldown/drilldown.json` →
+`analyze-drilldown.py` → `drilldown/SUMMARY.md`) is the open measurement: it is **resumable per route**
+and checkpoints after every page.
+
+### Where the work stands (end of the 2026-10-12 session)
+
+| Area | State |
+|---|---|
+| Colour — computed pass | done, 96 routes, `colour/contrast-rendered.json` (2 762 elements below floor) |
+| Colour — pixel pass | done, `colour/ground-sampling.json` (1 016 confirmed, 403 cleared, 330 indistinguishable, 1 013 out-of-range) — folded into F-43 |
+| Colour — landing caveat | `/` and `/landing` carry `caveat` (MC-11, un-scrolled `useInView` sections); never quote their rows bare |
+| Click sweep (operating pages) | **running / resumable** — 69 priority routes, ≤10 controls each, superadmin, destructive labels never clicked |
+| Session stability | F-46 written from a reproduced curl transcript + source; the sweep counts `session_recoveries` |
+| Depth/spec | `spec/INSTITUTIONAL-PAGE-SPEC.md` + `depth/SUMMARY.md` committed |
+| Not yet run | dark-theme contrast pass (`FORCE_THEME=dark`), scrolled landing re-test (9 wrappers), `build-page-spec.py` re-run against the new `links/links.json` |**
 
 ---
 
@@ -126,6 +145,27 @@ produced *plausible smaller* answers, which is why the current scripts carry ref
    UI-reachable paths, load/performance under concurrency, i18n/localization, accessibility beyond
    colour contrast (screen-reader, focus order), and any page behind a credential the seed does not
    create. No claim of "all bugs found" was or is made.
+
+---
+
+## 5b. Recovery after a sandbox re-clone (do this first)
+
+The sandbox has re-cloned the repository once already. Symptoms: `git log` shows `801245b` as HEAD, your
+audit files are still on disk but untracked, `git cat-file -e <your-sha>` fails, the reflog shows only
+the clone, and `git ls-remote origin <branch>` still shows your last **pushed** commit. Then:
+
+```bash
+cd /home/user/HOPEFX-AI-TRADING
+git add -A audit-2026-10 && git commit -m "audit: re-commit audit outputs after workspace re-clone"
+git fetch origin arena/ba94b376-hopefx-ai-trading
+git rebase FETCH_HEAD            # keep YOUR versions on conflict (they are the newer measurements)
+git push origin arena/ba94b376-hopefx-ai-trading
+```
+
+Conflict files seen last time: `FINDINGS.md`, `HANDOVER.md`, `anatomy/superadmin.json`,
+`browser/anatomy.mjs`, `browser/drilldown.mjs` — in every case the local (newer) version was the correct
+one. Nothing gitignored survives either (`.venv/`, `frontend/node_modules/`, `browser/node_modules/`,
+`.env`, `hopefx.db`, `static/`, all of `/tmp`), so §5 has to be re-run from the top.
 
 ---
 
