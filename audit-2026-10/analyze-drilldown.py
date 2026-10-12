@@ -94,7 +94,10 @@ def main():
             aliased.append((p["route"], rendered))
 
         rows.append({
-            "route": p["route"], "rendered": rendered, **c,
+            # explicit zero defaults: `c` only carries the keys that occurred, and
+            # a route with no in-place click must read 0, not KeyError (it did).
+            "route": p["route"], "rendered": rendered,
+            "left": c.get("left", 0), "in_place": c.get("in_place", 0), "noop": c.get("noop", 0),
             "controls_all": p.get("controls_all"), "controls_eligible": p.get("control_count"),
             "clicks": len(clicks), "skipped": len(skips),
             "relogins": p.get("session_recoveries") or 0,
