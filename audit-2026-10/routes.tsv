@@ -1,0 +1,98 @@
+path	gated_key	element	src_line
+/dashboard	dashboard		569
+/home		Navigate->/dashboard	570
+/trade	trade		571
+/portfolio	portfolio		572
+/orders	trade		573
+/positions/:id	portfolio		578
+/ai		AuthGuard	584
+/analytics		AuthGuard	585
+/community		AuthGuard	586
+/account		AuthGuard	587
+/operations			588
+/watchlist	watchlist		589
+/calendar	calendar		590
+/alerts	alerts		591
+/system-status			593
+/status		Navigate->/system-status	594
+/ai-chart	ai-chart		598
+/ai-charts		Navigate->/ai-chart	599
+/ai-chart-dashboard	ai-chart		601
+/terminal	terminal		603
+/trading		Navigate->/ai-chart	605
+/bot	trade		606
+/nuclear	nuclear		607
+/geopolitical	geopolitical		608
+/journal	journal		611
+/prop-firm	prop-firm		612
+/copy-trading	copy-trading		613
+/risk-calculator	risk-calculator		615
+/risk-calc		Navigate->/risk-calculator	616
+/intelligence	ai-strategy		619
+/performance	performance		620
+/pnl	performance		621
+/ai-strategy	ai-strategy		622
+/correlation	correlation		623
+/indicators	indicators		624
+/pattern-detector	pattern-detector		625
+/walk-forward	walk-forward		626
+/ab-testing	ab-testing		627
+/tca	tca		628
+/leaderboard			635
+/signals	signals		637
+/feed		Navigate->/signals	638
+/social		Navigate->/signals	639
+/social-feed		Navigate->/signals	640
+/marketplace			641
+/affiliate	affiliate		642
+/research	research		645
+/teams	teams		646
+/replay	replay		647
+/profile	profile		650
+/profile/:id			651
+/wallet	wallet		652
+/sub-accounts	sub-accounts		653
+/elite	elite		654
+/checkout		AuthGuard	655
+/upgrade			659
+/docs			661
+/settings	settings		662
+/2fa-setup		AuthGuard	663
+/notifications		AuthGuard	664
+/support		AuthGuard	665
+/kyc		AuthGuard	666
+/chat		AuthGuard	667
+/ai-assistant		AuthGuard	668
+/mobile		AuthGuard	669
+/academy		AuthGuard	670
+/admin			673
+/audit			674
+/audit-log		Navigate->/audit	675
+/backtest		Navigate->/ai-strategy	676
+/security			677
+/auto-heal			678
+/observability			684
+/ml-ops			685
+/ai-core			686
+/support-console			687
+/strategy-builder	strategy-builder		688
+/transparency			689
+/news			690
+/whitelabel			691
+/master-control			694
+/superadmin		Navigate->/master-control	695
+/reliability			697
+/system-reliability		Navigate->/reliability	698
+*			701
+/			741
+/landing			742
+/login			743
+/register			744
+/forgot-password			745
+/reset-password			746
+/onboarding			747
+/pricing			751
+/terms			757
+/risk-disclosure			758
+/privacy			759
+/*			760
