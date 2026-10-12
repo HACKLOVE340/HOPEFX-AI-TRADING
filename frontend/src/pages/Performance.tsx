@@ -647,12 +647,13 @@ const Performance: React.FC = () => {
             const maxDrawdown = finiteNumber(wr.max_drawdown_pct);
             const bestTrade = finiteNumber(wr.best_trade_pnl);
             const worstTrade = finiteNumber(wr.worst_trade_pnl);
+            const sharpe = finiteNumber(wr.sharpe_ratio ?? wr.sharpe);
             const rows: { label: string; value: string; positive?: boolean }[] = [
               { label: 'Period',         value: String(wr.period ?? wr.week ?? '—') },
               { label: 'Net P&L',        value: nullableCurrency(wr.net_pnl),                    positive: netPnl === null ? undefined : netPnl >= 0 },
               { label: 'Total Trades',   value: wr.total_trades == null ? '— (unavailable)' : String(wr.total_trades) },
               { label: 'Win Rate',       value: nullablePercent(wr.win_rate, 1),                  positive: winRate === null ? undefined : winRate >= 50 },
-              { label: 'Sharpe',         value: String(wr.sharpe_ratio ?? wr.sharpe ?? '—') },
+              { label: 'Sharpe',         value: sharpe === null ? '— (unavailable)' : sharpe.toFixed(2) },
               { label: 'Max Drawdown',   value: nullablePercent(wr.max_drawdown_pct, 2),          positive: maxDrawdown === null ? undefined : false },
               { label: 'Best Trade',     value: nullableCurrency(wr.best_trade_pnl),              positive: bestTrade === null ? undefined : true },
               { label: 'Worst Trade',    value: nullableCurrency(wr.worst_trade_pnl),             positive: worstTrade === null ? undefined : false },

@@ -212,5 +212,19 @@ describe('what the renderer needs', () => {
     const p = derivePresence({ ...calm, riskHeadroom: null });
     expect(p.state).toBe('idle');
     expect(p.headroomKnown).toBe(false);
+    expect(p.riskHeadroom).toBeNull();
+  });
+
+  it('carries finite measured headroom through the Presence contract', () => {
+    const p = derivePresence({ ...calm, riskHeadroom: 0.47, speaking: true });
+    expect(p.state).toBe('speaking');
+    expect(p.riskHeadroom).toBe(0.47);
+    expect(p.headroomKnown).toBe(true);
+  });
+
+  it('clamps finite out-of-range headroom and treats non-finite input as unknown', () => {
+    expect(derivePresence({ ...calm, riskHeadroom: 1.5 }).riskHeadroom).toBe(1);
+    expect(derivePresence({ ...calm, riskHeadroom: -0.5 }).riskHeadroom).toBe(0);
+    expect(derivePresence({ ...calm, riskHeadroom: Number.NaN }).riskHeadroom).toBeNull();
   });
 });

@@ -40,6 +40,7 @@ const presence: Presence = {
   tone: 'ok',
   reason: 'Nothing needs attention.',
   intensity: 0.2,
+  riskHeadroom: 0.47,
   headroomKnown: true,
 };
 

@@ -51,6 +51,32 @@ describe('Performance weekly report truth (F-D08)', () => {
     expect(screen.queryByText('0.0%')).toBeNull();
   });
 
+  it.each([
+    ['null', null],
+    ['missing', undefined],
+    ['NaN', Number.NaN],
+    ['positive infinity', Number.POSITIVE_INFINITY],
+    ['negative infinity', Number.NEGATIVE_INFINITY],
+  ])('renders %s Sharpe as explicitly unavailable', async (_description, sharpe) => {
+    const weekly: Record<string, unknown> = { period: '2026-W01' };
+    if (sharpe !== undefined) weekly.sharpe_ratio = sharpe;
+    await renderPage(weekly);
+    const label = await screen.findByText('Sharpe', { exact: true });
+    expect(label.nextElementSibling?.textContent).toBe('— (unavailable)');
+  });
+
+  it('falls back from a null sharpe_ratio to the sharpe alias', async () => {
+    await renderPage({ period: '2026-W01', sharpe_ratio: null, sharpe: 0.987 });
+    const label = await screen.findByText('Sharpe', { exact: true });
+    expect(label.nextElementSibling?.textContent).toBe('0.99');
+  });
+
+  it('formats a finite sharpe_ratio as a ratio with two decimals', async () => {
+    await renderPage({ period: '2026-W01', sharpe_ratio: 1.234 });
+    const label = await screen.findByText('Sharpe', { exact: true });
+    expect(label.nextElementSibling?.textContent).toBe('1.23');
+  });
+
   it('distinguishes a query error from a successful no-report response', async () => {
     await renderPage(vi.fn(async () => { throw new Error('backend unavailable'); }));
     await waitFor(() => expect(screen.getByText(/could not load the weekly report/i)).toBeTruthy());
