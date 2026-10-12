@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import threading
 import time
 import uuid
@@ -59,10 +60,24 @@ logger = logging.getLogger(__name__)
 
 #: Jobs in flight at once, by default.
 #:
-#: Four is a screen with four panels working, not a stress test. Each in-flight
-#: job holds a worker for up to its timeout and spends real money, so the
-#: ceiling is deliberately close to what a person can actually read at once.
+#: Keep the cost-conscious default; operators may explicitly provision up to
+#: 24 workers. Each admitted call still passes the gateway budget controls.
 DEFAULT_MAX_CONCURRENT = 4
+MAX_CONFIGURED_CONCURRENT = 24
+
+
+def configured_max_concurrent() -> int:
+    """Read the operator's bounded capacity; invalid configuration stays safe."""
+    raw = os.getenv("HOPEFX_AI_MAX_CONCURRENT", str(DEFAULT_MAX_CONCURRENT))
+    try:
+        value = int(raw)
+    except ValueError:
+        logger.warning("invalid HOPEFX_AI_MAX_CONCURRENT; using %s", DEFAULT_MAX_CONCURRENT)
+        return DEFAULT_MAX_CONCURRENT
+    if not 1 <= value <= MAX_CONFIGURED_CONCURRENT:
+        logger.warning("HOPEFX_AI_MAX_CONCURRENT outside 1..24; using %s", DEFAULT_MAX_CONCURRENT)
+        return DEFAULT_MAX_CONCURRENT
+    return value
 
 #: Jobs waiting for a slot. Past this, submit refuses rather than queues.
 DEFAULT_MAX_QUEUED = 16
@@ -134,6 +149,10 @@ class QueueFull(RuntimeError):
     """The runner is at its queue ceiling. Backpressure, not an error condition."""
 
 
+class JobPersistenceUnavailable(RuntimeError):
+    """A job requested durable persistence but the store did not acknowledge it."""
+
+
 @dataclass
 class Job:
     id: str
@@ -191,6 +210,7 @@ class JobRunner:
         max_concurrent: int = DEFAULT_MAX_CONCURRENT,
         max_queued: int = DEFAULT_MAX_QUEUED,
         store: JobStore | None = None,
+        require_durable: bool = False,
     ) -> None:
         self.max_concurrent = max(1, int(max_concurrent))
         self.max_queued = max(1, int(max_queued))
@@ -198,6 +218,9 @@ class JobRunner:
         # every job here dies with the process, and a runner that claimed
         # otherwise would promise something a restart disproves.
         self._store = store
+        self.require_durable = bool(require_durable)
+        if self.require_durable and store is None:
+            raise JobPersistenceUnavailable("durable job execution requires an installed job store.")
         self.durable = store is not None
         self.durability_reason = (
             ""
@@ -260,6 +283,14 @@ class JobRunner:
         """
         if not prompt or not prompt.strip():
             raise ValueError("a job needs a prompt")
+        if not isinstance(operator, str) or not operator.strip():
+            raise ValueError("a job needs an operator")
+        if not isinstance(timeout_s, (int, float)) or isinstance(timeout_s, bool) or not math.isfinite(timeout_s) or timeout_s <= 0:
+            raise ValueError("timeout_s must be a positive finite number")
+        from ai.hub.contracts import PRIORITIES
+
+        if priority not in PRIORITIES:
+            raise ValueError(f"unknown priority {priority!r}; expected one of {', '.join(PRIORITIES)}")
         if correlation_id_value is not None:
             if not isinstance(correlation_id_value, str):
                 raise TypeError("correlation_id_value must be a string when supplied")
@@ -291,7 +322,15 @@ class JobRunner:
             self._jobs[job.id] = job
             # Record admission before any worker can finish or start publishing
             # running state. A restart must not erase submitted work.
-            self._persist(job)
+            try:
+                self._persist(job, require_durable=self.require_durable)
+            except Exception:
+                self._jobs.pop(job.id, None)
+                if start_now:
+                    self._running -= 1
+                else:
+                    self._admission.remove(job.id)
+                raise
 
         # §5: the conversation should know this is running. Outside the lock and
         # swallowed on failure — a context store that cannot be written to must
@@ -514,8 +553,8 @@ class JobRunner:
         # Admission is released by the worker's finally block, even when a
         # previously reaped timeout has no new terminal transition to publish.
 
-    def _persist(self, job: Job) -> None:
-        """Record this job so it outlives the process. Never fails the job.
+    def _persist(self, job: Job, *, require_durable: bool = False) -> bool:
+        """Record this job, optionally failing closed when persistence is required.
 
         A durability layer that failed work it was only supposed to WRITE DOWN
         would be worse than having none: the operator loses the answer AND the
@@ -523,9 +562,11 @@ class JobRunner:
         """
         store = self._store
         if store is None:
-            return
+            if require_durable:
+                raise JobPersistenceUnavailable("job persistence is unavailable.")
+            return False
         try:
-            store.write(
+            acknowledged = store.write(
                 JobRecord(
                     id=job.id,
                     correlation_id=job.correlation_id,
@@ -540,8 +581,17 @@ class JobRunner:
                     finished_at=job.finished_at,
                 ),
             )
-        except Exception:
+        except Exception as exc:
             logger.exception("ai.jobs: could not record job %s; the work itself is unaffected", job.id)
+            if require_durable:
+                raise JobPersistenceUnavailable(f"job {job.id} could not be durably recorded.") from exc
+            return False
+        if acknowledged is not True:
+            logger.error("ai.jobs: durable write was not acknowledged for %s", job.id)
+            if require_durable:
+                raise JobPersistenceUnavailable(f"job {job.id} durable write was not acknowledged.")
+            return False
+        return True
 
     def recover(self, operator: str) -> list[JobRecord]:
         """One operator's jobs, including those from a process that has gone.
@@ -592,9 +642,11 @@ class JobRunner:
             return []
         try:
             stored = store.read_for(operator)
-        except Exception:
+        except Exception as exc:
             # A store outage must not hide work this process actually knows.
             logger.exception("ai.jobs: could not read stored jobs for this operator")
+            if self.require_durable:
+                raise JobPersistenceUnavailable("job persistence read is unavailable.") from exc
             return []
         out: list[JobRecord] = []
         for record in stored:
@@ -610,7 +662,22 @@ class JobRunner:
         # Each job is mutated by exactly one worker thread, so a plain increment
         # is sound here; `_reap` is the one other writer and it bumps too.
         job.rev += 1
-        self._persist(job)
+        try:
+            self._persist(job, require_durable=self.require_durable)
+        except JobPersistenceUnavailable:
+            # A strict runner must not leave a job in a non-terminal state when
+            # the store disappears between admission and its first transition.
+            # The failed state cannot itself be durably recorded, but it is the
+            # truthful local state and prevents a dead worker from being shown
+            # as running forever.  Do not call _persist again: the same outage
+            # would only mask the original state transition.
+            job.state = "failed"
+            job.result = None
+            job.error = "job persistence became unavailable before this transition was acknowledged"
+            job.finished_at = datetime.now(UTC).isoformat()
+            job.rev += 1
+            _forget_task(job)
+            logger.error("ai.jobs: job %s failed closed because persistence is unavailable", job.id)
         if on_change is None:
             return
         try:
@@ -647,7 +714,7 @@ class JobRunner:
                 # forever.
                 job.rev += 1
                 _forget_task(job)
-                self._persist(job)
+                self._persist(job, require_durable=self.require_durable)
                 logger.warning(
                     "ai.jobs: job %s passed its %.0fs deadline; the worker thread cannot be "
                     "killed, so its result will be discarded when it returns",
@@ -826,7 +893,7 @@ def get_runner() -> JobRunner:
     if _RUNNER is None:
         from ai.jobs.store import build_from_env
 
-        _RUNNER = JobRunner(store=build_from_env())
+        _RUNNER = JobRunner(max_concurrent=configured_max_concurrent(), store=build_from_env())
     return _RUNNER
 
 
@@ -848,6 +915,7 @@ __all__ = [
     "DEFAULT_MAX_QUEUED",
     "TERMINAL_STATES",
     "Job",
+    "JobPersistenceUnavailable",
     "JobRunner",
     "QueueFull",
     "get_runner",

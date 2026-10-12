@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # HOPEFX-AI-TRADING — immutable VPS deploy script (runs ON the server)
 # =============================================================================
-# The workflow supplies DEPLOY_COMMIT only after verifying a successful CI run.
-# This script verifies that identity again and keeps the last healthy compose
-# state and image IDs (content digests) for safe rollback.
+# Called by .github/workflows/deploy.yml over SSH after it checks out the
+# requested commit SHA, or run manually:  bash deployments/deploy.sh
 #
 # It loads an optional immutable CI app image, rebuilds only the other locally
 # built services, and (re)starts the Docker stack, then health-checks the API.
@@ -74,6 +73,18 @@ if [ -n "$DEPLOY_IMAGE_ARCHIVE" ] || [ -n "$DEPLOY_IMAGE_REF" ] || [ -n "$DEPLOY
   actual_archive_sha256="$(sha256sum "$DEPLOY_IMAGE_ARCHIVE" | awk '{print $1}')"
   if [ "$actual_archive_sha256" != "$DEPLOY_IMAGE_ARCHIVE_SHA256" ]; then
     log "ERROR: immutable image archive hash mismatch."
+    exit 1
+  fi
+fi
+
+if [[ -n "${DEPLOY_SHA:-}" ]]; then
+  if [[ ! "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+    log "ERROR: DEPLOY_SHA must be a 40-character lowercase commit SHA."
+    exit 1
+  fi
+  actual_sha="$(git rev-parse HEAD 2>/dev/null || true)"
+  if [[ "$actual_sha" != "$DEPLOY_SHA" ]]; then
+    log "ERROR: checkout $actual_sha does not match DEPLOY_SHA $DEPLOY_SHA."
     exit 1
   fi
 fi

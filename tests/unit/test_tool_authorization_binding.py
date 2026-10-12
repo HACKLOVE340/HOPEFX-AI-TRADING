@@ -11,6 +11,7 @@ from core.ai_tool_permissions import (
     ToolPermissionRegistry,
     ToolRisk,
     authorization_binding_hash,
+    parameters_hash,
 )
 
 
@@ -113,6 +114,60 @@ def test_forged_or_replayed_shape_is_not_an_approval() -> None:
         requester="operator-1",
         scope="account:paper",
     ).reason_codes == ("approval_binding_mismatch",)
+
+
+def test_direct_review_rejects_every_altered_approval_metadata_field() -> None:
+    registry = _registry()
+    approval = _approval(registry)
+    common = {
+        "approved": approval,
+        "live_mode": True,
+        "parameters": {"symbol": "XAUUSD", "quantity": 1.0},
+        "requester": "operator-1",
+        "scope": "account:paper",
+    }
+    altered = (
+        replace(approval, action="other.order"),
+        replace(approval, parameters_hash="0" * 64),
+        replace(approval, requester="operator-2"),
+        replace(approval, scope="account:other"),
+        replace(approval, binding_hash="0" * 64),
+        replace(approval, expires_at=approval.expires_at + 1.0),
+    )
+
+    for forged in altered:
+        assert not registry.review("live.order", **{**common, "approved": forged}).allowed
+
+
+def test_blank_approval_scope_is_rejected_at_all_authority_boundaries() -> None:
+    registry = _registry()
+    parameters = {"symbol": "XAUUSD", "quantity": 1.0}
+
+    with pytest.raises(ValueError):
+        registry.issue_approval("live.order", parameters=parameters, requester="operator-1", scope=" ")
+    with pytest.raises(ValueError):
+        authorization_binding_hash("live.order", parameters, "operator-1", "")
+    with pytest.raises(ValueError):
+        ApprovalRef(
+            ref="forged-ref",
+            action="live.order",
+            parameters_hash=parameters_hash(parameters),
+            requester="operator-1",
+            scope="",
+            binding_hash="0" * 64,
+        )
+
+    approval = _approval(registry)
+    review = registry.review(
+        "live.order",
+        approved=approval,
+        live_mode=True,
+        parameters=parameters,
+        requester="operator-1",
+        scope="\t",
+    )
+    assert review.allowed is False
+    assert review.reason_codes == ("approval_binding_required",)
 
 
 def test_hashing_rejects_non_json_and_non_finite_parameter_values() -> None:
@@ -225,3 +280,72 @@ def test_tool_bus_live_mode_is_a_separate_gate_and_does_not_consume_on_refusal(t
         scope=scope,
         approval=approval,
     ), "a live-mode refusal must not spend a human approval"
+
+
+def test_duplicate_tool_registration_is_rejected():
+    from ai.tools.bus import ToolBus
+
+    bus = ToolBus(_registry())
+    bus.register("live.order", lambda **kwargs: kwargs)
+    with pytest.raises(ValueError, match="duplicate tool registration"):
+        bus.register("live.order", lambda **kwargs: kwargs)
+
+
+def test_expired_approval_is_refused_and_never_replayed(tmp_path):
+    from ai.tools.bus import ToolBus, ToolDenied
+    from persistence.approval_store import DurableApprovalStore
+
+    now = [100.0]
+    store = DurableApprovalStore(tmp_path / "expiry.sqlite3", clock=lambda: now[0])
+    registry = ToolPermissionRegistry(
+        [ToolPermission("approved.test", "1.0.0", ToolRisk.READ_ONLY, requires_approval=True)],
+        version="expiry-test",
+        approval_store=store,
+        clock=lambda: now[0],
+    )
+    approval = registry.issue_approval(
+        "approved.test", parameters={"value": 1}, requester="operator-1", scope="account:paper", ttl_seconds=1
+    )
+    now[0] = 101.0
+    assert not registry.verify_approval(
+        "approved.test", parameters={"value": 1}, requester="operator-1", scope="account:paper", approval=approval
+    )
+    bus = ToolBus(registry)
+    called = []
+    bus.register("approved.test", lambda **kwargs: called.append(kwargs))
+    binding = ApprovalInvocationContext.from_parameters(
+        requester="operator-1", scope="account:paper", parameters={"value": 1}
+    )
+    with pytest.raises(ToolDenied):
+        bus.invoke(
+            "approved.test", operator="operator-1", allowed_actions={"approved.test"},
+            approved=approval, approval_context=binding, value=1
+        )
+    assert called == []
+
+
+def test_tool_bus_audit_uses_the_existing_durable_writer(monkeypatch):
+    from ai.gateway import audit
+    from ai.tools.bus import ToolBus
+
+    seen = []
+
+    def writer(entry):
+        seen.append(entry)
+        return True
+
+    audit.reset_for_testing()
+    audit.set_durable_sink(writer)
+    try:
+        bus = ToolBus(
+            ToolPermissionRegistry(
+                [ToolPermission("read.test", "1.0.0", ToolRisk.READ_ONLY)],
+                version="audit-test",
+            )
+        )
+        bus.register("read.test", lambda **kwargs: {"ok": True})
+        bus.invoke("read.test", operator="operator-1", allowed_actions={"read.test"})
+        assert seen and seen[-1]["role"] == "tool"
+        assert seen[-1]["served_by"] == "tool_bus"
+    finally:
+        audit.reset_for_testing()

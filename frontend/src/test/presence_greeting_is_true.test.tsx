@@ -30,7 +30,7 @@ describe('greeting', () => {
 
   it('greets with what is actually true once they arrive', () => {
     const { container } = render(<PresencePanel providersReachable={0} ready />);
-    expect(container.textContent).toMatch(/cannot answer/);
+    expect(container.textContent).toMatch(/No model vendor is reachable\. The offline platform reference may still answer\./);
     expect(container.textContent).not.toMatch(/Nothing needs you/);
   });
 

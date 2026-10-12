@@ -40,6 +40,7 @@ const PRESENCE = {
   reason: 'Standing by',
   tone: 'info' as const,
   intensity: 0.2,
+  riskHeadroom: 0.47,
   headroomKnown: true,
 };
 

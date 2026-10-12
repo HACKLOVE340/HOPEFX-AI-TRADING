@@ -64,6 +64,7 @@ const PRESENCE = {
   reason: 'Standing by',
   tone: 'info' as const,
   intensity: 0.2,
+  riskHeadroom: 0.47,
   headroomKnown: true,
 };
 
@@ -277,14 +278,14 @@ describe('presence overlay — placement', () => {
 describe('presence overlay — alerting', () => {
   it('says what is wrong in words, not only in colour', () => {
     mount({
-      presence: { state: 'alerting' as const, reason: 'Risk headroom below 10%', tone: 'bad' as const, intensity: 1, headroomKnown: true },
+      presence: { state: 'alerting' as const, reason: 'Risk headroom below 10%', tone: 'bad' as const, intensity: 1, riskHeadroom: 0.08, headroomKnown: true },
     });
     expect(screen.getByRole('complementary')).toHaveTextContent(/Risk headroom below 10%/);
   });
 
   it('an alert is announced assertively, unlike everything else', () => {
     mount({
-      presence: { state: 'alerting' as const, reason: 'Risk headroom below 10%', tone: 'bad' as const, intensity: 1, headroomKnown: true },
+      presence: { state: 'alerting' as const, reason: 'Risk headroom below 10%', tone: 'bad' as const, intensity: 1, riskHeadroom: 0.08, headroomKnown: true },
     });
     expect(screen.getByRole('alert')).toBeTruthy();
   });
@@ -294,7 +295,7 @@ describe('presence overlay — alerting', () => {
     fireEvent.click(screen.getByRole('button', { name: /dismiss|close assistant/i }));
     cleanup();
     mount({
-      presence: { state: 'alerting' as const, reason: 'Kill switch engaged', tone: 'bad' as const, intensity: 1, headroomKnown: false },
+      presence: { state: 'alerting' as const, reason: 'Kill switch engaged', tone: 'bad' as const, intensity: 1, riskHeadroom: null, headroomKnown: false },
     });
     expect(screen.getByRole('alert')).toHaveTextContent(/Kill switch engaged/);
   });

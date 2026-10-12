@@ -134,6 +134,12 @@ class ToolBus:
         Python level with `invoke`'s own argument, making such a tool
         permitted, registered and uncallable.
         """
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("tool name is required")
+        if not callable(handler):
+            raise TypeError("tool handler must be callable")
+        if name in self._tools:
+            raise ValueError(f"duplicate tool registration: {name}")
         wants = False
         try:
             parameters = inspect.signature(handler).parameters
@@ -221,6 +227,7 @@ class ToolBus:
             # would hide a caller attempting exactly this, and a tool that
             # genuinely needs a parameter by one of these names needs renaming,
             # not accommodating.
+            self._record_refusal(tool, operator, ("reserved_context_key",))
             raise ValueError(
                 f"{tool}: {sorted(reserved)} are reserved by the permission gate and "
                 f"may not be passed as tool parameters"
@@ -293,36 +300,47 @@ class ToolBus:
         never happened, which is the repudiation gap the plan's STRIDE notes
         call out.
         """
-        with self._audit_lock:
-            self._audit.append(
-                {
-                    "at": datetime.now(UTC).isoformat(),
-                    "tool": tool,
-                    "operator": operator,
-                    "allowed": allowed,
-                    "reason_codes": list(reason_codes),
-                    "permission_version": self._registry.version,
-                }
-            )
-            del self._audit[:-_AUDIT_LIMIT]
+        entry = {
+            "at": datetime.now(UTC).isoformat(),
+            "tool": tool,
+            "operator": operator,
+            "allowed": allowed,
+            "reason_codes": list(reason_codes),
+            "permission_version": self._registry.version,
+        }
         if not allowed:
             logger.warning("ai.tools: refused %s for %s (%s)", tool, operator, ", ".join(reason_codes))
-        kwargs = {
-            "operator": operator,
-            "role": "tool",
-            "prompt": f"tool:{tool}",
-            "attempts": [{"provider": "tool_bus", "reason": ",".join(reason_codes)}],
-            "served_by": "tool_bus" if allowed else None,
-            "model": None,
-            "latency_ms": 0.0,
-            "cost_usd": 0.0,
-            "tokens_in": 0,
-            "tokens_out": 0,
-        }
-        if self._is_high_impact(tool):
-            audit.record_high_impact_call(**kwargs)
-        else:
-            audit.record_low_impact_call(**kwargs)
+        try:
+            audit.record_call(
+                operator=operator,
+                role="tool",
+                prompt=f"tool:{tool}",
+                attempts=[{"provider": "tool_bus", "reason": ",".join(reason_codes)}],
+                served_by="tool_bus" if allowed else None,
+                model=None,
+                latency_ms=0.0,
+                cost_usd=0.0,
+                tokens_in=0,
+                tokens_out=0,
+                # A consequential action cannot execute successfully without
+                # an acknowledged durable audit. Refusals remain observable in
+                # the in-process record even when storage is unavailable.
+                require_durable=self._is_high_impact(tool) and allowed,
+            )
+        except audit.AuditPersistenceUnavailable:
+            logger.error(
+                "ai.tools: durable audit unavailable for %s; consequential dispatch refused",
+                tool,
+            )
+            if allowed:
+                raise
+
+        # A successful high-impact entry is added only after the durable audit
+        # acknowledgement. Otherwise a failed dispatch would remain visible as
+        # ``allowed=True`` in this process-local audit ring.
+        with self._audit_lock:
+            self._audit.append(entry)
+            del self._audit[:-_AUDIT_LIMIT]
 
     def _record_refusal(self, tool: str, operator: str, reason_codes: tuple[str, ...]) -> None:
         """Keep the permission refusal visible even if its audit sink is down."""

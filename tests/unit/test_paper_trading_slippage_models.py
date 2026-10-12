@@ -9,6 +9,7 @@ Targets: SlippageModel, PaperTradingBroker (all public + key private methods)
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 import time
 from datetime import timezone
 from unittest.mock import MagicMock
@@ -420,7 +421,12 @@ class TestGetOrder:
         broker = _make_broker()
         order = _buy(broker)
         fetched = broker.get_order(order.id)
-        assert fetched is order
+        # Identity is not part of the contract: with a shared Redis account the
+        # order is rehydrated from the store, so compare the order it names.
+        assert fetched is not None
+        assert fetched.id == order.id
+        assert fetched.symbol == order.symbol
+        assert fetched.status == order.status
 
     def test_get_nonexistent_order_returns_none(self):
         broker = _make_broker()
@@ -810,6 +816,10 @@ class TestEquityHistory:
 
     def test_history_bounded_at_10000(self):
         broker = _make_broker()
+        # The bound is about the history deque, not account valuation. Stub the
+        # account read so 10k snapshots stay cheap; _snapshot_equity still appends
+        # through its real path.
+        broker._get_account_info_sync = lambda: SimpleNamespace(equity=10_000.0)
         for _ in range(10_005):
             broker._snapshot_equity()
         assert len(broker._equity_history) == 10_000

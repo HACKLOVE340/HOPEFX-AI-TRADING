@@ -286,10 +286,7 @@ class RedisStateStore:
         balance was. Nothing logged an error, because from the process's point
         of view a fresh account is a perfectly ordinary thing to be.
         """
-        try:
-            self._r.set(self._balance_key, json.dumps({"balance": float(balance), "_saved_at": _now_iso()}))
-        except (OSError, ValueError, TypeError) as exc:
-            logger.error("RedisStateStore.save_balance error: %s", exc)
+        self._r.set(self._balance_key, json.dumps({"balance": float(balance), "_saved_at": _now_iso()}))
 
     def load_balance(self) -> float | None:
         """Return the persisted balance, or None if this account has none yet.

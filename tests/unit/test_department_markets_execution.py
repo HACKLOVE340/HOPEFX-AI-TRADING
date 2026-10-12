@@ -65,32 +65,58 @@ def test_nothing_on_the_bus_can_move_money():
         assert action.requires_approval is False, action.name
 
 
-def test_place_order_refuses_a_bare_boolean_as_approval():
-    """A compatibility boolean is not authority, even for an unimplemented action."""
+def test_place_order_is_refused_even_with_approval_when_not_live():
+    """Two independent refusals, so neither alone is what protects the account."""
+    from core.ai_tool_permissions import ApprovalInvocationContext
+
     from ai.tools.bus import ToolDenied
 
     bus = departments.build_tool_bus(live_mode=False)
+    parameters = {}
+    approval = bus._registry.issue_approval(
+        "markets_execution.place_order",
+        parameters=parameters,
+        requester="tester",
+        scope="account:paper",
+    )
+    binding = ApprovalInvocationContext.from_parameters(
+        requester="tester", scope="account:paper", parameters=parameters
+    )
     with pytest.raises(ToolDenied) as excinfo:
         bus.invoke(
             "markets_execution.place_order",
             operator="tester",
             allowed_actions={"markets_execution.place_order"},
-            approved=True,
+            approved=approval,
+            approval_context=binding,
         )
     assert excinfo.value.reason_codes == ("human_approval_required",)
 
 
-def test_place_order_in_live_mode_still_refuses_a_bare_boolean_approval():
-    """live_mode does not turn a caller boolean into a bound human approval."""
+def test_place_order_in_live_mode_with_approval_still_has_no_handler():
+    """Both gates cleared and it STILL does nothing — because nothing is wired."""
+    from core.ai_tool_permissions import ApprovalInvocationContext
+
     from ai.tools.bus import ToolDenied
 
     bus = departments.build_tool_bus(live_mode=True)
+    parameters = {}
+    approval = bus._registry.issue_approval(
+        "markets_execution.place_order",
+        parameters=parameters,
+        requester="tester",
+        scope="account:paper",
+    )
+    binding = ApprovalInvocationContext.from_parameters(
+        requester="tester", scope="account:paper", parameters=parameters
+    )
     with pytest.raises(ToolDenied) as excinfo:
         bus.invoke(
             "markets_execution.place_order",
             operator="tester",
             allowed_actions={"markets_execution.place_order"},
-            approved=True,
+            approved=approval,
+            approval_context=binding,
         )
     assert excinfo.value.reason_codes == ("human_approval_required",)
 

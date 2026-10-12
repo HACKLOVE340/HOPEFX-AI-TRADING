@@ -60,6 +60,7 @@ from __future__ import annotations
 
 import importlib
 import logging
+import math
 import multiprocessing
 import pickle
 import queue as queue_module
@@ -117,15 +118,24 @@ class TaskContract:
         # Resolved HERE, in the caller's process. A bad reference discovered in
         # the child arrives as a dead process with no explanation.
         resolve_entrypoint(self.entrypoint)
+        if not isinstance(self.args, dict):
+            raise ContractRefused("isolated task args must be a dictionary")
         try:
             pickle.dumps(self.args)
         except Exception as exc:
             raise ContractRefused(
                 f"the arguments are not picklable, so they cannot cross the boundary: {exc}",
             ) from exc
-        if not isinstance(self.timeout_s, (int, float)) or self.timeout_s <= 0:
+        if (
+            not isinstance(self.timeout_s, (int, float))
+            or isinstance(self.timeout_s, bool)
+            or not math.isfinite(self.timeout_s)
+            or self.timeout_s <= 0
+        ):
             raise ContractRefused(f"timeout must be positive, got {self.timeout_s!r}")
-        if self.memory_mb is not None and (not isinstance(self.memory_mb, int) or self.memory_mb <= 0):
+        if self.memory_mb is not None and (
+            not isinstance(self.memory_mb, int) or isinstance(self.memory_mb, bool) or self.memory_mb <= 0
+        ):
             raise ContractRefused(f"memory_mb must be a positive number of megabytes, got {self.memory_mb!r}")
         if self.lineage is not None and not isinstance(self.lineage, Lineage):
             raise ContractRefused(f"lineage must be a Lineage or None, got {type(self.lineage).__name__}")

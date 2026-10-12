@@ -59,6 +59,20 @@ interface Trade {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+function finiteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function nullableCurrency(value: unknown): string {
+  const n = finiteNumber(value);
+  return n === null ? '— (unavailable)' : `$${n.toFixed(2)}`;
+}
+
+function nullablePercent(value: unknown, digits: number): string {
+  const n = finiteNumber(value);
+  return n === null ? '— (unavailable)' : `${n.toFixed(digits)}%`;
+}
+
 // ── SVG equity curve ──────────────────────────────────────────────────────────
 
 function EquityCurveChart({ points }: { points: { t: number; v: number }[] }) {
@@ -618,20 +632,31 @@ const Performance: React.FC = () => {
           {weeklyQ.isLoading && <PanelSkeleton rows={4} />}
           {weeklyQ.isError && (
             <div style={{ color: 'var(--loss)', fontSize: 'var(--fs-body)', padding: '12px 0' }}>
-              No weekly report available yet. Reports are generated automatically each Sunday.
+              Could not load the weekly report. Check the connection and try again.
+            </div>
+          )}
+          {!weeklyQ.isLoading && !weeklyQ.isError && !weeklyQ.data && (
+            <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: '12px 0' }}>
+              No weekly report is available yet. Reports are generated automatically each Sunday.
             </div>
           )}
           {weeklyQ.data && (() => {
             const wr = weeklyQ.data as Record<string, unknown>;
+            const netPnl = finiteNumber(wr.net_pnl);
+            const winRate = finiteNumber(wr.win_rate);
+            const maxDrawdown = finiteNumber(wr.max_drawdown_pct);
+            const bestTrade = finiteNumber(wr.best_trade_pnl);
+            const worstTrade = finiteNumber(wr.worst_trade_pnl);
+            const sharpe = finiteNumber(wr.sharpe_ratio ?? wr.sharpe);
             const rows: { label: string; value: string; positive?: boolean }[] = [
               { label: 'Period',         value: String(wr.period ?? wr.week ?? '—') },
-              { label: 'Net P&L',        value: `$${Number(wr.net_pnl ?? 0).toFixed(2)}`,         positive: Number(wr.net_pnl ?? 0) >= 0 },
-              { label: 'Total Trades',   value: String(wr.total_trades ?? '—') },
-              { label: 'Win Rate',       value: `${Number(wr.win_rate ?? 0).toFixed(1)}%`,         positive: Number(wr.win_rate ?? 0) >= 50 },
-              { label: 'Sharpe',         value: String(wr.sharpe_ratio ?? wr.sharpe ?? '—') },
-              { label: 'Max Drawdown',   value: `${Number(wr.max_drawdown_pct ?? 0).toFixed(2)}%`, positive: false },
-              { label: 'Best Trade',     value: `$${Number(wr.best_trade_pnl ?? 0).toFixed(2)}`,   positive: true },
-              { label: 'Worst Trade',    value: `$${Number(wr.worst_trade_pnl ?? 0).toFixed(2)}`,  positive: false },
+              { label: 'Net P&L',        value: nullableCurrency(wr.net_pnl),                    positive: netPnl === null ? undefined : netPnl >= 0 },
+              { label: 'Total Trades',   value: wr.total_trades == null ? '— (unavailable)' : String(wr.total_trades) },
+              { label: 'Win Rate',       value: nullablePercent(wr.win_rate, 1),                  positive: winRate === null ? undefined : winRate >= 50 },
+              { label: 'Sharpe',         value: sharpe === null ? '— (unavailable)' : sharpe.toFixed(2) },
+              { label: 'Max Drawdown',   value: nullablePercent(wr.max_drawdown_pct, 2),          positive: maxDrawdown === null ? undefined : false },
+              { label: 'Best Trade',     value: nullableCurrency(wr.best_trade_pnl),              positive: bestTrade === null ? undefined : true },
+              { label: 'Worst Trade',    value: nullableCurrency(wr.worst_trade_pnl),             positive: worstTrade === null ? undefined : false },
             ];
             return (
               <>

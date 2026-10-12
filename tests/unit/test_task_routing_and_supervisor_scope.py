@@ -1,0 +1,66 @@
+# HOPEFX-AI-TRADING
+# Copyright (c) 2025-2026
+# Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
+"""A cheap role must be deliberate, and operator tasks must stay private."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from ai.gateway.task_routing import select_generation_role
+
+
+def test_auto_role_stays_on_reasoning_for_consequential_or_unknown_tasks():
+    assert select_generation_role("auto", "Rewrite this paragraph") == "fast"
+    assert select_generation_role("auto", "Rewrite this trade risk report") == "reasoning"
+    assert select_generation_role("auto", "Should I execute this XAUUSD position?") == "reasoning"
+    assert select_generation_role("auto", "Explain this evidence") == "reasoning"
+    assert select_generation_role("fast", "Explain this evidence") == "fast"
+    with pytest.raises(ValueError):
+        select_generation_role("unknown", "Rewrite this paragraph")
+
+
+@pytest.mark.asyncio
+async def test_supervisor_task_list_is_scoped_to_the_creator(monkeypatch):
+    import api.safe_agent_platform as platform
+
+    monkeypatch.setattr(platform, "_TASKS", [
+        {"id": "alice-task", "created_by": "alice", "prompt": "private A"},
+        {"id": "bob-task", "created_by": "bob", "prompt": "private B"},
+        {"id": "legacy-task", "prompt": "owner unknown"},
+    ])
+    alice = await platform.list_supervisor_tasks(user=SimpleNamespace(sub="alice"))
+    bob = await platform.list_supervisor_tasks(user=SimpleNamespace(sub="bob"))
+    assert [task["id"] for task in alice["items"]] == ["alice-task"]
+    assert [task["id"] for task in bob["items"]] == ["bob-task"]
+    assert alice["items"] is not platform._TASKS
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("route", [
+    "cancel_supervisor_task", "plan_supervisor_task", "approve_supervisor_task",
+    "delegate_supervisor_task", "request_external_research", "execute_supervisor_task",
+])
+async def test_supervisor_mutations_refuse_foreign_tasks(monkeypatch, route):
+    from unittest.mock import AsyncMock
+
+    from fastapi import HTTPException
+
+    import api.safe_agent_platform as platform
+
+    task = {"id": "private", "created_by": "bob", "status": "awaiting_plan"}
+    monkeypatch.setattr(platform, "_TASKS", [task])
+    budget = AsyncMock()
+    monkeypatch.setattr(platform, "_enforce_rate_limit", AsyncMock())
+    monkeypatch.setattr(platform, "_consume_research_budget", budget)
+    argument = (
+        "private" if route in {"cancel_supervisor_task", "approve_supervisor_task"}
+        else SimpleNamespace(task_id="private")
+    )
+    with pytest.raises(HTTPException) as failure:
+        await getattr(platform, route)(argument, user=SimpleNamespace(sub="alice"))
+    assert failure.value.status_code == 404
+    assert task["status"] == "awaiting_plan"
+    budget.assert_not_awaited()

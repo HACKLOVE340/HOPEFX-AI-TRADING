@@ -1,5 +1,25 @@
 # Frontend handover — the AI presence, density, and what is left
 
+## 2026-10-10 target branch update — model access and consumer evidence
+
+On `feature/unsloth-local-model-import`, AI Core's head now uses the same
+authenticated, quota-guarded `/api/chat` route as AI Assistant for general
+questions. Local layout commands stay local. Replies identify the answering
+model or offline platform reference, and a denied request is explicit. Stop
+aborts the browser request, but does not guarantee termination of a provider
+call already in progress. The Command Center gains a direct **Ask AI** workspace
+using `AIChat` and the measured route badge. Its overview no longer claims
+fixed confidence or exposure figures as live measurements; the narrow-width
+controls wrap. Some illustration-only workspaces still need verified data paths.
+
+This requested branch has 233 capability rows, all declared `live`. Seven now
+name static consumer locators; 226 remain unknown. The full inventory is
+`docs/audit/AI_CONSUMER_EVIDENCE_REVIEW_2026-10-10.md`. Source locators do not
+prove runtime execution. A real provider call, full frontend build and browser
+flow remain unverified in this workspace.
+
+---
+
 **Written 2026-09-15. Branch `claude/add-new-skills-lys862`.**
 
 If you are picking this up, read this file, then run the commands in

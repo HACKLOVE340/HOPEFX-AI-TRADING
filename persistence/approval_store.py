@@ -74,6 +74,8 @@ class DurableApprovalStore:
         binding_hash: str,
         expires_at: float,
     ) -> None:
+        if not isinstance(scope, str) or not scope.strip():
+            raise ValueError("scope is required")
         now = self._clock_now()
         expiry = _finite_timestamp(expires_at, field_name="expires_at")
         if expiry <= now:
@@ -103,8 +105,11 @@ class DurableApprovalStore:
         requester: str,
         scope: str,
         binding_hash: str,
+        expires_at: float | None = None,
         now: float | None = None,
     ) -> bool:
+        if not isinstance(scope, str) or not scope.strip():
+            return False
         if now is None:
             check_at = self._clock_now()
         else:
@@ -128,11 +133,18 @@ class DurableApprovalStore:
         if row is None or row[7] is not None or row[8] is not None:
             return False
         try:
-            expires_at = _finite_timestamp(row[6], field_name="expires_at")
+            stored_expiry = _finite_timestamp(row[6], field_name="expires_at")
         except ValueError:
             return False
-        if expires_at <= check_at:
+        if stored_expiry <= check_at:
             return False
+        if expires_at is not None:
+            try:
+                expected_expiry = _finite_timestamp(expires_at, field_name="expires_at")
+            except ValueError:
+                return False
+            if stored_expiry != expected_expiry:
+                return False
         expected = (ref, action, parameters_hash, requester, scope, binding_hash)
         actual = tuple(row[:6])
         return actual == expected
@@ -146,6 +158,7 @@ class DurableApprovalStore:
         requester: str,
         scope: str,
         binding_hash: str,
+        expires_at: float | None = None,
         now: float | None = None,
     ) -> bool:
         """Atomically consume one active approval for its exact bound invocation.
@@ -154,6 +167,8 @@ class DurableApprovalStore:
         record is re-read, revalidated, and transitioned only while the write
         lock is held, so at most one worker can receive ``True``.
         """
+        if not isinstance(scope, str) or not scope.strip():
+            return False
         if now is None:
             check_at = self._clock_now()
         else:
@@ -178,13 +193,22 @@ class DurableApprovalStore:
                     connection.rollback()
                     return False
                 try:
-                    expires_at = _finite_timestamp(row[6], field_name="expires_at")
+                    stored_expiry = _finite_timestamp(row[6], field_name="expires_at")
                 except ValueError:
                     connection.rollback()
                     return False
-                if expires_at <= check_at or tuple(row[:6]) != expected:
+                if stored_expiry <= check_at or tuple(row[:6]) != expected:
                     connection.rollback()
                     return False
+                if expires_at is not None:
+                    try:
+                        expected_expiry = _finite_timestamp(expires_at, field_name="expires_at")
+                    except ValueError:
+                        connection.rollback()
+                        return False
+                    if stored_expiry != expected_expiry:
+                        connection.rollback()
+                        return False
                 cursor = connection.execute(
                     """
                     UPDATE ai_approval_records

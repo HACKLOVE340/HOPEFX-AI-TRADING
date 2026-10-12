@@ -662,6 +662,7 @@ export const aiCoreApi = {
   generate:       (payload: { prompt: string; role?: string; label?: string }) =>
     api.post('/safe-platform/generate', payload),
   generateJobs:   ()               => api.get('/safe-platform/generate/jobs'),
+  supervisorTasks: ()              => api.get('/safe-platform/supervisor/tasks'),
   cancelGenerate: (jobId: string)  => api.post(`/safe-platform/generate/${jobId}/cancel`, {}),
 };
 
@@ -1798,13 +1799,12 @@ export const aiAssistantApi = {
    *  model on a CPU — and the backend caps a turn at CHAT_TIMEOUT_S (90 s by
    *  default), so the client allows that plus headroom. Images go to the
    *  vision chain; each is `{ media_type, data_b64 }`, at most four. */
-  send:         (message: string, sessionId?: string, images?: ChatImagePayload[], generationId?: string, hubContext?: HubChatContext) =>
+  send:         (message: string, sessionId?: string, images?: ChatImagePayload[], generationId?: string, signal?: AbortSignal) =>
                   api.post(
                     '/chat',
                     { message, session_id: sessionId, ...(images && images.length ? { images } : {}),
-                      ...(generationId ? { generation_id: generationId } : {}),
-                      ...(hubContext ? { hub_context: hubContext } : {}) },
-                    { timeout: 130_000 },
+                      ...(generationId ? { generation_id: generationId } : {}) },
+                    { timeout: 130_000, signal },
                   ),
   /** Stream the same chat path as newline-delimited events. */
   stream:       (

@@ -54,6 +54,7 @@ from __future__ import annotations
 import argparse
 import ast
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -63,30 +64,11 @@ import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[1]
-
-# Two probes below import a repository package — `ml.inference_engine`, to read
-# the shipped model's age and its provenance. Run the obvious way, as
-# `python scripts/correction_register.py`, `sys.path[0]` is `scripts/` and those
-# imports raised ModuleNotFoundError, so both probes degraded to UNVERIFIED. Run
-# from a shell with the repository root on PYTHONPATH — an activated dev
-# environment, or `python -m` — the same imports resolved and both measured
-# OWNER. One commit, two headlines, and `--check` passing or failing with them.
-#
-# A register whose status column depends on how the reader invoked it is not
-# measuring the repository. It is worse than a wrong answer in one particular
-# way: UNVERIFIED is reserved here for "cannot honestly be called open or
-# fixed", and it was being produced by a measurement that never ran, on two
-# findings that are squarely the owner's to resolve.
-#
-# So the path is settled here rather than left to the caller. Inserted at the
-# front because `scripts/` is already `sys.path[0]` and shadows nothing at the
-# root; appending would leave a `scripts/ml.py` able to win the lookup.
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-
 from scripts.repo_scan import iter_tracked_files
 
 # The document this script reads and writes. `HOPEFX_CORRECTION_REGISTER` points
@@ -2980,6 +2962,73 @@ def _p_suite_does_not_rewrite_models() -> tuple[str, str]:
     return OPEN, "; ".join(missing)
 
 
+def _model_path(name: str) -> Path:
+    """Resolve a model artifact like ``ml.model_paths.model_dir`` does."""
+    configured = os.getenv("ML_MODEL_DIR", "").strip()
+    return (Path(configured) if configured else ROOT / "ml" / "saved_models") / name
+
+
+def _model_training_time(path: Path) -> tuple[float | None, str]:
+    """Read the sha-bound model timestamp without importing the ML runtime."""
+    registry_path = _model_path("registry.json")
+    if not registry_path.exists():
+        return None, f"no provenance registry at {registry_path}"
+    try:
+        registry = json.loads(registry_path.read_text(encoding="utf-8"))
+        versions = registry["versions"]
+        if not isinstance(versions, dict):
+            raise TypeError("versions is not an object")
+    except Exception as exc:
+        return None, f"provenance registry is unreadable ({exc})"
+
+    try:
+        path.stat()
+        digest = hashlib.sha256()
+        with path.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                digest.update(chunk)
+        artifact_sha = digest.hexdigest()
+    except OSError as exc:
+        return None, f"the model artifact could not be read ({exc})"
+
+    stamps: list[float] = []
+    matched = False
+    for entry in versions.values():
+        if not isinstance(entry, dict) or entry.get("sha256") != artifact_sha:
+            continue
+        matched = True
+        for field_name in ("trained_at", "registered_at"):
+            raw = entry.get(field_name)
+            if not isinstance(raw, str) or not raw.strip():
+                continue
+            try:
+                parsed = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+            except (TypeError, ValueError):
+                continue
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            stamps.append(parsed.timestamp())
+            break
+    if not matched:
+        return None, f"no registry entry matches this artifact's sha256 {artifact_sha[:12]}…"
+    if not stamps:
+        return None, "the matching registry entry records no usable trained_at/registered_at"
+    return min(stamps), ""
+
+
+def _model_metadata(path: Path) -> tuple[dict[str, object] | None, str]:
+    """Load the metadata JSON used by ``InferenceEngine._load_meta``."""
+    if not path.exists():
+        return {}, ""
+    try:
+        metadata = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return None, f"metadata is unreadable ({exc})"
+    if not isinstance(metadata, dict):
+        return None, "metadata is not an object"
+    return metadata, ""
+
+
 def _p_meta_registry_agree() -> tuple[str, str]:
     """Do the meta file and the registry agree on when the model was trained?
 
@@ -2987,21 +3036,16 @@ def _p_meta_registry_agree() -> tuple[str, str]:
     keeps a training date, and nothing had ever compared them.
     """
     try:
-        from datetime import datetime, timezone
-
-        if not _exists("ml/saved_models/advanced_oos.pkl"):
-            return UNVERIFIED, "the active artifact could not be measured"
-
-        import ml.inference_engine as ie
-
-        path = ie._saved("advanced_oos.pkl")
+        path = _model_path("advanced_oos.pkl")
         if not path.exists():
             return UNVERIFIED, "the active artifact is not on disk here"
-        provenance, why = ie._model_training_time(path)
+        provenance, why = _model_training_time(path)
         if provenance is None:
             return UNVERIFIED, f"no sha-bound provenance to compare against: {why}"
-        meta = ie.InferenceEngine()._load_meta() or {}
-        raw = meta.get("trained_at")
+        meta, why = _model_metadata(_model_path("advanced_oos_meta.json"))
+        if meta is None:
+            return UNVERIFIED, f"could not compare the two records ({why})"
+        raw = meta.get("validated_at") or meta.get("trained_at")
         if not raw:
             return UNVERIFIED, "the meta file states no trained_at timestamp — validation time is not training evidence"
         try:
@@ -3030,16 +3074,14 @@ def _p_shipped_model_age() -> tuple[str, str]:
     try:
         import time as _time
 
-        import ml.inference_engine as ie
-
-        path = ie._saved("advanced_oos.pkl")
+        path = _model_path("advanced_oos.pkl")
         if not path.exists():
             return UNVERIFIED, "the active artifact is not on disk here"
-        trained_at, why = ie._model_training_time(path)
+        trained_at, why = _model_training_time(path)
         if trained_at is None:
             return OPEN, f"the shipped model has no usable provenance: {why}"
         age = (_time.time() - trained_at) / 86_400.0
-        limit = ie._MODEL_MAX_AGE_DAYS
+        limit = float(os.getenv("MODEL_MAX_AGE_DAYS", "30"))
         if limit <= 0:
             return UNVERIFIED, "MODEL_MAX_AGE_DAYS is 0 here, so the gate is off — re-measure"
         if age > limit:

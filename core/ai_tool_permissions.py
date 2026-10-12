@@ -61,7 +61,11 @@ class ApprovalRef:
             raise ValueError("approval parameter hash is invalid")
         if not isinstance(self.binding_hash, str) or len(self.binding_hash) != 64:
             raise ValueError("approval binding hash is invalid")
-        if not isinstance(self.expires_at, (int, float)) or not math.isfinite(self.expires_at):
+        if (
+            isinstance(self.expires_at, bool)
+            or not isinstance(self.expires_at, (int, float))
+            or not math.isfinite(self.expires_at)
+        ):
             raise ValueError("approval expiry is invalid")
         if any(c not in "0123456789abcdef" for c in self.parameters_hash + self.binding_hash):
             raise ValueError("approval hashes must be lowercase hexadecimal")
@@ -70,6 +74,8 @@ class ApprovalRef:
                 raise ValueError(f"approval {label} is invalid")
         if not self.requester.strip():
             raise ValueError("approval requester is required")
+        if not self.scope.strip():
+            raise ValueError("approval scope is required")
 
 
 # A descriptive alias for callers that use the domain term rather than the
@@ -168,6 +174,8 @@ def authorization_binding_hash(
         raise ValueError("requester is required")
     if not isinstance(scope, str):
         raise TypeError("scope must be text")
+    if not scope.strip():
+        raise ValueError("scope is required")
     payload = {
         "action": action,
         "parameters_hash": parameters_hash(parameters),
@@ -208,7 +216,11 @@ class ToolPermissionRegistry:
         if not math.isfinite(approval_ttl_seconds) or approval_ttl_seconds <= 0:
             raise ValueError("approval TTL must be a positive finite number")
         self._version = version
-        self._permissions = {permission.tool_name: permission for permission in permissions}
+        self._permissions: dict[str, ToolPermission] = {}
+        for permission in permissions:
+            if permission.tool_name in self._permissions:
+                raise ValueError(f"duplicate tool permission: {permission.tool_name}")
+            self._permissions[permission.tool_name] = permission
         self._clock = clock
         self._approval_ttl_seconds = approval_ttl_seconds
         self._approval_store = approval_store or DurableApprovalStore.from_env(clock=clock)
@@ -234,6 +246,8 @@ class ToolPermissionRegistry:
             raise ValueError("cannot approve a disabled tool")
         if not self._requires_approval(permission):
             raise ValueError("tool does not require approval")
+        if not isinstance(scope, str) or not scope.strip():
+            raise ValueError("approval scope is required")
         ttl = self._approval_ttl_seconds if ttl_seconds is None else ttl_seconds
         if not math.isfinite(ttl) or ttl <= 0:
             raise ValueError("approval TTL must be a positive finite number")
@@ -277,8 +291,19 @@ class ToolPermissionRegistry:
         """Verify durable ownership and exact equality of every binding field."""
         if type(approval) is not ApprovalRef:
             return False
-        expected_params = parameters_hash(parameters)
-        expected_binding = authorization_binding_hash(tool_name, parameters, requester, scope)
+        try:
+            expected_params = parameters_hash(parameters)
+            expected_binding = authorization_binding_hash(tool_name, parameters, requester, scope)
+        except (TypeError, ValueError):
+            return False
+        if (
+            approval.action != tool_name
+            or approval.parameters_hash != expected_params
+            or approval.requester != requester
+            or approval.scope != scope
+            or not hmac.compare_digest(approval.binding_hash, expected_binding)
+        ):
+            return False
         try:
             stored_binding_matches = self._approval_store.is_active(
                 ref=approval.ref,
@@ -287,11 +312,12 @@ class ToolPermissionRegistry:
                 requester=requester,
                 scope=scope,
                 binding_hash=expected_binding,
+                expires_at=approval.expires_at,
                 now=self._clock(),
             )
-        except ApprovalStorageError:
+        except (ApprovalStorageError, TypeError, ValueError):
             return False
-        return stored_binding_matches and hmac.compare_digest(approval.binding_hash, expected_binding)
+        return stored_binding_matches
 
     def consume_approval(
         self,
@@ -326,6 +352,7 @@ class ToolPermissionRegistry:
                 requester=requester,
                 scope=scope,
                 binding_hash=expected_binding,
+                expires_at=approval.expires_at,
                 now=self._clock(),
             )
         except (ApprovalStorageError, TypeError, ValueError):
@@ -360,9 +387,11 @@ class ToolPermissionRegistry:
         if requires_approval:
             # Compatibility callers may still pass approved=True, but that is
             # deliberately not authority. Only a registry-issued, bound ref is.
-            if not isinstance(approved, ApprovalRef):
+            if type(approved) is not ApprovalRef:
                 return ToolReview(False, ("human_approval_required",), self._version)
             if parameters is None or requester is None or scope is None:
+                return ToolReview(False, ("approval_binding_required",), self._version)
+            if not isinstance(scope, str) or not scope.strip():
                 return ToolReview(False, ("approval_binding_required",), self._version)
             try:
                 valid = self.verify_approval(

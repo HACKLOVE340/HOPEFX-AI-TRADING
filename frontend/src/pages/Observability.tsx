@@ -219,7 +219,7 @@ const Observability: React.FC = () => {
                       <button
                         onClick={() => setOpenAlert(open ? null : id)}
                         aria-expanded={open}
-                        aria-label={`${open ? 'Collapse' : 'Expand'} alert ${a.message ?? id}`}
+                        aria-label={`Toggle alert ${a.message ?? id}`}
                         style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '8px 10px', background: 'transparent', border: 'none', width: '100%', textAlign: 'left', cursor: 'pointer', color: 'inherit', font: 'inherit' }}
                       >
                         <span style={{ width: 8, height: 8, borderRadius: '50%', marginTop: 6, flexShrink: 0, background: SEV_COLOR[(a.severity ?? 'info').toLowerCase()] ?? 'var(--link)' }} />

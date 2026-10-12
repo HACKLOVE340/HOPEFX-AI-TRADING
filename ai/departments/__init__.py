@@ -587,7 +587,12 @@ def _recall_handler(department: str) -> Callable[..., Any]:
     def handler(*, kind: str | None = None, limit: int = 50) -> dict[str, Any]:
         from ai.memory.store import recall
 
-        entries = recall(department, kind=kind, limit=min(int(limit), 200))
+        entries = recall(
+            department,
+            kind=kind,
+            limit=min(int(limit), 200),
+            require_durable=True,
+        )
         return {"available": True, "department": department, "count": len(entries), "entries": entries}
 
     handler.__name__ = f"recall_{department}_memory"

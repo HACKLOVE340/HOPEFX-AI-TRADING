@@ -23,61 +23,79 @@ import { cn } from '../../lib/utils';
 // ── Types (mirror backend Pydantic models) ────────────────────────────────────
 
 interface AccuracyThresholds {
-  accuracy_good: number;
-  accuracy_warn: number;
-  win_rate_good: number;
-  sharpe_good:   number;
-  sharpe_warn:   number;
-  f1_good:       number;
+  accuracy_good?: number | null;
+  accuracy_warn?: number | null;
+  win_rate_good?: number | null;
+  sharpe_good?:   number | null;
+  sharpe_warn?:   number | null;
+  f1_good?:       number | null;
 }
 
 // Default thresholds used when the API response does not include them
 // (e.g. older backend versions).  These match the backend defaults.
-const DEFAULT_THRESHOLDS: AccuracyThresholds = {
+const DEFAULT_THRESHOLDS = {
   accuracy_good: 0.60,
   accuracy_warn: 0.50,
   win_rate_good: 0.55,
   sharpe_good:   1.50,
   sharpe_warn:   0.50,
   f1_good:       0.60,
-};
+} satisfies Record<keyof AccuracyThresholds, number>;
 
 interface AccuracyResponse {
-  model_id:      string;
-  accuracy:      number;
-  precision:     number;
-  recall:        number;
-  f1:            number;
-  sharpe:        number;
-  win_rate:      number;
-  total_signals: number;
-  evaluated_at:  string;
-  note:          string;
+  model_id?:      string | null;
+  accuracy?:      number | null;
+  precision?:     number | null;
+  recall?:        number | null;
+  f1?:            number | null;
+  sharpe?:        number | null;
+  win_rate?:      number | null;
+  total_signals?: number | null;
+  evaluated_at?:  string | null;
+  note?:          string | null;
   thresholds?:   AccuracyThresholds;
 }
 
 interface ModelInfo {
-  model_id:   string;
-  name:       string;
-  available:  boolean;
-  size_kb?:   number;
-  trained_at?: string;
+  model_id?:   string | null;
+  name?:       string | null;
+  available?:  boolean | null;
+  size_kb?:    number | null;
+  trained_at?: string | null;
 }
 
 interface FeatureEntry {
-  name:       string;
-  importance: number;
+  name?:       string | null;
+  importance?: number | null;
 }
 
 interface MLHealthResponse {
-  status:         string;
-  model_loaded:   boolean;
-  model_id:       string;
-  feature_count:  number;
-  oos_accuracy?:  number;
-  last_trained_at?: string;
-  predict_count:  number;
+  status?:         string | null;
+  model_loaded?:   boolean | null;
+  model_id?:       string | null;
+  feature_count?:  number | null;
+  oos_accuracy?:   number | null;
+  last_trained_at?: string | null;
+  predict_count?:  number | null;
 }
+
+const finiteNumber = (value: number | null | undefined): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
+const formatNumber = (value: number | null | undefined, digits?: number): string => {
+  const safe = finiteNumber(value);
+  return safe === undefined ? '—' : digits === undefined ? safe.toLocaleString() : safe.toFixed(digits);
+};
+
+const formatPercent = (value: number | null | undefined, digits: number): string => {
+  const safe = finiteNumber(value);
+  return safe === undefined ? '—' : `${(safe * 100).toFixed(digits)}%`;
+};
+
+const normalizeFeatureEntries = (value: unknown): FeatureEntry[] => {
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry): entry is FeatureEntry => Boolean(entry) && typeof entry === 'object');
+};
 
 // ── Metric tile ───────────────────────────────────────────────────────────────
 
@@ -143,8 +161,10 @@ function MetricTile({
 
 // ── Feature importance bar ────────────────────────────────────────────────────
 
-function FeatureBar({ name, importance, max }: { name: string; importance: number; max: number }) {
-  const pct = max > 0 ? (importance / max) * 100 : 0;
+function FeatureBar({ name, importance, max }: { name?: string | null; importance?: number | null; max: number }) {
+  const safeImportance = finiteNumber(importance);
+  const safeMax = finiteNumber(max) ?? 0;
+  const pct = safeImportance !== undefined && safeMax > 0 ? (safeImportance / safeMax) * 100 : 0;
   const color =
     pct > 66 ? 'var(--gain)' :
     pct > 33 ? 'var(--warn)' : 'var(--focus)';
@@ -154,9 +174,9 @@ function FeatureBar({ name, importance, max }: { name: string; importance: numbe
       <span
         className="text-[10px] text-slate-400 truncate shrink-0"
         style={{ width: 140 }}
-        title={name}
+        title={name ?? 'Unknown feature'}
       >
-        {name}
+        {name ?? 'Unknown feature'}
       </span>
       <div className="flex-1 h-1.5 bg-[var(--border)] rounded-full overflow-hidden">
         <div
@@ -165,7 +185,7 @@ function FeatureBar({ name, importance, max }: { name: string; importance: numbe
         />
       </div>
       <span className="text-[10px] tabular-nums text-slate-500 shrink-0 w-10 text-right">
-        {(importance * 100).toFixed(1)}%
+        {formatPercent(importance, 1)}
       </span>
     </div>
   );
@@ -173,8 +193,9 @@ function FeatureBar({ name, importance, max }: { name: string; importance: numbe
 
 // ── Health badge ──────────────────────────────────────────────────────────────
 
-function HealthBadge({ status, loaded }: { status: string; loaded: boolean }) {
-  const ok = loaded && (status === 'ok' || status === 'healthy');
+function HealthBadge({ status, loaded }: { status?: string | null; loaded?: boolean | null }) {
+  const displayStatus = status ?? 'Unavailable';
+  const ok = loaded === true && (displayStatus === 'ok' || displayStatus === 'healthy');
   return (
     <span className={cn(
       'inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold',
@@ -183,7 +204,7 @@ function HealthBadge({ status, loaded }: { status: string; loaded: boolean }) {
         : 'bg-[var(--bear)]/10 text-[var(--bear)]',
     )}>
       <span className={cn('w-1.5 h-1.5 rounded-full', ok ? 'bg-[var(--bull)]' : 'bg-[var(--bear)]')} />
-      {ok ? 'Live' : loaded ? status : 'No model'}
+      {ok ? 'Live' : loaded === true ? displayStatus : 'No model'}
     </span>
   );
 }
@@ -279,13 +300,19 @@ function MLModelPanelInner() {
   });
 
   // Feature importances (admin-only — gracefully handles 403)
-  const featuresQ = useQuery<{ features: FeatureEntry[]; note?: string }>({
+  const featuresQ = useQuery<{ features: FeatureEntry[]; note?: string | null }>({
     queryKey: ['ml', 'features'],
     queryFn:  async () => {
       const r = await mlApi.features();
       // Backend returns { features: [...], note? } or flat array
-      const raw = r.data as FeatureEntry[] | { features: FeatureEntry[]; note?: string };
-      return Array.isArray(raw) ? { features: raw } : raw;
+      const raw = r.data as unknown;
+      if (Array.isArray(raw)) return { features: normalizeFeatureEntries(raw) };
+      if (!raw || typeof raw !== 'object') return { features: [] };
+      const payload = raw as { features?: unknown; note?: unknown };
+      return {
+        features: normalizeFeatureEntries(payload.features),
+        note: typeof payload.note === 'string' ? payload.note : undefined,
+      };
     },
     refetchInterval: 120_000,
     staleTime:       60_000,
@@ -301,14 +328,27 @@ function MLModelPanelInner() {
   const health = healthQ.data;
   // Merge API-supplied thresholds with defaults so the UI colour-coding can be
   // tuned server-side (via env vars on the backend) without a frontend deploy.
-  const t = { ...DEFAULT_THRESHOLDS, ...(acc?.thresholds ?? {}) };
+  const t = {
+    accuracy_good: finiteNumber(acc?.thresholds?.accuracy_good) ?? DEFAULT_THRESHOLDS.accuracy_good,
+    accuracy_warn: finiteNumber(acc?.thresholds?.accuracy_warn) ?? DEFAULT_THRESHOLDS.accuracy_warn,
+    win_rate_good: finiteNumber(acc?.thresholds?.win_rate_good) ?? DEFAULT_THRESHOLDS.win_rate_good,
+    sharpe_good: finiteNumber(acc?.thresholds?.sharpe_good) ?? DEFAULT_THRESHOLDS.sharpe_good,
+    sharpe_warn: finiteNumber(acc?.thresholds?.sharpe_warn) ?? DEFAULT_THRESHOLDS.sharpe_warn,
+    f1_good: finiteNumber(acc?.thresholds?.f1_good) ?? DEFAULT_THRESHOLDS.f1_good,
+  };
 
   const headerRight = health ? (
     <HealthBadge status={health.status} loaded={health.model_loaded} />
   ) : undefined;
 
   const modelCount   = modelsQ.data?.length;
-  const featureCount = featuresQ.data?.features.length;
+  const featureCount = featuresQ.data?.features?.length;
+  const accuracy     = finiteNumber(acc?.accuracy);
+  const winRate      = finiteNumber(acc?.win_rate);
+  const sharpe       = finiteNumber(acc?.sharpe);
+  const f1            = finiteNumber(acc?.f1);
+  const precision     = finiteNumber(acc?.precision);
+  const recall        = finiteNumber(acc?.recall);
 
   return (
     <Panel title="ML Model" headerRight={headerRight}>
@@ -336,52 +376,52 @@ function MLModelPanelInner() {
                     label="Accuracy"
                     to="/intelligence"
                     toHint="model intelligence"
-                    value={`${(acc.accuracy * 100).toFixed(1)}%`}
-                    color={acc.accuracy >= t.accuracy_good ? 'text-[var(--bull)]' : acc.accuracy >= t.accuracy_warn ? 'text-warn' : 'text-[var(--bear)]'}
+                    value={formatPercent(accuracy, 1)}
+                    color={accuracy === undefined ? undefined : accuracy >= t.accuracy_good ? 'text-[var(--bull)]' : accuracy >= t.accuracy_warn ? 'text-warn' : 'text-[var(--bear)]'}
                   />
                   <MetricTile
                     label="Win Rate"
                     to="/journal"
                     toHint="the trades behind it"
-                    value={`${(acc.win_rate * 100).toFixed(1)}%`}
-                    color={acc.win_rate >= t.win_rate_good ? 'text-[var(--bull)]' : 'text-warn'}
+                    value={formatPercent(winRate, 1)}
+                    color={winRate === undefined ? undefined : winRate >= t.win_rate_good ? 'text-[var(--bull)]' : 'text-warn'}
                   />
                   <MetricTile
                     label="Sharpe"
                     to="/performance"
                     toHint="risk-adjusted performance"
-                    value={acc.sharpe.toFixed(2)}
-                    color={acc.sharpe >= t.sharpe_good ? 'text-[var(--bull)]' : acc.sharpe >= t.sharpe_warn ? 'text-warn' : 'text-[var(--bear)]'}
+                    value={formatNumber(sharpe, 2)}
+                    color={sharpe === undefined ? undefined : sharpe >= t.sharpe_good ? 'text-[var(--bull)]' : sharpe >= t.sharpe_warn ? 'text-warn' : 'text-[var(--bear)]'}
                   />
                   <MetricTile
                     label="F1 Score"
                     to="/intelligence"
                     toHint="model intelligence"
-                    value={acc.f1.toFixed(3)}
-                    color={acc.f1 >= t.f1_good ? 'text-[var(--bull)]' : 'text-warn'}
+                    value={formatNumber(f1, 3)}
+                    color={f1 === undefined ? undefined : f1 >= t.f1_good ? 'text-[var(--bull)]' : 'text-warn'}
                   />
                   <MetricTile
                     label="Precision"
                     to="/intelligence"
                     toHint="model intelligence"
-                    value={`${(acc.precision * 100).toFixed(1)}%`}
+                    value={formatPercent(precision, 1)}
                   />
                   <MetricTile
                     label="Recall"
                     to="/intelligence"
                     toHint="model intelligence"
-                    value={`${(acc.recall * 100).toFixed(1)}%`}
+                    value={formatPercent(recall, 1)}
                   />
                 </div>
 
                 <div className="flex flex-col gap-1 px-2.5 py-2 bg-[var(--surface)] rounded border border-[var(--border)] text-[10px]">
                   <div className="flex justify-between">
                     <span className="text-slate-500">Model ID</span>
-                    <span className="text-slate-300 font-mono truncate max-w-[160px]">{acc.model_id}</span>
+                    <span className="text-slate-300 font-mono truncate max-w-[160px]">{acc.model_id ?? '—'}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">Total signals</span>
-                    <span className="text-slate-300 tabular-nums">{acc.total_signals.toLocaleString()}</span>
+                    <span className="text-slate-300 tabular-nums">{formatNumber(acc.total_signals)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">Evaluated</span>
@@ -392,7 +432,7 @@ function MLModelPanelInner() {
                   {health && (
                     <div className="flex justify-between">
                       <span className="text-slate-500">Predict count</span>
-                      <span className="text-slate-300 tabular-nums">{health.predict_count.toLocaleString()}</span>
+                      <span className="text-slate-300 tabular-nums">{formatNumber(health.predict_count)}</span>
                     </div>
                   )}
                 </div>
@@ -433,11 +473,16 @@ function MLModelPanelInner() {
                   <div className="flex flex-col gap-1.5 max-h-72 overflow-y-auto pr-1">
                     {(() => {
                       const sorted = [...featuresQ.data!.features]
-                        .sort((a, b) => b.importance - a.importance)
+                        .sort((a, b) => (finiteNumber(b.importance) ?? -Infinity) - (finiteNumber(a.importance) ?? -Infinity))
                         .slice(0, 20);
-                      const max = sorted[0]?.importance ?? 1;
-                      return sorted.map((f) => (
-                        <FeatureBar key={f.name} name={f.name} importance={f.importance} max={max} />
+                      const max = finiteNumber(sorted[0]?.importance) ?? 0;
+                      return sorted.map((f, index) => (
+                        <FeatureBar
+                          key={`${f.name ?? 'feature'}-${index}`}
+                          name={f.name}
+                          importance={f.importance}
+                          max={max}
+                        />
                       ));
                     })()}
                   </div>
@@ -463,20 +508,20 @@ function MLModelPanelInner() {
               <div className="flex flex-col gap-1.5">
                 {modelsQ.data.map((m) => (
                   <div
-                    key={m.model_id}
+                    key={`${m.model_id ?? 'model'}-${m.name ?? 'unknown'}`}
                     className="flex items-center gap-3 px-3 py-2 rounded bg-[var(--surface)] border border-[var(--border)]"
                   >
                     <span className={cn(
                       'w-2 h-2 rounded-full shrink-0',
-                      m.available ? 'bg-[var(--bull)]' : 'bg-[var(--border-strong)]',
+                      m.available === true ? 'bg-[var(--bull)]' : 'bg-[var(--border-strong)]',
                     )} />
                     <div className="flex-1 min-w-0">
-                      <div className="text-[11px] font-semibold text-slate-200 truncate">{m.name}</div>
-                      <div className="text-[10px] text-slate-500 font-mono truncate">{m.model_id}</div>
+                      <div className="text-[11px] font-semibold text-slate-200 truncate">{m.name ?? '—'}</div>
+                      <div className="text-[10px] text-slate-500 font-mono truncate">{m.model_id ?? '—'}</div>
                     </div>
                     <div className="flex flex-col items-end gap-0.5 shrink-0">
-                      {m.size_kb && (
-                        <span className="text-[10px] text-slate-500">{m.size_kb.toFixed(0)} KB</span>
+                      {m.size_kb != null && (
+                        <span className="text-[10px] text-slate-500">{formatNumber(m.size_kb, 0)} KB</span>
                       )}
                       {m.trained_at && (
                         <span className="text-[10px] text-slate-600">

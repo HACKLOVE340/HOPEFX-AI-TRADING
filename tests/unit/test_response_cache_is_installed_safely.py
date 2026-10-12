@@ -101,6 +101,34 @@ def test_the_gateway_serves_a_hit_for_a_declared_state():
     assert hit is not None and hit.cached is True
 
 
+def test_gateway_response_cache_isolated_by_operator_through_call_sync(monkeypatch):
+    from ai.gateway import chain
+
+    monkeypatch.setattr(chain, "_stored_config", lambda: {"llm_local_only": False})
+
+    class _Provider:
+        calls = 0
+
+        def complete(self, *, model: str, prompt: str, timeout_s: float) -> object:
+            self.calls += 1
+            return type("R", (), {"text": f"answer-{self.calls}", "tokens_in": 1, "tokens_out": 1, "cost_usd": 0.0})()
+
+    cache = ResponseCache()
+    provider = _Provider()
+    client = GatewayClient({"anthropic": provider}, cache=cache)
+    request = ModelRequest(role="reasoning", prompt="q", tool_state=STATELESS)
+
+    first = client.call_sync(request, operator="operator-a")
+    same_operator = client.call_sync(request, operator="operator-a")
+    other_operator = client.call_sync(request, operator="operator-b")
+
+    assert same_operator.cached is True
+    assert same_operator.text == first.text
+    assert other_operator.cached is False
+    assert other_operator.text != first.text
+    assert provider.calls == 2
+
+
 # ── installation: the seam that had no filler ────────────────────────────────
 
 

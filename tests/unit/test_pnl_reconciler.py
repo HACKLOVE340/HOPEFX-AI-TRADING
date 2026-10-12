@@ -117,13 +117,13 @@ class TestEvaluate:
         assert result.gate_passed is True
         assert result.rel_divergence == 0.0
 
-    def test_blocks_when_only_ledger_has_enough_trades(self, tmp_path):
-        # n_broker=-1 (unknown) but n_ledger >= min_trades — should still evaluate
+    def test_blocks_when_broker_trade_count_is_unknown(self, tmp_path):
+        # Unknown broker evidence must not be treated as a measured zero or as
+        # sufficient merely because the ledger has enough rows.
         r = _make_reconciler(tmp_path, abs_tolerance=1.0, rel_tolerance=0.01, min_trades=5)
         result = r._evaluate(100.0, 100.2, 10, -1)
-        # -1 < min_trades but ledger has enough — gate should pass
-        # (both must be < min_trades to block on insufficient data)
-        assert result.gate_passed is True
+        assert result.gate_passed is False
+        assert "insufficient" in result.reason.lower()
 
     def test_result_fields_populated(self, tmp_path):
         r = _make_reconciler(tmp_path, abs_tolerance=1.0, rel_tolerance=0.01, min_trades=5)
@@ -322,7 +322,7 @@ class TestCollectLedgerPnl:
         with patch.dict("sys.modules", {"execution.position_manager": None}):
             pnl, n = r._collect_ledger_pnl()
         assert pnl == 0.0
-        assert n == 0
+        assert n == -1  # unavailable, not measured zero
 
     def test_returns_zero_when_the_import_raises(self, tmp_path):
         r = _make_reconciler(tmp_path)
@@ -331,14 +331,14 @@ class TestCollectLedgerPnl:
         with patch.dict("sys.modules", {"execution.position_manager": broken}):
             pnl, n = r._collect_ledger_pnl()
         assert pnl == 0.0
-        assert n == 0
+        assert n == -1
 
     def test_returns_zero_when_position_manager_is_none(self, tmp_path):
         r = _make_reconciler(tmp_path)
         with patch("execution.position_manager.position_manager", None):
             pnl, n = r._collect_ledger_pnl()
         assert pnl == 0.0
-        assert n == 0
+        assert n == -1
 
     def test_sums_history_correctly(self, tmp_path):
         r = _make_reconciler(tmp_path)
@@ -383,7 +383,7 @@ class TestCollectBrokerPnl:
         r = _make_reconciler(tmp_path)
         pnl, n = await r._collect_broker_pnl(None)
         assert pnl == 0.0
-        assert n == 0
+        assert n == -1  # unavailable, not measured zero
 
     async def test_uses_get_closed_trades(self, tmp_path):
         r = _make_reconciler(tmp_path)
@@ -408,20 +408,29 @@ class TestCollectBrokerPnl:
         assert pnl == pytest.approx(42.0)
         assert n == -1  # count unknown
 
-    async def test_returns_zero_when_get_closed_trades_raises(self, tmp_path):
+    async def test_returns_unmeasured_when_get_closed_trades_raises(self, tmp_path):
         r = _make_reconciler(tmp_path)
         broker = MagicMock()
         broker.get_closed_trades = AsyncMock(side_effect=ConnectionError("timeout"))
         pnl, n = await r._collect_broker_pnl(broker)
         assert pnl == 0.0
-        assert n == 0
+        assert n == -1
+
+    async def test_closed_trade_failure_uses_account_info_fallback(self, tmp_path):
+        r = _make_reconciler(tmp_path)
+        broker = MagicMock()
+        broker.get_closed_trades = AsyncMock(side_effect=ConnectionError("timeout"))
+        broker.get_account_info = AsyncMock(return_value=MagicMock(realized_pnl=7.5))
+        pnl, n = await r._collect_broker_pnl(broker)
+        assert pnl == pytest.approx(7.5)
+        assert n == -1  # account-level evidence has no trade count
 
     async def test_returns_zero_when_broker_has_no_known_method(self, tmp_path):
         r = _make_reconciler(tmp_path)
         broker = MagicMock(spec=[])  # no get_closed_trades, no get_account_info
         pnl, n = await r._collect_broker_pnl(broker)
         assert pnl == 0.0
-        assert n == 0
+        assert n == -1
 
 
 # ── snapshot_status ───────────────────────────────────────────────────────────

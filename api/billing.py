@@ -961,9 +961,9 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
         """
         return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
-    balance = 0.0
-    frozen = 0.0
-    pending = 0.0
+    balance: float | None = None
+    frozen: float | None = None
+    pending: float | None = None
     source: str | None = None
     failures: list[str] = []
 
@@ -971,7 +971,23 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
     try:
         from core.app_state import app_state
 
-        broker = getattr(app_state, "broker", None)
+        broker = None
+        try:
+            # Prefer a broker already materialised for this authenticated
+            # account.  Never replace it with the process-wide broker when a
+            # per-account broker exists.
+            from core.account_registry import get_account_registry
+
+            broker = get_account_registry().peek(user.sub)
+        except Exception as exc:
+            logger.warning("Balance: account broker lookup failed for user=%s: %s", user.sub, exc)
+            failures.append(f"account broker: {exc}")
+        if broker is None:
+            broker = getattr(app_state, "broker", None)
+            owner = getattr(broker, "user_id", None) or getattr(broker, "_user_id", None)
+            if owner and owner != user.sub:
+                logger.warning("Balance: refusing broker owned by another account for user=%s", user.sub)
+                broker = None
         if broker is not None:
             import asyncio
 
@@ -1009,6 +1025,9 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
         wallet_manager = getattr(_app_state, "wallet_manager", None)
         if wallet_manager is not None and wallet_manager.get_wallet(user.sub) is not None:
             ledger_balance = _cents(wallet_manager.get_balance(user.sub)["total_balance"])
+            if source is None:
+                balance = ledger_balance
+                source = "wallet_ledger"
     except Exception as exc:
         logger.warning("Balance: wallet ledger lookup failed for user=%s: %s", user.sub, exc)
         failures.append(f"wallet_ledger: {exc}")
@@ -1021,17 +1040,17 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
             "; ".join(failures) or "no reason recorded",
         )
 
-    shown = _cents(balance)
+    shown = _cents(balance) if balance is not None else None
     return {
         "balance": shown,
-        "frozen": _cents(frozen),
-        "pending": _cents(pending),
+        "frozen": _cents(frozen) if frozen is not None else None,
+        "pending": _cents(pending) if pending is not None else None,
         "currency": "USD",
         # Everything below is additive. Existing callers keep reading `balance`.
         "balance_known": source is not None,
         "source": source,
         "ledger_balance": ledger_balance,
-        "sources_agree": None if (ledger_balance is None or source is None) else ledger_balance == shown,
+        "sources_agree": None if (ledger_balance is None or source is None or shown is None) else ledger_balance == shown,
     }
 
 

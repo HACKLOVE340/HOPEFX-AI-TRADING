@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import threading
 import time
+import math
 from dataclasses import dataclass, field
 from typing import Any, Final
 
@@ -80,6 +81,14 @@ class AgeingPriorityQueue:
     _lock: threading.RLock = field(default_factory=threading.RLock, init=False, repr=False)
     _sequence: int = field(default=0, init=False, repr=False)
 
+    def __post_init__(self) -> None:
+        if type(self.max_queued) is not int or self.max_queued < 1:
+            raise ValueError("max_queued must be a positive integer")
+        if isinstance(self.ageing_s, bool) or not isinstance(self.ageing_s, (int, float)):
+            raise ValueError("ageing_s must be a positive finite number")
+        if not math.isfinite(self.ageing_s) or self.ageing_s <= 0:
+            raise ValueError("ageing_s must be a positive finite number")
+
     def push(
         self,
         id: str,
@@ -98,6 +107,8 @@ class AgeingPriorityQueue:
             raise ValueError(f"unknown priority {priority!r}; expected one of {', '.join(PRIORITIES)}")
         if not operator or not operator.strip():
             raise ValueError("queued work needs an operator; an unscoped item belongs to everybody")
+        if now is not None and (isinstance(now, bool) or not isinstance(now, (int, float)) or not math.isfinite(now)):
+            raise ValueError("queue timestamp must be finite")
 
         with self._lock:
             if len(self._items) >= self.max_queued:

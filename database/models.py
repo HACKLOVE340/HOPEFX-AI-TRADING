@@ -49,7 +49,7 @@ try:
         from sqlalchemy.orm import declarative_base
     except ImportError:
         from sqlalchemy.ext.declarative import declarative_base  # SQLAlchemy < 2.0
-    from sqlalchemy.orm import relationship, sessionmaker  # noqa: F401  # pylint: disable=unused-import
+    from sqlalchemy.orm import relationship, sessionmaker, validates  # noqa: F401  # pylint: disable=unused-import
 
     SQLALCHEMY_AVAILABLE = True
 except ImportError:
@@ -2450,6 +2450,15 @@ if SQLALCHEMY_AVAILABLE:
         avatar_url = Column(String(500), nullable=True)
         timezone = Column(String(50), nullable=True, default="UTC")
         locale = Column(String(10), nullable=True, default="en")
+
+        @validates("locale")
+        def _validate_locale(self, key, value):
+            if value is None:
+                return "en"
+            if value not in ("en", "en-GB", "ar", "de", "fr", "pt", "zu"):
+                raise ValueError(f"Invalid locale: {value}. Must be one of: en, en-GB, ar, de, fr, pt, zu")
+            return value
+
         theme = Column(String(20), nullable=True, default="dark")
         notification_prefs = Column(Text, nullable=True)  # JSON
         # trading_experience: "beginner" | "intermediate" | "advanced" | "professional"

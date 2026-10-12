@@ -72,7 +72,7 @@ Use existing owners (`ai.telemetry.snapshot`, `ai.hub.capabilities.coverage`, `a
 
 - [ ] **Step 4: Add the typed frontend client method**
 
-Add `defensiveIntelligence: () => api.get('/ai-core/defensive-intelligence')` and a matching TypeScript response type local to `AICore.tsx` or a focused `frontend/src/components/ai/aiCoreTypes.ts` module.
+Add `defensiveIntelligence: () => api.get('/ai-core/defensive-intelligence')` and a matching TypeScript response type local to `AICore.tsx` or a focused `frontend/src/components/ai/DefensiveIntelligencePanel.tsx` module.
 
 - [ ] **Step 5: Run the backend and frontend focused tests and confirm they pass**
 
@@ -89,16 +89,15 @@ git commit -m "feat: expose defensive intelligence through AI Core"
 
 **Files:**
 - Modify: `frontend/src/pages/AICore.tsx`
-- Create: `frontend/src/components/ai/DefensiveIntelligencePanel.tsx`
-- Create: `frontend/src/components/ai/CapabilityReadinessPanel.tsx`
+- Modify: `frontend/src/components/ai/DefensiveIntelligencePanel.tsx`
 - Modify: `frontend/src/test/ai_core_page.test.tsx`
-- Create: `frontend/src/test/ai_core_defensive_panels.test.tsx`
+- Modify: `frontend/src/test/ai_core_defensive_panels.test.tsx`
 
 **Interfaces:**
 - `DefensiveIntelligencePanel` consumes the Task 1 response and renders detector health, robust-baseline explanation, provenance envelope, model artifact/d drift/calibration state, and explicit unmeasured reasons.
-- `CapabilityReadinessPanel` consumes the same response and renders `catalogued`, `review_required`, `installed`, `healthy`, `authorized_for_context`, and `blocked_or_unavailable` without converting state labels into permissions.
-- Both panels render loading, error, empty, degraded, and reduced-motion-safe states using existing `PanelSkeleton`, `ErrorBanner`, `EmptyState`, `PageShell`, and AI Core tokens.
-- Wire them into the existing `Overview`, `Model chain`, and `Governance` tabs. Do not add a new top-level route or remove existing tabs.
+- `DefensiveIntelligencePanel` consumes the same response and renders capability/readiness state without converting state labels into permissions.
+- The panel renders loading, error, empty, degraded, and reduced-motion-safe states using existing `PanelSkeleton`, `ErrorBanner`, `EmptyState`, `PageShell`, and AI Core tokens.
+- Wire it into the existing `Overview`, `Model chain`, and `Governance` tabs. Do not add a new top-level route or remove existing tabs.
 
 - [ ] **Step 1: Write failing component tests**
 
@@ -135,7 +134,7 @@ Run: `cd frontend && npx vitest run src/test/ai_core_page.test.tsx src/test/ai_c
 - [ ] **Step 6: Commit**
 
 ```bash
-git add frontend/src/pages/AICore.tsx frontend/src/components/ai/DefensiveIntelligencePanel.tsx frontend/src/components/ai/CapabilityReadinessPanel.tsx frontend/src/test/ai_core_page.test.tsx frontend/src/test/ai_core_defensive_panels.test.tsx
+git add frontend/src/pages/AICore.tsx frontend/src/components/ai/DefensiveIntelligencePanel.tsx frontend/src/test/ai_core_page.test.tsx frontend/src/test/ai_core_defensive_panels.test.tsx
 git commit -m "feat: wire evidence and capability panels into AI Core"
 ```
 
@@ -193,7 +192,7 @@ git commit -m "feat: show bounded agent reasoning in AI Core"
 - Create: `frontend/src/components/ai/DefenderContextPanel.tsx`
 - Modify: `frontend/src/pages/AuditLog.tsx` only if an existing shared audit component accepts a new filtered source
 - Modify: `frontend/src/test/ai_core_page.test.tsx`
-- Create: `frontend/src/test/defender_context_panel.test.tsx`
+- Extend: `frontend/src/test/ai_core_defensive_panels.test.tsx`
 
 **Interfaces:**
 - `DefenderContextPanel` renders MITRE ATT&CK, NIST CSF, OWASP, Diamond Model, and historical case-study references as defensive context cards inside the AI Core Presence/Overview workspace.
@@ -213,7 +212,7 @@ it('keeps defensive references inside the AI Core workspace', async () => {
 
 - [ ] **Step 2: Run the test and confirm the panel is absent**
 
-Run: `cd frontend && npx vitest run src/test/defender_context_panel.test.tsx`
+Run: `cd frontend && npx vitest run src/test/ai_core_defensive_panels.test.tsx`
 
 - [ ] **Step 3: Implement the panel and guarded links**
 
@@ -221,12 +220,12 @@ Reuse `PageShell`, `InstrumentSurface`, route descriptions, and the established 
 
 - [ ] **Step 4: Run route reachability and page-shell tests**
 
-Run: `cd frontend && npx vitest run src/test/nav_hub_reachability.test.ts src/test/page_surface_dresses_every_route.test.tsx src/test/no_page_is_a_dead_end.test.tsx src/test/defender_context_panel.test.tsx`
+Run: `cd frontend && npx vitest run src/test/nav_hub_reachability.test.ts src/test/page_surface_dresses_every_route.test.tsx src/test/no_page_is_a_dead_end.test.tsx src/test/ai_core_defensive_panels.test.tsx`
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add frontend/src/pages/AICore.tsx frontend/src/components/ai/DefenderContextPanel.tsx frontend/src/test/defender_context_panel.test.tsx
+git add frontend/src/pages/AICore.tsx frontend/src/components/ai/DefenderContextPanel.tsx frontend/src/test/ai_core_defensive_panels.test.tsx
 # Include AuditLog only if its shared contract was actually changed.
 git commit -m "feat: add grounded defensive context to AI Core"
 ```
@@ -283,7 +282,7 @@ Run: `pytest tests/unit/test_ai_core_defensive_intelligence.py tests/unit/test_a
 
 - [ ] **Step 2: Run frontend focused tests**
 
-Run: `cd frontend && npx tsc --noEmit && npx vitest run src/test/ai_core_page.test.tsx src/test/ai_core_defensive_panels.test.tsx src/test/bounded_agent_trace.test.tsx src/test/defender_context_panel.test.tsx src/test/nav_hub_reachability.test.ts src/test/route_guards.test.tsx`.
+Run: `cd frontend && npx tsc --noEmit && npx vitest run src/test/ai_core_page.test.tsx src/test/ai_core_defensive_panels.test.tsx src/test/bounded_agent_trace.test.tsx src/test/nav_hub_reachability.test.ts src/test/route_guards.test.tsx`.
 
 - [ ] **Step 3: Run repository ratchets and formatting/lint checks**
 

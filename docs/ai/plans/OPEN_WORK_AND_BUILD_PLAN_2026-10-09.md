@@ -1,6 +1,6 @@
 # Open work and build plan — 2026-10-09
 
-Status: **planning document. Nothing in this file has been fixed or built.** Every item lists its current state, what the owner must decide, and how it would be done once approved. The sources are `docs/audit/REMAINING_WORK_2026-10-09.md` (the register), `docs/ai/plans/QUANT_AI_UPGRADE_PLAN_2026-10-09.md`, `docs/ai/REQUEST_LOG_2026-10-09.md`, and ADRs 0023 and 0024.
+Status: **historical planning snapshot authored 2026-10-09. At authoring, nothing in this file had been fixed or built.** Subsequent arena branch merges are not recorded as completion of every item here; this file remains the owner-gated plan and must not be read as current release evidence. Every item lists its state at authoring, what the owner must decide, and how it would be done once approved. The sources are `docs/audit/REMAINING_WORK_2026-10-09.md` (the register), `docs/ai/plans/QUANT_AI_UPGRADE_PLAN_2026-10-09.md`, `docs/ai/REQUEST_LOG_2026-10-09.md`, and ADRs 0023 and 0024.
 
 ## 0. Rules for doing this work
 

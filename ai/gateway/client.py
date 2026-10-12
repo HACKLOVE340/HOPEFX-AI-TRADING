@@ -280,7 +280,7 @@ class GatewayClient:
         # Screening still runs first: a prompt the guardrail rejects must be
         # rejected whether or not something like it was asked before.
         cache_model = self._cache_model(request.role)
-        hit = self._cache_lookup(request, cache_model)
+        hit = self._cache_lookup(request, cache_model, operator=operator)
         if hit is not None:
             self._audit_cache_hit(request, operator, cache_model)
             return hit
@@ -413,7 +413,7 @@ class GatewayClient:
                 downgraded_from=chain_legs[0].model if leg != chain_legs[0] else None,
                 downgrade_reason=attempts[0]["reason"] if leg != chain_legs[0] else None,
             )
-            self._cache_store(request, served)
+            self._cache_store(request, served, operator=operator)
             return served
 
         self._audit(request, operator, attempts, None, None, started, 0.0, 0, 0)
@@ -473,7 +473,7 @@ class GatewayClient:
         screen_input(request.prompt)
 
         cache_model = self._cache_model(request.role)
-        hit = self._cache_lookup(request, cache_model)
+        hit = self._cache_lookup(request, cache_model, operator=operator)
         if hit is not None:
             self._audit_cache_hit(request, operator, cache_model)
             # One piece. A cached answer has no arrival to follow, and pretending
@@ -733,7 +733,7 @@ class GatewayClient:
                 downgraded_from=primary_leg.model if primary_leg is not None and leg != primary_leg else None,
                 downgrade_reason=attempts[0]["reason"] if primary_leg is not None and leg != primary_leg else None,
             )
-            self._cache_store(request, response)
+            self._cache_store(request, response, operator=operator)
             if on_complete is not None:
                 on_complete(response)
         return completed, False
@@ -900,7 +900,7 @@ class GatewayClient:
             return ""
         return f"{request.tool_state}|img:{fingerprint}"
 
-    def _cache_lookup(self, request: ModelRequest, cache_model: str) -> ModelResponse | None:
+    def _cache_lookup(self, request: ModelRequest, cache_model: str, *, operator: str = "") -> ModelResponse | None:
         if self._cache is None or not cache_model:
             return None
         try:
@@ -909,6 +909,7 @@ class GatewayClient:
                 model=cache_model,
                 tool_state=self._cache_state(request),
                 max_age_s=request.max_cache_age_s,
+                scope=operator,
             )
         except Exception:  # a cache fault must never fail a call
             logger.exception("ai.gateway: cache lookup failed; treating as a miss")
@@ -926,7 +927,7 @@ class GatewayClient:
             attempts=({"provider": hit.provider, "model": hit.model, "reason": "cache_hit"},),
         )
 
-    def _cache_store(self, request: ModelRequest, response: ModelResponse) -> None:
+    def _cache_store(self, request: ModelRequest, response: ModelResponse, *, operator: str = "") -> None:
         """Store a served answer. Only a served answer ever gets here."""
         if self._cache is None or not response.text:
             return
@@ -935,6 +936,7 @@ class GatewayClient:
                 prompt=request.prompt,
                 model=response.model,
                 tool_state=self._cache_state(request),
+                scope=operator,
                 value=response,
             )
         except Exception:  # a cache fault must never fail a call

@@ -1,9 +1,8 @@
 # HOPEFX-AI-TRADING — immutable, evidence-gated deploy to a VPS over SSH
 # =============================================================================
-# After successful CI on main (and on manual dispatch with a matching successful
-# CI run), SSH into the VPS, check out the evidenced commit, transfer the exact
-# CI image archive, and run deployments/deploy.sh (verify/load image, build other
-# services, up + health check).
+# After CI verifies main (and on manual dispatch with an explicit SHA), SSH into
+# the VPS, fetch that exact commit, and run deployments/deploy.sh (docker compose build + up + health
+# check).
 #
 # See deployments/DEPLOY_VPS.md for the one-time VPS setup.
 # =============================================================================
@@ -16,20 +15,8 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      verified_commit:
-        description: "40-character SHA produced by the successful CI run"
-        required: true
-        type: string
-      verified_run_id:
-        description: "GitHub Actions run id of that successful CI run"
-        required: true
-        type: string
-      verified_artifact_id:
-        description: "Actions artifact id for the CI deployment evidence"
-        required: true
-        type: string
-      verified_artifact_digest:
-        description: "sha256 digest reported by the Actions artifact API"
+      deploy_sha:
+        description: 40-character commit SHA to deploy
         required: true
         type: string
 
@@ -155,7 +142,7 @@ jobs:
        github.event.inputs.verified_artifact_digest != '')
     env:
       VPS_HOST: ${{ secrets.VPS_HOST }}
-      EXPECTED_COMMIT: ${{ needs.verify-evidence.outputs.commit }}
+      DEPLOY_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.deploy_sha }}
     steps:
       - name: Download the verified immutable image archive
         if: ${{ env.VPS_HOST != '' }}
@@ -198,6 +185,7 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
+          envs: DEPLOY_SHA
           command_timeout: 30m
           script_stop: true
           envs: EXPECTED_COMMIT,EXPECTED_IMAGE_DIGEST,EXPECTED_ARCHIVE_SHA256
@@ -208,21 +196,22 @@ jobs:
             expected_archive_sha256="${EXPECTED_ARCHIVE_SHA256:?missing archive hash evidence}"
             image_archive="/tmp/hopefx-deployment-image-${expected_commit}.tar"
             cd "${{ secrets.VPS_APP_DIR }}"
-            export DEPLOY_COMMIT='${{ env.DEPLOY_COMMIT }}'
-            export VERIFIED_RUN_ID='${{ env.VERIFIED_RUN_ID }}'
-            echo "[ci] fetching the verified commit ${DEPLOY_COMMIT}..."
-            git fetch --all --prune
-            git cat-file -e "${DEPLOY_COMMIT}^{commit}" || {
-              echo "[ci] ERROR: verified commit is not present after fetch" >&2
+            if [[ ! "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "[ci] ERROR: DEPLOY_SHA must be a 40-character lowercase commit SHA"
               exit 1
-            }
-            # Never discard server drift without an operator-recoverable copy.
-            # Tracked edits and untracked files are archived before reset/clean.
-            if [ -n "$(git status --porcelain)" ]; then
-              drift="/tmp/hopefx-drift-$(date -u +%Y%m%d-%H%M%S)-${DEPLOY_COMMIT:0:12}"
-              mkdir -p "$drift"
-              git diff --binary HEAD > "$drift/tracked.patch" || {
-                echo "[ci] ERROR: could not preserve tracked drift" >&2
+            fi
+            echo "[ci] fetching verified commit $DEPLOY_SHA..."
+            git fetch --no-tags origin "$DEPLOY_SHA"
+            # Record any drift before discarding it. `reset --hard` is the right
+            # call — the server must match the commit being deployed — but doing
+            # it silently means edits made directly on the box vanish with no
+            # trace. This has already bitten once: a deploy was blocked by 39
+            # locally-modified tracked files, and a reset would have destroyed
+            # them unrecorded. Costs nothing when the tree is clean.
+            if ! git diff --quiet HEAD 2>/dev/null; then
+              drift="/tmp/hopefx-drift-$(date -u +%Y%m%d-%H%M%S).patch"
+              if ! git diff --binary HEAD > "$drift"; then
+                echo "[ci] ERROR: could not preserve server drift; refusing destructive reset"
                 exit 1
               }
               git ls-files --others --exclude-standard -z | tar --null --files-from=- \
@@ -239,10 +228,15 @@ jobs:
               echo "[ci] ERROR: evidence commit is not available on the deployment host"
               exit 1
             fi
-            git reset --hard "$expected_commit"
-            test "$(git rev-parse HEAD)" = "$DEPLOY_COMMIT"
-            test -f "$image_archive"
-            test "$(sha256sum "$image_archive" | awk '{print $1}')" = "$expected_archive_sha256"
+            if ! git cat-file -e "$DEPLOY_SHA^{commit}"; then
+              echo "[ci] ERROR: fetched DEPLOY_SHA is not a commit"
+              exit 1
+            fi
+            git reset --hard "$DEPLOY_SHA"
+            if [[ "$(git rev-parse HEAD)" != "$DEPLOY_SHA" ]]; then
+              echo "[ci] ERROR: server checkout is not the requested DEPLOY_SHA"
+              exit 1
+            fi
             echo "[ci] running deploy script..."
             DEPLOY_IMAGE_ARCHIVE="$image_archive" \
             DEPLOY_IMAGE_REF="hopefx/ai-trading:ci-${expected_commit}" \

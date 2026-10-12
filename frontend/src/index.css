@@ -41,6 +41,10 @@
    */
   :root,
   [data-theme="dark"] {
+    /* App layer contract; chart internals use their own local stacking context. */
+    --z-mobile-backdrop: 30;
+    --z-chrome:          40;
+    --z-support:         1200;
     --bg:            #0e1013;
     --surface:       #14171b;
     --raised:        #1a1e24;
@@ -767,13 +771,14 @@
     background: var(--surface, #1e293b);
     position: sticky;
     top: 0;
-    z-index: 40;
+    z-index: var(--z-chrome);
     flex-shrink: 0;
   }
 
   /* ── Sidebar overlay backdrop ── */
   .sidebar-backdrop {
-    @apply fixed inset-0 bg-black/60 z-30;
+    @apply fixed inset-0 bg-black/60;
+    z-index: var(--z-mobile-backdrop);
     backdrop-filter: blur(2px);
     -webkit-backdrop-filter: blur(2px);
   }
@@ -1110,7 +1115,7 @@
 .support-launcher {
   position: fixed;
   right: 20px;
-  z-index: 1200;
+  z-index: var(--z-support);
   width: 56px;
   height: 56px;
   border-radius: 50%;
@@ -1150,7 +1155,7 @@
 .support-sliver {
   position: fixed;
   right: 0;
-  z-index: 1200;
+  z-index: var(--z-support);
   width: 6px;
   height: 72px;
   padding: 0;
@@ -1180,7 +1185,7 @@
 .support-panel {
   position: fixed;
   right: 20px;
-  z-index: 1200;
+  z-index: var(--z-support);
   width: min(380px, calc(100vw - 40px));
   height: min(560px, calc(100vh - 130px));
   background: var(--surface);

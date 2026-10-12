@@ -17,12 +17,16 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import React from 'react';
 import { useStore } from '../store';
 import PositionDetail from '../pages/PositionDetail';
 
+const positionsMock = vi.fn();
+vi.mock('../hooks/useApi', () => ({
+  tradingApi: { positions: () => positionsMock() },
+}));
 vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: vi.fn(() => ({ send: vi.fn() })) }));
 
 const GOLD = {
@@ -50,6 +54,7 @@ function renderAt(id: string) {
 }
 
 beforeEach(() => {
+  positionsMock.mockResolvedValue({ data: [] });
   useStore.setState({ positions: [GOLD] } as never);
 });
 
@@ -91,10 +96,28 @@ describe('position detail', () => {
     expect(screen.getByText(/the downside is unbounded/)).toBeTruthy();
   });
 
-  it('does not invent a position for an id that is not open', () => {
+  it('does not invent a position for an id that is not open', async () => {
     renderAt('P-0000');
-    expect(screen.getByText('That position is not open')).toBeTruthy();
-    expect(screen.getByText(/Nothing open matches P-0000/)).toBeTruthy();
+    expect(screen.getByText('Checking this position')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('That position is not open')).toBeTruthy());
+    expect(screen.getByText(/No open position matches P-0000/)).toBeTruthy();
+  });
+
+  it('does not call a missing store record closed while the account lookup is pending', () => {
+    positionsMock.mockReturnValue(new Promise(() => undefined));
+    renderAt('P-0000');
+    expect(screen.getByText('Checking this position')).toBeTruthy();
+    expect(screen.queryByText('That position is not open')).toBeNull();
+  });
+
+  it('distinguishes forbidden and failed position reads from closed/not-found', async () => {
+    positionsMock.mockRejectedValueOnce({ response: { status: 403 } });
+    renderAt('P-0000');
+    expect(await screen.findByText('Position access is not permitted')).toBeTruthy();
+
+    positionsMock.mockRejectedValueOnce({ response: { status: 500 } });
+    renderAt('P-0001');
+    await waitFor(() => expect(screen.getAllByText('Position could not be loaded').length).toBeGreaterThan(0));
   });
 
   it('keeps the ticket shortcut the row used to be, as a named action', () => {

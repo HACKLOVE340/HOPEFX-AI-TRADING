@@ -173,7 +173,7 @@ def interrupted(record: JobRecord) -> JobRecord:
 class JobStore(Protocol):
     """Somewhere a job record survives the process."""
 
-    def write(self, record: JobRecord) -> None: ...
+    def write(self, record: JobRecord) -> bool: ...
 
     def read_for(self, operator: str) -> list[JobRecord]: ...
 
@@ -192,8 +192,9 @@ class InMemoryJobStore:
         self._by_operator: dict[str, dict[str, Any]] = {}
         self._extra: dict[str, list[Any]] = {}
 
-    def write(self, record: JobRecord) -> None:
+    def write(self, record: JobRecord) -> bool:
         self._by_operator.setdefault(record.operator, {})[record.id] = record.as_dict()
+        return True
 
     def put_raw(self, operator: str, payload: Any) -> None:
         """Store something that is not a valid record, to prove one bad entry
@@ -235,12 +236,13 @@ class RedisJobStore:
     def __init__(self, client: Any) -> None:
         self._client = client
 
-    def write(self, record: JobRecord) -> None:
+    def write(self, record: JobRecord) -> bool:
         key = _KEY.format(operator=record.operator)
         self._client.hset(key, record.id, json.dumps(record.as_dict(), default=str))
         # Refreshed on every write, so an operator still working keeps their
         # history and one who stopped a week ago does not.
         self._client.expire(key, _TTL_S)
+        return True
 
     def read_for(self, operator: str) -> list[JobRecord]:
         raw = self._client.hgetall(_KEY.format(operator=operator)) or {}

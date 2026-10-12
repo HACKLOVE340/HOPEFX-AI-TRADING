@@ -160,6 +160,13 @@ runs = "ai/gateway/client.py:GatewayClient.call_sync"
 evidence = "tests/unit/test_ai_cache.py"
 injected = "Advance the clock past max_cache_age_s before TTL expiry: the gateway calls the live provider and records age_exceeded. Make the primary vendor time out: the answer names its model and the reason, retained for a cached fallback."
 
+[[gate]]
+id = "ai_response_cache_operator_isolation"
+kind = "runtime_guard"
+runs = "ai/gateway/client.py:GatewayClient.call_sync"
+evidence = "tests/unit/test_response_cache_is_installed_safely.py::test_gateway_response_cache_isolated_by_operator_through_call_sync"
+injected = "Use one shared ResponseCache and send the same explicitly stateless prompt as operator A, repeat it as A, then send it as operator B. A's repeat must be served from cache; B must invoke the provider and receive a distinct response. Removing operator scope from gateway cache reads/writes makes B receive A's cached answer."
+
 # Runtime guard (outside the script-gate census): the gateway re-reads the
 # durable egress policy on every model selection. An outage cannot turn a saved
 # local-only restriction into hosted fallbacks.
