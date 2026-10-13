@@ -256,7 +256,10 @@ async def device_capability(device_id: str, user: TokenPayload = Depends(_admin)
                 "operation": spec.name,
                 "authority": spec.authority.value,
                 "state": report.get("capability", "unsupported"),
-                "reason": report.get("capability_reason") or report.get("reason"),
+                # The capability's own cause first, then the scope sentence: a device
+                # enrolled to another account has no capability state to report, and
+                # `null` there would read as "no reason" rather than "not yours".
+                "reason": report.get("capability_reason") or report.get("scope_reason") or report.get("reason"),
                 "scope": report.get("scope"),
             }
         )

@@ -374,6 +374,33 @@ runs = "scripts/pre_commit_healer.py"
 evidence = "tests/unit/test_pre_commit_healer_docstrings.py"
 injected = "A real hardcoded placeholder is still blocked, while exempt docstring shapes are not"
 
+[[gate]]
+id = "undefined_name_sweep"
+kind = "runtime_guard"
+runs = "ruff check --select F821 over the production tree (2 502 files; .venv, node_modules, static, frontend and audit-2026-10 excluded)"
+evidence = "tests/unit/test_no_module_uses_an_undefined_name.py::test_no_module_uses_a_name_it_does_not_define; tests/unit/test_no_module_uses_an_undefined_name.py::test_the_sweep_examines_the_whole_tree; tests/unit/test_no_module_uses_an_undefined_name.py::test_the_sweep_reports_a_missing_name_in_a_scratch_file"
+injected = "Measured on the untouched tree rather than injected: at 2c44b25 the same sweep reports 11 findings in 4 files, and the three tests above were copied into that pristine worktree and observed failing — the sweep on its 11 real findings, both clock tests on NameError, and the repository's own memory-provenance test with them. The control cannot pass vacuously: one test asserts the examined population is at least 2 000 files, so a broadened exclude reads as a failure rather than as clean, and another writes a scratch module calling a name nobody defined and requires the same invocation to report F821 for it."
+
+[[gate]]
+id = "operator_memory_has_a_working_write_door"
+kind = "runtime_guard"
+runs = "ai/memory/tiers.py:remember; ai/memory/tiers.py:MEMORY_ENTRY_VERSION; ai/memory/tiers.py:rows_to_envelopes"
+evidence = "tests/unit/test_memory_provenance.py::test_memory_tier_entries_receive_migration_safe_provenance; tests/unit/test_chat_memory_writers.py; tests/unit/test_memory_governance_boundaries.py; tests/unit/test_operator_memory_durability.py"
+injected = "Observed in the field rather than injected: every call to remember() raised NameError because tenant_id, scope and version were referenced in the body and never parameters, which left 54 tests across seven operator-memory suites failing on the untouched tree (47 on this one root cause). The contract was not chosen here — the repository's own provenance test asserts tenant, scope, version and a content digest on the returned entry, and the reader already fell back with the same expressions, so the defaults are the module's own. After the repair: 125 passed in those suites, and the same test observed failing in the pristine worktree."
+
+[[gate]]
+id = "paper_clock_preserves_a_running_stamp"
+kind = "runtime_guard"
+runs = "brokers/oanda_paper_clock.py:OandaPaperClock.maybe_start"
+evidence = "tests/unit/test_a_verified_stamp_is_read_not_guessed.py::test_a_running_stamp_is_preserved_rather_than_rewritten; tests/unit/test_a_verified_stamp_is_read_not_guessed.py::test_the_hash_masked_id_is_not_unmasked_in_the_log; tests/unit/test_oanda_paper_clock_full.py::TestUnverifiedStampIsIgnored::test_maybe_start_replaces_unverified_stamp_and_restarts_clock"
+injected = "The defect is the injected case: on the untouched tree the already-running branch logged an undefined name and raised instead of returning False, so both new tests fail there with NameError while the fix-independent assertions in the same file pass; the same file measured 4 failed / 32 passed in that worktree. Repairing the name exposed a second defect in the neighbour branch, measured rather than argued: the unverified-stamp path discarded the stamp but kept its started_utc, and live_gate_opens is that timestamp plus the target, so a seed file could open the live gate on the day it was written — the same suite then measured 1 failed / 35 passed, and 36 passed once the start time is discarded with the stamp. The first new test asserts the run is preserved (the returned value and the unchanged started_utc), the second that the log cannot print more of the account than the stamp itself holds: the stamp stores it masked, and the repair reads it from the stamp rather than from the caller's argument."
+
+[[gate]]
+id = "ai_job_runner_capacity_is_readable"
+kind = "runtime_guard"
+runs = "ai/jobs/runner.py:configured_max_concurrent; ai/jobs/runner.py:get_runner"
+evidence = "tests/unit/test_concurrent_ai_jobs.py; tests/unit/test_ai_core_jobs.py"
+injected = "The untouched tree fails four of these tests with NameError: get_runner() is the single entry point for the AI job runner and it calls configured_max_concurrent(), which used os.getenv with no os import, so no job could be submitted at all. Repaired and re-measured live: the default is 4, HOPEFX_AI_MAX_CONCURRENT=8 is honoured, and 99 or garbage falls back to 4 inside the 1..24 bound; a job submitted through get_runner() ran to succeeded and returned its result. 21/21 in the suite."
 [baseline]
 # Gates with no injection evidence, as at adoption. May only fall.
 unproven_count = 0

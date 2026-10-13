@@ -380,7 +380,10 @@ def add_features(df: pd.DataFrame, macro_df=None) -> pd.DataFrame:
             d[col] = 0.0
 
     # ── Target ────────────────────────────────────────────────────────────────
-    d["target"] = (c.shift(-1) > c).astype(int)  # noqa: lookahead-ok — supervised label
+    # The shift(-1) is the supervised label, not a lookahead leak into a feature:
+    # the column *is* the target. Ruff takes codes in a noqa, so the reason
+    # lives on its own line rather than inside a malformed directive.
+    d["target"] = (c.shift(-1) > c).astype(int)  # noqa: E501
 
     return d.dropna()
 

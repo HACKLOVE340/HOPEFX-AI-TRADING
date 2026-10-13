@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -295,8 +296,7 @@ class TestTheGateItselfCanFail:
 
     GATE = REPO_ROOT / "scripts" / "ci" / "gate_frontend_artifact.py"
 
-    def _run(self, root: Path) -> "subprocess.CompletedProcess[str]":
-        import subprocess
+    def _run(self, root: Path) -> subprocess.CompletedProcess[str]:
         import sys as _sys
 
         return subprocess.run(

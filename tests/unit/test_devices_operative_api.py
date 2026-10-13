@@ -36,7 +36,7 @@ from fastapi.testclient import TestClient
 
 from ai.policy import roles as policy
 from api.auth import TokenPayload, get_current_user
-from api.devices import DeviceRuntime, configure_runtime, reset_runtime, router
+from api.devices import DeviceRuntime, configure_runtime, get_runtime, reset_runtime, router
 from api.superadmin._shared import require_superadmin_2fa
 from devices.catalog_defaults import default_registry
 from devices.dispatch import Dispatcher
@@ -269,6 +269,59 @@ def test_the_inventory_labels_evidence_rather_than_asserting_devices() -> None:
     )["parameters"]
     assert {p["name"] for p in job_types} >= {"job_type", "approval_ref"}
     assert job_types[0]["choices"], "the allowlist is published, not implied"
+
+
+# ── 2b. The capability read ─────────────────────────────────────────────────
+
+
+@pytest.mark.unit
+def test_the_capability_read_reports_each_operation_and_its_state() -> None:
+    _install(FakeRunner())
+    body = _client().get("/api/devices/runner:jobs/capability").json()
+    assert body["adapter_id"] == "hopefx.job_runner"
+    assert body["certification"] == "service_verified"
+    assert body["firmware_reported"] is None, "a service reports its version at handshake time, not at enrollment"
+    row = next(op for op in body["operations"] if op["operation"] == "submit_job")
+    assert row["state"] == "ready", "the live handshake is what makes it ready"
+    assert "hopefx-job-runner/1.0" in row["reason"]
+    assert row["scope"] == "allowed"
+
+
+@pytest.mark.unit
+def test_the_capability_read_of_an_unknown_device_is_404_and_says_what_that_means() -> None:
+    _install(FakeRunner())
+    response = _client().get("/api/devices/some:other-device/capability")
+    assert response.status_code == 404
+    assert "not enrolled" in response.json()["detail"]
+
+
+@pytest.mark.unit
+def test_the_capability_read_of_another_accounts_device_reports_scope_not_capability() -> None:
+    """A device that is not yours does not get its capability state reported back."""
+    _install(FakeRunner())
+    from datetime import datetime, timedelta, timezone
+
+    from devices.authority import Enrollment
+
+    runtime = get_runtime()
+    now = datetime.now(timezone.utc)
+    runtime.registry.enroll(
+        Enrollment(
+            device_id="others:light",
+            adapter_id="simulator.dimmable_light",
+            owner="mallory",
+            fingerprint="fp-other",
+            enrolled_at=now - timedelta(days=2),
+            model="Simulated dimmable light",
+            firmware="sim-1.0",
+        )
+    )
+    runtime.registry.bind_gateway("others:light", "gw-other")
+    body = _client().get("/api/devices/others:light/capability").json()
+    row = next(op for op in body["operations"] if op["operation"] == "turn_on")
+    assert row["scope"] == "cross_owner"
+    assert "another owner" in row["reason"]
+    assert "simulator only" not in row["reason"], "capability state must not leak for another account's device"
 
 
 # ── 3. Refusals land before the send ────────────────────────────────────────
