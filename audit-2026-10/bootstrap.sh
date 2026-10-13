@@ -200,8 +200,16 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   # by the suite, so a stale number in the report fails here rather than shipping.
   .venv/bin/python -m pytest tests/unit/test_write_route_reachability_is_measured.py -q
   .venv/bin/python audit-2026-10/inject_reachability_defects.py
+  # The in-app review surfaces (`core/review_surfaces.py`): the audit's own progress
+  # served by the application, with every prototype, frame and evidence file it can
+  # show. Its control suite asserts reachability in the ASSEMBLED app — not that the
+  # routes resolve — because the failure mode is the SPA catch-all answering first,
+  # and its deliberate-defect round includes that ordering trap.
+  .venv/bin/python -m pytest tests/unit/test_review_surfaces_are_served_in_the_app.py -q
+  .venv/bin/python audit-2026-10/inject_review_surface_defects.py
   # Frontend halves that belong to the repairs above:
   (cd frontend && npx vitest run src/test/journal_absence_is_not_a_zero.test.tsx)
+  (cd frontend && npx vitest run src/test/audit_progress_shows_the_artifacts.test.tsx)
 
 Integration tests need a Redis-protocol server. With a real one:
   redis-server --port 6379

@@ -254,6 +254,12 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/settings',       label: 'Settings',         icon: Settings, group: 'account', plan: 'free',     featureKey: 'settings'       },
 
   // ── Admin (admin + superadmin) ────────────────────────────────────────────
+  // The audit's own progress page. It is listed here for the same reason the
+  // Audit Log is: the reviewer's material should be one click from the reviewer's
+  // landing page. `hub: 'operations'` keeps the sidebar column at its curated
+  // length — it is reachable from the Operations hub, by name in search, and from the
+  // Audit Log page's own header.
+  { path: '/audit-progress', label: 'Audit Progress', icon: Microscope, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/admin',      label: 'Admin Panel',     icon: Wrench, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/audit',      label: 'Audit Log',       icon: ScrollText, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/security',   label: 'Security Operations', icon: ShieldCheck, group: 'admin', adminOnly: true, hub: 'operations' },

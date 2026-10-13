@@ -1,0 +1,272 @@
+"""The audit's review surfaces must be reachable, in-app, and derived from the artifacts.
+
+The complaint this work answers was that the platform showed *"the same work
+exactly the same thing"*: every review surface, captured frame and evidence file
+lived under ``docs/`` and ``audit-2026-10/`` with nothing in the running app
+linking to any of it. A file on disk is not a delivered surface.
+
+So the controls here are about the difference between *existing* and *reachable*,
+and between *rendering* and *reporting*:
+
+* the assembled app serves ``/review/`` itself — not the SPA's ``index.html``,
+  which is what a path claimed by nothing would return;
+* every number the page shows is read from the artifact it describes, proven by
+  changing the artifact in a throwaway copy and watching the number follow;
+* every link the page renders resolves to a real file, so a moved artifact breaks
+  a link rather than leaving a control that looks like it does something;
+* the guard against reading outside the repository holds for encoded traversals;
+* the review documents carry their **own** policy, and the application's own CSP
+  is unchanged for every other path — a review page must not be the reason the
+  platform's headers loosen.
+
+Floors are asserted rather than "greater than zero": a page that renders one row
+because the reader silently returned one row is the failure this is here to catch.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+FINDINGS = REPO_ROOT / "audit-2026-10" / "FINDINGS.md"
+PROTOTYPES = REPO_ROOT / "docs" / "audit" / "prototypes"
+DESIGN = REPO_ROOT / "audit-2026-10" / "design"
+
+#: Floors. Measured on 2026-10-13: 29 register rows, 3 prototype documents,
+#: 3 injected-defect harnesses, 10 captured frames, 20 evidence files. The floors
+#: are below the measurements on purpose — they exist to catch a reader that has
+#: stopped reading, not to freeze today's count.
+MINIMUM_FINDINGS = 25
+MINIMUM_SURFACES = 3
+MINIMUM_FRAMES = 5
+MINIMUM_LINKS_CHECKED = 8
+
+
+def register_rows() -> list[str]:
+    """The register's index rows, counted a different way from the reader's.
+
+    Deliberately not the module's own parser: a test that counts rows with the
+    code under test proves only that the code agrees with itself.
+    """
+    rows = []
+    for line in FINDINGS.read_text(encoding="utf-8").splitlines():
+        if re.match(r"^\| \d+ \|", line):
+            rows.append(line)
+    return rows
+
+
+@pytest.fixture(scope="module")
+def client():
+    """The assembled application — the one that ships, not a bare FastAPI()."""
+    import os
+
+    os.environ.setdefault("STARTUP_GATE", "false")
+    from fastapi.testclient import TestClient
+
+    from app import app
+
+    with TestClient(app, raise_server_exceptions=False) as test_client:
+        yield test_client
+
+
+# ── Reachability in the app that ships ───────────────────────────────────────
+
+
+def test_the_progress_page_is_served_by_the_assembled_app(client):
+    """200 with the audit's own content — not the SPA shell standing in for it.
+
+    If the review routes were registered after the SPA catch-all, this path would
+    answer 200 with ``static/index.html``: a real status code, a real HTML body,
+    and nothing this test is about. Hence the content assertion.
+    """
+    response = client.get("/review/")
+    assert response.status_code == 200, response.text[:300]
+    assert "text/html" in response.headers.get("content-type", "")
+    body = response.text
+    assert "Audit review surfaces" in body
+    assert 'id="root"' not in body, "the SPA shell answered instead of the review page"
+    # It shows the register it read, by finding id.
+    assert re.search(r"F-\d+", body), "no finding id on the page"
+
+
+def test_the_summary_is_json_and_its_count_is_the_register_s_row_count(client):
+    response = client.get("/review/summary.json")
+    assert response.status_code == 200, response.text[:300]
+    assert "application/json" in response.headers.get("content-type", "")
+    payload = json.loads(response.text)
+
+    rows = register_rows()
+    assert len(rows) >= MINIMUM_FINDINGS, f"only {len(rows)} index rows parsed from the register"
+    assert payload["counts"]["findings"] == len(rows), (
+        f"the page says {payload['counts']['findings']} findings; the register has {len(rows)} rows"
+    )
+    assert len(payload["findings"]) == len(rows)
+
+
+def test_every_link_the_page_renders_resolves(client):
+    """A link is a promise. Broken ones are how a review surface rots."""
+    payload = json.loads(client.get("/review/summary.json").text)
+    hrefs = [row["href"] for row in payload["surfaces"]]
+    hrefs += [row["href"] for row in payload["harnesses"]]
+    hrefs += [row["href"] for row in payload["frames"]]
+    hrefs += [row["href"] for row in payload["evidence"]]
+    hrefs += [row["href"] for row in payload["documents"]]
+
+    assert len(hrefs) >= MINIMUM_LINKS_CHECKED, f"only {len(hrefs)} links were checked"
+    broken = []
+    for href in hrefs:
+        response = client.get(href)
+        if response.status_code != 200:
+            broken.append(f"{href} → {response.status_code}")
+    assert broken == [], "these links do not resolve: " + "; ".join(broken)
+
+
+def test_every_prototype_document_on_disk_is_offered(client):
+    """Neither direction of drift: nothing offered that is absent, nothing absent that exists."""
+    payload = json.loads(client.get("/review/summary.json").text)
+    on_disk = {path.relative_to(PROTOTYPES).as_posix() for path in PROTOTYPES.rglob("*.html")}
+    offered = {row["href"].removeprefix("/review/surface/") for row in payload["surfaces"]}
+    assert len(on_disk) >= MINIMUM_SURFACES, f"only {len(on_disk)} prototype documents on disk"
+    assert offered == on_disk, f"missing from the page: {sorted(on_disk - offered)}"
+
+
+def test_the_captured_frames_are_offered_as_images(client):
+    payload = json.loads(client.get("/review/summary.json").text)
+    frames = [row for row in payload["frames"] if row["href"].endswith(".png")]
+    assert len(frames) >= MINIMUM_FRAMES, f"only {len(frames)} captured frames were offered"
+    first = client.get(frames[0]["href"])
+    assert first.status_code == 200
+    assert first.headers.get("content-type") == "image/png"
+    # Byte-identical to the file on disk: this serves the artifact, not a stand-in.
+    on_disk = DESIGN / Path(frames[0]["href"]).name
+    assert first.content == on_disk.read_bytes()
+
+
+# ── Derived, not retyped ─────────────────────────────────────────────────────
+
+
+def test_the_numbers_follow_the_artifact(tmp_path):
+    """Change the register in a throwaway copy and the page's count must follow.
+
+    This is the control against the defect the page exists to avoid: a number
+    typed into a page. If the reader ever stops reading, this fails.
+    """
+    from core.review_surfaces import _summary
+
+    (tmp_path / "audit-2026-10").mkdir()
+    original = register_rows()
+    (tmp_path / "audit-2026-10" / "FINDINGS.md").write_text(
+        "\n".join(original)
+        + "\n| 999 | **F-999** a finding that exists only in this copy | confirmed | synthetic |\n",
+        encoding="utf-8",
+    )
+    summary = _summary(tmp_path)
+    assert summary["counts"]["findings"] == len(original) + 1, (
+        "the page's count did not follow the file it claims to read"
+    )
+    assert any(row["id"] == "F-999" for row in summary["findings"])
+
+
+def test_a_missing_checkout_renders_an_empty_page_rather_than_crashing(tmp_path):
+    """Absent artifacts are absent, not zero-of-nothing."""
+    from core.review_surfaces import _render_index, _summary
+
+    summary = _summary(tmp_path)
+    assert summary["counts"]["findings"] == 0
+    assert summary["surfaces"] == []
+    page = _render_index(tmp_path)
+    assert "Audit review surfaces" in page, "the page must still state what it is"
+    assert "0" in page
+
+
+def test_the_evidence_json_is_served_parsable(client):
+    payload = json.loads(client.get("/review/summary.json").text)
+    targets = [row["href"] for row in payload["evidence"] if row["href"].endswith(".json")]
+    assert targets, "no JSON evidence is offered at all"
+    for href in targets:
+        response = client.get(href)
+        assert response.status_code == 200, href
+        json.loads(response.text)  # a raw link that cannot be parsed is not evidence
+
+
+# ── The guard, and the headers ───────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/review/surface/..%2f..%2fREADME.md",
+        "/review/surface/..%2f..%2f..%2fetc%2fpasswd",
+        "/review/evidence/..%2f..%2fpytest.ini",
+        "/review/evidence/..%2f..%2faudit-2026-10%2fFINDINGS.md",
+        "/review/doc/..%2f..%2fetc%2fpasswd",
+    ],
+)
+def test_a_traversal_out_of_the_review_directories_is_refused(client, path):
+    """Encoded, because a normalised ``..`` never reaches the handler.
+
+    The refusal is the *absence of the content*, not any particular status: for
+    these five the guard must answer 404 rather than a document from outside the
+    directory it serves.
+    """
+    response = client.get(path)
+    assert response.status_code == 404, f"{path} answered {response.status_code}"
+    assert b"root:" not in response.content, "a file from outside the review directories was served"
+
+
+@pytest.mark.parametrize(
+    ("directory", "climbing", "legal"),
+    [
+        (PROTOTYPES, "WP-10-saved-views/../WP-10-saved-views/saved-views.html",
+         "WP-10-saved-views/saved-views.html"),
+        (DESIGN, "../design/reachability-injected-defects.json", "reachability-injected-defects.json"),
+    ],
+)
+def test_a_dot_segment_is_refused_even_when_it_resolves_inside(directory, climbing, legal):
+    """The allowlist is a guard in its own right, and it needs a test of its own.
+
+    Found by injection: with the allowlist removed, the encoded-traversal tests
+    above still passed — the *confinement* check caught them, so nothing in the
+    suite noticed the allowlist had gone. The two guards are independent, and a
+    property that no test can fail is not a control.
+    """
+    from fastapi import HTTPException
+
+    from core.review_surfaces import _confine
+
+    legal_path = _confine(REPO_ROOT, directory, legal)
+    assert legal_path.is_file(), "the legal path must resolve, or this test proves nothing"
+
+    with pytest.raises(HTTPException) as refusal:
+        _confine(REPO_ROOT, directory, climbing)
+    assert refusal.value.status_code == 404, "a dot segment is refused, not resolved"
+
+
+def test_an_unknown_document_name_is_refused(client):
+    assert client.get("/review/doc/settings").status_code == 404
+    assert client.get("/review/surface/no-such-file.html").status_code == 404
+
+
+def test_the_review_pages_bring_their_own_policy(client):
+    """Their own CSP, and the application's CSP unchanged everywhere else."""
+    review = client.get("/review/")
+    policy = review.headers.get("content-security-policy", "")
+    assert policy.startswith("default-src 'none'"), f"the review page's CSP is not its own: {policy}"
+    assert "connect-src 'none'" in policy
+    assert review.headers.get("cache-control") == "no-store"
+
+    # Control: a path outside /review/ must NOT carry the review policy. If this
+    # ever passes with the review policy, the middleware exception is too wide.
+    control = client.get("/api/v1/health")
+    control_policy = control.headers.get("content-security-policy", "")
+    # Presence first. Asserting only that the review policy is *absent* passes when
+    # the exception has removed the application's own header — which is what the
+    # injection found: an empty header is not an unchanged header.
+    assert control_policy, "the application's own CSP is missing from a non-review path"
+    assert not control_policy.startswith("default-src 'none'"), (
+        "the review policy leaked onto a non-review path: the application's headers changed"
+    )

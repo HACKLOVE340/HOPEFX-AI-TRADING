@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""Deliberate-defect control for the in-app review surfaces.
+
+  python audit-2026-10/inject_review_surface_defects.py [--keep]
+
+The review surface makes a claim that is easy to fake: *"every number here is read
+from the artifact it describes, and every link goes to a real file."* A claim like
+that passes its own tests trivially if the tests only ever look at the happy path,
+so each entry below breaks one property of the surface and names the control that
+must notice:
+
+  * the traversal guard, proven by an encoded climb out of the directory;
+  * the numbers, proven by editing a copy of the register and watching them follow;
+  * a link that no longer resolves;
+  * the policy the review documents carry, and the application policy they must
+    NOT change;
+  * a prototype document that exists on disk and is not offered;
+  * captured frames that are described but not served;
+  * evidence JSON that cannot be parsed;
+  * and the ordering trap this repository has been bitten by twice — the review
+    routes mounted *after* the SPA catch-all, which returns 200 with the app shell
+    and looks, from the outside, exactly like a working page.
+
+Mutations are applied to a throwaway ``git worktree`` of HEAD; the working tree is
+never touched, and an interrupted run cannot leave a defective page behind.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+VENV_PYTHON = ROOT / ".venv" / "bin" / "python"
+WORKTREE = Path(tempfile.gettempdir()) / "review-surface-injection-worktree"
+TEST_FILE = "tests/unit/test_review_surfaces_are_served_in_the_app.py"
+
+SURFACES = "core/review_surfaces.py"
+PAGES = "core/page_routes.py"
+MIDDLEWARE = "core/middleware.py"
+
+NEW_FILES = [SURFACES, PAGES, MIDDLEWARE, TEST_FILE]
+
+EARLY_MOUNT = """    try:
+        from core.review_surfaces import mount as _mount_review_surfaces
+
+        _mount_review_surfaces(app, _root)
+    except Exception:  # pragma: no cover — a review page must not stop the app booting
+        logger.exception("the audit review surfaces could not be mounted; the application continues")
+"""
+
+SPA_MOUNT = """        app.mount(
+            "/",
+            _CachingStaticFiles(directory=str(_frontend_dist), html=True),
+            name="frontend_spa",
+        )"""
+
+LATE_MOUNT = (
+    SPA_MOUNT
+    + """
+
+        # INJECTED: mounted after the catch-all, where nothing can reach it.
+        try:
+            from core.review_surfaces import mount as _late_mount
+
+            _late_mount(app, _root)
+        except Exception:  # pragma: no cover
+            logger.exception("late mount failed")
+"""
+)
+
+# (label, [(file, old, new), ...], [expected failing tests])
+INJECTIONS: list[tuple[str, list[tuple[str, str, str]], list[str]]] = [
+    (
+        "the path allowlist accepts a dot segment",
+        [
+            (
+                SURFACES,
+                "    if not segments or len(segments) > 6 or not all(_SEGMENT_RE.fullmatch(seg) for seg in segments):",
+                "    if not segments:",
+            ),
+        ],
+        [
+            "test_a_dot_segment_is_refused_even_when_it_resolves_inside",
+            "test_a_traversal_out_of_the_review_directories_is_refused",
+        ],
+    ),
+    (
+        "the register's rows are answered from a constant instead of the file",
+        [
+            (
+                SURFACES,
+                "    register = root / REGISTER_FILE\n    if not register.exists():\n        return []",
+                "    return [\n"
+                '        {"rank": "1", "id": "F-1", "title": "t", "status": "confirmed", "summary": "s"}\n'
+                "    ] * 29\n"
+                "    register = root / REGISTER_FILE\n"
+                "    if not register.exists():\n"
+                "        return []",
+            ),
+        ],
+        ["test_the_numbers_follow_the_artifact"],
+    ),
+    (
+        "the review policy leaks onto every other path",
+        [
+            (
+                MIDDLEWARE,
+                'if header == "Content-Security-Policy" and path.startswith("/review/"):',
+                'if header == "Content-Security-Policy" and path.startswith("/"):',
+            ),
+        ],
+        ["test_the_review_pages_bring_their_own_policy"],
+    ),
+    (
+        "a surface link is built from the file name and no longer resolves",
+        [
+            (
+                SURFACES,
+                '                "href": f"/review/surface/{path.relative_to(directory).as_posix()}",',
+                '                "href": f"/review/surface/{path.name}",',
+            ),
+        ],
+        ["test_every_link_the_page_renders_resolves"],
+    ),
+    (
+        "the review routes are mounted after the SPA catch-all",
+        [
+            (PAGES, EARLY_MOUNT, "    # INJECTED: the early mount is gone.\n"),
+            (PAGES, SPA_MOUNT, LATE_MOUNT),
+        ],
+        ["test_the_progress_page_is_served_by_the_assembled_app"],
+    ),
+    (
+        "prototype documents in a subdirectory are not offered",
+        [
+            (
+                SURFACES,
+                '    for path in sorted(directory.rglob("*.html")):',
+                '    for path in sorted(directory.glob("*.html")):',
+            ),
+        ],
+        ["test_every_prototype_document_on_disk_is_offered"],
+    ),
+    (
+        "the captured frames are not offered at all",
+        [
+            (
+                SURFACES,
+                'for path in sorted(directory.glob("*.png"))',
+                'for path in sorted(directory.glob("*.jpg"))',
+            )
+        ],
+        ["test_the_captured_frames_are_offered_as_images"],
+    ),
+    (
+        "an evidence file is served truncated, so the raw link cannot be parsed",
+        [
+            (
+                SURFACES,
+                '                pretty = json.dumps(json.loads(file.read_text(encoding="utf-8")), indent=2)',
+                '                pretty = file.read_text(encoding="utf-8")[:200]',
+            ),
+        ],
+        ["test_the_evidence_json_is_served_parsable"],
+    ),
+]
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True)
+
+
+def build_worktree() -> None:
+    if WORKTREE.exists():
+        git("worktree", "remove", "--force", str(WORKTREE))
+    git("worktree", "add", "--detach", str(WORKTREE), "HEAD")
+    for rel in NEW_FILES:
+        target = WORKTREE / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / rel, target)
+
+
+def run_tests() -> tuple[int, list[str]]:
+    proc = subprocess.run(
+        [str(VENV_PYTHON), "-m", "pytest", TEST_FILE, "-q", "--no-header", "-p", "no:cacheprovider"],
+        cwd=WORKTREE,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=1800,
+    )
+    failed = [
+        line.split("::")[-1].split(" ")[0].strip() for line in proc.stdout.splitlines() if line.startswith("FAILED ")
+    ]
+    return proc.returncode, failed
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--keep", action="store_true", help="leave the worktree in place for inspection")
+    args = parser.parse_args()
+
+    if not VENV_PYTHON.exists():
+        print("no .venv — run audit-2026-10/bootstrap.sh first")
+        return 2
+
+    build_worktree()
+    try:
+        code, failed = run_tests()
+        if code != 0 or failed:
+            print("BASELINE IS NOT GREEN in the worktree — the injections would prove nothing")
+            print("failed:", failed)
+            return 2
+        print("baseline in the worktree: green")
+
+        survived: list[str] = []
+        results = []
+        originals = {rel: (WORKTREE / rel).read_text() for rel in NEW_FILES}
+        for index, (label, edits, expected) in enumerate(INJECTIONS, 1):
+            applied = True
+            for rel, old, new in edits:
+                path = WORKTREE / rel
+                source = path.read_text()
+                if source.count(old) != 1:
+                    print(f"[{index:2}] ANCHOR MISS ({source.count(old)}x)  {label}  [{rel}]")
+                    survived.append(label)
+                    results.append({"label": label, "expected": expected, "result": "ANCHOR MISS"})
+                    applied = False
+                    break
+                path.write_text(source.replace(old, new, 1))
+
+            if applied:
+                code, failed = run_tests()
+                caught = any(any(name in f for f in failed) for name in expected)
+                results.append(
+                    {
+                        "label": label,
+                        "expected": expected,
+                        "result": "CAUGHT" if caught else "SURVIVED",
+                        "failed_tests": failed,
+                    }
+                )
+                print(
+                    f"[{index:2}] {'CAUGHT' if caught else 'SURVIVED':7} ({len(failed)} red)  {label}"
+                    + ("" if caught else f"\n      expected: {expected}\n      got: {failed}")
+                )
+                if not caught:
+                    survived.append(label)
+
+            for rel in {rel for rel, _old, _new in edits}:
+                (WORKTREE / rel).write_text(originals[rel])
+
+        payload = {
+            "harness": "audit-2026-10/inject_review_surface_defects.py",
+            "suite": TEST_FILE,
+            "at": datetime.now(UTC).isoformat(),
+            "worktree": str(WORKTREE),
+            "injected": len(INJECTIONS),
+            "survived": survived,
+            "bad": len(survived),
+            "verdict": "PASS" if not survived else "FAIL",
+            "injections": results,
+        }
+        evidence = ROOT / "audit-2026-10" / "design" / "review-surface-injected-defects.json"
+        evidence.write_text(json.dumps(payload, indent=2))
+        print(f"\ninjected {len(INJECTIONS)} defects, survived {len(survived)}, bad: {len(survived)}")
+        print(f"evidence: {evidence.relative_to(ROOT)}")
+        return 1 if survived else 0
+    finally:
+        if not args.keep:
+            git("worktree", "remove", "--force", str(WORKTREE))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

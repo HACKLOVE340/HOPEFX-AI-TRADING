@@ -316,7 +316,19 @@ def setup_security_headers(app: FastAPI) -> None:
             finally:
                 request_id.reset(token)
 
+            path = request.url.path
             for header, value in self._headers.items():
+                # One exception, and it is narrower than the alternative. The
+                # audit's review documents (`/review/...`, served by
+                # `core/review_surfaces.py`) are self-contained single files whose
+                # inline script *is* the document, and this middleware overwrites
+                # every header it sets. Letting them bring their own policy keeps
+                # the application's own CSP exactly as strict as it was; the
+                # alternative — adding 'unsafe-inline' to the global policy —
+                # would have loosened it for the entire platform to make one
+                # review page work.
+                if header == "Content-Security-Policy" and path.startswith("/review/"):
+                    continue
                 response.headers[header] = value
 
             # Echo request ID so clients can correlate logs
@@ -324,7 +336,6 @@ def setup_security_headers(app: FastAPI) -> None:
 
             # Prevent API responses from being cached by proxies / browsers.
             # Static assets served by StaticFiles already set their own headers.
-            path = request.url.path
             if path.startswith("/api/") or path.startswith("/ws/"):
                 response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
                 response.headers["Pragma"] = "no-cache"

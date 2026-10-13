@@ -1,0 +1,139 @@
+{
+  "harness": "audit-2026-10/inject_review_surface_defects.py",
+  "suite": "tests/unit/test_review_surfaces_are_served_in_the_app.py",
+  "at": "2026-10-13T16:04:20.830503+00:00",
+  "worktree": "/tmp/review-surface-injection-worktree",
+  "injected": 8,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "injections": [
+    {
+      "label": "the path allowlist accepts a dot segment",
+      "expected": [
+        "test_a_dot_segment_is_refused_even_when_it_resolves_inside",
+        "test_a_traversal_out_of_the_review_directories_is_refused"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_every_link_the_page_renders_resolves",
+        "test_every_prototype_document_on_disk_is_offered",
+        "test_the_captured_frames_are_offered_as_images",
+        "test_the_evidence_json_is_served_parsable",
+        "test_a_traversal_out_of_the_review_directories_is_refused[/review/surface/..%2f..%2fREADME.md]",
+        "test_a_traversal_out_of_the_review_directories_is_refused[/review/surface/..%2f..%2f..%2fetc%2fpasswd]",
+        "test_a_traversal_out_of_the_review_directories_is_refused[/review/evidence/..%2f..%2fpytest.ini]",
+        "test_a_traversal_out_of_the_review_directories_is_refused[/review/evidence/..%2f..%2faudit-2026-10%2fFINDINGS.md]",
+        "test_a_traversal_out_of_the_review_directories_is_refused[/review/doc/..%2f..%2fetc%2fpasswd]",
+        "test_a_dot_segment_is_refused_even_when_it_resolves_inside[directory0-WP-10-saved-views/../WP-10-saved-views/saved-views.html-WP-10-saved-views/saved-views.html]",
+        "test_a_dot_segment_is_refused_even_when_it_resolves_inside[directory1-../design/reachability-injected-defects.json-reachability-injected-defects.json]",
+        "test_an_unknown_document_name_is_refused",
+        "test_the_review_pages_bring_their_own_policy"
+      ]
+    },
+    {
+      "label": "the register's rows are answered from a constant instead of the file",
+      "expected": [
+        "test_the_numbers_follow_the_artifact"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_progress_page_is_served_by_the_assembled_app",
+        "test_the_summary_is_json_and_its_count_is_the_register_s_row_count",
+        "test_every_link_the_page_renders_resolves",
+        "test_every_prototype_document_on_disk_is_offered",
+        "test_the_captured_frames_are_offered_as_images",
+        "test_the_numbers_follow_the_artifact",
+        "test_a_missing_checkout_renders_an_empty_page_rather_than_crashing",
+        "test_the_evidence_json_is_served_parsable",
+        "test_a_traversal_out_of_the_review_directories_is_refused[/review/surface/..%2f..%2fREADME.md]",
+        "test_a_traversal_out_of_the_review_directories_is_refused[/review/surface/..%2f..%2f..%2fetc%2fpasswd]",
+        "test_a_traversal_out_of_the_review_directories_is_refused[/review/evidence/..%2f..%2fpytest.ini]",
+        "test_a_traversal_out_of_the_review_directories_is_refused[/review/evidence/..%2f..%2faudit-2026-10%2fFINDINGS.md]",
+        "test_a_traversal_out_of_the_review_directories_is_refused[/review/doc/..%2f..%2fetc%2fpasswd]",
+        "test_an_unknown_document_name_is_refused",
+        "test_the_review_pages_bring_their_own_policy"
+      ]
+    },
+    {
+      "label": "the review policy leaks onto every other path",
+      "expected": [
+        "test_the_review_pages_bring_their_own_policy"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_review_pages_bring_their_own_policy"
+      ]
+    },
+    {
+      "label": "a surface link is built from the file name and no longer resolves",
+      "expected": [
+        "test_every_link_the_page_renders_resolves"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_every_link_the_page_renders_resolves",
+        "test_every_prototype_document_on_disk_is_offered"
+      ]
+    },
+    {
+      "label": "the review routes are mounted after the SPA catch-all",
+      "expected": [
+        "test_the_progress_page_is_served_by_the_assembled_app"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_progress_page_is_served_by_the_assembled_app",
+        "test_the_summary_is_json_and_its_count_is_the_register_s_row_count",
+        "test_every_link_the_page_renders_resolves",
+        "test_every_prototype_document_on_disk_is_offered",
+        "test_the_captured_frames_are_offered_as_images",
+        "test_the_evidence_json_is_served_parsable",
+        "test_an_unknown_document_name_is_refused",
+        "test_the_review_pages_bring_their_own_policy"
+      ]
+    },
+    {
+      "label": "prototype documents in a subdirectory are not offered",
+      "expected": [
+        "test_every_prototype_document_on_disk_is_offered"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_progress_page_is_served_by_the_assembled_app",
+        "test_the_summary_is_json_and_its_count_is_the_register_s_row_count",
+        "test_every_link_the_page_renders_resolves",
+        "test_every_prototype_document_on_disk_is_offered",
+        "test_the_captured_frames_are_offered_as_images",
+        "test_the_evidence_json_is_served_parsable",
+        "test_a_traversal_out_of_the_review_directories_is_refused[/review/surface/..%2f..%2fREADME.md]",
+        "test_a_traversal_out_of_the_review_directories_is_refused[/review/surface/..%2f..%2f..%2fetc%2fpasswd]",
+        "test_a_traversal_out_of_the_review_directories_is_refused[/review/evidence/..%2f..%2fpytest.ini]",
+        "test_a_traversal_out_of_the_review_directories_is_refused[/review/evidence/..%2f..%2faudit-2026-10%2fFINDINGS.md]",
+        "test_a_traversal_out_of_the_review_directories_is_refused[/review/doc/..%2f..%2fetc%2fpasswd]",
+        "test_an_unknown_document_name_is_refused",
+        "test_the_review_pages_bring_their_own_policy"
+      ]
+    },
+    {
+      "label": "the captured frames are not offered at all",
+      "expected": [
+        "test_the_captured_frames_are_offered_as_images"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_captured_frames_are_offered_as_images"
+      ]
+    },
+    {
+      "label": "an evidence file is served truncated, so the raw link cannot be parsed",
+      "expected": [
+        "test_the_evidence_json_is_served_parsable"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_evidence_json_is_served_parsable"
+      ]
+    }
+  ]
+}

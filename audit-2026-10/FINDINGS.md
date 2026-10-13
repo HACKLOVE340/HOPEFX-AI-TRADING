@@ -48,7 +48,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 18 | **F-48** any authenticated user can read and delete another user's signal alerts | **FIXED 2026-10-13** | `/api/signals/alerts` is a process-global dict with no owner column: a second account **saw** the first account's alert and **deleted** it (HTTP 200), and it vanished for its owner. Reproduced with two synthetic accounts. Reaches a live store, so it ranks above the depth findings. |
 | 19 | **F-49** the trade journal cannot store or return a single entry | **FIXED 2026-10-13** (the ledger half remains) | The table and the API model disagreed about what an entry *is*: `trade_journal` held title/notes/tags/emotion while `JournalEntry` requires symbol/side/entry_price/size/opened_at. Read-one raised `ValidationError` → **500** for every stored row; the write path added a foreign key to `trades`, a table holding **0** rows after two filled orders; and behind the first break sat a second (driver `datetime`s against a model that declares strings). **Repaired:** the snapshot columns are added (migration `a9b8c7d6e5f4`, nullable, mirrored in the model), the model stops requiring what a note cannot supply, the write path stores what the model carries and refuses an unknown `trade_id` with 404 instead of an `IntegrityError`-as-500, PATCH persists the four fields it declared and dropped, statistics answer 503 rather than a measured zero, and the page renders absence as absence. A strict `xfail` became a passing test. **Remaining:** `trades` is still never written by a paper fill, so a named `trade_id` still meets the (now honest) 404. |
 | 20 | **F-50** an unavailable Redis is silently replaced by an in-process store | confirmed | `cache/redis_client.py:get_sync_redis()` falls back to **fakeredis** when no server answers, so a reader cannot tell *not connected* from *connected and empty*. Measured on a live instance started with `REDIS_URL` at a closed port: `/api/superadmin/alerting/fired` answered `availability: measured`, `total: 0` — "no alert has ever fired" — and a single incident answered **404 unknown_incident**, out of an empty process-local fake. 33 non-test modules read through that factory. Fixed in the alerting reader only (WP-12); the rest is **unmeasured**, not clean. |
-| 21 | **F-51** the startup gate serves one spelling of a namespace and gates the other | confirmed | `_STARTUP_GATE_ALWAYS_ALLOW` lists `/api/superadmin`, `/api/billing`, … and the check is `path.startswith(prefix)`, so the `/api/v1/...` alias of each is refused with **503 “Server is starting up”** for the whole warm-up — while the file's own comments say those namespaces are exempt precisely so billing/plans/landing work before startup finishes. Measured live: same second, same token, v0 **200**, v1 **503**. **Fixed here** (derived, not re-listed): with the gate provably active, `/api/v1/superadmin/alerting/rules` → **401** while `/api/v1/trading/positions` and its v0 twin both stay **503**. |
+| 21 | **F-51** the startup gate serves one spelling of a namespace and gates the other | **FIXED 2026-10-13** | `_STARTUP_GATE_ALWAYS_ALLOW` lists `/api/superadmin`, `/api/billing`, … and the check is `path.startswith(prefix)`, so the `/api/v1/...` alias of each is refused with **503 “Server is starting up”** for the whole warm-up — while the file's own comments say those namespaces are exempt precisely so billing/plans/landing work before startup finishes. Measured live: same second, same token, v0 **200**, v1 **503**. **Fixed here** (derived, not re-listed): with the gate provably active, `/api/v1/superadmin/alerting/rules` → **401** while `/api/v1/trading/positions` and its v0 twin both stay **503**. |
 
 | 22 | **F-52** the operative surface's records died with the process | **FIXED 2026-10-13** | Everything the surface did was in memory; the durable journal now holds it, a send with no acknowledged record is refused, and a restart is recorded as `unknown` rather than completion. |
 | 23 | **F-73/F-74** the branch failed its own lint gate, and the gate did not watch the new packages | **FIXED 2026-10-13** | 19 lint findings and 15 unformatted files inside the gate's own scope; `devices/` (26 findings) and `ai/` (3) outside it entirely, including two same-named enums silently shadowing each other. |
@@ -62,6 +62,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 27 | **F-77** the pre-trade gate's decision is not retrievable for the order it permitted or refused | **FIXED 2026-10-13** | `_apply_risk_checks()` ran the gates inline, wrote `logger.debug` on a pass, answered 403 on a breach, and left no readable record either way. Now every gate appends what it decided to a run that is written to an append-only ledger before the broker is asked, and two reads answer for it: `GET /api/trading/orders/{order_id}/risk-decision` and `GET /api/trading/risk-decisions/{decision_id}` (the id travels on the refusal's `X-Risk-Decision` header, because a refused order has no order id). **30 controls**, **16 injected defects, 16 failures** — the reachability assertion was added by the verification pass, together with its injection. |
 | 29 | **F-79** 181 write routes have no call site anywhere in the front end, and the number had never been measured | **MEASURED 2026-10-13** · workstream open | The audit had been quoting a count ("~155 write routes with no screen reference") that nothing in the tree produced. `audit-2026-10/write_route_reachability.py` now derives it from the **assembled app** (every POST/PUT/PATCH/DELETE, deduplicated by method+path) and the front-end sources: **519 write routes · 326 called from the front end · 8 mentioned only (a comment is not a call) · 4 headless by a named rule · 181 unreferenced anywhere**. Among them, `/auth/2fa/setup`, `/auth/2fa/confirm` and `/auth/2fa/disable` have **no caller and no screen** — an operator cannot enrol the second factor that F-78's step-up requires. 9 controls, self-test, and 7 injected defects → 7 caught, `bad: 0`. |
 | 28 | **F-78** the highest-risk superadmin actions could only be authorized by a session that was already 2FA-verified at login | **FIXED 2026-10-13** | A session is stealable and a request is replayable: `require_superadmin_2fa` proves *someone* completed TOTP at some point, not that the operator is present now, nor that the submitted action is the one that was authorized. Now an action can be authorized by a **fresh, single-use proof bound to the session and to the exact operation** — face plus the account's own TOTP, re-proved at the action — with the dual-control approval retained as the other path. `HOPEFX_STEP_UP=off\|either\|enforce` (default `either`); an unreadable value fails closed to `enforce`. **49 controls**, **30 injected defects, 30 failures**; the emulated matcher's false-accept behaviour is *measured and labelled emulated*, and the runbook documents every named refusal. |
+| 30 | **F-80** the audit's own work was invisible in the platform it audits | **FIXED 2026-10-13** | The owner's complaint, verbatim: *"it shows the same work exactly the same thing … it doesn't show all the progress"*. Every review surface, captured frame and evidence file lived under `docs/` and `audit-2026-10/` with nothing in the running app linking to any of it, so the platform looked identical whichever way the audit had gone. Now the application serves them: `/review/` (no session needed), `/audit-progress` inside the app, and an item on the Operations hub — **29 findings, 3 review surfaces, 10 frames, 3 harnesses and 7 measured runs**, read from the artifacts rather than retyped. 17 controls, 8 injected defects → 8 caught. |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -216,6 +217,23 @@ sandbox) · **Blocked by:** a Docker-capable runner to execute the `deployments/
 - **Impact:** an operator sees green health, and every page renders its signed-out/permission state
   or a stall; the product is 100% unusable for authenticated users while monitoring says ready.
   Also affects incident diagnosis: the 503 body ("temporarily unavailable") does not name Redis.
+- **Third reproduction, 2026-10-13 (after the sandbox recycle).** Not a new defect — F-33's
+  phenomenon, re-measured against the current commit because the fix had not been applied, and this
+  time measured one level further out: what the **operator** sees. `POST /api/v1/auth/login` → **200**
+  with a valid access token; `GET /api/v1/auth/me` with that token → **503**
+  `{"detail":"Authentication service temporarily unavailable"}`; and in the browser the operator was
+  signed out — a direct load of `/audit-progress` ended on the Sign-In screen, because `/auth/refresh`
+  answered **503** and the session could not be re-established. The client's rule was then checked
+  rather than assumed: `frontend/src/hooks/useApi.ts:204-234` and `AuthGuard.tsx:104-118` **already**
+  distinguish a definitive rejection (401/403) from a transient failure and do not end a session on a
+  5xx, so the whole defect is the server side of it, exactly as this section has said since it was
+  written. With the repository's own **emulated** Redis stand-in
+  (`audit-2026-10/redis_protocol_standin.py`, labelled) reachable and `REDIS_PASSWORD` empty, the same
+  two calls answered **200** and the operator journey completed; that run is labelled emulated evidence
+  and is not a substitute for the fix. The config half reproduced too: with the stand-in running but
+  `.env`'s `REDIS_PASSWORD` still set, the client logged
+  `invalid username-password pair or user is disabled` and fell back to fakeredis — the same 503.
+  **The correction below is now the next fix, not a suggestion.**
 - **Correction (proposed, not applied):** make the revocation-store check a **critical** readiness
   component (or add a distinct `auth_ready` field and surface it in `/api/health/ready`) so readiness
   goes 503 when auth cannot be checked; log the dependency name in the 503 detail; and route **all**
@@ -2885,6 +2903,64 @@ should have caught it. Evidence: `audit-2026-10/design/wp10-prototype-traverse.j
 covers `orders` and `positions` filters and their columns; a new resource must be added to
 `RESOURCE_FILTERS`/`RESOURCE_COLUMNS` or its views will be refused at write time, which is the
 intended failure.
+
+## F-80 — The audit's own work was invisible inside the platform it audits
+
+**Class:** confirmed defect (product-level, reported by the owner) · **Confidence:** high, reproduced by
+the person it affects · **Fixed 2026-10-13.**
+
+- **Where:** nothing in `frontend/src/` or the served bundle referenced any audit artifact. The material
+  lived in `docs/audit/prototypes/**`, `audit-2026-10/design/**` and `audit-2026-10/FINDINGS.md`;
+  `static/` (the served bundle) is git-ignored, so a reviewer opening the platform saw the same pages
+  whatever the audit had produced.
+- **Report:** *"everything we [are] building … doesn't show up when I try to … view the progress of the
+  work — it shows the same work exactly the same thing … it doesn't show all the progress, doesn't even
+  show."* The honest answer at that moment was a filesystem path, and a review surface nobody can reach
+  is not a review surface.
+- **Fix.** `core/review_surfaces.py` mounts five routes through the application: the progress page
+  (`GET /review/` — the register's own index table, every finding with the class the register gives it,
+  the prototypes, the frames, the harnesses with their own numbers, and the browser runs), the
+  prototypes (`/review/surface/{path}`), the evidence files (`/review/evidence/{name}`, JSON
+  pretty-printed and PNGs served as images so a captured frame can be looked at rather than described),
+  the documents (`/review/doc/{name}`) and the machine-readable summary (`/review/summary.json`).
+  `frontend/src/pages/AuditProgress.tsx` renders that summary inside the app shell at
+  `/audit-progress`, reachable from the Operations hub and from the Audit Log page's header — and the
+  page cannot disagree with the files, because it has no data of its own.
+- **Two things the build had to get right, and both are controls now.** (1) **Mount order.** The SPA
+  catch-all is mounted last and answers *every* unmatched path with `index.html`, so a review route
+  registered after it returns 200 with the app shell — a working-looking page that is not the page. The
+  mount therefore happens before it, and `test_the_progress_page_is_served_by_the_assembled_app` asserts
+  the *content* rather than the status code; the injector includes the ordering trap itself (the early
+  mount removed, a late mount added after the catch-all) and the suite catches it, 7 tests red.
+  (2) **The application's CSP.** Production's `script-src 'self'` would blank these self-contained
+  documents, and loosening the global policy for one page was not acceptable, so the review routes bring
+  their own `default-src 'none'` policy and `core/middleware.py` leaves **that header only** for
+  `/review/` paths. The suite asserts the control that implies: a non-review path must still carry the
+  application's own policy — **presence first**, because an absent header also "is not the review
+  policy", which is exactly what the injection showed the first version of that test missing.
+- **Derived, not retyped.** `test_the_numbers_follow_the_artifact` appends a synthetic row to a copy of
+  the register and fails unless the page's count follows; `test_every_link_the_page_renders_resolves`
+  fetches every href the page offers; `test_every_prototype_document_on_disk_is_offered` compares the
+  offered surfaces to the documents on disk in both directions; and
+  `test_a_dot_segment_is_refused_even_when_it_resolves_inside` exists because the injector showed that
+  the encoded-traversal tests passed with the path allowlist removed — the confinement check was
+  catching them, so a second guard had been shipping untested.
+- **Register correction found by the page, fixed here.** Row 21 (F-51) still read `confirmed` while its
+  own prose said *"Fixed here (derived, not re-listed)"*; the page shows the class verbatim, which is
+  what surfaced the contradiction. The class now reads `FIXED 2026-10-13`, which is what the row itself
+  claims and measures.
+- **Evidence.** 17 controls (`tests/unit/test_review_surfaces_are_served_in_the_app.py`); the
+  deliberate-defect round `audit-2026-10/inject_review_surface_defects.py` — **8 injected, 8 caught, 0
+  survived** (`audit-2026-10/design/review-surface-injected-defects.json`); 5 frontend controls
+  (`frontend/src/test/audit_progress_shows_the_artifacts.test.tsx`); and a browser pass over both
+  surfaces (`audit-2026-10/browser/audit-progress-render.mjs`, **18/18**) that walked the operator
+  journey — sign in as superadmin, Operations hub, click the item — and measured what one such page load
+  costs the API (**32–59 requests** in this environment, against the platform's own default limit of 120
+  per minute per caller).
+- **Not claimed:** the page is a *viewer*. It reads the artifacts and links to them; it does not edit a
+  finding, and the register remains the source of truth. The unauthenticated read is deliberate and
+  stated on the page: these documents contain no account data and no live figures, and the audit's own
+  progress should not sit behind the thing it audits.
 
 ## Coverage / limits of this register
 

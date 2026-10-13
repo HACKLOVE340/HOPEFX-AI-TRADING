@@ -121,6 +121,14 @@ export default defineConfig({
         target: 'http://localhost:8000',
         changeOrigin: true,
       },
+      // The audit's review surfaces (`core/review_surfaces.py`): the progress
+      // summary the /audit-progress page reads, and the prototype documents,
+      // captured frames and evidence files it links to. Server-rendered, so they
+      // must reach the backend rather than fall through to the SPA's index.html.
+      '/review': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
       // NOTE: /api/news/* is already covered by the '/api' proxy above.
       // The news router is mounted at prefix="/api/news" in the backend.
       // NOTE: do NOT proxy '/status' — that path is handled by the React

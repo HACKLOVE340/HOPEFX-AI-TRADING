@@ -19,7 +19,7 @@ import { Badge, type BadgeVariant } from '../components/Badge';
 import { Spinner } from '../components/Spinner';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { EmptyState } from '../components/EmptyState';
-import { ArrowDownToLine, Search, Shield, Wrench } from 'lucide-react';
+import { ArrowDownToLine, Microscope, Search, Shield, Wrench } from 'lucide-react';
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 interface AuditEvent {
@@ -235,6 +235,11 @@ const AuditLog: React.FC = () => {
         subtitle={`${total.toLocaleString()} events total${liveCount > 0 ? ` · ${liveCount} live` : ''}`}
         actions={
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <button onClick={() => navigate('/audit-progress')}
+              title="Every finding, review surface, captured frame and injected-defect harness this audit has produced"
+              style={{ padding: '6px 13px', background: 'var(--accent-soft)', border: '1px solid var(--border-strong)', borderRadius: 7, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              <Microscope size="1em" aria-hidden /> Audit Progress
+            </button>
             <button onClick={() => navigate('/security')}
               style={{ padding: '6px 13px', background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <Shield size="1em" aria-hidden /> Security

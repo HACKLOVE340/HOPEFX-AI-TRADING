@@ -133,6 +133,7 @@ const Academy             = React.lazy(() => import('./pages/Academy'));
 // ── Admin-only (legacy /admin route redirects to /audit — the admin landing) ──
 const AdminPanel        = React.lazy(() => import('./pages/AdminPanel'));
 const AuditLog          = React.lazy(() => import('./pages/AuditLog'));
+const AuditProgress     = React.lazy(() => import('./pages/AuditProgress'));
 const SecurityDashboard = React.lazy(() => import('./pages/SecurityDashboard'));
 const AutoHealDashboard = React.lazy(() => import('./pages/AutoHealDashboard'));
 const Observability = React.lazy(() => import('./pages/Observability'));
@@ -695,6 +696,9 @@ const AppShell: React.FC = () => {
             {/* Admin */}
             <Route path="/admin"        element={wrap(adminOnly(<AdminPanel />))} />
             <Route path="/audit"        element={wrap(adminOnly(<AuditLog />))} />
+            {/* The audit's own progress: every finding, review surface, captured
+                frame and injected-defect harness, read from the artifacts. */}
+            <Route path="/audit-progress" element={wrap(adminOnly(<AuditProgress />))} />
             <Route path="/audit-log"    element={<Navigate to="/audit" replace />} />
             <Route path="/backtest"     element={<Navigate to="/ai-strategy" replace />} />
             <Route path="/security"     element={wrap(adminOnly(<SecurityDashboard />))} />

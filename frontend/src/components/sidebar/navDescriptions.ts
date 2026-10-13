@@ -61,6 +61,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
 
   '/admin': 'User, plan and platform administration.',
   '/audit': 'Every privileged action, who took it and when.',
+  '/audit-progress': 'What this audit has found, fixed, and is still waiting on you for.',
   '/security': 'Threats seen, blocked and pending review.',
   '/auto-heal': 'What the platform repaired without being asked.',
   '/observability': 'Metrics, traces and the health of every component.',
