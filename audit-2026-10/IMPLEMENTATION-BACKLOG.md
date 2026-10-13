@@ -792,7 +792,9 @@ the v1 request back to 503.
 ### F-51 — read-only surfaces that need an authorized action path (2026-10-13)
 
 **Measured, not inferred.** The platform is *not* mostly read-only: 107 of 125 screens issue writes,
-and 476 of 1101 API routes are writes. The gaps are specific, and they were found by cross-checking
+and 536 of 1 239 canonical `/api/*` routes the app serves are writes (measured 2026-10-13 with
+`iter_api_routes`; the earlier "476 of 1101" came from an ad-hoc walk that is not in the repository —
+see report §1.1, where all three populations are named rather than averaged). The gaps are specific, and they were found by cross-checking
 the three inventories against each other:
 
 | Finding | Evidence | Severity |
@@ -820,10 +822,62 @@ layer attribution/terms enforcement, live-layer budgets, imagery catalogue queri
 inspection, scene comparison, and connector lifecycle with retirement that names its replacement.
 Framework total: **177 tests across 8 files**, all passing. Report §5.
 
-**Not yet done, and tracked here so it is not mistaken for finished:** no API sub-router, no UI
-surface (the entire map surface is unimplemented), no persistence, no live adapter or provider
-(catalog is 5 `spec_only` + 2 `simulator_verified`, **0 `hardware_verified`**), and the
-trading/administrative action gaps above remain unfixed.
+**Operative layer — added 2026-10-13** (the owner's "be operative" instruction). The framework
+could describe, authorize and refuse; it could not *do* anything. `devices/execution.py` adds the
+`Executor` protocol, the `Actuator` loop and the `OperationLedger`; `hopefx.job_runner` is a new
+`SERVICE_VERIFIED` adapter class whose job-type allowlist is **read from
+`RunnerJobRequest.model_fields`** rather than restated; `api/devices.py` is an 8-route sub-router
+whose acting endpoints are superadmin+2FA; `frontend/src/pages/superadmin/DevicesSection.tsx` is
+the tab that operates it. **Five injected defects detected** (completing without an observation;
+removing the approval pre-flight; downgrading the acting endpoint's auth; unregistering the router;
+restoring the hand-written extension list), tree verified byte-identical. 29 + 27 = 56 new backend
+tests, 7 new frontend tests. Report §7.
+
+**The four defects the owner reported are fixed and asserted** (report §6): a rejected `play()` is
+displayed rather than swallowed; the advertised extensions derive from the parser's single source;
+`(0,0)` is accepted as the real coordinate it is, with absence represented by `None`; and an
+unmeasured or incomplete layer cost is `None` with its own state rather than `0.0` or a partial
+total labelled "estimated".
+
+**Still not done, and tracked here so it is not mistaken for finished:** no persistence for the
+operative surface (F-52), no live device adapter or geospatial provider (catalog is 5 `spec_only` +
+2 `simulator_verified` + 1 `service_verified`, **0 `hardware_verified`**), the whole map surface is
+still unimplemented, and the trading/administrative action gaps above remain unfixed.
+
+### F-52 — the operative surface has no persistence (2026-10-13)
+
+**Measured.** Registry, grants, dispatcher action store and the ledger are in-process: a restart
+loses the platform's view of what was operated. Jobs themselves survive on the runner and can be
+re-read by id, and `api/devices.py` says so in its own payload rather than implying a history.
+**Not patched** because the honest persistence model is a decision, not a patch: which store (the
+platform's database, the runner's own records, or both), what the action record must retain to stay
+auditable (parameters, gates, observations, refusal reasons, caller), and how a restart reconciles an
+action that was in flight. The refusal-to-pretend is already correct; what is missing is the store.
+**Severity:** medium (operational), and it is the first thing that makes the operative surface usable
+across deploys.
+
+### F-53 — packages registered as measured, with an open review question (2026-10-13)
+
+**Fixed, with the question surfaced.** `gate_package_ownership` was red at `2c44b25` with 23
+violations: `devices/` was never registered (its own tests and `api/` import it), and `persistence/`
+and `migrations/` had no entry at all. All three are registered now, and `devices` carries
+`forbidden_importers = [brokers, execution, risk, strategies, backtesting]` so a device adapter
+cannot reach an order. The remaining edges are recorded **as measured, not endorsed**: `social/`
+imports `database` directly (15 sites), and `core/`, `execution/`, `brokers/` and `tests/` import
+`persistence`. Whether the approval store should be reached through a repository layer rather than
+imported by four packages, and whether `social/` should hold a direct database handle, is an
+architectural decision for the owner. Recording the edges is what makes the question visible; leaving
+the packages unregistered made the gate red and proved nothing.
+
+### F-54 — controls that were red before this work (2026-10-13)
+
+Four blocking controls failed at `2c44b25`, verified against a pristine worktree: the emoji ratchet
+(4 characters in the hub's transport controls), the size ratchet (1 283 against a baseline of 1 275,
+from eight numeric spacing utilities in four pages), `test_one_declaration_of_the_frontend_artifact`
+(the committed build output had no `assets/`), and `gate_package_ownership`. All four are repaired
+(report §8) and each repair is why the figures above can be stated. Recorded here because "the gates
+pass" was not true of this branch before this turn, and a green summary that does not say so is how a
+red control becomes invisible.
 
 ## 4. Deliberately not in the backlog
 
@@ -860,15 +914,25 @@ real money.
 | WP-13 | `core/middleware.py`: `_with_v1_aliases()` + `_STARTUP_GATE_ALLOW_EFFECTIVE`; `dispatch` matches the derived tuple. New `tests/unit/test_the_startup_gate_serves_both_forms_of_a_namespace.py`. | **Live, both states, same second.** Before: `/api/superadmin/alerting/rules` **200** vs `/api/v1/superadmin/alerting/rules` **503** start-up. After: `/api/v1/superadmin/alerting/rules` **401** (reached its route) *while* `/api/v1/trading/positions` **503** and `/api/trading/positions` **503** — the gate provably active, so the allow-list and not completed warm-up is what served it. **10 tests**, with the injected control (list reset to the original tuple → v1 back to 503). **A trap found in the test itself:** the first draft asserted a gated path was 503 and got 200, because `tests/conftest.py:25` sets `STARTUP_GATE=false` for the whole unit suite — the middleware was returning early and every assertion about it was vacuous; the fixture now forces it on. | **LANDED** |
 | WP-13b (F-50 root remedy) | `cache/redis_client.py`: `_may_substitute_redis()` + the refusal branch in `get_sync_redis()`; `api/superadmin/alerting.py`: `redis_unreachable` distinguished from `redis_not_configured`. New `tests/unit/test_an_unreachable_redis_is_not_replaced_outside_development.py`. | Outside `development`/`dev`/`test` an unreachable Redis now returns **`None`** instead of an empty in-process fakeredis, logged CRITICAL and recorded as `connect_failed`. **16 tests**; **injected defect** — refusal removed → **8 failed / 8 passed**, restored and verified with `sha256sum -c` → 16 passed (and the WP-12 suite still passes under that injection, which is the two layers showing). **Blast-radius measurement:** 108/108 sync-client call sites guard `None`. **Regression:** the 11 files that pin fakeredis → **239 passed**; the 39-file selection → **1 035 passed / 0 failed**. Two pre-existing red sets measured against HEAD rather than assumed: `tests/unit/test_token_revocation_survives_redis.py` **identical 5 failures** both states (see X22), and four files that are order-dependent — **26 failed / 49 passed alone in both states**, and green inside a batch. | **LANDED** |
 | WP-09 | `scripts/frontend_artifact.py` (new): derives the built directory from `vite.config.ts`'s `outDir` and the mounted directory from `core/page_routes.py`, then checks every declaration. `scripts/ci/gate_frontend_artifact.py` (new gate). Corrected: `app.py` `CANONICAL_FRONTEND_ARTIFACT` → `"static"` (it published `"frontend/dist"`), `frontend/production-artifact.json` `build_output` → `"static/"`, `deployments/docker/Dockerfile` `COPY --from=frontend-builder … /static /app/static` (it named `/frontend/dist`). Reworked: `deployments/verify_frontend_surfaces.py` no longer asserts the literals that required the defect; `tests/unit/test_frontend_canonical_artifact.py` compares against the derived value; `tests/unit/test_one_declaration_of_the_frontend_artifact.py` (new, 18 tests). | **Measured before changing anything:** `cd frontend && npm run build` → `✓ built in 4.74s`, PWA v1.3.0, 98 precache entries, **97 files in `static/`**; `frontend/dist` does not exist before or after. **The check can fail:** 18/18 new tests, one injection per declaration, and the two that prove the check is derived rather than two constants compared — moving the Vite `outDir` moves what is expected, and moving the mount does too. **The guard that could not fail now does:** restored to the F-32 state it used to enforce, `check_repository` reports 3 errors where it previously reported PASS. **The pre-existing test that pinned the fiction** (`test_frontend_canonical_artifact.py`) is green with a derived assertion. `python scripts/frontend_artifact.py --require-build-output` → PASS against the real build on disk. **Adding a gate has three consequences, all followed through:** `docs/GATE_EVIDENCE.toml` gained a row for the new gate with the node that demonstrates it returning non-zero (`TestTheGateItselfCanFail::test_the_gate_exits_nonzero_on_the_original_deployment_defect`, which runs the gate as a subprocess against a fixture restored to the F-32 state). The ledger's baseline already held `unproven_count = 0`, so the new gate had to ship that evidence to keep the ledger at **42 gates · 42 proven · 0 unproven** instead of 41/42/1 — and `scripts/gate_evidence.py --check` confirms it (`docs/GATE_EVIDENCE.toml` diff: **7 lines added, 0 removed**, after an initial `--generate` rewrote the whole file reordered and was thrown away — a 770-line diff is not a reviewable way to add one row). And `doc_metrics` caught that `docs/ai/MASTER_OUTSTANDING.md` states the gate total in six places, all now **42**. `doc_metrics --check` → **0 drifted**. | **LANDED** |
+| Operative layer (2026-10-13, the owner's "be operative") | `devices/execution.py` (new): `Executor` protocol, `FunctionExecutor`, `RefusingExecutor`, `JobRunnerExecutor`, `Actuator`, `OperationLedger`. `devices/catalog_defaults.py`: `hopefx.job_runner` as a `SERVICE_VERIFIED` class whose job-type allowlist is read from `RunnerJobRequest.model_fields`. `devices/manifest.py`: `SERVICE_VERIFIED` at rank 2 (hardware stays 3) with its version proof. `devices/dispatch.py`: `NO_EXECUTOR`/`APPROVAL_REQUIRED` land *before* the send; `capability_reasons` so a capability refusal reports the cause and not only the classification. `api/devices.py` (new): 8 routes; `ai/policy/roles.py` rows (reading = admin, acting = superadmin+2FA); registered in `core/router_registry.register_routers`. `frontend/src/pages/superadmin/DevicesSection.tsx` (new) + a `devices` tab, `devicesApi` helpers. | 29 + 27 + 5 backend tests, 7 + 3 frontend tests. **Five injected defects, all detected, tree verified byte-identical (sha256):** completing without an observation (M1), removing the approval pre-flight (M2), downgrading the acting endpoint's auth to admin (M3), unregistering the router so the route is shadowed by the SPA catch-all (M4), restoring the hand-written extension list (M5). **Route reachability asserted over HTTP through the assembled app** (401 from the auth dependency, with the catch-all's 404 as the control), because this repository has twice recorded a router that resolved and was unreachable. **A real bug found by the tests:** a zero poll interval made the status poller spin forever — the loop is now bounded by count as well as by time. Also: the poller returns `unknown`, never `failed`, for a job still running at its deadline. Commit `d92e47b`, pushed. | **LANDED** |
+| Four owner-reported defects (2026-10-13) | (1) `hub/VizMarks.tsx`: a rejected `play()` is displayed by name with a remedy — an autoplay refusal fires **no** `error` event, so the rejection was the only signal and it was being swallowed. (2) `hub/mediaSource.ts`: `EXTENSION_KINDS` is the single source; the parser and `MEDIA_EXTENSIONS` both derive from it (ico/ogg/mkv were parsable and unadvertised). (3) `devices/location.py`: `(0,0)` is **accepted** as a real coordinate; absence is `None` with `no_coordinates_supplied`, and missing ≠ out-of-range is asserted as two different facts. (4) `devices/maplayers.py`: four cost states; an incomplete or unmeasured projection is `None`, never `0.0` and never a partial total labelled "estimated". | 5 new location/map regression tests; 3 new frontend media tests (30/30 in that file); 7 new panel tests. **A correction about my own work:** the earlier claim that defect 1 was fixed was **false** — the first attempt landed the remedy table and the render but not the state or the catch, and the file threw `ReferenceError: playRefusal is not defined` on render (19 of 30 tests failed). The fix is claimed only after running it. Commit `d92e47b`, pushed. | **LANDED** |
+| Repairs found while verifying (2026-10-13) | `gate_package_ownership`: `devices/` registered with `forbidden_importers = [brokers, execution, risk, strategies, backtesting]`; `persistence/` and `migrations/` registered as measured (F-53); `api`/`tests` allowed to import `devices`. `frontend_emoji_ratchet`: the hub's transport glyphs are Lucide SVGs. `frontend_size_ratchet`: eight numeric spacing utilities in four pages → the repository's own `px-chip-x`/`py-chip-y`/`mr-s1` tokens; count back to the 1 275 baseline. `test_one_declaration_of_the_frontend_artifact`: the build output was rebuilt from source. `audit-2026-10/bootstrap.sh`: the import check demanded `jose`, which this repository deliberately no longer installs (`tests/unit/test_jwt_pyjwt.py` asserts `from jose` is absent), so a correct environment failed the check and the script stopped before `npm ci`; it now checks `jwt`/`joserfc` and completes end to end. | All four controls now exit 0, each verified red at `2c44b25` in a **pristine worktree** before the repair. `gate_evidence.py --check` 42/42/0 with `note` fields recording each repair; `doc_metrics --check` 0 drifted; `docs_freshness` 0 blocking. Commits `d92e47b`, `3480e16`. | **LANDED** |
 
 ---
-
 
 ## 6. Unfinished and blocked, stated plainly
 
 **Landed this session, in order:** WP-01, WP-03, WP-04, WP-05, WP-06 (a)(b), WP-02, WP-07 step 1,
-WP-07 step 2 (with `/journal/:id` blocked on F-49), WP-08, WP-09. Each has a row in §5 with its commands
-and results.
+WP-07 step 2 (with `/journal/:id` blocked on F-49), WP-08, WP-09, the device and geospatial framework,
+the location/map cluster, the **operative layer** (execution, the job-runner adapter class, the
+`/api/devices` sub-router, the Devices tab), the four owner-reported defect fixes, and four repairs to
+controls that were red before this turn. Each has a row in §5 with its commands and results.
+
+**Open, needing the owner's decision or view** (extracted so nothing has to be asked twice):
+**F-52** the operative surface has no persistence — the store and the restart-reconciliation rule are
+decisions, not patches; **F-53** the `social → database` and `*/ → persistence` edges are recorded as
+measured and not endorsed — a repository layer is a review decision; **F-48** and **F-49** remain
+documented-not-patched as before.
 
 **NOT landed — and why:**
 

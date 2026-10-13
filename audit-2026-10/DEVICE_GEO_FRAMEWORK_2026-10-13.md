@@ -20,8 +20,9 @@ repository or a one-line invocation named next to it.
 
 | Measure | Result | How it was measured |
 |---|---|---|
-| API routes | **1101** — 625 GET (56 %), 476 write (43 %) | AST walk of `api/**/*.py`, counting FastAPI route decorators |
-| API modules with **no write route at all** | **17 of 106** | same walk, grouped by file |
+| API routes served by the app | **1 239** canonical `/api/*` — 703 GET (56 %), 536 write (43 %); 2 417 with the `/api/v1/*` aliases; 2 533 method+path pairs in total | `core.router_registry.iter_api_routes(app.routes)` over the assembled application — the repository's own walk, run 2026-10-13 |
+| The same surface counted from source | **1 034** decorators across **113** modules (`api/**/*.py`), of which **26** modules carry no write route | AST walk of `@router.<verb>` decorators, run 2026-10-13 |
+| API routes, earlier figure | *1 101 — 625 GET, 476 write; 17 of 106 modules* | an ad-hoc AST walk whose script is not in this repository. **It is not comparable with either number above and is recorded as superseded.** Three instruments, three populations: decorators in `api/**` (1 034), routes the app actually serves (1 239), and that count including the v1 aliases (2 417). X14 in this audit's own reconciliation is the precedent — a route walk that measured the wrong population produced a finding ("0 of 206 citations resolve") that was entirely an artefact of the instrument. |
 | Screens that can act | **107 of 125** | write-capable helpers parsed out of `frontend/src/hooks/useApi.ts`, then matched against each page |
 | Screens that only display | **3 of 125** (`PatternDetector`, `PositionDetail`, `BillingSection`) | as above |
 | Write routes with **no frontend reference** | **56 of 476** | route tails matched against all non-test frontend source |
@@ -180,8 +181,9 @@ level in two further modules.
 ### 5.2 Executed evidence
 
 `tests/unit/test_location_and_map_contracts.py` — **47 tests**, plus 4 lifecycle tests added to the
-capability suite. The framework total is now **177 tests across 8 files**, all passing, and
-`gate_evidence.py --check` reports 42/42/0 with two further rows recording how these gates fail.
+capability suite. The framework total was **177 tests across 8 files** at that commit. The operative slice below adds
+three suites; the current total is stated in §7.3. `gate_evidence.py --check` reports 42/42/0 with
+five further rows recording how these gates fail.
 
 ### 5.3 Defects found by writing these tests
 
@@ -206,3 +208,175 @@ The whole **map surface is unimplemented**: there is no 2D map, no layer renderi
 type system and the refusal set beneath that surface, built so that when the map is drawn it cannot
 draw a layer it has no right to show or a position it never measured. The UI slice is next, and the
 provider configuration it needs does not exist yet either.
+
+---
+
+## 6. The four defects the owner reported
+
+Each was reproduced first, fixed second, and is asserted by a test that fails without the fix. One
+of them is instructive: **my own first fix was wrong**, and only running it showed that.
+
+### 6.1 A rejected `play()` was swallowed
+
+`frontend/src/hub/VizMarks.tsx` caught the promise from `el.play()` and returned `undefined`, under
+a comment claiming the element's own error path covered the case. **It does not.** An autoplay-policy
+refusal — the ordinary case when a browser declines to start media without a gesture — fires no
+`error` event on the element at all; the rejected promise is the *only* signal. So a refused play
+left the operator with a paused player and no explanation, and the comment made the omission look
+deliberate.
+
+The rejection is now rendered: a `role="status"` line naming the refusal (`NotAllowedError`,
+`NotSupportedError`, `AbortError`, `SecurityError`) with a remedy per name, carrying
+`data-play-refusal` so a test can assert the specific one, and cleared when the source changes.
+
+**The fix that had to be fixed.** My first attempt landed the remedy table and the render but not the
+state declaration or the catch, and the file threw `ReferenceError: playRefusal is not defined` on
+render — 19 of 30 tests failed. The claim in session notes that this defect was "fixed" was false
+until the tests were run against it. This is the audit's own rule in practice: *evidence that
+resolves is not evidence that runs.*
+
+### 6.2 The advertised extensions and the parser were two lists
+
+`mediaSource.ts` advertised a hand-written list of extensions in one place and parsed a different
+set in another, so `ico`, `ogg` and `mkv` were accepted by the parser and never advertised. Two
+hand-maintained lists of one fact is the defect; the divergence is only its symptom.
+`EXTENSION_KINDS` is now the single source, read twice — once by the parser, once to derive
+`MEDIA_EXTENSIONS` — and the test asserts the *derivation* rather than the contents, so it keeps
+holding when the list changes.
+
+### 6.3 (0,0) is a real coordinate
+
+`normalize_fix` refused a fix at latitude 0, longitude 0, treating it as the sentinel a defaulted
+missing fix produces. It is not a sentinel: it is a position in the Gulf of Guinea, and refusing it
+rejects a true measurement. Absence is now represented by `None` with the refusal
+`no_coordinates_supplied`, and the two are asserted to be **different facts**, not merely different
+codes — a missing fix and an out-of-range fix must not collapse into one message, because one is a
+configuration problem and the other is a broken instrument.
+
+### 6.4 An unknown cost rendered as a number
+
+`maplayers.check_layer_budget` returned a numeric projection even when contributing layers had no
+measured cost, so an unmeasured cost appeared as `0.0`, and a mix of priced and unpriced layers
+produced a partial total labelled "estimated" — which reads as complete. Four states now exist and
+are asserted separately: `NO_LIVE_LAYERS` (a real zero, because no subscription is open),
+`MEASURED`, `INCOMPLETE` (some layers priced, some not → `projected_cost: None`) and
+`NOT_MEASURED` (→ `None`). A partial sum is never presented as an estimate, and the response names
+which layers contributed and which did not.
+
+---
+
+## 7. The operative layer: the platform can run things
+
+The owner's instruction was to make the platform operative through the job runner. What was built
+is that, and the limits are part of the design rather than a footnote.
+
+### 7.1 The path
+
+`devices/execution.py` adds three things:
+
+| Piece | What it does |
+|---|---|
+| `Executor` protocol | `prepare` / `available` / `live_version` / `preflight` / `perform`. Three implementations: `FunctionExecutor` (callables, tests, in-process simulators), `JobRunnerExecutor` (the real one, over `ai/job_runner_client.py`), `RefusingExecutor` (the honest default when nothing is wired) |
+| `Actuator` | `prepare → ownership → executor pre-flight → capability → authority → parameters → send → acknowledge → observe`. It computes its gates **itself**, from the registry, the grants and the executor's handshake, because a gate a caller can pass on the caller's behalf is not a gate |
+| `OperationLedger` | Records how operations ended, per adapter. It has **no path into authorization** — it cannot promote a certification or influence a gate — and its own output says so |
+
+`hopefx.job_runner` is a new adapter class certified `SERVICE_VERIFIED`, a rank added for exactly
+this case: a platform service proves itself by answering a capability handshake rather than by
+firmware, and dispatch matches the manifest's proof against the version the live service reports. A
+runner that does not answer is `UNPROVEN`/`NOT_CONFIGURED`; one answering a different version is
+`STALE_PROOF`, with both versions named. The manifest's job-type allowlist is **read from
+`RunnerJobRequest.model_fields` at import time**, so it cannot drift from the contract it calls and
+cannot widen it; `environment: paper`, `network: disabled` and the 900 s cap are the runner's own and
+are not touched here.
+
+Two refusals were added to `dispatch.py` — `NO_EXECUTOR` and `APPROVAL_REQUIRED` — and both are
+injected **before** the action is proposed. The first attempt injected them afterwards and produced a
+record that read `SENT` for work that was never sent; a state field an operator learns to distrust is
+worse than no state field.
+
+### 7.2 The surface
+
+`api/devices.py` — 8 routes, every one classified in `ai.policy.roles.py`. Reading the inventory, the
+catalog, capability states, the action ledger and the ledger summary is `VIEW` (admin). Submitting a
+job and cancelling one are `EXECUTE`: **superadmin with a 2FA-verified token**, on the same reasoning
+that made executing an AI proposal superadmin-only. Endpoint names carry a `device_` prefix because
+the capability map is keyed by function name and `cancel`/`submit` already belonged to other modules —
+an endpoint classified by another module's row is an endpoint with no declared authorization that
+*looks* classified.
+
+Behaviour, all asserted through HTTP: an unconfigured deployment answers **503** and names the two
+environment variables to set; a missing or blank approval reference is **409**
+`approval_reference_required`, with nothing submitted; a job type outside the contract is **409**
+`parameters_invalid` naming the accepted set; a version the deployment was not proven against is
+**409** `proof_invalidated_by_firmware` naming both versions; a job the runner reports succeeded
+completes on that observation; a job still running at the deadline returns **unknown**, with the note
+saying it was not cancelled.
+
+`frontend/src/pages/superadmin/DevicesSection.tsx` is the tab: KPI tiles by evidence class, the live
+operative catalog, the job form, the action table with the dispatcher's own sentence per row, and a
+per-adapter list of operations, authority, required parameters and limitations. Three properties are
+tested: an unconfigured deployment renders the remedy and **no submit control**; submit is disabled
+until an approval reference exists and is then armed through a dialog; a 409 renders the backend's
+refusal with its gate, state and reason.
+
+### 7.3 Executed evidence
+
+| Suite | Tests | What it proves |
+|---|---|---|
+| `tests/unit/test_operative_execution.py` | 29 | The loop completes only on an observation; gate order; ownership before capability; the allowlist read from the runner's model; approval mandatory; unknown ≠ failed; the ledger cannot authorize |
+| `tests/unit/test_devices_operative_api.py` | 27 | Every endpoint classified; acting is superadmin+2FA and reading is not; refusals land before the send; route reachability over HTTP through the real app with the catch-all control; the ledger's own disclaimer |
+| `tests/unit/test_location_and_map_contracts.py` | 52 (5 new) | The (0,0) correction, absence vs out-of-range, the four cost states |
+| `frontend/src/test/operative_surface_contract.test.tsx` | 7 | The panel's three honesty properties |
+| `frontend/src/test/hub_media_depth.test.tsx` | 30 (3 new) | The extension derivation and the refused-play display |
+
+Totals: **223 backend tests across the eight device/location/map files** plus **29** operative and
+**27** API tests — 279 in the touched backend suites, all passing; **3 401 frontend tests across 243
+files**; `tsc` clean; `vite build` succeeds with the new page in the graph.
+
+**Five injected defects, all detected, tree verified byte-identical afterwards (sha256):** completing
+without an observation; removing the approval pre-flight; downgrading the acting endpoint's auth;
+removing the router from `core/router_registry.register_routers` (the reachability test then answers
+the catch-all's 404); and restoring the hand-written extension list.
+
+### 7.4 What this does not claim
+
+1. **No persistence.** The registry, the grants, the dispatcher's action store and the ledger are
+   in-process. The runner keeps its own job records, and a job id can be re-read from the runner
+   after a restart, but the platform's view of "what was operated" is rebuilt from scratch. That is
+   why the ledger's summary says so in its own payload rather than implying a history (F-52).
+2. **One executor, one runner.** The operative path is the platform's bounded job runner: reports,
+   backtests, walk-forward, Monte Carlo, the test suite and the docs gate. Nothing here can order,
+   close, transfer or configure anything, and no fake `device_id` in `/api/devices` accepts an order.
+3. **Nothing drives a vehicle.** The motion gate is unchanged: a simulated rover is refused with all
+   six missing safety items named. The owner's "car retrieves itself from far away" remains
+   **unsupported**, not buildable here, and no API was added that suggests otherwise.
+4. **The 8 routes are reachable, not deployed.** Reachability is asserted against the assembled app
+   in-process. Whether the deployment this branch would produce is configured with a runner is an
+   environment fact, and the catalog answers it honestly at run time.
+
+---
+
+## 8. Repairs made while verifying (pre-existing, not introduced here)
+
+Running the repository's own blocking controls turned up four red gates. They were red **before** this
+work — verified by running each against a pristine worktree of the previous commit — and each is
+fixed rather than recorded:
+
+| Control | State found | Repair |
+|---|---|---|
+| `frontend_emoji_ratchet` | 4 characters in `hub/VizMarks.tsx`: the media transport controls were glyphs that cannot inherit `currentColor` | Lucide SVGs (`Play`, `Pause`, `Volume2`, `VolumeX`); accessible names unchanged; the ratchet scans comments, so the new comment names the old characters rather than quoting them |
+| `frontend_size_ratchet` | 1 283 unreachable sizes against a baseline of 1 275 — the record-level "Inspect" links added earlier used `px-2 py-1`, `mr-1` | Converted to the repository's own tokens (`px-chip-x`, `py-chip-y`, `mr-s1`); count back to 1 275. The baseline was **not** raised: eight sites were converted |
+| `test_one_declaration_of_the_frontend_artifact` | The committed build output (`static/`) had `index.html` but no `assets/` | Rebuilt from source (`npx vite build`); `static/` is gitignored, so the artifact is regenerated, not committed |
+| `gate_package_ownership` | `devices/` was never registered; `persistence/` and `migrations/` were unregistered too; 23 violations in total | `devices` registered with its real edge (`ai` only) and forbidden importers (`brokers`, `execution`, `risk`, `strategies`, `backtesting`) so a device adapter cannot reach an order; the other two packages registered **as measured** with the open question logged as **F-53** rather than blessed silently |
+
+`gate_package_ownership` now exits 0.
+
+## 9. Measurement status (the owner's "measure everything")
+
+Measured this turn, with the instrument named: the live route population (§1.1), the package-import
+graph and its violations, the four ratchets, the artifact declaration, the gate ledger (42/42/0), the
+doc metrics (13 documents / 39 figures / 0 drifted), the test populations above, and the five
+injected defects. Not measured, and therefore not claimed: live runner behaviour outside the fixture
+boundary (there is no deployed runner in this repository to measure), any physical device, any vendor
+service, render-level colour contrast for the new tab (the colour ratchet covers literals, not
+rendered pixels), and the platform's behaviour under a real operator's concurrent use.

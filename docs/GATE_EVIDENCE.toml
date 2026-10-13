@@ -242,6 +242,7 @@ injected = "A doc importing a module that does not exist, a name missing from a 
 
 [[gate]]
 id = "gate_frontend_artifact"
+note = "Repaired 2026-10-13: the committed build output (static/) held index.html but no assets/ directory, so tests/unit/test_one_declaration_of_the_frontend_artifact.py's empirical assertion failed on the real tree while the gate itself passed. Rebuilt from source (`npx vite build` in frontend/), which is what the declaration asks for; static/ is gitignored, so the artifact is regenerated rather than committed."
 kind = "ci_gate"
 runs = "scripts/ci/gate_frontend_artifact.py"
 evidence = "tests/unit/test_one_declaration_of_the_frontend_artifact.py::TestTheGateItselfCanFail::test_the_gate_exits_nonzero_on_the_original_deployment_defect"
@@ -386,6 +387,7 @@ injected = "Three distinct regressions, each refused: an extra hex literal in a 
 
 [[gate]]
 id = "frontend-size-ratchet"
+note = "Repaired 2026-10-13: the record-level \"Inspect\" links added to Dashboard, Orders, PriceAlerts and TradeJournal carried eight numeric spacing utilities between them (`px-2 py-1`, `mr-1`), which is where the count stood at 1283 against a baseline of 1275. They use the repository's own tokens now — `px-chip-x`, `py-chip-y`, `mr-s1` — and the count is back to 1275. The baseline was NOT raised: eight sites were converted instead, which is the direction this ratchet exists to enforce."
 kind = "pre_commit"
 runs = "scripts/frontend_size_ratchet.py --check"
 evidence = "tests/unit/test_frontend_size_ratchet.py"
@@ -414,6 +416,7 @@ injected = "Four regressions refused: a thirteenth ungated loader (an ml/ module
 
 [[gate]]
 id = "frontend-emoji-ratchet"
+note = "Repaired 2026-10-13: the AI Hub's media transport controls were four characters (play, pause, two speaker faces) in frontend/src/hub/VizMarks.tsx, which the ratchet counted and which could not inherit currentColor. They are Lucide SVGs now — `Play`, `Pause`, `Volume2`, `VolumeX` — with the accessible names unchanged. The ratchet scans comments as well as code, so the replacement comment names the old characters rather than quoting them."
 kind = "pre_commit"
 runs = "scripts/frontend_emoji_ratchet.py --check"
 evidence = "tests/unit/test_frontend_emoji_ratchet.py"
