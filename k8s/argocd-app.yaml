@@ -63,7 +63,7 @@ spec:
         - name: image.repository
           value: "hopefx/ai-trading@sha256"
         - name: image.tag
-          value: "bced13408e9ccbbe9982187f0329fe7cd37f52b7"
+          value: "${HOPEFX_RELEASE_DIGEST}"
         - name: env.TRADING_MODE
           value: "paper"
         - name: env.LOG_LEVEL

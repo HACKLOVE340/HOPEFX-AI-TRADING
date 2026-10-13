@@ -66,7 +66,9 @@ spec:
       containers:
         - name: api
           # Use the reviewed source-commit identity; never fall back to mutable latest.
-          image: ghcr.io/hacklove340/hopefx-api:bced13408e9ccbbe9982187f0329fe7cd37f52b7
+          # The verified release digest, not a tag: a tag can be re-pointed at
+          # different bytes, a digest cannot.
+          image: ghcr.io/hacklove340/hopefx-api@sha256:${HOPEFX_RELEASE_DIGEST}
           imagePullPolicy: Always
           ports:
             - containerPort: 8000

@@ -1694,6 +1694,81 @@ exit code, the refusal text and the absence of a `ModuleNotFoundError`. 8 passed
 (the `sys.path` block removed in a disposable copy) fails exactly that one test and leaves the other seven green.
 `docs/GATE_EVIDENCE.toml` row 71 now carries that injection alongside the candidate-data ones.
 
+## F-62 — The immutable deployment path could not run, and its digest binding did nothing
+
+**Class:** confirmed defects (a deployment step that cannot parse, a manual path that can never be
+admitted, and a release substitution with nothing to substitute) · **Confidence:** high — `bash -n` on the
+shipped script, the release workflow's own `sed` before and after, and the repository's own tests ·
+**Fixed:** yes, in this session · **Found:** 2026-10-13, from ten failing tests that all described
+`.github/workflows/deploy.yml` and the Kubernetes manifests
+
+Ten nodes in the full-suite baseline asserted the *deployment* contract, and all ten failed. They were not
+wrong about the workflow; the workflow could not run.
+
+**1 — the remote script was not valid bash.** The drift-preservation block closed an `if` with `}` instead of
+`fi`. The step is a YAML block scalar, so nothing in the suite parsed it as shell — the tests read the file as
+text and found their markers present. Extracted and parsed:
+
+```
+$ bash -n remote.sh
+remote.sh: line 24: syntax error near unexpected token `}'
+remote.sh: line 24: `  }'
+```
+
+A step whose script cannot parse never runs, so the deployment path was dead — fail-closed, and permanently.
+
+**2 — the manual dispatch could never be admitted.** The `workflow_dispatch` block declared one input,
+`deploy_sha`, while the deploy job's own guard required `github.event.inputs.verified_commit != ''`,
+`verified_run_id != ''`, `verified_artifact_id != ''` and `verified_artifact_digest != ''`. Inputs that are not
+declared are empty, so the guard was unsatisfiable: **a control that could not pass**, the same shape as F-60.
+
+**3 — the commit never reached the server.** The `ssh-action` step declared `envs:` twice — `envs: DEPLOY_SHA`
+and then `envs: EXPECTED_COMMIT,EXPECTED_IMAGE_DIGEST,EXPECTED_ARCHIVE_SHA256`. YAML keeps the last key, so
+`DEPLOY_SHA` was never forwarded, and the remote script's `set -u` would have aborted on it even if the script
+had parsed.
+
+**4 — the release pipeline substituted a placeholder that was not there.** `release.yml` rewrites the manifests
+for release:
+
+```sh
+sed "s/\${HOPEFX_RELEASE_DIGEST}/${digest}/g" k8s/k8s-deployment.yaml > release-manifests/...
+sed "s/\${HOPEFX_RELEASE_DIGEST}/${digest}/g" k8s/argocd-app.yaml      > release-manifests/...
+sed "s/\${HOPEFX_RELEASE_DIGEST}/${digest}/g" deployments/k8s/deployment.yaml > release-manifests/...
+! grep -R '\${HOPEFX_RELEASE_DIGEST}\|:11\.0\.0' release-manifests
+```
+
+All three files instead pinned a commit *tag*. Measured, same `sed`, same bytes:
+
+| manifest | before | after |
+|---|---|---|
+| `k8s/k8s-deployment.yaml` | `…hopefx-api:bced13408e9ccbbe9982187f0329fe7cd37f52b7` | `…hopefx-api@sha256:deadbeef…` (the released digest) |
+| `deployments/k8s/deployment.yaml` | `hopefx/ai-trading:bced1340…` | `hopefx/ai-trading@sha256:deadbeef…` |
+| `k8s/argocd-app.yaml` `image.tag` | `bced1340…` | `"${HOPEFX_RELEASE_DIGEST}"` → the released digest |
+
+So the substitution was a no-op and the shipped manifest carried whatever tag was committed, while the guard on
+the next line passed because no placeholder was left behind. A tag can be re-pointed at different bytes; a
+digest cannot.
+
+**The fix.** The four dispatch inputs are declared and required; `DEPLOY_COMMIT` is the single forwarded
+variable; the drift block closes with `fi` and writes `tracked.patch` plus `untracked.tar.gz` into one directory
+(the untracked archive previously went to `"$drift/untracked.tar.gz"`, whose parent was a *file*, so it would
+have failed anyway); the commit object is proven with `git cat-file -e "${DEPLOY_COMMIT}^{commit}"` and the
+checkout is proven with `test "$(git rev-parse HEAD)" = "$DEPLOY_COMMIT"`; the three manifests carry
+`@sha256:${HOPEFX_RELEASE_DIGEST}`.
+
+**Evidence:** `tests/unit/test_immutable_deployment_release_gate.py` (6, including a new control that extracts
+the remote script from the workflow and runs `bash -n` on it — with the exact `}` injection as its negative
+control), `tests/unit/test_image_provenance_hardening.py` (11, whose mutation-based negative controls could not
+even apply before, because the placeholder they mutate was missing) and `tests/unit/test_ci_deploy_evidence.py`
+(25, which parses the workflow and asserts the four inputs are required). **42 passed**, from 10 failing nodes.
+`bash -n` on the extracted script: exit 2 before, exit 0 after.
+
+**Scope, stated plainly:** this is a static repair of the deployment path — the workflow, the manifests and the
+tests. **No deploy was run, and none can be from here**: it needs `VPS_*` secrets, the protected
+`production-deploy` environment and a successful CI run for the exact commit. Nothing in this finding is a claim
+that the path now deploys successfully; it is a claim that it now parses, admits its declared inputs, and binds
+the released digest — each of which was false before and is now checked by a test that can fail.
+
 ## Coverage / limits of this register
 
 Denominators are stated per instrument, because "coverage" means different things for an inventory,
