@@ -1,0 +1,245 @@
+{
+  "harness": "audit-2026-10/browser/wp10-traverse.mjs",
+  "prototype": "docs/audit/prototypes/WP-10-saved-views/saved-views.html",
+  "at": "2026-10-13T13:29:53.267035+00:00",
+  "control_script": "audit-2026-10/browser/wp10-inject-ui-defects.py",
+  "baseline": {
+    "verdict": "PASS",
+    "checks_run": 61
+  },
+  "injections": [
+    {
+      "label": "counts rule: the page is one slice of the set the totals describe",
+      "expected": [
+        "the filtered counts line's three numbers all come from one scope"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "the filtered counts line's three numbers all come from one scope",
+        "the view-applied counts line's three numbers all come from one scope",
+        "the filtered scene's middle number is the scope total, not the book",
+        "the view-applied scene's middle number is the view-scoped total",
+        "the 0-match scene shows 0 / 0 but keeps the account total"
+      ],
+      "failures": [
+        "the filtered counts line's three numbers all come from one scope ({\"text\":\"2 shown \u00b7 7 match this scope \u00b7 7 in the account\",\"nums\":[2,7,7],\"rendered_rows\":2,\"resp_count\":2,\"resp_total\":2,\"resp_unfiltered\":7,\"shown_matches_the_page\":true,\"scope_total_matches_the_response\":false,\"account_total_matches_the_response\":true,\"monotone\":true})",
+        "the view-applied counts line's three numbers all come from one scope ({\"text\":\"2 shown \u00b7 7 match this scope \u00b7 7 in the account\",\"nums\":[2,7,7],\"rendered_rows\":2,\"resp_count\":2,\"resp_total\":2,\"resp_unfiltered\":7,\"shown_matches_the_page\":true,\"scope_total_matches_the_response\":false,\"account_total_matches_the_response\":true,\"monotone\":true})",
+        "the filtered scene's middle number is the scope total, not the book (nums=[2,7,7] resp_total=2)",
+        "the view-applied scene's middle number is the view-scoped total (nums=[2,7,7] resp_total=2)",
+        "the 0-match scene shows 0 / 0 but keeps the account total (nums=[0,7,7] account=7)"
+      ]
+    },
+    {
+      "label": "empty state claims the account is empty",
+      "expected": [
+        "0-match says it is a filter, not an empty account"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "0-match says it is a filter, not an empty account",
+        "0-match never claims the account is empty"
+      ],
+      "failures": [
+        "0-match says it is a filter, not an empty account",
+        "0-match never claims the account is empty"
+      ]
+    },
+    {
+      "label": "unavailable prints a numeric zero",
+      "expected": [
+        "unavailable prints no number"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "unavailable prints no number",
+        "unavailable says the count is unmeasured"
+      ],
+      "failures": [
+        "unavailable prints no number",
+        "unavailable says the count is unmeasured"
+      ]
+    },
+    {
+      "label": "unavailable claims the orders are absent",
+      "expected": [
+        "unavailable never claims the orders are absent"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "unavailable says the count is unmeasured",
+        "unavailable never claims the orders are absent"
+      ],
+      "failures": [
+        "unavailable says the count is unmeasured",
+        "unavailable never claims the orders are absent"
+      ]
+    },
+    {
+      "label": "loading prints a zero next to the spinner",
+      "expected": [
+        "loading prints no number"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "loading prints no number",
+        "loading says the read is in flight"
+      ],
+      "failures": [
+        "loading prints no number (0 shown \u00b7 0 match this scope \u00b7 0 in the account)",
+        "loading says the read is in flight"
+      ]
+    },
+    {
+      "label": "explicit filter silently loses to the saved view",
+      "expected": [
+        "the explicit filter, not the view, decides the rows"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "the explicit filter, not the view, decides the rows"
+      ],
+      "failures": [
+        "the explicit filter, not the view, decides the rows ([\"o-8841 EURUSD buy 1.0 1.0842 open 2026-10-13 13:41:02Z\",\"o-8836 EURUSD buy 1.5 1.0798 filled 2026-10-13 12:15:07Z\"])"
+      ]
+    },
+    {
+      "label": "escape no longer closes the modal",
+      "expected": [
+        "escape closes the modal"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "escape closes the modal",
+        "escape returns focus to the opener"
+      ],
+      "failures": [
+        "escape closes the modal",
+        "escape returns focus to the opener (focus=)"
+      ]
+    },
+    {
+      "label": "promax loses its own row height",
+      "expected": [
+        "promax rows are 40px"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "promax rows are 40px"
+      ],
+      "failures": [
+        "promax rows are 40px (measured=33)"
+      ]
+    },
+    {
+      "label": "export reports every scene as opened",
+      "expected": [
+        "a fresh session exports exactly the 3 opened"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "a fresh session exports exactly the 3 opened",
+        "a fresh session names the 9 not opened"
+      ],
+      "failures": [
+        "a fresh session exports exactly the 3 opened (opened=[\"blotter-measured\",\"blotter-filtered\",\"blotter-empty\",\"blotter-loading\",\"blotter-unavailable\",\"blotter-view-applied\",\"save-view\",\"save-view-invalid\",\"views-list\",\"view-conflict\",\"view-not-yours\",\"column-config\"])",
+        "a fresh session names the 9 not opened (not_opened=0)"
+      ]
+    },
+    {
+      "label": "conflict names no code",
+      "expected": [
+        "conflict names its code"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "conflict names its code"
+      ],
+      "failures": [
+        "conflict names its code"
+      ]
+    },
+    {
+      "label": "a foreign id becomes a claim of absence",
+      "expected": [
+        "a foreign id never becomes a claim of absence"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "a foreign id never becomes a claim of absence",
+        "the foreign-id copy keeps the id unenumerable in tone"
+      ],
+      "failures": [
+        "a foreign id never becomes a claim of absence",
+        "the foreign-id copy keeps the id unenumerable in tone"
+      ]
+    },
+    {
+      "label": "the review toggle floats back over the blotter",
+      "expected": [
+        "the toggle never covers the blotter",
+        "the toggle never sits over the content box",
+        "the collapsed state reserves the toggle's strip",
+        "the toggle never covers the panel's own body",
+        "the toggle disappears again once the panel is back"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "the toggle never covers the panel's own body",
+        "the collapsed state reserves the toggle's strip",
+        "the toggle disappears again once the panel is back"
+      ],
+      "failures": [
+        "the toggle never covers the panel's own body (open=3660px\u00b2)",
+        "the collapsed state reserves the toggle's strip",
+        "the toggle disappears again once the panel is back"
+      ]
+    },
+    {
+      "label": "the panel says it is open while it is hidden",
+      "expected": [
+        "collapsing hides the panel"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "collapsing hides the panel"
+      ],
+      "failures": [
+        "collapsing hides the panel"
+      ]
+    },
+    {
+      "label": "an unmeasured value leaks into the DOM",
+      "expected": [
+        "no scene renders an unmeasured value"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "no scene renders an unmeasured value",
+        "every scene has content"
+      ],
+      "failures": [
+        "no scene renders an unmeasured value (blotter-measured:undefined,blotter-filtered:undefined,blotter-empty:undefined,blotter-view-applied:undefined)",
+        "every scene has content (blotter-measured,blotter-filtered,blotter-empty,blotter-view-applied)"
+      ]
+    },
+    {
+      "label": "the surface reaches for a font over the network",
+      "expected": [
+        "no off-file requests"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "no console errors",
+        "no off-file requests"
+      ],
+      "failures": [
+        "no console errors (Failed to load resource: net::ERR_CONNECTION_CLOSED)",
+        "no off-file requests (https://fonts.googleapis.com/css2?family=Inter)"
+      ]
+    }
+  ],
+  "survived": [],
+  "injected": 15,
+  "bad": 0,
+  "verdict": "PASS"
+}

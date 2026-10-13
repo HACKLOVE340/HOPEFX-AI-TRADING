@@ -90,6 +90,23 @@ else
   (cd audit-2026-10/browser && npm install --no-audit --no-fund)
 fi
 
+# The chromium build in @sparticuz/chromium is linked against Amazon Linux 2023
+# libraries that this host does not have, so it exits 127 with
+# "libnspr4.so: cannot open shared object file" — and the library set that fixes
+# it ships *inside the package*, as a brotli-compressed tarball. Extracting it is
+# the step that a recycled sandbox loses and that the traversal commands below
+# assume; without it every `node *-traverse.mjs` line fails on a library, which
+# looks like a broken harness rather than a missing prerequisite. Decompressed
+# with node's own zlib because this host has no `brotli` binary and no Python
+# brotli module — the same reason the commands were undiscoverable in the first
+# place.
+if [ -d audit-2026-10/browser/node_modules ] && [ ! -d /tmp/al2023/lib ]; then
+  say "chromium shared libraries (into /tmp/al2023, not tracked)"
+  node -e "const z=require('zlib'),f=require('fs');const p='audit-2026-10/browser/node_modules/@sparticuz/chromium/bin/al2023.tar.br';if(!f.existsSync(p)){console.error('missing '+p);process.exit(1)};f.writeFileSync('/tmp/al2023.tar',z.brotliDecompressSync(f.readFileSync(p)))"
+  mkdir -p /tmp/al2023 && tar -xf /tmp/al2023.tar -C /tmp/al2023
+  echo "extracted $(ls /tmp/al2023/lib | wc -l) libraries to /tmp/al2023/lib"
+fi
+
 say "bootstrap complete"
 cat <<'EOF'
 Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.md):
@@ -155,6 +172,11 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   (cd frontend && npx vitest run src/test/operative_surface_contract.test.tsx src/test/hub_media_depth.test.tsx)
   .venv/bin/python scripts/ci/gate_package_ownership.py
   (cd audit-2026-10/browser && LD_LIBRARY_PATH=/tmp/al2023/lib node prototype-traverse.mjs)
+  # WP-10's own surface, with its own checks (the counts rule read back from the
+  # rendered DOM, the refusal copy, the review chrome's geometry) and its own
+  # deliberate-defect control — a harness that has never gone red is not a control:
+  (cd audit-2026-10/browser && LD_LIBRARY_PATH=/tmp/al2023/lib node wp10-traverse.mjs)
+  (cd audit-2026-10/browser && python3 wp10-inject-ui-defects.py)
   # Frontend halves that belong to the repairs above:
   (cd frontend && npx vitest run src/test/journal_absence_is_not_a_zero.test.tsx)
 

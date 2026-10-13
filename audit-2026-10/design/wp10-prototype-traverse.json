@@ -1,0 +1,397 @@
+{
+  "prototype": "/home/user/HOPEFX-AI-TRADING/docs/audit/prototypes/WP-10-saved-views/saved-views.html",
+  "at": "2026-10-13T13:32:28.873Z",
+  "requested_window": "1920x1080",
+  "actual_window": "1920x1080",
+  "loaded": true,
+  "console_errors": [],
+  "page_errors": [],
+  "off_file_requests": [],
+  "scenes": [
+    {
+      "scene": "blotter-measured",
+      "chars": 717,
+      "nodes": 92,
+      "tables": 1,
+      "rows": 7,
+      "buttons": 5,
+      "bad_token": null,
+      "head": "filter: symbol = EURUSD filter: side = buy clear filters view (no saved view) EURUSD buys · default Open only save this ",
+      "ok": true
+    },
+    {
+      "scene": "blotter-filtered",
+      "chars": 408,
+      "nodes": 55,
+      "tables": 1,
+      "rows": 2,
+      "buttons": 7,
+      "bad_token": null,
+      "head": "filter: symbol = EURUSD filter: side = buy clear filters view (no saved view) EURUSD buys · default Open only save this ",
+      "ok": true
+    },
+    {
+      "scene": "blotter-empty",
+      "chars": 367,
+      "nodes": 30,
+      "tables": 0,
+      "rows": 0,
+      "buttons": 7,
+      "bad_token": null,
+      "head": "filter: symbol = EURUSD filter: side = buy clear filters view (no saved view) EURUSD buys · default Open only save this ",
+      "ok": true
+    },
+    {
+      "scene": "blotter-loading",
+      "chars": 397,
+      "nodes": 109,
+      "tables": 1,
+      "rows": 5,
+      "buttons": 5,
+      "bad_token": null,
+      "head": "filter: symbol = EURUSD filter: side = buy clear filters view (no saved view) EURUSD buys · default Open only save this ",
+      "ok": true
+    },
+    {
+      "scene": "blotter-unavailable",
+      "chars": 442,
+      "nodes": 29,
+      "tables": 0,
+      "rows": 0,
+      "buttons": 6,
+      "bad_token": null,
+      "head": "filter: symbol = EURUSD filter: side = buy clear filters view (no saved view) EURUSD buys · default Open only save this ",
+      "ok": true
+    },
+    {
+      "scene": "blotter-view-applied",
+      "chars": 781,
+      "nodes": 63,
+      "tables": 1,
+      "rows": 2,
+      "buttons": 6,
+      "bad_token": null,
+      "head": "filter: symbol = EURUSD filter: side = buy clear filters view (no saved view) EURUSD buys · default Open only save this ",
+      "ok": true
+    },
+    {
+      "scene": "save-view",
+      "chars": 496,
+      "nodes": 57,
+      "tables": 0,
+      "rows": 0,
+      "buttons": 8,
+      "bad_token": null,
+      "head": "filter: symbol = EURUSD filter: side = buy clear filters view (no saved view) EURUSD buys · default Open only save this ",
+      "ok": true
+    },
+    {
+      "scene": "save-view-invalid",
+      "chars": 594,
+      "nodes": 57,
+      "tables": 0,
+      "rows": 0,
+      "buttons": 8,
+      "bad_token": null,
+      "head": "filter: symbol = EURUSD filter: side = buy clear filters view (no saved view) EURUSD buys · default Open only save this ",
+      "ok": true
+    },
+    {
+      "scene": "views-list",
+      "chars": 642,
+      "nodes": 51,
+      "tables": 1,
+      "rows": 3,
+      "buttons": 6,
+      "bad_token": null,
+      "head": "MY SAVED VIEWS 3 views · owner trader-1 Yours alone: another account's view id answers 404, not 403 — a 403 would confir",
+      "ok": true
+    },
+    {
+      "scene": "view-conflict",
+      "chars": 287,
+      "nodes": 8,
+      "tables": 0,
+      "rows": 0,
+      "buttons": 2,
+      "bad_token": null,
+      "head": "CONFLICT revision_conflict: this view is at revision 3, not 2; somebody else changed it — reload before writing Two tabs",
+      "ok": true
+    },
+    {
+      "scene": "view-not-yours",
+      "chars": 296,
+      "nodes": 8,
+      "tables": 0,
+      "rows": 0,
+      "buttons": 1,
+      "bad_token": null,
+      "head": "THAT VIEW IS NOT YOURS no saved view sv_77aa66bb55cc44dd belongs to this account; that is not a claim it does not exist.",
+      "ok": true
+    },
+    {
+      "scene": "column-config",
+      "chars": 444,
+      "nodes": 43,
+      "tables": 0,
+      "rows": 0,
+      "buttons": 8,
+      "bad_token": null,
+      "head": "filter: symbol = EURUSD filter: side = buy clear filters view (no saved view) EURUSD buys · default Open only save this ",
+      "ok": true
+    }
+  ],
+  "counts_rule": {
+    "filtered": {
+      "text": "2 shown · 2 match this scope · 7 in the account",
+      "nums": [
+        2,
+        2,
+        7
+      ],
+      "rendered_rows": 2,
+      "resp_count": 2,
+      "resp_total": 2,
+      "resp_unfiltered": 7,
+      "shown_matches_the_page": true,
+      "scope_total_matches_the_response": true,
+      "account_total_matches_the_response": true,
+      "monotone": true
+    },
+    "view_applied": {
+      "text": "2 shown · 2 match this scope · 7 in the account",
+      "nums": [
+        2,
+        2,
+        7
+      ],
+      "rendered_rows": 2,
+      "resp_count": 2,
+      "resp_total": 2,
+      "resp_unfiltered": 7,
+      "shown_matches_the_page": true,
+      "scope_total_matches_the_response": true,
+      "account_total_matches_the_response": true,
+      "monotone": true
+    },
+    "filtered_consistent": true,
+    "view_applied_consistent": true
+  },
+  "empty_state": {
+    "mentions_zero_match": true,
+    "names_account_total": true,
+    "claims_account_empty": false,
+    "counts_line": "0 shown · 0 match this scope · 7 in the account",
+    "counts_numbers": [
+      0,
+      0,
+      7
+    ],
+    "offers_the_way_back": true
+  },
+  "unavailable_state": {
+    "counts_text": "count not measured — the saved-view store could not be read",
+    "prints_a_number": false,
+    "says_not_measured": true,
+    "has_remedy": true,
+    "claims_absent": false
+  },
+  "loading_scene": {
+    "counts_text": "count not measured yet — the read is in flight",
+    "prints_a_number": false,
+    "says_in_flight": true,
+    "skeleton_rows": 5,
+    "no_order_id_in_the_body": true
+  },
+  "conflict_scene": {
+    "names_the_code": true,
+    "says_which_revision": true,
+    "offers_reload": true,
+    "offers_keep_mine": true,
+    "has_alert_role": true,
+    "merge_is_not_offered": true
+  },
+  "not_yours_scene": {
+    "names_the_id": true,
+    "does_not_claim_absence": true,
+    "avoids_the_forbidden_word": true,
+    "offers_the_way_back": true
+  },
+  "override_visible": {
+    "applied_line": "applied: symbol=GBPUSD × view: EURUSD buys · revision 2",
+    "names_the_clicked_filter": true,
+    "still_names_the_view": true,
+    "explains_the_difference": true,
+    "rows": [
+      "o-8843 GBPUSD buy 2.0 1.2713 open 2026-10-13 13:52:41Z",
+      "o-8837 GBPUSD buy 1.0 1.2690 filled 2026-10-13 12:31:55Z"
+    ],
+    "every_row_is_the_clicked_symbol": true,
+    "no_row_is_the_views_symbol": true
+  },
+  "escape_restores_focus": {
+    "opened_in_modal": true,
+    "closed_on_escape": true,
+    "focus_returned_to_opener": true,
+    "active_after": "openSave"
+  },
+  "densities": [
+    {
+      "density": "ultra",
+      "row_px": 28
+    },
+    {
+      "density": "promax",
+      "row_px": 40
+    },
+    {
+      "density": "comfortable",
+      "row_px": 52
+    }
+  ],
+  "chrome": {
+    "panel_open": {
+      "toggle_display": "none",
+      "toggle": {
+        "x": 0,
+        "right": 0,
+        "y": 0,
+        "bottom": 0,
+        "w": 0,
+        "h": 0
+      },
+      "content": {
+        "x": 0,
+        "right": 1580,
+        "y": 51,
+        "bottom": 662,
+        "w": 1580,
+        "h": 611
+      },
+      "panel": {
+        "x": 1580,
+        "right": 1920,
+        "y": 0,
+        "bottom": 1080,
+        "w": 340,
+        "h": 1080
+      },
+      "panel_display": "flex",
+      "covers_blotter": 0,
+      "covers_the_panel": 0,
+      "covers_content_box": 0,
+      "content_reserves_a_strip_for_it": true
+    },
+    "panel_collapsed": {
+      "toggle_display": "block",
+      "toggle": {
+        "x": 1886,
+        "right": 1920,
+        "y": 472,
+        "bottom": 608,
+        "w": 34,
+        "h": 137
+      },
+      "content": {
+        "x": 0,
+        "right": 1884,
+        "y": 51,
+        "bottom": 662,
+        "w": 1884,
+        "h": 611
+      },
+      "panel": {
+        "x": 0,
+        "right": 0,
+        "y": 0,
+        "bottom": 0,
+        "w": 0,
+        "h": 0
+      },
+      "panel_display": "none",
+      "covers_blotter": 0,
+      "covers_the_panel": 0,
+      "covers_content_box": 0,
+      "content_reserves_a_strip_for_it": true
+    },
+    "reopened": {
+      "toggle_display": "none",
+      "toggle": {
+        "x": 0,
+        "right": 0,
+        "y": 0,
+        "bottom": 0,
+        "w": 0,
+        "h": 0
+      },
+      "content": {
+        "x": 0,
+        "right": 1580,
+        "y": 51,
+        "bottom": 662,
+        "w": 1580,
+        "h": 611
+      },
+      "panel": {
+        "x": 1580,
+        "right": 1920,
+        "y": 0,
+        "bottom": 1080,
+        "w": 340,
+        "h": 1080
+      },
+      "panel_display": "flex",
+      "covers_blotter": 0,
+      "covers_the_panel": 0,
+      "covers_content_box": 0,
+      "content_reserves_a_strip_for_it": true
+    }
+  },
+  "export": {
+    "had_textarea": true,
+    "parsed": true,
+    "verdict": "revise",
+    "notes": "counts rule reads correctly",
+    "scenes_opened": [
+      "blotter-measured",
+      "blotter-filtered",
+      "blotter-empty",
+      "blotter-loading",
+      "blotter-unavailable",
+      "blotter-view-applied",
+      "save-view",
+      "save-view-invalid",
+      "views-list",
+      "view-conflict",
+      "view-not-yours",
+      "column-config"
+    ],
+    "scenes_not_opened_count": 0,
+    "has_viewport_density_role": true,
+    "names_its_mocks": true
+  },
+  "export_fresh_session": {
+    "parsed": true,
+    "verdict": "approve",
+    "scenes_opened": [
+      "blotter-measured",
+      "save-view",
+      "views-list"
+    ],
+    "scenes_not_opened_count": 9
+  },
+  "stage_readout": {
+    "narrowed": {
+      "note_warns": true,
+      "note_text": "stage: 1440px stage · 860px available — narrower than the stage, layout reflows"
+    },
+    "restored": {
+      "note_warns": false,
+      "note_text": "stage: 1440px stage · 1580px available"
+    }
+  },
+  "checks_run": 61,
+  "failures": [],
+  "failure_names": [],
+  "verdict": "PASS"
+}

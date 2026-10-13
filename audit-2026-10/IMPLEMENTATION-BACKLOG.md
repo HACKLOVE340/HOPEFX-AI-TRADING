@@ -643,9 +643,10 @@ that only exists in the browser cannot be shared or deep-linked), column templat
 "counts match the scope" rule — with the research's explicit warning implemented as a test: the row count
 the user sees must equal the count the server filtered, and the same scope must drive any total.
 
-**Status: BACKEND LANDED 2026-10-13** (commit `daf6eb5`), **UI half still needs its own review
-surface** — the owner approved WP-10 on 2026-10-13 on the same terms as WP-12, and the flow-prototype
-artefact plus the frontend page are the next step. What is in production now:
+**Status: BACKEND LANDED 2026-10-13** (commit `daf6eb5`) · **review surface built and traversed
+2026-10-13** · **UI half awaits your verdict** — the owner approved WP-10 on 2026-10-13 on the same terms
+as WP-12, so the flow-prototype artefact and its traversal came next, and no `frontend/src/` file changes
+until the verdict. What is in production now:
 
 * `persistence/saved_view_store.py` (new) — per-user views in SQLite (refuses `:memory:`), validation
   on write (resource, filter keys **and values**, columns in canonical order, sort fields), a
@@ -668,6 +669,49 @@ filters** — a browser-side filter cannot make that claim, which is why the sco
 harness mistake was caught and fixed: an injection aimed at the update path while the test exercised
 only the create path proved nothing, so the test now covers both. `gate_a_auth_coverage` 141 files
 PASSED, `gate_e`, `gate_j`, `test_core_router_registry` 12/12, ruff clean.
+
+**The review surface, and its traversal.** `docs/audit/prototypes/WP-10-saved-views/saved-views.html` —
+one self-contained file (inline CSS/JS, no server, no build, no network), **12 scenes** over the landed
+contract: measured blotter, filtered (the counts rule demonstrated), 0-match, loading, store-unavailable,
+view-applied with an explicit-filter override, the save modal, a refused save, the views list, a
+stale-revision conflict, another account's id, and column configuration. Its palette is copied from
+`frontend/src/index.css`; its fixtures are shaped like the store's real records; the rail beside the frame
+is developer-only (scene/role/density/stage controls, mocks-and-proof-boundary, transition notes, verdict
+export).
+
+`audit-2026-10/browser/wp10-traverse.mjs` — this flow's **own** checks, 61 of them, because WP-12's
+harness checks WP-12's properties and only the *approach* is reusable. **PASS, exit 0**: 12/12 scenes,
+0 page errors, 0 console errors, 0 off-file requests, no unmeasured value in any scene, the three density
+tiers at **28 / 40 / 52 px**, Escape closing the modal with focus back on its opener, the width readout
+warning and clearing, and the export reporting 12/0 for a full session but **3/9 after a fresh load with
+three scenes touched** — so the field is derived, not a constant. The **counts rule is read back from the
+rendered DOM**, all three numbers: shown = rendered rows = the response's `count`; the middle number =
+the *scope* total, not the book; the last = `total_unfiltered`; monotone; and the 0-match scene keeps
+`0 / 0 / 7`.
+
+**Running it found two defects and two harness gaps.** (a) The **Review panel** opener was fixed at the
+bottom-right in every state — over the blotter while collapsed, over the panel's own export area while
+open; it now renders only while collapsed, on a reserved strip (`body.rev-collapsed .shell{padding-right:36px}`),
+with the collapse control in the panel header, and four checks measure those geometries. (b) The harness's
+first reader took only the **first** number of the counts line: an injected mutation that printed the whole
+book in the middle position **survived**. It now compares all three against their own response fields —
+the same defect class the flow is about. (c) `window.__state` does not exist (`state` is a global *lexical*
+binding), so the reader silently filtered with `{}` and compared the DOM against the unfiltered response:
+a check that could not fail. (d) The export check initially ran after the traversal had opened every scene,
+where any constant would have passed; it now also runs on a fresh session with three scenes opened.
+
+`audit-2026-10/browser/wp10-inject-ui-defects.py` writes a disposable copy to `/tmp` with **15 defects
+injected one at a time** (counts line paged from one set and totaled from another, 0-match claiming an
+empty account, unavailable printing a zero and claiming absence, loading printing `0`, the explicit filter
+losing to the view, Escape not closing, promax losing its row height, the export claiming every scene
+opened, the conflict losing its code, a foreign id becoming a claim of absence, the opener floating back
+over the frame, a hidden panel claiming to be open, a leaked `undefined`, a stylesheet reaching for a font)
+— **15 caught, `bad: 0`**, each naming the check that caught it.
+Evidence: `audit-2026-10/design/wp10-prototype-traverse.json` (PASS 61/61), `…-injected.json`
+(15 injections, 0 survived) and three frames. `audit-2026-10/bootstrap.sh` now also extracts the chromium
+shared libraries the harness needs (into `/tmp/al2023`, not tracked) and runs both commands.
+**Open item: your verdict on the flow** — approve, revise or reject. The frontend half (picker, filter
+groups, column configuration on the orders blotter) is not built.
 
 ---
 
@@ -737,8 +781,9 @@ errors I had introduced by inventing props instead of reading them (`Surface` ha
 regenerated for the acknowledge routes. The prototype directory was then deleted, per its own README's
 term: the flow is absorbed and executed, and a throwaway review surface left in the tree is how it ends
 up imported by production code. The reusable half survives — `audit-2026-10/browser/prototype-traverse.mjs`
-takes any prototype path through the `PROTOTYPE` environment variable, ready for WP-07 step 3 / WP-10 /
-WP-11 — and the approval record plus its evidence stay in this backlog, X23, and `audit-2026-10/design/`.
+takes any prototype path through the `PROTOTYPE` environment variable (WP-10's own surface answered with
+`wp10-traverse.mjs` rather than by reusing these checks, because the properties differ) — and the approval
+record plus its evidence stay in this backlog, X23, and `audit-2026-10/design/`.
 
 **Historical note (kept because it is the reason the environment file exists):** This environment has no interpreter: `.venv` and
 every `node_modules` are excluded from workspace snapshots, so after the sandbox was recycled nothing

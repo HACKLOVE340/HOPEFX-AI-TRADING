@@ -57,7 +57,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 
 | 25 | **F-76** the AI Hub's tool surface reported a denial as a success | **FIXED 2026-10-13** | A refused tool call returned `200` + `allowed: false` with the exception's class name as the reason. Now 403 with the registry's codes, a separate 503 gate for an allowlist/bus disagreement, and a discoverable catalog saying what is offered, what is withheld and why. |
 
-| 26 | **WP-10 (backend)** saved views, and the counts-match-the-scope rule | **LANDED 2026-10-13** · UI half NEEDS ITS REVIEW SURFACE | `persistence/saved_view_store.py` + `api/saved_views.py` (new): per-user views, revision-checked, validated at write time, 404 for another account's id. `GET /api/trading/orders` filters in one scope and echoes `applied_filters`/`scope`/`total_unfiltered`. 19 tests, **9 injected defects, 9 failures**. |
+| 26 | **WP-10 (backend + review surface)** saved views, and the counts-match-the-scope rule | **LANDED 2026-10-13** · surface built and traversed (**61/61**, 15 injected defects all caught) · UI half AWAITS YOUR VERDICT | `persistence/saved_view_store.py` + `api/saved_views.py` (new): per-user views, revision-checked, validated at write time, 404 for another account's id. `GET /api/trading/orders` filters in one scope and echoes `applied_filters`/`scope`/`total_unfiltered`. 19 tests, **9 injected defects, 9 failures**. |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -2400,12 +2400,12 @@ callable; withheld tools silently omitted.
 **Not claimed:** the surface is still read-only — an approval-gated invocation from the Hub is not
 built, and the catalog says so per tool rather than implying the capability exists.
 
-## WP-10 (backend) — Saved views, and the rule that makes them trustworthy
+## WP-10 — Saved views, and the rule that makes them trustworthy
 
-**Landed 2026-10-13.** The flow is *operator → filter a blotter, save the view, come back to it*. The
-design item was `NEEDS-DESIGN-APPROVAL` and the owner approved WP-10 on 2026-10-13 ("may proceed the
-same way"); the UI half still owes its own review surface, and **nothing in `frontend/src/` has
-changed** for it yet. What is landed is the half that must exist before a UI can be real, because the
+**Backend landed 2026-10-13; the review surface is built and traversed; the verdict is the open item.**
+The flow is *operator → filter a blotter, save the view, come back to it*. The design item was
+`NEEDS-DESIGN-APPROVAL` and the owner approved WP-10 on 2026-10-13 ("may proceed the same way"); the UI
+half still owes its verdict, and **nothing in `frontend/src/` has changed** for it yet. What is landed is the half that must exist before a UI can be real, because the
 alternative is a filter that lives in the browser and a total that disagrees with the table beside it.
 
 **Research C05 is a warning as much as a recommendation** — column templates, filter groups and saved
@@ -2452,8 +2452,64 @@ losing to the view's. One anchoring mistake was caught by the harness itself —
 the *update* path while the test only exercised the *create* path proved nothing, so the test was
 extended to cover both and both injections now fail it.
 
-**Not claimed:** the UI half is not built and no column template has been rendered. The store covers
-`orders` and `positions` filters and their columns; a new resource must be added to
+**The review surface** (`docs/audit/prototypes/WP-10-saved-views/saved-views.html`) is one self-contained
+file — inline CSS and JS, no server, no build, no network — carrying **12 scenes**: the measured blotter,
+the filtered one (where the counts rule is demonstrated), 0-match, loading, store-unavailable, view-applied
+with an explicit-filter override, the save modal, a refused save, the views list, a stale-revision
+conflict, another account's id, and the column configuration. It is built to `.claude/skills/flow-prototype`
+v2.0.1 against the **landed** contract (`daf6eb5`), so its fixtures are shaped like the store's real
+records and its palette is copied from `frontend/src/index.css` rather than invented. The rail beside the
+frame is developer-only: scene and role controls, the three density tiers, the stage readout, the
+mocks-and-proof-boundary panel, the transition notes, and the verdict export that reports **which scenes
+the reviewer actually opened**.
+
+**It is traversed, not just written** (`audit-2026-10/browser/wp10-traverse.mjs`, its own harness — the
+WP-12 file's checks are WP-12's properties, so the reusable half is the approach, not the checks).
+**61 named checks. PASS, exit 0**: 12/12 scenes render with content, 0 page errors, 0 console errors,
+0 off-file requests, no `undefined`/`NaN`/`Invalid Date` in any scene, the three density tiers at exactly
+**28 / 40 / 52 px**, Escape closing the modal with focus returned to its opener, the width readout warning
+*and* clearing, and the export reporting 12/0 at the end of a full session but **3/9 after a fresh load
+with exactly three scenes touched** — a constant cannot satisfy both readings.
+
+**The counts rule is read back from the rendered DOM, all three numbers of it.** Each counts line says
+`N shown · N match this scope · N in the account`; the harness asserts the first equals the rendered row
+count and the response's `count`, the second equals the response's `total` (the *scope* total, not the
+book), the third equals `total_unfiltered`, and that the triple is monotone. The 0-match scene is checked
+for the same triple as `0 / 0 / 7` — zero matches, the account's seven still named.
+
+**Two defects and two harness gaps were found by running it, not by reading it.**
+
+* **A control that covered what it reviewed.** The **Review panel** opener was `position:fixed` at the
+  bottom-right in every state: over the blotter's last columns while the panel was collapsed, and over the
+  panel's own export area while it was open. It now exists only while the panel is collapsed, lives on a
+  reserved strip that the frame does not use (`body.rev-collapsed .shell{padding-right:36px}`), and the
+  panel's own collapse control sits in its header. Four checks now measure the three geometries
+  (over the blotter, over the panel, over the content box) plus the strip.
+* **The harness read the first number and believed the second.** The injected-defect round *survived* a
+  mutation that made the middle figure of the counts line print the whole book instead of the scope total,
+  because the reader compared only `nums[0]` and the response's own `count`. The reader now takes all
+  three and compares each to its own field. This is the same defect class the surface is about: a number
+  beside a table that describes a different set than the table does.
+* **`window.__state` does not exist.** `state` is a top-level `const` of a classic script: a global
+  *lexical* binding, reachable from `page.evaluate` but absent from `window`. The first reading therefore
+  silently used `{}` for the filters, compared the DOM against the **unfiltered** response, and passed —
+  a check that could not fail. It now reads `state.filters`/`state.view` directly, and the freshness of
+  the verdict is why: it only became visible once the surface's own numbers were being cross-checked.
+
+**The gate's ability to fail is measured** (`audit-2026-10/browser/wp10-inject-ui-defects.py`):
+**15 defects injected one at a time into a disposable copy** — the counts line paged from one set and
+totaled from another, the 0-match copy claiming an empty account, the unavailable scene printing a
+numeric zero and claiming the orders are absent, the loading scene printing `0`, the explicit filter
+losing to the view's, Escape no longer closing the modal, promax losing its row height, the export
+reporting every scene as opened, the conflict losing its code, a foreign id becoming a claim of absence,
+the opener floating back over the frame, a hidden panel claiming to be open, a leaked `undefined`, and a
+stylesheet reaching for a font over the network — **15 caught, `bad: 0`**, each one naming the check that
+should have caught it. Evidence: `audit-2026-10/design/wp10-prototype-traverse.json` (PASS, 61/61) and
+`…-injected.json` (15 injections, 0 survived), with three rendered frames beside them.
+
+**Not claimed:** the UI half is not built — no picker, no filter groups, no column template renders in
+`frontend/src/` — and this surface is throwaway, deleted or absorbed once the flow is absorbed. The store
+covers `orders` and `positions` filters and their columns; a new resource must be added to
 `RESOURCE_FILTERS`/`RESOURCE_COLUMNS` or its views will be refused at write time, which is the
 intended failure.
 
