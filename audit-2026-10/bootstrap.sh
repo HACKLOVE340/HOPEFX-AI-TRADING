@@ -194,6 +194,17 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   # not needed: the suite builds its own ledgers under tmp_path.
   .venv/bin/python -m pytest tests/unit/test_step_up_authorization_is_bound_per_action.py -q
   .venv/bin/python audit-2026-10/inject_step_up_defects.py
+  # F-33's repair: readiness must follow the auth store (the state that refuses
+  # every authenticated request has to fail the probe that traffic routing reads),
+  # the store's own probe must answer from a live round trip, and the 503 must name
+  # the dependency. Its own control suite and deliberate-defect round, including
+  # the failure mode that matters most — the check failing *open*.
+  .venv/bin/python -m pytest tests/unit/test_readiness_follows_the_auth_store.py -q
+  .venv/bin/python audit-2026-10/inject_f33_defects.py
+  # The two-instance live check needs running servers, so it is not part of this
+  # offline sweep. With one instance on a reachable store and one with
+  # REDIS_HOST/REDIS_PORT pointed at a port nothing listens on:
+  #   .venv/bin/python audit-2026-10/f33_live_check.py --store-up URL --store-down URL
   # The write-route reachability measurement (F-79): which mutating routes can a
   # screen reach. Its own control suite, its self-test (the matcher must be able to
   # say no) and its deliberate-defect round. The artifact is compared to a live run

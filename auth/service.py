@@ -45,6 +45,17 @@ class TokenRevocationUnavailable(RuntimeError):
     """Raised when a JWT's revocation status cannot be established safely."""
 
 
+# The client-facing message for that state, in one place because five call sites
+# raise it and an operator debugging a 503 should not have to guess which
+# dependency is down. Fail-closed is deliberate (a token whose revocation status
+# is unknown must not be accepted); a message that hides the reason is not.
+AUTH_STORE_UNAVAILABLE_DETAIL = (
+    "Authentication service temporarily unavailable: the token-revocation store "
+    "cannot be reached, so a token's revocation status cannot be verified. "
+    "Requests that cannot verify revocation are refused."
+)
+
+
 class _TokenBlacklist:
     """
     Thin wrapper around Redis for access-token revocation.
@@ -58,16 +69,24 @@ class _TokenBlacklist:
 
     _RETRY_INTERVAL_S: float = 30.0
 
+    # The readiness probe is allowed to refresh a stale connection state more
+    # eagerly than the request path — but not without limit, because probes run
+    # every few seconds and a down Redis should not be dialled once per probe.
+    _FORCE_MIN_INTERVAL_S: float = 2.0
+
     def __init__(self):
         self._redis = None
         self._mem: set = set()
         self._last_attempt: float = 0.0  # epoch of last connection attempt
 
-    def _try_connect(self):
+    def _try_connect(self, force: bool = False):
         now = time.monotonic()
         if self._redis is not None:
             return  # already connected
-        if now - self._last_attempt < self._RETRY_INTERVAL_S:
+        if force:
+            if now - self._last_attempt < self._FORCE_MIN_INTERVAL_S:
+                return
+        elif now - self._last_attempt < self._RETRY_INTERVAL_S:
             return  # back-off: don't hammer a down Redis
         self._last_attempt = now
         try:
@@ -150,7 +169,38 @@ class _TokenBlacklist:
         raise TokenRevocationUnavailable("Token revocation store is unavailable; refusing the request")
 
 
+    def status(self) -> tuple[bool, str]:
+        """Whether the shared store can answer a revocation check right now.
+
+        Raises nothing: an unanswerable store is a *state to report*, and the
+        request path is where that state becomes a refusal. Readiness calls this
+        because the two must agree — while this returns ``False``, every
+        authenticated request is refused (503), so a readiness probe that says
+        ready is describing a platform that cannot serve anybody (F-33).
+        """
+        self._try_connect(force=True)
+        if self._redis is None:
+            return False, (
+                "token revocation store unreachable — authenticated requests are "
+                "refused while revocation status is unknown"
+            )
+        try:
+            self._redis.exists(f"revoked:{uuid.uuid4().hex}")
+        except Exception as exc:
+            return False, f"token revocation store connected but not answering: {exc}"
+        return True, "store reachable"
+
+
 _blacklist = _TokenBlacklist()
+
+
+def revocation_store_status() -> tuple[bool, str]:
+    """Whether the shared token-revocation store can answer right now.
+
+    The readiness probe for the auth path: ``False`` means every authenticated
+    request is being refused, whatever the rest of the health surface says.
+    """
+    return _blacklist.status()
 
 
 def revoke_access_token(jti: str, ttl_seconds: int) -> None:

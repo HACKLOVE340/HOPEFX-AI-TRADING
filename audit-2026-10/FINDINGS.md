@@ -29,7 +29,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | # | Finding | Class | Why it ranks here |
 |---|---|---|---|
 | 1 | **F-43** fixed Tailwind slate palette | confirmed | At 1.10–1.25:1 the page title and the account balance are **invisible** for any user whose OS is in light mode — the default state for most desktops. Nothing else on this list is unreadable. Now measured on pixels as well as computed styles: 1 016 confirmed below-floor elements, 113 of them under 2:1, across 93 of 96 routes. |
-| 2 | **F-33** Redis down ⇒ every authenticated request rejected while `ready:true` | confirmed | A dependency outage presents as a working system that refuses all users, with a health check that says it is healthy. |
+| 2 | **F-33** Redis down ⇒ every authenticated request rejected while `ready:true` | **PART-FIXED 2026-10-13** · readiness + message + probe done; config half (53 sites) open | A dependency outage presents as a working system that refuses all users, with a health check that says it is healthy. |
 | 3 | **F-46** the session is killed mid-use by a refresh-token race | confirmed (server behaviour reproduced; the racing pair inferred) | The user loses the page they were operating and is returned to a login screen that says they were signed in. Found by being logged out during the click sweep. |
 | 4 | **F-42** profile fields + unvalidated follow | confirmed | A rendered link to `/profile/undefined`, two counters showing `undefined`, and an endpoint that reports success for a trader that does not exist while mutating the caller's own counter. |
 | 5 | **F-44** no page drills into a record (0 of 96) | confirmed | The platform has a detail page and no way to reach it: every list is a dead end. This is the mechanism behind the brief's first criterion. |
@@ -201,7 +201,7 @@ sandbox) · **Blocked by:** a Docker-capable runner to execute the `deployments/
      `redis` reported `status:"down","critical":false`. Server log:
      `ERROR [api.auth] Token revocation status unavailable; rejecting request`.
   2. **Redis present but password-protected (bootstrap's default `REDIS_PASSWORD`).** The
-     password-injecting clients connect; the **72** call sites that read
+     password-injecting clients connect; the call sites that read
      `os.getenv("REDIS_URL", "redis://localhost:6379/0")` do not, and log
      `AuthenticationError: Authentication required` (e.g. `market_data/redis_cache.py:531`,
      `brokers/ohlcv_store.py`). `cache/redis_client.py:50-76` (`inject_redis_password`) is the only
@@ -212,8 +212,13 @@ sandbox) · **Blocked by:** a Docker-capable runner to execute the `deployments/
   security-correct choice (never accept a token whose revocation status is unknown). The defect is
   not the 503; it is that the health surface reports `ready:true` in exactly that state, so a
   load balancer keeps sending traffic to an instance that cannot serve any authenticated request.
-  Compounded by the config split: `REDIS_PASSWORD` is honoured by some modules and ignored by 72
+  Compounded by the config split: `REDIS_PASSWORD` is honoured by some modules and ignored by
   others, so neither "password set" nor "password empty" makes every component connect.
+  Re-measured 2026-10-13 with the pattern stated so the number can be reproduced:
+  `grep -rn 'getenv("REDIS_URL"' --include="*.py" . | grep -v /tests/ | wc -l` → **53 call sites in
+  41 files**, of which only **9** mention `inject_redis_password` at all (11 files in the repository
+  do). This section previously said 72; that figure was not reproducible with any single pattern on
+  today's tree and is superseded by the measured one.
 - **Impact:** an operator sees green health, and every page renders its signed-out/permission state
   or a stall; the product is 100% unusable for authenticated users while monitoring says ready.
   Also affects incident diagnosis: the 503 body ("temporarily unavailable") does not name Redis.
@@ -234,7 +239,36 @@ sandbox) · **Blocked by:** a Docker-capable runner to execute the `deployments/
   `.env`'s `REDIS_PASSWORD` still set, the client logged
   `invalid username-password pair or user is disabled` and fell back to fakeredis — the same 503.
   **The correction below is now the next fix, not a suggestion.**
-- **Correction (proposed, not applied):** make the revocation-store check a **critical** readiness
+- **Fix applied 2026-10-13 (readiness and message half; the config half below is still open).**
+  `auth/service.py` gained `revocation_store_status()` — an honest probe that answers from a live
+  round trip (a fresh connection attempt on a bounded interval, so readiness can see a recovered
+  store without the request path hammering a dead one) and raises nothing: an unanswerable store is
+  a state to report. `api/health.py` carries it as its own **`token_revocation` component, critical
+  in every environment** — `redis` is allowed to be down outside production because the EventBus
+  falls back in-process, but the revocation check does not fall back, so the state that refuses
+  every authenticated request is now the state that fails the probe. The 503 a refused client
+  receives names the dependency, from one constant
+  (`auth/service.AUTH_STORE_UNAVAILABLE_DETAIL`) shared by all five call sites, and the login
+  handler's blanket 503 uses it only when the store is the cause. One incidental inconsistency was
+  found by these tests: `redis`'s `critical` flag depended on whether the check *succeeded* (true on
+  a reachable Redis, `APP_ENV`-dependent on an unreachable one) — it now describes the deployment in
+  both branches.
+  **Controls:** `tests/unit/test_readiness_follows_the_auth_store.py` (**10**, including the
+  invariant that the refused state and the readiness state are the same state, and one that fails if
+  the probe stops asking the store); `audit-2026-10/inject_f33_defects.py` — **7 injected, 7 caught,
+  0 survived** (`audit-2026-10/design/f33-injected-defects.json`), the last of which is the check
+  **failing open**. **Live evidence:** `audit-2026-10/f33_live_check.py` against two running
+  instances — one whose store answers, one with `REDIS_HOST/REDIS_PORT` pointed at a port nothing
+  listens on while `REDIS_URL` keeps the store reachable — reproduces the finding's exact shape and
+  shows it fixed: store up → readiness **200**, `token_revocation: healthy`, `/auth/me` **200**;
+  store down → readiness **503** with `token_revocation` in `failed_critical` **while `redis` still
+  reports healthy**, login still **200**, `/auth/me` **503** naming the revocation store
+  (`audit-2026-10/design/f33-readiness-live.json`; the Redis stand-in used for the run is labelled
+  emulated evidence).
+  **Still open (the other half):** the config split — 53 call sites in 41 files read `REDIS_URL`
+  with their own default and their own (absent) password handling. Readiness cannot fix that; only
+  the modules can.
+- **Correction for the config half (proposed, not applied):** make the revocation-store check a **critical** readiness
   component (or add a distinct `auth_ready` field and surface it in `/api/health/ready`) so readiness
   goes 503 when auth cannot be checked; log the dependency name in the 503 detail; and route **all**
   Redis clients through the single `inject_redis_password` path so `REDIS_PASSWORD` is either
