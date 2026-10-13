@@ -26,10 +26,21 @@ because the reader silently returned one row is the failure this is here to catc
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
 import pytest
+
+# The platform's default rate limit (120 requests/minute per caller) is
+# Redis-backed, so its counter outlives this process and is **shared with any
+# browser pass that ran before it** — which made this suite answer `429 == 404`
+# on one run and pass on the next. The limiter is a real control and has its own
+# tests (`test_default_rate_limit_and_ai_quota.py`,
+# `test_the_rate_limit_meters_work_not_bytes.py`); here it would be measuring the
+# limiter instead of the review surfaces, so it is disabled explicitly rather
+# than left to whichever state the previous run left behind.
+os.environ["RATE_LIMIT_DEFAULT_ENABLED"] = "false"
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FINDINGS = REPO_ROOT / "audit-2026-10" / "FINDINGS.md"

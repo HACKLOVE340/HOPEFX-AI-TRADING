@@ -63,6 +63,9 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 29 | **F-79** 181 write routes have no call site anywhere in the front end, and the number had never been measured | **MEASURED 2026-10-13** · workstream open | The audit had been quoting a count ("~155 write routes with no screen reference") that nothing in the tree produced. `audit-2026-10/write_route_reachability.py` now derives it from the **assembled app** (every POST/PUT/PATCH/DELETE, deduplicated by method+path) and the front-end sources: **519 write routes · 326 called from the front end · 8 mentioned only (a comment is not a call) · 4 headless by a named rule · 181 unreferenced anywhere**. Among them, `/auth/2fa/setup`, `/auth/2fa/confirm` and `/auth/2fa/disable` have **no caller and no screen** — an operator cannot enrol the second factor that F-78's step-up requires. 9 controls, self-test, and 7 injected defects → 7 caught, `bad: 0`. |
 | 28 | **F-78** the highest-risk superadmin actions could only be authorized by a session that was already 2FA-verified at login | **FIXED 2026-10-13** | A session is stealable and a request is replayable: `require_superadmin_2fa` proves *someone* completed TOTP at some point, not that the operator is present now, nor that the submitted action is the one that was authorized. Now an action can be authorized by a **fresh, single-use proof bound to the session and to the exact operation** — face plus the account's own TOTP, re-proved at the action — with the dual-control approval retained as the other path. `HOPEFX_STEP_UP=off\|either\|enforce` (default `either`); an unreadable value fails closed to `enforce`. **49 controls**, **30 injected defects, 30 failures**; the emulated matcher's false-accept behaviour is *measured and labelled emulated*, and the runbook documents every named refusal. |
 | 30 | **F-80** the audit's own work was invisible in the platform it audits | **FIXED 2026-10-13** | The owner's complaint, verbatim: *"it shows the same work exactly the same thing … it doesn't show all the progress"*. Every review surface, captured frame and evidence file lived under `docs/` and `audit-2026-10/` with nothing in the running app linking to any of it, so the platform looked identical whichever way the audit had gone. Now the application serves them: `/review/` (no session needed), `/audit-progress` inside the app, and an item on the Operations hub — **29 findings, 3 review surfaces, 10 frames, 3 harnesses and 7 measured runs**, read from the artifacts rather than retyped. 17 controls, 8 injected defects → 8 caught. |
+| 31 | **F-81** the live WS broadcasters were never stopped, and restarted during shutdown | **FIXED 2026-10-13** | `start_broadcasters()` had no counterpart and `_broadcaster_done_callback` restarted anything that ended *un-cancelled* — including during shutdown, where a task created after the loop's cancellation snapshot is a task nobody cancels. The visible cost was a `TestClient` teardown that sat for **120 s** instead of returning, and a deployment whose `SIGTERM` grace is spent waiting for tasks that will not stop. Found while repairing F-33; the repair is `stop_broadcasters()`, wired into the app's own shutdown. |
+| 32 | **F-82** the default rate limit metered static files, so browsing throttled the operator | **FIXED 2026-10-13** | `GLOBAL_DEFAULT_RATE` is 120 requests/minute **per caller** and the middleware applied it to every path: the SPA's JavaScript chunks, stylesheets, fonts and every image a screen renders. The audit's own browser checks had been working around it (`RATE_LIMIT_DEFAULT_ENABLED=false`) — a product defect recorded as a testing note. Now a file served from disk does not spend the budget; an API route that *produces* an image still does. |
+| 33 | **F-83** every shutdown logged a "trading engine stop error" that never happened | **FIXED 2026-10-13** | Two classes named `HOPEFXBrain` exist; only one exposes `stats`. The engine read `self._brain.stats` unguarded in `stop()`'s last line and in its status snapshot, so a deployment running the other brain logged `Trading engine stop error: 'HOPEFXBrain' object has no attribute 'stats'` on every shutdown — a stop that had **succeeded**, reported as a failure, burying the message that would have reported a real one. |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -2987,14 +2990,139 @@ the person it affects · **Fixed 2026-10-13.**
   deliberate-defect round `audit-2026-10/inject_review_surface_defects.py` — **8 injected, 8 caught, 0
   survived** (`audit-2026-10/design/review-surface-injected-defects.json`); 5 frontend controls
   (`frontend/src/test/audit_progress_shows_the_artifacts.test.tsx`); and a browser pass over both
-  surfaces (`audit-2026-10/browser/audit-progress-render.mjs`, **18/18**) that walked the operator
+  surfaces (`audit-2026-10/browser/audit-progress-render.mjs`, **19/19**) that walked the operator
   journey — sign in as superadmin, Operations hub, click the item — and measured what one such page load
-  costs the API (**32–59 requests** in this environment, against the platform's own default limit of 120
-  per minute per caller).
+  costs the API. The figure is counted from **responses** and printed as its own list, because a bare
+  count is a number nobody can check: **14** responses to `/api/` or `/review/` on that journey, one of
+  them the page's own `/review/summary.json` and the rest the Operations hub's status widgets on the way
+  in, against the platform's own default limit of 120 per minute per caller. (The earlier "32–59"
+  readings came from `request` events, which move for reasons that have nothing to do with the page — a
+  request served by the service worker or the HTTP cache does not always surface as one.)
 - **Not claimed:** the page is a *viewer*. It reads the artifacts and links to them; it does not edit a
   finding, and the register remains the source of truth. The unauthenticated read is deliberate and
   stated on the page: these documents contain no account data and no live figures, and the audit's own
   progress should not sit behind the thing it audits.
+
+## F-81 — The live WS broadcasters were never stopped, and restarted during shutdown
+
+**Class:** confirmed defect (shutdown correctness; found while repairing F-33) · **Confidence:** high,
+measured · **Fixed 2026-10-13.**
+
+- **Where:** `api/ws_live.py` `start_broadcasters()` / `_broadcaster_done_callback()`, called from
+  `app.py`'s lifespan; `app.py` `shutdown_event()` had no corresponding stop.
+- **Found by:** a `TestClient` teardown that took **119.97 s** for a 10-test module
+  (`--durations`), against 5 s for the same module in the main tree. A `faulthandler` dump at the point
+  of the hang named three tasks — `Task-10` (`_eventbus_tick_broadcaster`),
+  `price_broadcaster` and `signal_broadcaster` — all inside `api/ws_live.py`, all still alive when the
+  event loop was closing. `signal_broadcaster` had `cancelling() == 0`: by the time the loop took its
+  cancellation snapshot, that task had already been replaced by a **restarted** one.
+- **Root cause (two halves, both confirmed):**
+  1. **Nothing ever stopped them.** Every other background loop in this application has a stop path;
+     these five ran until the interpreter destroyed the loop. No orderly release of the EventBus
+     subscriptions they hold, and a process that spends its `SIGTERM` grace waiting.
+  2. **The restart policy ignored shutdown.** `_broadcaster_done_callback` returns early only for a
+     *cancelled* task; anything else — including a task that ends because shutdown is underway — is
+     restarted, and a task created after `asyncio.runners._cancel_all_tasks()` has snapshotted the
+     task set is never cancelled by it.
+- **Fix.** `stop_broadcasters(timeout=…)` cancels the tasks on the running loop, waits a **bounded**
+  `WS_BROADCASTER_STOP_TIMEOUT_S` (default 5 s) and returns the names of anything still running —
+  reported, never hidden, never waited on indefinitely. A `_broadcasters_stopping` flag suppresses the
+  restart policy from the moment shutdown begins (and `start_broadcasters()` clears it, so a second
+  lifespan in one process still starts them). `shutdown_event()` calls it **first**, before the
+  background-task sweep, so producers stop before their transports do. Both functions carry the
+  reason, and the flag carries the counter-argument (production wants a dead broadcaster back at
+  09:00 — just not at shutdown).
+- **Evidence.** 7 controls (`tests/unit/test_the_broadcasters_stop_when_the_app_stops.py`), including
+  a broadcaster that genuinely refuses to stop (`uncancel()`, with the reason recorded: a coroutine
+  that merely swallows one `CancelledError` is still stopped by its next await — measured while
+  writing the control), the restart policy proven **still working outside shutdown** (so the repair
+  cannot be "delete the restart branch"), and an assembled-application control that boots the real
+  lifespan and asserts nothing is left running after it — which fails the moment the call is removed
+  from `app.py`.
+- **Effect, measured.** The F-33 deliberate-defect round in a fresh worktree went from
+  *baseline not green* (the same 10 tests, 125 s, teardown error) to
+  **7 injected · 7 caught · 0 survived in 78 s** with the emulated Redis stand-in reachable — the
+  condition that reproduced the hang. `--durations` after the fix: no test or teardown above 0.2 s.
+- **Not claimed:** the broadcasters' own transports are not audited here; this is about stopping
+  them. The straggler path is exercised with a synthetic stubborn task, not with a real hung Redis
+  client.
+
+## F-82 — The default rate limit metered static files, so browsing throttled the operator
+
+**Class:** confirmed defect (product usability + security control misfiring) · **Confidence:** high,
+reproduced · **Fixed 2026-10-13.**
+
+- **Where:** `core/middleware.py` `DefaultRateLimitMiddleware.dispatch()` — `_RL_EXEMPT_PREFIXES`
+  covered health, `/ws`, `/metrics` and the provider webhooks, and **everything else** was counted,
+  including `/assets/*.js`, `/assets/*.css`, the fonts, `/review/evidence/*.png` and the SPA shell.
+- **How it surfaced, honestly.** Not from a new probe: the audit had already recorded *"auth-flow
+  checks race the API rate limiter when defaults are on — `POST /api/v1/auth/login` answers 429"*, and
+  the browser checks were run with `RATE_LIMIT_DEFAULT_ENABLED=false` so they would pass. This stretch
+  it went one step further: the review-surface control suite began failing with
+  `assert 429 == 404` on a path it had passed 15 minutes earlier, because the limit is **Redis-backed
+  and per caller** — a browser pass and a test run share the same budget, and the same budget a real
+  operator shares with their own browsing. The measurement that had been tolerated as a test
+  workaround was the product behaviour.
+- **Cost, measured.** One `/review/` page is ten frame images plus the document; one SPA page load is
+  its JavaScript chunks, stylesheets and fonts. At 120 requests per minute per caller an operator who
+  opens a few pages quickly exhausts the budget and sees a half-loaded screen (or a login that answers
+  429) — with no indication that a rate limit is the cause, because the refusal arrives as a failed
+  asset request.
+- **Fix.** `_is_static_asset(path)` — a **file-type** rule, deliberately conservative: a path outside
+  `/api/` and `/ws` whose lowercase form ends in a known static suffix (`.js`, `.mjs`, `.css`, `.map`,
+  `.png`, `.jpg`, `.jpeg`, `.gif`, `.svg`, `.ico`, `.webp`, `.avif`, the font formats) is exempt.
+  Everything else is metered, so `/review/`, `/dashboard` and any document route still count, and
+  `/api/reports/chart.png` still counts: **an image an API route generates is work; an image served
+  from disk is not.** The exemption is not "anything that is not an API call".
+- **Evidence.** 6 controls (`tests/unit/test_the_rate_limit_meters_work_not_bytes.py`) built on the
+  **real middleware** with a stubbed allowance, including the one that makes the rest meaningful — the
+  allowance really is spent and the refusal really is a 429 — the over-broad-exemption control (an
+  asset-shaped path inside `/api/` stays metered), the document control, case-insensitivity, and an
+  unknown suffix (`.csv`, `.zip`) staying metered. `audit-2026-10/inject_rate_limit_defects.py` →
+  **4 injected · 4 caught · 0 survived** (`audit-2026-10/design/rate-limit-injected-defects.json`):
+  the exemption removed, the exemption swallowing every path, the refusal deleted (so nothing is
+  metered at all), and the rule made case-sensitive so a real build slips past it.
+- **Not claimed:** the limit values themselves are not audited here — `GLOBAL_DEFAULT_RATE` stays 120
+  per minute; what changed is **what** it counts. A caller who reads 120 pages a minute is still
+  throttled, which is intended.
+
+## F-83 — Every shutdown logged a "trading engine stop error" that never happened
+
+**Class:** confirmed defect (observability + name collision) · **Confidence:** high, reproduced in the
+live log · **Fixed 2026-10-13.**
+
+- **Where:** `hopefx_engine.py` — `stop()`'s final log line
+  (`self._brain.stats.get("signal_count", 0)`) and `_get_status()`
+  (`self._brain.stats`, `self._brain.recent_decisions(1)`).
+- **How it surfaced:** in the application's own shutdown log, on every run:
+  `Trading engine stop error: 'HOPEFXBrain' object has no attribute 'stats'`.
+- **Root cause.** This repository defines **two** classes called `HOPEFXBrain` — `brain/brain.py:170`
+  and `brain/hopefx_brain.py:220` — and only the second has a `stats` property. The engine is handed
+  whichever the startup factory injected (`core/startup_factories.py` imports the first), so on that
+  path every counter read raises `AttributeError`. In `stop()` the raise happens **after** all of the
+  real stopping work and inside the log call itself, which is why the engine had stopped while the
+  log said it had not — an operator reading that line goes looking for a trading engine that is
+  already down, and a *real* stop failure on that same line would have been indistinguishable from it.
+  In `_get_status()` the same read turns a status snapshot into a 500.
+- **Fix (both halves, and neither is "delete the counter").** `_brain_stats()` reads `stats` only
+  when the brain actually has a dict there, and `_brain_counter(name)` returns the value **only** when
+  it is a real integer — a missing counter is `None`, never `0`, and a boolean is not a count.
+  `_get_status()` asks for `recent_decisions` when the brain has it and falls back to the other
+  class's `decision_history` when it does not, rather than assuming either API. `stop()` reports
+  `signals=<n>` when the brain counts them and `signals=not measured (the injected brain exposes no
+  signal counter)` when it does not. `brain_signal_rate` is `None` rather than `0` for a brain that
+  does not measure it — the register's own rule, applied to the engine.
+- **Evidence.** 8 controls (`tests/unit/test_the_engine_reports_a_brain_it_cannot_count.py`): absent
+  is not zero; a present counter is still used; a boolean is not a count; no brain at all is not an
+  error; the status snapshot survives the history-only brain **and** still reports its last decision;
+  and `stop()` is exercised for real in both shapes, asserting that a successful stop is never logged
+  as an error and that the count is printed when it exists.
+  `audit-2026-10/inject_f83_defects.py` → **4 injected · 4 caught · 0 survived**
+  (`audit-2026-10/design/f83-injected-defects.json`), the first of which is the original defect
+  verbatim.
+- **Not claimed:** the two same-named classes are **not** merged — that is a larger change than this
+  finding, and both are used. What is fixed is the engine's assumption about which one it holds.
+  Collapsing them is on the open workstream list.
 
 ## Coverage / limits of this register
 

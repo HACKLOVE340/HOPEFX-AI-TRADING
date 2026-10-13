@@ -177,14 +177,41 @@ def git(*args: str) -> None:
     subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True)
 
 
+def _make_worktree_runnable() -> None:
+    """Give the worktree the two ignored things the app's dev bootstrap reacts to.
+
+    A fresh worktree has no `.env` and no `static/index.html` — both are
+    git-ignored — and `app.py` reacts to each: the import-time dev bootstrap runs
+    `bootstrap_dev.bootstrap()`, whose `build_frontend()` runs
+    `npm install && npm run build` **inside the pytest process**, and the lifespan
+    starts the same build again in a background thread. A harness that leaves that
+    in place measures npm, not the suite: the first baseline run in a fresh
+    worktree took 125 s for 10 tests and then hung at `TestClient` teardown, where
+    the same suite takes 5 s in the main tree. The subprocess is what hangs —
+    a test run must not start one.
+    """
+    env = ROOT / ".env"
+    if env.exists():
+        shutil.copy2(env, WORKTREE / ".env")
+    stub = WORKTREE / "static" / "index.html"
+    if not stub.exists():
+        stub.parent.mkdir(parents=True, exist_ok=True)
+        stub.write_text("<!doctype html><title>worktree stub</title>\n", encoding="utf-8")
+
 def build_worktree() -> None:
     if WORKTREE.exists():
         git("worktree", "remove", "--force", str(WORKTREE))
+    # `prune` first: a run that was killed (or a worktree removed by hand) leaves a
+    # registration behind, and `worktree add` then refuses with exit 128 — the
+    # harness would report "baseline not green" for a reason that has nothing to do
+    # with the suite.
+    git("worktree", "prune")
     git("worktree", "add", "--detach", str(WORKTREE), "HEAD")
     for rel in NEW_FILES:
         target = WORKTREE / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / rel, target)
+    _make_worktree_runnable()
 
 
 def run_tests() -> tuple[int, list[str]]:

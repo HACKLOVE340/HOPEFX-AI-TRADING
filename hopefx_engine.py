@@ -2030,10 +2030,41 @@ class HopeFXEngine:
 
     # ── status / snapshot helpers ─────────────────────────────────────────────
 
+    def _brain_stats(self) -> dict:
+        """The injected brain's counters, or an empty dict when it has none.
+
+        There are two classes named ``HOPEFXBrain`` in this repository
+        (``brain/brain.py`` and ``brain/hopefx_brain.py``) and the engine can be
+        handed either, so a counter read must not assume which one it got. It
+        must also not invent a zero: a caller that needs "signals" asks
+        :meth:`_brain_counter`, which reports absence as ``None`` so the reader
+        can say *not measured* instead of printing a number nobody counted.
+        """
+        brain = getattr(self, "_brain", None)
+        if brain is None:
+            return {}
+        stats = getattr(brain, "stats", None)
+        return stats if isinstance(stats, dict) else {}
+
+    def _brain_counter(self, name: str) -> int | None:
+        """One counter from the brain, or ``None`` when the brain has no such counter."""
+        value = self._brain_stats().get(name)
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
     def _get_status(self) -> dict:
         tl_stats = self._trade_logger.stats if self._trade_logger else {}
-        brain_stats = self._brain.stats if self._brain else {}
-        last_decision = (self._brain.recent_decisions(1) or [{}])[0] if self._brain else {}
+        brain_stats = self._brain_stats()
+        # `recent_decisions` is the other brain's API; this brain keeps the same
+        # information in `decision_history`. Ask for whichever exists rather than
+        # assuming, because an unhandled AttributeError here turns a status
+        # endpoint into a 500 on the two deployments that inject the other class.
+        _recent = getattr(self._brain, "recent_decisions", None) if self._brain else None
+        if callable(_recent):
+            last_decision = (_recent(1) or [{}])[0]
+        else:
+            _history = list(getattr(self._brain, "decision_history", []) or []) if self._brain else []
+            last_decision = _history[-1] if _history else {}
         return {
             "equity": tl_stats.get("equity", 0),
             "balance": tl_stats.get("balance", 0),
@@ -2049,7 +2080,7 @@ class HopeFXEngine:
             if last_decision
             else None,
             "risk_alerts": [],
-            "brain_signal_rate": brain_stats.get("signal_rate", 0),
+            "brain_signal_rate": brain_stats.get("signal_rate"),  # None = this brain does not measure it
         }
 
     def _get_equity_for_snapshot(self) -> dict:
@@ -2090,10 +2121,11 @@ class HopeFXEngine:
                 logger.info("Data layer orchestrator stopped")
             except Exception as _exc:
                 logger.debug("Data layer orchestrator stop error: %s", _exc)
+        _signals = self._brain_counter("signal_count")
         logger.info(
-            "HOPEFX Engine stopped — bars=%d signals=%d",
+            "HOPEFX Engine stopped — bars=%d signals=%s",
             self._bar_count,
-            self._brain.stats.get("signal_count", 0) if self._brain else 0,
+            _signals if _signals is not None else "not measured (the injected brain exposes no signal counter)",
         )
 
 

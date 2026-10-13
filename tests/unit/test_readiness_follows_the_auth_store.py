@@ -24,6 +24,7 @@ green while they are refused, is the defect, not either half on its own.
 
 from __future__ import annotations
 
+import os
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -32,6 +33,12 @@ import pytest
 from fastapi import HTTPException
 
 pytestmark = pytest.mark.unit
+
+# Same reason as the review-surface suite: the default limit's counter is
+# Redis-backed and shared across processes, and these controls assert on status
+# codes for a handful of requests — they would otherwise fail on a machine where a
+# browser pass had just run, for a reason that has nothing to do with the code.
+os.environ["RATE_LIMIT_DEFAULT_ENABLED"] = "false"
 
 
 # ── The store's own probe ────────────────────────────────────────────────────

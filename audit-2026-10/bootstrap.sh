@@ -205,6 +205,20 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   # offline sweep. With one instance on a reachable store and one with
   # REDIS_HOST/REDIS_PORT pointed at a port nothing listens on:
   #   .venv/bin/python audit-2026-10/f33_live_check.py --store-up URL --store-down URL
+  # F-81: the live WS broadcasters must stop when the application stops. Boots the
+  # real lifespan and asserts nothing is left running after the context exits, so
+  # removing the call from app.py fails here.
+  .venv/bin/python -m pytest tests/unit/test_the_broadcasters_stop_when_the_app_stops.py -q
+  # F-82: the default rate limit must meter work, not files — its own controls and
+  # its own deliberate-defect round (the exemption removed, the exemption widened,
+  # the refusal deleted, the rule made case-sensitive).
+  .venv/bin/python -m pytest tests/unit/test_the_rate_limit_meters_work_not_bytes.py -q
+  .venv/bin/python audit-2026-10/inject_rate_limit_defects.py
+  # F-83: a brain the engine cannot count must be reported, not crashed on — its
+  # own controls and a deliberate-defect round whose first entry is the original
+  # defect verbatim.
+  .venv/bin/python -m pytest tests/unit/test_the_engine_reports_a_brain_it_cannot_count.py -q
+  .venv/bin/python audit-2026-10/inject_f83_defects.py
   # The write-route reachability measurement (F-79): which mutating routes can a
   # screen reach. Its own control suite, its self-test (the matcher must be able to
   # say no) and its deliberate-defect round. The artifact is compared to a live run

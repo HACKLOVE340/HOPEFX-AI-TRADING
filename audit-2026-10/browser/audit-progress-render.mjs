@@ -117,10 +117,15 @@ try {
     await new Promise((r) => setTimeout(r, 1200));
   };
 
+  // Counted from the *responses*, and printed as a list, because a bare count is
+  // a number nobody can check. `request` events made the earlier figures move for
+  // reasons that had nothing to do with the page (a request served by the service
+  // worker or the HTTP cache does not always surface as one), so the count now
+  // comes from what the browser actually received, with the paths named.
   const apiRequests = [];
-  page.on('request', (r) => {
+  page.on('response', (r) => {
     const url = r.url();
-    if (url.includes('/api/') || url.includes('/review/')) apiRequests.push(`${r.method()} ${new URL(url).pathname}`);
+    if (url.includes('/api/') || url.includes('/review/')) apiRequests.push(`${r.request().method()} ${new URL(url).pathname}`);
   });
   // The journey: Operations hub → the Audit Progress item.
   await spaNavigate('/operations');
@@ -143,8 +148,24 @@ try {
       })
     : false;
   check('the Operations hub links the page', clicked, clicked ? '' : 'no anchor to /audit-progress after 15 s');
-  await new Promise((r) => setTimeout(r, 2500));
-  console.log(`  measured: ${apiRequests.length} API requests during one /audit-progress load`);
+  // Wait for the page's own content, not a fixed interval. The checks below ask
+  // what the page says once it is legible, and a fixed 2.5 s window measured the
+  // machine instead: under load (a full vitest run beside this one) the shell had
+  // rendered while the summary was still in flight, and four content checks failed
+  // on a page that was fine a second later. The wait is bounded and its expiry is
+  // still a FAIL — a page that never loads its content has not loaded its content.
+  const loadStart = Date.now();
+  let contentLoaded = true;
+  try {
+    await page.waitForFunction(() => /findings in the register/i.test(document.body.innerText), { timeout: 20000 });
+  } catch {
+    contentLoaded = false;
+  }
+  const loadMs = Date.now() - loadStart;
+  check('the page becomes legible within 20 s of the click', contentLoaded, contentLoaded ? '' : 'register counts never rendered');
+  const apiPaths = [...new Set(apiRequests)];
+  console.log(`  measured: ${apiRequests.length} responses to /api/ or /review/ during one /audit-progress load, content legible after ${loadMs} ms`);
+  console.log(`    ${apiPaths.length} distinct: ${apiPaths.slice(0, 8).join(', ')}${apiPaths.length > 8 ? `, … +${apiPaths.length - 8} more` : ''}`);
   const appFacts = await page.evaluate(() => {
     const text = document.body.innerText;
     return {

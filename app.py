@@ -952,6 +952,21 @@ async def shutdown_event():
     """Cleanup on shutdown"""
     logger.info("Shutting down API server...")
 
+    # Stop the live WebSocket broadcasters FIRST: they hold EventBus
+    # subscriptions, and until this call existed nothing stopped them at all —
+    # they ran until the event loop was destroyed, and their restart policy
+    # cheerfully recreated a task after the loop had taken its cancellation
+    # snapshot. Bounded inside `stop_broadcasters()`; a task that will not stop is
+    # named and shutdown continues.
+    try:
+        from api.ws_live import stop_broadcasters
+
+        _stragglers = await stop_broadcasters()
+        if not _stragglers:
+            logger.info("[OK] Live WS broadcasters stopped")
+    except Exception as _ws_stop_err:
+        logger.warning("Live WS broadcasters stop error: %s", _ws_stop_err)
+
     # Cancel all tracked background tasks and wait for them to finish.
     # Guard against tasks created on a different event loop (e.g. TestClient teardown).
     tasks = getattr(app_state, "background_tasks", [])
@@ -1119,8 +1134,8 @@ register_page_routes(app)  # mounts React dashboard LAST
 # every other router and before the /api/v1/* alias loop. Its validation runs
 # here, after the last router is in place, because a citation must resolve
 # against the whole table and not a prefix of it.
-from api.evidence import PANEL_IDS as _PANEL_IDS  # noqa: E402
-from api.evidence import validate_registry as _validate_panel_registry  # noqa: E402
+from api.evidence import PANEL_IDS as _PANEL_IDS
+from api.evidence import validate_registry as _validate_panel_registry
 
 # Fails closed at assembly: a panel that cites an endpoint this platform does not
 # serve is a broken provenance claim, and shipping it as a 200 would defeat the

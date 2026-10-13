@@ -526,6 +526,54 @@ _RL_EXEMPT_PREFIXES: tuple[str, ...] = (
     "/api/kyc/webhooks",
 )
 
+#: Suffixes that are files on disk, not work the application does.
+#:
+#: The default limit is a *per-caller* budget expressed in **requests**, and a
+#: browser spends it on things nobody wants metered: one page load of the SPA
+#: pulls its JavaScript chunks, its stylesheets, the fonts and every image the
+#: screen shows. Measured on the review surface: `GET /review/` alone is ten
+#: frame images plus the page. With the limit at 120 per minute, an operator
+#: who opens a few pages quickly is throttled out of their own platform, and the
+#: symptom — a screen that half-loads, or a login that answers 429 — reads as a
+#: broken application, not as a rate limit. (The audit hit exactly that while
+#: driving the browser checks, which is why those runs disable the default limit
+#: by hand. This makes the exemption part of the product instead.)
+#:
+#: Only reachable outside `/api/`: a PNG an API route *generates* is real work and
+#: stays metered.
+_RL_EXEMPT_SUFFIXES: tuple[str, ...] = (
+    ".js",
+    ".mjs",
+    ".css",
+    ".map",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".svg",
+    ".ico",
+    ".webp",
+    ".avif",
+    ".woff",
+    ".woff2",
+    ".ttf",
+    ".otf",
+    ".eot",
+)
+
+
+def _is_static_asset(path: str) -> bool:
+    """A file the application serves from disk rather than a route that acts.
+
+    Deliberately conservative: an unknown extension is metered, because metering
+    something cheap costs a caller a request while exempting something expensive
+    costs the platform its protection.
+    """
+    if path.startswith("/api/") or path.startswith("/ws"):
+        return False
+    lowered = path.lower()
+    return lowered.endswith(_RL_EXEMPT_SUFFIXES)
+
 
 class DefaultRateLimitMiddleware(BaseHTTPMiddleware):
     """Apply GLOBAL_DEFAULT_RATE to every request not covered by a tighter limit.
@@ -574,7 +622,11 @@ class DefaultRateLimitMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        if request.method == "OPTIONS" or path.startswith(_RL_EXEMPT_PREFIXES):
+        if (
+            request.method == "OPTIONS"
+            or path.startswith(_RL_EXEMPT_PREFIXES)
+            or _is_static_asset(path)
+        ):
             return await call_next(request)
 
         try:
