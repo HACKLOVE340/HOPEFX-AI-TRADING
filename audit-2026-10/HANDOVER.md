@@ -63,7 +63,7 @@ separate authorization. Commits so far: `445f5a8` → `7fbb709` → `e743063` �
 | Route denominator (98) | `grep -c '<Route ' frontend/src/App.tsx` | **96 static routes** + dynamic (`/positions/:id` etc.) ⇒ 98 measured routes |
 | Sidebar reachability denominator | `grep -cE "path: *['\"]" components/sidebar/navConfig.ts` | **68** entries for 98 routes ⇒ 25–30 unreachable, unchanged |
 | Backend boot contract | `config/startup_validator.py` | app starts with **SQLite + no Redis** out of the box (fewer deps than the 2026-10-12 morning session, which ran a scratch Redis 6380) |
-| Canonical frontend artifact | `app.py:258` | `CANONICAL_FRONTEND_ARTIFACT = "frontend/dist"` — backend serves the built SPA |
+| Canonical frontend artifact | `app.py:258` | `CANONICAL_FRONTEND_ARTIFACT = "static"` — backend serves the built SPA from `static/` (corrected in WP-09; it read `frontend/dist` until then, a path no build creates — F-32) |
 | Headless browser | `@sparticuz/chromium` + `puppeteer-core`, `LD_LIBRARY_PATH=/tmp/al2023/lib` | **HeadlessChrome/153.0.8010.0** launches in 317 ms — *same major version as the lost evidence*, so re-measurement is comparable |
 
 ---
@@ -174,7 +174,7 @@ one. Nothing gitignored survives either (`.venv/`, `frontend/node_modules/`, `br
 ```bash
 # 1. Python deps (CI set) — resilient: drops packages that cannot build, retries
 python3 -m venv .venv && bash /tmp/pipall.sh        # /tmp/pipall.sh re-created below if missing
-# 2. Frontend (backend serves frontend/dist)
+# 2. Frontend (backend serves static/ — vite outDir is ../static)
 cd frontend && npm ci && npm run build || npx vite build
 # 3. Dev .env + users (superadmin / admin / trader)
 python3 scripts/bootstrap_dev.py

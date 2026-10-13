@@ -42,7 +42,9 @@ ENV PATH=/home/hopefx/.local/bin:$PATH
 COPY --chown=hopefx:hopefx . .
 # /static is the runtime copy of the canonical frontend/dist artifact declared
 # in frontend/production-artifact.json; dashboard/dist is never the root app.
-COPY --from=frontend-builder --chown=hopefx:hopefx /frontend/dist /app/static
+# The Vite outDir is "../static" and this stage WORKDIR is /frontend, so the
+# artifact lands at /static — NOT /frontend/dist, which no build creates (F-32).
+COPY --from=frontend-builder --chown=hopefx:hopefx /static /app/static
 
 # Switch to non-root
 USER hopefx

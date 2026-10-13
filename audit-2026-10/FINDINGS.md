@@ -136,6 +136,35 @@ sandbox) · **Blocked by:** a Docker-capable runner to execute the `deployments/
 - **Evidence:** file/line citations above; observed build output in `static/`; `git ls-files
   frontend/dist` → 0 files.
 
+- **Correction APPLIED (WP-09):** the three false declarations now say `static/`
+  (`frontend/production-artifact.json` `build_output`, `app.py` `CANONICAL_FRONTEND_ARTIFACT` — the
+  value published to `app.state.frontend_surface_contract` — and
+  `deployments/docker/Dockerfile`, whose `COPY --from=frontend-builder` source is now `/static`,
+  the path `WORKDIR /frontend` + `outDir: '../static'` actually produces). The root `Dockerfile` was
+  already correct and is unchanged.
+  **Re-measured before changing anything:** `cd frontend && npm run build` → `✓ built in 4.74s`,
+  PWA v1.3.0, 98 precache entries, **97 files written to `static/`** (`index.html`, `assets/`, `sw.js`);
+  `frontend/dist` exists neither before nor after.
+  **The guard is replaced, not repaired.** `deployments/verify_frontend_surfaces.py` no longer asserts
+  the literals `CANONICAL_FRONTEND_ARTIFACT = "frontend/dist"` or a `COPY … /frontend/dist` regex —
+  those *required* the defect. It delegates the path agreement to `scripts/frontend_artifact.py`, which
+  derives the truth from `vite.config.ts`'s `outDir` (resolved against the config's own directory) and
+  the directory `core/page_routes.py` mounts, then compares every declaration against that pair. Two
+  candidates for `outDir`, or none, is a refusal rather than a guess.
+  **Measured, not argued: both controls were GREEN while the defect was live.** With the pre-fix
+  declarations in place (stashed tree), `tests/unit/test_frontend_canonical_artifact.py` → **5 passed** and
+  `python deployments/verify_frontend_surfaces.py` → **PASS, exit 0**. That is what "a control that cannot
+  fail is not a control" looks like in practice: two guards, green, over a deployment path that does not
+  exist. `tests/unit/test_frontend_canonical_artifact.py` pinned the same wrong string as the contract and
+  now compares against the derived value instead; the guard reports **3 errors** on that same input. `tests/unit/test_one_declaration_of_the_frontend_artifact.py`
+  adds 18 tests — one injection per declaration, plus the two that separate a derived check from two
+  constants compared to each other: moving the Vite `outDir` moves what is expected, and moving the
+  mounted directory does too. The pre-fix guard reported **PASS** on the exact input that must fail;
+  it now reports three errors for the three disagreeing declarations.
+  **Gate:** `scripts/ci/gate_frontend_artifact.py` (exit 1 on any disagreement). It deliberately does not
+  require a build to have run — a gate that fails before the build step is a gate people learn to ignore;
+  `python scripts/frontend_artifact.py --require-build-output` is the form for when a build is expected.
+
 ---
 
 ## F-33 — With Redis unavailable, every authenticated request is rejected while health and readiness still report healthy

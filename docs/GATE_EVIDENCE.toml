@@ -241,6 +241,13 @@ evidence = "tests/unit/test_gate_f_doc_consistency_injections.py"
 injected = "A doc importing a module that does not exist, a name missing from a real module, and a PascalCase class the repo never defines all fail; external prefixes, SKIP_NAMES placeholders and prose outside fenced blocks correctly do not. The defect found here is the third instance of the gate M / gate K shape: a missing document was SKIPPED and the gate exited 0 — with all three absent it printed \"checked 3 docs, no violations\", a count taken from len(DOCS_TO_SCAN) rather than from anything read, so renaming ARCHITECTURE.md turned the gate off with CI green. Missing docs now fail closed, DOC_ALLOW_SKIP=1 is the explicit local opt-out (matching AB_ALLOW_SKIP and REQ_ALLOW_SKIP), and the reported count comes from what was actually checked"
 
 [[gate]]
+id = "gate_frontend_artifact"
+kind = "ci_gate"
+runs = "scripts/ci/gate_frontend_artifact.py"
+evidence = "tests/unit/test_one_declaration_of_the_frontend_artifact.py::TestTheGateItselfCanFail::test_the_gate_exits_nonzero_on_the_original_deployment_defect"
+injected = "F-32 restored on a disposable copy: deployments/docker/Dockerfile copies /frontend/dist — a path no build creates, while its stage runs npm run build with WORKDIR /frontend and Vite outDir ../static, so the artifact is /static. The gate exits 1 and names it. Nine further injections cover the manifest build_output and runtime_artifact, app.py's CANONICAL_FRONTEND_ARTIFACT, the root Dockerfile COPY, a Dockerfile that never copies the artifact, a build script that no longer runs vite build, a missing build script, an empty artifact directory under --require-build-output, and — the one that separates this from the guard it replaced — moving the Vite outDir, which moves what is expected instead of matching a constant. Both controls that previously covered these declarations were green over a frontend/dist that does not exist: tests/unit/test_frontend_canonical_artifact.py 5 passed, deployments/verify_frontend_surfaces.py exit 0"
+
+[[gate]]
 id = "gate_g_import_discipline"
 kind = "ci_gate"
 runs = "scripts/ci/gate_g_import_discipline.py"

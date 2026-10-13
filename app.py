@@ -255,7 +255,12 @@ app = FastAPI(
 # is the only production web application at ``/``. The dashboard and mobile
 # clients remain compatibility adapters; neither may silently become the root
 # application when the canonical build is absent.
-CANONICAL_FRONTEND_ARTIFACT = "frontend/dist"
+# The directory the build actually writes and the application mounts.
+# Measured, not chosen: frontend/vite.config.ts sets outDir to "../static", so
+# `npm run build` run from frontend/ writes <repo>/static, and
+# core/page_routes.py mounts that same directory. This read "frontend/dist"
+# until WP-09 — a path no build has ever created (F-32).
+CANONICAL_FRONTEND_ARTIFACT = "static"
 CANONICAL_FRONTEND_MOUNT = "/"
 FRONTEND_COMPATIBILITY_ADAPTERS = {
     "dashboard": "/godmode/",
