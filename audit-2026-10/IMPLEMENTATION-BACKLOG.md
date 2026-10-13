@@ -482,7 +482,39 @@ for an unknown id). Step 3's acceptance is the approval record itself, not a tes
 
 **Status:** step 1 `LANDED` (commit `2deb12e`; evidence in `drilldown/`) · step 2 `LANDED`
 (commit `8bf3d85`) — all three record routes now work, the one that was blocked on F-49 having been
-unblocked on 2026-10-13 (see §5, *F-49*) · step 3 `NEEDS-DESIGN-APPROVAL`.
+unblocked on 2026-10-13 (see §5, *F-49*) · step 3 **review surface built and traversed 2026-10-13 ·
+awaits your verdict** — nothing in `frontend/src/` changes until then.
+
+**Step 3 — the review surface, and what traversing it found.** `docs/audit/prototypes/WP-07-step3-inspector/`
+(`evidence-inspector.html` + `README.md` with the compact brief, the state and transition map, the
+container decision record and the N/A states): one self-contained file, **18 scenes**, fixtures shaped
+from the endpoints' own field names. The container clause under review is **route as the durable home,
+inline for the hops, a popover for provenance, a drawer for a peek from a workspace plane** — with the
+route and the drawer rendering the *same* content component, which the harness checks by comparing the
+figure sets for one record. `audit-2026-10/browser/wp07-traverse.mjs`: **82 named checks, PASS exit 0**
+(18/18 scenes; the rail's six hops; every figure sourced; the costs total from *measured rows only*;
+absent values as dashes; the N/A hops named with reasons; the 404 and the 503 kept distinct; the return
+trip focusing the row's own link; reduced motion ≤1 ms with content intact; 28/40/52 px; no horizontal
+scroll at 375; the export 12/18 fresh vs 18/18 full). `wp07-inject-ui-defects.py`: **21 defects injected
+one at a time, 21 caught, `bad: 0`**. Evidence: `audit-2026-10/design/wp07-prototype-traverse.json`,
+`…-injected.json` and three frames; both commands are in `bootstrap.sh`.
+
+**Traversal found four defects in the surface and two in its own harness** — the hop reset on every
+render; the drawer re-opened itself on the next paint so Escape could never close it; the source chip
+reported `aria-expanded="false"` while its popover was open (an object compared to a string); and the
+blotter rendered hard-coded headers while the scene claimed they came from the stored view, so the claim
+is now a property of the code (one `SAVED_VIEW.columns`, one cell renderer, two readers) rather than a
+caption. Both harness gaps were mutants that changed nothing: a `source:null` shadowed by a later key in
+the same object literal, and an anchor in code that no longer ran.
+
+**F-77, exposed by the chain itself:** the pre-trade gate's decision is **not retrievable for the order it
+permitted or refused** — the gates run inline in `POST /api/trading/orders`, a pass writes
+`logger.debug`, a breach answers 403 in that one response, `_log_compliance()` records the trade rather
+than the permission, and nothing answers "why was this order allowed". The surface shows the hop as
+*not recorded* with the gates that ran and what is *not* claimed, plus a clearly-labelled proposed shape
+(six gates, decision, reason, inputs hash, timestamp, operator — including one gate that warned while
+permitting). Recording it per order is a new persistence contract, which is why it is a clause of the
+verdict rather than a quiet addition. On the fix-list as **F-77**.
 
 **Step 2 — landed, with what it measured.** Three record routes, each following `PositionDetail.tsx`
 (tokens only, absent-not-zero, read-only), each fed by an endpoint verified to exist rather than a new surface

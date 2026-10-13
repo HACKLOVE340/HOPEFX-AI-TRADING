@@ -1,0 +1,625 @@
+{
+  "prototype": "/home/user/HOPEFX-AI-TRADING/docs/audit/prototypes/WP-07-step3-inspector/evidence-inspector.html",
+  "at": "2026-10-13T14:00:22.843Z",
+  "requested_window": "1920x1080",
+  "actual_window": "1920x1080",
+  "loaded": true,
+  "console_errors": [],
+  "page_errors": [],
+  "off_file_requests": [],
+  "scenes": [
+    {
+      "scene": "chain-order-open",
+      "chars": 893,
+      "nodes": 81,
+      "rows": 1,
+      "figures": 4,
+      "hops": 6,
+      "bad_token": null,
+      "head": "Order measured Risk decision not recorded Fills measured Costs partial Position / P&L partial Ledger measured ",
+      "ok": true
+    },
+    {
+      "scene": "chain-order-closed",
+      "chars": 933,
+      "nodes": 84,
+      "rows": 1,
+      "figures": 4,
+      "hops": 6,
+      "bad_token": null,
+      "head": "Order measured Risk decision not recorded Fills measured Costs measured Position / P&L measured Ledger measure",
+      "ok": true
+    },
+    {
+      "scene": "chain-order-unfilled",
+      "chars": 924,
+      "nodes": 84,
+      "rows": 1,
+      "figures": 4,
+      "hops": 6,
+      "bad_token": null,
+      "head": "Order measured Risk decision not recorded Fills n/a Costs n/a Position / P&L n/a Ledger n/a measured partial /",
+      "ok": true
+    },
+    {
+      "scene": "hop-order",
+      "chars": 695,
+      "nodes": 76,
+      "rows": 1,
+      "figures": 4,
+      "hops": 6,
+      "bad_token": null,
+      "head": "Order measured Risk decision not recorded Fills measured Costs partial Position / P&L partial Ledger measured ",
+      "ok": true
+    },
+    {
+      "scene": "hop-risk",
+      "chars": 1907,
+      "nodes": 103,
+      "rows": 6,
+      "figures": 0,
+      "hops": 6,
+      "bad_token": null,
+      "head": "Order measured Risk decision not recorded Fills measured Costs partial Position / P&L partial Ledger measured ",
+      "ok": true
+    },
+    {
+      "scene": "hop-risk-proposed",
+      "chars": 924,
+      "nodes": 77,
+      "rows": 6,
+      "figures": 0,
+      "hops": 6,
+      "bad_token": null,
+      "head": "Order measured Risk decision not recorded Fills measured Costs partial Position / P&L partial Ledger measured ",
+      "ok": true
+    },
+    {
+      "scene": "hop-fills",
+      "chars": 598,
+      "nodes": 66,
+      "rows": 2,
+      "figures": 0,
+      "hops": 6,
+      "bad_token": null,
+      "head": "Order measured Risk decision not recorded Fills measured Costs partial Position / P&L partial Ledger measured ",
+      "ok": true
+    },
+    {
+      "scene": "hop-costs",
+      "chars": 709,
+      "nodes": 63,
+      "rows": 3,
+      "figures": 2,
+      "hops": 6,
+      "bad_token": null,
+      "head": "Order measured Risk decision not recorded Fills measured Costs partial Position / P&L partial Ledger measured ",
+      "ok": true
+    },
+    {
+      "scene": "hop-position",
+      "chars": 501,
+      "nodes": 54,
+      "rows": 0,
+      "figures": 5,
+      "hops": 6,
+      "bad_token": null,
+      "head": "Order measured Risk decision not recorded Fills measured Costs measured Position / P&L measured Ledger measure",
+      "ok": true
+    },
+    {
+      "scene": "hop-ledger",
+      "chars": 606,
+      "nodes": 60,
+      "rows": 2,
+      "figures": 0,
+      "hops": 6,
+      "bad_token": null,
+      "head": "Order measured Risk decision not recorded Fills measured Costs partial Position / P&L partial Ledger measured ",
+      "ok": true
+    },
+    {
+      "scene": "citation-source",
+      "chars": 695,
+      "nodes": 76,
+      "rows": 1,
+      "figures": 4,
+      "hops": 6,
+      "bad_token": null,
+      "head": "Order measured Risk decision not recorded Fills measured Costs partial Position / P&L partial Ledger measured ",
+      "ok": true
+    },
+    {
+      "scene": "return-state",
+      "chars": 991,
+      "nodes": 87,
+      "rows": 1,
+      "figures": 4,
+      "hops": 6,
+      "bad_token": null,
+      "head": "from /orders?symbol=EURUSD&view=sv_9f3c1a77b2e4d508 · row o-8843 back to the record you came from Order measur",
+      "ok": true
+    },
+    {
+      "scene": "focus-return",
+      "chars": 606,
+      "nodes": 57,
+      "rows": 3,
+      "figures": 0,
+      "hops": 0,
+      "bad_token": null,
+      "head": "Back on the blotter — the return trip Focus lands on the row's own Inspect link, and the live region announces",
+      "ok": true
+    },
+    {
+      "scene": "peek-drawer",
+      "chars": 1201,
+      "nodes": 102,
+      "rows": 1,
+      "figures": 4,
+      "hops": 6,
+      "bad_token": null,
+      "head": "Market EURUSD 1.0842 · GBPUSD 1.2713 · spread 0.4 pips Execution 2 working orders · 1 partially filled Risk da",
+      "ok": true
+    },
+    {
+      "scene": "refusals",
+      "chars": 556,
+      "nodes": 16,
+      "rows": 0,
+      "figures": 0,
+      "hops": 0,
+      "bad_token": null,
+      "head": "Another account's id 404 — no order o-9001 belongs to this account; that is not a claim it does not exist. The",
+      "ok": true
+    },
+    {
+      "scene": "loading",
+      "chars": 341,
+      "nodes": 94,
+      "rows": 3,
+      "figures": 0,
+      "hops": 6,
+      "bad_token": null,
+      "head": "Order loading Risk decision loading Fills loading Costs loading Position / P&L loading Ledger loading Order re",
+      "ok": true
+    },
+    {
+      "scene": "density-breakpoints",
+      "chars": 735,
+      "nodes": 79,
+      "rows": 1,
+      "figures": 4,
+      "hops": 6,
+      "bad_token": null,
+      "head": "Order measured Risk decision not recorded Fills measured Costs measured Position / P&L measured Ledger measure",
+      "ok": true
+    },
+    {
+      "scene": "column-config-consumer",
+      "chars": 870,
+      "nodes": 66,
+      "rows": 3,
+      "figures": 0,
+      "hops": 0,
+      "bad_token": null,
+      "head": "filter: symbol = EURUSD view: EURUSD buys columns from saved view sv_9f3c1a77b2e4d508 filters columns… ORDER S",
+      "ok": true
+    }
+  ],
+  "rail": {
+    "hops": [
+      {
+        "key": "order",
+        "state": "measured",
+        "label": "Order measured",
+        "selected": "true",
+        "tabindex": "0"
+      },
+      {
+        "key": "risk",
+        "state": "not-recorded",
+        "label": "Risk decision not recorded",
+        "selected": "false",
+        "tabindex": "-1"
+      },
+      {
+        "key": "fills",
+        "state": "measured",
+        "label": "Fills measured",
+        "selected": "false",
+        "tabindex": "-1"
+      },
+      {
+        "key": "costs",
+        "state": "partial",
+        "label": "Costs partial",
+        "selected": "false",
+        "tabindex": "-1"
+      },
+      {
+        "key": "position",
+        "state": "partial",
+        "label": "Position / P&L partial",
+        "selected": "false",
+        "tabindex": "-1"
+      },
+      {
+        "key": "ledger",
+        "state": "measured",
+        "label": "Ledger measured",
+        "selected": "false",
+        "tabindex": "-1"
+      }
+    ],
+    "model": [
+      {
+        "key": "order",
+        "state": "measured"
+      },
+      {
+        "key": "risk",
+        "state": "not-recorded"
+      },
+      {
+        "key": "fills",
+        "state": "measured"
+      },
+      {
+        "key": "costs",
+        "state": "partial"
+      },
+      {
+        "key": "position",
+        "state": "partial"
+      },
+      {
+        "key": "ledger",
+        "state": "measured"
+      }
+    ],
+    "same_keys": true,
+    "same_states": true
+  },
+  "risk_hop": {
+    "states": [
+      "measured",
+      "not-recorded",
+      "measured",
+      "partial",
+      "partial",
+      "measured"
+    ],
+    "risk_state": "not-recorded",
+    "names_the_gates": true,
+    "says_not_a_claim_no_check_ran": true,
+    "says_why": true,
+    "names_the_obligation": true,
+    "figures_on_the_hop": 0,
+    "has_any_number_for_the_decision": true
+  },
+  "costs_hop": {
+    "rows": [
+      [
+        "slippage · paper-lmax",
+        "-0.24",
+        "/api/transparency/audit?order_id=o-8843"
+      ],
+      [
+        "slippage · paper-currenex",
+        "0.18",
+        "/api/transparency/audit?order_id=o-8843"
+      ],
+      [
+        "commission",
+        "—",
+        "the trade has not closed, so no commission is recorded yet"
+      ]
+    ],
+    "unmeasured_row_is_dash": true,
+    "unmeasured_row_names_the_reason": true,
+    "no_row_zeroes_an_unmeasured_cost": true,
+    "says_measured_rows_only": true,
+    "totals_from_measured_rows": {
+      "expected": "-0.06",
+      "shown": "-0.06",
+      "matches": true
+    }
+  },
+  "position_na": {
+    "states": [
+      {
+        "k": "order",
+        "s": "measured"
+      },
+      {
+        "k": "risk",
+        "s": "not-recorded"
+      },
+      {
+        "k": "fills",
+        "s": "na"
+      },
+      {
+        "k": "costs",
+        "s": "na"
+      },
+      {
+        "k": "position",
+        "s": "na"
+      },
+      {
+        "k": "ledger",
+        "s": "na"
+      }
+    ],
+    "fills_na": true,
+    "position_na": true,
+    "na_reasons": [
+      "nothing filled, so no execution exists to record",
+      "nothing filled, so no cost was incurred",
+      "nothing filled, so no position exists",
+      "no rows: nothing happened to this order after submission"
+    ],
+    "names_the_reason": true,
+    "no_zero_table_for_the_absent_position": true
+  },
+  "positions_hop": null,
+  "provenance": {
+    "figures": 4,
+    "with_value": 4,
+    "sourced": 4,
+    "every_figure_is_sourced": true,
+    "popover_open": true,
+    "popover_names_endpoint": true,
+    "popover_names_resolution": true,
+    "popover_names_fetched_at": true,
+    "popover_names_freshness": true,
+    "popover_says_no_state_claimed": true,
+    "aria_expanded_set": true
+  },
+  "ledger": {
+    "rows": 2,
+    "executions": 2,
+    "count_matches": true,
+    "every_row_has_a_raw_record": true,
+    "says_what_it_does_not_carry": true
+  },
+  "refusals": {
+    "has_404": true,
+    "has_503": true,
+    "not_yours_wording": true,
+    "unreadable_says_not_absent": true,
+    "retry_named": true,
+    "alerts_announced": true
+  },
+  "loading": {
+    "no_figures": true,
+    "says_in_flight": true,
+    "states_are_loading": true,
+    "skeletons": 3,
+    "prints_no_count": true
+  },
+  "return_state": {
+    "names_the_origin": true,
+    "names_the_row": true,
+    "button_names_the_record": true,
+    "origin_carries_the_view": true
+  },
+  "focus_return": {
+    "scene_is_focus_return": true,
+    "focus_on_the_row_link": true,
+    "focused_order": "o-8843",
+    "row_is_the_one_returned_to": true,
+    "announced": true,
+    "not_the_top_of_the_page": true
+  },
+  "containers": {
+    "route": {
+      "hops": [
+        "order:measured",
+        "risk:not-recorded",
+        "fills:measured",
+        "costs:partial",
+        "position:partial",
+        "ledger:measured"
+      ],
+      "figure_count": 4
+    },
+    "drawer": {
+      "hops": [
+        "order:measured",
+        "risk:not-recorded",
+        "fills:measured",
+        "costs:partial",
+        "position:partial",
+        "ledger:measured"
+      ],
+      "figure_count": 4
+    },
+    "same_hops": true,
+    "same_figures": true
+  },
+  "drawer": {
+    "non_modal": true,
+    "opened": true,
+    "closed_on_escape": true,
+    "hop_kept_on_reopen": true,
+    "hop_before": "order",
+    "reopened_hop": "ledger"
+  },
+  "keyboard": {
+    "hop_keys": [
+      "order",
+      "risk",
+      "fills",
+      "costs",
+      "position",
+      "ledger"
+    ],
+    "selected_before": "order",
+    "exactly_one_tabbable": true,
+    "roving_starts_on_the_active_hop": true,
+    "arrow_moves_selection": true,
+    "focus_follows_selection": true
+  },
+  "reduced_motion": {
+    "full": "0.22s, 0.22s",
+    "reduced": "0.001s",
+    "collapses": true,
+    "content_still_changed": true
+  },
+  "densities": [
+    {
+      "density": "ultra",
+      "row_px": 28
+    },
+    {
+      "density": "promax",
+      "row_px": 40
+    },
+    {
+      "density": "comfortable",
+      "row_px": 52
+    }
+  ],
+  "stages": [
+    {
+      "stage": "375",
+      "shell_width": 375,
+      "h_scrolls": false,
+      "note_warns": false
+    },
+    {
+      "stage": "768",
+      "shell_width": 768,
+      "h_scrolls": false,
+      "note_warns": false
+    },
+    {
+      "stage": "1440",
+      "shell_width": 1440,
+      "h_scrolls": false,
+      "note_warns": false
+    }
+  ],
+  "columns": {
+    "names_the_view": true,
+    "says_one_store": true,
+    "header": [
+      "order",
+      "symbol",
+      "side",
+      "qty",
+      "filled",
+      "price",
+      "stop",
+      "status",
+      "created"
+    ],
+    "viewCols": [
+      "order",
+      "symbol",
+      "side",
+      "qty",
+      "filled",
+      "price",
+      "stop",
+      "status",
+      "created"
+    ],
+    "header_is_exactly_the_views": true,
+    "table_declares_the_view": true,
+    "caption_names_the_same_view": true,
+    "canonical_order_named": true
+  },
+  "export": {
+    "parsed": true,
+    "verdict": "revise",
+    "notes": "container clause reads correctly",
+    "scenes_opened": [
+      "chain-order-open",
+      "chain-order-closed",
+      "chain-order-unfilled",
+      "hop-order",
+      "hop-risk",
+      "hop-risk-proposed",
+      "hop-fills",
+      "hop-costs",
+      "hop-position",
+      "hop-ledger",
+      "citation-source",
+      "return-state",
+      "focus-return",
+      "peek-drawer",
+      "refusals",
+      "loading",
+      "density-breakpoints",
+      "column-config-consumer"
+    ],
+    "not_opened": 0,
+    "carries_context": true,
+    "carries_the_clauses": true,
+    "names_its_mocks": true,
+    "names_what_it_does_not_claim": true,
+    "carries_the_hops": true
+  },
+  "export_fresh_session": {
+    "parsed": true,
+    "verdict": "approve",
+    "scenes_opened": [
+      "chain-order-open",
+      "hop-risk",
+      "refusals"
+    ],
+    "not_opened": 15
+  },
+  "chrome": {
+    "open": {
+      "toggle_display": "none",
+      "covers_content_box": 0,
+      "panel_display": "flex",
+      "reserves_a_strip": true
+    },
+    "collapsed": {
+      "toggle_display": "block",
+      "covers_content_box": 0,
+      "panel_display": "none",
+      "reserves_a_strip": true
+    },
+    "reopened": {
+      "toggle_display": "none",
+      "covers_content_box": 0,
+      "panel_display": "flex",
+      "reserves_a_strip": true
+    }
+  },
+  "absent_stop": {
+    "stop_header_present": true,
+    "stop_cell": "—",
+    "is_a_dash": true,
+    "is_not_a_zero": true,
+    "model_stop": null
+  },
+  "provenance_popover_escape": {
+    "closed": true
+  },
+  "stage_warn": {
+    "narrow": {
+      "note_warns": true,
+      "note_text": "stage: 1440px stage · 860px available — narrower than the stage, layout reflows",
+      "h_scrolls": false,
+      "window_w": 1200,
+      "body_w": 1200,
+      "rail_w": 340
+    },
+    "wide": {
+      "note_warns": false,
+      "note_text": "stage: 1440px stage · 1580px available"
+    }
+  },
+  "checks_run": 82,
+  "failures": [],
+  "failure_names": [],
+  "verdict": "PASS"
+}

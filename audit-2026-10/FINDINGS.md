@@ -59,6 +59,8 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 
 | 26 | **WP-10 (backend + review surface)** saved views, and the counts-match-the-scope rule | **LANDED 2026-10-13** · surface built and traversed (**61/61**, 15 injected defects all caught) · UI half AWAITS YOUR VERDICT | `persistence/saved_view_store.py` + `api/saved_views.py` (new): per-user views, revision-checked, validated at write time, 404 for another account's id. `GET /api/trading/orders` filters in one scope and echoes `applied_filters`/`scope`/`total_unfiltered`. 19 tests, **9 injected defects, 9 failures**. |
 
+| 27 | **F-77** the pre-trade gate's decision is not retrievable for the order it permitted or refused | **ON THE FIX-LIST** · exposed by the WP-07 step-3 inspector, whose chain cannot walk through it | `_apply_risk_checks()` runs the standard `RiskManager` check and the CVaR gate inline inside `POST /api/trading/orders`; a breach answers 403 in the response and a pass writes `logger.debug`. The order record carries no gate outcome, `_log_compliance()` records the *trade* (`symbol`/`side`/`quantity`/`order_type`) rather than the permission, and no endpoint answers "why was this order allowed". Two orders — one permitted, one refused — leave the same shape of record. |
+
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
 themes, a probe that settled too early, a scroll-reveal capture artifact) and what was retracted or
@@ -2399,6 +2401,76 @@ callable; withheld tools silently omitted.
 
 **Not claimed:** the surface is still read-only — an approval-gated invocation from the Hub is not
 built, and the catalog says so per tool rather than implying the capability exists.
+
+## WP-07 step 3 — The evidence inspector, and the hop the platform cannot answer
+
+**Review surface built and traversed 2026-10-13; the verdict is the open item.** The flow is *click a
+record, walk its evidence, cite every number*: order → risk decision → fills → costs → position/P&L →
+ledger. Step 3 is the container question the backlog left open (`IMPLEMENTATION-BACKLOG.md` §WP-07 (3)),
+and the surface exists to answer it before any `frontend/src/` file changes: **route as the durable home,
+inline for the hops, a popover for provenance, and a drawer for a peek from a workspace plane.**
+
+**The surface** (`docs/audit/prototypes/WP-07-step3-inspector/evidence-inspector.html`, with its
+`README.md` brief and state map) is one self-contained file — inline CSS and JS, no server, no build, no
+network — with **18 scenes**: the full chain for a partially-filled order, a closed trade, and an order
+that never filled; each hop expanded; the proposed risk-decision shape; the source popover; the return
+state and the return trip; the drawer over a workspace plane; both refusals; loading; the three density
+tiers at three stage widths; and the column-configuration resolution. Its fixtures are shaped from the
+endpoints' own field names (`order_id`, `filled_quantity`, `stop_price`, `slippage_cost`, `fill_ratio`,
+`latency_ms`, `broker`, `trade_id`, `commission`, `swap`, `realized_pnl`, `risk_reward_ratio`,
+`panel_id`), and the palette is copied from `frontend/src/index.css`.
+
+**It is traversed, not just written** (`audit-2026-10/browser/wp07-traverse.mjs`, this flow's own checks
+— 82 of them). **PASS, exit 0**: 18/18 scenes render, no page or console errors, nothing off-file, no
+unmeasured value anywhere on the page, the rail's six hops agree with the page's own chain model, every
+figure carries a source chip whose popover names endpoint + resolution + fetch time + freshness, the
+costs total is the sum of *measured rows only* and says so, an absent stop is a dash rather than `0.0000`,
+the N/A hops name their reason and render no zero table, the ledger's rows equal the executions it
+explains, the 404 and the 503 are different sentences, loading prints no figure, the return trip focuses
+the row's own Inspect link (not the top of the page), route and drawer render the *same* figures for the
+same record, the drawer is non-modal and keeps its hop across Esc and reopen, arrows move the rail's
+selection with focus following, reduced motion collapses travel to ≤1 ms while content stays, the tiers
+measure 28/40/52 px, the 375 stage does not scroll sideways, the readout warns when the room is smaller
+than the declared stage and clears when it is not, and the export reports 12/18 for a fresh session and
+18/18 for a full one.
+
+**The gate's ability to fail is measured** (`audit-2026-10/browser/wp07-inject-ui-defects.py`):
+**21 defects injected one at a time into a disposable copy** — the cost total counting an unmeasured row
+as zero, the unrecorded hop claiming to be measured, the risk panel claiming the checks passed, an absent
+value rendered as `0.0000`, the ledger dropping rows below the metric it explains, a figure losing its
+source chip, the popover dropping resolution or the "no state claimed" basis, loading printing a figure,
+an N/A hop claiming to be measured, the 404 claiming absence, the 503 reading as "not found", Escape
+leaving the drawer open, the source chip reporting a stale expanded state, reduced motion ignored, the
+density tiers collapsing, the return trip focusing the page top, a column added to the stored view, the
+export claiming every scene, the drawer turning modal, and the stage readout never warning — **21 caught,
+`bad: 0`**, each naming the check that caught it.
+
+**What running it found, and fixed.** Four defects in the surface and two in its own harness, all found
+by traversal rather than reading: (1) **the hop reset on every render**, so any interaction snapped the
+reader back to hop one and the drawer forgot the hop it was left on; (2) **the drawer re-opened itself**
+on the next paint because the scene's setup ran on every render rather than on entering the scene, so
+Escape could never close it; (3) **the source chip reported `aria-expanded="false"` while its own popover
+was open** — the state test compared an object to a string, so the control lied about itself; (4) **the
+blotter rendered hard-coded headers while the scene claimed they came from the stored view** — the claim
+is now a property of the code (one `SAVED_VIEW.columns`, one cell renderer, both readers) instead of a
+caption, and the injection that adds a column to the store now turns the page red. The harness gaps: a
+figure-loses-its-source mutant was **shadowed** by a later key in the same object literal, and a
+counts-style mutant aimed at code that no longer ran — a survivor that proved nothing, which is why the
+expectation is named per injection.
+
+**F-77 is what the chain walks into.** The `risk decision` hop cannot be answered: the gates run inline
+inside `POST /api/trading/orders`, a pass writes a `logger.debug` and a breach answers 403 in that one
+response, `_log_compliance()` records the trade rather than the permission, and no read answers "why was
+this order allowed". The surface shows today's truth (a hop marked *not recorded*, with the gates that
+ran, what is **not** claimed, and the obligation) and, in a separate scene labelled *not in production*,
+the shape the build would record: six gates with decision, reason, inputs hash, timestamp and operator —
+including one gate that **warned while permitting**, which is exactly the case a log line loses. That
+clause is part of the verdict question; the fix-list row is **F-77**.
+
+**Not claimed:** the inspector is not built — no drawer, no provenance chip, no hop rail renders in
+`frontend/src/` — and this surface is throwaway, deleted or absorbed once the flow is. The chain's
+*commission* hop is conditional by construction: it exists only once the trade closes, and until then the
+row reads `—` with that sentence rather than `0.00`.
 
 ## WP-10 — Saved views, and the rule that makes them trustworthy
 

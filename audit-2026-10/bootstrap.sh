@@ -177,6 +177,11 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   # deliberate-defect control — a harness that has never gone red is not a control:
   (cd audit-2026-10/browser && LD_LIBRARY_PATH=/tmp/al2023/lib node wp10-traverse.mjs)
   (cd audit-2026-10/browser && python3 wp10-inject-ui-defects.py)
+  # WP-07 step 3's inspector, with its own checks (the chain's hops and their states,
+  # absent-vs-zero in every cell, provenance on every figure, the two refusals kept
+  # distinct, route and drawer agreeing) and its own deliberate-defect control:
+  (cd audit-2026-10/browser && LD_LIBRARY_PATH=/tmp/al2023/lib node wp07-traverse.mjs)
+  (cd audit-2026-10/browser && python3 wp07-inject-ui-defects.py)
   # Frontend halves that belong to the repairs above:
   (cd frontend && npx vitest run src/test/journal_absence_is_not_a_zero.test.tsx)
 
