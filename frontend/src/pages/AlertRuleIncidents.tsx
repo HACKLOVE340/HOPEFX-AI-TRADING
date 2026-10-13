@@ -135,15 +135,17 @@ const AlertRuleIncidents: React.FC = () => {
     >
       {disagree && (
         <Surface tone="raised">
-          <SurfaceBody className="text-label text-warn" role="status">
-            This rule&rsquo;s own counter says <span className="font-mono tabular-nums">{fires === null || fires === undefined ? 'nothing' : String(fires)}</span>
-            {' '}while the history holds <span className="font-mono tabular-nums">{incidents.length}</span>. Both numbers are shown;
-            neither is presented as the truth until they agree.
+          <SurfaceBody>
+            <p className="text-label text-warn" role="status">
+              This rule&rsquo;s own counter says <span className="font-mono tabular-nums">{fires === null || fires === undefined ? 'nothing' : String(fires)}</span>
+              {' '}while the history holds <span className="font-mono tabular-nums">{incidents.length}</span>. Both numbers are shown;
+              neither is presented as the truth until they agree.
+            </p>
           </SurfaceBody>
         </Surface>
       )}
 
-      <Surface title={`Incidents from ${rule?.name ?? 'this rule'}`} titleId="ari-list" noPad>
+      <Surface title={`Incidents from ${rule?.name ?? 'this rule'}`} titleId="ari-list">
         {incidents.length === 0 ? (
           <SurfaceBody>
             <p className="text-label text-dim">

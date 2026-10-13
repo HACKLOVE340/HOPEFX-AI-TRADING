@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# audit-2026-10/bootstrap.sh
+# ---------------------------------------------------------------------------
+# Rebuild the three things a recycled sandbox drops, in one command.
+#
+# Why this file exists: `.venv`, `frontend/node_modules`,
+# `audit-2026-10/browser/node_modules` and `~/.cache` are all excluded from
+# workspace snapshots. After the sandbox that ran the 2026-10-13 session was
+# recycled, nothing in this repository could be executed — no pytest, no tsc, no
+# vitest, no headless browser — and the audit's own rule applies: a claim about
+# code that could not be run is not evidence. Those directories are also far too
+# large to commit, so the fix is not to preserve them but to make restoring them
+# a single reproducible command rather than a session's worth of memory.
+#
+# Usage:
+#   bash audit-2026-10/bootstrap.sh          # full rebuild, idempotent
+#   bash audit-2026-10/bootstrap.sh --python # python only (fastest)
+#
+# The Python set is CI's (`requirements-ci.txt`), not `requirements.txt`: the
+# latter pulls torch (via sentence-transformers and stable-baselines3), numba and
+# quickfix — the packages .github/workflows/ci.yml excludes for the same reason
+# they are excluded here. Nothing in the audit's verification path imports them,
+# and including them turns a few minutes into twenty with C-extension builds.
+# ---------------------------------------------------------------------------
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+ONLY="${1:-all}"
+
+say() { printf '\n\033[1m== %s\033[0m\n' "$1"; }
+
+# ── 1. Python: the API, the unit suites, the doc gates ──────────────────────
+say "python environment (.venv)"
+if [ ! -x .venv/bin/python ]; then
+  python3 -m venv .venv
+  echo "created .venv from $(python3 --version)"
+else
+  echo ".venv already present: $(.venv/bin/python --version)"
+fi
+.venv/bin/python -m pip install --quiet --upgrade pip
+
+# requirements-dev.txt begins with `-r requirements.txt`; the heavy set is
+# stripped here on purpose (see the header), and the CI set is installed instead.
+grep -v '^-r requirements.txt' requirements-dev.txt > /tmp/requirements-dev-ci.txt
+.venv/bin/python -m pip install --quiet -r requirements-ci.txt -r /tmp/requirements-dev-ci.txt
+.venv/bin/python - <<'PY'
+import importlib
+missing = []
+for mod in ("fastapi", "pytest", "fakeredis", "redis", "httpx", "pydantic", "jose", "passlib"):
+    try:
+        importlib.import_module(mod)
+    except Exception as exc:  # noqa: BLE001 — reported below, not swallowed
+        missing.append(f"{mod} ({type(exc).__name__})")
+print("import check:", "OK — all present" if not missing else "MISSING " + ", ".join(missing))
+raise SystemExit(1 if missing else 0)
+PY
+
+if [ "$ONLY" = "--python" ]; then
+  say "done (python only)"
+  exit 0
+fi
+
+# ── 2. Frontend: tsc + the vitest suites ────────────────────────────────────
+say "frontend dependencies (tsc, vitest)"
+if [ -d frontend/node_modules ]; then
+  echo "frontend/node_modules already present"
+elif [ -f frontend/package-lock.json ]; then
+  (cd frontend && npm ci --no-audit --no-fund)
+else
+  (cd frontend && npm install --no-audit --no-fund)
+fi
+
+# ── 3. The audit's own browser harness (puppeteer + headless chromium) ──────
+say "browser harness (audit-2026-10/browser)"
+if [ -d audit-2026-10/browser/node_modules ]; then
+  echo "browser/node_modules already present"
+else
+  (cd audit-2026-10/browser && npm install --no-audit --no-fund)
+fi
+
+say "bootstrap complete"
+cat <<'EOF'
+Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.md):
+
+  .venv/bin/python -m pytest tests/unit/test_an_incident_is_not_an_empty_store.py \
+                               tests/unit/test_an_unreachable_redis_is_not_replaced_outside_development.py \
+                               tests/unit/test_token_revocation_survives_redis.py -q
+  .venv/bin/python scripts/doc_metrics.py --check
+  (cd frontend && npx tsc --noEmit)
+  (cd frontend && npx vitest run src/test/)
+  (cd audit-2026-10/browser && LD_LIBRARY_PATH=/tmp/al2023/lib node prototype-traverse.mjs)
+EOF

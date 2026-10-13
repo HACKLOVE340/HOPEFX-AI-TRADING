@@ -826,6 +826,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/superadmin/alerting/channels` | JWT |  |  |
 | `GET` | `/api/superadmin/alerting/fired` | JWT | Fired alerts, newest first, with the scope that produced this page. |  |
 | `GET` | `/api/superadmin/alerting/fired/{event_id}` | JWT | One fired alert and the context it can be explained with (WP-12). |  |
+| `POST` | `/api/superadmin/alerting/fired/{event_id}/acknowledge` | JWT | Acknowledge one fired alert, and record who did. |  |
+| `DELETE` | `/api/superadmin/alerting/fired/{event_id}/acknowledge` | JWT | Take an acknowledgement back — the undo behind the inline control. |  |
 | `GET` | `/api/superadmin/alerting/history` | JWT | Fired alerts, newest first, with the scope that produced this page. |  |
 | `GET` | `/api/superadmin/alerting/prometheus` | JWT | Return Prometheus scrape status and alert manager connectivity. |  |
 | `GET` | `/api/superadmin/alerting/rules` | JWT |  |  |

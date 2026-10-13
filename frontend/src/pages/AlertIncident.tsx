@@ -364,16 +364,16 @@ const AlertIncident: React.FC = () => {
       <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
 
       {/* The record, and the one control that acts on it. */}
-      <Surface
-        title="What fired"
-        titleId="ai-fired"
-        right={
-          acknowledgedBy ? (
-            <div className="flex items-center gap-s2">
-              <Tag tone="gain">acknowledged</Tag>
-              <span className="text-label text-dim">
-                by <span className="text-ink">{acknowledgedBy}</span>
-                {incident.acknowledged_at ? ` · ${fmtRelative(incident.acknowledged_at)}` : ''}
+      <Surface title="What fired" titleId="ai-fired">
+        <div className="flex flex-wrap items-center justify-between gap-s3 border-b border-hairline px-card py-s3">
+          {acknowledgedBy ? (
+            <>
+              <span className="flex items-center gap-s2 text-label text-dim">
+                <Tag tone="gain">acknowledged</Tag>
+                <span>
+                  by <span className="text-ink">{acknowledgedBy}</span>
+                  {incident.acknowledged_at ? ` · ${fmtRelative(incident.acknowledged_at)}` : ''}
+                </span>
               </span>
               <button
                 type="button"
@@ -386,22 +386,26 @@ const AlertIncident: React.FC = () => {
               >
                 Withdraw
               </button>
-            </div>
+            </>
           ) : (
-            <button
-              type="button"
-              onClick={() => void acknowledge()}
-              disabled={busy}
-              className="min-h-touch rounded-sm2 border border-edge px-s4 text-label font-semibold
-                         text-ink transition-colors duration-fast hover:border-accent
-                         focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus
-                         disabled:opacity-40"
-            >
-              Acknowledge
-            </button>
-          )
-        }
-      >
+            <>
+              <span className="text-label text-dim">
+                No one has acknowledged this incident yet.
+              </span>
+              <button
+                type="button"
+                onClick={() => void acknowledge()}
+                disabled={busy}
+                className="min-h-touch rounded-sm2 border border-edge px-s4 text-label font-semibold
+                           text-ink transition-colors duration-fast hover:border-accent
+                           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus
+                           disabled:opacity-40"
+              >
+                Acknowledge
+              </button>
+            </>
+          )}
+        </div>
         <KeyValue
           rows={[
             { label: 'Rule', value: ruleName ?? NOT_RECORDED },
@@ -440,7 +444,7 @@ const AlertIncident: React.FC = () => {
       />
 
       {/* The signature panel: absence given the same weight as presence. */}
-      <Surface title="What this record does not tell you" titleId="ai-unstated" accent={unstated.length ? 'accent' : undefined}>
+      <Surface title="What this record does not tell you" titleId="ai-unstated" tone={unstated.length ? 'accent' : 'default'}>
         <SurfaceBody>
           {unstated.length === 0 ? (
             <p className="text-label text-dim">
@@ -472,37 +476,32 @@ const AlertIncident: React.FC = () => {
       </Surface>
 
       {/* The rule that produced it — including the case where it is gone. */}
-      <Surface
-        title="The rule that produced it"
-        titleId="ai-rule"
-        right={
-          data.rule ? (
-            <div className="flex items-center gap-s2">
-              <Link
-                to={`/alerting/rules/${data.rule.rule_id}/incidents`}
-                className="inline-flex min-h-touch items-center gap-s1 rounded-sm2 border border-edge
-                           px-s3 text-label text-ink no-underline transition-colors duration-fast
-                           hover:border-accent focus-visible:outline-none focus-visible:ring-2
-                           focus-visible:ring-focus"
-              >
-                <ExternalLink size={12} strokeWidth={2} aria-hidden />
-                Every incident from this rule
-              </Link>
-              <button
-                type="button"
-                onClick={() => setSilenceOpen(true)}
-                disabled={busy}
-                className="min-h-touch rounded-sm2 border border-edge px-s3 text-label text-dim
-                           transition-colors duration-fast hover:border-accent hover:text-ink
-                           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus
-                           disabled:opacity-40"
-              >
-                Silence this rule…
-              </button>
-            </div>
-          ) : null
-        }
-      >
+      <Surface title="The rule that produced it" titleId="ai-rule">
+        {data.rule && (
+          <div className="flex flex-wrap items-center gap-s2 border-b border-hairline px-card py-s3">
+            <Link
+              to={`/alerting/rules/${data.rule.rule_id}/incidents`}
+              className="inline-flex min-h-touch items-center gap-s1 rounded-sm2 border border-edge
+                         px-s3 text-label text-ink no-underline transition-colors duration-fast
+                         hover:border-accent focus-visible:outline-none focus-visible:ring-2
+                         focus-visible:ring-focus"
+            >
+              <ExternalLink size={12} strokeWidth={2} aria-hidden />
+              Every incident from this rule
+            </Link>
+            <button
+              type="button"
+              onClick={() => setSilenceOpen(true)}
+              disabled={busy}
+              className="min-h-touch rounded-sm2 border border-edge px-s3 text-label text-dim
+                         transition-colors duration-fast hover:border-accent hover:text-ink
+                         focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus
+                         disabled:opacity-40"
+            >
+              Silence this rule…
+            </button>
+          </div>
+        )}
         {rule ? (
           <KeyValue
             rows={[
@@ -532,9 +531,11 @@ const AlertIncident: React.FC = () => {
           </SurfaceBody>
         )}
         {disagree && (
-          <SurfaceBody className="border-t border-hairline text-label text-warn" role="status">
-            The rule&rsquo;s own counter says it has never fired, and this incident exists. Reconcile the
-            counter before trusting it.
+          <SurfaceBody className="border-t border-hairline">
+            <p className="text-label text-warn" role="status">
+              The rule&rsquo;s own counter says it has never fired, and this incident exists. Reconcile the
+              counter before trusting it.
+            </p>
           </SurfaceBody>
         )}
       </Surface>
