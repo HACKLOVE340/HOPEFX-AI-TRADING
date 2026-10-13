@@ -60,6 +60,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 26 | **WP-10 (backend + review surface)** saved views, and the counts-match-the-scope rule | **LANDED 2026-10-13** · surface built and traversed (**61/61**, 15 injected defects all caught) · UI half AWAITS YOUR VERDICT | `persistence/saved_view_store.py` + `api/saved_views.py` (new): per-user views, revision-checked, validated at write time, 404 for another account's id. `GET /api/trading/orders` filters in one scope and echoes `applied_filters`/`scope`/`total_unfiltered`. 19 tests, **9 injected defects, 9 failures**. |
 
 | 27 | **F-77** the pre-trade gate's decision is not retrievable for the order it permitted or refused | **FIXED 2026-10-13** | `_apply_risk_checks()` ran the gates inline, wrote `logger.debug` on a pass, answered 403 on a breach, and left no readable record either way. Now every gate appends what it decided to a run that is written to an append-only ledger before the broker is asked, and two reads answer for it: `GET /api/trading/orders/{order_id}/risk-decision` and `GET /api/trading/risk-decisions/{decision_id}` (the id travels on the refusal's `X-Risk-Decision` header, because a refused order has no order id). **30 controls**, **16 injected defects, 16 failures** — the reachability assertion was added by the verification pass, together with its injection. |
+| 29 | **F-79** 181 write routes have no call site anywhere in the front end, and the number had never been measured | **MEASURED 2026-10-13** · workstream open | The audit had been quoting a count ("~155 write routes with no screen reference") that nothing in the tree produced. `audit-2026-10/write_route_reachability.py` now derives it from the **assembled app** (every POST/PUT/PATCH/DELETE, deduplicated by method+path) and the front-end sources: **519 write routes · 326 called from the front end · 8 mentioned only (a comment is not a call) · 4 headless by a named rule · 181 unreferenced anywhere**. Among them, `/auth/2fa/setup`, `/auth/2fa/confirm` and `/auth/2fa/disable` have **no caller and no screen** — an operator cannot enrol the second factor that F-78's step-up requires. 9 controls, self-test, and 7 injected defects → 7 caught, `bad: 0`. |
 | 28 | **F-78** the highest-risk superadmin actions could only be authorized by a session that was already 2FA-verified at login | **FIXED 2026-10-13** | A session is stealable and a request is replayable: `require_superadmin_2fa` proves *someone* completed TOTP at some point, not that the operator is present now, nor that the submitted action is the one that was authorized. Now an action can be authorized by a **fresh, single-use proof bound to the session and to the exact operation** — face plus the account's own TOTP, re-proved at the action — with the dual-control approval retained as the other path. `HOPEFX_STEP_UP=off\|either\|enforce` (default `either`); an unreadable value fails closed to `enforce`. **49 controls**, **30 injected defects, 30 failures**; the emulated matcher's false-accept behaviour is *measured and labelled emulated*, and the runbook documents every named refusal. |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
@@ -2685,6 +2686,92 @@ the code silently.
 instrument whose measured false-accept rate is emulated evidence. Liveness is structural, not adversarial.
 The step-up does not replace the dual-control approval as a *control* — it is the second way to satisfy
 the same requirement, and `enforce` is what a deployment sets once real references exist.
+
+## F-79 — Which write routes a screen can reach, measured instead of asserted
+
+**Measured 2026-10-13; the workstream it opens is not finished, and this section says so first.** For
+several stretches this audit carried the line "~155 write routes have no front-end reference". Nothing in
+the tree produced that number. A count no measurement produces is a rumour — and this repository has
+already shipped one of those (F-77's index row said "26 controls" while its own test file said 29), so the
+instrument was built before the number was quoted again.
+
+**The instrument** (`audit-2026-10/write_route_reachability.py`) deliberately reads the **assembled
+application** (`from app import app`), not a list of routers: a route that exists in a module but is not
+mounted is not reachable, and counting it would inflate the denominator with routes no screen *could*
+reach. It keeps the mutating methods (POST/PUT/PATCH/DELETE, deduplicated by method+path) and looks for
+each path in `frontend/src` **as a caller writes it** — template literals with `${…}` interpolation, plain
+strings, with or without the `/api`/`/api/v1` prefix — which is the translation a person would otherwise
+do by eye.
+
+**A mention is not a call.** The first version of the scan reported **336** of 519 routes as "referenced",
+which was wrong in an interesting way: `frontend/src/components/panels/OrderEntryForm.tsx` documents
+`POST /api/trading/orders` in a comment, and `useApi.ts` carries a dozen endpoint names in doc strings. A
+comment proves somebody knew the route; it does not prove anything calls it. An occurrence now counts as a
+**call** only when a call token (`.post(`, `.put(`, `.patch(`, `.delete(`, `fetch(`, `method: 'POST'`)
+appears within 300 characters before it; otherwise it is a **mention**, reported in its own bucket. The
+readings this produced, in order:
+
+| run | called | mention-only | headless by rule | unreferenced |
+|---|---|---|---|---|
+| any-reference scan (superseded) | 336 "referenced" | — | — | — |
+| call/mention split | 326 | 9 | 6 | 178 |
+| **after the two rule corrections** (final) | **326** | **8** | **4** | **181** |
+
+Each row accounts for all 519 routes. The second correction is the one that matters and is described below:
+six "headless" routes had included the 2FA enrolment family, which a broad auth rule was classifying away.
+
+**What it measures, at this commit** (artifact `audit-2026-10/source/write-route-reachability.json`,
+compared against a live run by its own test suite so a stale figure fails rather than ships):
+
+| reading | routes |
+|---|---|
+| write routes of the assembled app | **519** |
+| called from the front end (a call site exists) | **326** |
+| mentioned only — a comment or doc string, no caller | **8** |
+| headless by a named rule, with the reason stated | **4** |
+| **no call site anywhere** | **189** (8 + 181) |
+| of which unreferenced even as text | **181** |
+
+The four headless-by-rule routes are named rather than hidden: the Stripe webhook and the TradingView
+webhook (the caller is a provider, not a person), and — after a correction — nothing else. **The first
+version of the rule list classified every `/auth/…` route as "called by the client's auth layer", which
+swallowed a real gap**: `/auth/2fa/setup`, `/auth/2fa/confirm` and `/auth/2fa/disable` have no call site
+anywhere in the front end, so the platform offers TOTP enrolment and **no screen enrols anyone**. That
+matters more today than it did last week: F-78's step-up proof re-proves the account's own TOTP, and an
+operator whose account has no active secret cannot satisfy it. The rule was narrowed and a control now
+asserts it stays narrow (injection 3 re-broadens it and the suite fails).
+
+**The 181, by area** (first four path segments): `/superadmin` 15, `/monetization` 15, `/safe-platform` 15,
+`/ml` 10, `/custom-indicators` 9, `/admin` 9, `/portfolio` 9, `/replay` 7, `/nocode` 6, `/security` 5,
+`/trading` 5, `/mobile` 4, `/nuclear-strategy` 4, `/orders` 4, and a long tail — including
+`DELETE /api/v1/saved-views/{view_id}`, which **this session's own WP-10 backend** added: the store and the
+route exist, the review surface is a prototype, and no shipped screen deletes a view.
+
+**It is a measurement, not a fix, and it is stated as one.** Nothing was wired in this pass; the route list
+is the work order. What is honest to claim: the denominator exists, it is derived from the app that ships,
+it is re-derivable by anyone (`python audit-2026-10/write_route_reachability.py`), and the tool is proven
+able to be wrong in seven ways that its controls catch.
+
+**Its own controls** (`tests/unit/test_write_route_reachability_is_measured.py`, 9 checks) pin the four
+properties: the scan reads the app and the front-end tree (with a floor, so a broken scan fails instead of
+reporting every route as unreachable); it can find a call site on a route the client's own API layer posts
+to **and can say no**, on a fabricated path; a comment is a mention, asserted on synthetic sources built for
+the purpose; and the buckets account for every route in the denominator, so no route can fall out of view.
+The committed artifact is compared against a live run, which is what makes the figure in this section a
+reading rather than a claim.
+
+**The gate's ability to fail is measured** (`audit-2026-10/inject_reachability_defects.py`, 7 defects in a
+disposable worktree): a comment counted as a call, a matcher that matches every path, the broad auth rule
+re-broadened, an unreferenced route dropped from every bucket, a headless classification with no reason, a
+stale artifact, and a scan that stops reading the front end. **7 caught, `bad: 0`.**
+
+**Two defects were found by these controls before the injector ran**, and both were mine. The first run of
+the "a comment is not a call" control **passed when every reference was reclassified as a call**, because
+it iterated the live report's mention rows and that list was empty — an assertion over an empty list, the
+exact failure mode this audit keeps finding in other people's tests. It is now exercised on synthetic
+sources, with a separate assertion that the live scan still reports mentions at all. The second: the tool
+raised `ValueError` instead of reporting when handed a source outside the repository root — the synthetic
+control is outside it — so location formatting now falls back to the absolute path.
 
 ## WP-10 — Saved views, and the rule that makes them trustworthy
 

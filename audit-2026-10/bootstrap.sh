@@ -194,6 +194,12 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   # not needed: the suite builds its own ledgers under tmp_path.
   .venv/bin/python -m pytest tests/unit/test_step_up_authorization_is_bound_per_action.py -q
   .venv/bin/python audit-2026-10/inject_step_up_defects.py
+  # The write-route reachability measurement (F-79): which mutating routes can a
+  # screen reach. Its own control suite, its self-test (the matcher must be able to
+  # say no) and its deliberate-defect round. The artifact is compared to a live run
+  # by the suite, so a stale number in the report fails here rather than shipping.
+  .venv/bin/python -m pytest tests/unit/test_write_route_reachability_is_measured.py -q
+  .venv/bin/python audit-2026-10/inject_reachability_defects.py
   # Frontend halves that belong to the repairs above:
   (cd frontend && npx vitest run src/test/journal_absence_is_not_a_zero.test.tsx)
 
