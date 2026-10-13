@@ -34,6 +34,7 @@ their original source age; restoring a snapshot does not refresh them.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import math
@@ -449,16 +450,39 @@ class AsyncRedisStateStore:
     """
     Async version of :class:`RedisStateStore` for use with ``redis.asyncio``.
 
+    A ``redis.asyncio`` client's connections are bound to the event loop that
+    created them, and this store lives in a **process-global** singleton
+    (``position_manager``), so the loop that built the client is not necessarily
+    the loop that calls it. Measured consequence: the second use raises
+    ``RuntimeError: got Future <Future pending> attached to a different loop``,
+    which ``TradeExecutor._refuse_if_unresolved_intent`` correctly converts into
+    "Cannot verify prior order outcomes; replacement order refused" — and then
+    every subsequent order in that loop is refused too, because the client never
+    becomes usable again. Fail-closed in the right direction, wrong in
+    availability: a rolling restart, a reloading dev server or a second loop in
+    a thread left the deployment unable to trade.
+
+    ``client_factory`` is the remedy: a zero-argument callable returning a client
+    for the *running* loop. When the store is entered from a different loop than
+    the one its client was built in, it asks the factory for a new one instead of
+    reusing a dead client. Callers that inject a client without a factory keep
+    the previous behaviour exactly — the fallback is deliberate, so nothing that
+    worked can change behaviour silently.
+
     Parameters
     ----------
     redis_client : async Redis client
     namespace : str
         Optional namespace to scope all Redis keys.  See :class:`RedisStateStore`
         for the full description of namespace semantics.
+    client_factory : callable or None
+        Zero-argument callable returning a client bound to the running loop.
     """
 
-    def __init__(self, redis_client: Any, namespace: str = "") -> None:
-        self._r = redis_client
+    def __init__(self, redis_client: Any, namespace: str = "", client_factory: Any = None) -> None:
+        self._client = redis_client
+        self._client_factory = client_factory
+        self._client_loop: Any = None
         (
             self._order_prefix,
             self._position_prefix,
@@ -466,6 +490,42 @@ class AsyncRedisStateStore:
             self._position_index,
         ) = _key_prefixes(namespace)
         self._balance_key = _balance_key(namespace)
+
+    def _client_for_running_loop(self) -> Any:
+        """The client to use for the loop this coroutine is running in.
+
+        Without a factory the injected client is returned unchanged, whatever
+        loop it came from: the store does not second-guess a caller who supplied
+        its own object. With one, the client is re-derived whenever the loop
+        changes, so a store built during startup is still usable from the loop
+        that later calls it.
+        """
+        if self._client_factory is None:
+            return self._client
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:  # no loop running: nothing to re-derive for
+            return self._client
+        if self._client is not None and self._client_loop is loop:
+            return self._client
+        try:
+            client = self._client_factory()
+        except Exception as exc:  # noqa: BLE001 — reported, and the existing client stands
+            logger.warning(
+                "AsyncRedisStateStore: could not build a client for this event loop (%s: %s); "
+                "using the existing client",
+                type(exc).__name__,
+                exc,
+            )
+            return self._client
+        self._client = client
+        self._client_loop = loop
+        return client
+
+    @property
+    def _r(self) -> Any:
+        """The client for the running loop — see :meth:`_client_for_running_loop`."""
+        return self._client_for_running_loop()
 
     async def save_balance(self, balance: float) -> None:
         """See :meth:`RedisStateStore.save_balance`."""
@@ -584,6 +644,7 @@ def create_state_store(
     *,
     async_client: bool = False,
     namespace: str = "",
+    client_factory: Any = None,
 ) -> Union[AsyncRedisStateStore, RedisStateStore]:
     """
     Factory that returns the appropriate store type.
@@ -591,6 +652,8 @@ def create_state_store(
     Args:
         redis_client: A sync or async Redis client instance.
         async_client: Pass ``True`` for ``redis.asyncio`` clients.
+        client_factory: For async clients, a zero-argument callable returning a
+            client for the running event loop. See :class:`AsyncRedisStateStore`.
         namespace: Optional namespace string to scope all Redis keys.
             Each broker instance should pass a stable unique identifier so its
             keys do not collide with other broker instances on the same Redis DB.
@@ -599,5 +662,5 @@ def create_state_store(
         :class:`AsyncRedisStateStore` or :class:`RedisStateStore`.
     """
     if async_client:
-        return AsyncRedisStateStore(redis_client, namespace=namespace)
+        return AsyncRedisStateStore(redis_client, namespace=namespace, client_factory=client_factory)
     return RedisStateStore(redis_client, namespace=namespace)

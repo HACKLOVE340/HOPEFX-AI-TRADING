@@ -901,7 +901,14 @@ number like "75 failed" is only useful with the queue attached:
 | 1 each | `test_trade_executor_comprehensive.py`, `test_the_commands_we_tell_operators_to_run_work.py`, `test_qr_secrets_stay_local.py`, `test_profile_avatar_upload.py`, `test_model_integrity_load.py`, `test_incumbent_accuracy_is_not_a_bar.py`, `test_executor_risk_wiring.py`, `test_docs_registry.py`, `test_component_skill_weighting.py`, `test_ci_deploy_evidence.py`, `test_capability_reference_vertical_slice.py`, `test_audit_fixes.py`, `tests/integration/test_record_routes_resolve.py` (F-57) |
 
 Not one of these is a *new* observation about the platform: each was already failing before this turn,
-and the value here is the denominator and the grouping. None has been diagnosed yet, and each will be
+and the value here is the denominator and the grouping.
+
+**Progress against that queue (2026-10-13, later):** 28 of the 76 nodes are now explained *and* fixed —
+6 `test_correction_register_gate.py` (24/24), 11 `test_crash_recovery.py` (**F-58**, 20/20 with the
+app's store wired first), 10 `test_capability_broker_audit.py` and 1
+`test_capability_reference_vertical_slice.py` (**F-59**, 51/51 across the capability files). The
+remaining ~48 are **not** claimed: several are known to pass alone and fail in a batch, which is where
+F-58 and F-59 both came from, and each remaining family gets a measured diagnosis rather than a guess. None has been diagnosed yet, and each will be
 fixed under the owner's 2026-10-13 instruction rather than entered as a note — the sweep of a class
 (report §10) is the precedent for what that looks like when it works. The two largest families
 (crash recovery, broker capability audit) are named as families because they are plausibly one root
@@ -1010,6 +1017,65 @@ timeout would hide the same defect and would be the "control that cannot fail" i
 
 **Status:** OPEN, on the fix-list. Not fixed here because it is not in the journal's path, and a
 shutdown change touches every route; it gets its own package with the trading safeguards re-verified.
+
+### F-58 — the order-intent store was bound to one event loop (2026-10-13) — FIXED
+
+**Two root causes behind 11 failures in the full suite, both real.**
+
+`position_manager` is a process-global singleton and `init_position_manager` wires its Redis
+store during **one** loop's startup. A `redis.asyncio` client's connections belong to the loop
+that created them, so entering that store from a different loop raised
+`RuntimeError: got Future <Future pending> attached to a different loop` — which
+`TradeExecutor._refuse_if_unresolved_intent` converts into *"Cannot verify prior order outcomes;
+replacement order refused"*. Fail-closed in the right direction, wrong in availability: the client
+never becomes usable again, so **every** order from that loop is refused afterwards. A rolling
+restart, a reloading dev server or a second loop in a thread left the box unable to trade.
+
+`AsyncRedisStateStore` now accepts a **client factory** and re-derives a client for the running
+loop; `init_position_manager` passes one. An injected client with no factory behaves exactly as
+before, so nothing that worked changed silently.
+
+Fixing the loop defect exposed the one behind it: with a real store wired, one test's journalled
+order intent made *every later test in the process* refuse its orders
+(`Unresolved order hopefx-…; reconcile with the broker before a replacement entry`). That refusal is
+correct in production, where a human reconciles, and wrong as an inheritance between tests, so
+`tests/conftest.py` now clears the order-intent journal before **and** after every test — the
+session sweeper only covered the paper broker's `pytest:<token>:` namespaces, and this journal is
+not in one of those.
+
+**Measured:** in the full suite 11 of the 19 tests in `tests/unit/test_crash_recovery.py` failed,
+all in `TestFilledOrderIsNeverAbandoned`, while the file passed alone. Reproduced in-process with a
+probe that wires the store exactly as the app does (`pytest /tmp/loop_probe_first.py
+tests/unit/test_crash_recovery.py`): **7 failed / 13 passed**, then **1 failed**, then **20 passed**
+in two consecutive runs. New test file
+`tests/unit/test_the_state_store_follows_the_event_loop.py` (**3/3**) pins the contract on fake
+clients and the *mechanism* on real transports; on a pristine worktree at `2c44b25` it fails **2 of
+3** — and the third records that an injected client with no factory still cannot cross loops, which
+is what the factory exists for.
+
+### F-59 — the audited broker invocation crashed for every scope-less context (2026-10-13) — FIXED
+
+`ai/capabilities/broker.py::invoke_audited_enveloped` computed its record's binding with
+`authorization_binding_hash(..., context.active_scope)`, and that helper refuses an empty scope
+(`ValueError: scope is required`). `BrokerContext.active_scope` **defaults to empty and is allowed
+to be empty**, and the capability gate refuses a scope only when the adapter's metadata demands one
+— so an ordinary scope-less invocation died with an unhandled `ValueError` *before any started
+record was written*: the attempt left no audit trace at all, which is the opposite of what that path
+exists for.
+
+`core/ai_tool_permissions.audit_binding_hash` is the audit-side binding: same digest, with absence
+represented by the marker `<none>`. It cannot collide with a real scope, because active scopes are
+validated against `[A-Za-z][A-Za-z0-9_.:-]{0,127}` and no such value begins with `<`. The
+approval-side guard is untouched and still refuses an empty scope, and type strictness is unchanged:
+a non-text scope still raises `TypeError`.
+
+**Measured:** 10 failures in `tests/unit/test_capability_broker_audit.py` plus
+`test_capability_reference_vertical_slice.py::test_reference_vertical_slice_status_invoke_provenance_and_audit`,
+all `ValueError: scope is required` from `core/ai_tool_permissions.py:178` — reproduced in this tree
+before the fix and stable (they failed identically alone and with the app's store wired first, so
+this was never an ordering artefact). After: **51 passed** across the five capability/broker files,
+including `test_tool_authorization_binding.py`, which still asserts the strict refusal this fix
+deliberately did not weaken.
 
 **Open, needing the owner's decision or view** (extracted so nothing has to be asked twice):
 **F-52** the operative surface has no persistence — the store and the restart-reconciliation rule are

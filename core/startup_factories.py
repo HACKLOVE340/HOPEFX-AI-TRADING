@@ -2551,12 +2551,31 @@ async def init_position_manager(s: Any) -> Any:
         import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
 
         redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-        redis_client = aioredis.from_url(redis_url, decode_responses=False, socket_connect_timeout=2)
+
+        def _new_async_client() -> Any:
+            """A client bound to the loop that will use it.
+
+            `position_manager` is a process-global singleton and this wiring runs
+            during one loop's startup, but the loop that later calls the store is
+            not necessarily the same one — a reload, a restarted worker, or a second
+            loop in a thread. A `redis.asyncio` client created here carries
+            connections bound to *this* loop, so reusing it from another raises
+            "got Future attached to a different loop", which the trade executor
+            turns into "Cannot verify prior order outcomes; replacement order
+            refused" — and then refuses every order after it. Passing the factory
+            lets the store re-derive a client for whichever loop is running, so the
+            fail-closed refusal stays for genuine journal failures and stops being
+            triggered by a loop change. Measured in the full suite: 11 failures in
+            `tests/unit/test_crash_recovery.py` from exactly this.
+            """
+            return aioredis.from_url(redis_url, decode_responses=False, socket_connect_timeout=2)
+
+        redis_client = _new_async_client()
         # Inject the Redis store into the existing singleton
         from execution.redis_state import AsyncRedisStateStore
 
         _pm._redis = redis_client
-        _pm._redis_store = AsyncRedisStateStore(redis_client)
+        _pm._redis_store = AsyncRedisStateStore(redis_client, client_factory=_new_async_client)
         logger.info("PositionManager: Redis client wired (%s)", redact_url(redis_url))
     except Exception as exc:
         if _redis_url_explicit:
