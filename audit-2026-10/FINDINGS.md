@@ -70,6 +70,8 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 35 | **F-85** one artifact's verdict shape took the whole register page down | **FIXED 2026-10-13** | `f33-readiness-live.json` states `verdict` as a *mapping* of per-instance checks. Read as if it were a string it reached two readers at once: the server-rendered table printed it as one 2 216 px unbroken word (sideways scroll at 1440) and the React page replaced the whole register with its error boundary (`Minified React error #31 … object with keys {url_live, url_dead}`) — the "it doesn't show anything" complaint one level down, found by re-running the browser check in a rebuilt sandbox. Now every verdict is normalised where it is read, the pill is derived from what the file states, and a structural control forbids *any* non-scalar reaching a rendered field. 21 backend controls + 6 frontend, 11 injected defects → 11 caught. |
 | 36 | **F-86** a refreshed superadmin token silently lost its second-factor claim | **FIXED 2026-10-13** | Reproduced against the running platform: `POST /api/v1/auth/login` with a valid TOTP code answers a token with `two_factor_verified: true`; `POST /api/v1/auth/refresh` answers `false`; the rotated token then meets **403** *"Superadmin nuclear operations require 2FA verification. Log in again with a valid TOTP code"* on every `require_superadmin_2fa` route. The SPA rotates on a timer, so a superadmin was locked out of the nuclear surfaces minutes after proving the factor, and told to repeat what they had just done. The claim lived in the access token, and a rotation replaces the access token. **Repaired:** the evidence belongs to the *session* — `user_sessions.two_factor_verified` (migration `b0c9d8e7f6a5`, non-nullable, default false so every older row fails closed) records it at login, `AuthService.refresh` carries it onto the rotated token **and** the rotated session row, and demotes it when the account has since turned the factor off. `bool(user.totp_enabled)` — the cheap derivation — is refused by a control: it reads the account's setting where the evidence is the session's proof. **Measured live after the fix:** login → refresh → second rotation all carry the claim and `GET /api/superadmin/step-up/status` answers **200** on each. 8 controls, 4 injected defects, 4 caught (`design/f86-injected-defects.json`). |
 | 37 | **F-87** a challenge with no scope crashed the route instead of being refused | **FIXED 2026-10-13** | Found by driving the F-84 page end-to-end against the running platform: `POST /api/superadmin/step-up/challenge` with parameters and no `scope` answered **500** `{"error":"Internal server error"}` — the traceback ending in `core/ai_tool_permissions.authorization_binding_hash: ValueError: scope is required`. The schema declares `scope` optional (`default=""`); the binding digest cannot accept an empty one, because the scope is one of its four fields. An operator saw a server error for an incomplete request, with nothing naming the field to supply, and the page had been built against the schema (so it sent `scope: ''` by default). **Repaired:** the route requires the scope when no `intervention_id` supplies one from the ledger, and refuses it by name at **400** in the same shape as the parameters check beside it; the page gates its request button on a scope, says why, and carries a labelled field. 3 controls added to the step-up suite; injection 31 → caught (`design/step-up-injected-defects.json`). |
+| 38 | **F-88** the emulated Redis refused the deployment's own password, so every Redis-backed control failed closed on a healthy deployment | **FIXED 2026-10-13** | Found by following this register's own bootstrap recipe after the sandbox recycle. `scripts/bootstrap_dev.py` generates a development `.env` with a random `REDIS_PASSWORD`; `audit-2026-10/redis_protocol_standin.py` served without one, so `AUTH <that password>` answered `WRONGPASS invalid username-password pair or user is disabled` and the platform's own clients reported the store as **unreachable**: `POST /api/v1/auth/2fa/setup` → **503** "the token-revocation store cannot be reached, so a token's revocation status cannot be verified", plus EventBus local-fallback and a kill-switch latch check that failed. Nothing was wrong with any of them — the emulation could not accept the credentials the deployment holds, which makes a fail-closed control indistinguishable from a broken one, the same category of error as a fallback that hides an outage. **Repaired:** `--requirepass` (defaulting to `$REDIS_PASSWORD`, so no secret has to reach a command line), enforced through the server's own `requirepass`, with the divergence **stated**: fakeredis serves clients that never authenticate, unlike a real `redis-server`, so this stand-in can never be cited for the claim that an unauthenticated client is refused (MC-18). 6 controls, 3 injected defects → 3 caught. |
+| 39 | **F-89** a lost second factor had no recovery path, and the superadmin account was unrecoverable through the API | **FIXED 2026-10-13** | The same recycle regenerated `CONFIG_ENCRYPTION_KEY`, which is what encrypts `User.totp_secret` at rest, so the enrolled secret became undecryptable ("Stored TOTP secret is not valid encrypted data") and the account's three ways back composed into a deadlock nobody had written down: `POST /auth/login` answers **401 "2FA code required"** for an enrolled account, `POST /auth/2fa/setup` requires an authenticated session, and `POST /auth/2fa/disable` requires a valid code **from the factor that is gone**. The audit's own superadmin was locked out of the deployment it audits, and the only prior procedure was editing a database row by hand — unauditable and unrepeatable. **Repaired:** `scripts/create_superadmin.py --clear-2fa [--force] [--reason]` — never implied by `--reset`, refusing outside development unless `--force` (an unset `APP_ENV` counts as production), clearing the enrolment and **not** the password, reporting "nothing to clear" as such rather than as success, and writing the act to the tamper-evident `audit_log` chain with its reason and sequence. Re-enrolment still goes through the account's own authenticated routes. 12 controls, 5 injected defects → 5 caught (`design/second-factor-recovery-injected-defects.json`). |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -1132,6 +1134,8 @@ click sweep is inferred from those two facts and labelled as such · **Blocked b
   baseline is broken for either reason. The direction of this error is the dangerous one: it says the controls are
   not checking what they claim at exactly the moment they stopped the run. **Evidence:** injection 31 of
   `design/step-up-injected-defects.json`, run with and without the fix to the parser.
+
+- **MC-18 — the emulated Redis cannot refuse an unauthenticated client, and this register must not imply it can.** fakeredis' `AUTH` checks a password *when one is presented*; commands are served to clients that never authenticate. Measured against fakeredis 2.39.0 / redis-py 6.4.0 during F-88 and asserted in `tests/unit/test_the_emulated_redis_takes_the_deployments_password.py` so it cannot be forgotten. A real `redis-server` with `requirepass` set refuses that client. Consequence: results measured against the stand-in may be cited for "the deployment's own credentials are accepted" and for "a wrong password is refused", and may **not** be cited for any claim that the store is closed to unauthenticated callers — that one needs a real server.
 
 - **MC-1 — the "fresh vs in-app" divergence figures are retracted.** The pre-reset run recorded large
   differences between a fresh hard load and an in-app click (`/ai-core` 370 vs 6 876 chars, `/home`
@@ -3415,6 +3419,109 @@ Injection 31 in `audit-2026-10/inject_step_up_defects.py` removes the guard; **3
 made a control *raise* — exactly what this injection does, a `ValueError` out of the digest — was reported as
 SURVIVED. `ERROR` lines now count as caught. The direction of that error mattered: it claimed the controls were
 not checking what they said while in fact they had stopped the run.
+
+## F-88 — The emulated Redis refused the deployment's own password
+
+Found on 2026-10-13 by following this register's own bootstrap recipe after the sandbox was recycled — which is
+the one situation the recipe exists for, and the first time it had been run end to end from nothing.
+
+`scripts/bootstrap_dev.py` writes a development `.env` with a cryptographically random `REDIS_PASSWORD`. That is
+correct: a locally generated deployment should not be a passwordless one. The protocol stand-in
+(`audit-2026-10/redis_protocol_standin.py`) served on 127.0.0.1:6379 with **no password configured**, so every
+client that used the deployment's credentials was answered:
+
+```
+AUTH <the deployment's own REDIS_PASSWORD>
+→ WRONGPASS invalid username-password pair or user is disabled
+```
+
+and the platform reported the datastore as unreachable. What that looked like from the outside:
+
+| Surface | What it said |
+|---|---|
+| `POST /api/v1/auth/2fa/setup` | **503** `Authentication service temporarily unavailable: the token-revocation store cannot be reached, so a token's revocation status cannot be verified` |
+| EventBus | `Redis unavailable (invalid username-password pair or user is disabled.) — local fallback active` |
+| Kill switch | `Redis latch check failed (non-fatal)`, and `could not import Redis EventBus — cross-pod propagation disabled` |
+| Data-layer cache | `auto-connect failed — caching disabled until orchestrator injects client` |
+| Superadmin create | `Redis rate-limit fallback: single-process mode` |
+
+Every one of those is a control behaving correctly under an outage. None of them was witnessing an outage. The
+defect is therefore not a weak control — it is a **false outage**: an emulation that cannot accept the
+credentials the deployment holds makes a fail-closed control indistinguishable from a broken one, which is how a
+fail-closed control gets "temporarily" disabled by an operator under pressure. This register already carried the
+assumption in writing (`FINDINGS.md:248`: the stand-in reachable and `REDIS_PASSWORD` empty), so the assumption
+was known, load-bearing, and wrong the moment the bootstrap script regenerated the environment.
+
+**Repaired.** `--requirepass` on the stand-in, defaulting to `$REDIS_PASSWORD` (so the password never has to be
+copied onto a command line where `ps` would show it), enforced through fakeredis' own `requirepass` config.
+`audit-2026-10/bootstrap.sh` starts it that way.
+
+**Measured limit, stated rather than assumed away (MC-18).** fakeredis validates a password when one is
+presented and does **not** require authentication before other commands — verified against this build
+(`_auth` in `commands_mixins/acl_mixin.py:84`, and measured). A real `redis-server` with `requirepass` set
+refuses the unauthenticated client. So the stand-in can support "a wrong password is refused" and cannot support
+"an unauthenticated client is refused"; any claim of the latter kind has to be made against a real server.
+
+**Controls.** `tests/unit/test_the_emulated_redis_takes_the_deployments_password.py` -- six, all behavioural:
+the deployment's password is accepted; a wrong one raises `AuthenticationError`; **without the password the
+deployment's own client is refused** (the incident, kept reproducible rather than described); an
+unauthenticated client is still served (the stated limit); `--requirepass` reads the environment; and the
+loopback-only guard still returns 2 for `0.0.0.0`. Three deliberate defects -- the password never configured,
+the environment default removed, the loopback guard answering success -- are each caught
+(`design/redis-standin-injected-defects.json`, 3 injected / 3 caught / 0 survived).
+
+## F-89 — A lost second factor had no way back in
+
+The same recycle regenerated `CONFIG_ENCRYPTION_KEY`, which is the key `auth/service.py` derives its Fernet
+instance from to store `User.totp_secret` encrypted at rest. The stored secret became undecryptable -- correctly
+refused as `Stored TOTP secret is not valid encrypted data` rather than read as garbage -- and the account's
+three routes back composed into a deadlock that had never been written down anywhere in the tree:
+
+| Route | Why it cannot help |
+|---|---|
+| `POST /api/v1/auth/login` | **401** `2FA code required` -- the account is enrolled, so a password alone is not enough |
+| `POST /api/v1/auth/2fa/setup` | requires an authenticated session |
+| `POST /api/v1/auth/2fa/disable` | requires a valid code **from the factor that is gone** |
+
+There was no fourth route. The audit's own superadmin -- the account every superadmin surface in this register is
+verified with -- was locked out of the deployment it audits, and the only procedure that existed was editing the
+row by hand. That is worse than no procedure: it is unauditable, unrepeatable, and it leaves no record that an
+administrator was ever single-factor.
+
+**Repaired.** `scripts/create_superadmin.py --clear-2fa` clears the enrolment. The design is deliberately
+awkward, because the console is already root-equivalent and the flag removes a control by design:
+
+* it is **never implied** by `--reset`, so rotating a password cannot silently downgrade an administrator;
+* it **fails closed outside development** -- `production`, `staging`, and an **unset `APP_ENV`** (which counts
+  as production platform-wide) all require `--force`, so a stray run against a real deployment is refused;
+* it **only clears**: the password hash and the role are untouched, and re-enrolment still goes through the
+  account's own authenticated routes, so the replacement factor is proved the normal way;
+* it reports an account with nothing enrolled as `nothing to clear`, never as success, so a no-op cannot be read
+  as a removal;
+* and it **writes the act to the tamper-evident `audit_log` chain** -- `CRITICAL`, `second_factor.cleared`, with
+  the reason and the chain sequence -- because a second factor being removed is exactly the event such a log
+  exists for.
+
+**Controls.** `tests/unit/test_a_lost_second_factor_can_be_cleared.py` -- twelve, run as processes against a
+temporary SQLite database: clearance reopens the path in; the password survives; `--reset` alone never clears;
+production, staging and unset `APP_ENV` all refuse with exit 2; `--force` unlocks it; the audit row exists with
+its reason and a 64-character chain hash; nothing-enrolled is reported as such; an unknown account is exit 1; and
+`--help` explains what the flag is **for** (asserted against the program's real output, not the file's text).
+Five deliberate defects -- `--reset` also clearing, the environment guard disabled, the audit write removed,
+a no-op reporting success, the password changed in passing -- are each caught
+(`design/second-factor-recovery-injected-defects.json`, 5 injected / 5 caught / 0 survived).
+
+**And the state is now rebuildable, not remembered.** `audit-2026-10/bootstrap.sh` gained `--env` and `--serve`
+sections plus `audit-2026-10/enrol_operator_2fa.py`, which recovers an enrolled operator's secret from the
+database when it can (the normal path) and only re-enrols through `/auth/2fa/setup` + `/confirm` when it cannot,
+saying plainly that the old factor was replaced. After the recycle, the whole deployment the evidence depends on
+-- `.env`, schema, seeded users, two superadmins for dual control, both operators' second factors, the emulated
+Redis with the deployment's password, and the server -- was rebuilt by two commands, and both F-84 evidence runs
+were re-taken from nothing:
+
+* `audit-2026-10/f84_live_dual_control.py` → **17/17**, a proof minted and spent (`design/f84-live-dual-control.json`);
+* `audit-2026-10/browser/step-up-page-render.mjs` → **22/22**, "a proof was MINTED in this run"
+  (`design/f84-browser-end-to-end.json`).
 
 ## Coverage / limits of this register
 

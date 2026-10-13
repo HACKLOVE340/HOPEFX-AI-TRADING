@@ -1,6 +1,6 @@
 {
   "verdict": "PASS",
-  "checked_at": "2026-10-13T23:04:36.687Z",
+  "checked_at": "2026-10-13T23:47:26.572Z",
   "base_url": "http://127.0.0.1:8000",
   "runs_against": "a live uvicorn process serving the built SPA with HOPEFX_STEP_UP_EMULATED=1 (the emulated matcher is labelled everywhere it appears)",
   "checks": [
@@ -125,17 +125,17 @@
     {
       "status": 200,
       "method": "GET",
-      "url": "/api/superadmin/step-up/attempts/su_79524b0180c94131"
+      "url": "/api/superadmin/step-up/attempts/su_fee1debcadb54681"
     },
     {
       "status": 403,
       "method": "POST",
-      "url": "/api/superadmin/step-up/su_79524b0180c94131/verify"
+      "url": "/api/superadmin/step-up/su_fee1debcadb54681/verify"
     },
     {
       "status": 200,
       "method": "GET",
-      "url": "/api/superadmin/step-up/attempts/su_79524b0180c94131"
+      "url": "/api/superadmin/step-up/attempts/su_fee1debcadb54681"
     },
     {
       "status": 200,
@@ -145,22 +145,22 @@
     {
       "status": 200,
       "method": "GET",
-      "url": "/api/superadmin/step-up/attempts/su_fa9598b973e94431"
+      "url": "/api/superadmin/step-up/attempts/su_db5e207794ec4064"
     },
     {
       "status": 200,
       "method": "POST",
-      "url": "/api/superadmin/step-up/su_fa9598b973e94431/verify"
+      "url": "/api/superadmin/step-up/su_db5e207794ec4064/verify"
+    },
+    {
+      "status": 200,
+      "method": "GET",
+      "url": "/api/superadmin/step-up/attempts/su_db5e207794ec4064"
     },
     {
       "status": 200,
       "method": "GET",
       "url": "/api/superadmin/trading/interventions"
-    },
-    {
-      "status": 200,
-      "method": "GET",
-      "url": "/api/superadmin/step-up/attempts/su_fa9598b973e94431"
     }
   ],
   "labelled": "emulated — the deployment under test runs the emulated matcher; every proof in this run is emulated evidence"

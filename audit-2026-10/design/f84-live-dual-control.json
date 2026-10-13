@@ -1,0 +1,276 @@
+{
+  "finding": "F-84",
+  "what": "the authorization path for the highest-risk actions, driven against a running platform",
+  "base": "http://127.0.0.1:8000",
+  "started_at": "2026-10-13T23:50:46.778804+00:00",
+  "finished_at": "2026-10-13T23:50:47.907633+00:00",
+  "verdict": "PASS",
+  "checks_total": 17,
+  "checks_passed": 17,
+  "failed_before": null,
+  "checks": [
+    {
+      "check": "operator A logs in with a second factor",
+      "ok": true,
+      "detail": "HTTP 200, role 'superadmin'"
+    },
+    {
+      "check": "a reference can be enrolled, labelled with the matcher that took it",
+      "ok": true,
+      "detail": "HTTP 200: {\"enrolled\": true, \"operator\": \"d80846b4-4175-4773-b1e7-d40aaddc091d\", \"kind\": \"emulated\", \"values\": 64, \"enrolled_at\": \"2026-10-13T23:50:47.113730+00:00\", \"matcher\": {\"name\": \"emulated-cosine\", \"vers"
+    },
+    {
+      "check": "the deployment reports its own policy before the attempt",
+      "ok": true,
+      "detail": "mode='either' matcher='emulated-cosine' kind='emulated'"
+    },
+    {
+      "check": "the status says which matcher the enrolled reference belongs to",
+      "ok": true,
+      "detail": "enrolled=True would_refuse_with=None"
+    },
+    {
+      "check": "operator A files an intervention request",
+      "ok": true,
+      "detail": "HTTP 201, intervention 'iv-48e52c288cc13e04'"
+    },
+    {
+      "check": "operator B logs in with a second factor",
+      "ok": true,
+      "detail": "HTTP 200, role 'superadmin'"
+    },
+    {
+      "check": "a different superadmin approves the request (dual control)",
+      "ok": true,
+      "detail": "HTTP 200, state='approved', approver is a different operator than the requester"
+    },
+    {
+      "check": "a challenge is issued, bound to the intervention",
+      "ok": true,
+      "detail": "HTTP 200: action='trading.operator_intervention.close_position' scope='d80846b4-4175-4773-b1e7-d40aaddc091d'"
+    },
+    {
+      "check": "verification runs every factor and mints a proof",
+      "ok": true,
+      "detail": "HTTP 200: matcher='emulated-cosine@1' kind='emulated'"
+    },
+    {
+      "check": "the proof is labelled with the matcher that produced it, and that matcher is emulated",
+      "ok": true,
+      "detail": "matcher_kind='emulated'"
+    },
+    {
+      "check": "nothing was traded: authorization passed and the deployment's own trading gate refused",
+      "ok": true,
+      "detail": "HTTP 404: position_not_found: account 'd80846b4-4175-4773-b1e7-d40aaddc091d' does not hold position 'pos_f84_live_1791935447'; there is nothing to close, and that is not a success"
+    },
+    {
+      "check": "the same proof cannot be spent twice",
+      "ok": true,
+      "detail": "HTTP 409: not_approved: this intervention is 'refused'; only an approved request can be executed"
+    },
+    {
+      "check": "a proof minted for one intervention does not authorize another, and not by another operator",
+      "ok": true,
+      "detail": "HTTP 403: step_up_proof_not_valid: that step-up proof does not authorize this exact operation: it may be spent, expired, minted for another session or another operator, or bound to a different intervention \u2014 mi"
+    },
+    {
+      "check": "an execute with no authorization is refused by name",
+      "ok": true,
+      "detail": "HTTP 403: authorization_missing: no authorization was presented: this operation needs either an approval_ref from a second operator or a bound step_up_proof"
+    },
+    {
+      "check": "the ledger records request, approval, execution and the refusal that followed",
+      "ok": true,
+      "detail": "states=['requested', 'approved', 'executing', 'refused']"
+    },
+    {
+      "check": "the ledger records that the stepped-up proof \u2014 not the approval \u2014 was the basis that authorized the attempt",
+      "ok": true,
+      "detail": "authorization bases in the ledger: [None, None, 'step_up_proof', None]"
+    },
+    {
+      "check": "the attempt ledger keeps every factor it ran, not just the verdict",
+      "ok": true,
+      "detail": "factors recorded: ['face', 'liveness', 'second_factor']"
+    }
+  ],
+  "steps": {
+    "a_login": {
+      "status": 200,
+      "role": "superadmin"
+    },
+    "enrol": {
+      "status": 200,
+      "body": {
+        "enrolled": true,
+        "operator": "d80846b4-4175-4773-b1e7-d40aaddc091d",
+        "kind": "emulated",
+        "values": 64,
+        "enrolled_at": "2026-10-13T23:50:47.113730+00:00",
+        "matcher": {
+          "name": "emulated-cosine",
+          "version": "1",
+          "kind": "emulated"
+        },
+        "note": "this reference was enrolled against an EMULATED matcher, so any proof it produces is emulated evidence and not a production biometric verification"
+      }
+    },
+    "status_before": {
+      "mode": "either",
+      "modes": {
+        "off": "proofs are not accepted; an operator intervention needs the dual-control approval",
+        "either": "an approval or a bound step-up proof authorizes the action",
+        "enforce": "a bound step-up proof is required; an approval alone is refused"
+      },
+      "factors_required": [
+        "face",
+        "second_factor"
+      ],
+      "matcher": {
+        "name": "emulated-cosine",
+        "version": "1",
+        "kind": "emulated"
+      },
+      "emulated_path_enabled": true,
+      "enrolled": true,
+      "enrolled_kind": "emulated",
+      "enrolled_at": "2026-10-13T23:50:47.113730+00:00",
+      "liveness": {
+        "min_frames": 3
+      },
+      "operator": "d80846b4-4175-4773-b1e7-d40aaddc091d",
+      "would_refuse_with": null
+    },
+    "request": {
+      "status": 201,
+      "intervention_id": "iv-48e52c288cc13e04",
+      "state": "requested"
+    },
+    "b_login": {
+      "status": 200,
+      "role": "superadmin"
+    },
+    "approve": {
+      "status": 200,
+      "approval_ref_present": true,
+      "state": "approved",
+      "note": "this approval is bound to this account and position and can be spent once"
+    },
+    "challenge": {
+      "status": 200,
+      "challenge_id": "su_e6d0f094bf1c4237",
+      "action": "trading.operator_intervention.close_position",
+      "scope": "d80846b4-4175-4773-b1e7-d40aaddc091d",
+      "parameters_hash": "388010b479a5266e99c6e576ac7e28223b40ea1f5d42a79fe5b5f5ed8730fa61",
+      "expires_at": "2026-10-13T23:52:47.498309+00:00",
+      "liveness": {
+        "min_frames": 3
+      }
+    },
+    "verify": {
+      "status": 200,
+      "proof_id": "sf_5037ea22b514417b",
+      "matcher": "emulated-cosine@1",
+      "matcher_kind": "emulated",
+      "factors": [
+        "face",
+        "second_factor"
+      ],
+      "attempts": [
+        {
+          "factor": "liveness",
+          "outcome": "pass"
+        },
+        {
+          "factor": "face",
+          "outcome": "pass"
+        },
+        {
+          "factor": "second_factor",
+          "outcome": "pass"
+        }
+      ]
+    },
+    "execute": {
+      "status": 404,
+      "refusal": "position_not_found: account 'd80846b4-4175-4773-b1e7-d40aaddc091d' does not hold position 'pos_f84_live_1791935447'; there is nothing to close, and that is not a success",
+      "detail": "position_not_found: account 'd80846b4-4175-4773-b1e7-d40aaddc091d' does not hold position 'pos_f84_live_1791935447'; there is nothing to close, and that is not a success"
+    },
+    "replay": {
+      "status": 409,
+      "refusal": "not_approved: this intervention is 'refused'; only an approved request can be executed"
+    },
+    "other_request": {
+      "status": 201,
+      "intervention_id": "iv-13040e85fdc27a73"
+    },
+    "other_proof": {
+      "challenge_status": 200,
+      "verify_status": 200,
+      "proof_present": true
+    },
+    "cross_operation": {
+      "status": 403,
+      "refusal": "step_up_proof_not_valid: that step-up proof does not authorize this exact operation: it may be spent, expired, minted for another session or another operator, or bound to a different intervention \u2014 mint a new proof against this intervention, or resubmit with an approval_ref"
+    },
+    "no_authorization": {
+      "status": 403,
+      "refusal": "authorization_missing: no authorization was presented: this operation needs either an approval_ref from a second operator or a bound step_up_proof"
+    },
+    "ledger": {
+      "status": 200,
+      "history": [
+        [
+          "requested",
+          null,
+          null
+        ],
+        [
+          "approved",
+          null,
+          null
+        ],
+        [
+          "executing",
+          "step_up_proof",
+          null
+        ],
+        [
+          "refused",
+          null,
+          "position_not_found"
+        ]
+      ]
+    },
+    "attempts_ledger": {
+      "status": 200,
+      "attempts": [
+        {
+          "factor": "liveness",
+          "outcome": "pass",
+          "matcher_kind": null
+        },
+        {
+          "factor": "face",
+          "outcome": "pass",
+          "matcher_kind": "emulated"
+        },
+        {
+          "factor": "second_factor",
+          "outcome": "pass",
+          "matcher_kind": null
+        }
+      ]
+    }
+  },
+  "labelled": {
+    "emulated_matcher": true,
+    "emulated_frame_source": true,
+    "note": "the frames are the page's own synthetic source and the matcher is the emulated cosine matcher, so this run is evidence the flow and its bindings work \u2014 never evidence of a biometric capability"
+  },
+  "environment": {
+    "python": "3.11.2",
+    "host": "e2b.local"
+  }
+}

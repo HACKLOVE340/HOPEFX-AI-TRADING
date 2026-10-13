@@ -107,6 +107,93 @@ if [ -d audit-2026-10/browser/node_modules ] && [ ! -d /tmp/al2023/lib ]; then
   echo "extracted $(ls /tmp/al2023/lib | wc -l) libraries to /tmp/al2023/lib"
 fi
 
+# ── 4. The deployment's own state, and the server that serves it ────────────
+# Section 3 rebuilt the *tools*. This section rebuilds the *deployment*, and it
+# exists because the 2026-10-13 recycle dropped neither of the two things the
+# verification blocks below assume: `.env` and `hopefx.db` are not tracked (one
+# holds every secret, the other is mutated by every run), and the step-up
+# surface additionally needs an enrolled reference, a second superadmin for
+# dual control, and a process on :8000 with the emulated path enabled. Losing
+# the deployment did not lose the *evidence* — every artifact is committed — but
+# it made the evidence irreproducible until a session rebuilt it from memory.
+# These steps are what that session did, written down. All of it is idempotent,
+# and nothing here is a secret: passwords are generated into `.env`, and the TOTP
+# secrets the checks read live in `/tmp` (a scratch path, never a tracked one).
+if [ "$ONLY" = "--env" ] || [ "$ONLY" = "all" ]; then
+  say "deployment state (.env, schema, seeded users)"
+  if [ -f .env ]; then
+    echo ".env already present (kept — re-running never rotates a working deployment's secrets)"
+  else
+    APP_ENV=development .venv/bin/python scripts/bootstrap_dev.py
+    echo "generated .env and seeded superadmin/admin/trader"
+  fi
+
+  # Each operator's second factor, so the checks can answer a challenge. The
+  # secret is stored encrypted at rest; the plaintext the checks need goes to a
+  # scratch path and nowhere else. `enrol_operator_2fa.py` recovers the existing
+  # factor when it can and only re-enrols when it cannot — a bootstrap that
+  # rotated a working deployment's second factor on every run would make the
+  # step-up evidence irreproducible in a different way.
+  say "operator second factors (TOTP), for the checks that must answer a challenge"
+  if [ ! -f /tmp/superadmin_totp_secret ]; then
+    .venv/bin/python audit-2026-10/enrol_operator_2fa.py \
+      --email superadmin@hopefx.io --secret-out /tmp/superadmin_totp_secret
+  else
+    echo "superadmin already has /tmp/superadmin_totp_secret"
+  fi
+
+  # Dual control refuses the requester's own approval, so the F-84 live run needs
+  # two superadmins. The second one is created with a random password written to
+  # /tmp (never printed, never tracked) — the same shape as the first seed.
+  if [ ! -f /tmp/review2_password ]; then
+    say "a second superadmin, because dual control refuses self-approval"
+    APP_ENV=development .venv/bin/python - <<'PY'
+import os, pathlib, secrets, string, subprocess, sys
+pw = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(20)) + "Aa9!"
+raw = [l.split("=", 1)[1].strip() for l in open(".env") if l.startswith("DATABASE_URL=")][0]
+out = subprocess.run([sys.executable, "scripts/create_superadmin.py", "--email", "review.operator@hopefx.io",
+                      "--username", "review-operator", "--password", pw],
+                     capture_output=True, text=True, env={**os.environ, "APP_ENV": "development", "DATABASE_URL": raw})
+if out.returncode != 0:
+    print(out.stdout[-400:], out.stderr[-400:]); raise SystemExit(1)
+pathlib.Path("/tmp/review2_password").write_text(pw)
+for stray in ("superadmin_credentials.txt",):
+    pathlib.Path(stray).unlink(missing_ok=True)
+print("created review.operator@hopefx.io (superadmin); password in /tmp/review2_password")
+PY
+  fi
+
+  # The second operator needs its own factor: dual control signs in as them, and
+  # the F-84 live run's cross-operator refusal is checked against their session.
+  if [ ! -f /tmp/review2_totp_secret ]; then
+    .venv/bin/python audit-2026-10/enrol_operator_2fa.py \
+      --email review.operator@hopefx.io --secret-out /tmp/review2_totp_secret || true
+  else
+    echo "review operator already has /tmp/review2_totp_secret"
+  fi
+fi
+
+if [ "$ONLY" = "--serve" ] || [ "$ONLY" = "all" ]; then
+  say "the running platform (0.0.0.0:8000, emulated step-up path labelled)"
+  cat <<'EOS'
+Start it (the emulated matcher is enabled on purpose, and every proof it mints
+carries kind='emulated'):
+
+  STARTUP_GATE=false APP_ENV=development RATE_LIMIT_DEFAULT_ENABLED=false \
+  REDIS_URL=redis://127.0.0.1:6379/0 HOPEFX_STEP_UP=either HOPEFX_STEP_UP_EMULATED=1 \
+  .venv/bin/uvicorn app:app --host 0.0.0.0 --port 8000
+
+Then the two F-84 evidence runs:
+
+  SUPERADMIN_TOTP_SECRET_PATH=/tmp/superadmin_totp_secret \
+  REVIEW_OPERATOR_TOTP_SECRET_PATH=/tmp/review2_totp_secret \
+    .venv/bin/python audit-2026-10/f84_live_dual_control.py
+  SUPERADMIN_TOTP_SECRET=$(cat /tmp/superadmin_totp_secret) \
+  STEP_UP_EVIDENCE=audit-2026-10/design/f84-browser-end-to-end.json \
+    node audit-2026-10/browser/step-up-page-render.mjs
+EOS
+fi
+
 say "bootstrap complete"
 cat <<'EOF'
 Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.md):
@@ -194,6 +281,25 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   # not needed: the suite builds its own ledgers under tmp_path.
   .venv/bin/python -m pytest tests/unit/test_step_up_authorization_is_bound_per_action.py -q
   .venv/bin/python audit-2026-10/inject_step_up_defects.py
+  # F-88 (the emulated Redis refused the deployment's own password): the stand-in
+  # now enforces the password the deployment holds, and the divergence that
+  # remains — fakeredis serves clients that never authenticate, a real server does
+  # not — is asserted with its consequence rather than assumed away (MC-18).
+  .venv/bin/python -m pytest tests/unit/test_the_emulated_redis_takes_the_deployments_password.py -q
+  .venv/bin/python audit-2026-10/inject_redis_standin_defects.py
+  # F-89 (a lost second factor had no way back in): the recovery path, run as a
+  # process against a temporary database, plus its deliberate-defect round.
+  # `--clear-2fa` removes a control by design, so every promise that keeps it from
+  # becoming a bypass has an injection named after it.
+  .venv/bin/python -m pytest tests/unit/test_a_lost_second_factor_can_be_cleared.py -q
+  .venv/bin/python audit-2026-10/inject_second_factor_recovery_defects.py
+  # F-84's spend path, against the running platform: a proof minted, a second
+  # operator's approval, the proof spent through the intervention route, and the
+  # replays that must still be refused. Needs the two operators' TOTP secrets
+  # (bootstrap --env writes both to /tmp) and a server on :8000.
+  SUPERADMIN_TOTP_SECRET_PATH=/tmp/superadmin_totp_secret \
+  REVIEW_OPERATOR_TOTP_SECRET_PATH=/tmp/review2_totp_secret \
+    .venv/bin/python audit-2026-10/f84_live_dual_control.py
   # F-33's repair, both halves: readiness must follow the auth store (the state that
   # refuses every authenticated request has to fail the probe that traffic routing
   # reads), the store's own probe must answer from a live round trip, the 503 must name
@@ -277,10 +383,15 @@ secret and a live process serving the built SPA:
 means every proof in the run is emulated evidence).
 
 Integration tests need a Redis-protocol server. With a real one:
-  redis-server --port 6379
+  redis-server --port 6379 --requirepass "$(grep -m1 '^REDIS_PASSWORD=' .env | cut -d= -f2-)"
 On a host that has no server binary, this repository ships an EMULATED stand-in —
-labelled as such, and so are any results that depend on it:
+labelled as such, and so are any results that depend on it. Start it with the
+deployment's own password: without one it answers `AUTH <that password>` with
+WRONGPASS, and every Redis-backed control then fails closed on a healthy
+deployment (F-88 — found exactly that way, and 503 out of /auth/2fa/setup was
+the first symptom):
   .venv/bin/python audit-2026-10/redis_protocol_standin.py --check
-  .venv/bin/python audit-2026-10/redis_protocol_standin.py &
+  .venv/bin/python audit-2026-10/redis_protocol_standin.py \
+      --requirepass "$(grep -m1 '^REDIS_PASSWORD=' .env | cut -d= -f2-)" &
   .venv/bin/python -m pytest tests/integration/test_record_routes_resolve.py -q
 EOF
