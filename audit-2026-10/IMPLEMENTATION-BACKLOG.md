@@ -789,6 +789,34 @@ the v1 request back to 503.
 
 ---
 
+### F-51 — read-only surfaces that need an authorized action path (2026-10-13)
+
+**Measured, not inferred.** The platform is *not* mostly read-only: 107 of 125 screens issue writes,
+and 476 of 1101 API routes are writes. The gaps are specific, and they were found by cross-checking
+the three inventories against each other:
+
+| Finding | Evidence | Severity |
+|---|---|---|
+| `api/superadmin/trading_oversight.py` is 5 GET / 0 write — a superadmin can see every account's exposure and cannot act from that module | AST route walk | High (operational) |
+| 56 of 476 write routes have no frontend reference; most are correctly server-only (Stripe webhook), but these are not: `DELETE`/`PATCH` `/api/trading/positions/{id}`, `POST` `/api/admin/risk-settings`, `DELETE` `/api/billing/payment-methods/{id}`, team member `DELETE`/`PATCH` | route tails vs frontend source | Medium |
+| The AI Hub's action surface is 4 write routes (explanation, review-task create, decision, tool call) and its ToolBus is fixed read-only. The hub proposes and asks; it does not operate | `api/ai_core_actions.py`, `ARCHITECTURE.md` | High (this is the owner's question) |
+| A first-pass measurement claiming 35 display-only screens was **wrong** — it missed typed write helpers such as `superadminApi.setFeatureFlag`. Corrected to 3 | see report §1.1 | correction recorded |
+
+**The distinction that governs the fix.** Read-only is correct for audit, evidence, transparency and
+compliance. The requirement is not "more writes" but an authorized action path: deadline, observation
+before completion, actor recorded, refusals named. `WP-12` established the shape for incident
+acknowledgement; the device framework (below) generalises it.
+
+### Device and geospatial framework — registered 2026-10-13
+
+Implements the owner's `97811d4` spec (20 DEV + 8 GEO contracts) as a library: 13 modules under
+`devices/`, **126 executed tests in 7 files**, 7 gate rows in `docs/GATE_EVIDENCE.toml`. Full report:
+`audit-2026-10/DEVICE_GEO_FRAMEWORK_2026-10-13.md`.
+
+**Not yet done, and tracked here so it is not mistaken for finished:** no API sub-router, no UI
+surface, no persistence, no live adapter (catalog is 5 `spec_only` + 2 `simulator_verified`, **0
+`hardware_verified`**), and the trading/administrative action gaps above remain unfixed.
+
 ## 4. Deliberately not in the backlog
 
 | Item | Why it is excluded |
@@ -826,6 +854,7 @@ real money.
 | WP-09 | `scripts/frontend_artifact.py` (new): derives the built directory from `vite.config.ts`'s `outDir` and the mounted directory from `core/page_routes.py`, then checks every declaration. `scripts/ci/gate_frontend_artifact.py` (new gate). Corrected: `app.py` `CANONICAL_FRONTEND_ARTIFACT` → `"static"` (it published `"frontend/dist"`), `frontend/production-artifact.json` `build_output` → `"static/"`, `deployments/docker/Dockerfile` `COPY --from=frontend-builder … /static /app/static` (it named `/frontend/dist`). Reworked: `deployments/verify_frontend_surfaces.py` no longer asserts the literals that required the defect; `tests/unit/test_frontend_canonical_artifact.py` compares against the derived value; `tests/unit/test_one_declaration_of_the_frontend_artifact.py` (new, 18 tests). | **Measured before changing anything:** `cd frontend && npm run build` → `✓ built in 4.74s`, PWA v1.3.0, 98 precache entries, **97 files in `static/`**; `frontend/dist` does not exist before or after. **The check can fail:** 18/18 new tests, one injection per declaration, and the two that prove the check is derived rather than two constants compared — moving the Vite `outDir` moves what is expected, and moving the mount does too. **The guard that could not fail now does:** restored to the F-32 state it used to enforce, `check_repository` reports 3 errors where it previously reported PASS. **The pre-existing test that pinned the fiction** (`test_frontend_canonical_artifact.py`) is green with a derived assertion. `python scripts/frontend_artifact.py --require-build-output` → PASS against the real build on disk. **Adding a gate has three consequences, all followed through:** `docs/GATE_EVIDENCE.toml` gained a row for the new gate with the node that demonstrates it returning non-zero (`TestTheGateItselfCanFail::test_the_gate_exits_nonzero_on_the_original_deployment_defect`, which runs the gate as a subprocess against a fixture restored to the F-32 state). The ledger's baseline already held `unproven_count = 0`, so the new gate had to ship that evidence to keep the ledger at **42 gates · 42 proven · 0 unproven** instead of 41/42/1 — and `scripts/gate_evidence.py --check` confirms it (`docs/GATE_EVIDENCE.toml` diff: **7 lines added, 0 removed**, after an initial `--generate` rewrote the whole file reordered and was thrown away — a 770-line diff is not a reviewable way to add one row). And `doc_metrics` caught that `docs/ai/MASTER_OUTSTANDING.md` states the gate total in six places, all now **42**. `doc_metrics --check` → **0 drifted**. | **LANDED** |
 
 ---
+
 
 ## 6. Unfinished and blocked, stated plainly
 

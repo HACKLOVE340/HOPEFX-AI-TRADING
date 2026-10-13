@@ -1,0 +1,274 @@
+# HOPEFX-AI-TRADING
+# Copyright (c) 2025-2026
+# AGPL-3.0 — Share all modifications
+"""
+tests/unit/test_device_capability_states.py
+===========================================
+
+DEV-001, DEV-002, DEV-003, DEV-020: a capability's state is a statement about
+evidence, and the five ways a platform gets it wrong are all testable here.
+
+The contract:
+
+    a row is ``ready`` only when the adapter was proven **on the firmware the
+    device reports**; everything else is ``unsupported``, ``unproven``,
+    ``stale_proof`` or ``unreachable`` — and each says which.
+
+The failures this file is built to catch, in the order they bite in production:
+
+1. **A documented interface is read as a working adapter.** The catalog ships
+   five ``spec_only`` classes; every operation on all five must come back
+   ``unproven``, and the refusal must name what is missing.
+2. **Simulator proof is promoted to hardware.** The simulated rover's motion
+   command is exercised against a real simulator in this repository and must
+   still be ``unproven`` — proving the pipeline is not proving the braking
+   system (DEV-020).
+3. **A firmware change silently keeps the old proof.** A class proven on
+   ``sim-1.0`` reporting ``sim-2.0`` must go ``stale_proof``, not ``ready``, and
+   the reason must name both versions.
+4. **A write is attempted against a read-only device.** The camera class has no
+   commands at all; asking it to switch on must be ``unsupported`` with the
+   model named — not an exception, and not a silent success.
+5. **Two devices with one name are addressed as one.** Duplicate names must be
+   reported as ambiguous with the full ids, because "turn on the kitchen light"
+   with two of them is a command aimed at a coin toss.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from devices.catalog_defaults import (
+    default_registry,
+    documented_camera,
+    documented_light,
+    documented_lock,
+    documented_plug,
+    documented_vehicle,
+    simulator_light,
+    simulator_rover,
+)
+from devices.authority import Enrollment, Grant, default_expiry
+from devices.manifest import Authority, CapabilityState, Certification, DeviceClass, RegionError
+from devices.registry import PlatformRegistry
+from datetime import datetime, timezone
+
+
+NOW = datetime(2026, 10, 13, 12, 0, tzinfo=timezone.utc)
+
+
+def _enrol(registry: PlatformRegistry, device_id: str, cls: DeviceClass, firmware: str | None, owner: str = "alice"):
+    enrollment = Enrollment(
+        device_id=device_id,
+        adapter_id=cls.adapter_id,
+        owner=owner,
+        fingerprint=f"fp-{device_id}",
+        enrolled_at=NOW,
+        model=cls.model,
+        firmware=firmware,
+    )
+    registry.enroll(enrollment)
+    registry.add_grant(
+        Grant(
+            grant_id=f"grant-{device_id}",
+            owner=owner,
+            device_ids=(device_id,),
+            permissions=frozenset({Authority.READ, Authority.CONTROL, Authority.SENSITIVE, Authority.MOTION}),
+            granted_at=NOW,
+            expires_at=default_expiry(NOW),
+        )
+    )
+    return enrollment
+
+
+# ── 1. Documented is not implemented ─────────────────────────────────────────
+
+
+@pytest.mark.unit
+# The read-only camera is absent from this list on purpose: it has no commands at
+# all, which is a different fact and is proved by its own test below. Asserting
+# "every class has operations" would have been a false assertion about a design
+# that is correct.
+@pytest.mark.parametrize(
+    "cls",
+    [documented_light(), documented_plug(), documented_lock(), documented_vehicle()],
+    ids=lambda c: c.adapter_id,
+)
+def test_a_documented_interface_is_unproven_not_ready(cls: DeviceClass) -> None:
+    registry = default_registry()
+    _enrol(registry, "dev-1", cls, firmware="1.0")
+    caps = registry.capabilities("dev-1", owner="alice")
+    assert caps["operations"], "a class that documents commands must list them"
+    for op in caps["operations"]:
+        assert op["state"] == CapabilityState.UNPROVEN.value, op
+        assert op["dispatchable"] is False
+        assert op["reason"]
+
+
+def test_the_catalog_carries_no_hardware_verified_class() -> None:
+    """If this fails, somebody added a hardware claim without a device."""
+    registry = default_registry()
+    states = {c.certification for c in registry.classes.values()}
+    assert Certification.HARDWARE_VERIFIED not in states
+    assert registry.headline()["classes_by_certification"]["hardware_verified"] == 0
+
+
+def test_a_certification_without_evidence_is_refused_at_construction() -> None:
+    with pytest.raises(RegionError) as excinfo:
+        DeviceClass(
+            adapter_id="x.y",
+            adapter_version="1",
+            brand="X",
+            model="Y",
+            transports=("https",),
+            certification=Certification.SIMULATOR_VERIFIED,  # claims proof
+            certification_evidence=(),  # cites nothing
+        )
+    assert "requires certification_evidence" in str(excinfo.value)
+
+
+def test_hardware_certification_must_name_its_firmware() -> None:
+    with pytest.raises(RegionError) as excinfo:
+        DeviceClass(
+            adapter_id="x.y",
+            adapter_version="1",
+            brand="X",
+            model="Y",
+            transports=("https",),
+            certification=Certification.HARDWARE_VERIFIED,
+            certification_evidence=("some-run",),
+            firmware_proven=(),
+        )
+    assert "firmware it was proven on" in str(excinfo.value)
+
+
+# ── 2. Simulator proof is not hardware proof ─────────────────────────────────
+
+
+def test_a_simulator_verified_class_still_refuses_to_dispatch() -> None:
+    registry = default_registry()
+    _enrol(registry, "sim-1", simulator_light(), firmware="sim-1.0")
+    caps = registry.capabilities("sim-1", owner="alice")
+    assert caps["certification"] == Certification.SIMULATOR_VERIFIED.value
+    for op in caps["operations"]:
+        assert op["state"] == CapabilityState.UNPROVEN.value
+        assert "simulator only" in op["reason"]
+
+
+def test_the_simulator_proven_firmware_is_the_only_one_that_keeps_the_proof() -> None:
+    """Even a simulator's proof is firmware-bound, so the mechanism is exercised."""
+    registry = default_registry()
+    _enrol(registry, "sim-old", simulator_light(), firmware="sim-1.0")
+    _enrol(registry, "sim-new", simulator_light(), firmware="sim-9.9")
+    old = {o["operation"]: o for o in registry.capabilities("sim-old", owner="alice")["operations"]}
+    new = {o["operation"]: o for o in registry.capabilities("sim-new", owner="alice")["operations"]}
+    assert old["turn_on"]["state"] == CapabilityState.UNPROVEN.value
+    assert new["turn_on"]["state"] == CapabilityState.STALE_PROOF.value
+    assert "sim-9.9" in new["turn_on"]["reason"]
+
+
+# ── 3. Firmware invalidation ─────────────────────────────────────────────────
+
+
+def test_a_device_that_reports_no_firmware_cannot_inherit_a_proof() -> None:
+    registry = default_registry()
+    _enrol(registry, "sim-unknown", simulator_light(), firmware=None)
+    first = registry.capabilities("sim-unknown", owner="alice")["operations"][0]
+    assert first["state"] == CapabilityState.STALE_PROOF.value
+    assert "did not report its firmware" in first["reason"]
+
+
+# ── 4. A read-only device cannot be written to ───────────────────────────────
+
+
+def test_a_read_only_camera_refuses_every_write_by_name() -> None:
+    registry = default_registry()
+    camera = documented_camera()
+    assert camera.commands == (), "the read-only profile must not carry commands"
+    _enrol(registry, "cam-1", camera, firmware="1.0")
+    caps = registry.capabilities("cam-1", owner="alice")
+    assert caps["operations"] == []
+
+    from devices.manifest import capability_state
+
+    cap = capability_state(camera, "cam-1", "turn_on", firmware="1.0")
+    assert cap.state is CapabilityState.UNSUPPORTED
+    assert "does not document an operation named 'turn_on'" in cap.reason
+    assert cap.dispatchable is False
+
+
+def test_an_operation_outside_the_region_is_unsupported_with_the_region_named() -> None:
+    from devices.manifest import capability_state
+
+    vehicle = documented_vehicle()
+    cap = capability_state(vehicle, "veh-eu", "start_charging", firmware="2026.20", region="antarctica")
+    assert cap.state is CapabilityState.UNSUPPORTED
+    assert "antarctica" in cap.reason
+
+
+def test_an_unreachable_device_is_not_ready() -> None:
+    """A proven capability behind a dead gateway is unreachable, not available."""
+    from devices.manifest import capability_state
+
+    cls = simulator_light()
+    # pretend the simulator class is hardware-verified, to isolate reachability
+    promoted = DeviceClass(**{**cls.__dict__, "certification": Certification.HARDWARE_VERIFIED})
+    cap = capability_state(promoted, "sim-1", "turn_on", firmware="sim-1.0", reachable=False)
+    assert cap.state is CapabilityState.UNREACHABLE
+    assert "no authenticated gateway path" in cap.reason
+
+
+# ── 5. Identity and ambiguity ────────────────────────────────────────────────
+
+
+def test_two_devices_sharing_a_name_are_reported_ambiguous() -> None:
+    registry = default_registry()
+    _enrol(registry, "kitchen:light-a", documented_light(), firmware="1.0")
+    _enrol(registry, "kitchen:light-b", documented_light(), firmware="1.0")
+    found = registry.discover("kitchen", owner="alice")
+    assert len(found["matches"]) == 2
+    duplicates = registry.names_in_use()
+    assert duplicates, "two enrolments of one model must surface as a duplicate name"
+
+
+def test_a_re_enrolment_with_a_different_fingerprint_is_refused() -> None:
+    registry = default_registry()
+    _enrol(registry, "kitchen:light-a", documented_light(), firmware="1.0")
+    with pytest.raises(ValueError) as excinfo:
+        registry.enroll(
+            Enrollment(
+                device_id="kitchen:light-a",
+                adapter_id="matter.light.dimmable",
+                owner="alice",
+                fingerprint="a-different-device",
+                enrolled_at=NOW,
+            )
+        )
+    assert "identity conflict" in str(excinfo.value)
+
+
+def test_one_fingerprint_claiming_two_ids_is_reported_as_a_conflict() -> None:
+    registry = default_registry()
+    for device_id in ("a:light", "b:light"):
+        registry.enroll(
+            Enrollment(
+                device_id=device_id,
+                adapter_id="matter.light.dimmable",
+                owner="alice",
+                fingerprint="same-fingerprint-for-both",
+                enrolled_at=NOW,
+            )
+        )
+    conflicts = registry.identity_conflicts()
+    assert any("presented by 2 device ids" in c for c in conflicts), conflicts
+
+
+def test_discovery_excludes_other_owners_and_says_how_many() -> None:
+    registry = default_registry()
+    _enrol(registry, "alice:light", documented_light(), firmware="1.0", owner="alice")
+    _enrol(registry, "bob:light", documented_light(), firmware="1.0", owner="bob")
+    found = registry.discover("light", owner="alice")
+    ids = [m["device_id"] for m in found["matches"]]
+    assert ids == ["alice:light"]
+    assert found["excluded_outside_scope"] == 1
+    assert "bob:light" not in str(found["matches"])

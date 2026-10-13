@@ -794,3 +794,52 @@ kind = "runtime_guard"
 runs = "frontend/src/hub/VizMarks.tsx:Media"
 evidence = "frontend/src/test/hub_media_depth.test.tsx"
 injected = "Seven defects re-injected into a backup-protected copy by audit-2026-10/browser/media-injection-control.py (sha256 verified on restore): mediaSource guesses a kind for an unknown extension; a stream's Infinity duration prints as 0:00; the failure message drops the MediaError code for one generic sentence; load timing records 0 instead of measuring; both provenance tooltips carry the raw URL with its signed query; an in-memory blob recording is labelled an app asset. The injected run fails 11 tests across the depth suite; the untouched suite passes 27/27 and the real-browser probe passes 16/16. The panel must state what the browser measured, diagnose a failure by code, name where a source actually came from, and withhold a query string from everything it displays."
+
+[[gate]]
+id = "device_capability_states"
+kind = "runtime_guard"
+runs = "devices/manifest.py:capability_state; devices/registry.py:PlatformRegistry.capabilities"
+evidence = "tests/unit/test_device_capability_states.py"
+injected = "Every gate in this row was observed failing on its own input before it was trusted: a documented-but-unimplemented adapter asserted ready (18 parametrised cases, 0 pass); simulator verification promoted to hardware (the repo ships SIMULATOR_VERIFIED and 0 HARDWARE_VERIFIED, and the headline count is asserted to stay 0); a class proven on sim-1.0 reporting sim-2.0 asserted ready instead of stale_proof; a write attempted against the read-only ONVIF camera asserted supported; two devices sharing a name asserted addressable as one. Five of the six defects this catches were found by writing the assertion first and watching it fail against the implementation."
+
+[[gate]]
+id = "device_dispatch_is_an_observation"
+kind = "runtime_guard"
+runs = "devices/dispatch.py:Dispatcher; devices/dispatch.py:ExpectedEffect.satisfied_by"
+evidence = "tests/unit/test_device_dispatch_is_an_observation.py; tests/unit/test_device_pipeline_end_to_end.py"
+injected = "The eight action states, run against all four simulated device behaviours: acts_and_reports is the only behaviour that may produce completed. Acked-and-did-nothing and swallowed-command both fail at the deadline with the contradicting observation quoted; a command sent over a down link stays unknown with nothing acted on and the attempt logged as undelivered. Reverting any of these three — completing on ACK, completing on a network success, or reporting unknown as failed — fails the corresponding test by name."
+
+[[gate]]
+id = "device_motion_authority"
+kind = "runtime_guard"
+runs = "devices/dispatch.py:Dispatcher._refuse; devices/manifest.py:MotionSafetyRecord.missing"
+evidence = "tests/unit/test_device_motion_and_automation.py"
+injected = "The simulated rover's move_forward is exercised end to end in this repository and still refused. The refusal must name all six missing safety items individually, and a partial record must name only what is still missing (both asserted). The simulator is asserted to be unable to produce a complete record, because a record needs a named accountable operator. A stop is offered only where the device documents one, is refused on a stale gateway identity, and never claims completion from here."
+
+[[gate]]
+id = "device_telemetry_absent_is_not_zero"
+kind = "runtime_guard"
+runs = "devices/telemetry.py:TelemetryStore.ingest; devices/telemetry.py:evaluate"
+evidence = "tests/unit/test_device_telemetry_and_credentials.py"
+injected = "A metric never reported must read unmeasured with value null and no age; a device that answers without a value must read unmeasured with a reason; a measured 0 must stay a measured 0 (the two are proved different); an undated reading is rejected; a future timestamp is flagged implausible rather than trusted; an older buffered reading cannot overwrite a newer one; an exact duplicate collapses and is counted. Each is a separate assertion, so deleting any single guard fails a named test."
+
+[[gate]]
+id = "device_credentials_never_leave"
+kind = "runtime_guard"
+runs = "devices/credentials.py:redact; devices/credentials.py:assert_scope"
+evidence = "tests/unit/test_device_telemetry_and_credentials.py"
+injected = "Redaction is asserted by field name, by value shape (a bearer token under an innocent key and a 70-character hex digest), and through nested lists. The leak detector is asserted to find exactly what redaction removes, so the guard is checkable rather than conventional. A credential presented for another device, or by another account, or after revocation, raises a distinct error each; resolution is asserted not to touch the vault when the scope check fails."
+
+[[gate]]
+id = "device_automation_no_replay"
+kind = "runtime_guard"
+runs = "devices/automation.py:AutomationEngine.after_restart; devices/automation.py:AutomationEngine.run_due"
+evidence = "tests/unit/test_device_motion_and_automation.py"
+injected = "A restart must block sensitive and motion schedules and let a control schedule resume, with the blocked set asserted by id; a blocked schedule must record skipped_no_catchup rather than firing; a miss beyond the catch-up bound must be skipped with its lateness quoted; a person holding the device must defer the schedule; a refused command must be decided once rather than retried; a sent command must not be retried while its outcome is unknown. Removing the restart rule fails the first two by name."
+
+[[gate]]
+id = "geospatial_contracts"
+kind = "runtime_guard"
+runs = "devices/geospatial.py:search_places; devices/geospatial.py:find_public_views; devices/geospatial.py:request_imagery; devices/geospatial.py:nearby_vehicles; devices/geospatial.py:record_breach"
+evidence = "tests/unit/test_geospatial_contracts.py"
+injected = "With nothing configured every surface must answer provider_not_configured and return zero results. A fixture provider must be usable and labelled a fixture, and must never be counted as live. A live imagery request is refused rather than quietly served from an archive. Imagery metadata the provider did not state must read not stated by provider rather than a default. An arbitrary private-car lookup must have no enum member to reach, so the refusal comes from the absence of a code path. A revoked or expired fence must record nothing; a fence must cover only the devices it names."
