@@ -1,0 +1,70 @@
+name: Shared-state concurrency proof
+
+on:
+  pull_request:
+    paths:
+      - "ai/jobs/**"
+      - "support/**"
+      - "helm/hopefx/**"
+      - "tests/unit/test_*ownership.py"
+      - "tests/unit/test_chart_shared_scaling.py"
+      - ".github/workflows/scale-concurrency.yml"
+  push:
+    branches: ["codex/scale-concurrency-*", "arena/ba94b376-hopefx-ai-trading"]
+    paths:
+      - "ai/jobs/**"
+      - "support/**"
+      - "helm/hopefx/**"
+      - ".github/workflows/scale-concurrency.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  component-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres # pragma: allowlist secret
+          POSTGRES_DB: hopefx_scale_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - name: Install component test dependencies
+        run: >-
+          python -m pip install pytest pytest-asyncio pytest-timeout
+          sqlalchemy psycopg2-binary redis fakeredis pyyaml cryptography
+      - name: Install checked Helm binary
+        run: |
+          curl --fail --location https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz -o helm.tgz
+          echo "a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496  helm.tgz" | sha256sum --check
+          tar -xzf helm.tgz linux-amd64/helm
+          sudo install -m 0755 linux-amd64/helm /usr/local/bin/helm
+      - name: Exercise both database engines and both Redis backends
+        env:
+          APP_ENV: test
+          HOPEFX_TEST_POSTGRES_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/hopefx_scale_test # pragma: allowlist secret
+          HOPEFX_TEST_REDIS_URL: redis://localhost:6379/15
+        run: |
+          python -m pytest --noconftest -o addopts='' --tb=short \
+            tests/unit/test_support_concurrent_ownership.py \
+            tests/unit/test_jobs_shared_worker_ownership.py \
+            tests/unit/test_chart_shared_scaling.py -q
