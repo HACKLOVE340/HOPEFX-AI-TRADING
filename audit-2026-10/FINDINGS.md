@@ -66,6 +66,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 31 | **F-81** the live WS broadcasters were never stopped, and restarted during shutdown | **FIXED 2026-10-13** | `start_broadcasters()` had no counterpart and `_broadcaster_done_callback` restarted anything that ended *un-cancelled* — including during shutdown, where a task created after the loop's cancellation snapshot is a task nobody cancels. The visible cost was a `TestClient` teardown that sat for **120 s** instead of returning, and a deployment whose `SIGTERM` grace is spent waiting for tasks that will not stop. Found while repairing F-33; the repair is `stop_broadcasters()`, wired into the app's own shutdown. |
 | 32 | **F-82** the default rate limit metered static files, so browsing throttled the operator | **FIXED 2026-10-13** | `GLOBAL_DEFAULT_RATE` is 120 requests/minute **per caller** and the middleware applied it to every path: the SPA's JavaScript chunks, stylesheets, fonts and every image a screen renders. The audit's own browser checks had been working around it (`RATE_LIMIT_DEFAULT_ENABLED=false`) — a product defect recorded as a testing note. Now a file served from disk does not spend the budget; an API route that *produces* an image still does. |
 | 33 | **F-83** every shutdown logged a "trading engine stop error" that never happened | **FIXED 2026-10-13** | Two classes named `HOPEFXBrain` exist; only one exposes `stats`. The engine read `self._brain.stats` unguarded in `stop()`'s last line and in its status snapshot, so a deployment running the other brain logged `Trading engine stop error: 'HOPEFXBrain' object has no attribute 'stats'` on every shutdown — a stop that had **succeeded**, reported as a failure, burying the message that would have reported a real one. |
+| 34 | **F-84** the operator cannot step up from the platform: the biometric authorization has no front end | **OPEN 2026-10-13 — fix in progress on this branch** | The mechanism that replaces 2FA-plus-approval for the highest-risk actions exists, is wired to an action, and had zero references in any front end — so the proof could not be minted, and the operator could not authorize the action by face in the running app. |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -3171,6 +3172,36 @@ live log · **Fixed 2026-10-13.**
 - **Not claimed:** the two same-named classes are **not** merged — that is a larger change than this
   finding, and both are used. What is fixed is the engine's assumption about which one it holds.
   Collapsing them is on the open workstream list.
+
+## F-84 — The biometric authorization cannot be used from the platform
+
+**Class:** confirmed gap (built capability with no caller) · **Confidence:** high, measured · **Opened
+2026-10-13; the fix is the next item on this branch.** Same class as F-79 (routes with no call site) and
+F-80 (the audit's own work invisible in the platform), found while verifying F-78 end to end.
+
+- **Measurement (the whole claim, reproducible):**
+  `grep -rln "step-up/\|step_up_proof\|stepUpProof" --include="*.ts" --include="*.tsx" --include="*.js"`
+  `--include="*.jsx" --include="*.html" . | grep -v node_modules` → **no files**. The backend, in the same
+  tree, exposes six step-up routes (`api/superadmin/step_up.py`) and seven references to `step_up_proof`
+  under `api/`, including the one that authorizes a trading intervention
+  (`api/superadmin/trading_interventions.py:536`).
+- **Why that is a defect and not a backlog item.** F-78 fixed the state where the highest-risk actions
+  could only be authorized by a session that was already 2FA-verified, by binding a fresh proof of the
+  person to the exact operation. In the running platform the operator has no way to *produce* that proof:
+  no page requests a challenge, captures frames, submits a second factor, or shows the proof reference to
+  present with the action. The mechanism therefore authorizes nothing in practice — and the owner's
+  direction is explicit that the superadmin is not to be blocked: the action must be authorizable, not
+  merely protected.
+- **What the fix must contain** (the surface, so it cannot be a mockup): the deployment's policy before
+  the attempt (`GET /step-up/status` — off / either / enforce, which matcher, whether this account has a
+  reference); a challenge bound to one named operation, with the nonce and the factors it will ask for;
+  frames from the device camera plus the account's TOTP, submitted to `verify`; the proof reference to
+  present with the action; and the per-attempt ledger (`GET /step-up/attempts/{challenge_id}`) — the
+  refusals named check by check, which is what makes a failed biometric at an institution auditable
+  rather than mysterious. The emulated matcher path stays labelled emulated wherever it appears.
+- **Bounds of this entry:** it records the gap and the measurement. The fix, its controls and its
+  deliberate-defect round land on this branch as the next work item, and this section is updated when
+  they do — not left as a description of what should happen.
 
 ## Coverage / limits of this register
 
