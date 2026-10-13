@@ -129,6 +129,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-core/self/depths` | JWT | The explanation registers, and the rule they all obey (§5). | AI Core |
 | `GET` | `/api/ai-core/summary` | JWT | One request for the page header, so it does not need seven round trips. | AI Core |
 | `GET` | `/api/ai-core/telemetry` | JWT | §22. What the platform can actually measure about itself, and what it cannot. | AI Core |
+| `GET` | `/api/ai-core/tools` | JWT | What this surface may run, and — for everything else — why not (F-76). | AI Core governed actions |
 | `POST` | `/api/ai-core/tools/{tool_name}` | JWT | Invoke one fixed, read-only ToolBus action with no caller arguments. | AI Core governed actions |
 | `GET` | `/api/ai-memory` | JWT | Everything remembered about the caller, by tier. | AI Memory |
 | `POST` | `/api/ai-memory/forget` | JWT | Delete everything remembered about the caller. | AI Memory |
@@ -725,6 +726,11 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/safe-platform/supervisor/tasks/{task_id}/cancel` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/upgrades/propose` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/vision/interpret` | JWT | Read one camera frame and return a typed detection. | Safe Agent Platform |
+| `GET` | `/api/saved-views` | JWT | This caller's saved views | Saved views |
+| `POST` | `/api/saved-views` | JWT | Save a view | Saved views |
+| `GET` | `/api/saved-views/{view_id}` | JWT | One of this caller's views | Saved views |
+| `PATCH` | `/api/saved-views/{view_id}` | JWT | Change one of this caller's views | Saved views |
+| `DELETE` | `/api/saved-views/{view_id}` | JWT | Delete one of this caller's views | Saved views |
 | `GET` | `/api/scanner/criteria` | JWT |  | Market Scanner |
 | `POST` | `/api/scanner/criteria` | JWT |  | Market Scanner |
 | `DELETE` | `/api/scanner/criteria` | JWT |  | Market Scanner |
@@ -1046,6 +1052,11 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/superadmin/trading/accounts` | JWT | Every account with an open book (operator view) |  |
 | `GET` | `/api/superadmin/trading/accounts/{account_user_id}` | JWT | One named account's positions and balance (operator view) |  |
 | `GET` | `/api/superadmin/trading/engine/fills` | JWT | Persisted shared engine fills (operator view) |  |
+| `GET` | `/api/superadmin/trading/interventions` | JWT | Operator interventions, oldest decision first |  |
+| `POST` | `/api/superadmin/trading/interventions` | JWT | Request one operator intervention |  |
+| `GET` | `/api/superadmin/trading/interventions/{intervention_id}` | JWT | One intervention's full history |  |
+| `POST` | `/api/superadmin/trading/interventions/{intervention_id}/approve` | JWT | Authorize that exact request (second operator) |  |
+| `POST` | `/api/superadmin/trading/interventions/{intervention_id}/execute` | JWT | Execute with the approved reference |  |
 | `GET` | `/api/superadmin/trading/positions` | JWT | Every open position across all accounts (operator view) |  |
 | `GET` | `/api/superadmin/users` | JWT |  |  |
 | `POST` | `/api/superadmin/users/bulk/ban` | JWT | Ban multiple users in a single request. Skips superadmins. |  |
@@ -1128,6 +1139,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/trading/orders/{order_id}` | JWT | Get one order record | Trading |
 | `PATCH` | `/api/trading/orders/{order_id}` | JWT | Modify price, quantity, SL, or TP on a pending order | Trading |
 | `DELETE` | `/api/trading/orders/{order_id}` | JWT | Cancel a pending or open order | Trading |
+| `GET` | `/api/trading/orders/{order_id}/risk-decision` | JWT | Why this order was permitted or refused | Trading |
 | `POST` | `/api/trading/paper/start` | JWT | Activate paper trading mode for the authenticated user. | Trading |
 | `POST` | `/api/trading/paper/stop` | JWT | Deactivate paper trading mode for the authenticated user. | Trading |
 | `GET` | `/api/trading/patterns` | JWT | Chart patterns for a symbol | Trading |
@@ -1144,6 +1156,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/trading/regime` | JWT | Current market regime and active strategy | Trading |
 | `GET` | `/api/trading/regime/history` | JWT | Recent regime transition history | Trading |
 | `GET` | `/api/trading/risk` | JWT | Risk metrics snapshot | Trading |
+| `GET` | `/api/trading/risk-decisions/{decision_id}` | JWT | One pre-trade decision, by id | Trading |
 | `GET` | `/api/trading/risk-metrics` | JWT |  |  |
 | `GET` | `/api/trading/signals` | JWT | Active trading signals from the signal engine | Trading |
 | `GET` | `/api/trading/strategies` | JWT |  |  |

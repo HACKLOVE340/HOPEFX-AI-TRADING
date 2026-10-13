@@ -59,7 +59,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 
 | 26 | **WP-10 (backend + review surface)** saved views, and the counts-match-the-scope rule | **LANDED 2026-10-13** · surface built and traversed (**61/61**, 15 injected defects all caught) · UI half AWAITS YOUR VERDICT | `persistence/saved_view_store.py` + `api/saved_views.py` (new): per-user views, revision-checked, validated at write time, 404 for another account's id. `GET /api/trading/orders` filters in one scope and echoes `applied_filters`/`scope`/`total_unfiltered`. 19 tests, **9 injected defects, 9 failures**. |
 
-| 27 | **F-77** the pre-trade gate's decision is not retrievable for the order it permitted or refused | **ON THE FIX-LIST** · exposed by the WP-07 step-3 inspector, whose chain cannot walk through it | `_apply_risk_checks()` runs the standard `RiskManager` check and the CVaR gate inline inside `POST /api/trading/orders`; a breach answers 403 in the response and a pass writes `logger.debug`. The order record carries no gate outcome, `_log_compliance()` records the *trade* (`symbol`/`side`/`quantity`/`order_type`) rather than the permission, and no endpoint answers "why was this order allowed". Two orders — one permitted, one refused — leave the same shape of record. |
+| 27 | **F-77** the pre-trade gate's decision is not retrievable for the order it permitted or refused | **FIXED 2026-10-13** | `_apply_risk_checks()` ran the gates inline, wrote `logger.debug` on a pass, answered 403 on a breach, and left no readable record either way. Now every gate appends what it decided to a run that is written to an append-only ledger before the broker is asked, and two reads answer for it: `GET /api/trading/orders/{order_id}/risk-decision` and `GET /api/trading/risk-decisions/{decision_id}` (the id travels on the refusal's `X-Risk-Decision` header, because a refused order has no order id). **26 controls**, **15 injected defects, 15 failures**. |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -2402,6 +2402,85 @@ callable; withheld tools silently omitted.
 **Not claimed:** the surface is still read-only — an approval-gated invocation from the Hub is not
 built, and the catalog says so per tool rather than implying the capability exists.
 
+## F-77 — The pre-trade decision now outlives the response
+
+**Fixed 2026-10-13.** Found by building the WP-07 step-3 inspector: the chain's `risk decision` hop could
+not be answered, so the surface rendered it as *not recorded*. That was correct — and it named a real
+defect rather than a gap in the prototype.
+
+**What was wrong.** Every gate that decides whether an order may reach a broker already ran: the
+subscription gate, the kill switch, the pause flag, the live-deployment gates, the safety kernel, order
+validation, the standard `RiskManager` check (halt flag, aggregate account assessment, order-level size /
+margin gate) and the CVaR gate. What did not exist was any way to read the decision back. A permitted
+order wrote `logger.debug`; a refused one raised its 403 in that single response and left nothing behind;
+`_log_compliance()` records the *trade* (`symbol`/`side`/`quantity`/`order_type`) rather than the
+permission, and no endpoint answered *"why was this order allowed?"*. Two orders — one permitted, one
+refused — left the same shape of record.
+
+**The fix, and why each part is where it is.**
+
+* **`persistence/risk_decision_store.py` (new).** Same durability rules as the operative journal (F-52)
+  and the intervention ledger (F-75): SQLite, WAL, one connection per operation, `:memory:` refused in the
+  constructor. Two tables, and the split is the design: `risk_decisions` is **append-only** (correcting a
+  decision means recording another), `risk_decision_links` is **insert-once** — *which decision permitted
+  this order* has exactly one answer, and a second permit does not quietly replace the first.
+* **Every gate records its own decision.** The gates are instrumented where they decide, not summarised
+  afterwards: `risk_manager_available`, `risk_manager_halt`, `account_risk_assessment`,
+  `position_size_gate`, `cvar_pre_trade`, plus the four checks that run before them and the safety kernel
+  and order validation wrapped by `_run_gate` / `_run_gate_async`. A gate's *reason* is the detail the
+  caller receives — verbatim — so the record and the 403 cannot drift apart.
+* **A refusal is recorded, and the refusal names its gate.** This is the case somebody asks about
+  afterwards, and the refused order does not exist as an order (nothing reached the broker), so the
+  decision carries an id of its own and that id travels on the response the caller already receives, in
+  `X-Risk-Decision`. The 403's own message is untouched. If the sequence ever refuses without naming a
+  gate, the record says exactly that (`pre_trade_sequence`) instead of blaming whichever gate ran last.
+* **The ledger is durable or the order is refused.** A permit is written **before** the broker is asked,
+  so an order that exists always has a decision behind it; an unrecordable permit raises and the route
+  answers 503 rather than placing a trade nobody can evidence. A *refusal* that cannot be recorded still
+  refuses — the safe direction — and does not replace the caller's named 403 with a ledger error.
+* **Two reads.** `GET /api/trading/orders/{order_id}/risk-decision` resolves the order through the same
+  collection the list serves (another account's order is 404) and then answers one of three different
+  things: the decision; **200 with `recorded: false`** and a reason that is explicitly *not* a claim that
+  no check ran; or **503** when the ledger cannot be read — never 404, because the absence of the store is
+  not the absence of a decision. `GET /api/trading/risk-decisions/{decision_id}` reads a refusal by the id
+  its own 403 carried, scoped to its owner (another account's id is 404, the same answer as an unknown one).
+* **The inputs hash says what it covers, in the row.** `sha256` over the submitted request fields
+  (`symbol`, `side`, `quantity`, `order_type`, `stop_loss`, `take_profit`, `limit_price`) — **not** account
+  state and not market data, because those are inputs to the gates, not to this hash. A hash that quietly
+  claimed to cover the inputs that mattered would be worse than none. The statement is stored beside the
+  value so the claim travels with the record.
+
+**Controls.** `tests/unit/test_a_refused_order_leaves_a_record.py` — **29 tests** across three layers: the
+store's own contract (durability, the closed decision set, attribution required on a refusal, the
+insert-once link, scope, an unwritable path reporting itself); the gate run (every gate's name, order and
+own words; a breach recording the refusing gate with the caller's exact detail; the sequence stopping at
+the refusal); and the reads over a live `TestClient` (recorded / not-recorded / 503 / 404 for an order,
+for a decision, and for another account's). Baseline green, then **15 defects injected one at a time in a
+disposable `git worktree` → 15 failures, `bad: 0`**
+(`audit-2026-10/inject_f77_defects.py`, evidence `audit-2026-10/design/f77-injected-defects.json`).
+
+**What the injection round caught in my own controls** — recorded because it is the pattern this audit
+keeps finding: three mutants initially **survived**. `_run_gate` and `_run_gate_async` were never driven
+by a test (they wrap the four checks that run before the risk path, which the tests reached around), so
+"the recorder drops the gate's own words" and "a refusal is recorded but does not stop the sequence"
+changed untested code — the WP-10 lesson, again. The third was a test that asserted `decision_for_order`
+is `None` on an *empty* ledger, which is equally true of a query that returns the newest decision for
+anybody; it now records a decision first, so "no link" and "no rows" cannot be confused. A fourth
+mutation was caught but by a different test than expected (the link test noticed before the read test
+did), so the expectation names both. **And one defect was mine, in my own test helper**: it assigned
+`trading._collect_orders` directly instead of through `monkeypatch`, so the stub leaked and broke four
+WP-10 tests in the same session — a test that poisons its neighbours is a defect in the tests, not in the
+code under them.
+
+**Verified:** ruff clean on all four files; `gate_a_auth_coverage` **141 files PASSED**; `gate_e`, `gate_j`
+PASSED; `test_core_router_registry` **12/12**; `docs/API_ENDPOINTS.md` regenerated (+2 routes) and
+`--check` up to date. **Not claimed:** the ledger covers the *API* order path
+(`POST /api/trading/orders`), which is where the UI's orders go; an order placed by another path (the
+GraphQL order mutation calls the same `_apply_risk_checks`, and the brain's own executor has its own
+gates) has no link, and its read says `recorded: false` with the reason rather than pretending. That the
+WP-07 step-3 inspector's `not recorded` hop is now a *migration* state — orders placed before this ledger
+existed — rather than the platform's permanent answer.
+
 ## WP-07 step 3 — The evidence inspector, and the hop the platform cannot answer
 
 **Review surface built and traversed 2026-10-13; the verdict is the open item.** The flow is *click a
@@ -2458,10 +2537,13 @@ figure-loses-its-source mutant was **shadowed** by a later key in the same objec
 counts-style mutant aimed at code that no longer ran — a survivor that proved nothing, which is why the
 expectation is named per injection.
 
-**F-77 is what the chain walks into.** The `risk decision` hop cannot be answered: the gates run inline
-inside `POST /api/trading/orders`, a pass writes a `logger.debug` and a breach answers 403 in that one
-response, `_log_compliance()` records the trade rather than the permission, and no read answers "why was
-this order allowed". The surface shows today's truth (a hop marked *not recorded*, with the gates that
+**F-77 is what the chain walked into — and it was fixed the same day, off the back of this surface.**
+The `risk decision` hop could not be answered: the gates ran inline inside `POST /api/trading/orders`, a
+pass wrote a `logger.debug` and a breach answered 403 in that one response, `_log_compliance()` recorded
+the trade rather than the permission, and no read answered "why was this order allowed". The section above
+records the fix (see **F-77**); the hop's `not recorded` scene in this surface is now a *migration* state —
+an order placed before the ledger existed — rather than the platform's permanent answer, which is the one
+sense in which the surface is already behind the code. The surface shows today's truth (a hop marked *not recorded*, with the gates that
 ran, what is **not** claimed, and the obligation) and, in a separate scene labelled *not in production*,
 the shape the build would record: six gates with decision, reason, inputs hash, timestamp and operator —
 including one gate that **warned while permitting**, which is exactly the case a log line loses. That

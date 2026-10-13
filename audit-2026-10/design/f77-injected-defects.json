@@ -1,0 +1,169 @@
+{
+  "harness": "audit-2026-10/inject_f77_defects.py",
+  "suite": "tests/unit/test_a_refused_order_leaves_a_record.py",
+  "at": "2026-10-13T14:13:50.661196+00:00",
+  "worktree": "/tmp/f77-injection-worktree",
+  "injected": 15,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "injections": [
+    {
+      "label": "a refusal leaves no record at all",
+      "expected": [
+        "test_a_refusal_is_recorded_and_its_id_travels_on_the_response"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_refusal_is_recorded_and_its_id_travels_on_the_response",
+        "test_a_refusal_that_names_no_gate_says_exactly_that"
+      ]
+    },
+    {
+      "label": "a refusal is re-attributed to whichever gate ran last",
+      "expected": [
+        "test_the_refusing_gate_is_named_by_its_own_record_not_by_position",
+        "test_a_refusal_is_recorded_and_its_id_travels_on_the_response"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_refusing_gate_is_named_by_its_own_record_not_by_position"
+      ]
+    },
+    {
+      "label": "the order link is overwritten by the next decision",
+      "expected": [
+        "test_the_link_is_insert_once"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_link_is_insert_once"
+      ]
+    },
+    {
+      "label": "the ledger accepts a process-local database",
+      "expected": [
+        "test_the_ledger_refuses_to_be_process_local"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_ledger_refuses_to_be_process_local"
+      ]
+    },
+    {
+      "label": "a refusal may be stored without naming its gate",
+      "expected": [
+        "test_a_refusal_must_name_its_gate"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_refusal_must_name_its_gate"
+      ]
+    },
+    {
+      "label": "an unknown gate decision is stored anyway",
+      "expected": [
+        "test_an_unknown_gate_decision_is_refused_at_write_time"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_an_unknown_gate_decision_is_refused_at_write_time"
+      ]
+    },
+    {
+      "label": "the order read answers 404 when the ledger is unreadable",
+      "expected": [
+        "test_an_unreadable_ledger_is_503_and_never_a_404"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_an_unreadable_ledger_is_503_and_never_a_404"
+      ]
+    },
+    {
+      "label": "an order with no link gets somebody's decision",
+      "expected": [
+        "test_an_unlinked_order_reads_as_no_decision_rather_than_a_guess",
+        "test_an_order_with_no_linked_decision_is_not_a_404_and_not_a_claim",
+        "test_the_link_is_insert_once"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_link_is_insert_once",
+        "test_an_unlinked_order_reads_as_no_decision_rather_than_a_guess"
+      ]
+    },
+    {
+      "label": "an unrecordable permit is swallowed",
+      "expected": [
+        "test_an_unrecordable_permit_raises_rather_than_being_swallowed"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_an_unrecordable_permit_raises_rather_than_being_swallowed"
+      ]
+    },
+    {
+      "label": "the gate recorder drops the gate's own words",
+      "expected": [
+        "test_the_sync_recorder_keeps_the_gates_own_words",
+        "test_a_cvar_breach_records_the_refusal_and_the_reason_the_caller_sees"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_sync_recorder_keeps_the_gates_own_words"
+      ]
+    },
+    {
+      "label": "the decision-by-id read ignores its owner",
+      "expected": [
+        "test_a_decision_id_lookup_is_scoped_to_its_owner"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_decision_id_lookup_is_scoped_to_its_owner"
+      ]
+    },
+    {
+      "label": "a refusal response advertises a decision that was never written",
+      "expected": [
+        "test_a_refusal_that_cannot_be_written_still_refuses_without_a_bogus_header"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_refusal_that_cannot_be_written_still_refuses_without_a_bogus_header"
+      ]
+    },
+    {
+      "label": "the stored hash claims to cover the account",
+      "expected": [
+        "test_the_inputs_hash_covers_the_request_and_says_so"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_inputs_hash_covers_the_request_and_says_so"
+      ]
+    },
+    {
+      "label": "the size gate records a summary instead of its arithmetic",
+      "expected": [
+        "test_a_permitted_run_records_every_gate_in_order"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_permitted_run_records_every_gate_in_order"
+      ]
+    },
+    {
+      "label": "a gate's refusal is recorded but does not stop the sequence",
+      "expected": [
+        "test_the_async_recorder_records_then_propagates",
+        "test_the_account_check_records_its_own_refusal"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_async_recorder_records_then_propagates"
+      ]
+    }
+  ]
+}

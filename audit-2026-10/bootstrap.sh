@@ -182,6 +182,9 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   # distinct, route and drawer agreeing) and its own deliberate-defect control:
   (cd audit-2026-10/browser && LD_LIBRARY_PATH=/tmp/al2023/lib node wp07-traverse.mjs)
   (cd audit-2026-10/browser && python3 wp07-inject-ui-defects.py)
+  # F-77's controls and their deliberate-defect round (a disposable worktree):
+  .venv/bin/python -m pytest tests/unit/test_a_refused_order_leaves_a_record.py -q
+  .venv/bin/python audit-2026-10/inject_f77_defects.py
   # Frontend halves that belong to the repairs above:
   (cd frontend && npx vitest run src/test/journal_absence_is_not_a_zero.test.tsx)
 

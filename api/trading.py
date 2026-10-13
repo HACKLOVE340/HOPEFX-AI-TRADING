@@ -27,6 +27,7 @@ from functools import lru_cache
 
 UTC = timezone.utc
 from pathlib import Path as _Path
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 # Imported only under the underscored alias. It used to be imported under both
@@ -51,9 +52,175 @@ from api.auth import (
     validate_order_quantity,
     validate_order_symbol,
 )
+from persistence.risk_decision_store import (
+    PreTradeDecisionLedger,
+    RiskDecisionStorageUnavailable,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/trading", tags=["Trading"])
+
+#: The pre-trade decision ledger (F-77). Built once per process from
+#: ``HOPEFX_RISK_DECISIONS``; the gates run before anything is persisted, so the
+#: handle is lazy rather than an import-time side effect.
+_RISK_DECISIONS: PreTradeDecisionLedger | None = None
+
+
+def risk_decision_ledger() -> PreTradeDecisionLedger:
+    """The decision ledger, built once per process from the environment."""
+    global _RISK_DECISIONS
+    if _RISK_DECISIONS is None:
+        _RISK_DECISIONS = PreTradeDecisionLedger.from_env()
+    return _RISK_DECISIONS
+
+
+def reset_risk_decision_ledger() -> None:
+    """Drop the process-wide handle. Tests use this; production builds once."""
+    global _RISK_DECISIONS
+    _RISK_DECISIONS = None
+
+
+def _gate_reason(value: Any) -> str:
+    """The reason a gate reported, or an empty string. Never invented.
+
+    The gates answer in three shapes — a bare string, a ``(allowed, reason)``
+    pair, or a payload with a reason field — and all three are read here rather
+    than converted into a message of our own.
+    """
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, (tuple, list)) and len(value) >= 2 and isinstance(value[1], str):
+        return value[1].strip()
+    if isinstance(value, dict):
+        for key in ("reason", "message", "detail"):
+            raw = value.get(key)
+            if isinstance(raw, str) and raw.strip():
+                return raw.strip()
+    return ""
+
+
+def _run_gate(gates: list[dict[str, Any]], gate: str, call: Callable[[], Any]) -> Any:
+    """Run one synchronous pre-trade gate, recording what it decided.
+
+    A refusal is recorded *before* it propagates: the record has to survive the
+    exception, because a refusal is the case somebody asks about afterwards. The
+    reason for a refusal is the exception's own detail — the words the caller
+    received — rather than a rephrasing of them.
+    """
+    try:
+        result = call()
+    except HTTPException as exc:
+        gates.append({"gate": gate, "decision": "refuse", "reason": str(exc.detail)[:500]})
+        raise
+    gates.append({"gate": gate, "decision": "permit", "reason": _gate_reason(result)})
+    return result
+
+
+async def _run_gate_async(gates: list[dict[str, Any]], gate: str, awaitable_call: Callable[[], Awaitable[Any]]) -> Any:
+    """``_run_gate`` for the async gates. Same recording, same propagation."""
+    try:
+        result = await awaitable_call()
+    except HTTPException as exc:
+        gates.append({"gate": gate, "decision": "refuse", "reason": str(exc.detail)[:500]})
+        raise
+    gates.append({"gate": gate, "decision": "permit", "reason": _gate_reason(result)})
+    return result
+
+
+def _record_decision(
+    user_id: str,
+    order: "OrderRequest",
+    gates: list[dict[str, Any]],
+    *,
+    outcome: str,
+    refused_by: str | None = None,
+    request_ref: str | None = None,
+) -> str:
+    """Write one gate run to the ledger. Returns the decision id.
+
+    Raises ``RiskDecisionStorageUnavailable`` rather than swallowing: the caller
+    decides what an unrecordable decision means, and on the permit path it means
+    the order does not proceed.
+    """
+    record = risk_decision_ledger().record(
+        user_ref=user_id,
+        order=order.model_dump(),
+        gates=gates,
+        outcome=outcome,
+        refused_by=refused_by,
+        request_ref=request_ref,
+    )
+    return str(record["decision_id"])
+
+
+def _refusing_gate(gates: list[dict[str, Any]]) -> str | None:
+    """The gate that refused, by name, from the record itself."""
+    for gate in reversed(gates):
+        if gate.get("decision") == "refuse":
+            return str(gate.get("gate") or "") or None
+    return None
+
+
+def _record_refusal(user_id: str, order: "OrderRequest", gates: list[dict[str, Any]], request_ref: str | None) -> str:
+    """Write a refused run. Returns its decision id, or "" if it could not be written.
+
+    Two things this deliberately does **not** do. It does not turn a failure to
+    record into a different answer for the caller: the order is refused either
+    way, and replacing a named 403 with a 500 about the ledger would hide the
+    reason the person needs. And it does not invent a gate: if the sequence
+    refused without naming one, the record says exactly that rather than
+    attributing the refusal to whichever gate ran last.
+    """
+    working = list(gates)
+    refused_by = _refusing_gate(working)
+    if refused_by is None:
+        working.append(
+            {
+                "gate": "pre_trade_sequence",
+                "decision": "refuse",
+                "reason": "the pre-trade sequence refused the order without naming a gate",
+            }
+        )
+        refused_by = "pre_trade_sequence"
+    try:
+        return _record_decision(
+            user_id,
+            order,
+            working,
+            outcome="refused",
+            refused_by=refused_by,
+            request_ref=request_ref,
+        )
+    except RiskDecisionStorageUnavailable:
+        logger.exception(
+            "the refusal of %s %s for user %s could not be written to the decision ledger",
+            order.side,
+            order.symbol,
+            user_id,
+        )
+        return ""
+    except ValueError:
+        # A malformed gate record is a bug in the recorder, not in the gate.
+        logger.exception("the refusal record for user %s was rejected by the ledger's own validation", user_id)
+        return ""
+
+
+def _with_decision_header(exc: HTTPException, decision_id: str) -> HTTPException:
+    """Carry the decision id on the refusal the caller already receives.
+
+    The order was refused, so there is no order id to look the decision up by —
+    the id has to travel on the response or the record exists and is unreachable.
+    When the ledger could not be written at all there is no id to carry, and no
+    header is added: a header naming a decision that does not exist would be
+    worse than its absence.
+    """
+    if not decision_id:
+        return exc
+    headers = dict(exc.headers or {})
+    headers["X-Risk-Decision"] = decision_id
+    exc.headers = headers
+    return exc
+
 
 # ---------------------------------------------------------------------------
 # Kill switch guard
@@ -662,14 +829,21 @@ def _order_reference_price(symbol: str) -> float:
     return 0.0
 
 
-async def _run_standard_risk_check(order: "OrderRequest", user_id: str) -> None:
+async def _run_standard_risk_check(
+    order: "OrderRequest", user_id: str, gates: list[dict[str, Any]] | None = None
+) -> None:
     """
     Run RiskManager.assess_risk() against current account state, then validate
     the pending order's notional against the per-position size / margin limit.
 
     Raises HTTP 403 when risk limits are breached.
     Raises HTTP 503 when the check itself fails (fail-safe: block the order).
+
+    Each decision point appends to ``gates`` (F-77) so the run can be read back:
+    the halt flag, the aggregate account check and the order-level size gate are
+    three different questions and are recorded as three.
     """
+    gates = gates if gates is not None else []
     try:
         account_info = await _user_broker_call(user_id, "get_account_info")
         positions = await _user_broker_call(user_id, "get_positions")
@@ -680,7 +854,9 @@ async def _run_standard_risk_check(order: "OrderRequest", user_id: str) -> None:
 
         if resolution.isolated and isinstance(risk_manager, RiskManager):
             if risk_manager._halt:
-                raise HTTPException(status_code=403, detail=f"Risk check failed: {risk_manager._halt_reason}")
+                gate_reason = f"Risk check failed: {risk_manager._halt_reason}"
+                gates.append({"gate": "risk_manager_halt", "decision": "refuse", "reason": gate_reason})
+                raise HTTPException(status_code=403, detail=gate_reason)
             broker = resolution.broker
             personal_risk = getattr(broker, "_personal_risk_manager", None)
             if personal_risk is None:
@@ -690,6 +866,7 @@ async def _run_standard_risk_check(order: "OrderRequest", user_id: str) -> None:
                 broker._personal_risk_manager = personal_risk
             personal_risk._config = deepcopy(risk_manager._config)
             risk_manager = personal_risk
+        gates.append({"gate": "risk_manager_halt", "decision": "permit", "reason": "the risk manager is not halted"})
         positions_dicts = [
             {
                 "symbol": p.symbol,
@@ -703,9 +880,19 @@ async def _run_standard_risk_check(order: "OrderRequest", user_id: str) -> None:
             reason = getattr(assessment, "reason", None) or getattr(assessment, "messages", ["risk_check_failed"])
             reason_str = "; ".join(reason) if isinstance(reason, list) else str(reason)
             logger.warning("Order blocked by risk manager: user=%s reason=%s", user_id, reason_str)
+            gates.append(
+                {"gate": "account_risk_assessment", "decision": "refuse", "reason": f"Risk check failed: {reason_str}"}
+            )
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail=f"Risk check failed: {reason_str}"
             ) from None
+        gates.append(
+            {
+                "gate": "account_risk_assessment",
+                "decision": "permit",
+                "reason": _gate_reason(getattr(assessment, "reason", None)) or "the account passed the aggregate check",
+            }
+        )
 
         # Order-level size / margin gate. assess_risk() above only checks
         # AGGREGATE account health — it never sees the pending order, so a single
@@ -727,11 +914,28 @@ async def _run_standard_risk_check(order: "OrderRequest", user_id: str) -> None:
                     notional,
                     size_reason,
                 )
+                gates.append(
+                    {"gate": "position_size_gate", "decision": "refuse", "reason": f"Risk check failed: {size_reason}"}
+                )
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail=f"Risk check failed: {size_reason}",
                 ) from None
+            gates.append(
+                {
+                    "gate": "position_size_gate",
+                    "decision": "permit",
+                    "reason": f"notional {notional:.2f} is within the per-position limit",
+                }
+            )
         else:
+            gates.append(
+                {
+                    "gate": "position_size_gate",
+                    "decision": "refuse",
+                    "reason": "Reference price unavailable — position risk cannot be verified",
+                }
+            )
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Reference price unavailable — position risk cannot be verified",
@@ -740,36 +944,53 @@ async def _run_standard_risk_check(order: "OrderRequest", user_id: str) -> None:
         raise
     except Exception as exc:
         logger.exception("Risk check error (blocking order for safety): user=%s %s", user_id, exc)
+        gates.append(
+            {
+                "gate": "account_risk_assessment",
+                "decision": "refuse",
+                "reason": "Risk check unavailable — order rejected for safety",
+            }
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Risk check unavailable — order rejected for safety",
         ) from exc
 
 
-async def _run_cvar_gate(user_id: str) -> None:
+async def _run_cvar_gate(user_id: str, gates: list[dict[str, Any]] | None = None) -> None:
     """
     Run the CVaR pre-trade gate.
 
     Raises HTTP 403 when the CVaR limit is breached.
     Raises HTTP 503 when the check itself fails (fail-safe: block the order).
     """
+    gates = gates if gates is not None else []
     try:
         allowed, reason = app_state.risk_manager.check_cvar_pre_trade()
         if not allowed:
             logger.warning("Order blocked by CVaR gate: user=%s reason=%s", user_id, reason)
+            gates.append({"gate": "cvar_pre_trade", "decision": "refuse", "reason": f"CVaR limit breached: {reason}"})
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"CVaR limit breached: {reason}")
         logger.debug("CVaR pre-trade gate passed: user=%s %s", user_id, reason)
+        gates.append({"gate": "cvar_pre_trade", "decision": "permit", "reason": str(reason or "").strip()})
     except HTTPException:
         raise
     except Exception as exc:
         logger.exception("CVaR pre-trade check error (blocking order for safety): user=%s %s", user_id, exc)
+        gates.append(
+            {
+                "gate": "cvar_pre_trade",
+                "decision": "refuse",
+                "reason": "CVaR risk check unavailable — order rejected for safety",
+            }
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="CVaR risk check unavailable — order rejected for safety",
         ) from exc
 
 
-async def _apply_risk_checks(order: "OrderRequest", user_id: str) -> None:
+async def _apply_risk_checks(order: "OrderRequest", user_id: str, gates: list[dict[str, Any]] | None = None) -> None:
     """
     Run all pre-trade risk gates in sequence.
 
@@ -777,15 +998,25 @@ async def _apply_risk_checks(order: "OrderRequest", user_id: str) -> None:
     Gate 2: CVaR pre-trade gate — tail-risk limit.
 
     Both gates run independently so a CVaR breach always blocks even when
-    the standard risk check passes.
+    the standard risk check passes. Each gate appends its own outcome to
+    ``gates`` (F-77) so the decision can be read back after the response.
     """
+    gates = gates if gates is not None else []
     if not (hasattr(app_state, "risk_manager") and app_state.risk_manager is not None):
+        gates.append(
+            {
+                "gate": "risk_manager_available",
+                "decision": "refuse",
+                "reason": "Risk manager unavailable — order rejected for safety",
+            }
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Risk manager unavailable — order rejected for safety",
         )
-    await _run_standard_risk_check(order, user_id)
-    await _run_cvar_gate(user_id)
+    gates.append({"gate": "risk_manager_available", "decision": "permit", "reason": "the risk manager is present"})
+    await _run_standard_risk_check(order, user_id, gates=gates)
+    await _run_cvar_gate(user_id, gates=gates)
 
 
 def _log_compliance(order: "OrderRequest", user_id: str) -> None:
@@ -1198,10 +1429,22 @@ async def place_order(
       _route_to_broker()  — broker submission
       _record_fill()      — WebSocket/FCM/email/Prometheus + response
     """
-    _check_subscription_gate(user.sub, user.role)
-    _check_kill_switch()  # hard block — must be first
-    _check_trading_paused()  # soft halt set by superadmin /engine/pause
-    _check_live_deployment_gates()  # Sharpe gate + CI model guard
+    # ── The pre-trade gates, recorded as they decide (F-77) ──────────────────
+    # Every gate below appends what it decided to `gates`, and the run is written
+    # to the decision ledger before anything reaches a broker. A refusal is kept
+    # — that is the case somebody asks about afterwards — and a permit is kept
+    # because it is the permission an auditor needs to see. The run is written
+    # before the broker is called, so an order that exists always has a readable
+    # decision behind it, and a ledger that cannot be written stops the order:
+    # a trade nobody can evidence is not one this platform places.
+    gates: list[dict[str, Any]] = []
+    try:
+        _run_gate(gates, "subscription_gate", lambda: _check_subscription_gate(user.sub, user.role))
+        _run_gate(gates, "kill_switch", _check_kill_switch)  # hard block — must be first
+        _run_gate(gates, "trading_paused", _check_trading_paused)  # soft halt set by superadmin /engine/pause
+        _run_gate(gates, "live_deployment_gates", _check_live_deployment_gates)  # Sharpe gate + CI model guard
+    except HTTPException as refuse:
+        raise _with_decision_header(refuse, _record_refusal(user.sub, order, gates, idempotency_key)) from None
     # Rate limit enforced via Depends(_order_rate_limit_dep) above.
 
     # ── Idempotency ───────────────────────────────────────────────────────────
@@ -1232,20 +1475,70 @@ async def place_order(
             return replayed
 
     try:
-        await _admit_order_safety(order, user.sub, idempotency_key)
-        await _validate_order(order, user.sub)
-        await _apply_risk_checks(order, user.sub)
-        _log_compliance(order, user.sub)
-        result = await _route_to_broker(order, user.sub)
-        placed = await _record_fill(order, result, user.sub)
+        await _run_gate_async(gates, "safety_kernel", lambda: _admit_order_safety(order, user.sub, idempotency_key))
+        await _run_gate_async(gates, "order_validation", lambda: _validate_order(order, user.sub))
+        await _apply_risk_checks(order, user.sub, gates=gates)
+    except HTTPException as refuse:
+        # Release rather than cache the failure: a rejected order must remain
+        # retryable with the same key, otherwise the client is locked out of
+        # ever placing it.
+        if idempotency_key:
+            _idem.release(user.sub, idempotency_key)
+        raise _with_decision_header(refuse, _record_refusal(user.sub, order, gates, idempotency_key)) from None
+    except RiskDecisionStorageUnavailable:
+        if idempotency_key:
+            _idem.release(user.sub, idempotency_key)
+        raise
     except Exception:
-        # Release rather than cache the failure: a rejected order (risk gate,
-        # broker error) must remain retryable with the same key, otherwise the
-        # client is locked out of ever placing it.
         if idempotency_key:
             _idem.release(user.sub, idempotency_key)
         raise
 
+    # The gates permitted. Record that before the broker is asked, so the
+    # permission cannot exist without its evidence.
+    try:
+        decision_id = _record_decision(user.sub, order, gates, outcome="permitted", request_ref=idempotency_key)
+    except RiskDecisionStorageUnavailable as exc:
+        if idempotency_key:
+            _idem.release(user.sub, idempotency_key)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Risk decision ledger unavailable — the order was not placed because the decision "
+                f"that permitted it could not be recorded ({type(exc).__name__})"
+            ),
+        ) from exc
+
+    try:
+        _log_compliance(order, user.sub)
+        result = await _route_to_broker(order, user.sub)
+        placed = await _record_fill(order, result, user.sub)
+    except Exception:
+        if idempotency_key:
+            _idem.release(user.sub, idempotency_key)
+        raise
+
+    # Bind the order to the decision that permitted it. Insert-once: a second
+    # permit for the same order id does not replace the first. A link failure
+    # does not un-place a placed order — it is logged, and the read path then
+    # says the decision was not recorded rather than inventing one.
+    placed_order_id = str(placed.get("order_id") or "")
+    if placed_order_id:
+        try:
+            if not risk_decision_ledger().link_order(decision_id, placed_order_id):
+                logger.warning(
+                    "order %s already had a decision link; decision %s was not linked",
+                    placed_order_id,
+                    decision_id,
+                )
+        except RiskDecisionStorageUnavailable:
+            logger.exception(
+                "decision %s could not be linked to order %s — the order is placed and the link is missing",
+                decision_id,
+                placed_order_id,
+            )
+
+    response.headers["X-Risk-Decision"] = decision_id
     if idempotency_key:
         _idem.complete(user.sub, idempotency_key, body, jsonable_encoder(placed))
     return placed
@@ -1509,6 +1802,106 @@ async def get_order(
         status_code=status.HTTP_404_NOT_FOUND,
         detail=f"Order '{order_id}' not found.",
     )
+
+
+@router.get("/orders/{order_id}/risk-decision", summary="Why this order was permitted or refused")
+async def get_order_risk_decision(
+    order_id: str,
+    user: TokenPayload = Depends(get_current_user),
+):
+    """The pre-trade decision behind one order of the caller's (F-77).
+
+    Three answers, and the difference between them is the point:
+
+    * **200 with the decision** — every gate that ran, what each decided, why,
+      the hash of the request inputs it was made against, and when.
+    * **200 with ``recorded: false``** and a reason — the order exists but no
+      decision is linked to it (placed before this ledger existed, or placed by
+      a path that does not run the pre-trade gates). This is *not* a claim that
+      nothing was checked, and the response says so.
+    * **503** — the ledger could not be read. Never a 404: the absence of the
+      store is not the absence of a decision.
+
+    An order belonging to another account is 404, resolved through the same
+    collection the list endpoint serves — the same answer as an id that does not
+    exist, because a 403 would confirm the id is real.
+    """
+    orders = await _collect_orders(user, None)
+    if not any(str(row.get("order_id") or "") == str(order_id) for row in orders):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Order '{order_id}' not found.")
+
+    try:
+        decision = risk_decision_ledger().decision_for_order(str(order_id))
+    except RiskDecisionStorageUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "error": "risk_decision_ledger_unavailable",
+                "message": (
+                    "the pre-trade decision ledger could not be read — this is not a claim that no "
+                    "decision was recorded"
+                ),
+                "reason": type(exc).__name__,
+                "order_id": order_id,
+            },
+        ) from exc
+
+    if decision is None:
+        return {
+            "order_id": order_id,
+            "recorded": False,
+            "reason": (
+                "no pre-trade decision is linked to this order — it was placed before the decision ledger "
+                "existed, or by a path that does not run the pre-trade gates"
+            ),
+            "not_a_claim": "this is not a claim that no risk check ran",
+            "decision": None,
+        }
+    return {
+        "order_id": order_id,
+        "recorded": True,
+        "reason": None,
+        "not_a_claim": None,
+        "decision": decision,
+    }
+
+
+@router.get("/risk-decisions/{decision_id}", summary="One pre-trade decision, by id")
+async def get_risk_decision(
+    decision_id: str,
+    user: TokenPayload = Depends(get_current_user),
+):
+    """A refusal's record, looked up by the id its own 403 carried.
+
+    A refused order has no order id — nothing reached the broker — so the
+    decision's id is the only handle on it. It travels on the ``X-Risk-Decision``
+    header of the refusal, and this is the read that header implies.
+
+    Another account's decision is 404, the same answer as an unknown id: the id
+    is useless to the caller either way and 403 would confirm it exists.
+    """
+    try:
+        decision = risk_decision_ledger().decision(str(decision_id))
+    except RiskDecisionStorageUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "error": "risk_decision_ledger_unavailable",
+                "message": (
+                    "the pre-trade decision ledger could not be read — this is not a claim that no "
+                    "decision was recorded"
+                ),
+                "reason": type(exc).__name__,
+                "decision_id": decision_id,
+            },
+        ) from exc
+
+    if decision is None or str(decision.get("user_ref")) != str(user.sub):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Risk decision '{decision_id}' not found.",
+        )
+    return decision
 
 
 @router.get("/history", summary="Trade history (alias for /trades)")
