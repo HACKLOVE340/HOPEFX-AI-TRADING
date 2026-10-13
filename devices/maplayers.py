@@ -143,6 +143,15 @@ def layer_set(layers: Iterable[MapLayer], *, credential_present: bool = False) -
     }
 
 
+class CostState(str, Enum):
+    """How much of a cost total is actually known."""
+
+    NO_LIVE_LAYERS = "no_live_layers"  # nothing metered, so nothing to cost
+    MEASURED = "measured"  # every contributing layer has a stated price
+    INCOMPLETE = "incomplete"  # some prices are missing, so there is no total
+    NOT_MEASURED = "not_measured"  # no price is known for any contributing layer
+
+
 def check_layer_budget(
     layers: Sequence[MapLayer], *, monthly_request_budget: int, projected_requests: dict[str, int]
 ) -> dict[str, Any]:
@@ -151,12 +160,45 @@ def check_layer_budget(
     A live map layer is a metered subscription. Discovering the cost after the
     fact is how a feature becomes an incident, so the projection is checked first
     and the refusal names which layer and by how much.
+
+    **A cost that is not known is not a zero.** The first version summed with
+    ``cost_per_1k_requests or 0.0``, so an unpriced layer contributed nothing and
+    the total silently understated the spend; worse, a *mixed* projection — one
+    priced layer and one unpriced — produced a partial number labelled
+    ``estimated``, which reads as a whole cost. Now: a total is returned only when
+    every contributing layer has a price, and otherwise the total is ``None``
+    with the unpriced layers named. ``projected_requests`` is always a real count,
+    because request counts come from the platform's own accounting rather than
+    from a provider's price list.
     """
     live = [layer for layer in layers if layer.live]
-    total = sum(projected_requests.get(layer.layer_id, 0) for layer in live)
-    projected_cost = sum(
-        (projected_requests.get(layer.layer_id, 0) / 1000.0) * (layer.cost_per_1k_requests or 0.0) for layer in live
-    )
+    priced = [layer for layer in live if layer.cost_per_1k_requests is not None]
+    unpriced = [layer for layer in live if layer.cost_per_1k_requests is None]
+    requests_total = sum(projected_requests.get(layer.layer_id, 0) for layer in live)
+
+    if not live:
+        cost_state = CostState.NO_LIVE_LAYERS
+        projected_cost: float | None = 0.0
+        cost_note = "No live layers are configured, so there is nothing metered to cost."
+    elif unpriced and priced:
+        cost_state = CostState.INCOMPLETE
+        projected_cost = None
+        cost_note = (
+            f"{len(unpriced)} of {len(live)} live layers state no price, so no total is given: a partial sum "
+            "would understate the spend and read as complete."
+        )
+    elif unpriced:
+        cost_state = CostState.NOT_MEASURED
+        projected_cost = None
+        cost_note = "No live layer states a price, so the cost is not measured rather than zero."
+    else:
+        cost_state = CostState.MEASURED
+        projected_cost = round(
+            sum((projected_requests.get(layer.layer_id, 0) / 1000.0) * (layer.cost_per_1k_requests or 0.0) for layer in live),
+            4,
+        )
+        cost_note = f"Every one of the {len(live)} live layers states a price."
+
     over = [
         {
             "layer_id": layer.layer_id,
@@ -167,15 +209,18 @@ def check_layer_budget(
     ]
     return {
         "live_layer_count": len(live),
-        "projected_requests": total,
+        "projected_requests": requests_total,
         "monthly_request_budget": monthly_request_budget,
-        "projected_cost": round(projected_cost, 4),
-        "cost_state": "not measured" if all(l.cost_per_1k_requests is None for l in live) else "estimated",
-        "state": LayerState.OVER_BUDGET.value if over or total > monthly_request_budget * max(1, len(live)) else LayerState.READY.value,
+        "projected_cost": projected_cost,
+        "cost_state": cost_state.value,
+        "cost_note": cost_note,
+        "cost_known_layers": [layer.layer_id for layer in priced],
+        "cost_unknown_layers": [layer.layer_id for layer in unpriced],
+        "state": LayerState.OVER_BUDGET.value if over or requests_total > monthly_request_budget * max(1, len(live)) else LayerState.READY.value,
         "over_budget_layers": over,
         "statement": (
-            "Live layers are metered. The projection is checked before the subscription is opened, and "
-            "an unmeasured cost stays unmeasured rather than rendering as zero."
+            "Live layers are metered. The projection is checked before the subscription is opened, and a cost "
+            "that is not known is reported as unknown rather than as zero."
         ),
     }
 

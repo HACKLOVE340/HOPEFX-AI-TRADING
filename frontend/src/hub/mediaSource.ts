@@ -18,18 +18,34 @@
 export function mediaKindFromSource(value: unknown): { kind: 'image' | 'video'; reason: string } | null {
   if (typeof value !== 'string') return null;
   const path = value.trim().toLowerCase().split(/[?#]/)[0] ?? '';
-  const image = /\.(png|jpe?g|gif|webp|avif|bmp|svg|ico)$/.exec(path);
-  if (image) return { kind: 'image', reason: `inferred from ${image[0]}` };
-  const video = /\.(mp4|m4v|webm|ogv|ogg|mov|m3u8|mpd|mkv)$/.exec(path);
-  if (video) return { kind: 'video', reason: `inferred from ${video[0]}` };
-  return null;
+  const match = /\.([a-z0-9]{2,5})$/.exec(path);
+  const ext = match?.[1];
+  if (!ext) return null;
+  const kind = EXTENSION_KINDS[ext];
+  if (!kind) return null;
+  return { kind, reason: `inferred from .${ext}` };
 }
 
+/**
+ * The one list of extensions this workspace recognises, and the kind each maps to.
+ *
+ * The parser and the refusal copy are both derived from this object, because
+ * they had drifted: `mediaKindFromSource` accepted `.ico`, `.ogg` and `.mkv`
+ * while the advertised list omitted all three, so a refusal told an operator
+ * that a source it would have accepted was not recognised. Two hand-maintained
+ * lists of the same thing is the defect; this is one list read twice.
+ */
+export const EXTENSION_KINDS: Readonly<Record<string, 'image' | 'video'>> = {
+  // images
+  png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image',
+  avif: 'image', bmp: 'image', svg: 'image', ico: 'image',
+  // video and stream manifests
+  mp4: 'video', m4v: 'video', webm: 'video', ogv: 'video', ogg: 'video',
+  mov: 'video', m3u8: 'video', mpd: 'video', mkv: 'video',
+};
+
 /** The extensions `mediaKindFromSource` can state a kind for, for refusal copy. */
-export const MEDIA_EXTENSIONS: readonly string[] = [
-  'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'svg',
-  'mp4', 'webm', 'mov', 'm4v', 'ogv', 'm3u8', 'mpd',
-];
+export const MEDIA_EXTENSIONS: readonly string[] = Object.keys(EXTENSION_KINDS).sort();
 
 /** Browser media only; no server fetch, credentials, executable URL, or camera capture. */
 export function mediaSource(value: unknown): string | null {

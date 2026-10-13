@@ -58,10 +58,19 @@ _AUTHORITY_RANK: dict[Authority, int] = {
 
 
 class Certification(str, Enum):
-    """How much is actually proven about an adapter, in ascending order of evidence."""
+    """How much is actually proven about an adapter, in ascending order of evidence.
+
+    ``SERVICE_VERIFIED`` exists because a platform service is not a device and its
+    proof is a different kind of fact. A service proves itself by answering a
+    capability handshake *in this process* and reporting a version; that handshake
+    is checked at run time, exactly as a device's firmware report is. Naming it
+    separately keeps "we drove a piece of hardware" and "we talked to our own
+    service" from being the same string.
+    """
 
     SPEC_ONLY = "spec_only"  # an interface is documented; nothing has been driven
     SIMULATOR_VERIFIED = "simulator_verified"  # exercised against a simulator or fixture
+    SERVICE_VERIFIED = "service_verified"  # a live service answered a capability handshake
     HARDWARE_VERIFIED = "hardware_verified"  # exercised against a real authorized device
 
     @property
@@ -72,7 +81,8 @@ class Certification(str, Enum):
 _CERTIFICATION_RANK: dict[Certification, int] = {
     Certification.SPEC_ONLY: 0,
     Certification.SIMULATOR_VERIFIED: 1,
-    Certification.HARDWARE_VERIFIED: 2,
+    Certification.SERVICE_VERIFIED: 2,
+    Certification.HARDWARE_VERIFIED: 3,
 }
 
 
@@ -176,8 +186,11 @@ class DeviceClass:
         if self.certification is not Certification.SPEC_ONLY and not self.certification_evidence:
             # A certification without a citation is a claim, not evidence.
             raise RegionError(f"{self.adapter_id}: {self.certification.value} requires certification_evidence")
-        if self.certification is Certification.HARDWARE_VERIFIED and not self.firmware_proven:
-            raise RegionError(f"{self.adapter_id}: hardware verification must name the firmware it was proven on")
+        if self.certification in {Certification.HARDWARE_VERIFIED, Certification.SERVICE_VERIFIED} and not self.firmware_proven:
+            raise RegionError(
+                f"{self.adapter_id}: {self.certification.value} must name the firmware it was proven on, "
+                "because the live thing reports its own version and the proof has to be matched to it"
+            )
         names = [c.name for c in self.commands]
         if len(names) != len(set(names)):
             raise RegionError(f"{self.adapter_id}: duplicate command names")
@@ -453,7 +466,11 @@ def capability_state(
         operation,
         spec.authority,
         CapabilityState.READY,
-        f"proven on firmware {firmware}",
+        (
+            f"proven against service version {firmware}"
+            if device_class.certification is Certification.SERVICE_VERIFIED
+            else f"proven on firmware {firmware}"
+        ),
     )
 
 

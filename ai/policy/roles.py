@@ -150,6 +150,20 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     "execute_safe_tool": _PROPOSE,
     "presence_capabilities": _VIEW,
     "catalog": _VIEW,
+    # ── the device operative surface (api/devices.py) ─────────────────────────
+    # Reading the inventory, the capability states and the action ledger is a VIEW:
+    # it tells a reviewer what the deployment can and cannot do. Acting is EXECUTE:
+    # submitting a job and cancelling one are behind superadmin + 2FA, on the same
+    # reasoning that made executing an AI proposal superadmin-only — a stolen admin
+    # token must not be able to start work on the platform.
+    "device_inventory": _VIEW,
+    "device_operative_catalog": _VIEW,
+    "device_capability": _VIEW,
+    "device_actions": _VIEW,
+    "device_action_detail": _VIEW,
+    "device_ledger_summary": _VIEW,
+    "device_job_submit": _SUPERADMIN,
+    "device_job_cancel": _SUPERADMIN,
     "submit": _PROPOSE,
     "get_job": _VIEW,
     "cancel": Capability(APPROVE, "admin"),

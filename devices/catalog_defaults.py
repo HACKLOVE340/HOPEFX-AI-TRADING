@@ -345,6 +345,85 @@ def simulator_rover() -> DeviceClass:
     )
 
 
+def job_runner_class() -> DeviceClass:
+    """The platform's own bounded job runner, described as the service it is.
+
+    This is the adapter that makes the platform **operative**: it can run reports,
+    backtests, walk-forward analysis, Monte Carlo, the test suite and the docs
+    gate — each a bounded, offline, paper-environment job a person approved.
+
+    Two properties are asserted rather than described:
+
+    * the job-type choices and the parameter bounds are read from the runner's own
+      request model, so this manifest cannot drift from the contract it calls and
+      cannot widen it;
+    * its certification is ``SERVICE_VERIFIED``, which dispatch requires to be
+      matched against the version the live runner reports in a handshake. A
+      runner that does not answer is ``unreachable``; one that answers a
+      different version is ``stale_proof``.
+    """
+    try:
+        from ai.job_runner_client import RunnerJobRequest  # noqa: PLC0415
+
+        fields = RunnerJobRequest.model_fields
+        job_types = tuple(str(a) for a in getattr(fields["job_type"].annotation, "__args__", ()))
+        profiles = tuple(str(a) for a in getattr(fields["profile"].annotation, "__args__", ())) or ("smoke", "standard", "extended")
+        years = tuple(str(a) for a in getattr(fields["years"].annotation, "__args__", ())) or ("8", "20", "50")
+        runs = tuple(str(a) for a in getattr(fields["runs"].annotation, "__args__", ())) or ("200", "1000")
+    except Exception:  # noqa: BLE001 — an unreadable contract is reported, not guessed
+        job_types, profiles, years, runs = (), ("smoke",), ("8",), ("200",)
+
+    return DeviceClass(
+        adapter_id="hopefx.job_runner",
+        adapter_version="1.0.0",
+        brand="HOPEFX",
+        model="Bounded job runner",
+        transports=("https",),
+        regions=(),
+        certification=Certification.SERVICE_VERIFIED,
+        certification_evidence=(
+            "ai/job_runner_client.py — the runner's request model, read by this manifest at import time",
+            "tests/unit/test_operative_execution.py — the operative loop exercised against a runner fixture",
+        ),
+        firmware_proven=("hopefx-job-runner/1.0",),
+        reads=(
+            ReadingSpec("job_state", None, "state"),
+            ReadingSpec("queue_depth", None, "measurement"),
+            ReadingSpec("last_job_id", None, "state"),
+        ),
+        commands=(
+            CommandSpec(
+                "submit_job",
+                Authority.CONTROL,
+                parameters=(
+                    ParamSpec("job_type", "enum", choices=job_types, description="one of the runner's accepted job types"),
+                    ParamSpec("approval_ref", "str", description="the decision this job is traceable to; the runner requires one"),
+                    ParamSpec("profile", "enum", choices=profiles, required=False),
+                    ParamSpec("strategy_ref", "str", required=False),
+                    ParamSpec("years", "enum", choices=years, required=False),
+                    ParamSpec("runs", "enum", choices=runs, required=False),
+                ),
+                deadline_ms=900_000,
+                requires_observation_to_complete=True,
+                reversible=False,
+                description=(
+                    "Submit a bounded job and observe its terminal state. Completion requires the runner to report "
+                    "a terminal state that satisfies the expected effect; a job still running at the deadline is "
+                    "unknown, not failed."
+                ),
+            ),
+        ),
+        limitations=(
+            "The runner is a private service and is not deployed in this repository; without a reviewed base URL "
+            "and AI_JOB_RUNNER_SECRET the deployment is not configured and every attempt is refused by name.",
+            "The runner disables network access, pins the dataset and caps time and output; this manifest cannot "
+            "relax any of that and does not try.",
+            "Job types are a closed set read from the runner's model; there is no path to an arbitrary command.",
+        ),
+        document_sources=("ai/job_runner_client.py",),
+    )
+
+
 def default_registry() -> PlatformRegistry:
     """The catalog this platform ships with: no hardware, and no pretending."""
     registry = PlatformRegistry()
@@ -356,6 +435,7 @@ def default_registry() -> PlatformRegistry:
         documented_vehicle(),
         simulator_light(),
         simulator_rover(),
+        job_runner_class(),
     ):
         registry.register_class(cls)
     for workflow in default_aspirations():

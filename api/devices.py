@@ -1,0 +1,419 @@
+# HOPEFX-AI-TRADING
+# Copyright (c) 2025-2026
+# Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
+"""api/devices.py — the operative surface: what this deployment can actually do.
+
+The device framework could describe, authorize and refuse. This router is the
+part that *operates*, and it operates through one path only: the platform's own
+bounded job runner, reached by the :class:`~devices.execution.Actuator`.
+
+Four properties are deliberate, and each closes a way the surface could lie:
+
+* **Reading is admin; acting is superadmin with 2FA.** Submitting work and
+  cancelling it are EXECUTE-tier privileges under ``ai.policy.roles``, because a
+  stolen admin token should not be able to start jobs. Every endpoint here has a
+  row in that matrix, and a test asserts none is unclassified.
+* **Nothing is submitted without an approval reference.** The actuator pre-flights
+  it, the runner requires it, and this router never invents one. A refusal lands
+  on a record that never claimed to be sent.
+* **A refusal is an answer, not a 500.** Unsupported job types, missing approval,
+  an unproven service version and an unconfigured deployment each return their own
+  status with the reason and the remedy, because "it failed" is not actionable.
+* **A submitted job is not a completed one.** The response carries the action's
+  state, which is ``completed`` only when an observation of the job's own terminal
+  state satisfied the expected effect; a job still running at the deadline is
+  ``unknown``, and the readout says so in those words.
+
+There is no persistence here beyond the runner's own job store, and the runtime is
+in-process by design: the ledger of what was operated is rebuilt from the runner
+and from actions taken since this process started. That limitation is stated in
+the responses rather than hidden, and it is recorded in the implementation backlog.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from dataclasses import dataclass, field
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
+
+from api.auth import TokenPayload, require_role
+from api.superadmin._shared import require_superadmin_2fa
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api/devices", tags=["Devices"])
+
+# Endpoint names are prefixed deliberately. `ai.policy.roles.CAPABILITIES` is keyed
+# by the endpoint function's own name, so a generic name like "cancel" would
+# silently inherit whatever row some other module had already written for it —
+# and an endpoint classified by the wrong row is an endpoint with no declared
+# authorization that looks classified.
+
+READ_NOT_CONFIGURED = status.HTTP_503_SERVICE_UNAVAILABLE
+REFUSED = status.HTTP_409_CONFLICT
+
+
+def _admin(user: TokenPayload = Depends(require_role("admin"))) -> TokenPayload:
+    return user
+
+
+def _superadmin_2fa(user: TokenPayload = Depends(require_superadmin_2fa)) -> TokenPayload:
+    return user
+
+
+# ── Runtime: one per process, injectable for tests ────────────────────────────
+
+JOB_TYPES: tuple[str, ...] = ()
+try:  # the allowlist is the runner's own, read rather than restated
+    from devices.execution import RUNNER_JOB_TYPES as JOB_TYPES  # noqa: PLC0415
+except Exception:  # noqa: BLE001 — reported by /operative/catalog, never guessed
+    JOB_TYPES = ()
+
+
+@dataclass
+class DeviceRuntime:
+    """Everything the operative surface needs, in one injectable object."""
+
+    registry: Any
+    dispatcher: Any
+    ledger: Any
+    actuator: Any
+    jobs: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+
+_runtime: DeviceRuntime | None = None
+
+
+def configure_runtime(runtime: DeviceRuntime) -> DeviceRuntime:
+    """Install the runtime. Tests use this; a deployment builds it from the env."""
+    global _runtime
+    _runtime = runtime
+    return runtime
+
+
+def reset_runtime() -> None:
+    global _runtime
+    _runtime = None
+
+
+def get_runtime() -> DeviceRuntime:
+    """Build the default runtime on first use.
+
+    The default is honest about being unconfigured: with no reviewed runner base
+    URL and secret it wires a :class:`~devices.execution.RefusingExecutor`, so
+    every attempt to act answers "this deployment is not configured" by name
+    instead of failing obscurely deep inside a call.
+    """
+    global _runtime
+    if _runtime is not None:
+        return _runtime
+
+    from devices.catalog_defaults import default_registry
+    from devices.dispatch import Dispatcher
+    from devices.execution import Actuator, JobRunnerExecutor, OperationLedger, RefusingExecutor
+
+    registry = default_registry()
+    dispatcher = Dispatcher()
+    ledger = OperationLedger()
+    base_url = os.environ.get("AI_JOB_RUNNER_BASE_URL", "").strip()
+    secret = os.environ.get("AI_JOB_RUNNER_SECRET", "").strip()
+    executor = (
+        JobRunnerExecutor(base_url=base_url, secret=secret)
+        if (base_url and secret)
+        else RefusingExecutor(reason="no job runner is configured for this deployment")
+    )
+    _runtime = DeviceRuntime(
+        registry=registry,
+        dispatcher=dispatcher,
+        ledger=ledger,
+        actuator=Actuator(dispatcher=dispatcher, executor=executor, registry=registry),
+    )
+    return _runtime
+
+
+# ── Reads ─────────────────────────────────────────────────────────────────────
+
+
+@router.get("/inventory")
+async def device_inventory(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+    """Every adapter this deployment knows, with how much is *proven* about it.
+
+    The distinction that matters is between a documented interface, a simulator, a
+    live service and real hardware. A row here is not a claim that a device is
+    connected; it is a claim about what the adapter has been shown to do.
+    """
+    runtime = get_runtime()
+    rows = []
+    for adapter_id, cls in sorted(runtime.registry.classes.items()):
+        operations = [
+            {
+                "operation": spec.name,
+                "authority": spec.authority.value,
+                "parameters": [
+                    {
+                        "name": p.name,
+                        "type": p.type,
+                        "required": p.required,
+                        "choices": list(p.choices),
+                        "minimum": p.minimum,
+                        "maximum": p.maximum,
+                        "unit": p.unit,
+                    }
+                    for p in spec.parameters
+                ],
+                "requires_observation_to_complete": spec.requires_observation_to_complete,
+                "reversible": spec.reversible,
+                "deadline_ms": spec.deadline_ms,
+            }
+            for spec in cls.commands
+        ]
+        rows.append(
+            {
+                "adapter_id": adapter_id,
+                "adapter_version": cls.adapter_version,
+                "brand": cls.brand,
+                "model": cls.model,
+                "transports": list(cls.transports),
+                "regions": list(cls.regions),
+                "certification": cls.certification.value,
+                "certification_evidence": list(cls.certification_evidence),
+                "firmware_proven": list(cls.firmware_proven),
+                "operations": operations,
+                "limitations": list(cls.limitations),
+            }
+        )
+    return {
+        "adapters": rows,
+        "counts": {
+            "adapters": len(rows),
+            "proven_on_hardware": sum(1 for r in rows if r["certification"] == "hardware_verified"),
+            "proven_against_a_service": sum(1 for r in rows if r["certification"] == "service_verified"),
+            "simulator_only": sum(1 for r in rows if r["certification"] == "simulator_verified"),
+            "documented_only": sum(1 for r in rows if r["certification"] == "spec_only"),
+        },
+        "note": (
+            "A documented interface is not a working one. Rows are labelled by the strongest evidence that "
+            "exists for that adapter and nothing here asserts that a physical device is attached."
+        ),
+    }
+
+
+@router.get("/operative/catalog")
+async def device_operative_catalog(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+    """What can be run right now, and — if nothing can — exactly what is missing."""
+    runtime = get_runtime()
+    await runtime.actuator.prepare()
+    executor = runtime.actuator.executor
+    available, reason = executor.available()
+    live_types = list(getattr(executor, "live_job_types", ()) or ())
+    return {
+        "executor": getattr(executor, "name", "unknown"),
+        "configured": available,
+        "reason": reason or None,
+        "runner_version": getattr(executor, "live_version", lambda: None)(),
+        "job_types": {
+            "declared_by_the_runner_contract": list(JOB_TYPES),
+            "offered_by_the_live_runner": live_types or None,
+        },
+        "approval_required": True,
+        "approval_note": (
+            "Every job must name the approval it is traceable to. The runner requires it and this surface will "
+            "not invent one: a job whose authorization cannot be shown is not submittable here."
+        ),
+        "environment": "paper",
+        "network": "disabled",
+        "remedy": None
+        if available
+        else (
+            "Set AI_JOB_RUNNER_BASE_URL and AI_JOB_RUNNER_SECRET to a reviewed runner and restart; until then "
+            "this deployment can describe and refuse, but not operate."
+        ),
+    }
+
+
+@router.get("/{device_id}/capability")
+async def device_capability(device_id: str, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+    """One device's honest capability state, with the reason for each state."""
+    runtime = get_runtime()
+    await runtime.actuator.prepare()
+    enrollment = runtime.registry.enrollments.get(device_id)
+    if enrollment is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"{device_id!r} is not enrolled on this deployment; nothing can be asked of it",
+        )
+    rows = []
+    for spec in runtime.registry.classes[enrollment.adapter_id].commands:
+        _context, report = runtime.actuator.gates_for(
+            device_id=device_id, operation=spec.name, owner=user.sub, parameters={}
+        )
+        rows.append(
+            {
+                "operation": spec.name,
+                "authority": spec.authority.value,
+                "state": report.get("capability", "unsupported"),
+                "reason": report.get("capability_reason") or report.get("reason"),
+                "scope": report.get("scope"),
+            }
+        )
+    return {
+        "device_id": device_id,
+        "adapter_id": enrollment.adapter_id,
+        "owner": enrollment.owner,
+        "firmware_reported": enrollment.firmware,
+        "certification": runtime.registry.classes[enrollment.adapter_id].certification.value,
+        "operations": rows,
+    }
+
+
+@router.get("/actions")
+async def device_actions(user: TokenPayload = Depends(_admin), limit: int = 50) -> dict[str, Any]:
+    """What has been proposed and sent from this deployment, newest first.
+
+    Labeled as to scope: this is what *this process* has dispatched, plus its
+    in-memory history. Jobs the runner holds are queryable by id and outlive it.
+    """
+    runtime = get_runtime()
+    rows = [record.as_dict() for record in runtime.dispatcher.actions.values()]
+    rows.sort(key=lambda row: row.get("proposed_at") or "", reverse=True)
+    return {
+        "actions": rows[: max(1, min(limit, 200))],
+        "total": len(rows),
+        "scope": (
+            "Actions taken since this process started. The runner keeps its own job records; nothing here is "
+            "presented as a complete history."
+        ),
+        "caller": user.sub,
+    }
+
+
+@router.get("/actions/{action_id}")
+async def device_action_detail(action_id: str, _: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+    runtime = get_runtime()
+    record = runtime.dispatcher.actions.get(action_id)
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"no action {action_id!r} was taken by this process; it is not a claim that it never happened",
+        )
+    return {"action": record.as_dict(), "statement": _statement(record)}
+
+
+@router.get("/ledger/summary")
+async def device_ledger_summary(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+    """What has been observed to work here — and, explicitly, that it authorizes nothing."""
+    runtime = get_runtime()
+    return runtime.ledger.summary()
+
+
+def _statement(record: Any) -> str:
+    from devices.dispatch import outcome_statement  # noqa: PLC0415
+
+    return outcome_statement(record)
+
+
+# ── Acting ────────────────────────────────────────────────────────────────────
+
+
+class JobSubmission(BaseModel):
+    """A request to run one bounded job.
+
+    ``requested_by`` is deliberately absent: the runner binds the operator from the
+    signed token, and a body field that could disagree with it is how attribution
+    stops meaning anything.
+    """
+
+    job_type: str = Field(..., max_length=32)
+    approval_ref: str = Field(..., max_length=128)
+    profile: str | None = Field(default=None, max_length=32)
+    strategy_ref: str | None = Field(default=None, max_length=128)
+    years: str | None = Field(default=None, max_length=8)
+    runs: str | None = Field(default=None, max_length=8)
+
+
+@router.post("/operative/jobs", status_code=status.HTTP_202_ACCEPTED)
+async def device_job_submit(body: JobSubmission, user: TokenPayload = Depends(_superadmin_2fa)) -> dict[str, Any]:
+    """Submit one bounded job through the actuator, and report how it ended.
+
+    The status code is honest about which of two things happened: 202 when the job
+    was accepted and is being followed, 409 when it was refused with a named reason
+    before anything was sent, 503 when this deployment has no runner configured.
+    """
+    from devices.dispatch import ExpectedEffect  # noqa: PLC0415
+    from devices.execution import ExecState  # noqa: PLC0415
+
+    runtime = get_runtime()
+    parameters: dict[str, Any] = {"job_type": body.job_type.strip(), "approval_ref": body.approval_ref.strip()}
+    for name in ("profile", "strategy_ref", "years", "runs"):
+        value = getattr(body, name)
+        if value:
+            parameters[name] = str(value)
+
+    result = await runtime.actuator.run(
+        device_id="runner:jobs",
+        operation="submit_job",
+        owner=user.sub,
+        parameters=parameters,
+        expected=(ExpectedEffect("job_state", "eq", "succeeded"),),
+    )
+
+    adapter_id = "hopefx.job_runner"
+    runtime.ledger.record_result(adapter_id=adapter_id, operation="submit_job", result=result)
+
+    payload = {
+        "action_id": result.action.action_id,
+        "state": result.state.value,
+        "statement": result.statement,
+        "refusal": result.action.refusal.value if result.action.refusal else None,
+        "refusal_reasons": list(result.action.refusal_reasons),
+        "gates": result.gates,
+        "outcome": result.outcome.as_dict(),
+        "approval_ref": parameters["approval_ref"],
+        "job_type": parameters["job_type"],
+    }
+
+    if result.outcome.state is ExecState.NOT_CONFIGURED:
+        raise HTTPException(status_code=READ_NOT_CONFIGURED, detail=payload)
+    if result.action.refusal is not None:
+        raise HTTPException(status_code=REFUSED, detail=payload)
+    if result.outcome.delivered and not result.outcome.job_id:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=payload)
+    return payload
+
+
+@router.post("/operative/jobs/{job_id}/cancel")
+async def device_job_cancel(job_id: str, user: TokenPayload = Depends(_superadmin_2fa)) -> dict[str, Any]:
+    """Ask the runner to cancel a job.
+
+    Cancelling is a request, not a rollback: work already done stays done, and
+    artefacts already produced are not withdrawn. The response says which of those
+    the runner reported rather than implying the clock went backwards.
+    """
+    runtime = get_runtime()
+    executor = runtime.actuator.executor
+    client = executor._client() if hasattr(executor, "_client") else None  # noqa: SLF001 — the executor owns the client
+    if client is None:
+        raise HTTPException(
+            status_code=READ_NOT_CONFIGURED,
+            detail={"reason": "no job runner is configured for this deployment", "job_id": job_id},
+        )
+    try:
+        reply = await client.cancel(job_id)
+    except Exception as exc:  # noqa: BLE001 — reported with its type, not swallowed
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={"reason": f"the runner did not accept the cancellation: {type(exc).__name__}", "job_id": job_id},
+        ) from None
+    return {
+        "job_id": job_id,
+        "runner_reply": reply,
+        "requested_by": user.sub,
+        "note": (
+            "Cancellation is not a rollback. Anything the job already produced or recorded remains; this only "
+            "asks the runner to stop continuing it."
+        ),
+    }

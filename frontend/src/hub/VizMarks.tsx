@@ -372,6 +372,22 @@ export const TimelineTable: React.FC<{ events: Event[] }> = ({ events }) => (
 // ── media ─────────────────────────────────────────────────────────────────────
 
 /** Named MEDIA_ERR_* codes. One generic sentence is not a diagnosis. */
+/**
+ * What a refused `play()` means, by the name the browser gives it.
+ *
+ * These are transport refusals, not media errors: a source can be perfectly
+ * valid and playback still refused. Keeping them in their own table, separate
+ * from MEDIA_FAILURE, is the whole point — the previous code merged them into
+ * silence, and an autoplay refusal fires no media error at all.
+ */
+const PLAY_REFUSAL_REMEDY: Record<string, string> = {
+  NotAllowedError:
+    'the browser blocks playback until the viewer interacts with the page; press play again after any click, or unmute the tab.',
+  NotSupportedError: 'the browser will not play this source at all, whatever the panel reports about its format.',
+  AbortError: 'playback was aborted mid-start, usually because a second play or pause arrived while the first was starting.',
+  SecurityError: 'the source was blocked for security reasons: nothing was played and nothing was fetched.',
+};
+
 const MEDIA_FAILURE: Record<number, { code: string; means: string }> = {
   1: { code: 'MEDIA_ERR_ABORTED', means: 'playback stopped before the data finished loading' },
   2: { code: 'MEDIA_ERR_NETWORK', means: 'the source stopped answering after loading began' },
@@ -458,11 +474,16 @@ export const Media: React.FC<{ media: { src: string; alt: string; kind: 'image' 
   const [muted, setMuted] = useState(false);
   const [rate, setRate] = useState(1);
   const [clock, setClock] = useState(0);
+  // A refused play() is its own fact. It is *not* covered by the element's error
+  // path: the browser refusing autoplay fires no error event at all, so the
+  // rejected promise is the only signal that anything went wrong.
+  const [playRefusal, setPlayRefusal] = useState<{ name: string } | null>(null);
 
   // A new source is a new measurement: nothing about the old one carries over,
-  // including its failure.
+  // including its failure and any refusal to play it.
   useEffect(() => {
     setFailure(null);
+    setPlayRefusal(null);
     setFacts({ w: null, h: null, duration: null, loadedMs: null });
     setPlaying(false);
     setMuted(false);
@@ -499,11 +520,17 @@ export const Media: React.FC<{ media: { src: string; alt: string; kind: 'image' 
     const el = ref.current;
     if (!el) return;
     if (el.paused) {
-      // A rejected promise here is the browser refusing autoplay or the source
-      // failing; both are already surfaced by the element's own error path, and
-      // an unhandled rejection would be a console error the operator cannot act on.
+      // The only signal here is the returned promise. A refusal (autoplay policy,
+      // an unsupported source, an aborted load) fires no `error` event on the
+      // element, so swallowing it would leave the operator with a paused player
+      // and no explanation. The rejection is therefore displayed by name.
       const attempt = el.play();
-      if (attempt && typeof attempt.catch === 'function') attempt.catch(() => undefined);
+      if (attempt && typeof attempt.then === 'function') {
+        attempt.then(
+          () => setPlayRefusal(null),
+          (err: unknown) => setPlayRefusal({ name: (err as { name?: string })?.name ?? 'Error' }),
+        );
+      }
     } else {
       el.pause();
     }
@@ -583,6 +610,17 @@ export const Media: React.FC<{ media: { src: string; alt: string; kind: 'image' 
 
   return (
     <div data-media-kind={media.kind} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+      {playRefusal && !failure && (
+        <p
+          role="status"
+          data-play-refusal={playRefusal.name}
+          style={{ color: INK.secondary, fontSize: 'var(--fs-body)', lineHeight: 1.6, marginTop: 4 }}
+        >
+          The browser refused to start playback ({playRefusal.name}).{' '}
+          {PLAY_REFUSAL_REMEDY[playRefusal.name] ??
+            'The media may be sound and the browser may still decline to play it without a direct interaction.'}
+        </p>
+      )}
       {failure ? (
         <p role="alert" style={{ color: INK.secondary, fontSize: 'var(--fs-body)', lineHeight: 1.6 }}>
           {described}

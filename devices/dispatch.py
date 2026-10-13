@@ -95,6 +95,11 @@ class Refusal(str, Enum):
     STALE_GATEWAY = "gateway_identity_stale"
     UNKNOWN_DEVICE = "unknown_device"
     ASPIRATIONAL = "aspirational_not_implemented"
+    # Added with the operative layer: a deployment that cannot send anything must
+    # be able to say so *before* the record claims it was sent. A refusal that
+    # arrives after a fabricated SENT teaches an operator that SENT is decorative.
+    NO_EXECUTOR = "no_executor_configured"
+    APPROVAL_REQUIRED = "approval_reference_required"
 
 
 @dataclass(frozen=True)
@@ -248,6 +253,10 @@ class DispatchContext:
     owner: str
     capabilities: Mapping[str, CapabilityState]
     refusals: Mapping[str, tuple[Refusal, Sequence[str]]] = field(default_factory=dict)
+    # Why each capability is in the state it is in. Without this the gate can only
+    # say "capability state is stale_proof" — the classification — while throwing
+    # away the part an operator can act on ("proven on A; this device reports B").
+    capability_reasons: Mapping[str, str] = field(default_factory=dict)
     device_class: DeviceClass | None = None
     motion: MotionSafetyRecord | None = None
     gateway_ok: tuple[bool, str] = (True, "")
@@ -316,6 +325,12 @@ class Dispatcher:
     ) -> tuple[Refusal | None, list[str]]:
         """The single ordered gate. Everything that must be true before sending."""
         if context.device_class is None:
+            # An unknown device still reports the caller's own specific sentence
+            # when one was prepared, instead of a generic "no adapter" line.
+            prepared = context.refusals.get(record.operation)
+            if prepared is not None:
+                refusal, reasons = prepared
+                return refusal, list(reasons)
             return Refusal.UNKNOWN_DEVICE, [f"no adapter is registered for {record.device_id!r}"]
 
         if spec is None:
@@ -332,7 +347,15 @@ class Dispatcher:
                 CapabilityState.STALE_PROOF: Refusal.STALE_PROOF,
                 CapabilityState.UNREACHABLE: Refusal.UNREACHABLE,
             }[state]
-            return mapped, [f"capability state is {state.value} for {record.operation!r}"]
+            specific = context.capability_reasons.get(record.operation)
+            # Specific first: which proof is missing and what was seen instead is
+            # what tells a reviewer what to do next. The classification follows it
+            # so the record still reads machine-checkably.
+            return mapped, (
+                [specific, f"capability state is {state.value} for {record.operation!r}"]
+                if specific
+                else [f"capability state is {state.value} for {record.operation!r}"]
+            )
 
         if record.operation in context.refusals:
             refusal, reasons = context.refusals[record.operation]

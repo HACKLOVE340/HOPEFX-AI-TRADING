@@ -27,7 +27,7 @@ forbidden_importers = []
 domain = "product"
 status = "canonical"
 tier = "core"
-imports = ["ai", "analysis", "analytics", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "charting", "compliance", "config", "core", "data", "data_feed", "data_layer", "database", "execution", "explainability", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "portfolio", "rate_limiting", "redis", "reports", "research", "resilience", "risk", "security", "social", "strategies", "support", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
+imports = ["ai", "analysis", "analytics", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "charting", "compliance", "config", "core", "data", "data_feed", "data_layer", "database", "devices", "execution", "explainability", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "portfolio", "rate_limiting", "redis", "reports", "research", "resilience", "risk", "security", "social", "strategies", "support", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.audit]
@@ -69,7 +69,7 @@ forbidden_importers = []
 domain = "trading"
 status = "canonical"
 tier = "core"
-imports = ["cache", "config", "core", "database", "execution", "market_data", "ml", "redis", "research", "resilience", "utils"]
+imports = ["cache", "config", "core", "database", "execution", "market_data", "ml", "persistence", "redis", "research", "resilience", "utils"]
 forbidden_importers = []
 
 [package.cache]
@@ -111,7 +111,7 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "core"
-imports = ["ai", "analysis", "api", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "compliance", "config", "data", "data_feed", "data_layer", "database", "events", "execution", "explainability", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "payments", "portfolio", "rate_limiting", "redis", "replay", "research", "resilience", "risk", "security", "social", "strategies", "teams", "tracing", "transparency", "utils", "whitelabel"]
+imports = ["ai", "analysis", "api", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "compliance", "config", "data", "data_feed", "data_layer", "database", "events", "execution", "explainability", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "payments", "persistence", "portfolio", "rate_limiting", "redis", "replay", "research", "resilience", "risk", "security", "social", "strategies", "teams", "tracing", "transparency", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.dashboard]
@@ -156,6 +156,17 @@ tier = "supporting"
 imports = []
 forbidden_importers = []
 
+# The universal device framework (devices/). It is deliberately off the trading
+# path: nothing in execution/, brokers/ or risk/ may import it, so a device
+# adapter cannot reach an order. Its only outbound edge is the platform's own
+# bounded job runner in ai/, which is what makes the framework operative.
+[package.devices]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = ["ai"]
+forbidden_importers = ["brokers", "execution", "risk", "strategies", "backtesting"]
+
 [package.events]
 domain = "platform"
 status = "canonical"
@@ -167,7 +178,7 @@ forbidden_importers = []
 domain = "trading"
 status = "canonical"
 tier = "core"
-imports = ["api", "brokers", "cache", "config", "core", "data_layer", "infrastructure", "invariants", "market_data", "ml", "notifications", "research", "resilience", "risk", "shadow", "social"]
+imports = ["api", "brokers", "cache", "config", "core", "data_layer", "infrastructure", "invariants", "market_data", "ml", "notifications", "persistence", "research", "resilience", "risk", "shadow", "social"]
 forbidden_importers = []
 
 [package.explainability]
@@ -217,6 +228,15 @@ domain = "trading"
 status = "canonical"
 tier = "supporting"
 imports = ["redis", "utils"]
+forbidden_importers = []
+
+# Alembic-style SQL migrations and their package marker. Nothing imports it: it
+# is a sequence of files applied to a database, not a library.
+[package.migrations]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = []
 forbidden_importers = []
 
 [package.ml]
@@ -287,6 +307,21 @@ domain = "commerce"
 status = "canonical"
 tier = "core"
 imports = ["compliance", "core", "database", "invariants", "utils"]
+forbidden_importers = []
+
+# The approval store. The edges below are recorded **as measured**, not as
+# endorsed: core/, execution/, brokers/ and tests/ import it directly today.
+# Whether the approval store should be reached through a repository layer rather
+# than imported by four packages (and whether social/ should hold a direct
+# database handle) is an open review question, logged as F-53 in
+# audit-2026-10/IMPLEMENTATION-BACKLOG.md. Recording the edge is what makes the
+# question visible; leaving the package unregistered made the gate red and
+# proved nothing.
+[package.persistence]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+imports = []
 forbidden_importers = []
 
 [package.portfolio]
@@ -370,7 +405,7 @@ forbidden_importers = []
 domain = "product"
 status = "canonical"
 tier = "supporting"
-imports = ["cache"]
+imports = ["cache", "database"]
 forbidden_importers = []
 
 [package.strategies]
@@ -405,7 +440,7 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["ai", "analysis", "analytics", "api", "auth", "backtest", "backtesting", "brain", "brokers", "cache", "charting", "compliance", "config", "core", "dashboard", "data", "data_feed", "data_layer", "database", "deployment", "execution", "explainability", "forensics", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "portfolio", "rate_limiting", "redis", "replay", "reports", "research", "resilience", "risk", "scripts", "security", "shadow", "social", "strategies", "strategy", "support", "teams", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
+imports = ["ai", "analysis", "analytics", "api", "auth", "backtest", "backtesting", "brain", "brokers", "cache", "charting", "compliance", "config", "core", "dashboard", "data", "data_feed", "data_layer", "database", "deployment", "devices", "execution", "explainability", "forensics", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "persistence", "portfolio", "rate_limiting", "redis", "replay", "reports", "research", "resilience", "risk", "scripts", "security", "shadow", "social", "strategies", "strategy", "support", "teams", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.tracing]

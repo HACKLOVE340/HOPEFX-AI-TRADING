@@ -43,11 +43,22 @@ fi
 # requirements-dev.txt begins with `-r requirements.txt`; the heavy set is
 # stripped here on purpose (see the header), and the CI set is installed instead.
 grep -v '^-r requirements.txt' requirements-dev.txt > /tmp/requirements-dev-ci.txt
-.venv/bin/python -m pip install --quiet -r requirements-ci.txt -r /tmp/requirements-dev-ci.txt
+# `hdwallet` pulls `ed25519-blake2b`, which builds a C extension and needs
+# Python.h — unavailable here (no system headers, no apt). Nothing in the audit
+# path imports it, and leaving it in makes this script fail identically to v1,
+# which is why the filter is explicit and the fallback is stated rather than
+# hoped for.
+grep -vE '^(hdwallet|ed25519-blake2b)' requirements-ci.txt > /tmp/req-local.txt
+echo "filtered out: $(grep -cE '^(hdwallet|ed25519-blake2b)' requirements-ci.txt || true) package(s) that cannot build here"
+.venv/bin/python -m pip install --quiet -r /tmp/req-local.txt -r /tmp/requirements-dev-ci.txt
 .venv/bin/python - <<'PY'
 import importlib
 missing = []
-for mod in ("fastapi", "pytest", "fakeredis", "redis", "httpx", "pydantic", "jose", "passlib"):
+# `jwt` (PyJWT), not `jose`: the repository migrated off python-jose, and
+# tests/unit/test_jwt_pyjwt.py asserts that `from jose` does not reappear. This
+# check previously demanded `jose`, so it failed on a correct environment and
+# stopped the script before npm ci — a stale guard blocking a good build.
+for mod in ("fastapi", "pytest", "fakeredis", "redis", "httpx", "pydantic", "jwt", "passlib"):
     try:
         importlib.import_module(mod)
     except Exception as exc:  # noqa: BLE001 — reported below, not swallowed

@@ -109,6 +109,7 @@ class LocationRefusal(str, Enum):
     PROVIDER_UNAVAILABLE = "location_provider_unavailable"
     NO_FIX_YET = "no_fix_yet"
     COORDINATES_INVALID = "coordinates_invalid"
+    NO_COORDINATES_SUPPLIED = "no_coordinates_supplied"  # absence, distinct from an invalid value
     INDOOR_UNSUPPORTED = "indoor_positioning_unsupported"
     SHARE_REVOKED = "share_revoked"
     SHARE_EXPIRED = "share_expired"
@@ -155,7 +156,20 @@ def normalize_fix(
     A latitude of ``"9.05N"`` is not repaired into ``9.05``: text that arrives in
     a numeric field is a caller defect, and guessing at it is how a map shows the
     wrong continent with full confidence (EXT-125).
+
+    **``(0, 0)`` is a valid coordinate and is accepted.** It is a real place in
+    the Atlantic, and refusing it errors on the side of rejecting a genuine fix.
+    The concern that motivated refusing it — a defaulted value masquerading as a
+    measurement — is answered where it actually belongs: a *missing* fix is
+    represented by ``None`` and refused as missing, by name and by state, rather
+    than by treating one particular valid coordinate as a sentinel. Absence and
+    position are different things and are typed as different things.
     """
+    if latitude is None or longitude is None:
+        return None, (
+            "no fix was supplied: absence is represented by None and by the unmeasured state, never by a "
+            "coordinate standing in for a missing value"
+        )
     if observed_at is None:
         return None, "a fix with no observation time cannot be placed on a timeline"
     if isinstance(latitude, bool) or isinstance(longitude, bool):
@@ -169,12 +183,6 @@ def normalize_fix(
         return None, f"latitude {lat} is outside -90..90"
     if not -180.0 <= lon <= 180.0:
         return None, f"longitude {lon} is outside -180..180"
-    if lat == 0.0 and lon == 0.0:
-        return None, (
-            "0,0 is the null island: it is what a missing fix looks like when something defaults instead of "
-            "refusing, so it is not accepted as a location"
-        )
-
     acc: float | None = None
     if accuracy_m is not None:
         if isinstance(accuracy_m, bool) or not isinstance(accuracy_m, (int, float)):

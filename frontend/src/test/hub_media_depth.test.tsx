@@ -24,11 +24,11 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { Media } from '../hub/VizMarks';
 import { readIntent } from '../hub/intent';
-import { mediaKindFromSource } from '../hub/mediaSource';
+import { EXTENSION_KINDS, MEDIA_EXTENSIONS, mediaKindFromSource } from '../hub/mediaSource';
 
 const fact = (container: HTMLElement, name: string): string =>
   container.querySelector(`[data-fact="${name}"]`)?.textContent ?? '';
@@ -286,5 +286,65 @@ describe('provenance is shown without leaking credentials', () => {
     const { container } = render(<Media media={{ kind: 'video', src: '/feed.m3u8', alt: 'Feed' }} />);
     expect(container).toHaveTextContent(/not evidence that a stream is live/);
     expect(container).toHaveTextContent(/does not claim to be a CCTV, RTSP or NVR integration/);
+  });
+
+  // ── Defects reported after the first review, held closed ──────────────────
+
+  it('advertises exactly the extensions the parser accepts', async () => {
+    // The parser accepted .ico, .ogg and .mkv while the refusal copy omitted all
+    // three, so a message told an operator that a source it would have accepted
+    // was not recognised. Both are derived from EXTENSION_KINDS now; this asserts
+    // the derivation rather than trusting it.
+    const accepted = Object.keys(EXTENSION_KINDS);
+    expect([...MEDIA_EXTENSIONS].sort()).toEqual([...accepted].sort());
+    for (const ext of ['ico', 'ogg', 'mkv']) {
+      expect(MEDIA_EXTENSIONS).toContain(ext);
+      const kind = mediaKindFromSource(`/assets/clip.${ext}`);
+      expect(kind?.kind).toBe(EXTENSION_KINDS[ext]);
+      expect(kind?.reason).toBe(`inferred from .${ext}`);
+    }
+  });
+
+  it('names a refused play() instead of swallowing the rejection', async () => {
+    // An autoplay-policy refusal (NotAllowedError) fires no media error event, so
+    // the old `.catch(() => undefined)` left the operator with a dead button and
+    // no reason. jsdom's play() is a stub that resolves, so the refusal is
+    // injected the way a browser produces it: a rejecting promise.
+    const { container } = render(<Media media={{ kind: 'video', src: '/assets/clip.mp4', alt: 'A clip' }} />);
+    const video = container.querySelector('video') as HTMLVideoElement;
+    Object.defineProperty(video, 'paused', { configurable: true, get: () => true });
+    (video as unknown as { play: () => Promise<void> }).play = () =>
+      Promise.reject(Object.assign(new Error('blocked'), { name: 'NotAllowedError' }));
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Play' }).click();
+      await Promise.resolve();
+    });
+
+    const note = await screen.findByText(/refused to start playback/i);
+    expect(note).toBeTruthy();
+    expect(note.getAttribute('data-play-refusal')).toBe('NotAllowedError');
+    expect(note.textContent).toContain('interacts with the page');
+  });
+
+  it('distinguishes a transport refusal from a media error', async () => {
+    // They are separate facts: a source can be perfectly readable and playback
+    // still refused. Rendering one as the other is how a diagnosable problem
+    // becomes an unexplained one.
+    const { container } = render(<Media media={{ kind: 'video', src: '/assets/clip.mp4', alt: 'A clip' }} />);
+    const video = container.querySelector('video') as HTMLVideoElement;
+    Object.defineProperty(video, 'paused', { configurable: true, get: () => true });
+    (video as unknown as { play: () => Promise<void> }).play = () =>
+      Promise.reject(Object.assign(new Error('blocked'), { name: 'SecurityError' }));
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Play' }).click();
+      await Promise.resolve();
+    });
+
+    const note = await screen.findByText(/refused to start playback/i);
+    expect(note.getAttribute('data-play-refusal')).toBe('SecurityError');
+    expect(note.textContent).toContain('blocked for security reasons');
+    expect(container.textContent).not.toMatch(/MEDIA_ERR_/);
   });
 });

@@ -41,6 +41,7 @@ import pytest
 
 from devices.location import (
     FixSource,
+    LocationRefusal,
     FollowSession,
     FollowState,
     LocationFix,
@@ -124,12 +125,48 @@ def test_coordinates_are_validated_rather_than_repaired() -> None:
         ((9.0, 181.0), "outside -180..180"),
         (("9.05N", 7.4), "text is refused rather than parsed"),
         ((True, 7.4), "not booleans"),
-        ((0.0, 0.0), "null island"),
         ((float("nan"), 7.4), "finite numbers"),
     ):
         fix, why = normalize_fix(latitude=bad[0], longitude=bad[1], source=FixSource.HOST, observed_at=NOW)
         assert fix is None, bad
         assert needle in why, (bad, why)
+
+
+@pytest.mark.unit
+def test_zero_zero_is_a_valid_coordinate_and_is_accepted() -> None:
+    """It is a real place in the Atlantic; rejecting it would reject a true fix.
+
+    An earlier version refused (0, 0) as the "null island" sentinel. It errored on
+    the side of discarding a genuine measurement to guard against a defaulted one,
+    and the guard belonged somewhere else: absence is `None`.
+    """
+    fix, why = normalize_fix(latitude=0.0, longitude=0.0, source=FixSource.HOST, observed_at=NOW, accuracy_m=8.0)
+    assert why == ""
+    assert fix is not None
+    assert (fix.latitude, fix.longitude) == (0.0, 0.0)
+    assert fix.as_dict(NOW)["accuracy_state"] == "precise"
+
+
+@pytest.mark.unit
+def test_a_missing_fix_is_absent_and_named_absent_not_invalid() -> None:
+    """Absence and position are different facts and must not share a representation."""
+    for lat, lon in ((None, 7.4), (9.05, None), (None, None)):
+        fix, why = normalize_fix(latitude=lat, longitude=lon, source=FixSource.HOST, observed_at=NOW)
+        assert fix is None
+        assert "no fix was supplied" in why
+        assert "absence is represented by None" in why
+        assert LocationRefusal.NO_COORDINATES_SUPPLIED.value == "no_coordinates_supplied"
+
+
+@pytest.mark.unit
+def test_the_follow_session_distinguishes_a_missing_fix_from_an_out_of_range_one() -> None:
+    """The same distinction must survive into the refusal an operator reads."""
+    missing, why_missing = normalize_fix(latitude=None, longitude=None, source=FixSource.HOST, observed_at=NOW)
+    invalid, why_invalid = normalize_fix(latitude=120.0, longitude=7.4, source=FixSource.HOST, observed_at=NOW)
+    assert missing is None and invalid is None
+    assert "no fix was supplied" in why_missing
+    assert "outside -90..90" in why_invalid
+    assert why_missing != why_invalid
 
 
 @pytest.mark.unit
@@ -435,11 +472,57 @@ def test_a_live_layer_budget_is_checked_before_the_subscription_opens() -> None:
 
 
 @pytest.mark.unit
-def test_an_unmeasured_layer_cost_stays_unmeasured() -> None:
+def test_an_unmeasured_layer_cost_is_none_and_never_zero() -> None:
+    """The label said "not measured" while the number said 0.0 — the number was the lie."""
     layers = [_layer(layer_id="overlay.weather", kind=LayerKind.WEATHER, live=True, configured=True)]
     result = check_layer_budget(layers, monthly_request_budget=10000, projected_requests={"overlay.weather": 10})
-    assert result["cost_state"] == "not measured"
-    assert result["projected_cost"] == 0.0
+    assert result["cost_state"] == "not_measured"
+    assert result["projected_cost"] is None, "an unpriced layer must not contribute a numeric zero"
+    assert result["cost_unknown_layers"] == ["overlay.weather"]
+    assert result["cost_known_layers"] == []
+    assert "not measured rather than zero" in result["cost_note"]
+    assert result["projected_requests"] == 10, "the request count is the platform's own, so it stays real"
+
+
+@pytest.mark.unit
+def test_a_mixed_cost_projection_has_no_total_and_is_not_called_estimated() -> None:
+    """One priced layer and one unpriced one used to produce a partial sum labelled "estimated"."""
+    layers = [
+        _layer(layer_id="overlay.traffic", kind=LayerKind.TRAFFIC, live=True, configured=True, cost_per_1k_requests=2.5),
+        _layer(layer_id="overlay.weather", kind=LayerKind.WEATHER, live=True, configured=True, cost_per_1k_requests=None),
+    ]
+    result = check_layer_budget(
+        layers,
+        monthly_request_budget=10000,
+        projected_requests={"overlay.traffic": 4000, "overlay.weather": 6000},
+    )
+    assert result["cost_state"] == "incomplete"
+    assert result["projected_cost"] is None, "a total that omits an unpriced layer would understate the spend"
+    assert result["cost_known_layers"] == ["overlay.traffic"]
+    assert result["cost_unknown_layers"] == ["overlay.weather"]
+    assert "would understate the spend and read as complete" in result["cost_note"]
+
+
+@pytest.mark.unit
+def test_a_fully_priced_projection_still_gives_a_measured_total() -> None:
+    layers = [
+        _layer(layer_id="overlay.traffic", kind=LayerKind.TRAFFIC, live=True, configured=True, cost_per_1k_requests=2.5),
+        _layer(layer_id="overlay.weather", kind=LayerKind.WEATHER, live=True, configured=True, cost_per_1k_requests=1.0),
+    ]
+    result = check_layer_budget(
+        layers, monthly_request_budget=10000, projected_requests={"overlay.traffic": 4000, "overlay.weather": 2000}
+    )
+    assert result["cost_state"] == "measured"
+    assert result["projected_cost"] == pytest.approx(12.0)
+    assert result["cost_unknown_layers"] == []
+
+
+@pytest.mark.unit
+def test_no_live_layers_is_a_measured_zero_and_says_why() -> None:
+    result = check_layer_budget([], monthly_request_budget=1000, projected_requests={})
+    assert result["cost_state"] == "no_live_layers"
+    assert result["projected_cost"] == 0.0, "nothing metered is a real zero, unlike an unpriced layer"
+    assert "nothing metered to cost" in result["cost_note"]
 
 
 @pytest.mark.unit
