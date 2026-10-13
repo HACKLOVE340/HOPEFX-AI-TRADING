@@ -1116,9 +1116,20 @@ raised on every call, and the paper clock's already-running guard raised instead
 run; three were latent or cosmetic, two of them mine. The sweep is now a test that asserts zero
 findings, asserts the population it examined, and demonstrates on a scratch file that it does report
 F821. **What this does not claim:** F821 is one rule. A name that exists but is wrong, a call with the
-wrong arity, an attribute that no longer exists and a branch that never executes all pass this sweep,
-and the Python under `frontend/` and `audit-2026-10/` (14 files) is excluded on purpose — that is not
-the production tree.
+wrong arity, an attribute that no longer exists and a branch that never executes all pass this sweep.
+
+**The residue is closed (2026-10-13).** That last sentence used to end "and the Python under
+`frontend/` and `audit-2026-10/` (14 files) is excluded on purpose — that is not the production tree."
+Half right: they are not production, but `audit-2026-10/` holds the tools this audit runs — the route
+extractors, the browser harnesses, the injection controls — and a tool that dies on its own undefined
+name is a defective tool. The exclusion is gone (`static` stays: a build output, not a source tree), the
+sweep reads **19 more files**, and a fourth test asserts the scope as a *property* rather than trusting
+it: it runs the same check over each tree with no exclude list, asserts the population under
+`audit-2026-10/` is still ≥15 files so the check cannot pass over an empty tree, and asserts neither tree
+is back in `EXCLUDES`. Both directions were injected into a disposable worktree and both failed the
+suite: an undefined name appended to `audit-2026-10/analyze-anatomy.py` (`F821 … never_defined_anywhere_in_this_module`,
+caught by the sweep), and `audit-2026-10` put back into `EXCLUDES` (`AssertionError: the sweep is
+skipping ['audit-2026-10']`, caught by the scope test).
 
 ### F-56 — the capability screen was cleared by its own subject matter (2026-10-13) — FIXED
 
