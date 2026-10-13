@@ -234,7 +234,37 @@ samples and 3 closed trades asserts `total_trades == 3`, `equity_samples == 39` 
 note that names the absence. **Negative control:** the pre-fix implementation returns 39/0.0 on the same
 fixture — the assertion that fails on it is the one that counts.
 
-**Status: READY** — specified; depends on nothing but WP-03's test fixtures.
+**Status: LANDED** — commit `53bdd6d`; evidence row in §5.
+
+**What the implementation added beyond this plan (all measured, all with tests).**
+
+* **The second `PublicPerformance` builder disagreed with the first.** `GET /api/performance/account`
+  counted only the *live broker session's* closed trades, while `/api/trading/trades` had already been
+  fixed for "every restart wiped the visible history" by merging the session book with the DB ledger and
+  de-duplicating. Measured live: with three closed trades in the ledger and none in the session, the trade
+  list returned 3 rows and the account summary returned `total_trades: 0`. Both builders now count the same
+  merged rows; the curve stays the broker's and the note says which is which.
+* **The public payload's reader was claiming more than the payload did.** The landing-page bar rendered a
+  green pulsing `Live data` badge unconditionally, over a row of em dashes, and its label `Total trades`
+  now has to mean closed trades. It reads `Closed trades` + `Equity samples` as two columns and only claims
+  live data when a measurement is behind it (`equity_samples > 0`); a partial/older payload fails closed to
+  `Awaiting first sample`.
+* **An unreadable store is published as absent, not zero.** `_db_closed_trade_pnls()` returns `None` when
+  the read failed, `_db_trade_count()` inherits that, and both response builders publish `total_trades:
+  null` with a note naming the failure. Live evidence: the first attempt at the workflow check inserted rows
+  in a text format the `DATETIME` column cannot read back, and the endpoint answered
+  `total_trades: null` + "The closed-trade store could not be read, so the record is not measured" instead
+  of a fabricated 0 — the pre-fix code would have answered `0`, i.e. "no trades".
+* **`max_drawdown_pct` is `null` when there is no curve to measure** (an empty curve published `0.0`, which
+  reads as a measurement of a flat account).
+
+**Correction to this plan's acceptance test.** The pre-existing
+`tests/unit/test_public_performance_counts_closed_trades.py` measured the same property from the curve
+(`_with_opening_balance()` makes N trades produce N returns) and kept asserting `total_trades == 1` for one
+trade with no store injected. Its intent — the page's count must equal the trades the app records — is
+preserved; its *fixtures* now inject the trade P&Ls (`closed_trade_pnls=`), because "one point per trade"
+holds in one of `_load_equity_curve()`'s four branches and the flat-baseline branch published
+`total_trades: 1, win_rate: 0.0` for an account that had never traded.
 
 ---
 
@@ -487,6 +517,7 @@ real money.
 |---|---|---|---|
 | WP-01 | `hooks/useApi.ts` `send()` takes `signal` + `hubContext` and puts `hub_context` in the body; `components/ai/AIChat.tsx` non-stream branch owns an `AbortController` (`streamAbortRef`, `setCanCancel(true)`) | `frontend/src/test/chat_send_carries_context_and_abort.test.ts` — 4/4 pass; **injected defect:** both source files reverted to `b26ec0a` → 2 failed / 2 passed, then restored and verified by `sha256sum -c`. `npx tsc --noEmit` clean; `npm run build` completes (it fails at `b26ec0a` with TS2345 at `AIChat.tsx:344-345`). Commit `b0345e7`, pushed. | **LANDED** |
 | WP-03 | `database/models.py` `Follow` + migration `e7f8a9b0c1d2`; `social/profiles.py` `ProfileStore` / `FollowStore`; `api/profiles.py` one `PublicProfile` builder, persistent `PUT /me`, relation-backed counters, 404/503 refusals; `pages/Profile.tsx` canonical names, sub-collection fetches, absent-not-zero stats | `tests/unit/test_profile_contract_and_follows.py` 16/16; **negative control** with `api/profiles.py` reverted to `b26ec0a` → 1 failed / 14 errors, and a live pre-fix client: follow of a ghost id `200 {"followed": true}`, two follows counted 3, real account id → 404. Frontend `profile_reads_the_contract_it_is_sent.test.tsx` 11/11; **negative control** (pre-fix page + pre-fix payload) rendered `a[href="/profile/undefined"]` and `Invalid Date`. Live dev-stack walk: `is_following` false→true→false, anonymous `null`, PUT /me read back from SQLite, ghost follow 404 with no counter change, `country: ""` → 422. Also `test_profile_avatar_upload` 3/3, `test_api_endpoint_doc_is_generated` 10/10 after regenerating the doc, `pages_register_profile_watchlist` 58/58, `tsc` clean, `npm run build` ok, `doc_metrics --check` 0 drifted. Commit `c29c5de`, pushed. | **LANDED** |
+| WP-04 | `api/performance.py`: `PublicPerformance` gains `equity_samples`, `total_trades`/`win_rate`/`max_drawdown_pct` become `int\|None`/`float\|None`; new `_db_closed_trade_pnls()` (None = store unreadable, `[]` = readable and empty); `_db_trade_count()` inherits it; `_compute_public_stats(curve, closed_trade_pnls=_UNSET)`; `GET /api/performance/account` counts the same merged rows `/api/trading/trades` lists. `pages/LandingPage.tsx`: `Closed trades` + `Equity samples` columns, `Live data` badge requires a measured sample, `title` carries the payload note | `tests/unit/test_public_stats_count_trades_not_samples.py` (10) + `test_account_performance_counts_the_same_trades.py` (7) + revised `test_public_performance_counts_closed_trades.py` (9) → **26 pass**. **Negative control:** `api/performance.py` reverted to `5ccfe49` → 16 failed / 1 passed, restored and verified with `sha256sum -c`. Live workflow check `/tmp/wp04_live2.py` (trader login, 3 synthetic closed trades written **through the ORM**, dev `hopefx.db`): pre-fix-style flat baseline published `1 trade/win_rate 0.0` → now `0/None`; with trades `total_trades == 3 == len(/api/trading/trades?status=closed)` and `win_rate 66.7`, agreeing with an independent `SELECT COUNT(*) WHERE status='CLOSED'`; `/api/performance/account` agrees (3); rows removed, all counts back to 0. Store-unreadable path measured live (`total_trades: null` + "could not be read", not 0). Frontend `landing_stats_name_their_units.test.tsx` 5/5; **negative control** rendering the pre-fix page with the pre-fix payload printed `bar row = "Total trades138" | 'Live data' badges = 1 | 'Equity samples' labels = 0`. Related suites 230 passed / 1 skipped; `docs/API_ENDPOINTS.md` regenerated (1 row); `tsc` clean; `npm run build` ok; `doc_metrics --check` 0 drifted. Commit `53bdd6d`, pushed. | **LANDED** |
 | WP-02 | `pages/Portfolio.tsx` tri-state figures (`measured()`, `StatTile.measured`, `data-measured`, "Not measured" title), percent fields formatted in the endpoint's own units, CVaR signed as a loss; `components/charts/EquityCurveChart.tsx` header stops defaulting Return/Max DD to `0`, drops range-blind precedence and the two hard-coded hexes | `frontend/src/test/portfolio_shows_absent_not_zero.test.tsx` — 6 tests, 6/6 pass. **Injected defect:** both source files reverted to `b26ec0a` → **6 failed / 0 passed**, restored and verified by `sha256sum -c`, then 6/6 again. Neighbouring suites re-run green: `pages_portfolio_performance` 36/36, `metric_drilldown` 11/11. `python scripts/doc_metrics.py --check` → 13 documents · 39 figures · **0 drifted**. Commit `ba3b0cf`, pushed. | **LANDED** |
 
 ---
