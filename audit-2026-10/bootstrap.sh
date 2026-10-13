@@ -239,6 +239,42 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   # Frontend halves that belong to the repairs above:
   (cd frontend && npx vitest run src/test/journal_absence_is_not_a_zero.test.tsx)
   (cd frontend && npx vitest run src/test/audit_progress_shows_the_artifacts.test.tsx)
+  # F-84 (the step-up surface): the operator's side of the biometric authorization,
+  # with the emulated path labelled and the frame source gated on the deployment's
+  # own flag. Its deliberate-defect round mutates the page in a disposable worktree
+  # and runs these same controls there — including the two that matter most (frames
+  # substituted where the deployment disabled the emulated path, and the proof
+  # presented as an approval_ref).
+  (cd frontend && npx vitest run src/test/step_up_authorization_page.test.tsx)
+  .venv/bin/python audit-2026-10/inject_f84_defects.py
+  # F-86 (a refreshed superadmin token kept its second-factor claim): the evidence
+  # moved from the access token — which a rotation replaces — to the session, and
+  # the cheap derivation (`bool(user.totp_enabled)`) is refused by a control. The
+  # migration that adds the column is guarded per column like its siblings.
+  .venv/bin/python -m pytest tests/unit/test_a_refreshed_token_keeps_its_second_factor_claim.py -q
+  .venv/bin/python -m pytest tests/unit/test_migrated_schema_matches_models.py -q
+  .venv/bin/python audit-2026-10/inject_f86_defects.py
+  # F-87 (a challenge with no scope crashed the route): found by driving the F-84
+  # page end-to-end, fixed by naming the field, and the step-up suite's injector now
+  # counts an injected ERROR as caught (MC-17) — so run the whole round.
+  .venv/bin/python -m pytest tests/unit/test_step_up_authorization_is_bound_per_action.py -q
+  .venv/bin/python audit-2026-10/inject_step_up_defects.py
+  # The reachability measurement must be re-run when a screen starts calling new
+  # routes: the artifact is compared to a live run by its suite, so a stale figure
+  # fails rather than shipping. --write updates it; without it the run only reports.
+  .venv/bin/python audit-2026-10/write_route_reachability.py --write
+  .venv/bin/python -m pytest tests/unit/test_write_route_reachability_is_measured.py -q
+  .venv/bin/python audit-2026-10/inject_reachability_defects.py
+
+The F-84 surface also has a **browser end-to-end check** — the page driven against a
+running server, with a proof actually minted. It needs the superadmin's enrolled TOTP
+secret and a live process serving the built SPA:
+  .venv/bin/python -c "import pyotp,pathlib;print(pathlib.Path('/tmp/superadmin_totp_secret').read_text().strip())"  # or enrol one through /api/v1/auth/2fa/setup + /2fa/confirm
+  SUPERADMIN_TOTP_SECRET=<that secret> \
+    STEP_UP_EVIDENCE=audit-2026-10/design/f84-browser-end-to-end.json \
+    node audit-2026-10/browser/step-up-page-render.mjs
+22/22 checks, and the deployment it runs against is labelled (HOPEFX_STEP_UP_EMULATED=1
+means every proof in the run is emulated evidence).
 
 Integration tests need a Redis-protocol server. With a real one:
   redis-server --port 6379

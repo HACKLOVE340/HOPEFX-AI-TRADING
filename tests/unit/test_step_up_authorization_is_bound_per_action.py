@@ -1156,3 +1156,71 @@ def test_the_step_up_routes_are_reachable_in_the_assembled_app(monkeypatch):
         unclaimed = client.get("/api/superadmin/step-up/no-such-route-4f2a")
         assert unclaimed.status_code in (404, 405), unclaimed.text[:200]
         assert unclaimed.status_code != 401, "the catch-all must not answer 401, or the checks above prove nothing"
+
+
+# ── Control: the scope is part of the binding, so it is required ─────────────
+#
+# F-87, reproduced against the running platform while driving the F-84 page:
+#
+#     POST /api/superadmin/step-up/challenge
+#     {"action":"trading.close_position","parameters":{"account_id":"acct_review","size":0.25}}
+#     → 500 {"error":"Internal server error"}
+#
+# The traceback ended in `core/ai_tool_permissions.authorization_binding_hash:
+# ValueError: scope is required`. The schema says `scope` is optional (default
+# `""`), the interpreter of that schema cannot accept it, and the disagreement
+# was reported as an unhandled crash in the middleware stack — the operator sees
+# "Internal server error" for a request that was simply incomplete, and nothing
+# in the response names the field to supply.
+#
+# The scope is not decoration: it is one of the four fields in the authority
+# tuple the digest covers, so a challenge without one could not be bound to the
+# account the operation applies to. It is required, and it is now refused by
+# name — the same fail-closed shape as the parameters check beside it.
+
+
+def test_a_challenge_with_parameters_and_no_scope_is_refused_by_name(monkeypatch, tmp_path):
+    client = _client(monkeypatch, tmp_path)
+    response = client.post(
+        "/api/superadmin/step-up/challenge",
+        json={"action": ACTION, "parameters": {"account_id": "acct_review", "size": 0.25}},
+    )
+
+    assert response.status_code == 400, (
+        f"a request with no scope answered {response.status_code}: {response.text[:300]}"
+    )
+    assert "scope is required" in response.text, response.text[:300]
+    assert "Internal server error" not in response.text
+
+
+def test_a_whitespace_scope_is_refused_the_same_way(monkeypatch, tmp_path):
+    """`"   "` strips to the same nothing, and must not reach the digest."""
+    client = _client(monkeypatch, tmp_path)
+    response = client.post(
+        "/api/superadmin/step-up/challenge",
+        json={"action": ACTION, "scope": "   ", "parameters": {"account_id": "acct_review"}},
+    )
+
+    assert response.status_code == 400, response.text[:300]
+    assert "scope is required" in response.text
+
+
+def test_a_challenge_with_a_scope_is_still_issued_and_bound_to_it(monkeypatch, tmp_path):
+    """The control in the other direction: the guard must not refuse everything.
+
+    The returned binding is asserted against the digest the executors recompute,
+    which is the reason the scope cannot be optional: leave it out of the
+    challenge and the proof would bind a different tuple than the operation.
+    """
+    client = _client(monkeypatch, tmp_path)
+    scope = "acct_review"
+    parameters = {"account_id": scope, "size": 0.25}
+    response = client.post(
+        "/api/superadmin/step-up/challenge",
+        json={"action": ACTION, "scope": scope, "parameters": parameters},
+    )
+
+    assert response.status_code == 200, response.text[:300]
+    body = response.json()
+    assert body["scope"] == scope
+    assert body["binding_hash"] == authorization_binding_hash(ACTION, parameters, "operator-a", scope)

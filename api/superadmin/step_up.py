@@ -259,6 +259,22 @@ async def create_challenge(
                     "exact operation, and an operation with no parameters is not one"
                 ),
             )
+        # F-87: the schema says `scope` is optional, the interpreter of that
+        # schema cannot accept an empty one — `authorization_binding_hash`
+        # includes it in the authority tuple — and the disagreement reached the
+        # middleware stack as `ValueError: scope is required`, answered 500
+        # `{"error":"Internal server error"}`. An operator reading that had no
+        # way to know which field to supply. The scope is required for the same
+        # reason the parameters are: without it the challenge would bind a
+        # different tuple than the executing route re-derives.
+        if not scope:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "scope is required when no intervention_id is given: the binding digest covers the account "
+                    "the operation applies to, and a challenge without one is refused rather than bound to nothing"
+                ),
+            )
     try:
         return step_up_service().issue_challenge(
             user_ref=user.sub,

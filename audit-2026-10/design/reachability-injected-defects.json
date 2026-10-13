@@ -1,9 +1,9 @@
 {
   "harness": "audit-2026-10/inject_reachability_defects.py",
   "suite": "tests/unit/test_write_route_reachability_is_measured.py",
-  "at": "2026-10-13T15:14:35.822499+00:00",
+  "at": "2026-10-13T22:31:44.255950+00:00",
   "worktree": "/tmp/reachability-injection-worktree",
-  "injected": 7,
+  "injected": 8,
   "survived": [],
   "bad": 0,
   "verdict": "PASS",
@@ -30,8 +30,20 @@
       "result": "CAUGHT",
       "failed_tests": [
         "test_it_can_find_a_call_site_and_can_say_no",
+        "test_a_call_to_a_longer_path_is_not_a_call_to_its_prefix",
         "test_the_live_scan_reports_mentions_at_all",
         "test_the_rules_do_not_swallow_the_two_factor_enrolment_gap",
+        "test_the_committed_artifact_matches_a_live_run"
+      ]
+    },
+    {
+      "label": "a call to a longer path counts as a call to its prefix",
+      "expected": [
+        "test_a_call_to_a_longer_path_is_not_a_call_to_its_prefix"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_call_to_a_longer_path_is_not_a_call_to_its_prefix",
         "test_the_committed_artifact_matches_a_live_run"
       ]
     },

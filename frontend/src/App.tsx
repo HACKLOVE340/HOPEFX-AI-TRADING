@@ -134,6 +134,7 @@ const Academy             = React.lazy(() => import('./pages/Academy'));
 const AdminPanel        = React.lazy(() => import('./pages/AdminPanel'));
 const AuditLog          = React.lazy(() => import('./pages/AuditLog'));
 const AuditProgress     = React.lazy(() => import('./pages/AuditProgress'));
+const StepUpAuthorization = React.lazy(() => import('./pages/StepUpAuthorization'));
 const SecurityDashboard = React.lazy(() => import('./pages/SecurityDashboard'));
 const AutoHealDashboard = React.lazy(() => import('./pages/AutoHealDashboard'));
 const Observability = React.lazy(() => import('./pages/Observability'));
@@ -699,6 +700,11 @@ const AppShell: React.FC = () => {
             {/* The audit's own progress: every finding, review surface, captured
                 frame and injected-defect harness, read from the artifacts. */}
             <Route path="/audit-progress" element={wrap(adminOnly(<AuditProgress />))} />
+            {/* Step-up authorization: the operator's side of the mechanism that
+                replaces the session as proof of presence. Superadmin-only, because
+                every route behind it requires a superadmin with a verified second
+                factor — the page would render nothing but 403s for anyone else. */}
+            <Route path="/step-up"       element={wrap(superAdminOnly(<StepUpAuthorization />))} />
             <Route path="/audit-log"    element={<Navigate to="/audit" replace />} />
             <Route path="/backtest"     element={<Navigate to="/ai-strategy" replace />} />
             <Route path="/security"     element={wrap(adminOnly(<SecurityDashboard />))} />

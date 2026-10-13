@@ -41,6 +41,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    text,
 )
 from sqlalchemy.orm import relationship
 
@@ -165,6 +166,15 @@ class UserSession(Base):
     is_revoked = Column(Boolean, default=False)
     # Updated on each authenticated request to track real session activity.
     last_active_at = Column(DateTime, nullable=True)
+    # Whether *this session's* login completed a second factor (F-86).
+    #
+    # The claim has to live on the session, not only on the access token: a
+    # rotation replaces the token, and a session that proved a TOTP code keeps
+    # proving it for as long as the session lives. Non-nullable with a false
+    # default so a row written before this column existed — or by an older
+    # deployment during a rolling upgrade — reads as *not verified* rather than
+    # as null-means-verified (fail closed, and unmeasured is not a yes).
+    two_factor_verified = Column(Boolean, nullable=False, default=False, server_default=text("0"))
 
     user = relationship("User", back_populates="sessions")
 

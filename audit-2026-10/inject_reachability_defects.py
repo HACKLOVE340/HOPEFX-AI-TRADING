@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -32,6 +33,11 @@ NEW_FILES = [
     "audit-2026-10/source/write-route-reachability.json",
     TEST_FILE,
 ]
+
+#: Paths never overlaid from the working tree: build output, dependencies and
+#: logs are large, are not read by the measurement, and would make the overlay
+#: slower than the run it exists to isolate.
+SKIP_PARTS = {".venv", "node_modules", "__pycache__", "static", "dist", "build", "logs", ".git"}
 
 AUTH_RULE = '(r"^/api/(v\\d+/)?auth/(login|logout|register|refresh|password|verify|token)"'
 AUTH_RULE_BROAD = '(r"^/api/(v\\d+/)?auth/(login|logout|register|refresh|2fa/|password|verify|token)"'
@@ -60,6 +66,16 @@ INJECTIONS: list[tuple[str, str, str, str, list[str]]] = [
         ["test_it_can_find_a_call_site_and_can_say_no"],
     ),
     (
+        # Found while measuring F-84: without the boundary, a call to a longer
+        # path satisfies the shorter route inside it, and the instrument
+        # overstates coverage. The control named below was written for it.
+        "a call to a longer path counts as a call to its prefix",
+        "audit-2026-10/write_route_reachability.py",
+        '    return re.compile("".join(parts) + _PATH_BOUNDARY)',
+        '    return re.compile("".join(parts))',
+        ["test_a_call_to_a_longer_path_is_not_a_call_to_its_prefix"],
+    ),
+    (
         "a broad auth rule swallows the 2FA enrolment gap again",
         "audit-2026-10/write_route_reachability.py",
         AUTH_RULE,
@@ -83,7 +99,7 @@ INJECTIONS: list[tuple[str, str, str, str, list[str]]] = [
     (
         "the committed artifact disagrees with a live run",
         "audit-2026-10/source/write-route-reachability.json",
-        '  "unreferenced_anywhere": 181,',
+        'RE:^  "unreferenced_anywhere": \\d+,$',
         '  "unreferenced_anywhere": 155,',
         ["test_the_committed_artifact_matches_a_live_run"],
     ),
@@ -104,14 +120,65 @@ def git(*args: str) -> None:
     subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True)
 
 
+def _overlay_paths() -> list[str]:
+    """Every file the working tree has and HEAD does not (or has differently).
+
+    The measurement reads the *working tree* — the tool, the artifact and every
+    front-end source. A worktree of HEAD alone therefore measures a different
+    tree than the one the artifact describes, which the baseline run correctly
+    refuses (`test_the_committed_artifact_matches_a_live_run` went red the first
+    time a front-end page was added under an uncommitted change). So the overlay
+    is derived from git rather than from a hand-kept list that goes stale the
+    moment a new file joins the measurement.
+    """
+    out = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    paths: list[str] = []
+    for line in out.splitlines():
+        rel = line[3:].strip().strip('"')
+        if not rel or rel.endswith("/"):
+            continue
+        if any(part in SKIP_PARTS for part in Path(rel).parts):
+            continue
+        if (ROOT / rel).is_file():
+            paths.append(rel)
+    return sorted(set(paths))
+
+
+def _locate(source: str, old: str, new: str) -> tuple[int, str]:
+    """Apply one edit; return (how many anchors matched, the mutated text).
+
+    An anchor may be a literal, or `RE:<pattern>` for an edit whose subject
+    changes as the repository does. The one such edit here flips a *count* in the
+    committed artifact: pinned literally to `181`, it went ANCHOR MISS the first
+    time the count moved to 177 — correctly reported rather than silently
+    passing, but the harness then proved nothing about that injection. A count
+    anchor is stale by design, so it is expressed as a pattern.
+    """
+    if old.startswith("RE:"):
+        pattern = re.compile(old[3:], re.MULTILINE)
+        mutated, hits = pattern.subn(new, source, count=1)
+        return hits, mutated if hits else source
+    hits = source.count(old)
+    return hits, source.replace(old, new, 1) if hits == 1 else source
+
+
 def build_worktree() -> None:
     if WORKTREE.exists():
         git("worktree", "remove", "--force", str(WORKTREE))
     git("worktree", "add", "--detach", str(WORKTREE), "HEAD")
-    for rel in NEW_FILES:
+    for rel in sorted(set(NEW_FILES) | set(_overlay_paths())):
+        source = ROOT / rel
+        if not source.is_file():
+            continue
         target = WORKTREE / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / rel, target)
+        shutil.copy2(source, target)
 
 
 def run_tests() -> tuple[int, list[str]]:
@@ -153,12 +220,13 @@ def main() -> int:
         for index, (label, rel, old, new, expected) in enumerate(INJECTIONS, 1):
             path = WORKTREE / rel
             source = originals[rel]
-            if source.count(old) != 1:
-                print(f"[{index:2}] ANCHOR MISS ({source.count(old)}x)  {label}")
+            hits, mutated = _locate(source, old, new)
+            if hits != 1:
+                print(f"[{index:2}] ANCHOR MISS ({hits}x)  {label}")
                 survived.append(label)
                 results.append({"label": label, "expected": expected, "result": "ANCHOR MISS"})
                 continue
-            path.write_text(source.replace(old, new, 1))
+            path.write_text(mutated)
             code, failed = run_tests()
             caught = any(any(name in f for f in failed) for name in expected)
             results.append(

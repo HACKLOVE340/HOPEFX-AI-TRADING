@@ -60,14 +60,16 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 26 | **WP-10 (backend + review surface)** saved views, and the counts-match-the-scope rule | **LANDED 2026-10-13** · surface built and traversed (**61/61**, 15 injected defects all caught) · UI half AWAITS YOUR VERDICT | `persistence/saved_view_store.py` + `api/saved_views.py` (new): per-user views, revision-checked, validated at write time, 404 for another account's id. `GET /api/trading/orders` filters in one scope and echoes `applied_filters`/`scope`/`total_unfiltered`. 19 tests, **9 injected defects, 9 failures**. |
 
 | 27 | **F-77** the pre-trade gate's decision is not retrievable for the order it permitted or refused | **FIXED 2026-10-13** | `_apply_risk_checks()` ran the gates inline, wrote `logger.debug` on a pass, answered 403 on a breach, and left no readable record either way. Now every gate appends what it decided to a run that is written to an append-only ledger before the broker is asked, and two reads answer for it: `GET /api/trading/orders/{order_id}/risk-decision` and `GET /api/trading/risk-decisions/{decision_id}` (the id travels on the refusal's `X-Risk-Decision` header, because a refused order has no order id). **30 controls**, **16 injected defects, 16 failures** — the reachability assertion was added by the verification pass, together with its injection. |
-| 29 | **F-79** 181 write routes have no call site anywhere in the front end, and the number had never been measured | **MEASURED 2026-10-13** · workstream open | The audit had been quoting a count ("~155 write routes with no screen reference") that nothing in the tree produced. `audit-2026-10/write_route_reachability.py` now derives it from the **assembled app** (every POST/PUT/PATCH/DELETE, deduplicated by method+path) and the front-end sources: **519 write routes · 326 called from the front end · 8 mentioned only (a comment is not a call) · 4 headless by a named rule · 181 unreferenced anywhere**. Among them, `/auth/2fa/setup`, `/auth/2fa/confirm` and `/auth/2fa/disable` have **no caller and no screen** — an operator cannot enrol the second factor that F-78's step-up requires. 9 controls, self-test, and 7 injected defects → 7 caught, `bad: 0`. |
+| 29 | **F-79** 177 write routes have no call site anywhere in the front end, and the number had never been measured | **MEASURED 2026-10-13** · workstream open | The audit had been quoting a count ("~155 write routes with no screen reference") that nothing in the tree produced. `audit-2026-10/write_route_reachability.py` now derives it from the **assembled app** (every POST/PUT/PATCH/DELETE, deduplicated by method+path) and the front-end sources: **519 write routes · 328 called from the front end · 10 mentioned only (a comment is not a call) · 4 headless by a named rule · 177 unreferenced anywhere** — re-measured for F-84, whose new screen calls four of them, and corrected by MC-16, which found the matcher counting a call to a longer path as a call to its prefix. Among the remainder, `/auth/2fa/setup`, `/auth/2fa/confirm` and `/auth/2fa/disable` have **no caller and no screen** — an operator cannot enrol the second factor that F-78's step-up requires. 10 controls, self-test, and 8 injected defects → 8 caught, `bad: 0`. |
 | 28 | **F-78** the highest-risk superadmin actions could only be authorized by a session that was already 2FA-verified at login | **FIXED 2026-10-13** | A session is stealable and a request is replayable: `require_superadmin_2fa` proves *someone* completed TOTP at some point, not that the operator is present now, nor that the submitted action is the one that was authorized. Now an action can be authorized by a **fresh, single-use proof bound to the session and to the exact operation** — face plus the account's own TOTP, re-proved at the action — with the dual-control approval retained as the other path. `HOPEFX_STEP_UP=off\|either\|enforce` (default `either`); an unreadable value fails closed to `enforce`. **49 controls**, **30 injected defects, 30 failures**; the emulated matcher's false-accept behaviour is *measured and labelled emulated*, and the runbook documents every named refusal. |
 | 30 | **F-80** the audit's own work was invisible in the platform it audits | **FIXED 2026-10-13** | The owner's complaint, verbatim: *"it shows the same work exactly the same thing … it doesn't show all the progress"*. Every review surface, captured frame and evidence file lived under `docs/` and `audit-2026-10/` with nothing in the running app linking to any of it, so the platform looked identical whichever way the audit had gone. Now the application serves them: `/review/` (no session needed), `/audit-progress` inside the app, and an item on the Operations hub — **29 findings, 3 review surfaces, 10 frames, 3 harnesses and 7 measured runs**, read from the artifacts rather than retyped. **21 backend controls, 6 page controls, 11 injected defects → 11 caught, 19/19 browser checks** (the rounds grew when F-85 was found through this page — see row 35). |
 | 31 | **F-81** the live WS broadcasters were never stopped, and restarted during shutdown | **FIXED 2026-10-13** | `start_broadcasters()` had no counterpart and `_broadcaster_done_callback` restarted anything that ended *un-cancelled* — including during shutdown, where a task created after the loop's cancellation snapshot is a task nobody cancels. The visible cost was a `TestClient` teardown that sat for **120 s** instead of returning, and a deployment whose `SIGTERM` grace is spent waiting for tasks that will not stop. Found while repairing F-33; the repair is `stop_broadcasters()`, wired into the app's own shutdown. |
 | 32 | **F-82** the default rate limit metered static files, so browsing throttled the operator | **FIXED 2026-10-13** | `GLOBAL_DEFAULT_RATE` is 120 requests/minute **per caller** and the middleware applied it to every path: the SPA's JavaScript chunks, stylesheets, fonts and every image a screen renders. The audit's own browser checks had been working around it (`RATE_LIMIT_DEFAULT_ENABLED=false`) — a product defect recorded as a testing note. Now a file served from disk does not spend the budget; an API route that *produces* an image still does. |
 | 33 | **F-83** every shutdown logged a "trading engine stop error" that never happened | **FIXED 2026-10-13** | Two classes named `HOPEFXBrain` exist; only one exposes `stats`. The engine read `self._brain.stats` unguarded in `stop()`'s last line and in its status snapshot, so a deployment running the other brain logged `Trading engine stop error: 'HOPEFXBrain' object has no attribute 'stats'` on every shutdown — a stop that had **succeeded**, reported as a failure, burying the message that would have reported a real one. |
-| 34 | **F-84** the operator cannot step up from the platform: the biometric authorization has no front end | **OPEN 2026-10-13 — fix in progress on this branch** | The mechanism that replaces 2FA-plus-approval for the highest-risk actions exists, is wired to an action, and had zero references in any front end — so the proof could not be minted, and the operator could not authorize the action by face in the running app. |
+| 34 | **F-84** the operator could not step up from the platform: the biometric authorization had no front end | **FIXED 2026-10-13** | The mechanism that replaces 2FA-plus-approval for the highest-risk actions existed, was wired to an action, and had zero references in any front end — so the proof could not be minted and the action could not be authorized by face in the running app. Now `/step-up` is the operator's side of it end to end — policy before the attempt, enrolment, a challenge bound to one named operation, frames plus the account's second factor, the single-use proof, the per-attempt ledger, and the operation it authorizes — with the emulated matcher labelled emulated everywhere and the browser-side emulated frame source offered only where the deployment enabled it. **13 page controls, 7 injected defects → 7 caught**, and the audit's own instrument moved: the write routes the page calls took `called from the front end` from 326 to **328** and left `unreferenced` at **177** — see row 29 and MC-16. |
 | 35 | **F-85** one artifact's verdict shape took the whole register page down | **FIXED 2026-10-13** | `f33-readiness-live.json` states `verdict` as a *mapping* of per-instance checks. Read as if it were a string it reached two readers at once: the server-rendered table printed it as one 2 216 px unbroken word (sideways scroll at 1440) and the React page replaced the whole register with its error boundary (`Minified React error #31 … object with keys {url_live, url_dead}`) — the "it doesn't show anything" complaint one level down, found by re-running the browser check in a rebuilt sandbox. Now every verdict is normalised where it is read, the pill is derived from what the file states, and a structural control forbids *any* non-scalar reaching a rendered field. 21 backend controls + 6 frontend, 11 injected defects → 11 caught. |
+| 36 | **F-86** a refreshed superadmin token silently lost its second-factor claim | **FIXED 2026-10-13** | Reproduced against the running platform: `POST /api/v1/auth/login` with a valid TOTP code answers a token with `two_factor_verified: true`; `POST /api/v1/auth/refresh` answers `false`; the rotated token then meets **403** *"Superadmin nuclear operations require 2FA verification. Log in again with a valid TOTP code"* on every `require_superadmin_2fa` route. The SPA rotates on a timer, so a superadmin was locked out of the nuclear surfaces minutes after proving the factor, and told to repeat what they had just done. The claim lived in the access token, and a rotation replaces the access token. **Repaired:** the evidence belongs to the *session* — `user_sessions.two_factor_verified` (migration `b0c9d8e7f6a5`, non-nullable, default false so every older row fails closed) records it at login, `AuthService.refresh` carries it onto the rotated token **and** the rotated session row, and demotes it when the account has since turned the factor off. `bool(user.totp_enabled)` — the cheap derivation — is refused by a control: it reads the account's setting where the evidence is the session's proof. **Measured live after the fix:** login → refresh → second rotation all carry the claim and `GET /api/superadmin/step-up/status` answers **200** on each. 8 controls, 4 injected defects, 4 caught (`design/f86-injected-defects.json`). |
+| 37 | **F-87** a challenge with no scope crashed the route instead of being refused | **FIXED 2026-10-13** | Found by driving the F-84 page end-to-end against the running platform: `POST /api/superadmin/step-up/challenge` with parameters and no `scope` answered **500** `{"error":"Internal server error"}` — the traceback ending in `core/ai_tool_permissions.authorization_binding_hash: ValueError: scope is required`. The schema declares `scope` optional (`default=""`); the binding digest cannot accept an empty one, because the scope is one of its four fields. An operator saw a server error for an incomplete request, with nothing naming the field to supply, and the page had been built against the schema (so it sent `scope: ''` by default). **Repaired:** the route requires the scope when no `intervention_id` supplies one from the ledger, and refuses it by name at **400** in the same shape as the parameters check beside it; the page gates its request button on a scope, says why, and carries a labelled field. 3 controls added to the step-up suite; injection 31 → caught (`design/step-up-injected-defects.json`). |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -1094,7 +1096,42 @@ click sweep is inferred from those two facts and labelled as such · **Blocked b
 
 ---
 
+## MC-16 — The reachability instrument counted a call to a longer path as a call to its prefix
+
+**Class:** measurement correction (the instrument's own defect) · **Found 2026-10-13 while measuring F-84.**
+
+- **What was wrong.** `write-route-reachability.py` compiled each route's path into a pattern with no
+  trailing boundary, so the substring matched inside a longer call. The page that calls
+  `/superadmin/trading/interventions/{id}/execute` was counted as calling
+  `/superadmin/trading/interventions` as well: **one call site, credited to two routes.** Two false
+  positives were already in the committed artifact — `POST /superadmin/rate-limits` and
+  `POST /trading/order` — each "called" only because its text appears inside a longer path.
+- **How it surfaced.** The number was re-measured for F-84 and the step-up routes moved by one *more*
+  than the page's own call sites could explain; the extra one was the prefix of the execute URL. The
+  direction of the error is the dangerous one for an audit: it **overstated** coverage, so the gap
+  looked smaller than it was.
+- **Correction.** A match must end at a path boundary — not another `/`, not a word character, not a
+  hyphen — so a query string, a closing quote or the end of the file still count, and a longer path does
+  not. Status changes measured on 2026-10-13: `superadmin/rate-limits` called → **unreferenced**,
+  `trading/order` called → **mentioned**, `superadmin/trading/interventions` → **mentioned** (it appears
+  as text in the page's doc comment). Totals after the fix and after F-84's four new call sites:
+  **519 routes · 328 called · 10 mentioned · 4 headless · 177 unreferenced**.
+- **Control.** `test_a_call_to_a_longer_path_is_not_a_call_to_its_prefix` asserts all three directions
+  (a longer path, a hyphenated sibling, the route itself, and the route with a query string), and
+  injection 3 in `inject_reachability_defects.py` removes the boundary and the suite goes red — 8 injected,
+  8 caught. The injection harness also gained `RE:` anchors: a *count* pinned literally (`181`) went ANCHOR
+  MISS the moment the count moved, correctly reported rather than silently passing, but it proved nothing,
+  so a moving subject is now expressed as a pattern.
+
 ## Measurement corrections (not new defects)
+
+- **MC-17 — an injected defect that makes a control *raise* was scored as SURVIVED.** Two harnesses read
+  pytest's short summary and kept only lines beginning `FAILED `, so an injection whose effect is an unhandled
+  exception — F-87's, a `ValueError` out of `authorization_binding_hash` — left `failed` empty and was reported as
+  a surviving defect. Both now count `ERROR ` lines as caught; the baseline check still fails a worktree whose
+  baseline is broken for either reason. The direction of this error is the dangerous one: it says the controls are
+  not checking what they claim at exactly the moment they stopped the run. **Evidence:** injection 31 of
+  `design/step-up-injected-defects.json`, run with and without the fix to the parser.
 
 - **MC-1 — the "fresh vs in-app" divergence figures are retracted.** The pre-reset run recorded large
   differences between a fresh hard load and an in-app click (`/ai-core` 370 vs 6 876 chars, `/home`
@@ -1968,7 +2005,8 @@ The test asserted that the approval-persistence revision *is* the head of the mi
 when it was written and false from the moment anything landed on top of it — WP-03's follows relation
 (`e7f8a9b0c1d2`) broke it earlier in this session, and F-49's journal snapshot columns (`a9b8c7d6e5f4`) kept it
 broken. The chain was never wrong: `scripts/ci/gate_i_migration_chain.py` reports **41 migrations forming a
-valid linear chain, root `1b0666c43575`, head `a9b8c7d6e5f4`**, and `alembic upgrade head` runs to completion
+valid linear chain, root `1b0666c43575`, head `b0c9d8e7f6a5`** (`a9b8c7d6e5f4` until F-86 added the session's
+second-factor column), and `alembic upgrade head` runs to completion
 (exit 0) on an empty database.
 
 **The fix.** The property the test meant is "this revision sits on the one chain that ends at head, and the chain
@@ -2820,7 +2858,8 @@ readings this produced, in order:
 |---|---|---|---|---|
 | any-reference scan (superseded) | 336 "referenced" | — | — | — |
 | call/mention split | 326 | 9 | 6 | 178 |
-| **after the two rule corrections** (final) | **326** | **8** | **4** | **181** |
+| after the two rule corrections | 326 | 8 | 4 | 181 |
+| after the F-84 screen and MC-16's boundary fix (current) | **328** | **10** | **4** | **177** |
 
 Each row accounts for all 519 routes. The second correction is the one that matters and is described below:
 six "headless" routes had included the 2FA enrolment family, which a broad auth rule was classifying away.
@@ -2831,11 +2870,11 @@ compared against a live run by its own test suite so a stale figure fails rather
 | reading | routes |
 |---|---|
 | write routes of the assembled app | **519** |
-| called from the front end (a call site exists) | **326** |
-| mentioned only — a comment or doc string, no caller | **8** |
+| called from the front end (a call site exists) | **328** |
+| mentioned only — a comment or doc string, no caller | **10** |
 | headless by a named rule, with the reason stated | **4** |
-| **no call site anywhere** | **189** (8 + 181) |
-| of which unreferenced even as text | **181** |
+| **no call site anywhere** | **187** (10 + 177) |
+| of which unreferenced even as text | **177** |
 
 The four headless-by-rule routes are named rather than hidden: the Stripe webhook and the TradingView
 webhook (the caller is a provider, not a person), and — after a correction — nothing else. **The first
@@ -2846,7 +2885,7 @@ matters more today than it did last week: F-78's step-up proof re-proves the acc
 operator whose account has no active secret cannot satisfy it. The rule was narrowed and a control now
 asserts it stays narrow (injection 3 re-broadens it and the suite fails).
 
-**The 181, by area** (first four path segments): `/superadmin` 15, `/monetization` 15, `/safe-platform` 15,
+**The 177, by area** (first path segment): `/monetization` 15, `/safe-platform` 15, `/superadmin` 11,
 `/ml` 10, `/custom-indicators` 9, `/admin` 9, `/portfolio` 9, `/replay` 7, `/nocode` 6, `/security` 5,
 `/trading` 5, `/mobile` 4, `/nuclear-strategy` 4, `/orders` 4, and a long tail — including
 `DELETE /api/v1/saved-views/{view_id}`, which **this session's own WP-10 backend** added: the store and the
@@ -3222,11 +3261,11 @@ live log · **Fixed 2026-10-13.**
   that states all checks true still gets `pass` because that is what it said. The artifacts are read, not
   judged.
 
-## F-84 — The biometric authorization cannot be used from the platform
+## F-84 — The biometric authorization cannot be used from the platform (fixed 2026-10-13)
 
-**Class:** confirmed gap (built capability with no caller) · **Confidence:** high, measured · **Opened
-2026-10-13; the fix is the next item on this branch.** Same class as F-79 (routes with no call site) and
-F-80 (the audit's own work invisible in the platform), found while verifying F-78 end to end.
+**Class:** confirmed gap (built capability with no caller) · **Confidence:** high, measured · **Opened and
+fixed 2026-10-13.** Same class as F-79 (routes with no call site) and F-80 (the audit's own work invisible
+in the platform), found while verifying F-78 end to end.
 
 - **Measurement (the whole claim, reproducible):**
   `grep -rln "step-up/\|step_up_proof\|stepUpProof" --include="*.ts" --include="*.tsx" --include="*.js"`
@@ -3248,9 +3287,134 @@ F-80 (the audit's own work invisible in the platform), found while verifying F-7
   present with the action; and the per-attempt ledger (`GET /step-up/attempts/{challenge_id}`) — the
   refusals named check by check, which is what makes a failed biometric at an institution auditable
   rather than mysterious. The emulated matcher path stays labelled emulated wherever it appears.
-- **Bounds of this entry:** it records the gap and the measurement. The fix, its controls and its
-  deliberate-defect round land on this branch as the next work item, and this section is updated when
-  they do — not left as a description of what should happen.
+- **Fix (2026-10-13).** `frontend/src/pages/StepUpAuthorization.tsx`, mounted at `/step-up` behind the
+  superadmin guard and listed on the Operations hub, in the order the mechanism actually runs: **(1)** the
+  deployment's policy before the attempt — mode with its three meanings, the matcher with its kind, the
+  factors required, the liveness floor, this account's enrolment, and `would_refuse_with` in the backend's
+  own words; **(2)** enrolment from the camera, refused by name where no matcher is configured rather than
+  offered as a button that cannot work; **(3)** a challenge bound to one named operation — the intervention
+  id when there is one, so the parameters are derived from the ledger the executing route re-derives from,
+  and a body naming a different action is refused; **(4)** frames (camera first, the labelled emulated
+  source only as a fallback **and only where the deployment enabled it**) plus the account's TOTP;
+  **(5)** the single-use proof reference with its binding and its matcher kind; **(6)** the per-attempt
+  ledger, rendering every factor, outcome and reason the backend recorded; and **(7)** the intervention
+  queue, so the proof can be *spent* — `POST …/execute` with `step_up_proof`, which is the thing the finding
+  said was impossible from the platform.
+- **The two things it refuses to do**, both asserted by controls and both injected: it never describes
+  itself as a production biometric (the frames are an 8×8 luminance downsample — an *emulated* feature
+  vector — and every appearance of the matcher or the proof says so), and it never invents a reading (an
+  unreachable policy is an outage, an unread ledger says unread, a refusal shows the failed checks by name).
+- **Evidence.** 13 controls (`frontend/src/test/step_up_authorization_page.test.tsx`, run by
+  `npx vitest run src/test/step_up_authorization_page.test.tsx`); **7 injected defects → 7 caught, 0
+  survived** (`audit-2026-10/inject_f84_defects.py`, evidence `audit-2026-10/design/f84-injected-defects.json`)
+  — including the two that matter most: the emulated frame source offered where the deployment disabled it,
+  and the proof presented as an `approval_ref`. The backend half was already proven by F-78's suite
+  (49 controls, 30 injections), which is why this fix needed no backend change.
+- **End-to-end, in the running platform (2026-10-13 23:1x).** `audit-2026-10/browser/step-up-page-render.mjs`
+  signs in as the superadmin (answering the account's own TOTP code), opens `/step-up`, enrols a reference from the
+  page, asks for a challenge bound to a named operation, captures frames, submits a **wrong** second factor, reads
+  the refusal and the ledger it wrote, then asks again and mints a proof: **22/22 checks, a proof minted live**
+  (`audit-2026-10/design/f84-browser-end-to-end.json`). Every step-up call in that run is 2xx except the deliberate
+  403. The proof's `matcher_kind` is `emulated` and the run says so.
+- **Two defects the page had, found only by driving it there.** The controls were green against the mocked axios
+  boundary; the live flow found both within minutes, and both are now controls of their own:
+  * **A request-level refusal claimed "Refused — 0 check(s) failed"** — the route answers an incomplete challenge
+    with a 400 carrying a *string* detail, and the page rendered the count anyway, which reads as *nothing was
+    wrong* about a refusal that was complete. The two shapes now say different things: *N check(s) failed* versus
+    *no check ran: the request itself was rejected*, followed by the backend's own sentence.
+  * **`'proof_id' in ledger.proof` threw on `null`** and React unmounted the page — the ledger's proof field is
+    `null` until one is minted, and the *fixture* had carried an object, so the null shape had never been rendered.
+    Caught by the browser check as a page with only its first card. The field is now narrowed before it is read.
+- **Measured consequence, by the audit's own instrument.** `audit-2026-10/write_route_reachability.py`:
+  `POST /superadmin/step-up/challenge`, `/enrol`, `/{challenge_id}/verify` and
+  `/trading/interventions/{id}/execute` moved from *unreferenced* to *called*; `called from the front end`
+  326 → **328**, unreferenced 181 → **177**.
+
+## F-86 — A refreshed superadmin token silently lost its second-factor claim
+
+Reproduced against the running platform, before any code was changed:
+
+| Step | Answer | Claim in the token |
+|---|---|---|
+| `POST /api/v1/auth/login` `{password, totp_code}` | **200** | `two_factor_verified: true` |
+| `POST /api/v1/auth/refresh` `{refresh_token}` | **200** | `two_factor_verified: false` |
+| `GET /api/superadmin/step-up/status` with the rotated token | **403** *"log in again with a valid TOTP code"* | — |
+
+The refresh endpoint is not optional machinery: `useApi.ts` rotates the access token on a timer, so this fired
+within minutes of a *successful* two-factor login. `require_superadmin_2fa` (the dependency on every nuclear
+route — kill switch, engine pause, risk limits, the step-up routes themselves) refuses a token without the claim,
+so the whole superadmin surface became unreachable while the operator was told to do the thing they had just done.
+The F-84 browser check met it as a page rendering an outage: its policy read answered 403, not because anything
+was down but because the token had been rotated.
+
+**Why it happened.** `AuthService.refresh` called `self._create_access_token(user)` with no second-factor
+argument. The claim existed only in the access token, and rotation replaces the access token — it could only ever
+have died on the first rotation.
+
+**The repair, and the shape that was rejected.** The evidence belongs to the *session*, which is the thing that
+actually completed the login:
+
+* `user_sessions.two_factor_verified` — migration `b0c9d8e7f6a5`, non-nullable with a `0` server default. Every
+  row written before this revision reads **not verified**: null-as-true would have handed a rolling upgrade a
+  window in which old sessions looked verified.
+* `AuthService.login` records `_totp_verified` on the session it opens; `_create_refresh_session` defaults the
+  parameter to `False`, so a caller that has not thought about the question writes a session that cannot claim a
+  factor it never proved.
+* `AuthService.refresh` reads `sess_row.two_factor_verified`, carries it onto the rotated token **and** the new
+  session row (so the second rotation keeps it too), and demotes it when `user.totp_enabled` is now false — the
+  evidence must outlive the token, not the factor.
+* **Rejected:** `two_factor_verified = bool(user.totp_enabled)`. It is cheaper and wrong: a session opened before
+  the account enrolled a factor would be promoted to verified by its own rotation, and a stolen refresh token from
+  that window would mint a "2FA-verified" superadmin token. `test_a_session_that_never_proved_the_factor_is_not_promoted`
+  fails for that derivation and passes for this one — which is the difference between a control and a comment.
+
+**Controls and evidence.** `tests/unit/test_a_refreshed_token_keeps_its_second_factor_claim.py` — 8 tests across
+four directions: carried (repeatedly), never invented, never inherited blind, demoted when the factor is turned
+off. `audit-2026-10/inject_f86_defects.py` injects 4 defects in a disposable worktree — the rotation drops the
+claim, the evidence is read from the account instead of the session, the rotated session stops recording it, the
+login stops recording it — **4 injected, 4 caught, 0 survived** (`design/f86-injected-defects.json`), with a green
+baseline.
+
+**Verified live, after the fix** (`2026-10-13`, uvicorn + built SPA, `HOPEFX_STEP_UP_EMULATED=1`): login, first
+rotation and second rotation all report `two_factor_verified: true`, and `GET /api/superadmin/step-up/status`
+answers **200** on each. The F-84 browser run that follows depends on this: its policy read was the 403 above.
+
+## F-87 — A challenge with no scope crashed the route instead of being refused
+
+Found by driving the F-84 page end-to-end, which the mocked-axios controls could not do:
+
+```
+POST /api/superadmin/step-up/challenge
+{"action":"trading.close_position","parameters":{"account_id":"acct_review","size":0.25}}
+→ 500 {"error":"Internal server error"}
+   … api/superadmin/step_up.py:263 create_challenge
+   … core/step_up.py:389 issue_challenge
+   … core/ai_tool_permissions.py:178 ValueError: scope is required
+```
+
+`ChallengeRequest.scope` is declared `Field(default="", max_length=256)` — optional. The binding digest cannot
+accept an empty one: `authorization_binding_hash` hashes `{action, parameters_hash, requester, scope}`, so a
+challenge without a scope would bind a different tuple than the executing route re-derives. The disagreement
+reached the operator as a generic 500 with nothing naming the field, and the F-84 page had been built against the
+schema, so it sent `scope: ''` by default and could not mint a proof on this platform at all.
+
+**Repaired.** The route requires the scope when no `intervention_id` supplies one from the ledger, and refuses it
+by name at **400** — the same shape as the parameters check beside it — rather than reaching the digest. The
+intervention branch already refused a ledger whose request event names no account (`409`, in
+`_derived_parameters`), which is why only one branch had the hole. The page gates its request button on the scope,
+says why it is not asking, and labels the field (`Scope (account)` when it is required, `…, derived from the
+intervention if left empty` when it is not).
+
+**Controls.** Three tests in `tests/unit/test_step_up_authorization_is_bound_per_action.py`: no scope → 400 naming
+`scope is required` (never a 500); a whitespace-only scope is refused the same way; and a control in the other
+direction — with a scope the challenge is issued and its `binding_hash` equals the digest the executors recompute.
+Injection 31 in `audit-2026-10/inject_step_up_defects.py` removes the guard; **31 injected, 31 caught, 0 survived**
+(`design/step-up-injected-defects.json`).
+
+**One harness correction, recorded (MC-17).** That injector read only `FAILED` lines from pytest, so a defect that
+made a control *raise* — exactly what this injection does, a `ValueError` out of the digest — was reported as
+SURVIVED. `ERROR` lines now count as caught. The direction of that error mattered: it claimed the controls were
+not checking what they said while in fact they had stopped the run.
 
 ## Coverage / limits of this register
 
@@ -3313,6 +3477,10 @@ an execution and a check.
   time is load-bearing and that two probes of the same pages disagreed when it differed.
 - **Not covered at all:** physical devices, real broker/market connectivity, load and concurrency
   behaviour, i18n/localisation, screen-reader and focus-order accessibility, payment/billing flows,
-  2FA/TOTP enrolment end-to-end, and any page behind a credential the seed does not create.
+  and any page behind a credential the seed does not create. **2FA/TOTP enrolment and the step-up
+  authorization behind it are now covered for the seeded superadmin** — enrolment through the
+  platform's own routes, login answering the code, and the F-84 browser run that mints a proof — but
+  every one of those results is the *emulated* matcher (`HOPEFX_STEP_UP_EMULATED=1`) and says so;
+  no production biometric claim is made.
 - **Not claimed:** that every defect has been found. The register is a prioritized subset of what the
   measurements support; the pre-reset `F-01`…`F-30` entries are gone from disk and are not re-asserted.

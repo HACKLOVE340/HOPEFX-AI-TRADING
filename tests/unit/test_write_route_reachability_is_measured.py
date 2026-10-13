@@ -136,6 +136,46 @@ def test_a_comment_is_not_a_call_site(tmp_path):
     assert both is not None and both[1] == "call", both
 
 
+def test_a_call_to_a_longer_path_is_not_a_call_to_its_prefix(tmp_path):
+    """The defect this matcher had, on input built for the purpose.
+
+    Found while measuring F-84: the page that calls
+    `/superadmin/trading/interventions/{id}/execute` was counted as calling
+    `/superadmin/trading/interventions` as well, so one call site was credited to
+    two routes and "called from the front end" read higher than the evidence
+    supported. Two false positives were already in the committed artifact
+    (`/superadmin/rate-limits` and `/trading/order`, both matched inside longer
+    paths). An instrument whose error direction is to *overstate* coverage is the
+    one an audit can least afford to trust, so the boundary is asserted here in
+    both directions: a longer path must not satisfy a shorter route, and the
+    shorter route written on its own still must.
+    """
+    module = _tool()
+    parent = module.path_pattern("/api/v1/superadmin/rate-limits")
+
+    longer = tmp_path / "longer.ts"
+    longer.write_text("await api.post(`/superadmin/rate-limits/${windowId}/reset`);\n")
+    assert module.find_reference(parent, [(longer, longer.read_text())]) is None, (
+        "a call to a longer path was counted as a call to its prefix"
+    )
+
+    hyphenated = tmp_path / "hyphenated.ts"
+    hyphenated.write_text("await api.post('/superadmin/rate-limits-archive');\n")
+    assert module.find_reference(parent, [(hyphenated, hyphenated.read_text())]) is None, (
+        "a call to a hyphenated sibling was counted as a call to this route"
+    )
+
+    itself = tmp_path / "itself.ts"
+    itself.write_text("await api.post('/superadmin/rate-limits', { window: '1h' });\n")
+    resolved = module.find_reference(parent, [(itself, itself.read_text())])
+    assert resolved is not None and resolved[1] == "call", resolved
+
+    with_query = tmp_path / "query.ts"
+    with_query.write_text("await api.post(`/superadmin/rate-limits?dry_run=1`);\n")
+    resolved = module.find_reference(parent, [(with_query, with_query.read_text())])
+    assert resolved is not None and resolved[1] == "call", resolved
+
+
 def test_the_live_scan_reports_mentions_at_all(measurement):
     """A non-empty-membership assertion, so the bucket cannot be silently empty.
 

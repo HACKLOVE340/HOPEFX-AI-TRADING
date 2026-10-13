@@ -35,12 +35,13 @@ the corrected figure is 3, and the corrected list is above.
 
 ### 1.2 The gaps that are real
 
-Of the **181** unreferenced write routes (F-79 measured this on 2026-10-13 —
-`audit-2026-10/source/write-route-reachability.json`; the "56" that stood here came from the same
-first-pass instrument as the "35" corrected above and was never re-measured), most are correctly
-server-to-server (a Stripe webhook has no business being called by a browser). The genuinely
-operator-facing ones **named so far** — a subset, not the list; the remaining 181 carry an open
-workstream, and calling this table complete would repeat the error the paragraph above records:
+Of the **177** unreferenced write routes (F-79, re-measured 2026-10-13 in
+`audit-2026-10/source/write-route-reachability.json`; this line read "56" from a first-pass
+instrument and 181 from the first real measurement — 177 is after F-84 gave four of them a caller and
+MC-16 corrected the matcher's prefix false positives), most are correctly server-to-server (a Stripe
+webhook has no business being called by a browser). The genuinely operator-facing ones **named so
+far** — a subset, not the list; the remaining 177 carry an open workstream, and calling this table
+complete would repeat the error the paragraph above records:
 
 | Route | Why it matters |
 |---|---|

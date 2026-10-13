@@ -866,6 +866,10 @@ class AuthService:
                 ip_address,
                 device_info,
                 session,
+                # The session records what this login proved, because the
+                # access token that carries the claim is replaced on every
+                # rotation and the claim has to outlive it (F-86).
+                two_factor_verified=_totp_verified,
             )
 
             # Update last login
@@ -976,13 +980,24 @@ class AuthService:
             # the grace entry needs the owner to be purgeable on logout.
             sess_row_user_id = sess_row.user_id
 
-            # Issue new pair
-            access_token = self._create_access_token(user)
+            # Issue new pair.
+            #
+            # `two_factor_verified` comes from the *session*, not from the
+            # account's current settings (F-86). A rotation continues the
+            # authentication event that opened the session, so a login that
+            # proved a TOTP code keeps its claim for as long as that session
+            # lives; a session that never proved one never gains it. The inner
+            # `user.totp_enabled` guard demotes a rotation whose account has
+            # since turned the second factor off — the evidence must outlive the
+            # token, not the factor.
+            session_two_factor = bool(sess_row.two_factor_verified) and bool(user.totp_enabled)
+            access_token = self._create_access_token(user, two_factor_verified=session_two_factor)
             raw_new, _ = self._create_refresh_session(
                 user,
                 ip_address,
                 sess_row.device_info or "",
                 session,
+                two_factor_verified=session_two_factor,
             )
             session.commit()
 
@@ -1227,7 +1242,15 @@ class AuthService:
         ip_address: str,
         device_info: str,
         session,
+        two_factor_verified: bool = False,
     ) -> tuple[str, object]:
+        """Open a refresh session, recording whether this login proved a second factor.
+
+        The default is `False` so that every caller that has not thought about
+        the question writes a session that cannot claim a factor it never
+        proved — the fail-closed direction for the superadmin guard, which reads
+        the claim that rotations derive from this column (F-86).
+        """
         from database.user_models import UserSession
 
         now = _now()
@@ -1240,6 +1263,7 @@ class AuthService:
             ip_address=ip_address,
             expires_at=now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
             last_active_at=now,
+            two_factor_verified=bool(two_factor_verified),
         )
         session.add(sess_row)
         return raw_token, sess_row

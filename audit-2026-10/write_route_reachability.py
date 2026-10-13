@@ -94,13 +94,28 @@ def route_suffix(path: str) -> str:
     return suffix or "/"
 
 
+#: What may not follow a match: another path segment (`/orders` must not match
+#: inside `/orders/123/risk-decision`), a word character, or a hyphen (`/orders`
+#: must not match inside `/orders-archive`). Everything else may — a query string,
+#: a closing quote, a comma, a template's closing backtick or the end of the file.
+#:
+#: This boundary is the correction of a measured defect in this instrument: without
+#: it, the page that calls `/superadmin/trading/interventions/{id}/execute` was
+#: counted as calling `/superadmin/trading/interventions` as well, so one call site
+#: was credited to two routes and "called from the front end" read higher than the
+#: evidence supported. An instrument whose error direction is to *overstate*
+#: coverage is the one an audit can least afford to trust.
+_PATH_BOUNDARY = r"(?![\w/\-])"
+
+
 def path_pattern(path: str) -> re.Pattern[str]:
     """A pattern matching the path as written in source, interpolations and all.
 
     `/orders/{order_id}/risk-decision` must match ``/orders/${id}/risk-decision``,
     ``/orders/o-8843/risk-decision`` and ``"/orders/" + id + "/risk-decision"``.
     A path parameter therefore matches an interpolation, a bare identifier, or a
-    plain segment; separators are matched literally.
+    plain segment; separators are matched literally, and the whole match must end
+    at a path boundary (see `_PATH_BOUNDARY`).
     """
     suffix = route_suffix(path)
     parts: list[str] = []
@@ -111,7 +126,7 @@ def path_pattern(path: str) -> re.Pattern[str]:
             parts.append(r"(?:\$\{[^}]+\}|[A-Za-z_][\w.]*|\+[^+\n]*\+|[^/\"'`\s]{1,64})")
         else:
             parts.append(re.escape(segment))
-    return re.compile("".join(parts))
+    return re.compile("".join(parts) + _PATH_BOUNDARY)
 
 
 def frontend_sources() -> list[Path]:

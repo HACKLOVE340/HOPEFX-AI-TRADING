@@ -1,12 +1,12 @@
 {
   "tool": "audit-2026-10/write_route_reachability.py",
-  "frontend_files_scanned": 606,
+  "frontend_files_scanned": 610,
   "write_routes_total": 519,
-  "called_from_the_frontend": 326,
-  "mentioned_but_never_called": 8,
+  "called_from_the_frontend": 328,
+  "mentioned_but_never_called": 10,
   "headless_by_rule": 4,
-  "unreferenced_anywhere": 181,
-  "no_call_site": 189,
+  "unreferenced_anywhere": 177,
+  "no_call_site": 187,
   "denominator": "write routes of the assembled app (POST/PUT/PATCH/DELETE, deduplicated by method+path). 'called' means the path appears in front-end source with a call token (`.post(`/`.put(`/`.patch(`/`.delete(`/`fetch(`/`method: 'POST'`) within 300 characters before it; 'mentioned' means the path appears only as text (a comment or doc string), which is not evidence that a screen reaches it; 'headless_by_rule' means the route matched the named HEADLESS_BY_RULE list and is listed with its reason; the remainder is 'unreferenced_anywhere'. A call site is *not* proof the screen renders or the operator can use it \u2014 it is proof something in the front end calls it.",
   "called": [
     {
@@ -36,13 +36,13 @@
     {
       "method": "DELETE",
       "path": "/api/v1/auth/sessions",
-      "handler": "auth/router.py:1091",
+      "handler": "auth/router.py:1107",
       "call_site": "frontend/src/pages/settings/DangerSection.tsx:191"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/auth/sessions/{session_id}",
-      "handler": "auth/router.py:1053",
+      "handler": "auth/router.py:1069",
       "call_site": "frontend/src/pages/settings/SecuritySection.tsx:97"
     },
     {
@@ -235,7 +235,7 @@
       "method": "DELETE",
       "path": "/api/v1/trading/positions",
       "handler": "api/trading.py:2192",
-      "call_site": "frontend/src/features/chart-bot/services/chart-api.ts:386"
+      "call_site": "frontend/src/hooks/useApi.ts:517"
     },
     {
       "method": "DELETE",
@@ -583,7 +583,7 @@
       "method": "POST",
       "path": "/api/v1/ai-core/jobs",
       "handler": "api/ai_core_jobs.py:27",
-      "call_site": "frontend/src/hooks/useApi.ts:652"
+      "call_site": "frontend/src/hooks/useApi.ts:653"
     },
     {
       "method": "POST",
@@ -624,7 +624,7 @@
     {
       "method": "POST",
       "path": "/api/v1/auth/activate-free-tier",
-      "handler": "auth/router.py:1343",
+      "handler": "auth/router.py:1359",
       "call_site": "frontend/src/hooks/useApi.ts:479"
     },
     {
@@ -636,37 +636,37 @@
     {
       "method": "POST",
       "path": "/api/v1/auth/forgot-password",
-      "handler": "auth/router.py:1098",
+      "handler": "auth/router.py:1114",
       "call_site": "frontend/src/hooks/useApi.ts:482"
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/login",
-      "handler": "auth/router.py:730",
+      "handler": "auth/router.py:735",
       "call_site": "frontend/src/hooks/useApi.ts:440"
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/logout",
-      "handler": "auth/router.py:966",
+      "handler": "auth/router.py:982",
       "call_site": "frontend/src/hooks/useApi.ts:455"
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/refresh",
-      "handler": "auth/router.py:848",
+      "handler": "auth/router.py:864",
       "call_site": "frontend/src/hooks/useApi.ts:245"
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/register",
-      "handler": "auth/router.py:608",
+      "handler": "auth/router.py:613",
       "call_site": "frontend/src/hooks/useApi.ts:475"
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/reset-password",
-      "handler": "auth/router.py:1132",
+      "handler": "auth/router.py:1148",
       "call_site": "frontend/src/hooks/useApi.ts:485"
     },
     {
@@ -811,7 +811,7 @@
       "method": "POST",
       "path": "/api/v1/chat",
       "handler": "api/chat.py:147",
-      "call_site": "frontend/src/hooks/useApi.ts:1667"
+      "call_site": "frontend/src/hooks/useApi.ts:1692"
     },
     {
       "method": "POST",
@@ -907,7 +907,7 @@
       "method": "POST",
       "path": "/api/v1/feed/{signal_id}/comment",
       "handler": "api/social_feed.py:295",
-      "call_site": "frontend/src/hooks/useApi.ts:1515"
+      "call_site": "frontend/src/hooks/useApi.ts:1517"
     },
     {
       "method": "POST",
@@ -919,7 +919,7 @@
       "method": "POST",
       "path": "/api/v1/indicators",
       "handler": "api/advanced_trading.py:759",
-      "call_site": "frontend/src/hooks/useApi.ts:1990"
+      "call_site": "frontend/src/hooks/useApi.ts:1993"
     },
     {
       "method": "POST",
@@ -1607,12 +1607,6 @@
     },
     {
       "method": "POST",
-      "path": "/api/v1/superadmin/rate-limits",
-      "handler": "api/superadmin/rate_limiting.py:131",
-      "call_site": "frontend/src/hooks/useApi.ts:975"
-    },
-    {
-      "method": "POST",
       "path": "/api/v1/superadmin/rate-limits/rules",
       "handler": "api/superadmin/rate_limiting.py:131",
       "call_site": "frontend/src/hooks/useApi.ts:975"
@@ -1697,6 +1691,24 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/superadmin/step-up/challenge",
+      "handler": "api/superadmin/step_up.py:216",
+      "call_site": "frontend/src/pages/StepUpAuthorization.tsx:431"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/superadmin/step-up/enrol",
+      "handler": "api/superadmin/step_up.py:304",
+      "call_site": "frontend/src/pages/StepUpAuthorization.tsx:405"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/superadmin/step-up/{challenge_id}/verify",
+      "handler": "api/superadmin/step_up.py:279",
+      "call_site": "frontend/src/pages/StepUpAuthorization.tsx:472"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/superadmin/system/backups/trigger",
       "handler": "api/superadmin/system_health.py:252",
       "call_site": "frontend/src/hooks/useApi.ts:1043"
@@ -1718,6 +1730,12 @@
       "path": "/api/v1/superadmin/system/jobs/{job_id}/trigger",
       "handler": "api/superadmin/system_health.py:395",
       "call_site": "frontend/src/hooks/useApi.ts:1045"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/superadmin/trading/interventions/{intervention_id}/execute",
+      "handler": "api/superadmin/trading_interventions.py:459",
+      "call_site": "frontend/src/pages/StepUpAuthorization.tsx:493"
     },
     {
       "method": "POST",
@@ -1853,12 +1871,6 @@
     },
     {
       "method": "POST",
-      "path": "/api/v1/trading/order",
-      "handler": "api/trading.py:1386",
-      "call_site": "frontend/src/features/chart-bot/services/chart-api.ts:371"
-    },
-    {
-      "method": "POST",
       "path": "/api/v1/trading/orders",
       "handler": "api/trading.py:1386",
       "call_site": "frontend/src/features/chart-bot/services/chart-api.ts:371"
@@ -1921,7 +1933,7 @@
       "method": "POST",
       "path": "/api/v1/whitelabel/tenants/{tenant_id}/api-key",
       "handler": "api/whitelabel_admin.py:364",
-      "call_site": "frontend/src/hooks/useApi.ts:950"
+      "call_site": "frontend/src/hooks/useApi.ts:1155"
     },
     {
       "method": "POST",
@@ -1988,7 +2000,7 @@
     {
       "method": "POST",
       "path": "/api/v1/auth/resend-verification",
-      "handler": "auth/router.py:692",
+      "handler": "auth/router.py:697",
       "mention": "frontend/src/hooks/useApi.ts:156"
     },
     {
@@ -2014,6 +2026,18 @@
       "path": "/api/v1/social/copy/{trader_id}",
       "handler": "api/social_feed.py:541",
       "mention": "frontend/src/pages/CopyTrading.tsx:5"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/superadmin/trading/interventions",
+      "handler": "api/superadmin/trading_interventions.py:319",
+      "mention": "frontend/src/pages/StepUpAuthorization.tsx:371"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/trading/order",
+      "handler": "api/trading.py:1386",
+      "mention": "frontend/src/test/security_fixes_api_contract.test.ts:8"
     }
   ],
   "headless_by_rule_detail": [
@@ -2027,7 +2051,7 @@
     {
       "method": "POST",
       "path": "/api/v1/auth/logout-all",
-      "handler": "auth/router.py:993",
+      "handler": "auth/router.py:1009",
       "mention": null,
       "rule": "credential entry point \u2014 called by the client's auth layer, not a screen action"
     },
@@ -2278,19 +2302,19 @@
     {
       "method": "POST",
       "path": "/api/v1/auth/2fa/confirm",
-      "handler": "auth/router.py:1172",
+      "handler": "auth/router.py:1188",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/2fa/disable",
-      "handler": "auth/router.py:1184",
+      "handler": "auth/router.py:1200",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/2fa/setup",
-      "handler": "auth/router.py:1159",
+      "handler": "auth/router.py:1175",
       "mention": null
     },
     {
@@ -2985,6 +3009,12 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/superadmin/rate-limits",
+      "handler": "api/superadmin/rate_limiting.py:131",
+      "mention": null
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/superadmin/rate-limits/{rule_id}/reset",
       "handler": "api/superadmin/rate_limiting.py:213",
       "mention": null
@@ -3009,24 +3039,6 @@
     },
     {
       "method": "POST",
-      "path": "/api/v1/superadmin/step-up/challenge",
-      "handler": "api/superadmin/step_up.py:216",
-      "mention": null
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/superadmin/step-up/enrol",
-      "handler": "api/superadmin/step_up.py:304",
-      "mention": null
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/superadmin/step-up/{challenge_id}/verify",
-      "handler": "api/superadmin/step_up.py:279",
-      "mention": null
-    },
-    {
-      "method": "POST",
       "path": "/api/v1/superadmin/system-health/backups/trigger",
       "handler": "api/superadmin/system_health.py:252",
       "mention": null
@@ -3039,20 +3051,8 @@
     },
     {
       "method": "POST",
-      "path": "/api/v1/superadmin/trading/interventions",
-      "handler": "api/superadmin/trading_interventions.py:319",
-      "mention": null
-    },
-    {
-      "method": "POST",
       "path": "/api/v1/superadmin/trading/interventions/{intervention_id}/approve",
       "handler": "api/superadmin/trading_interventions.py:376",
-      "mention": null
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/superadmin/trading/interventions/{intervention_id}/execute",
-      "handler": "api/superadmin/trading_interventions.py:459",
       "mention": null
     },
     {

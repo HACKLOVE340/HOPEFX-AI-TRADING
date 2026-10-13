@@ -1,9 +1,9 @@
 {
   "harness": "audit-2026-10/inject_step_up_defects.py",
   "suite": "tests/unit/test_step_up_authorization_is_bound_per_action.py",
-  "at": "2026-10-13T14:55:13.770010+00:00",
+  "at": "2026-10-13T23:13:27.660999+00:00",
   "worktree": "/tmp/step-up-injection-worktree",
-  "injected": 30,
+  "injected": 31,
   "survived": [],
   "bad": 0,
   "verdict": "PASS",
@@ -175,6 +175,9 @@
       ],
       "result": "CAUGHT",
       "failed_tests": [
+        "ERROR",
+        "ERROR",
+        "ERROR",
         "test_an_attempt_that_cannot_be_recorded_refuses_rather_than_passes"
       ]
     },
@@ -365,7 +368,20 @@
       "failed_tests": [
         "test_the_status_route_says_what_would_refuse_before_the_operator_tries",
         "test_the_status_route_says_an_enrolled_operator_is_ready",
-        "test_the_routes_are_superadmin_only_and_need_a_2fa_verified_token"
+        "test_the_routes_are_superadmin_only_and_need_a_2fa_verified_token",
+        "test_the_step_up_routes_are_reachable_in_the_assembled_app"
+      ]
+    },
+    {
+      "label": "the challenge accepts a request with no scope and crashes on the digest",
+      "expected": [
+        "test_a_challenge_with_parameters_and_no_scope_is_refused_by_name",
+        "test_a_whitespace_scope_is_refused_the_same_way"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_challenge_with_parameters_and_no_scope_is_refused_by_name",
+        "test_a_whitespace_scope_is_refused_the_same_way"
       ]
     }
   ]

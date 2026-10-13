@@ -380,7 +380,25 @@ INJECTIONS: list[tuple[str, str, str, str, list[str]]] = [
         """async def step_up_status(user: TokenPayload = Depends(lambda: None)) -> dict[str, Any]:""",
         ["test_the_routes_are_superadmin_only_and_need_a_2fa_verified_token"],
     ),
+    (
+        "the challenge accepts a request with no scope and crashes on the digest",
+        "api/superadmin/step_up.py",
+        """        if not scope:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "scope is required when no intervention_id is given: the binding digest covers the account "
+                    "the operation applies to, and a challenge without one is refused rather than bound to nothing"
+                ),
+            )""",
+        "        # INJECTED: the scope the digest needs is no longer required.",
+        [
+            "test_a_challenge_with_parameters_and_no_scope_is_refused_by_name",
+            "test_a_whitespace_scope_is_refused_the_same_way",
+        ],
+    ),
 ]
+
 
 
 def git(*args: str) -> None:
@@ -406,8 +424,15 @@ def run_tests() -> tuple[int, list[str]]:
         check=False,
         timeout=1800,
     )
+    # `FAILED` *and* `ERROR`: an injected defect that makes a control raise —
+    # a ValueError out of `authorization_binding_hash`, say — is caught, and
+    # reading only `FAILED` lines reported it as SURVIVED. That direction of
+    # error is the dangerous one: it says the controls are not checking what
+    # they claim when in fact they stopped the run.
     failed = [
-        line.split("::")[-1].split(" ")[0].strip() for line in proc.stdout.splitlines() if line.startswith("FAILED ")
+        line.split("::")[-1].split(" ")[0].strip()
+        for line in proc.stdout.splitlines()
+        if line.startswith(("FAILED ", "ERROR "))
     ]
     return proc.returncode, failed
 
