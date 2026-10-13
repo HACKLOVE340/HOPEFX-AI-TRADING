@@ -69,8 +69,8 @@ def _superadmin_2fa(user: TokenPayload = Depends(require_superadmin_2fa)) -> Tok
 
 JOB_TYPES: tuple[str, ...] = ()
 try:  # the allowlist is the runner's own, read rather than restated
-    from devices.execution import RUNNER_JOB_TYPES as JOB_TYPES  # noqa: PLC0415
-except Exception:  # noqa: BLE001 — reported by /operative/catalog, never guessed
+    from devices.execution import RUNNER_JOB_TYPES as JOB_TYPES
+except Exception:
     JOB_TYPES = ()
 
 
@@ -86,6 +86,37 @@ class DeviceRuntime:
 
 
 _runtime: DeviceRuntime | None = None
+
+#: Whether this process has installed the durable action journal. Installed
+#: BEFORE the first dispatcher can send anything, so "durable or refused" is a
+#: property of the operative API rather than of whoever remembered to call it.
+_journal_installed = False
+
+
+def ensure_action_journal() -> dict[str, Any]:
+    """Install the durable action journal once, and report its observed health (F-52).
+
+    Idempotent. Called by :func:`get_runtime` so the operative surface cannot
+    send a command without the journal first being available — the point of the
+    finding being that everything the surface did was remembered in process
+    memory and a restart took it away.
+    """
+    global _journal_installed
+    from devices import action_journal
+
+    if not _journal_installed:
+        try:
+            health = action_journal.install_durable_store()
+            logger.info(
+                "operative action journal installed at %s (state=%s, reconciled=%s)",
+                health.get("path"),
+                health.get("state"),
+                health.get("reconciled"),
+            )
+        except Exception as exc:
+            logger.error("operative action journal could not be installed: %s", exc)
+        _journal_installed = True
+    return action_journal.journal_health()
 
 
 def configure_runtime(runtime: DeviceRuntime) -> DeviceRuntime:
@@ -116,6 +147,7 @@ def get_runtime() -> DeviceRuntime:
     from devices.dispatch import Dispatcher
     from devices.execution import Actuator, JobRunnerExecutor, OperationLedger, RefusingExecutor
 
+    ensure_action_journal()
     registry = default_registry()
     dispatcher = Dispatcher()
     ledger = OperationLedger()
@@ -283,6 +315,9 @@ async def device_actions(user: TokenPayload = Depends(_admin), limit: int = 50) 
     runtime = get_runtime()
     rows = [record.as_dict() for record in runtime.dispatcher.actions.values()]
     rows.sort(key=lambda row: row.get("proposed_at") or "", reverse=True)
+    from devices import action_journal
+
+    health = action_journal.journal_health()
     return {
         "actions": rows[: max(1, min(limit, 200))],
         "total": len(rows),
@@ -290,8 +325,41 @@ async def device_actions(user: TokenPayload = Depends(_admin), limit: int = 50) 
             "Actions taken since this process started. The runner keeps its own job records; nothing here is "
             "presented as a complete history."
         ),
+        # F-52: whether what is listed above survives this process, said rather
+        # than implied. ``state`` is observed (a write must be acknowledged for
+        # ``healthy``), and ``process_sequence`` is explicitly this process's
+        # count, not the durable sequence.
+        "journal": {
+            "state": health["state"],
+            "configured": health["configured"],
+            "write_attempts": health["write_attempts"],
+            "write_acknowledgements": health["write_acknowledgements"],
+            "write_failures": health["write_failures"],
+            "durable_events": _durable_event_count(),
+            "note": (
+                "This process's action records are written to the durable journal before a command is sent. "
+                "A deployment whose journal is not configured lists actions that do not survive a restart."
+            ),
+        },
         "caller": user.sub,
     }
+
+
+def _durable_event_count() -> int | None:
+    """How many events the durable journal holds, or ``None`` when unreadable.
+
+    ``None`` is not zero: an unreadable journal is unmeasured, and reporting it
+    as an empty one would be the F-50 mistake in a new place.
+    """
+    from devices import action_journal
+
+    store = action_journal.durable_store()
+    if store is None:
+        return None
+    try:
+        return int(store.count())
+    except Exception:
+        return None
 
 
 @router.get("/actions/{action_id}")
@@ -314,7 +382,7 @@ async def device_ledger_summary(_: TokenPayload = Depends(_admin)) -> dict[str, 
 
 
 def _statement(record: Any) -> str:
-    from devices.dispatch import outcome_statement  # noqa: PLC0415
+    from devices.dispatch import outcome_statement
 
     return outcome_statement(record)
 
@@ -346,8 +414,8 @@ async def device_job_submit(body: JobSubmission, user: TokenPayload = Depends(_s
     was accepted and is being followed, 409 when it was refused with a named reason
     before anything was sent, 503 when this deployment has no runner configured.
     """
-    from devices.dispatch import ExpectedEffect  # noqa: PLC0415
-    from devices.execution import ExecState  # noqa: PLC0415
+    from devices.dispatch import ExpectedEffect
+    from devices.execution import ExecState
 
     runtime = get_runtime()
     parameters: dict[str, Any] = {"job_type": body.job_type.strip(), "approval_ref": body.approval_ref.strip()}
@@ -398,7 +466,7 @@ async def device_job_cancel(job_id: str, user: TokenPayload = Depends(_superadmi
     """
     runtime = get_runtime()
     executor = runtime.actuator.executor
-    client = executor._client() if hasattr(executor, "_client") else None  # noqa: SLF001 — the executor owns the client
+    client = executor._client() if hasattr(executor, "_client") else None
     if client is None:
         raise HTTPException(
             status_code=READ_NOT_CONFIGURED,
@@ -406,7 +474,7 @@ async def device_job_cancel(job_id: str, user: TokenPayload = Depends(_superadmi
         )
     try:
         reply = await client.cancel(job_id)
-    except Exception as exc:  # noqa: BLE001 — reported with its type, not swallowed
+    except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail={"reason": f"the runner did not accept the cancellation: {type(exc).__name__}", "job_id": job_id},

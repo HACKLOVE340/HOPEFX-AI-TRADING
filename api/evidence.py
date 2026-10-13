@@ -62,9 +62,7 @@ def _load_registry() -> dict[str, Any]:
         data = json.load(fh)
     panels = data.get("panels") or []
     if not panels:
-        raise RuntimeError(
-            f"panel registry at {_REGISTRY_PATH} is empty — run scripts/build_panel_registry.py"
-        )
+        raise RuntimeError(f"panel registry at {_REGISTRY_PATH} is empty — run scripts/build_panel_registry.py")
     return data
 
 
@@ -102,9 +100,7 @@ def route_table(routes: Iterable[Any]) -> dict[str, set[str]]:
     return table
 
 
-def problems_for_table(
-    table: dict[str, set[str]], registry: dict[str, Any] | None = None
-) -> dict[str, list[str]]:
+def problems_for_table(table: dict[str, set[str]], registry: dict[str, Any] | None = None) -> dict[str, list[str]]:
     """Panels whose cited endpoints are absent from *table*, with the citations.
 
     Separate from `route_table` on purpose: the injection tests remove a route
@@ -124,9 +120,7 @@ def problems_for_table(
     return problems
 
 
-def validate_registry(
-    routes: Iterable[Any], registry: dict[str, Any] | None = None
-) -> dict[str, list[str]]:
+def validate_registry(routes: Iterable[Any], registry: dict[str, Any] | None = None) -> dict[str, list[str]]:
     """Panels whose cited endpoints the *app* does not serve.
 
     Empty dict means every citation resolves. This is the control: it can fail,

@@ -37,9 +37,7 @@ from typing import Any
 
 from .manifest import AspirationalWorkflow, Authority, CommandSpec, ParamSpec
 
-TESLA_SUMMON_MANUAL = (
-    "https://www.tesla.com/ownersmanual/models/en_us/GUID-7D207174-88CD-4795-8265-9162A72AA578.html"
-)
+TESLA_SUMMON_MANUAL = "https://www.tesla.com/ownersmanual/models/en_us/GUID-7D207174-88CD-4795-8265-9162A72AA578.html"
 TESLA_FLEET_COMMANDS = "https://developer.tesla.com/docs/fleet-api/endpoints/vehicle-commands"
 
 
@@ -79,8 +77,7 @@ def vehicle_retrieval_workflow() -> AspirationalWorkflow:
         workflow_id="transport.vehicle_retrieval_from_distance",
         title="Bring the vehicle to the user, unattended, from far away",
         requested_outcome=(
-            "The owner asks the platform to have the car return to them from a distant location without a "
-            "driver in it."
+            "The owner asks the platform to have the car return to them from a distant location without a driver in it."
         ),
         blocking_dependencies=(
             "an authorized autonomous-driving service with a real operating territory",

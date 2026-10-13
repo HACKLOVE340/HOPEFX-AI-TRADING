@@ -28,7 +28,7 @@ three attached:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Iterable, Sequence
@@ -96,17 +96,29 @@ class MapLayer:
     def check(self, *, credential_present: bool = False) -> tuple[bool, LayerState, str]:
         """Whether this layer may render, and the specific reason it may not."""
         if not self.configured:
-            return False, LayerState.NOT_CONFIGURED, (
-                f"no provider is configured for {self.title!r}; no tile URL is invented to stand in for one"
+            return (
+                False,
+                LayerState.NOT_CONFIGURED,
+                (f"no provider is configured for {self.title!r}; no tile URL is invented to stand in for one"),
             )
         if self.attribution is None or not self.attribution.credit.strip():
-            return False, LayerState.MISSING_ATTRIBUTION, (
-                f"{self.title!r} has no attribution. A layer whose source cannot be credited does not render."
+            return (
+                False,
+                LayerState.MISSING_ATTRIBUTION,
+                (f"{self.title!r} has no attribution. A layer whose source cannot be credited does not render."),
             )
         if not self.attribution.terms.strip():
-            return False, LayerState.NO_TERMS, f"{self.title!r} states no terms of use; rendering it would guess at a licence"
+            return (
+                False,
+                LayerState.NO_TERMS,
+                f"{self.title!r} states no terms of use; rendering it would guess at a licence",
+            )
         if self.requires_credential and not credential_present:
-            return False, LayerState.NEEDS_CREDENTIAL, f"{self.title!r} needs a credential this deployment does not hold"
+            return (
+                False,
+                LayerState.NEEDS_CREDENTIAL,
+                f"{self.title!r} needs a credential this deployment does not hold",
+            )
         return True, LayerState.READY, f"ready; credit {self.attribution.credit!r}"
 
     def as_dict(self, *, credential_present: bool = False) -> dict[str, Any]:
@@ -135,7 +147,9 @@ def layer_set(layers: Iterable[MapLayer], *, credential_present: bool = False) -
         "layers": rows,
         "renderable_count": len(renderable),
         "total_count": len(rows),
-        "not_renderable": [{"layer_id": r["layer_id"], "state": r["state"], "reason": r["reason"]} for r in rows if not r["renderable"]],
+        "not_renderable": [
+            {"layer_id": r["layer_id"], "state": r["state"], "reason": r["reason"]} for r in rows if not r["renderable"]
+        ],
         "statement": (
             "A layer renders only when its source is configured, credited and licensed. "
             "Nothing here is a placeholder tile."
@@ -194,7 +208,10 @@ def check_layer_budget(
     else:
         cost_state = CostState.MEASURED
         projected_cost = round(
-            sum((projected_requests.get(layer.layer_id, 0) / 1000.0) * (layer.cost_per_1k_requests or 0.0) for layer in live),
+            sum(
+                (projected_requests.get(layer.layer_id, 0) / 1000.0) * (layer.cost_per_1k_requests or 0.0)
+                for layer in live
+            ),
             4,
         )
         cost_note = f"Every one of the {len(live)} live layers states a price."
@@ -216,7 +233,9 @@ def check_layer_budget(
         "cost_note": cost_note,
         "cost_known_layers": [layer.layer_id for layer in priced],
         "cost_unknown_layers": [layer.layer_id for layer in unpriced],
-        "state": LayerState.OVER_BUDGET.value if over or requests_total > monthly_request_budget * max(1, len(live)) else LayerState.READY.value,
+        "state": LayerState.OVER_BUDGET.value
+        if over or requests_total > monthly_request_budget * max(1, len(live))
+        else LayerState.READY.value,
         "over_budget_layers": over,
         "statement": (
             "Live layers are metered. The projection is checked before the subscription is opened, and a cost "
@@ -394,7 +413,10 @@ def terrain_and_3d(*, configured: bool = False) -> dict[str, Any]:
             "would imply elevation data that does not exist here, and an operator planning against imaginary "
             "terrain is worse off than one planning against none."
         ),
-        "would_require": ("a terrain/elevation provider with stated vertical accuracy", "building footprint data if extrusions are wanted"),
+        "would_require": (
+            "a terrain/elevation provider with stated vertical accuracy",
+            "building footprint data if extrusions are wanted",
+        ),
     }
 
 

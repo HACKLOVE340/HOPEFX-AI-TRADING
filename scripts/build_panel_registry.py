@@ -191,7 +191,10 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 1
-        print(f"panel registry current: {registry['panel_count']} panels, " f"{sum(len(p['endpoints']) for p in registry['panels'])} endpoint citations")
+        print(
+            f"panel registry current: {registry['panel_count']} panels, "
+            f"{sum(len(p['endpoints']) for p in registry['panels'])} endpoint citations"
+        )
         return 0
 
     with open(OUT, "w", encoding="utf-8") as fh:

@@ -5,6 +5,7 @@ human decisions, never trading state, credentials, prompts, or tool arguments.
 When the database is unavailable it keeps a bounded process-local fallback and
 reports that fact to callers instead of pretending durability exists.
 """
+
 from __future__ import annotations
 
 import threading
@@ -50,7 +51,9 @@ def list_tasks(operator: str) -> dict[str, Any]:
         return {"tasks": list(reversed(rows)), "durable": durable}
 
 
-def create_task(operator: str, *, title: str, rationale: str, source: str, evidence_digest: str | None) -> dict[str, Any]:
+def create_task(
+    operator: str, *, title: str, rationale: str, source: str, evidence_digest: str | None
+) -> dict[str, Any]:
     scan_output(f"{title}\n{rationale}\n{source}\n{evidence_digest or ''}")
     row = {
         "id": uuid.uuid4().hex,
@@ -76,17 +79,19 @@ def decide_task(operator: str, task_id: str, *, decision: str, note: str) -> dic
     scan_output(f"{task_id}\n{decision}\n{note}")
     with _LOCK:
         rows, _ = _read(operator)
-        for row in rows:
-            if row.get("id") != task_id:
+        for stored_row in rows:
+            if stored_row.get("id") != task_id:
                 continue
-            row = dict(row)
-            row.update({
-                "updated_at": _now(),
-                "status": "completed" if decision in {"accepted", "rejected"} else "deferred",
-                "decision": decision,
-                "decision_note": note.strip() or None,
-                "decided_at": _now(),
-            })
+            row = dict(stored_row)
+            row.update(
+                {
+                    "updated_at": _now(),
+                    "status": "completed" if decision in {"accepted", "rejected"} else "deferred",
+                    "decision": decision,
+                    "decision_note": note.strip() or None,
+                    "decided_at": _now(),
+                }
+            )
             updated = [row if item.get("id") == task_id else item for item in rows]
             durable = _write(operator, updated)
             return {"task": row, "durable": durable}

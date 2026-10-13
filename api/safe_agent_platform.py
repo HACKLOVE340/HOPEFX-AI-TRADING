@@ -1114,7 +1114,9 @@ async def execute_supervisor_task(
         "id": _id("execution", [request.task_id, datetime.now(UTC).isoformat()]),
         "task_id": request.task_id,
         "mode": request.mode,
-        "status": "completed_read_only_run" if not runtime["errors"] and runtime["results"].get("complete") else "incomplete_read_only_run",
+        "status": "completed_read_only_run"
+        if not runtime["errors"] and runtime["results"].get("complete")
+        else "incomplete_read_only_run",
         "tool_calls": runtime["results"],
         "errors": runtime["errors"],
         "tracking": runtime["tracking"],
@@ -1127,7 +1129,9 @@ async def execute_supervisor_task(
         "executed_by": user.sub,
         "executed_at": datetime.now(UTC).isoformat(),
     }
-    task["status"] = "completed_reviewable_run" if execution["status"] == "completed_read_only_run" else "incomplete_reviewable_run"
+    task["status"] = (
+        "completed_reviewable_run" if execution["status"] == "completed_read_only_run" else "incomplete_reviewable_run"
+    )
     task.setdefault("events", []).append(
         {"type": "restricted_execution", "actor": user.sub, "execution_id": execution["id"], "mode": request.mode}
     )

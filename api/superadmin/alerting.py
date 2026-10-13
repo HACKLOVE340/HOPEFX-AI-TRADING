@@ -170,7 +170,7 @@ def _append_alert_history(rule_id: str, rule_name: str, severity: str, detail: s
         )
         rc.set(_HISTORY_KEY, json.dumps(history[:500]), ex=86400 * 30)
         return True
-    except Exception as exc:  # noqa: BLE001 — reported, not swallowed
+    except Exception as exc:
         logger.warning("Alert history write failed: %s", exc)
         return False
     return False
@@ -206,12 +206,11 @@ def _read_alert_history() -> tuple[list[dict], str | None]:
             # in-process substitute. The alert store is not this object, so the
             # honest answer is that the history is unreadable, not empty.
             logger.warning(
-                "Alert history read would use the in-process fakeredis substitute — "
-                "the alert store is not connected"
+                "Alert history read would use the in-process fakeredis substitute — the alert store is not connected"
             )
             return [], "redis_substitute_not_connected"
         raw = rc.get(_HISTORY_KEY)
-    except Exception as exc:  # noqa: BLE001 — reported, not swallowed
+    except Exception as exc:
         logger.warning("Alert history unreadable: %s", exc)
         return [], "history_store_unreadable"
     if not raw:
@@ -239,10 +238,9 @@ def _incident_id(entry: dict) -> str:
     if stored:
         return stored
     digest = hashlib.sha256(
-        "|".join(
-            str(entry.get(key, ""))
-            for key in ("rule_id", "rule_name", "severity", "detail", "fired_at")
-        ).encode("utf-8")
+        "|".join(str(entry.get(key, "")) for key in ("rule_id", "rule_name", "severity", "detail", "fired_at")).encode(
+            "utf-8"
+        )
     ).hexdigest()[:32]
     return f"derived-{digest}"
 
@@ -378,9 +376,7 @@ async def test_alert_rule(
     rule["fire_count"] = rule.get("fire_count", 0) + 1
     rule["last_fired"] = _utcnow().isoformat()
     _save_alert_rules(rules)
-    history_recorded = _append_alert_history(
-        rule_id, rule["name"], rule["severity"], "Test fire by superadmin"
-    )
+    history_recorded = _append_alert_history(rule_id, rule["name"], rule["severity"], "Test fire by superadmin")
     _log_superadmin_action(user, "alert_rule_test", {"rule_id": rule_id})
     return {
         "ok": True,
@@ -430,10 +426,7 @@ async def get_alert_history(
     # writing the id first made `_id_origin` read back the value it had just
     # stored, so a derived id was labelled `stored`. Copies also keep the
     # caller's rows untouched.
-    page = [
-        {**entry, "event_id": _incident_id(entry), "id_origin": _id_origin(entry)}
-        for entry in filtered[:limit]
-    ]
+    page = [{**entry, "event_id": _incident_id(entry), "id_origin": _id_origin(entry)} for entry in filtered[:limit]]
 
     return {
         # Keys the existing frontend reads, unchanged.
@@ -516,7 +509,7 @@ def _write_alert_history_entry(incident_id: str, patch: dict) -> tuple[dict | No
         from cache.redis_client import get_sync_redis_client, is_redis_substitute
 
         rc = get_sync_redis_client()
-    except Exception as exc:  # noqa: BLE001 — reported, not swallowed
+    except Exception as exc:
         logger.warning("Alert history write unavailable: %s", exc)
         return None, "history_store_unreadable"
 
@@ -576,7 +569,7 @@ def _write_alert_history_entry(incident_id: str, patch: dict) -> tuple[dict | No
             # Another writer (a rule test-fire, another operator) changed the key
             # between the read and the write. Re-read rather than overwrite.
             continue
-        except Exception as exc:  # noqa: BLE001 — reported, not swallowed
+        except Exception as exc:
             logger.warning("Alert history write failed: %s", exc)
             return None, "history_write_failed"
     logger.warning("Alert history write gave up after repeated concurrent modification")
@@ -628,7 +621,9 @@ async def acknowledge_fired_incident(
 
     already = bool(str(entry.get("acknowledged_by") or "").strip())
     if already:
-        payload = _incident_payload(entry, _load_alert_rules(), {"severity": severity, "rule_id": rule_id, "limit": limit})
+        payload = _incident_payload(
+            entry, _load_alert_rules(), {"severity": severity, "rule_id": rule_id, "limit": limit}
+        )
         payload["acknowledgement"] = {
             "acknowledged_by": entry.get("acknowledged_by"),
             "acknowledged_at": entry.get("acknowledged_at"),
@@ -652,7 +647,9 @@ async def acknowledge_fired_incident(
             },
         )
     _log_superadmin_action(user, "alert_incident_acknowledge", {"incident_id": event_id})
-    payload = _incident_payload(updated, _load_alert_rules(), {"severity": severity, "rule_id": rule_id, "limit": limit})
+    payload = _incident_payload(
+        updated, _load_alert_rules(), {"severity": severity, "rule_id": rule_id, "limit": limit}
+    )
     payload["acknowledgement"] = {
         "acknowledged_by": updated.get("acknowledged_by"),
         "acknowledged_at": updated.get("acknowledged_at"),
@@ -706,7 +703,9 @@ async def unacknowledge_fired_incident(
             },
         )
     _log_superadmin_action(user, "alert_incident_unacknowledge", {"incident_id": event_id})
-    payload = _incident_payload(updated, _load_alert_rules(), {"severity": severity, "rule_id": rule_id, "limit": limit})
+    payload = _incident_payload(
+        updated, _load_alert_rules(), {"severity": severity, "rule_id": rule_id, "limit": limit}
+    )
     payload["acknowledgement"] = {
         "acknowledged_by": None,
         "acknowledged_at": None,

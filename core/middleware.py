@@ -827,9 +827,7 @@ def _with_v1_aliases(prefixes: tuple[str, ...]) -> tuple[str, ...]:
 
 #: What `dispatch` actually matches against: the listed prefixes and their v1
 #: aliases. Computed once at import.
-_STARTUP_GATE_ALLOW_EFFECTIVE: tuple[str, ...] = _with_v1_aliases(
-    _STARTUP_GATE_ALWAYS_ALLOW
-)
+_STARTUP_GATE_ALLOW_EFFECTIVE: tuple[str, ...] = _with_v1_aliases(_STARTUP_GATE_ALWAYS_ALLOW)
 
 
 def _server_claims_path(app, path: str) -> bool:

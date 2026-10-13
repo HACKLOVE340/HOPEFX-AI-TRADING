@@ -471,18 +471,12 @@ async def _poll_pubsub_once(pubsub: Any, *, timeout: float | None = None) -> Any
     # Resolved at call time, not bound as a default: the poll window is a
     # tunable the tests shrink, and a default argument would freeze it.
     timeout = _POLL_TIMEOUT_S if timeout is None else timeout
-    reader = asyncio.ensure_future(
-        pubsub.get_message(ignore_subscribe_messages=True, timeout=timeout)
-    )
+    reader = asyncio.ensure_future(pubsub.get_message(ignore_subscribe_messages=True, timeout=timeout))
     reader.add_done_callback(_consume_task_exception)
     try:
-        done, _pending = await asyncio.wait(
-            {reader}, timeout=timeout + _POLL_HARD_CAP_SLACK_S
-        )
+        done, _pending = await asyncio.wait({reader}, timeout=timeout + _POLL_HARD_CAP_SLACK_S)
         if not done:
-            raise PubsubPollHungError(
-                f"pubsub read did not complete within {timeout + _POLL_HARD_CAP_SLACK_S:.0f}s"
-            )
+            raise PubsubPollHungError(f"pubsub read did not complete within {timeout + _POLL_HARD_CAP_SLACK_S:.0f}s")
         if reader.cancelled():
             # The client's own timeout cancelled the reader. That is an empty
             # poll: the subscription is still healthy.
@@ -848,9 +842,7 @@ class EventBus:
                         async for msg in self._delegate_to_local_fallback(channels):
                             yield msg
                         return  # unreachable while the fallback subscription runs
-                    _timeout_backoff_s = min(
-                        _RECONNECT_BASE_S * (2 ** (_consecutive_errors - 1)), _RECONNECT_MAX_S
-                    )
+                    _timeout_backoff_s = min(_RECONNECT_BASE_S * (2 ** (_consecutive_errors - 1)), _RECONNECT_MAX_S)
                     logger.debug(
                         "EventBus: subscribe timed out (attempt %d/%d) — retrying in %.0fs",
                         _consecutive_errors,
@@ -913,9 +905,7 @@ class EventBus:
             # dead peer cannot park the cancellation path.
             await _release_pubsub(pubsub)
 
-    async def _delegate_to_local_fallback(
-        self, channels: tuple[str, ...]
-    ) -> AsyncIterator[dict]:
+    async def _delegate_to_local_fallback(self, channels: tuple[str, ...]) -> AsyncIterator[dict]:
         """Yield from the in-process fallback once the transport has given up.
 
         ``subscribe``'s contract is that a subscription ends when its CONSUMER

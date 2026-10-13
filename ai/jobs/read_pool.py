@@ -2,6 +2,7 @@
 # Copyright (c) 2025-2026
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
 """Process-local read workers with separately bounded waiting admission."""
+
 from __future__ import annotations
 
 from collections import deque
@@ -29,9 +30,7 @@ class ReadPool:
         self._active = 0
         self._waiting: deque[tuple[Future[Any], Callable[[], Any]]] = deque()
         self._lock = RLock()
-        self._executor = ThreadPoolExecutor(
-            max_workers=workers, thread_name_prefix="hopefx-ai-read"
-        )
+        self._executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="hopefx-ai-read")
         self._closed = False
 
     def submit(self, fn: Callable[[], Any]) -> Future[Any]:

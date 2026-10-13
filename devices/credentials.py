@@ -30,11 +30,19 @@ from typing import Any, Callable, Iterable, Mapping
 
 #: Key names that mark a field as secret regardless of its value's shape.
 SECRET_KEY_PATTERNS = (
-    re.compile(r"(^|_)(token|secret|password|passwd|pwd|apikey|api_key|authorization|auth|credential|private_key|client_secret|pin|otp|code|signature|sig|nonce|cookie|session)(_|$)", re.I),
+    re.compile(
+        r"(^|_)(token|secret|password|passwd|pwd|apikey|api_key|authorization|auth|credential|private_key|client_secret|pin|otp|code|signature|sig|nonce|cookie|session)(_|$)",
+        re.I,
+    ),
     re.compile(r"(bearer|oauth|refresh|access)[_-]?token", re.I),
 )
 
 #: Values that are secrets whatever they are called.
+#: How deep redaction walks before refusing to continue. Deliberately small:
+#: a payload nested deeper than this is truncated and SAID to be, because
+#: redacting a structure you cannot fully walk is how a field leaks.
+_MAX_REDACTION_DEPTH = 8
+
 SECRET_VALUE_PATTERNS = (
     re.compile(r"\bBearer\s+[A-Za-z0-9._\-]{12,}"),
     re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}"),  # JWT
@@ -122,7 +130,7 @@ def redact(payload: Any, *, _depth: int = 0) -> Any:
     costs a support engineer a lookup, under-redacting one costs a household its
     door lock.
     """
-    if _depth > 8:
+    if _depth > _MAX_REDACTION_DEPTH:
         return "[truncated: nesting too deep to redact safely]"
     if isinstance(payload, Mapping):
         out: dict[str, Any] = {}
@@ -147,7 +155,7 @@ def leaked_secrets(payload: Any, *, _depth: int = 0) -> list[str]:
     a checkable claim rather than a convention.
     """
     found: list[str] = []
-    if _depth > 8:
+    if _depth > _MAX_REDACTION_DEPTH:
         return found
     if isinstance(payload, Mapping):
         for k, v in payload.items():
@@ -159,9 +167,8 @@ def leaked_secrets(payload: Any, *, _depth: int = 0) -> list[str]:
     elif isinstance(payload, (list, tuple, set)):
         for i, v in enumerate(payload):
             found.extend(f"[{i}].{p}" for p in leaked_secrets(v, _depth=_depth + 1))
-    elif isinstance(payload, str):
-        if any(p.search(payload) for p in SECRET_VALUE_PATTERNS):
-            found.append("<value>")
+    elif isinstance(payload, str) and any(p.search(payload) for p in SECRET_VALUE_PATTERNS):
+        found.append("<value>")
     return found
 
 

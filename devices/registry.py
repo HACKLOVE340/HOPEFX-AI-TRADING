@@ -31,7 +31,6 @@ from .manifest import (
     AspirationalWorkflow,
     Authority,
     Capability,
-    Certification,
     DeviceClass,
     MotionSafetyRecord,
     capability_state,
@@ -203,7 +202,9 @@ class PlatformRegistry:
             if e.owner != owner:
                 excluded += 1
                 continue
-            verdict, grant, reason = scope_verdict(e, grants, device_id=device_id, authority=Authority.READ, owner=owner)
+            verdict, grant, reason = scope_verdict(
+                e, grants, device_id=device_id, authority=Authority.READ, owner=owner
+            )
             if verdict is not ScopeVerdict.ALLOWED:
                 excluded += 1
                 continue
@@ -280,7 +281,9 @@ class PlatformRegistry:
             "firmware": e.firmware,
             "certification": dc.certification.value,
             "reachable": reachable,
-            "motion_authority_missing": list(motion_record.missing()) if motion_record else [
+            "motion_authority_missing": list(motion_record.missing())
+            if motion_record
+            else [
                 "a validated device-local controller",
                 "an operating envelope",
                 "a supervision policy",

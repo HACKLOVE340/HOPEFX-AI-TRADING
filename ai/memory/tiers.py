@@ -213,8 +213,6 @@ def remember(
     if version is not None and not version.strip():
         raise ValueError("version cannot be blank")
 
-    from ai.memory.provenance import content_digest
-
     if tier == "long_term":
         raise PermissionError("long-term memory requires the governance approval path")
 

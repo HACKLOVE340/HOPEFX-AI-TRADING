@@ -28,7 +28,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
-from scripts.frontend_artifact import built_directory, check, mounted_directory  # noqa: E402
+from scripts.frontend_artifact import built_directory, check, mounted_directory
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -51,8 +51,7 @@ def main(argv: list[str] | None = None) -> int:
         for error in errors:
             print(f"  ✗ {error}", file=sys.stderr)
         print(
-            f"\n[gate-frontend-artifact] FAIL — {len(errors)} declaration(s) disagree with "
-            f"the build and the mount",
+            f"\n[gate-frontend-artifact] FAIL — {len(errors)} declaration(s) disagree with the build and the mount",
             file=sys.stderr,
         )
         return 1

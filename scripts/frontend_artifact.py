@@ -70,9 +70,7 @@ def build_out_dir(root: Path) -> str:
         # Fail closed. Two candidates means a human decides which one is real;
         # picking the first would be the same class of mistake as the guard that
         # could not fail.
-        raise Missing(
-            f"{VITE_CONFIG}: expected exactly one outDir, found {len(matches)} {matches!r}"
-        )
+        raise Missing(f"{VITE_CONFIG}: expected exactly one outDir, found {len(matches)} {matches!r}")
     return matches[0]
 
 
@@ -90,9 +88,7 @@ def mounted_directory(root: Path) -> str:
     source = _read(root, PAGE_ROUTES)
     matches = _MOUNTED_DIR.findall(source)
     if len(matches) != 1:
-        raise Missing(
-            f"{PAGE_ROUTES}: expected exactly one _frontend_dist mount, found {len(matches)}"
-        )
+        raise Missing(f"{PAGE_ROUTES}: expected exactly one _frontend_dist mount, found {len(matches)}")
     return matches[0].strip("/")
 
 
@@ -101,9 +97,7 @@ def artifact_constant(root: Path) -> str:
     source = _read(root, APP_PY)
     matches = _ARTIFACT_CONST.findall(source)
     if len(matches) != 1:
-        raise Missing(
-            f"{APP_PY}: expected exactly one CANONICAL_FRONTEND_ARTIFACT, found {len(matches)}"
-        )
+        raise Missing(f"{APP_PY}: expected exactly one CANONICAL_FRONTEND_ARTIFACT, found {len(matches)}")
     return matches[0]
 
 
@@ -117,9 +111,7 @@ def _normalise(path: str) -> str:
 
 _FROM_STAGE = re.compile(r"^FROM\s+\S+(?:\s+AS\s+(\S+))?\s*$", re.IGNORECASE | re.MULTILINE)
 _WORKDIR = re.compile(r"^WORKDIR\s+(\S+)\s*$", re.IGNORECASE | re.MULTILINE)
-_COPY_FROM = re.compile(
-    r"^COPY\s+--from=(\S+)(?:\s+--chown=\S+)?\s+(\S+)\s+(\S+)\s*$", re.IGNORECASE | re.MULTILINE
-)
+_COPY_FROM = re.compile(r"^COPY\s+--from=(\S+)(?:\s+--chown=\S+)?\s+(\S+)\s+(\S+)\s*$", re.IGNORECASE | re.MULTILINE)
 
 
 def _stages(dockerfile: str) -> list[dict]:
@@ -135,8 +127,7 @@ def _stages(dockerfile: str) -> list[dict]:
                 "body": body,
                 "workdirs": _WORKDIR.findall(body),
                 "copies": [
-                    {"from": m.group(1), "src": m.group(2), "dest": m.group(3)}
-                    for m in _COPY_FROM.finditer(body)
+                    {"from": m.group(1), "src": m.group(2), "dest": m.group(3)} for m in _COPY_FROM.finditer(body)
                 ],
             }
         )
@@ -174,11 +165,7 @@ def dockerfile_artifact_mismatches(root: Path, relative: str, built_dir: str, mo
         builder_workdir = builder["workdirs"][-1]
         produced = posixpath.normpath(posixpath.join(builder_workdir, out_dir))
 
-        consumers = [
-            stage
-            for stage in stages
-            if any(copy["from"] == builder["name"] for copy in stage["copies"])
-        ]
+        consumers = [stage for stage in stages if any(copy["from"] == builder["name"] for copy in stage["copies"])]
         if not consumers:
             errors.append(
                 f"{relative}: stage '{builder['name']}' builds the frontend but no later stage "
@@ -238,8 +225,7 @@ def check(root: Path | None = None, require_build_output: bool = False) -> list[
         declared_runtime = _normalise(str(canonical.get("runtime_artifact", "")))
         if declared_output != built:
             errors.append(
-                f"{MANIFEST}: build_output is '{canonical.get('build_output')}' but the build "
-                f"writes '{built}'"
+                f"{MANIFEST}: build_output is '{canonical.get('build_output')}' but the build writes '{built}'"
             )
         if declared_runtime != mounted:
             errors.append(

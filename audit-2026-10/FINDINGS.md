@@ -50,6 +50,9 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 20 | **F-50** an unavailable Redis is silently replaced by an in-process store | confirmed | `cache/redis_client.py:get_sync_redis()` falls back to **fakeredis** when no server answers, so a reader cannot tell *not connected* from *connected and empty*. Measured on a live instance started with `REDIS_URL` at a closed port: `/api/superadmin/alerting/fired` answered `availability: measured`, `total: 0` — "no alert has ever fired" — and a single incident answered **404 unknown_incident**, out of an empty process-local fake. 33 non-test modules read through that factory. Fixed in the alerting reader only (WP-12); the rest is **unmeasured**, not clean. |
 | 21 | **F-51** the startup gate serves one spelling of a namespace and gates the other | confirmed | `_STARTUP_GATE_ALWAYS_ALLOW` lists `/api/superadmin`, `/api/billing`, … and the check is `path.startswith(prefix)`, so the `/api/v1/...` alias of each is refused with **503 “Server is starting up”** for the whole warm-up — while the file's own comments say those namespaces are exempt precisely so billing/plans/landing work before startup finishes. Measured live: same second, same token, v0 **200**, v1 **503**. **Fixed here** (derived, not re-listed): with the gate provably active, `/api/v1/superadmin/alerting/rules` → **401** while `/api/v1/trading/positions` and its v0 twin both stay **503**. |
 
+| 22 | **F-52** the operative surface's records died with the process | **FIXED 2026-10-13** | Everything the surface did was in memory; the durable journal now holds it, a send with no acknowledged record is refused, and a restart is recorded as `unknown` rather than completion. |
+| 23 | **F-73/F-74** the branch failed its own lint gate, and the gate did not watch the new packages | **FIXED 2026-10-13** | 19 lint findings and 15 unformatted files inside the gate's own scope; `devices/` (26 findings) and `ai/` (3) outside it entirely, including two same-named enums silently shadowing each other. |
+
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
 themes, a probe that settled too early, a scroll-reveal capture artifact) and what was retracted or
@@ -2182,6 +2185,109 @@ testing first is that this test disables `STARTUP_GATE` and then issues a reques
 (including migrations) is still running — which would be an environment window, not a route defect,
 but that is a hypothesis. Next step if it recurs: keep the `--tb=long` output and the response body,
 which the assertion already prints.
+
+## F-52 — The operative surface's records died with the process
+
+**Fixed 2026-10-13, for the durability half.** Registry, grants, dispatcher action store and ledger
+were in-process, so a restart took the platform's view of what it had been asked to do — the finding
+said the honest persistence model was a decision, and this is that decision, made explicit:
+
+**What is stored.** `persistence/operative_action_store.py` — an **append-only** SQLite journal of
+action events (`persistence.operative_action_store`), one connection per operation, `data/`
+by default (overridable with `HOPEFX_OPERATIVE_ACTION_JOURNAL`), refusing `:memory:` in its
+constructor so "durable" cannot be claimed by a process-local database. Append-only because the
+question a reviewer asks after an incident is *what actually happened*, and a row that can be updated
+cannot answer it.
+
+**Where it attaches.** `devices/action_journal.py` is the seam, modelled on `ai/gateway/audit.py`
+(which had already answered the same three questions): an in-process **read cache** that is labelled
+`in_memory_ring_buffer` and never presented as evidence; a health surface that reports *observed*
+writes (`not_configured` ≠ `unknown` ≠ `healthy` ≠ `unhealthy`, and an acknowledgement is literal
+`True` — a best-effort writer returning `None` is not one); and an honest refusal
+(`ActionJournalUnavailable`) when a record that had to be durable was not acknowledged.
+
+**The rule, and its asymmetry.** `Dispatcher.propose()` writes through the journal; a **send**
+(AUTHORIZED → SENT) requires an acknowledged durable record *whenever a durable journal is installed*,
+and refuses with `journal_unavailable` otherwise. Everything after the send (acknowledged, executing,
+completed, failed, unknown) is best-effort, because the command is already out and dropping the
+outcome helps nobody. `send_stop()` is best-effort even for its SENT: refusing to *start* is safe,
+refusing to *stop* is not. A deployment with no durable journal reports `not_configured` and labels
+its records process-local rather than implying otherwise.
+
+**Reached from the production path.** `api/devices.py::get_runtime()` — the only production
+constructor — installs the journal *before* the dispatcher exists, and `GET /api/devices/actions`
+reports the journal's state and its durable event count (`null`, never `0`, when unreadable). A test
+drives that real runtime and asserts both.
+
+**A restart is never completion.** `reconcile_after_restart()` writes every action that was in flight
+back as `unknown`, naming the restart, because the command may have been delivered, may never have
+arrived, and may have arrived with no reading to prove it (DEV-009). Measured: an action acknowledged
+and left in flight before a simulated restart comes back `unknown` with
+"the process restarted … its physical outcome is unmeasured", and a terminal action is untouched.
+
+**Controls** (`tests/unit/test_operative_actions_are_journalled.py`, 10 tests). **Six injected
+defects, six failures**, one at a time in a disposable worktree: the send not gated on durability;
+SENT not journalled; reconciliation disabled; any return value treated as an acknowledgement; the
+store accepting `:memory:`; the operative API never installing the journal. 92 tests across the
+device/operative suites pass unchanged.
+
+**What is not claimed:** the registry and grant store are still in-process (they are configuration
+read at boot, not events), and the journal is SQLite — a deployment that needs a shared store across
+pods needs a second adapter, which is why the seam takes a store object rather than a path. Nothing
+here claims a completed action was verified by anything other than the readings it already required.
+
+## F-73 — The branch did not pass its own lint gate, and the gate did not pin its tool
+
+**Measured at `f561366`, running the exact command CI runs:**
+
+```
+ruff check api/ auth/ brokers/ cache/ celery_app.py config/ core/ data_feed/ execution/ kill_switch.py ml/ risk/ strategies/ utils/
+Found 19 errors   (18 × RUF100 unused-noqa, 1 × RUF036 union ordering)
+ruff format --check … → 15 files would be reformatted
+```
+
+So the branch was red on both halves of its own lint step: `api/devices.py` (12), 
+`api/superadmin/alerting.py` (4), `execution/redis_state.py`, `api/profiles.py`, `api/performance.py`,
+and the formatter disagreed with 15 files including `core/event_bus.py`, `auth/service.py`,
+`api/trading.py` and `kill_switch.py`. A red gate is worse than no gate: every other "the checks
+pass" statement in this register inherits its uncertainty.
+
+**Fixed.** 19 lint findings repaired (the unused `noqa` directives removed, the union reordered) and
+the 15 files brought to the formatter's style — an AST comparison of `core/event_bus.py` before and
+after the pass confirms formatting only, no semantic change. The install line was `ruff>=0.9.0`,
+which means the formatter judging the tree could change between runs with no commit touching it; it
+is now pinned to `ruff==0.17.0`, the version the tree was verified clean against.
+
+**Not claimed:** CI itself was not run from here — no deploy, no merge. The claim is that the two
+commands the workflow runs, run verbatim in this checkout, exit 0, and that
+`tests/unit/test_the_lint_scope_covers_the_operative_packages.py` runs the check command itself so a
+future green claim cannot rest on a list that stopped matching the workflow.
+
+## F-74 — The lint gate did not watch the packages the platform grew
+
+The same step named eleven paths. `devices/`, `ai/`, `persistence/`, `tracing/`, `social/`,
+`monetization/`, `database/` and `scripts/` were not among them. Measured at `f561366`:
+**`devices/` 26 findings, `ai/` 3** — the device framework, including the code that sends commands to
+hardware, had never been linted in CI at all.
+
+Two of those were not style. `devices/__init__.py` imported **two different `ImageryState` enums**
+under one name (`devices/geospatial.py`'s request-state and `devices/maplayers.py`'s tile-state), so
+the second silently shadowed the first: `devices.ImageryState` was whichever import ran last, and
+`__all__` listed the name twice. A caller could not tell which state machine it was holding. Both are
+kept — nothing removed — and the map-layer one is exported as `MapImageryState`, with the collision
+and the alias explained at the import. `ai/core/review_store.py` rebound its own loop variable to a
+dict copy (the store's row object was silently replaced mid-loop), and `scripts/correction_register.py`
+imported `hashlib` twice, the first dead.
+
+**Fixed.** All 29 findings repaired — including naming the thresholds the geo contracts compare
+against (`_LISTING_STALE_AFTER_DAYS`, `_POSITION_FRESH_WITHIN_S`, `_PRECISE_ACCURACY_M`,
+`_LAT_LIMIT`, `_LON_LIMIT`, `_MAX_REDACTION_DEPTH`) and replacing `zip(seq, seq[1:])` with
+`itertools.pairwise` — and the CI scope widened to cover every package, with `devices/` last
+formatted here for the first time. Four negative controls: a package dropped from `ruff check`, a
+package dropped from the format check, an unpinned ruff, and a path that does not exist; all four fail
+the scope test. The first version of that test **passed** with `devices/` removed, because the
+explanatory comment above the command names every package — the check now reads the command with
+comments stripped, which is what the control caught.
 
 ## Coverage / limits of this register
 

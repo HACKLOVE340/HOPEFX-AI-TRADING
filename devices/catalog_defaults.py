@@ -306,9 +306,7 @@ def simulator_rover() -> DeviceClass:
         model="In-process simulated rover",
         transports=("in-process",),
         certification=Certification.SIMULATOR_VERIFIED,
-        certification_evidence=(
-            "tests/unit/test_device_motion_is_refused_without_safety.py (this repository)",
-        ),
+        certification_evidence=("tests/unit/test_device_motion_is_refused_without_safety.py (this repository)",),
         firmware_proven=("sim-1.0",),
         reads=(
             ReadingSpec("distance_travelled_m", "m"),
@@ -339,9 +337,7 @@ def simulator_rover() -> DeviceClass:
                 description="Stop. Immediate, not deadline-bound; the safe behaviour must be device-local.",
             ),
         ),
-        limitations=(
-            "A simulator that stops when asked proves the message path, not a braking system.",
-        ),
+        limitations=("A simulator that stops when asked proves the message path, not a braking system.",),
     )
 
 
@@ -363,14 +359,18 @@ def job_runner_class() -> DeviceClass:
       different version is ``stale_proof``.
     """
     try:
-        from ai.job_runner_client import RunnerJobRequest  # noqa: PLC0415
+        from ai.job_runner_client import RunnerJobRequest
 
         fields = RunnerJobRequest.model_fields
         job_types = tuple(str(a) for a in getattr(fields["job_type"].annotation, "__args__", ()))
-        profiles = tuple(str(a) for a in getattr(fields["profile"].annotation, "__args__", ())) or ("smoke", "standard", "extended")
+        profiles = tuple(str(a) for a in getattr(fields["profile"].annotation, "__args__", ())) or (
+            "smoke",
+            "standard",
+            "extended",
+        )
         years = tuple(str(a) for a in getattr(fields["years"].annotation, "__args__", ())) or ("8", "20", "50")
         runs = tuple(str(a) for a in getattr(fields["runs"].annotation, "__args__", ())) or ("200", "1000")
-    except Exception:  # noqa: BLE001 — an unreadable contract is reported, not guessed
+    except Exception:
         job_types, profiles, years, runs = (), ("smoke",), ("8",), ("200",)
 
     return DeviceClass(
@@ -396,8 +396,14 @@ def job_runner_class() -> DeviceClass:
                 "submit_job",
                 Authority.CONTROL,
                 parameters=(
-                    ParamSpec("job_type", "enum", choices=job_types, description="one of the runner's accepted job types"),
-                    ParamSpec("approval_ref", "str", description="the decision this job is traceable to; the runner requires one"),
+                    ParamSpec(
+                        "job_type", "enum", choices=job_types, description="one of the runner's accepted job types"
+                    ),
+                    ParamSpec(
+                        "approval_ref",
+                        "str",
+                        description="the decision this job is traceable to; the runner requires one",
+                    ),
                     ParamSpec("profile", "enum", choices=profiles, required=False),
                     ParamSpec("strategy_ref", "str", required=False),
                     ParamSpec("years", "enum", choices=years, required=False),

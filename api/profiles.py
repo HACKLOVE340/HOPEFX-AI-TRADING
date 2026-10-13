@@ -208,11 +208,7 @@ def _build_public_profile(
     `is_following` is `None` when nobody is asking on behalf of a viewer: a
     public profile fetched anonymously must not claim a relation was checked.
     """
-    username = (
-        (identity or {}).get("username")
-        or (getattr(memory, "username", None) if memory else None)
-        or trader_id
-    )
+    username = (identity or {}).get("username") or (getattr(memory, "username", None) if memory else None) or trader_id
     display_name = (
         (identity or {}).get("stored_display_name")
         or (getattr(memory, "username", None) if memory else None)
@@ -615,7 +611,7 @@ async def get_trader_strategies(trader_id: str):
         from api.db_store import db_get
 
         strategies = db_get(f"strategies:{trader_id}") or []
-    except Exception as exc:  # noqa: BLE001 — logged, not swallowed
+    except Exception as exc:
         logger.warning("strategy lookup failed for %s: %s", trader_id, exc)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

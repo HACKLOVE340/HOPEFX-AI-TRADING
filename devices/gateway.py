@@ -69,7 +69,9 @@ class Gateway:
             "notes": self.notes,
         }
 
-    def health(self, now: datetime | None = None, *, degraded_after: int = 30, offline_after: int = 120) -> GatewayHealth:
+    def health(
+        self, now: datetime | None = None, *, degraded_after: int = 30, offline_after: int = 120
+    ) -> GatewayHealth:
         if self.disabled:
             return GatewayHealth.DISABLED
         age = _seconds_between(self.last_seen_at, now or datetime.now(timezone.utc))
@@ -112,7 +114,9 @@ class GatewayRegistry:
         gw = self.gateways[gateway_id]
         self.bindings[device_id] = (gateway_id, gw.fingerprint)
 
-    def rotate(self, gateway_id: str, new_fingerprint: str, *, now: datetime | None = None, reason: str = "") -> Gateway:
+    def rotate(
+        self, gateway_id: str, new_fingerprint: str, *, now: datetime | None = None, reason: str = ""
+    ) -> Gateway:
         """Replace a gateway's key. Every device bound to it is re-bound to the new key.
 
         Rotation is the event that voids in-flight work: anything dispatched under
@@ -179,7 +183,9 @@ def health_summary(gateways: dict[str, Gateway], now: datetime | None = None) ->
         counts[h.value] += 1
         if h is not GatewayHealth.HEALTHY:
             ok, why = gw.accepts_commands(now)
-            troubled.append({"gateway_id": gw.gateway_id, "health": h.value, "reason": why, "accepts_commands": str(ok)})
+            troubled.append(
+                {"gateway_id": gw.gateway_id, "health": h.value, "reason": why, "accepts_commands": str(ok)}
+            )
     return {
         "checked_at": now.isoformat(),
         "counts": counts,

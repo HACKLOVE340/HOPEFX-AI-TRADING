@@ -510,7 +510,7 @@ class AsyncRedisStateStore:
             return self._client
         try:
             client = self._client_factory()
-        except Exception as exc:  # noqa: BLE001 — reported, and the existing client stands
+        except Exception as exc:
             logger.warning(
                 "AsyncRedisStateStore: could not build a client for this event loop (%s: %s); "
                 "using the existing client",

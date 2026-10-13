@@ -188,9 +188,7 @@ class OandaPaperClock:
             # it would count days no connection ever qualified for, and
             # `live_gate_opens` is that timestamp plus the target: an unverified
             # seed stamp would have opened the live gate on the day it was written.
-            if not existing.get("requires_real_account", False) and not existing.get(
-                "verified_by_connection", False
-            ):
+            if not existing.get("requires_real_account", False) and not existing.get("verified_by_connection", False):
                 logger.warning(
                     "OandaPaperClock: ignoring unverified stamp at %s; clock restarts on this connection",
                     self._stamp_path,
@@ -461,9 +459,7 @@ class OandaPaperClock:
             }
         except Exception as exc:
             logger.warning("OandaPaperClock.status: read error: %s", exc)
-            return self._unmeasured_status(
-                f"qualification stamp is unreadable ({type(exc).__name__})"
-            )
+            return self._unmeasured_status(f"qualification stamp is unreadable ({type(exc).__name__})")
 
     def _unmeasured_status(self, reason: str) -> dict[str, Any]:
         """Return an explicit refusal state; unknown elapsed time is not zero."""

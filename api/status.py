@@ -765,12 +765,16 @@ async def paper_trading_status():
             return default
 
     _clock_unmeasured = bool(clock_status.get("unmeasured"))
-    _clock_elapsed = None if _clock_unmeasured else _f(
-        starter_status.get("elapsed_days", clock_status.get("elapsed_days"))
+    _clock_elapsed = (
+        None if _clock_unmeasured else _f(starter_status.get("elapsed_days", clock_status.get("elapsed_days")))
     )
-    _clock_remaining = None if _clock_unmeasured else max(
-        0.0,
-        30.0 - _f(starter_status.get("elapsed_days", clock_status.get("elapsed_days", 30.0))),
+    _clock_remaining = (
+        None
+        if _clock_unmeasured
+        else max(
+            0.0,
+            30.0 - _f(starter_status.get("elapsed_days", clock_status.get("elapsed_days", 30.0))),
+        )
     )
 
     return {

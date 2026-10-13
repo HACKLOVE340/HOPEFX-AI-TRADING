@@ -184,7 +184,9 @@ class SimulatedDevice:
         self.link_up = up
 
 
-def make_simulated_registry_entry(device_id: str, *, behaviour: SimBehaviour = SimBehaviour.ACTS_AND_REPORTS) -> SimulatedDevice:
+def make_simulated_registry_entry(
+    device_id: str, *, behaviour: SimBehaviour = SimBehaviour.ACTS_AND_REPORTS
+) -> SimulatedDevice:
     """A light with brightness, the smallest workflow worth proving end to end."""
     device = SimulatedDevice(device_id=device_id, behaviour=behaviour)
     device.report("on", False, unit=None)
@@ -209,6 +211,8 @@ def device_summary(devices: Mapping[str, SimulatedDevice]) -> dict[str, Any]:
 
 def authority_of(operation: str) -> Authority:
     """Convenience for tests: the authority a simulated operation carries."""
-    return Authority.SENSITIVE if operation in {"lock", "unlock"} else (
-        Authority.MOTION if operation in {"move_forward", "stop"} else Authority.CONTROL
+    return (
+        Authority.SENSITIVE
+        if operation in {"lock", "unlock"}
+        else (Authority.MOTION if operation in {"move_forward", "stop"} else Authority.CONTROL)
     )

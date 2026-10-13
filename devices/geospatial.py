@@ -32,7 +32,7 @@ arbitrary private car (GEO-005).
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Iterable, Mapping, Protocol, Sequence
@@ -85,7 +85,7 @@ class PlaceProvider(Protocol):
     name: str
     state: ProviderState
 
-    def search(self, query: str, *, near: tuple[float, float] | None, limit: int) -> Sequence["Place"]: ...
+    def search(self, query: str, *, near: tuple[float, float] | None, limit: int) -> Sequence[Place]: ...
 
 
 class ViewDirectory(Protocol):
@@ -94,7 +94,7 @@ class ViewDirectory(Protocol):
     name: str
     state: ProviderState
 
-    def find(self, place_id: str, *, limit: int) -> Sequence["PublicView"]: ...
+    def find(self, place_id: str, *, limit: int) -> Sequence[PublicView]: ...
 
 
 class ImageryProvider(Protocol):
@@ -105,7 +105,7 @@ class ImageryProvider(Protocol):
 
     def request(
         self, *, bbox: tuple[float, float, float, float], window: tuple[datetime, datetime], max_resolution_m: float
-    ) -> "ImageryResult": ...
+    ) -> ImageryResult: ...
 
 
 class NotConfiguredPlaceProvider:
@@ -114,7 +114,7 @@ class NotConfiguredPlaceProvider:
     name = "none"
     state = ProviderState.NOT_CONFIGURED
 
-    def search(self, query: str, *, near: tuple[float, float] | None, limit: int) -> Sequence["Place"]:
+    def search(self, query: str, *, near: tuple[float, float] | None, limit: int) -> Sequence[Place]:
         return ()
 
 
@@ -122,7 +122,7 @@ class NotConfiguredViewDirectory:
     name = "none"
     state = ProviderState.NOT_CONFIGURED
 
-    def find(self, place_id: str, *, limit: int) -> Sequence["PublicView"]:
+    def find(self, place_id: str, *, limit: int) -> Sequence[PublicView]:
         return ()
 
 
@@ -132,7 +132,7 @@ class NotConfiguredImageryProvider:
 
     def request(
         self, *, bbox: tuple[float, float, float, float], window: tuple[datetime, datetime], max_resolution_m: float
-    ) -> "ImageryResult":
+    ) -> ImageryResult:
         return ImageryResult(
             provider=self.name,
             provider_state=self.state,
@@ -177,7 +177,9 @@ class Place:
             "source_link": self.source_link,
             "last_verified": self.last_verified.isoformat() if self.last_verified else None,
             "listing_age_days": age_days,
-            "freshness": "unverified" if self.last_verified is None else ("stale" if age_days and age_days > 180 else "current"),
+            "freshness": "unverified"
+            if self.last_verified is None
+            else ("stale" if age_days and age_days > _LISTING_STALE_AFTER_DAYS else "current"),
             "access_class": self.access_class.value,
             "rights": self.rights.value,
             "has_public_view": self.has_public_view,
@@ -393,7 +395,7 @@ class NearbyVehicle:
             "longitude": self.longitude,
             "position_as_of": self.position_as_of.isoformat(),
             "position_age_seconds": age,
-            "staleness": "fresh" if age <= 300 else "stale",
+            "staleness": "fresh" if age <= _POSITION_FRESH_WITHIN_S else "stale",
             "detail": self.detail,
         }
 
@@ -485,6 +487,14 @@ def environment_snapshot(
 # ── Satellite imagery ─────────────────────────────────────────────────────────
 
 
+#: A listing whose verification is older than this is reported as stale rather
+#: than current. Named because a bare 180 inside a freshness string is a number
+#: a reviewer has to guess at.
+_LISTING_STALE_AFTER_DAYS = 180
+#: How long a position reading stays "fresh" for evidence purposes.
+_POSITION_FRESH_WITHIN_S = 300
+
+
 class ImageryState(str, Enum):
     METADATA_ONLY = "metadata_only"
     PROVIDER_NOT_CONFIGURED = "provider_not_configured"
@@ -519,9 +529,13 @@ class ImageryResult:
             "state": self.state.value,
             "product_id": self.product_id or None,
             "acquisition_time": self.acquisition_time.isoformat() if self.acquisition_time else None,
-            "age_hours": None if self.acquisition_time is None else round((now - self.acquisition_time).total_seconds() / 3600, 1),
+            "age_hours": None
+            if self.acquisition_time is None
+            else round((now - self.acquisition_time).total_seconds() / 3600, 1),
             "resolution_m": self.resolution_m,
-            "resolution_label": "not stated by provider" if self.resolution_m is None else f"{self.resolution_m} m per pixel",
+            "resolution_label": "not stated by provider"
+            if self.resolution_m is None
+            else f"{self.resolution_m} m per pixel",
             "coverage_pct": self.coverage_pct,
             "cloud_cover_pct": self.cloud_cover_pct,
             "no_data_pct": self.no_data_pct,

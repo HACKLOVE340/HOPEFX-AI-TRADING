@@ -157,9 +157,7 @@ def record(agent: str, *, key: str, stated: float, at: datetime | None = None) -
 
             with factory() as session:
                 existing = (
-                    session.query(CalibrationObservation)
-                    .filter_by(agent=agent, prediction_key=key)
-                    .one_or_none()
+                    session.query(CalibrationObservation).filter_by(agent=agent, prediction_key=key).one_or_none()
                 )
                 if existing is not None:
                     return False
@@ -204,9 +202,7 @@ def resolve(agent: str, *, key: str, correct: bool) -> bool:
 
             with factory() as session:
                 prediction = (
-                    session.query(CalibrationObservation)
-                    .filter_by(agent=agent, prediction_key=key)
-                    .one_or_none()
+                    session.query(CalibrationObservation).filter_by(agent=agent, prediction_key=key).one_or_none()
                 )
                 if prediction is None or prediction.correct is not None:
                     return False

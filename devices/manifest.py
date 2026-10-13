@@ -27,9 +27,9 @@ supplies its own transport; the manifest only states what may be asked of it.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Mapping
 
 
 class Authority(str, Enum):
@@ -186,7 +186,10 @@ class DeviceClass:
         if self.certification is not Certification.SPEC_ONLY and not self.certification_evidence:
             # A certification without a citation is a claim, not evidence.
             raise RegionError(f"{self.adapter_id}: {self.certification.value} requires certification_evidence")
-        if self.certification in {Certification.HARDWARE_VERIFIED, Certification.SERVICE_VERIFIED} and not self.firmware_proven:
+        if (
+            self.certification in {Certification.HARDWARE_VERIFIED, Certification.SERVICE_VERIFIED}
+            and not self.firmware_proven
+        ):
             raise RegionError(
                 f"{self.adapter_id}: {self.certification.value} must name the firmware it was proven on, "
                 "because the live thing reports its own version and the proof has to be matched to it"

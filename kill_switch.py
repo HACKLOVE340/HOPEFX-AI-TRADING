@@ -1025,9 +1025,7 @@ class KillSwitch:
 
         logger.info("Kill switch: listening for breach events on Redis CH_BREACH")
         try:
-            async for message in resilient_subscribe(
-                _redis_bus, CH_BREACH, label="kill_switch.redis_breach"
-            ):
+            async for message in resilient_subscribe(_redis_bus, CH_BREACH, label="kill_switch.redis_breach"):
                 if not self._running:
                     break
                 try:

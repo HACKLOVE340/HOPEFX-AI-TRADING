@@ -45,13 +45,13 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Iterable, Mapping, Sequence
 
+from . import action_journal
 from .manifest import (
     Authority,
     CapabilityState,
     CommandSpec,
     DeviceClass,
     MotionSafetyRecord,
-    ParamSpec,
     validate_parameters,
 )
 
@@ -72,9 +72,7 @@ class ActionState(str, Enum):
 
 
 TERMINAL_STATES = frozenset({ActionState.COMPLETED, ActionState.FAILED, ActionState.UNKNOWN})
-IN_FLIGHT_STATES = frozenset(
-    {ActionState.SENT, ActionState.ACKNOWLEDGED, ActionState.EXECUTING}
-)
+IN_FLIGHT_STATES = frozenset({ActionState.SENT, ActionState.ACKNOWLEDGED, ActionState.EXECUTING})
 
 
 class Refusal(str, Enum):
@@ -100,6 +98,10 @@ class Refusal(str, Enum):
     # arrives after a fabricated SENT teaches an operator that SENT is decorative.
     NO_EXECUTOR = "no_executor_configured"
     APPROVAL_REQUIRED = "approval_reference_required"
+    # Added with F-52: an action that cannot be recorded durably is not sent.
+    # Recording after the fact would document a physical change the platform had
+    # no durable account of while it was happening.
+    JOURNAL_UNAVAILABLE = "action_journal_unavailable"
 
 
 @dataclass(frozen=True)
@@ -268,9 +270,45 @@ class DispatchContext:
 class Dispatcher:
     """Creates action records, moves them through the states, and refuses loudly."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, journal: Any = None) -> None:
         self.actions: dict[str, ActionRecord] = {}
         self._used_nonces: set[tuple[str, str]] = set()
+        #: Where action events go so they survive the process (F-52). ``None``
+        #: means the module-level journal, which is the unconfigured seam: reads
+        #: and refusals are journalled best-effort, every state change that
+        #: sends or advances a command is refused unless the record was
+        #: durably acknowledged.
+        self._journal = journal
+
+    def _journal_entry(self, record: ActionRecord) -> dict[str, Any]:
+        return record.as_dict()
+
+    def _write_journal(self, record: ActionRecord, *, state: ActionState, require_durable: bool) -> None:
+        """Record a state change; raise ActionJournalUnavailable when it must not proceed.
+
+        The rule, stated once:
+
+        * a **refusal or a read** is best-effort — the platform's own read path
+          must not become unavailable because a journal file is missing;
+        * a state change **after** the command left (acknowledged, executing,
+          completed, failed, unknown) is best-effort too, because the command is
+          already out and dropping the outcome helps nobody;
+        * **sending** — AUTHORIZED → SENT — requires an acknowledged durable
+          record whenever a durable journal is installed, and refuses the send
+          when the write is not acknowledged. A deployment with no durable
+          journal is reporting ``not_configured`` on the health surface and its
+          records are labelled process-local; see ``api/devices.py``, which
+          installs the durable journal before the operative API can send
+          anything.
+        """
+        journal = action_journal if self._journal is None else self._journal
+        journal.record(
+            self._journal_entry(record),
+            action_id=record.action_id,
+            state=state.value,
+            reason=record.refusal_reasons[-1] if record.refusal_reasons else "",
+            require_durable=require_durable and journal.durable_sink_installed(),
+        )
 
     # ── Proposal ──────────────────────────────────────────────────────────────
 
@@ -311,12 +349,36 @@ class Dispatcher:
             record.refusal_reasons = reasons
             record._move(ActionState.PROPOSED, f"refused: {refusal.value}", now)
             self.actions[record.action_id] = record
-            logger.info("device command refused", extra={"device": device_id, "operation": operation, "refusal": refusal.value})
+            self._write_journal(record, state=ActionState.PROPOSED, require_durable=False)
+            logger.info(
+                "device command refused", extra={"device": device_id, "operation": operation, "refusal": refusal.value}
+            )
             return record
 
         record._move(ActionState.AUTHORIZED, "permissions, capability and parameters validated", now)
+        # The durable record is written BEFORE the command is handed over: an
+        # action the platform cannot account for while it is happening is not an
+        # action it should be taking. A refused journal is a refusal to act.
+        try:
+            self._write_journal(record, state=ActionState.AUTHORIZED, require_durable=True)
+        except action_journal.ActionJournalUnavailable as exc:
+            record.refusal = Refusal.JOURNAL_UNAVAILABLE
+            record.refusal_reasons = [str(exc)]
+            record._move(
+                ActionState.AUTHORIZED,
+                f"refused: {Refusal.JOURNAL_UNAVAILABLE.value}",
+                now,
+            )
+            self.actions[record.action_id] = record
+            logger.error(
+                "device command refused: no durable action journal",
+                extra={"device": device_id, "operation": operation},
+            )
+            return record
+
         self._used_nonces.add((device_id, record.nonce))
         record._move(ActionState.SENT, "handed to the bound gateway", now)
+        self._write_journal(record, state=ActionState.SENT, require_durable=True)
         self.actions[record.action_id] = record
         return record
 
@@ -367,13 +429,17 @@ class Dispatcher:
         record.parameters = accepted
 
         if spec.authority is Authority.MOTION:
-            gaps = context.motion.missing() if context.motion else (
-                "a validated device-local controller",
-                "an operating envelope",
-                "a supervision policy",
-                "a tested stop mechanism",
-                "a named accountable operator",
-                "recorded safety evidence",
+            gaps = (
+                context.motion.missing()
+                if context.motion
+                else (
+                    "a validated device-local controller",
+                    "an operating envelope",
+                    "a supervision policy",
+                    "a tested stop mechanism",
+                    "a named accountable operator",
+                    "recorded safety evidence",
+                )
             )
             if gaps:
                 return Refusal.MOTION_AUTHORITY_ABSENT, [
@@ -408,6 +474,7 @@ class Dispatcher:
         if record.state is not ActionState.SENT:
             return record
         record._move(ActionState.ACKNOWLEDGED, note or "device acknowledged the command (not the outcome)", at)
+        self._write_journal(record, state=ActionState.ACKNOWLEDGED, require_durable=False)
         return self._record(record)
 
     def acknowledge_without_observation(self, record: ActionRecord, *, at: datetime | None = None) -> ActionRecord:
@@ -421,12 +488,14 @@ class Dispatcher:
         if record.state not in IN_FLIGHT_STATES:
             return record
         record._move(ActionState.EXECUTING, note or "device reports the operation is in progress", at)
+        self._write_journal(record, state=ActionState.EXECUTING, require_durable=False)
         return self._record(record)
 
     def device_failed(self, record: ActionRecord, error: str, *, at: datetime | None = None) -> ActionRecord:
         at = at or datetime.now(timezone.utc)
         record.device_error = error
         record._move(ActionState.FAILED, f"device reported an error: {error}", at)
+        self._write_journal(record, state=ActionState.FAILED, require_durable=False)
         return self._record(record)
 
     def observe(
@@ -464,7 +533,10 @@ class Dispatcher:
             entry["satisfied_by"] = why if ok else None
             if ok:
                 record.observations.append(entry)
-                record._move(ActionState.COMPLETED, f"observed {metric}={value!r} satisfies {effect.as_dict()}", observed_at)
+                record._move(
+                    ActionState.COMPLETED, f"observed {metric}={value!r} satisfies {effect.as_dict()}", observed_at
+                )
+                self._write_journal(record, state=ActionState.COMPLETED, require_durable=False)
                 return self._record(record)
             # A contradiction is evidence, not a verdict. It is recorded and the
             # deadline rules on it: a device that has not yet applied a command is
@@ -475,9 +547,7 @@ class Dispatcher:
             if contradicted:
                 entry["satisfied_by"] = None
                 entry["contradicts"] = why
-                entry["note"] = (
-                    "contradicts the expectation; recorded as evidence and decided at the deadline"
-                )
+                entry["note"] = "contradicts the expectation; recorded as evidence and decided at the deadline"
                 record.observations.append(entry)
                 record.contradicting_evidence.append(entry)
                 record._move(
@@ -485,6 +555,7 @@ class Dispatcher:
                     f"an observation contradicts so far ({why}); waiting for the deadline or a new reading",
                     observed_at,
                 )
+                self._write_journal(record, state=ActionState.EXECUTING, require_durable=False)
                 return self._record(record)
             entry["note"] = f"observed but not yet conclusive: {why}"
 
@@ -513,6 +584,7 @@ class Dispatcher:
                 ),
                 now,
             )
+            self._write_journal(record, state=ActionState.FAILED, require_durable=False)
             return self._record(record)
 
         record._move(
@@ -525,6 +597,7 @@ class Dispatcher:
             ),
             now,
         )
+        self._write_journal(record, state=ActionState.UNKNOWN, require_durable=False)
         return self._record(record)
 
     def replay(self, record: ActionRecord, *, now: datetime | None = None) -> tuple[bool, str]:
@@ -602,6 +675,10 @@ class Dispatcher:
             "stop delivered to the gateway; remote delivery can fail, so the safe behaviour must be device-local",
             now,
         )
+        # Best-effort on purpose: a stop must not be withheld because the journal
+        # is unavailable. That asymmetry with propose() is deliberate — refusing
+        # to *start* is safe, refusing to *stop* is not.
+        self._write_journal(record, state=ActionState.SENT, require_durable=False)
         return self._record(record)
 
 

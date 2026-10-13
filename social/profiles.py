@@ -233,8 +233,7 @@ class ProfileStore(_SessionStore):
         try:
             rows = db.query(User).filter(User.id.in_(list(user_ids))).all()
             profiles = {
-                p.user_id: p
-                for p in db.query(UserProfile).filter(UserProfile.user_id.in_(list(user_ids))).all()
+                p.user_id: p for p in db.query(UserProfile).filter(UserProfile.user_id.in_(list(user_ids))).all()
             }
             out: dict[str, dict] = {}
             for user in rows:
@@ -251,9 +250,7 @@ class ProfileStore(_SessionStore):
         finally:
             db.close()
 
-    def list_identities(
-        self, limit: int, offset: int, search: str | None = None
-    ) -> tuple[list[dict], int]:
+    def list_identities(self, limit: int, offset: int, search: str | None = None) -> tuple[list[dict], int]:
         """Paginated account directory, newest first."""
         from database.models import UserProfile
         from database.user_models import User
@@ -264,14 +261,10 @@ class ProfileStore(_SessionStore):
             if search:
                 query = query.filter(User.username.ilike(f"{search}%"))
             total = query.count()
-            rows = (
-                query.order_by(User.username.asc()).offset(offset).limit(limit).all()
-            )
+            rows = query.order_by(User.username.asc()).offset(offset).limit(limit).all()
             ids = [r.id for r in rows]
             profiles = (
-                {p.user_id: p for p in db.query(UserProfile).filter(UserProfile.user_id.in_(ids)).all()}
-                if ids
-                else {}
+                {p.user_id: p for p in db.query(UserProfile).filter(UserProfile.user_id.in_(ids)).all()} if ids else {}
             )
             out = []
             for user in rows:
@@ -353,9 +346,7 @@ class FollowStore(_SessionStore):
         db = self._session()
         try:
             return (
-                db.query(Follow.id)
-                .filter(Follow.follower_id == follower_id, Follow.followee_id == followee_id)
-                .first()
+                db.query(Follow.id).filter(Follow.follower_id == follower_id, Follow.followee_id == followee_id).first()
                 is not None
             )
         finally:
@@ -370,9 +361,7 @@ class FollowStore(_SessionStore):
         db = self._session()
         try:
             already = (
-                db.query(Follow.id)
-                .filter(Follow.follower_id == follower_id, Follow.followee_id == followee_id)
-                .first()
+                db.query(Follow.id).filter(Follow.follower_id == follower_id, Follow.followee_id == followee_id).first()
             )
             if already is not None:
                 return False
@@ -424,12 +413,7 @@ class FollowStore(_SessionStore):
         try:
             query = db.query(Follow).filter(Follow.follower_id == trader_id)
             total = query.count()
-            rows = (
-                query.order_by(Follow.created_at.desc(), Follow.id.desc())
-                .offset(offset)
-                .limit(limit)
-                .all()
-            )
+            rows = query.order_by(Follow.created_at.desc(), Follow.id.desc()).offset(offset).limit(limit).all()
             return [(row.followee_id, self._iso(row.created_at)) for row in rows], total
         finally:
             db.close()
@@ -442,12 +426,7 @@ class FollowStore(_SessionStore):
         try:
             query = db.query(Follow).filter(Follow.followee_id == trader_id)
             total = query.count()
-            rows = (
-                query.order_by(Follow.created_at.desc(), Follow.id.desc())
-                .offset(offset)
-                .limit(limit)
-                .all()
-            )
+            rows = query.order_by(Follow.created_at.desc(), Follow.id.desc()).offset(offset).limit(limit).all()
             return [(row.follower_id, self._iso(row.created_at)) for row in rows], total
         finally:
             db.close()

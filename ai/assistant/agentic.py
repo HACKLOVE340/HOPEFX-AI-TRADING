@@ -358,7 +358,9 @@ async def converse_with_tools(
     final = turn.final
     if final is None:
         final_context = "\n\n".join(part for part in (extra_context, _FINAL) if part)
-        final = await agent.chat(message, images, extra_context=final_context, scratch=tuple(turn.scratch), persist=False)
+        final = await agent.chat(
+            message, images, extra_context=final_context, scratch=tuple(turn.scratch), persist=False
+        )
         if getattr(agent, "last_error", None):
             return final, [o.as_dict() for o in turn.outcomes]
     if _TOOL_CALL.search(final or ""):

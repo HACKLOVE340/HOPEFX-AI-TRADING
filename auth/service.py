@@ -122,9 +122,7 @@ class _TokenBlacklist:
                     exc,
                 )
         self._mem.add(jti)
-        raise TokenRevocationUnavailable(
-            "Token revocation state is unavailable; the token may still be active"
-        )
+        raise TokenRevocationUnavailable("Token revocation state is unavailable; the token may still be active")
 
     def is_revoked(self, jti: str) -> bool:
         """Whether this JTI has been revoked.
@@ -146,14 +144,10 @@ class _TokenBlacklist:
                 )
                 if jti in self._mem:
                     return True
-                raise TokenRevocationUnavailable(
-                    "Token revocation state is unavailable; refusing the request"
-                ) from exc
+                raise TokenRevocationUnavailable("Token revocation state is unavailable; refusing the request") from exc
         if jti in self._mem:
             return True
-        raise TokenRevocationUnavailable(
-            "Token revocation store is unavailable; refusing the request"
-        )
+        raise TokenRevocationUnavailable("Token revocation store is unavailable; refusing the request")
 
 
 _blacklist = _TokenBlacklist()
@@ -250,9 +244,7 @@ def encrypt_totp_secret(plain: str) -> str:
     """
     f = _get_fernet()
     if f is None:
-        raise RuntimeError(
-            "CONFIG_ENCRYPTION_KEY is required before storing a TOTP secret; refusing plaintext storage"
-        )
+        raise RuntimeError("CONFIG_ENCRYPTION_KEY is required before storing a TOTP secret; refusing plaintext storage")
     return f.encrypt(plain.encode()).decode()
 
 
@@ -384,6 +376,8 @@ def _rotation_grace_seconds() -> float:
             _ROTATION_GRACE_DEFAULT_SECONDS,
         )
         return _ROTATION_GRACE_DEFAULT_SECONDS
+
+
 _ROTATION_GRACE_MAX_ENTRIES: Final[int] = 2048
 _rotation_grace: dict[str, tuple[float, str, dict]] = {}
 _rotation_grace_lock = threading.Lock()

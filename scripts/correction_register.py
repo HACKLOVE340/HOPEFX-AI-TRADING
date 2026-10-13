@@ -66,6 +66,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -1104,7 +1105,6 @@ def _p_a8() -> tuple[str, str]:
     ``model_checksums`` and concluded FIXED from 21 hits — almost all of them
     prose describing the problem. Counting mentions is not measuring integrity.
     """
-    import hashlib
     import json
 
     d = ROOT / "ml" / "saved_models"

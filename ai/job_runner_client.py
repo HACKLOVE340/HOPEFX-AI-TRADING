@@ -3,6 +3,7 @@
 The browser and model never receive the shared secret. This client creates only
 fixed job manifests and forwards status/artifacts back to AI Core.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -78,7 +79,9 @@ class RunnerClient:
 
     async def submit(self, request: RunnerJobRequest) -> dict[str, Any]:
         async with httpx.AsyncClient(timeout=self.timeout_s) as client:
-            response = await client.post(f"{self.base_url}/v1/jobs", headers=self._headers(), json=self._signed(request))
+            response = await client.post(
+                f"{self.base_url}/v1/jobs", headers=self._headers(), json=self._signed(request)
+            )
             response.raise_for_status()
             return response.json()
 

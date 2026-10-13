@@ -2533,6 +2533,7 @@ else:
         __tablename__ = "user_profiles"
         __table__ = type("T", (), {"columns": []})()
 
+
 # ── Follow — the trader→trader relation ───────────────────────────────────────
 #
 # `POST /api/profiles/{id}/follow` used to be a pair of integer increments on
@@ -2564,9 +2565,7 @@ if SQLALCHEMY_AVAILABLE:
             nullable=False,
         )
 
-        __table_args__ = (
-            UniqueConstraint("follower_id", "followee_id", name="uq_follows_pair"),
-        )
+        __table_args__ = (UniqueConstraint("follower_id", "followee_id", name="uq_follows_pair"),)
 
         def to_dict(self) -> dict:
             return {

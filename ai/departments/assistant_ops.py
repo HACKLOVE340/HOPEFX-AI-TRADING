@@ -100,12 +100,33 @@ def internal_research(*, operator: str, query: str = "") -> dict[str, Any]:
     from ai.assistant.internal_research import search_internal_research
 
     if not str(operator or "").strip():
-        return {"available": False, "status": "unavailable", "reason": "signed_in_user_scope_required", "scope": "unavailable", "items": [], "sources": []}
+        return {
+            "available": False,
+            "status": "unavailable",
+            "reason": "signed_in_user_scope_required",
+            "scope": "unavailable",
+            "items": [],
+            "sources": [],
+        }
     bound = caller_mod.current()
     if bound is None:
-        return {"available": False, "status": "unavailable", "reason": "signed_in_user_required", "scope": "unavailable", "items": [], "sources": []}
+        return {
+            "available": False,
+            "status": "unavailable",
+            "reason": "signed_in_user_required",
+            "scope": "unavailable",
+            "items": [],
+            "sources": [],
+        }
     if bound.subject != operator:
-        return {"available": False, "status": "unavailable", "reason": "user_scope_mismatch", "scope": "unavailable", "items": [], "sources": []}
+        return {
+            "available": False,
+            "status": "unavailable",
+            "reason": "user_scope_mismatch",
+            "scope": "unavailable",
+            "items": [],
+            "sources": [],
+        }
 
     from ai.departments.news_intelligence import fetch_headlines
     from ai.departments.research import fetch_market_news

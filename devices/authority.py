@@ -17,7 +17,7 @@ a different fact and a different audit line.
 from __future__ import annotations
 
 import hmac
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Iterable, Mapping
@@ -147,7 +147,11 @@ def scope_verdict(
     live = [g for g in covering if not g.is_revoked()]
     if not live:
         g = revoked[0]
-        return ScopeVerdict.REVOKED, g, f"grant {g.grant_id!r} over {device_id!r} was revoked on {g.revoked_at.date().isoformat()}"
+        return (
+            ScopeVerdict.REVOKED,
+            g,
+            f"grant {g.grant_id!r} over {device_id!r} was revoked on {g.revoked_at.date().isoformat()}",
+        )
 
     permitted = [g for g in live if g.permits(authority) and not g.is_expired(now)]
     if permitted:
@@ -185,7 +189,9 @@ def enrollment_conflicts(enrollments: Mapping[str, Enrollment]) -> list[str]:
             if other_id == device_id:
                 continue
             if other_id == device_id and other.fingerprint != e.fingerprint:
-                conflicts.append(f"{device_id!r} presented fingerprint {e.fingerprint!r} and later {other.fingerprint!r}")
+                conflicts.append(
+                    f"{device_id!r} presented fingerprint {e.fingerprint!r} and later {other.fingerprint!r}"
+                )
     # duplicate *names* are a separate concern and are reported by the registry,
     # which is where the human-readable name lives.
     return conflicts

@@ -56,6 +56,7 @@ class PublicPerformance(BaseModel):
     no closed trades published 138. Both are `int | None` because a store that
     could not be read is not a store that holds zero.
     """
+
     total_trades: int | None
     equity_samples: int | None = None
     win_rate: float | None  # None until 50+ trades, or when the store was unreadable
@@ -178,9 +179,7 @@ async def account_performance(user: TokenPayload = Depends(require_role("user"))
 
     total_trades = len(closed)
     pnls = [float(t.get("realized_pnl") or 0.0) for t in closed]
-    win_rate = (
-        round(sum(1 for pnl in pnls if pnl > 0) / total_trades * 100, 1) if total_trades else None
-    )
+    win_rate = round(sum(1 for pnl in pnls if pnl > 0) / total_trades * 100, 1) if total_trades else None
 
     if not points:
         return PublicPerformance(
@@ -420,7 +419,7 @@ _UNSET = object()  # distinguishes "caller injected nothing" from "store unreada
 
 def _compute_public_stats(
     curve: list[EquityPoint],
-    closed_trade_pnls: list[float] | None | object = _UNSET,
+    closed_trade_pnls: list[float] | object | None = _UNSET,
 ) -> PublicPerformance:
     """
     The published track record, computed from two separate quantities.
@@ -448,9 +447,7 @@ def _compute_public_stats(
     else:
         total_trades = len(closed_trade_pnls)
         win_rate = (
-            round(sum(1 for pnl in closed_trade_pnls if pnl > 0) / total_trades * 100, 1)
-            if total_trades
-            else None
+            round(sum(1 for pnl in closed_trade_pnls if pnl > 0) / total_trades * 100, 1) if total_trades else None
         )
         if total_trades:
             trades_note = f"{total_trades} closed trades on record."

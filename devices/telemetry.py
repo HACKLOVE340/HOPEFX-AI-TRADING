@@ -182,7 +182,9 @@ def evaluate(
 
     freshness = Freshness.STALE if (age or 0) > stale_after.total_seconds() else Freshness.FRESH
     note = (
-        f"observed {age} s ago" if freshness is Freshness.FRESH else f"last observed {age} s ago, beyond the {int(stale_after.total_seconds())} s staleness window"
+        f"observed {age} s ago"
+        if freshness is Freshness.FRESH
+        else f"last observed {age} s ago, beyond the {int(stale_after.total_seconds())} s staleness window"
     )
     if delivery is Delivery.SUPERSEDED:
         note = f"{note}; a newer value is already held for this metric"

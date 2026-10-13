@@ -218,10 +218,10 @@ class RefusingExecutor:
 
 def _runner_model() -> Any | None:
     try:
-        from ai.job_runner_client import RunnerJobRequest  # noqa: PLC0415 — optional at import time
+        from ai.job_runner_client import RunnerJobRequest
 
         return RunnerJobRequest
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
 
 
@@ -274,10 +274,10 @@ class JobRunnerExecutor:
         if not self.base_url or not self.secret:
             return None
         try:
-            from ai.job_runner_client import RunnerClient  # noqa: PLC0415
+            from ai.job_runner_client import RunnerClient
 
             return RunnerClient(base_url=self.base_url, secret=self.secret)
-        except Exception:  # noqa: BLE001
+        except Exception:
             return None
 
     async def prepare(self) -> None:
@@ -292,15 +292,15 @@ class JobRunnerExecutor:
             return
         try:
             catalog = await client.catalog()
-        except Exception as exc:  # noqa: BLE001 — reported, never swallowed
+        except Exception as exc:
             self.handshake_error = f"the runner did not answer a handshake: {type(exc).__name__}: {exc}"
             self.service_version = None
             return
 
         self.handshake_error = ""
-        self.service_version = str(
-            catalog.get("version") or catalog.get("service_version") or catalog.get("build") or ""
-        ).strip() or None
+        self.service_version = (
+            str(catalog.get("version") or catalog.get("service_version") or catalog.get("build") or "").strip() or None
+        )
         listed = catalog.get("job_types") or catalog.get("jobs") or []
         if isinstance(listed, list):
             self.live_job_types = tuple(str(x) for x in listed if isinstance(x, (str, int)))
@@ -333,7 +333,11 @@ class JobRunnerExecutor:
         handshake; this reads its result.
         """
         if not RUNNER_JOB_TYPES:
-            return False, "the job runner request model could not be read, so no job type can be validated", Refusal.NO_EXECUTOR
+            return (
+                False,
+                "the job runner request model could not be read, so no job type can be validated",
+                Refusal.NO_EXECUTOR,
+            )
         ok, why = self.available()
         if not ok:
             return False, why, Refusal.NO_EXECUTOR
@@ -345,21 +349,31 @@ class JobRunnerExecutor:
         if job_type not in RUNNER_JOB_TYPES:
             # Rejected by the runner's own request contract — the same closed set the
             # manifest publishes — so this is a bad parameter, not a service gap.
-            return False, (
-                f"job_type {job_type!r} must be one of {list(RUNNER_JOB_TYPES)}; "
-                "the runner's request model is the limit of what can be asked of it"
-            ), Refusal.PARAMETERS_INVALID
+            return (
+                False,
+                (
+                    f"job_type {job_type!r} must be one of {list(RUNNER_JOB_TYPES)}; "
+                    "the runner's request model is the limit of what can be asked of it"
+                ),
+                Refusal.PARAMETERS_INVALID,
+            )
         if job_type not in accepted:
             # Accepted by the contract, absent from the live service's own list: the
             # two disagree, and the live service is the one that will do the work.
-            return False, (
-                f"job type {job_type!r} is not one this runner accepts; it lists: {', '.join(accepted)}"
-            ), Refusal.UNSUPPORTED
+            return (
+                False,
+                (f"job type {job_type!r} is not one this runner accepts; it lists: {', '.join(accepted)}"),
+                Refusal.UNSUPPORTED,
+            )
         if not str(parameters.get("approval_ref", "")).strip():
-            return False, (
-                "an approval reference is required and none was supplied. The runner asks for one so a job can be "
-                "traced to the decision that authorized it, and inventing a placeholder would defeat exactly that."
-            ), Refusal.APPROVAL_REQUIRED
+            return (
+                False,
+                (
+                    "an approval reference is required and none was supplied. The runner asks for one so a job can be "
+                    "traced to the decision that authorized it, and inventing a placeholder would defeat exactly that."
+                ),
+                Refusal.APPROVAL_REQUIRED,
+            )
         return True, "", None
 
     # ── Submission ────────────────────────────────────────────────────────────
@@ -385,7 +399,7 @@ class JobRunnerExecutor:
             kwargs["runs"] = str(action.parameters["runs"])
         try:
             return model(**kwargs), ""
-        except Exception as exc:  # noqa: BLE001 — a bad request is reported, not retried
+        except Exception as exc:
             return None, f"the request was rejected by the runner's own model: {type(exc).__name__}: {exc}"
 
     async def perform(self, *, action: ActionRecord, deadline_ms: int) -> ExecOutcome:
@@ -401,7 +415,7 @@ class JobRunnerExecutor:
         client = self._client()
         try:
             submitted = await client.submit(request)
-        except Exception as exc:  # noqa: BLE001 — a submission failure is reported, never swallowed
+        except Exception as exc:
             return ExecOutcome(
                 ExecState.FAILED,
                 delivered=False,
@@ -434,7 +448,7 @@ class JobRunnerExecutor:
         while polls < self.max_polls and waited <= budget_s:
             try:
                 last = await client.get(job_id)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 return ExecOutcome(
                     ExecState.FAILED,
                     delivered=True,
@@ -681,7 +695,11 @@ class Actuator:
             return None, report
         cls = self.registry.classes.get(enrollment.adapter_id)
         if cls is None:
-            return None, {**report, "gate": "unknown_adapter", "reason": f"adapter {enrollment.adapter_id!r} is not registered"}
+            return None, {
+                **report,
+                "gate": "unknown_adapter",
+                "reason": f"adapter {enrollment.adapter_id!r} is not registered",
+            }
 
         if verdict in {ScopeVerdict.UNKNOWN_DEVICE, ScopeVerdict.CROSS_OWNER}:
             return (
@@ -923,7 +941,6 @@ class Actuator:
             refusal_reasons=[reason or f"{device_id!r} is not enrolled, so nothing can be asked of it"],
         )
 
-
     def _apply(self, action: ActionRecord, outcome: ExecOutcome) -> None:
         """Fold an executor's report into the action's state machine."""
         now = datetime.now(timezone.utc)
@@ -1009,7 +1026,15 @@ class OperationLedger:
     def record(self, *, adapter_id: str, operation: str, action: ActionRecord, outcome: ExecOutcome) -> None:
         bucket = self.records.setdefault(adapter_id, {}).setdefault(
             operation,
-            {"completed": 0, "failed": 0, "unknown": 0, "refused": 0, "observed_total": 0, "last": None, "last_at": None},
+            {
+                "completed": 0,
+                "failed": 0,
+                "unknown": 0,
+                "refused": 0,
+                "observed_total": 0,
+                "last": None,
+                "last_at": None,
+            },
         )
         if action.refusal is not None or outcome.state in {ExecState.REFUSED, ExecState.NOT_CONFIGURED}:
             bucket["refused"] += 1
@@ -1023,7 +1048,7 @@ class OperationLedger:
         bucket["last"] = action.state.value
         bucket["last_at"] = datetime.now(timezone.utc).isoformat()
 
-    def record_result(self, *, adapter_id: str, operation: str, result: "ActuationResult") -> None:
+    def record_result(self, *, adapter_id: str, operation: str, result: ActuationResult) -> None:
         self.record(adapter_id=adapter_id, operation=operation, action=result.action, outcome=result.outcome)
 
     def for_operation(self, adapter_id: str, operation: str) -> dict[str, Any]:

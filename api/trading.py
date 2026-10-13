@@ -1309,14 +1309,13 @@ async def _collect_orders(user: TokenPayload, status_filter: str | None = None) 
                         # this, and a partial fill is the first thing a trader needs
                         # from an order they clicked on.
                         "filled_quantity": float(
-                            o_dict.get("filled_quantity") or (o_dict.get("filled") if o_dict.get("filled") is not None else 0)
+                            o_dict.get("filled_quantity")
+                            or (o_dict.get("filled") if o_dict.get("filled") is not None else 0)
                         ),
                         "price": float(
                             o_dict.get("average_price") or o_dict.get("price") or o_dict.get("limit_price") or 0
                         ),
-                        "stop_price": (
-                            float(o_dict["stop_price"]) if o_dict.get("stop_price") is not None else None
-                        ),
+                        "stop_price": (float(o_dict["stop_price"]) if o_dict.get("stop_price") is not None else None),
                         "status": order_status,
                         "created_at": str(
                             o_dict.get("timestamp") or o_dict.get("created_at") or o_dict.get("time", "")
@@ -1589,11 +1588,7 @@ async def get_positions(
         # `opened_at`/`created_at`, so a live paper position arrived at the
         # browser with `opened_at: ""` and both surfaces that read it rendered an
         # invalid date. Absent is absent — but this value EXISTS and was dropped.
-        opened_at = (
-            getattr(p, "opened_at", None)
-            or getattr(p, "created_at", None)
-            or getattr(p, "timestamp", None)
-        )
+        opened_at = getattr(p, "opened_at", None) or getattr(p, "created_at", None) or getattr(p, "timestamp", None)
         if hasattr(opened_at, "isoformat"):
             opened_at_str = opened_at.isoformat()
         else:
@@ -2641,9 +2636,7 @@ async def get_account(
             "equity": _equity,
             "margin_used": _margin_used,
             "margin_free": (
-                round(max(_equity - _margin_used, 0.0), 2)
-                if _equity is not None and _margin_used is not None
-                else None
+                round(max(_equity - _margin_used, 0.0), 2) if _equity is not None and _margin_used is not None else None
             ),
             # `_margin_level`, not `margin_level`. Both names are imported at the
             # top of this module for the same function, but further down this

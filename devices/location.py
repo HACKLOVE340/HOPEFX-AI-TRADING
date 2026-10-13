@@ -40,6 +40,8 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Iterable, Sequence
 
+from itertools import pairwise
+
 
 class PermissionState(str, Enum):
     """What the user has actually said about sharing their location."""
@@ -88,7 +90,9 @@ class LocationFix:
             "observed_at": self.observed_at.isoformat(),
             "age_seconds": int((now - self.observed_at).total_seconds()),
             "accuracy_m": self.accuracy_m,
-            "accuracy_state": "unmeasured" if self.accuracy_m is None else ("precise" if self.accuracy_m <= 50 else "coarse"),
+            "accuracy_state": "unmeasured"
+            if self.accuracy_m is None
+            else ("precise" if self.accuracy_m <= _PRECISE_ACCURACY_M else "coarse"),
             "altitude_m": self.altitude_m,
             "heading_deg": self.heading_deg,
             "speed_mps": self.speed_mps,
@@ -179,10 +183,10 @@ def normalize_fix(
     lat, lon = float(latitude), float(longitude)
     if math.isnan(lat) or math.isnan(lon) or math.isinf(lat) or math.isinf(lon):
         return None, "coordinates must be finite numbers"
-    if not -90.0 <= lat <= 90.0:
-        return None, f"latitude {lat} is outside -90..90"
-    if not -180.0 <= lon <= 180.0:
-        return None, f"longitude {lon} is outside -180..180"
+    if not -_LAT_LIMIT <= lat <= _LAT_LIMIT:
+        return None, f"latitude {lat} is outside -{_LAT_LIMIT:.0f}..{_LAT_LIMIT:.0f}"
+    if not -_LON_LIMIT <= lon <= _LON_LIMIT:
+        return None, f"longitude {lon} is outside -{_LON_LIMIT:.0f}..{_LON_LIMIT:.0f}"
     acc: float | None = None
     if accuracy_m is not None:
         if isinstance(accuracy_m, bool) or not isinstance(accuracy_m, (int, float)):
@@ -245,7 +249,11 @@ class FollowSession:
         if not self.active:
             return False, f"the session is {self.state.value}: {self.stop_reason or 'it was stopped'}"
         if now - self.started_at > self.max_duration:
-            self.stop(FollowState.STOPPED_BUDGET, f"the {int(self.max_duration.total_seconds() // 60)}-minute follow window ended", now)
+            self.stop(
+                FollowState.STOPPED_BUDGET,
+                f"the {int(self.max_duration.total_seconds() // 60)}-minute follow window ended",
+                now,
+            )
             return False, self.stop_reason
         if len(self.fixes) >= self.max_fixes:
             self.stop(FollowState.STOPPED_BUDGET, f"the fix budget of {self.max_fixes} was used", now)
@@ -253,14 +261,14 @@ class FollowSession:
         self.fixes.append(fix)
         return True, ""
 
-    def stop(self, state: FollowState, reason: str, now: datetime | None = None) -> "FollowSession":
+    def stop(self, state: FollowState, reason: str, now: datetime | None = None) -> FollowSession:
         if self.active:
             self.state = state
             self.stop_reason = reason
             self.stopped_at = now or datetime.now(timezone.utc)
         return self
 
-    def on_permission_change(self, permission: PermissionState, *, now: datetime | None = None) -> "FollowSession":
+    def on_permission_change(self, permission: PermissionState, *, now: datetime | None = None) -> FollowSession:
         if permission in {PermissionState.DENIED, PermissionState.REVOKED} and self.active:
             self.stop(
                 FollowState.STOPPED_PERMISSION,
@@ -321,7 +329,7 @@ class Trajectory:
 
     def gaps(self) -> list[TrajectoryGap]:
         out: list[TrajectoryGap] = []
-        for a, b in zip(self.fixes, self.fixes[1:]):
+        for a, b in pairwise(self.fixes):
             delta = b.observed_at - a.observed_at
             if delta > self.gap_after:
                 out.append(
@@ -336,10 +344,12 @@ class Trajectory:
 
     def distance_km(self) -> float:
         """Sum of consecutive distances. Not a claim that the path was straight."""
-        return round(sum(_haversine_km(a, b) for a, b in zip(self.fixes, self.fixes[1:])), 3)
+        return round(sum(_haversine_km(a, b) for a, b in pairwise(self.fixes)), 3)
 
     def replay(self, *, start: datetime | None = None, end: datetime | None = None) -> dict[str, Any]:
-        window = [f for f in self.fixes if (start is None or f.observed_at >= start) and (end is None or f.observed_at <= end)]
+        window = [
+            f for f in self.fixes if (start is None or f.observed_at >= start) and (end is None or f.observed_at <= end)
+        ]
         earliest = window[0].observed_at if window else None
         latest = window[-1].observed_at if window else None
         return {
@@ -347,9 +357,14 @@ class Trajectory:
             "fix_count": len(window),
             "from": earliest.isoformat() if earliest else None,
             "to": latest.isoformat() if latest else None,
-            "distance_km": round(sum(_haversine_km(a, b) for a, b in zip(window, window[1:])), 3),
+            "distance_km": round(sum(_haversine_km(a, b) for a, b in pairwise(window)), 3),
             "gaps": [
-                {"from": g.from_at.isoformat(), "to": g.to_at.isoformat(), "seconds": g.seconds, "distance_km": g.distance_km}
+                {
+                    "from": g.from_at.isoformat(),
+                    "to": g.to_at.isoformat(),
+                    "seconds": g.seconds,
+                    "distance_km": g.distance_km,
+                }
                 for g in self.gaps()
             ],
             "statement": (
@@ -359,6 +374,15 @@ class Trajectory:
                 else "Contiguous within the recorded window."
             ),
         }
+
+
+#: The coordinate domain this contract accepts, and the accuracy at which a
+#: reading is called precise. Named so the refusal message and the check cannot
+#: drift apart, and so a reviewer reads "-90..90" as a domain rather than a
+#: literal that happens to be there.
+_LAT_LIMIT = 90.0
+_LON_LIMIT = 180.0
+_PRECISE_ACCURACY_M = 50.0
 
 
 def _haversine_km(a: LocationFix, b: LocationFix) -> float:
@@ -417,7 +441,12 @@ def disambiguate(query: str, candidates: Sequence[PlaceCandidate], *, chosen: st
                 "candidates": [c.as_dict() for c in candidates],
                 "statement": f"{chosen!r} is not among the candidates; nothing is guessed from a partial match.",
             }
-        return {"query": query, "state": "resolved", "chosen": match.as_dict(), "candidates": [c.as_dict() for c in candidates]}
+        return {
+            "query": query,
+            "state": "resolved",
+            "chosen": match.as_dict(),
+            "candidates": [c.as_dict() for c in candidates],
+        }
 
     if len(candidates) == 1:
         return {
@@ -517,15 +546,25 @@ class LocationShare:
 
     def check(self, *, recipient: str, device_id: str, now: datetime) -> tuple[bool, LocationRefusal | None, str]:
         if recipient != self.recipient:
-            return False, LocationRefusal.RECIPIENT_OUT_OF_SCOPE, (
-                f"this share belongs to {self.recipient!r}; a share is not a public feed"
+            return (
+                False,
+                LocationRefusal.RECIPIENT_OUT_OF_SCOPE,
+                (f"this share belongs to {self.recipient!r}; a share is not a public feed"),
             )
         if self.revoked_at is not None:
-            return False, LocationRefusal.SHARE_REVOKED, f"the share was revoked on {self.revoked_at.date().isoformat()}"
+            return (
+                False,
+                LocationRefusal.SHARE_REVOKED,
+                f"the share was revoked on {self.revoked_at.date().isoformat()}",
+            )
         if self.expires_at is not None and now >= self.expires_at:
             return False, LocationRefusal.SHARE_EXPIRED, f"the share expired on {self.expires_at.date().isoformat()}"
         if device_id not in self.device_ids:
-            return False, LocationRefusal.ASSET_NOT_ENROLLED, f"{device_id!r} is not among the devices this share covers"
+            return (
+                False,
+                LocationRefusal.ASSET_NOT_ENROLLED,
+                f"{device_id!r} is not among the devices this share covers",
+            )
         return True, None, ""
 
     def apply(self, fix: LocationFix) -> LocationFix:
@@ -622,9 +661,10 @@ class LocationWatch:
     blocked_reason: str = ""
 
     def contains(self, fix: LocationFix) -> bool:
-        return _haversine_km(
-            LocationFix(self.centre[0], self.centre[1], FixSource.DERIVED, self.created_at), fix
-        ) * 1000.0 <= self.radius_m
+        return (
+            _haversine_km(LocationFix(self.centre[0], self.centre[1], FixSource.DERIVED, self.created_at), fix) * 1000.0
+            <= self.radius_m
+        )
 
     def after_restart(self, *, now: datetime | None = None) -> str:
         """A watch survives a restart, but it does not replay what it missed."""
