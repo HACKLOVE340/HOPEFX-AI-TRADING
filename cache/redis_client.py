@@ -722,6 +722,41 @@ async def execute_with_readonly_retry(
 _fakeredis_instance: Any | None = None
 
 
+#: Environments in which an unreachable Redis may be replaced by the in-process
+#: substitute. Matches the development vocabulary in
+#: `config/startup_validator.py::_is_development` ("development", "dev", "test");
+#: anything else — staging, production, or a typo — is treated as non-development
+#: and therefore fails closed.
+_DEV_ENVIRONMENTS = frozenset({"development", "dev", "test"})
+
+
+def _may_substitute_redis() -> bool:
+    """Whether an unreachable Redis may be replaced by the in-process substitute.
+
+    Only in a development or test environment. Anywhere else the substitute is
+    **refused** and `get_sync_redis()` returns `None` — which is what its own
+    docstring already promises ("Falls back gracefully to None when Redis is
+    unavailable") and what every caller's `if r is None` branch was written for.
+
+    This is a safety rule, not a preference. The substitute is a *working* store
+    that is empty and dies with the process, and a caller holding it cannot tell
+    it from a real one. So a reader that asks it for a count, a latch, a flag or
+    an absence receives a confident wrong answer. Measured (F-50): with `REDIS_URL`
+    pointing at a closed port, `GET /api/superadmin/alerting/fired` answered
+    `availability: "measured"`, `total: 0` — *no alert has ever fired* — and a
+    per-incident request answered `404 unknown_incident`, out of a store that had
+    never answered at all. In development that is a convenience; in production it
+    is a report about the state of the system that nothing measured. Refusing it
+    turns a silent wrong answer into a visible failure, which is the direction
+    this platform fails in everywhere else.
+
+    `kill_switch.py` never had this exposure: `_get_latch_redis()` builds its own
+    client and returns `None` on failure, and its broadcast flag goes CRITICAL
+    when it does — verified by reading it, not assumed.
+    """
+    return os.getenv("APP_ENV", "development").strip().lower() in _DEV_ENVIRONMENTS
+
+
 def _get_or_create_fakeredis() -> Any:
     """Return the process-wide fakeredis instance, creating it on first call."""
     global _fakeredis_instance
@@ -772,6 +807,25 @@ def get_sync_redis() -> Any | None:
         client.ping()
         return client
     except Exception as exc:
+        if not _may_substitute_redis():
+            # F-50: outside development the substitute is refused outright. The
+            # caller gets None — the documented "Redis unavailable" answer — so a
+            # count, a latch or an absence cannot be read out of an empty
+            # in-process store. It is logged at CRITICAL because in these
+            # environments this is a dependency outage, and callers that were
+            # silently reading empty values will now fail visibly; an operator
+            # needs that in the log before they need it in an incident.
+            logger.critical(
+                "Redis unreachable and APP_ENV is not a development environment — refusing "
+                "the in-process substitute, returning None (%s). Callers relying on a client "
+                "will report unavailable rather than empty. Check REDIS_URL / REDIS_PASSWORD.",
+                exc,
+            )
+            _set_unavailable_reason(
+                "connect_failed",
+                "no reachable Redis and the in-process substitute is refused outside development",
+            )
+            return None
         logger.debug("Sync Redis connection failed: %s — trying fakeredis fallback", exc)
         # In development/CI environments without a real Redis server, use
         # fakeredis as an in-process drop-in so all cache-dependent code paths

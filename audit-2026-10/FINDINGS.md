@@ -1377,11 +1377,35 @@ total or an absence out of an object that is not the store. `unavailable_reason`
 than `0`, the single incident is **503** with *"this is not a claim that it is absent"*, and a test fire reports
 `history_recorded: false` with the reason.
 
-**Why the rest is left open.** The same substitution governs every other sync reader — the superadmin surface,
-the TCA recorder, Celery tasks, `api/ws_live.py` — and each of them decides independently whether a `None`
-means "empty". Sweeping them is a package of its own, and each one needs its own behavioural test; claiming
-them fixed from this one would be exactly the kind of unverified statement this register exists to avoid. What
-is recorded here is the mechanism, the live reproduction, and the one reader that no longer lies.
+**The root remedy: outside development the substitute is refused.** Removing the fallback is not an option —
+18 test files pin it and development genuinely wants it. Bounding it is: `_may_substitute_redis()` is true only
+for `development` / `dev` / `test` (the vocabulary `config/startup_validator.py::_is_development` already uses).
+Every other value — `production`, `staging`, or a typo — gets **`None`**, which is what `get_sync_redis()`'s own
+docstring already promises ("falls back gracefully to None when Redis is unavailable") and what every caller's
+`if r is None` branch was written for. The refusal is logged at **CRITICAL** and recorded through
+`redis_unavailable_reason()` as `connect_failed`. Failing closed converts a silent wrong answer into a visible
+one, and it does it for all 33 modules at once without editing any of them.
+
+**The census that makes that safe.** This only works if callers already handle `None`, so I counted rather than
+hoped: over the 32 non-test modules that call the sync factory there are **108 call sites, every one of them
+guarded** within its own block (`if r is None`, `if r:`, or `is None`) — **0 unguarded attribute uses**. The
+first pass reported one unguarded site (`api/superadmin/system_health.py:545`) and it was my instrument's
+error, not the code's: the guard sits outside the `try` block my block-scoped scan stopped at, and that site is
+in fact exemplary — it answers **503** *"key … was NOT revoked"* rather than claiming success. A regex census is
+not proof; what it does show is that `None` is the contract in force here, not a surprise.
+
+**Two layers now, and both are tested.** If the environment check ever regresses, the alert-history reader still
+refuses to take a count out of a substitute (`redis_substitute_not_connected`). `TestTheRefusalIsLoadBearing`
+in `tests/unit/test_an_unreachable_redis_is_not_replaced_outside_development.py` demonstrates that too, so a
+regression in either layer is visible instead of silent.
+
+**What is still open, stated as a number rather than a shrug.** In a *development* environment the substitute is
+intended, so a reader that reports "0" against it is reading a store that really is empty — not a defect. In
+non-development environments those readers now receive `None` and answer "unavailable" or fail visibly. What
+has **not** been swept is each reader's *wording* for that case: the alert-history reader is the one that
+distinguishes unconfigured from unreachable, and the other 32 modules answer whatever their `if r is None`
+branch already said. That is a correctness-neutral, operator-facing polish item, not a lie, and it is recorded
+here rather than claimed as done.
 
 ## MC-13 — The API-endpoint doc test failed inside a batch and passed in isolation, and the difference was not isolated
 

@@ -32,6 +32,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import uuid
 from typing import Any
 
@@ -188,6 +189,13 @@ def _read_alert_history() -> tuple[list[dict], str | None]:
 
         rc = get_sync_redis_client()
         if rc is None:
+            # `None` has two causes, and they read differently to an operator: no
+            # Redis was configured at all, or one was configured and could not be
+            # reached. Outside development the second case now arrives here rather
+            # than as an empty store (F-50 — the substitute is refused there), so
+            # the two must not be reported as the same thing.
+            if (os.getenv("REDIS_URL", "") or "").strip():
+                return [], "redis_unreachable"
             return [], "redis_not_configured"
         if is_redis_substitute(rc):
             # Measured against a dead server (REDIS_URL pointed at a closed
