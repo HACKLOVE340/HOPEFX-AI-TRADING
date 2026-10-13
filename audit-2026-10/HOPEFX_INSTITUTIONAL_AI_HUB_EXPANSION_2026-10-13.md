@@ -17,9 +17,9 @@ The product must let an operator perceive, investigate, understand, reason, plan
 The output of this specification is an expanded implementation mandate with:
 - All 233 existing declarations retained in the source inventory in Appendix A.
 - The 18 current display kinds examined for actual depth and missing connections.
-- 120 numbered extension requirements in Appendices B and D, including both deeper existing behavior and candidate new capability families.
-- Shared contracts, representative flows, acceptance criteria, verification requirements, dependencies, phased delivery, and per-capability MUST contracts in Appendices E/F.
-- No assertion that 120 requirements are 120 net-new registry capabilities. Reconciliation against existing IDs is mandatory before any total changes.
+- 160 numbered extension requirements in Appendices B, D and H, including both deeper existing behavior and candidate new capability families.
+- Shared contracts, representative flows, acceptance criteria, verification requirements, dependencies, phased delivery, and per-capability MUST contracts in Appendices E/F/H.
+- No assertion that 160 requirements are 160 net-new registry capabilities. Reconciliation against existing IDs is mandatory before any total changes.
 
 A capability is useful when its user-facing outcome works. Observing, subscribing, inspecting, comparing, explaining, scheduling, creating, and invoking are different operations. Presentation, accessibility, architecture, and policy entries need verifiable behavior; they do not need artificial Run buttons.
 
@@ -4257,7 +4257,8 @@ Every EXT requirement is a mandatory implementation outcome within the owner-req
 
 ## Appendix G — Per-capability documentation acceptance
 
-The contract register contains 233 baseline entries and 120 proposal requirement records, each with MUST behavior, semantic inputs, outputs/display, invocation/trigger, authority/failure, dependencies/trace and acceptance evidence. This is 353 contract records, not a claim of 353 distinct implemented capabilities. Reconciliation may merge proposed records into existing canonical capabilities while retaining every required outcome and its trace.
+The contract register contains 233 baseline entries and 160 proposal requirement records, each with MUST behavior, semantic inputs, outputs/display, invocation/trigger, authority/failure, dependencies/trace and acceptance evidence. This is 393 contract records, not a claim of 393 distinct implemented capabilities. Reconciliation may merge proposed records into existing canonical capabilities while retaining every required outcome and its trace.
+
 
 
 ## Universal connected-device extension — owner mandate, 2026-10-13
@@ -4341,3 +4342,528 @@ Add these proposed contracts under the same device framework. Caller is the scop
 These remain implementation requirements. Broad satellite imagery cannot establish live nearby-car detection or safe driving perception. Connect to an imagery provider rather than claim direct arbitrary satellite control. Satellite internet, if used as a transport, supplies connectivity rather than imagery. Real-time local awareness requires verified device-local sensors and an appropriate controller.
 
 Additional primary source: Copernicus Browser documents imagery acquisition metadata and coverage, https://documentation.dataspace.copernicus.eu/Applications/Browser.html ; Sentinel-2 processing exposes cloud coverage and product metadata, https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/S2L1C.html .
+
+
+## 19. Built-in distributed maps, location intelligence and connected devices — owner addition, 2026-10-13
+
+**Change baseline:** this addition preserves the universal-device/geospatial annex added at Arena HEAD `97811d4923c98e16d0accf4580a0add531b08a3d` and the preceding implementation commit `178f46df6c2f6c1154e79efa730325052c7e10d8`. Earlier sections retain their historical source-review boundary. The head/voice/media push previously described as unconfirmed is now confirmed by the remote commit and its implementation report. That commit reports frontend tests/build and fixture browser checks; this documentation update does not rerun or expand those runtime claims.
+
+**Owner outcome:** the Hub MUST include an operational map workspace that can locate the host device with permission, display authorized remote devices, inspect satellite/aerial imagery, show live connected feeds, understand sourced environmental information, and invoke supported device actions with visible outcomes. This is a mandatory implementation outcome, not a declaration that it works today. The universal part is the shared adapter contract; support for each device/protocol/provider remains individually implemented and proven.
+
+### 19.1 Distinct sources of location and environmental knowledge
+
+| Source | Required treatment |
+|---|---|
+| Host phone/tablet/browser location | Request explicit location access; display coordinates, measured accuracy and observation time. Use the device's available positioning service. If the service does not identify whether GPS/Wi-Fi/cellular supplied the result, report the method as unknown. |
+| Remote car, robot, drone or tracker | Read from its authorized manufacturer/service/edge adapter. Display its identity, last observation, connection state and reported uncertainty independently of the operator's phone. |
+| Satellite/aerial basemap | Display provider attribution and capture date where available. Unknown capture dates remain unknown; retrieval time is not capture time. A basemap is imagery, not a live camera. |
+| Earth-observation product | Query by area/time and product availability; show bands, resolution, acquisition time, processing level, coverage and cloud/no-data masks. A recent acquisition may still be delayed. |
+| Live camera or sensor | Label live only against measured frame/sample arrival and freshness policy. Public snapshot feeds and recorded video retain their classifications. |
+| Inferred environmental information | Keep observations, model detections and hypotheses separate. Show model/version, supporting observations, confidence and limitations. A map pin alone supplies no visual knowledge of its surroundings. |
+| Satellite communications | Use a provisioned compatible modem/service/gateway where supported. This is a transport option; it does not grant access to satellite imaging instruments or arbitrary devices. |
+
+There is no institutional minimum of 500 capabilities. The system grows by distinct operator outcomes and verified coverage. The 40 additions below are requirement contracts, not 40 completed or automatically distinct registry features. Existing 233 declarations and EXT-001–120 are retained.
+
+### 19.2 Affected flows and success criteria
+
+| Actor goal | Complete required flow | Failure/recovery requirement |
+|---|---|---|
+| Locate myself | Open map → choose Locate me → grant permission → inspect position/accuracy/time → optionally follow → stop sharing | Permission denial, unsupported browser, timeout and unavailable fix remain visible; manual search never impersonates a measured fix. |
+| Find my connected asset | Choose authorized device → inspect location and connection → open telemetry/history → optionally request a supported command → inspect receipt and reported outcome | Offline/last-known/unknown states are explicit. Reconnecting never replays an expired movement command. |
+| Inspect a place | Search address/coordinates → disambiguate → select layers → compare imagery dates → inspect permitted camera/weather/hazard records | Provider outages, missing imagery and ambiguous locations remain visible; no generated image substitutes for evidence. |
+| Monitor a place or route | Configure area, source, threshold and retention → preview → activate durable watch → receive event → inspect evidence → acknowledge/stop | Watch execution survives browser closure only through the proven backend/edge service. Consent expiry stops collection/dispatch. |
+| Control a home/device | Enroll supported adapter → verify capabilities → inspect actual state → request bounded action → policy decision → device execution → observed result | Accepted, sent, acknowledged, executed and unknown are different states. Stop and revocation remain available through supported local controls. |
+| Send a vehicle destination | Select owned/authorized vehicle → verify navigation capability → confirm destination → send → observe accepted route/destination | Sending coordinates is navigation handoff, not autonomous driving. Autonomous/remote movement is a separate manufacturer-supported, governed capability with separate hardware proof. |
+
+**Regression boundary:** preserve existing trading/risk/live gates, gold head artwork and panel attention behavior, media URL validation, privacy consent, ToolBus, job progress, event bus, workspace restoration and tenant boundaries. Map selection and spoken descriptions MUST NOT trigger physical actions or trading.
+
+### 19.3 Shared data and command contracts
+
+Implement through the existing governed tool/job/event framework. Resolve canonical owners/callers in `audit-2026-10/AI-HUB-RECONCILIATION.md` and the living implementation backlog before coding. Candidate adapter interfaces below are design contracts, not assertions that modules/endpoints already exist.
+
+- **LocationObservation:** entity ID, tenant/access scope, source/provider/adapter/version, coordinates with declared CRS, observed/received timestamps, sequence, horizontal/vertical accuracy where measured, nullable altitude with datum, nullable speed/heading with units, quality, classification and retention policy. Reject invalid coordinate ranges/non-finite numbers; latitude/longitude zero are valid measurements, never missing sentinels.
+- **LayerDescriptor:** stable ID, provider/type (vector/raster/terrain/imagery/camera/sensor), coverage, CRS, zoom/resolution limits, capture/published/retrieved times separately, license/attribution, credential reference, freshness policy, health and permitted operations. Provider credentials remain in the existing vault/server adapter.
+- **DeviceDescriptor:** owner scope, stable device ID, adapter/firmware/protocol versions, enrollment proof, supported telemetry, commands with typed parameters and limits, transport, local safety prerequisites, offline behavior and last successful capability handshake.
+- **DeviceCommand:** actor/authority context, target, operation, validated arguments, idempotency key, deadline, expected state version, approval/policy evidence and cancellation linkage. Natural-language requests compile into this contract; model output does not bypass validation.
+- **CommandReceipt:** command ID, accepted/sent/acknowledged/executed/rejected/expired/cancelled/unknown state, adapter/device times, reason, observation evidence and recovery action. A network timeout is unknown until reconciliation; never blindly resend movement.
+- **GeoWatch:** source/target/area, temporal/accuracy thresholds, hysteresis/debounce, schedule, authority/consent expiry, durable checkpoint, notification route and delivery evidence. Treat uncertain boundary overlap as uncertain, not an exact crossing.
+
+Distributed architecture: source adapters and optional edge gateways emit scoped observations → existing ingestion/event services persist authorized history → map subscriptions publish visible-area/selected-entity updates → existing surfaces render map plus table/timeline/evidence inspector → permitted actions pass ToolBus and independent policy checks → device receipt and measured state reconcile. Browser clients do not expose raw device credentials or assume local-LAN discovery from a remote cloud server.
+
+### 19.4 Protocol and connectivity catalogue
+
+This is an extensible candidate catalogue, not a promise that every listed connector is installed. Each selected adapter MUST publish an evidence-backed support matrix per device, firmware, deployment and client. Standards support does not imply arbitrary device control.
+
+| Connectivity family | Candidate path | Required limitation and adapter evidence |
+|---|---|---|
+| Wi-Fi/Ethernet | Authorized HTTPS/WebSocket/local gateway APIs | Being on the same network is not a command protocol; discovery requires a local component and scoped enrollment. |
+| Bluetooth LE / Classic | BLE GATT profiles; native/edge bridge for supported Classic profiles | Web Bluetooth is limited in browser availability and concerns BLE; test the actual iOS/Android/browser path. Report unavailable and offer supported gateway enrollment. |
+| Matter / Thread | Commissioned controller or home-automation gateway | Device type, fabric membership, commissioning and supported clusters determine commands. |
+| Zigbee / Z-Wave | Compatible coordinator/controller gateway | Radio/controller hardware and device-specific support are prerequisites; no direct cloud-browser radio claim. |
+| MQTT / CoAP | Authenticated broker or constrained-device gateway | Transport acknowledgements do not establish actuator execution; define application receipts and ACLs. |
+| Cellular / NB-IoT / LTE-M | Manufacturer cloud or provisioned SIM/modem/edge service | Coverage, subscription, latency and device API determine reach; no arbitrary radio access. |
+| LoRaWAN / proprietary RF | Authorized network server/receiver and documented adapter | Payload/airtime/range vary; classify sparse telemetry and bounded control separately from interactive video/control. |
+| UWB / GNSS / indoor beacons | Compatible ranging/positioning hardware and surveyed anchors | Positioning is not internet transport. Preserve accuracy and local-to-geographic transform calibration. |
+| Satellite communications | Approved modem/service and authenticated gateway | Requires hardware/service/coverage; latency and outage policy must be measured. |
+| Camera/NVR | Authorized ONVIF/RTSP gateway, HLS/WebRTC/browser-compatible source or provider embed | Verify playback, PTZ and recording independently. Gateway conversion is additional work; public discoverability is not private-device authorization. |
+| Vehicles / robotics / drones | Manufacturer APIs or supported robotics/autopilot bridge on edge | Telemetry, navigation and motion each require separate capability proof. On-device controllers retain local safety and stop behavior. |
+| Infrared / proprietary smart-home devices | Supported IR/RF bridge or manufacturer integration | Remote send may have no state feedback; display unknown unless measured sensor/device state confirms execution. |
+
+Long-distance connectivity can use an authenticated cloud/edge relay over available internet or satellite transport. It does not extend the physical range of Bluetooth, manufacture an API, or establish safe remote driving. Do not spoof location, defeat proximity restrictions or bypass manufacturer interlocks. The owner's desired remote vehicle workflows remain requirements only where a supported interface and governed hardware validation can establish them.
+
+### 19.5 Map interaction, intelligence and resource depth
+
+The built-in map MUST support pan/zoom, layer controls, search, selected-entity inspector, live-follow toggle, accuracy circle, stale marker, timestamped history/replay, routes/geofences and linked tables/timelines. Separate operator, selected asset and viewed area. Fit-to-selection and Stop follow must not move devices. Include keyboard/search/table alternatives, labeled controls, theme contrast, reduced motion and responsive layout. No camera stream, exact position or background collection starts merely because a map surface is restored.
+
+Keep provider selection replaceable: a 2D map renderer such as MapLibre and an optional 3D globe such as Cesium are researched candidates, not installation decisions. Require imagery/map/routing/geocoding license and provider configuration before access. Maintain provenance on map exports. Use clustering, viewport queries, bounded histories, adaptive subscriptions and explicit layer budgets; measure workload/latency/frame/memory/device energy instead of claiming unlimited pins, streams or panels.
+
+Environmental interpretation can combine licensed weather/hazard/traffic records, authorized camera observations and recent Earth-observation data. Every inference must retain its supporting time/area/resolution. Satellite products do not establish live person/car detection, indoor visibility or sub-resolution detail. Nearby cars/people are shown only from an authorized subscribed source; there is no blanket device or individual discovery capability.
+
+### 19.6 Delivery and verification
+
+1. Reconcile existing map/location/device/connector requirements and identify actual callers. Retain canonical IDs where behavior overlaps.
+2. Prototype one map flow with denied, unavailable, approximate, stale, offline and selected-asset states; obtain the repository's required major-UI approval before production UI.
+3. Build host-location → typed observation → real map surface → Stop lifecycle, using a configured map source. Browser-emulated location is test evidence, not physical GPS proof.
+4. Add one owned test-device adapter, telemetry, command receipt and observed harmless state change. Inject duplicate, expired, disconnected, cross-tenant and revoked-authority cases.
+5. Add imagery/time metadata and one durable geofence watch with bounded history/recovery. Demonstrate restart, browser closure and notification delivery separately.
+6. Extend other device families only after adapter/hardware proof. Vehicle motion/drone flight require their separate supported-controller, operating-envelope and safety validation; no real movement is authorized by this document update.
+
+Acceptance evidence MUST name commit, caller, command, environment/device/firmware, data source, timestamps, expected/actual outcomes and negative injections. Self-review of this documentation is lower assurance than independent hardware review. Runtime status for all new contracts below is **UNVERIFIED**. No new registry total, implemented map, satellite session or physical-device success is asserted.
+
+### 19.7 Researched primary/maintainer sources and boundaries
+
+Research performed 2026-10-13. Three search angles requested 15 result slots; selected primary/maintainer documentation was inspected through search excerpts and fetched pages. Some fetched pages were truncated; ROS documentation returned a bot challenge and is not used to substantiate robotics behavior. Reject unsupported GPS-spoofing results from the search corpus.
+
+- [W3C Geolocation](https://www.w3.org/TR/geolocation/) establishes hosting-device location, permission, accuracy and source-agnostic positioning. It does not locate arbitrary remote assets. The retrieved March 2026 publication describes a Candidate Recommendation snapshot; do not label it an unqualified new final standard.
+- [MapLibre GeolocateControl](https://maplibre.org/maplibre-gl-js/docs/API/classes/GeolocateControl/) documents browser location, tracking/follow states and disabled behavior.
+- [Copernicus Sentinel-2](https://dataspace.copernicus.eu/explore-data/data-collections/sentinel-data/sentinel-2) documents multispectral Earth observation, band-dependent resolution and revisit planning. It is an illustration of temporal/spatial limits, not evidence for live surveillance.
+- [Cesium imagery](https://cesium.com/learn/cesiumjs-learn/cesiumjs-imagery/) and [fundamentals](https://cesium.com/learn/cesiumjs-fundamentals/) document layered imagery, provider interfaces and globe/map display. Rendering a layer does not create imagery access rights.
+- [Tesla vehicle commands](https://developer.tesla.com/docs/fleet-api/endpoints/vehicle-commands) documents signed commands and sending destinations to navigation. This supports a navigation contract; it does not substantiate autonomous long-distance driving through HOPEFX.
+- [Home Assistant MQTT](https://www.home-assistant.io/integrations/mqtt/) documents device/entity integration via a broker. [OASIS MQTT 5](https://docs.oasis-open.org/mqtt/mqtt/v5.0/mqtt-v5.0.html) describes transport delivery semantics, distinct from actual device execution.
+- [Web Bluetooth](https://developer.mozilla.org/en-US/docs/Web/API/Web_Bluetooth_API) documents BLE access, user activation/permission and limited browser availability. Universal direct Bluetooth access from iOS is not established.
+
+## Appendix H — Mandatory geospatial and device contracts EXT-121–EXT-160
+
+All entries inherit section 18.1 and section 19 shared contracts, authority, privacy, failure and evidence rules. Each is an implementation obligation. Canonical production caller/module must be resolved in the existing backlog before implementation; the proposed IDs are trace identifiers, not an installed API. Display availability, prerequisites, real operation, result and completion evidence for each.
+
+### CAP — proposal.ext.121 — EXT-121 — Built-in 2D operational map
+
+- **MUST do:** Open a map with configured licensed layers, selected entity and linked evidence inspector.
+- **Trigger/inputs:** Workspace context and layer IDs; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Map surface plus equivalent entity table; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** map renderer, layer registry. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Open/search/select/close using a real configured provider; denied and outage states remain operable.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.122 — EXT-122 — Host location permission and one-shot fix
+
+- **MUST do:** Locate the host only after scoped permission.
+- **Trigger/inputs:** Explicit Locate me action; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Position, accuracy, source method if known and time; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** browser/native location service, consent. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Granted/denied/timeout/unavailable cases; no fix is invented and valid zero coordinates survive.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.123 — EXT-123 — Continuous location follow and stop
+
+- **MUST do:** Subscribe to measured host positions with separate follow-camera control and Stop.
+- **Trigger/inputs:** Active consent and watch options; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Timestamped updates and visible sharing state; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** location watcher, subscription lifecycle. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Stop/unmount/revocation clears watchers; map panning does not stop observations or submit commands.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.124 — EXT-124 — Authorized remote asset location
+
+- **MUST do:** Retrieve a selected asset position without substituting host coordinates.
+- **Trigger/inputs:** Scoped asset ID; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Remote observation, age and link health; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** device adapter, scoped access. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Two assets and operator retain distinct identities; cross-tenant access refuses.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.125 — EXT-125 — Coordinate and accuracy normalization
+
+- **MUST do:** Validate ranges/units/CRS and retain uncertainty.
+- **Trigger/inputs:** LocationObservation; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Normalized record and rejection evidence; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** schema validation. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Invalid/non-finite/reversed data refuses; altitude datum/unknown fields are retained correctly.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.126 — EXT-126 — Address and place disambiguation
+
+- **MUST do:** Search licensed geocoding results and confirm ambiguous places.
+- **Trigger/inputs:** Query and optional area; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Ranked source-linked candidates; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** geocoder adapter. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Ambiguous names require selection; query/permission/rate-limit failures remain visible.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.127 — EXT-127 — Reverse geocoding and place context
+
+- **MUST do:** Describe a measured or selected coordinate through a configured source.
+- **Trigger/inputs:** Coordinate and precision scope; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Address/context with source/time; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** geocoder, privacy policy. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Uncertain address and unavailable result remain unknown; selected coordinates are not device measurements.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.128 — EXT-128 — Routing and navigation handoff
+
+- **MUST do:** Plan supported routes and send a confirmed destination to compatible navigation.
+- **Trigger/inputs:** Origin/destination/mode/authorized target; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Route assumptions and navigation receipt; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** routing and manufacturer adapters. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Acceptance distinguishes route generation, navigation acceptance and autonomous movement; unsupported commands refuse.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.129 — EXT-129 — Geofence boundary monitoring
+
+- **MUST do:** Monitor configured areas with uncertainty-aware crossings.
+- **Trigger/inputs:** Area, target, threshold and consent; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Enter/exit/uncertain events and receipts; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** geometry service, durable watches. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Boundary jitter/accuracy overlap does not create false definite crossings; debounce and expiry tested.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.130 — EXT-130 — Trajectories and historical replay
+
+- **MUST do:** Retain permitted observation history and replay measured paths.
+- **Trigger/inputs:** Asset/time/retention scope; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Timeline/path with gaps and provenance; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** history store, query authorization. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Offline gaps stay gaps; replay cannot dispatch commands and expired data is removed.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.131 — EXT-131 — Satellite and aerial basemap layers
+
+- **MUST do:** Render authorized imagery with attribution and capture metadata.
+- **Trigger/inputs:** Provider/layer/area; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Layer with known or unknown acquisition date; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** imagery adapter. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Capture and retrieval dates stay distinct; denied/missing tiles do not become generated imagery.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.132 — EXT-132 — Earth-observation catalogue queries
+
+- **MUST do:** Discover acquired products for area/time/resolution needs.
+- **Trigger/inputs:** Area/time/product filters; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Available scenes and coverage metadata; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** catalogue provider. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** No-result, cloud cover and partial footprint are disclosed; no live-video claim.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.133 — EXT-133 — Multispectral product inspection
+
+- **MUST do:** Display selected bands/index products with actual calculation lineage.
+- **Trigger/inputs:** Scene/bands/index/parameters; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Raster, legend, units/masks and recipe; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** raster processing job. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Known input fixture reproduces values; missing/cloud pixels remain masked.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.134 — EXT-134 — Imagery change comparison
+
+- **MUST do:** Compare compatible acquisitions with alignment and limitations.
+- **Trigger/inputs:** Two acquisitions/area/method; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Before/after/change layer and evidence; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** raster alignment, job runner. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Mismatched resolution/coverage and registration uncertainty are disclosed; derived changes cite inputs.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.135 — EXT-135 — Terrain and 3D geography
+
+- **MUST do:** Offer optional terrain/globe and supported georeferenced asset models.
+- **Trigger/inputs:** Layer/model/CRS; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** 3D view plus 2D/table alternative; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** 3D renderer, terrain adapter. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Actual loaded backend identified; unsupported graphics/terrain degrade honestly.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.136 — EXT-136 — Public camera map catalogue
+
+- **MUST do:** Locate provider-published permitted feeds and show access classification.
+- **Trigger/inputs:** Place/area/provider catalogue; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Camera pins, provider, live/snapshot/recorded class; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** public catalogue and media framework. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Official public feed differs from exposed private endpoint; incompatible playback is unavailable.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.137 — EXT-137 — Owned camera and sensor map linkage
+
+- **MUST do:** Associate authorized cameras/sensors with measured or configured locations.
+- **Trigger/inputs:** Enrolled source and location evidence; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Pin, stream/sample and location provenance; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** camera/device adapters. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Configured installation position is distinguished from measured GPS; revocation stops access.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.138 — EXT-138 — Weather traffic and hazard layers
+
+- **MUST do:** Inspect licensed/current environmental layers.
+- **Trigger/inputs:** Area/time/source choices; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Layer, legend, coverage and age; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** external data adapters. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Stale/no-coverage/errors stay explicit; forecast and observation are distinguished.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.139 — EXT-139 — Grounded environmental interpretation
+
+- **MUST do:** Explain observed surroundings from cited authorized data.
+- **Trigger/inputs:** Area/time and permitted observations; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Evidence-linked detections/hypotheses; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** vision/analysis tools, source policy. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** No-data and insufficient resolution prevent unsupported object claims; confidence calibrated where evaluated.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.140 — EXT-140 — Indoor and relative positioning
+
+- **MUST do:** Display compatible indoor/relative fixes with calibrated transforms.
+- **Trigger/inputs:** Site/anchor/frame and sensor observations; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Floor/relative coordinates, uncertainty; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** positioning hardware/gateway. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Uncalibrated frames do not become geographic coordinates; real hardware/calibration evidence required.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.141 — EXT-141 — Durable location watch missions
+
+- **MUST do:** Run authorized location/environment watches through backend/edge ownership.
+- **Trigger/inputs:** GeoWatch and schedule; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Checkpoint, execution status and delivery evidence; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** existing job/event/notification services. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Worker restart/browser closure/consent expiry exercised without duplicate alerts.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.142 — EXT-142 — Map layers and live subscription budgets
+
+- **MUST do:** Bound loaded layers, device updates and histories.
+- **Trigger/inputs:** Visible area, selected entities and policy; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Budget/health/readiness measures; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** subscription ownership and telemetry. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Named workload/device latency/memory/frame measures; hidden panels release nonessential subscriptions.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.143 — EXT-143 — Location privacy sharing and retention
+
+- **MUST do:** Enforce precision/tenant/sharing/expiry controls.
+- **Trigger/inputs:** Actor, object and disclosure scope; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Authorized redacted views and audit; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** existing consent/permissions/history services. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Cross-tenant/expired export refuses; Stop sharing reaches all active recipients/subscriptions.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.144 — EXT-144 — Map evidence export and workspace restore
+
+- **MUST do:** Save allowed view state and export attributed evidence.
+- **Trigger/inputs:** View/layer/time and authorized output; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Restored layout and source-linked export; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** workspace store, export jobs. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Restore never restarts capture/commands; exports preserve provenance and omit credentials.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.145 — EXT-145 — Extensible device adapter registry
+
+- **MUST do:** Register versioned supported device capabilities.
+- **Trigger/inputs:** Adapter/device/firmware metadata; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Supported/unsupported telemetry/action matrix; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** existing discovery/ToolBus. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Discovery is distinct from invocation; unsupported actions have explicit reasons.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.146 — EXT-146 — Scoped device enrollment
+
+- **MUST do:** Enroll owner-authorized devices/gateways and verify identity.
+- **Trigger/inputs:** Enrollment proof and credential reference; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Bound identity/scopes and health; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** vault, authentication, gateway. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Wrong/revoked device credentials refuse without leaking secrets; removal terminates access.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.147 — EXT-147 — Local radio and LAN bridge
+
+- **MUST do:** Discover/connect supported local equipment through compatible gateway/client.
+- **Trigger/inputs:** Local gateway, protocol and permission; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Verified enrollment/transport state; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** native/edge agent, radio hardware. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Cloud clients do not claim local radio reach; unsupported iOS paths remain disabled with alternatives.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.148 — EXT-148 — Home automation gateway integration
+
+- **MUST do:** Read/control compatible home entities through supported controller APIs.
+- **Trigger/inputs:** Entity and bounded operation; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Actual state/receipt and failure; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** home gateway adapter. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Fan/light harmless state change observed; locks and higher-impact operations use stronger policy.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.149 — EXT-149 — Broker and constrained-device telemetry
+
+- **MUST do:** Ingest scoped MQTT/CoAP-compatible observations.
+- **Trigger/inputs:** Authorized topics/resources and schema; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Source/sequence/time/availability; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** broker/gateway adapter. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Retained/duplicate/out-of-order messages handled; transport QoS is not actuator execution.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.150 — EXT-150 — Wide-area cloud and cellular relay
+
+- **MUST do:** Connect supported remote assets through authenticated provisioned services.
+- **Trigger/inputs:** Registered asset/service and scopes; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Link/telemetry/command readiness; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** WAN/manufacturer/edge adapter. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Outage/deadline/reconnect cases; distance does not imply universal support.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.151 — EXT-151 — Satellite communications adapter
+
+- **MUST do:** Support compatible provisioned satellite telemetry/control gateways.
+- **Trigger/inputs:** Modem/service/capability settings; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Measured link/latency/cost/coverage state; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** satellite hardware/service adapter. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Hardware-backed exchange and blackout handling; no direct satellite instrument access asserted.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.152 — EXT-152 — Vehicle telemetry and navigation
+
+- **MUST do:** Expose compatible vehicle state and supported navigation destinations.
+- **Trigger/inputs:** Owned vehicle and explicit request; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Battery/charge/location and permitted receipts; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** manufacturer adapter. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Actual vehicle/version/scopes verified; navigation does not claim remote autonomous driving.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.153 — EXT-153 — Robotics and drone supervision
+
+- **MUST do:** Supervise supported controllers with telemetry and bounded mission interfaces.
+- **Trigger/inputs:** Registered controller/mission/operating envelope; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Actual state, local safety status and result; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** robotics/autopilot edge adapter. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Simulator evidence separated from hardware; arming/motion blocked without fresh valid local prerequisites.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.154 — EXT-154 — Typed natural-language device commands
+
+- **MUST do:** Resolve spoken/typed intent into validated scoped operation.
+- **Trigger/inputs:** Request, selected target and actor; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Proposed command/policy result/receipt; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** planner, ToolBus, independent policy. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Ambiguous device/action requires disambiguation; model cannot expand authority.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.155 — EXT-155 — Device execution receipts and reconciliation
+
+- **MUST do:** Track command state through device evidence.
+- **Trigger/inputs:** Command ID and adapter updates; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Acknowledged/executed/rejected/unknown outcomes; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** command ledger, observations. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Lost receipt reports unknown; actual state reconciles without blind repeated movement.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.156 — EXT-156 — Device stop and authority revocation
+
+- **MUST do:** Expose supported Stop and revoke pathways with honest reachability.
+- **Trigger/inputs:** Stop/revoke target and actor; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Device acknowledgement or unavailable/unknown state; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** local controller, policy, gateway. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Local hardware stop remains independent; link loss does not falsely report successful remote stop.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.157 — EXT-157 — Expiry replay and duplicate protection
+
+- **MUST do:** Prevent stale/replayed/duplicated physical commands.
+- **Trigger/inputs:** Signed command/deadline/state version; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Execution or refusal evidence; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** idempotency, outbox, adapter policy. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Disconnect/reconnect cannot replay expired movement; duplicate requests do not duplicate actuation.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.158 — EXT-158 — Physical operation envelope and interlocks
+
+- **MUST do:** Validate manufacturer/controller/local prerequisites for supported physical actions.
+- **Trigger/inputs:** Operation/state/envelope/version; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Independent policy decision and device refusal; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** local certified/supported controller, governance. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Stale sensors/lost link/invalid boundary refuse; no spoofing or bypass of proximity/interlock controls.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.159 — EXT-159 — Device simulation and commissioning proof
+
+- **MUST do:** Stage adapters against mocks/simulators before controlled hardware tests.
+- **Trigger/inputs:** Adapter/version/test plan; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Separated simulated and physical evidence; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** existing sandbox/evals, device fixture. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Success/failure/deadline/stop/recovery proven for chosen hardware; simulator success is not hardware success.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### CAP — proposal.ext.160 — EXT-160 — Connector lifecycle observability and retirement
+
+- **MUST do:** Measure health/version/support and retire safely.
+- **Trigger/inputs:** Adapter inventory/events/retirement request; validate through section 19.3, with explicit scope and authority.
+- **Result/display:** Audit, outage impact, cleanup and revoked access; retain source, timestamps, missing-state reason and evidence IDs.
+- **Production caller/dependencies:** telemetry, registry, consent, backlog. Resolve canonical implementation owner and actual caller in the living backlog; do not count registration as execution.
+- **Access/failure:** sections 18.1/19 apply. Unsupported, denied, expired, stale, disconnected and unknown outcomes remain distinct; never invent a successful observation/action.
+- **Acceptance MUST prove:** Retirement stops missions and subscriptions, preserves required audit and declares affected capabilities.
+- **Completion:** UNVERIFIED; source wiring, real caller/result/display and applicable recovery/device evidence required.
+
+### Appendix H verification and handoff
+
+This update adds exactly 40 requirement contracts, EXT-121–EXT-160, and retains all earlier baseline and extension contracts. Catalogue totals: 233 baseline records + 160 proposed requirement contracts = 393 contract records, before overlap reconciliation. This is not an implemented-capability count. Production code, registry flags, device enrollment and live-trading settings are unchanged. Continuing agents MUST add the selected canonical work packages to the existing backlog with real dependencies and measured acceptance, then implement flow by flow.
+
+### Overlap crosswalk with the preserved DEV/GEO annex
+
+The preserved 20 DEV and 8 GEO rows remain mandatory. The 393 count above refers specifically to CAP headings (233 baseline + 160 EXT); it excludes those 28 annex rows. Across these registers there are 421 requirement records before reconciliation, not 421 distinct capabilities. Do not add either number to deployed capability totals. Use the following trace to implement shared behavior once while retaining all acceptance criteria.
+
+| Preserved annex requirements | Detailed contracts in Appendix H |
+|---|---|
+| DEV-001–005 | EXT-145–147, EXT-150, EXT-160 |
+| DEV-006–009 | EXT-124–125, EXT-137, EXT-149, EXT-154–155 |
+| DEV-010–011 | EXT-143, EXT-146, EXT-148, EXT-154, EXT-158 |
+| DEV-012–016 | EXT-128, EXT-152–153, EXT-155–158 |
+| DEV-017–020 | EXT-141–142, EXT-145–146, EXT-155–160 |
+| GEO-001–003 | EXT-126–127, EXT-136, EXT-143–144 |
+| GEO-004–005 | EXT-121–125, EXT-128, EXT-130, EXT-152 |
+| GEO-006–007 | EXT-131–140 |
+| GEO-008 | EXT-129–130, EXT-141, EXT-143–144 |
+
+Canonical IDs and net-new counts MUST be settled by implementation reconciliation, with every DEV/GEO/EXT outcome linked to its caller and tests. No earlier annex row is retired by this crosswalk.
