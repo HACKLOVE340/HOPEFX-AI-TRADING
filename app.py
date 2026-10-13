@@ -1109,6 +1109,29 @@ _register_middleware(app)
 register_email_webhook(app)
 register_page_routes(app)  # mounts React dashboard LAST
 
+# ── Panel evidence (WP-08) — validated against the COMPLETE route table ──────
+# The router itself is registered in core/router_registry.register_routers, with
+# every other router and before the /api/v1/* alias loop. Its validation runs
+# here, after the last router is in place, because a citation must resolve
+# against the whole table and not a prefix of it.
+from api.evidence import PANEL_IDS as _PANEL_IDS  # noqa: E402
+from api.evidence import validate_registry as _validate_panel_registry  # noqa: E402
+
+# Fails closed at assembly: a panel that cites an endpoint this platform does not
+# serve is a broken provenance claim, and shipping it as a 200 would defeat the
+# whole point of the contract. Measured at this commit: 64 panels, 206 citations,
+# 0 unresolved.
+_panel_problems = _validate_panel_registry(app.routes)
+if _panel_problems:
+    raise RuntimeError(
+        "panel registry cites endpoints the app does not serve: "
+        + "; ".join(f"{panel} -> {', '.join(paths)}" for panel, paths in _panel_problems.items())
+    )
+logger.info(
+    "Panel evidence registered at /api/evidence — %d panels, every cited endpoint resolves",
+    len(_PANEL_IDS),
+)
+
 
 def run_server():
     """Run the API server."""

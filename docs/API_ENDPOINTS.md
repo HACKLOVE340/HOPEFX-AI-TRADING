@@ -336,6 +336,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/dom/{symbol}/history` | None | Get order book history. | Depth of Market |
 | `GET` | `/api/dom/{symbol}/imbalance` | None | Get current imbalance. | Depth of Market |
 | `GET` | `/api/dom/{symbol}/visualization` | None | Get DOM visualization data. | Depth of Market |
+| `GET` | `/api/evidence/panels` | JWT | List the panels that can account for themselves | Panel evidence |
+| `GET` | `/api/evidence/panels/{panel_id}` | JWT | The evidence contract for one panel | Panel evidence |
 | `GET` | `/api/explain/latest` | JWT | Explain the latest signal | Explainability |
 | `GET` | `/api/explain/signal/{signal_id}` | JWT | Explain a specific signal | Explainability |
 | `GET` | `/api/explain/{signal_id}` | JWT | Explain a signal by ID or symbol (short-form alias) | Explainability |
@@ -1111,6 +1113,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/trading/ohlcv/{symbol:path}` | JWT | Get OHLCV candlestick data for a symbol | Trading |
 | `GET` | `/api/trading/orders` | JWT | List open and recent orders | Trading |
 | `POST` | `/api/trading/orders` | JWT | Place a market order | Trading |
+| `GET` | `/api/trading/orders/{order_id}` | JWT | Get one order record | Trading |
 | `PATCH` | `/api/trading/orders/{order_id}` | JWT | Modify price, quantity, SL, or TP on a pending order | Trading |
 | `DELETE` | `/api/trading/orders/{order_id}` | JWT | Cancel a pending or open order | Trading |
 | `POST` | `/api/trading/paper/start` | JWT | Activate paper trading mode for the authenticated user. | Trading |

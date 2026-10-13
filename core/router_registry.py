@@ -988,6 +988,32 @@ def register_routers(
     except Exception as _nocode_err:
         logger.warning("No-Code Builder router not registered: %s", _nocode_err)
 
+    # ── Panel Evidence Router (/api/evidence) ────────────────────────────────────
+    # Where a panel's numbers come from, so a surface can account for itself
+    # instead of presenting a figure with no provenance. The registry it serves
+    # is generated from audit-2026-10/spec/DISPLAY-PLAN.md by
+    # scripts/build_panel_registry.py.
+    #
+    # Registered HERE, with the other routers and above the /api/v1/* alias
+    # loop, for two reasons that were both measured rather than assumed:
+    #
+    #   1. Something included after `register_page_routes(app)` is unreachable.
+    #      That call ends by adding the SPA catch-all `/{full_path:path}` and a
+    #      StaticFiles mount at "/"; Starlette matches in registration order, so
+    #      the catch-all matched first and answered its own
+    #      `{"detail": "No route for GET /api/evidence/panels"}` — while
+    #      `iter_api_routes(app.routes)` listed the route as present. Resolving
+    #      is not the same as being reachable.
+    #   2. The alias loop below walks the route table once, at this point. A
+    #      router added afterwards silently gets no /api/v1/ alias.
+    try:
+        from api.evidence import router as evidence_router
+
+        _include_router_deduped(app, evidence_router)
+        logger.info("Panel evidence router registered (/api/evidence)")
+    except Exception as _evidence_err:
+        logger.warning("Panel evidence router not registered: %s", _evidence_err)
+
     # ── API v1 versioned prefix ��───────────────────────────────────────────────
     # Mount a thin /api/v1/* prefix that re-exports the existing /api/* routes.
     # New clients should use /api/v1/; existing /api/* routes remain unchanged
