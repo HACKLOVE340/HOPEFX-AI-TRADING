@@ -1580,6 +1580,58 @@ middleware under test was returning early and every assertion about it was vacuo
 `STARTUP_GATE=true` explicitly. A control that is switched off in the environment where its test runs is not
 being tested — the same shape as F-50, one layer up in the test harness.
 
+## F-57 — A cancelled subscription could not be cancelled, so the application did not shut down
+
+`tests/integration/test_record_routes_resolve.py::test_alerts_route_is_registered_and_gated` **passed**
+and its teardown never returned: `TestClient.__exit__` → anyio's `start_blocking_portal` →
+`thread.join()`, killed by `pytest-timeout` at **120 s**. A task dump taken from inside the hung loop
+(watchdog installed around `asyncio.Runner.close`, dumping `asyncio.all_tasks()` with their stacks)
+named three tasks, all `cancelling`, all parked inside `EventBus.subscribe`:
+
+```
+Task cancelling name='price_broadcaster'  … ws_live.py:1445  await asyncio.gather(…)
+Task pending   name='signal_broadcaster'  … ws_live.py:1209  async for msg in bus.subscribe(CH_SIGNAL)
+Task cancelling name='Task-10'            … ws_live.py:1066  attempt = await _eventbus_tick_once(attempt)
+```
+
+**Root cause.** The redis path ended its subscription with:
+
+```python
+except asyncio.CancelledError:
+    if pubsub: await pubsub.unsubscribe()
+    return
+```
+
+Two defects in three lines. It **consumed** the cancellation and returned, so the task kept running and
+a later `cancel()` had nothing left to interrupt — the task is uncancellable for the rest of its life.
+And it awaited network I/O **with no deadline** on a connection whose peer is by definition already in
+trouble; `socket_timeout=None` is deliberate here (`_make_redis_pubsub`'s docstring), so that await is
+unbounded.
+
+**Fix.** The transport is its own generator (`EventBus._subscribe_redis`) with **one** release point in
+a `finally` that every exit passes through — normal end, transport error, cancellation, and a consumer
+that simply stops iterating (which used to leak the connection). The release runs in its own task
+bounded by `_PUBSUB_RELEASE_TIMEOUT_S = 2.0` s (`_release_pubsub`), never raises, and the cancellation
+is **re-raised** rather than converted into a return.
+
+**Measured, same command, same emulated server (fakeredis `TcpFakeServer` protocol stand-in, DB 9):**
+
+| | reconnects logged | teardown |
+|---|---|---|
+| before (`150a985`, disposable worktree) | **51** in a 32 s run (~1/s) | killed at a 25 s pytest timeout; had previously reached the **120 s** budget |
+| after | **1** | **4.94 s** total for the whole test |
+
+**Controls** (`tests/unit/test_event_bus_subscription_lifecycle.py`): 5 tests, all failing when their
+fix is reverted, verified one at a time in the disposable worktree — (i) old cancellation handler →
+fail in 5.6 s, (ii) release removed from the `finally` → fail, (iii) direct in-task poll → fail,
+(iv) idle timeout rebuilds the subscription → fail, (v) no hard cap on a poll → fail, (vi) breaker
+returns instead of degrading → fail. Baseline with the fix: all 6 pass in 0.24–0.57 s each.
+
+**What is not claimed.** The hang was reproduced and the fix measured against an **emulated** Redis over
+loopback, not a real `redis-server`; which internal redis-py frame first `task.cancel()`s the caller was
+not traced frame by frame. The fix does not depend on that answer: with the read inside its own task no
+client-side cancellation can reach the subscriber at all.
+
 ## F-60 — Four readers, two field names, one artifact digest: a control that could not pass
 
 **Class:** confirmed defect (a verification gate that refused a correct artifact, and a check that silently
@@ -2030,6 +2082,91 @@ one nobody will notice going stale.
 
 **Evidence:** `tests/unit/test_docs_registry.py` 21 passed; `scripts/docs_registry.py --check` →
 `0 blocking, 1 baselined` (196 unowned documents, the adopted baseline, not increased).
+
+## F-71 — The live feed reconnected once a second, and each reconnect was a hole in the feed
+
+Found by following F-57's threads: the same log that showed the hung teardown showed
+`WS live: connected to EventBus — streaming real ticks.` **once per second**, each followed by
+`EventBus subscribed to channels: ('hopefx:tick',)`. 51 of them in the 32 s measurement window.
+
+**Mechanism.** `redis-py` implements `get_message(timeout=…)` with a cancellation-based shim: the read
+records `asyncio.current_task()` when it starts and calls `task.cancel()` when the window closes, and it
+is the shim's job to turn that `CancelledError` back into a timeout on the way out. In a long-lived
+subscriber that polls back to back, the task already carries a pending cancellation, the conversion is
+skipped, and the `CancelledError` surfaces in **the subscriber** — which is the code above: it treats an
+unasked-for cancellation as shutdown and returns. The generator ends, the caller re-subscribes, and the
+process idles at one reconnect per second.
+
+Three separate costs, all real:
+1. **Message loss.** Between the end of one subscription and the ack of the next, published ticks are
+   delivered to nobody. On a price feed that is a hole, once a second, forever.
+2. **Log volume.** One INFO reconnect pair per second per process, on every pod.
+3. **Silent death for bare consumers.** Any `async for msg in bus.subscribe(...)` loop — the
+   kill-switch watcher, the breach router, the gatekeeper, the tick consumer — ends when the generator
+   ends. Reproduced once, and the loop is gone.
+
+**Fix.** The poll runs in its own task (`_poll_pubsub_once`): whatever the client cancels, it cancels
+the *reader*, which is reported as an empty poll. A reader that exceeds
+`_POLL_TIMEOUT_S + _POLL_HARD_CAP_SLACK_S` is not a quiet channel either — it raises
+`PubsubPollHungError`, which goes through the reconnect path. An **idle** timeout is an empty poll that
+keeps the same subscription: the previous shape tore the pubsub down and re-subscribed, losing
+everything published in the gap and re-logging the channel once per poll.
+
+**Evidence.** Same run as F-57: 51 reconnects before, **1** after. Controls (iii), (iv) and (v) above
+fail when the isolated reader, the idle handling, or the hard cap are reverted.
+
+## F-72 — The bus ended a subscription by itself, and every bare consumer stops existing
+
+`EventBus.subscribe`'s own docstring promises *"Reconnects automatically when the Redis connection
+drops. Switches to local fallback when Redis is permanently unavailable."* The implementation
+**returned** when its circuit breaker tripped (10 consecutive failures) — so the generator ended, and
+with it every consumer that reads the bus the documented way:
+
+```
+core/main_loop.py:174          async for msg in bus.subscribe(CH_BREACH):     # kill events
+execution/fix_router.py:340    async for msg in bus.subscribe(CH_BREACH):     # halt order flow
+risk/gatekeeper.py:469         async for msg in bus.subscribe(CH_BREACH):     # halt trading
+kill_switch.py:1027            async for message in _redis_bus.subscribe(...)  # cross-pod kill
+core/strategy_engine.py:284    async for msg in bus.subscribe(CH_TICK):       # the strategies
+ai/bus/agent_bus.py:422        async for payload in core_bus.subscribe(...)   # agent channels
+api/ws_live.py:952/1209        async for msg in bus.subscribe(CH_TICK/CH_SIGNAL)
+```
+
+A subscription that ended and a channel that is quiet are indistinguishable from inside those loops, so
+a dead transport silently disarmed the kill-switch watcher and the breach router — the two things whose
+absence looks exactly like a calm market. Twelve call sites read the bus this way.
+
+**Fix.** The breaker now **degrades instead of ending**: `_delegate_to_local_fallback` sets
+`_degraded` (in the method, so the delegation cannot re-enter the transport path and recurse) and
+continues yielding from the in-process bus, which is exactly where `publish()` routes while degraded.
+`subscribe` now ends only when its **consumer** stops it. One invariant, twelve call sites, no
+per-consumer retry policy to remember — `EventBus_subscribe` is now the only place that decides.
+
+**Evidence.** `test_the_breaker_degrades_to_the_local_bus_instead_of_ending`: with the reversion the
+subscription task is already done when the breaker trips (`assert not task.done()` fails); with the fix
+the same subscription receives a locally published tick afterwards. `kill_switch.py`'s cross-pod
+listener additionally **swallowed** `CancelledError` (`except asyncio.CancelledError: ... # nosec B110`)
+— the same uncancellable-task class as F-57 — and now re-raises.
+
+**Coverage.** The 12 call sites were not each given a behavioural test in this pass: the tests that
+exist for them (`test_core_main_loop.py`, `test_execution_modules.py`, `test_fix_router_*`,
+`test_gatekeeper_deep.py`, `test_news_blackout_windows.py`, `test_core_strategy_engine.py`,
+`test_kill_switch_redis_latch.py`, `test_agent_bus_and_task_graph.py`) all pass — 452 tests across the
+affected families — and the invariant they depend on is now asserted at the bus. A per-consumer
+"restart after a dropped subscription" test would assert the wrapper, not the property.
+
+**Observation, not diagnosed (2026-10-13).** The first full-file run of
+``tests/integration/test_record_routes_resolve.py`` after the F-57 fix reported 6 passed / 1 failed
+(`test_journal_route_answers_404_for_an_unknown_trade`). That run's log is the only one of the nine that
+also shows alembic applying revisions, so the state sequence is: a migration chain half-applied by an
+interrupted suite, applied during that run's app startup. The test already separates its documented
+unavailability case (503 + "Database unavailable" → skip) from the contract, so the response was
+neither 404 nor that 503; the body was in the lost output. It has **not** reproduced: 3 runs immediately
+after and 6 more in a loop, all 7 passed (5.0–5.4 s), and it passes in isolation. The hypothesis worth
+testing first is that this test disables `STARTUP_GATE` and then issues a request while startup
+(including migrations) is still running — which would be an environment window, not a route defect,
+but that is a hypothesis. Next step if it recurs: keep the `--tb=long` output and the response body,
+which the assertion already prints.
 
 ## Coverage / limits of this register
 

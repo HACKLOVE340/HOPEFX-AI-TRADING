@@ -1008,6 +1008,7 @@ class KillSwitch:
         try:
             from core.event_bus import CH_BREACH
             from core.event_bus import bus as _redis_bus
+            from core.event_bus import resilient_subscribe
         except ImportError:
             logger.warning("Kill switch: could not import Redis EventBus — cross-pod propagation disabled")
             return
@@ -1024,7 +1025,9 @@ class KillSwitch:
 
         logger.info("Kill switch: listening for breach events on Redis CH_BREACH")
         try:
-            async for message in _redis_bus.subscribe(CH_BREACH):
+            async for message in resilient_subscribe(
+                _redis_bus, CH_BREACH, label="kill_switch.redis_breach"
+            ):
                 if not self._running:
                     break
                 try:
@@ -1043,7 +1046,10 @@ class KillSwitch:
                 except Exception as exc:
                     logger.warning("Kill switch: error processing breach message: %s", exc)
         except asyncio.CancelledError:
-            ...  # nosec B110
+            # RE-RAISE. Swallowing this made the cross-pod kill-switch listener
+            # uncancellable: a cancelled task that keeps running is a shutdown
+            # that cannot finish (F-57 class).
+            raise
         except Exception as exc:
             logger.error("Kill switch: Redis breach listener exited unexpectedly: %s", exc)
 
