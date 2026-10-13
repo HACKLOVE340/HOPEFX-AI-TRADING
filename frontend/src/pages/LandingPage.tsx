@@ -1234,12 +1234,15 @@ function SignalStrip() {
 // win_rate is returned as a percentage (e.g. 62.5) by the backend.
 
 interface PlatformStats {
-  total_trades?: number;
+  /** Closed trades on record. null = the store could not be read (not zero). */
+  total_trades?: number | null;
+  /** Equity-curve intervals — a different quantity, shown under its own name. */
+  equity_samples?: number | null;
   /** Win rate as a percentage 0–100 */
   win_rate?: number | null;
   avg_return_pct?: number | null;
   sharpe?: number | null;
-  max_drawdown_pct?: number;
+  max_drawdown_pct?: number | null;
   start_date?: string;
   note?: string;
 }
@@ -1287,9 +1290,15 @@ function PlatformStatsBar() {
   // Hide bar entirely if the API is unavailable (don't show stale/empty data)
   if (!stats) return null;
 
+  // The badge used to be unconditional: a stack whose engine had never traded
+  // still advertised "Live data" over a row of em dashes. It now needs a
+  // measured sample behind it.
+  const measured = typeof stats.equity_samples === 'number' && stats.equity_samples > 0;
+
   // win_rate from backend is already a percentage (e.g. 62.5), not 0–1
   const items = [
-    { label: 'Total trades',  value: stats.total_trades != null ? stats.total_trades.toLocaleString() : '—' },
+    { label: 'Closed trades', value: stats.total_trades != null ? stats.total_trades.toLocaleString() : '—' },
+    { label: 'Equity samples', value: stats.equity_samples != null ? stats.equity_samples.toLocaleString() : '—' },
     { label: 'Win rate',      value: stats.win_rate != null ? `${stats.win_rate.toFixed(1)}%` : '—' },
     { label: 'Avg return',    value: stats.avg_return_pct != null ? `${stats.avg_return_pct > 0 ? '+' : ''}${stats.avg_return_pct.toFixed(2)}%` : '—' },
     { label: 'Max drawdown',  value: stats.max_drawdown_pct != null ? `${stats.max_drawdown_pct.toFixed(1)}%` : '—' },
@@ -1305,9 +1314,13 @@ function PlatformStatsBar() {
             <span className="text-xs font-mono font-bold text-strong tabular-nums">{item.value}</span>
           </div>
         ))}
-        <div className="flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-bull animate-pulse-fast" />
-          <span className="text-2xs text-muted">Live data</span>
+        <div className="flex items-center gap-1.5" title={stats.note ?? undefined}>
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${measured ? 'bg-bull animate-pulse-fast' : 'bg-muted'}`}
+          />
+          <span className="text-2xs text-muted">
+            {measured ? 'Live data' : 'Awaiting first sample'}
+          </span>
         </div>
       </div>
     </div>

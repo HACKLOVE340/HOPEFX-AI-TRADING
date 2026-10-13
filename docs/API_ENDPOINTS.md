@@ -581,7 +581,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/payments/deposit` | JWT | Initiate a fiat deposit | Payments |
 | `POST` | `/api/payments/webhook` | None | Receive on-chain confirmation callbacks from a crypto payment processor | Payments, Payments |
 | `POST` | `/api/payments/withdraw` | JWT | Initiate a fiat withdrawal | Payments |
-| `GET` | `/api/performance/account` | JWT |  | Performance |
+| `GET` | `/api/performance/account` | JWT | This account's own record, counted from the same rows the trade list shows. | Performance |
 | `GET` | `/api/performance/account/equity-curve` | JWT |  | Performance |
 | `GET` | `/api/performance/account/weekly` | JWT | Seven-day results from this account's closed trades. | Performance |
 | `GET` | `/api/performance/attribution` | JWT | P&L attribution by factor | Performance |

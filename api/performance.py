@@ -44,11 +44,24 @@ class EquityPoint(BaseModel):
 
 
 class PublicPerformance(BaseModel):
-    total_trades: int
-    win_rate: float | None  # None until 50+ trades
+    """
+    The published track record.
+
+    `total_trades` counts **closed trades on record** — the same rows
+    `/api/trading/trades?status=closed` lists. `equity_samples` counts the
+    measurements the equity curve contributed (intervals between points). The
+    two are different quantities and used to be the same number: the count was
+    derived from the curve's length, so a flat baseline with no trades in the
+    store published one "trade", and an account with 138 equity intervals and
+    no closed trades published 138. Both are `int | None` because a store that
+    could not be read is not a store that holds zero.
+    """
+    total_trades: int | None
+    equity_samples: int | None = None
+    win_rate: float | None  # None until 50+ trades, or when the store was unreadable
     avg_return_pct: float | None
     sharpe: float | None  # None until 50+ trades
-    max_drawdown_pct: float
+    max_drawdown_pct: float | None  # None when there is no curve to measure
     start_date: str
     note: str
 
@@ -148,19 +161,46 @@ async def account_equity_curve(user: TokenPayload = Depends(require_role("user")
 
 @router.get("/account", response_model=PublicPerformance)
 async def account_performance(user: TokenPayload = Depends(require_role("user"))):
-    points, closed = await _personal_equity_and_trades(user.sub)
+    """
+    This account's own record, counted from the same rows the trade list shows.
+
+    The trade rows come from `_owned_trades()` — the same merged, de-duplicated
+    broker-session-plus-ledger read `/api/trading/trades` serves. Counting the
+    broker session alone made this surface report zero closed trades after a
+    restart while the trade list still listed them; the merge is what fixed that
+    complaint on the trades route, and it belongs on this reading of it too.
+    The equity curve stays the broker's, because it is that account's live
+    equity path — the payload says which is which instead of blending them.
+    """
+    points, _session_closed = await _personal_equity_and_trades(user.sub)
+    merged = await _owned_trades(user.sub)
+    closed = [t for t in merged if str(t.get("status") or "").lower() == "closed"]
+
+    total_trades = len(closed)
+    pnls = [float(t.get("realized_pnl") or 0.0) for t in closed]
+    win_rate = (
+        round(sum(1 for pnl in pnls if pnl > 0) / total_trades * 100, 1) if total_trades else None
+    )
+
     if not points:
         return PublicPerformance(
-            total_trades=0,
-            win_rate=None,
+            total_trades=total_trades,
+            equity_samples=0,
+            win_rate=win_rate,
             avg_return_pct=None,
             sharpe=None,
-            max_drawdown_pct=0,
+            max_drawdown_pct=None,
             start_date="—",
-            note="Personal account performance unavailable.",
+            note=(
+                f"{total_trades} closed trades on record, the same rows /api/trading/trades lists. "
+                if total_trades
+                else "No closed trades on record. "
+            )
+            + "No equity curve for this account yet, so return, drawdown and Sharpe are absent.",
         )
+
     initial = points[0].equity
-    returns = [float(t.realized_pnl) / initial for t in closed] if initial > 0 else []
+    returns = [pnl / initial for pnl in pnls] if initial > 0 else []
     sharpe = None
     if len(returns) >= 50:
         mean = sum(returns) / len(returns)
@@ -168,13 +208,18 @@ async def account_performance(user: TokenPayload = Depends(require_role("user"))
         if std > 0:
             sharpe = round(mean / std * math.sqrt(252), 3)
     return PublicPerformance(
-        total_trades=len(closed),
-        win_rate=(round(sum(t.realized_pnl > 0 for t in closed) / len(closed) * 100, 1) if closed else None),
+        total_trades=total_trades,
+        equity_samples=len(returns),
+        win_rate=win_rate,
         avg_return_pct=round(sum(returns) / len(returns) * 100, 4) if returns else None,
         sharpe=sharpe,
         max_drawdown_pct=round(abs(min(point.drawdown for point in points)) * 100, 3),
         start_date=points[0].timestamp[:10],
-        note="Personal paper account. Trade count includes closed trades only; equity includes open P&L.",
+        note=(
+            f"Personal paper account: {total_trades} closed trades, the same rows "
+            "/api/trading/trades lists. Equity curve intervals are published as "
+            "equity_samples, not as trades. Equity includes open P&L."
+        ),
     )
 
 
@@ -318,57 +363,116 @@ def _load_equity_curve() -> list[EquityPoint]:
     return _build_equity_points(baseline, current_equity)
 
 
-def _db_trade_count() -> int:
-    """Return the count of closed trades from the DB via TradeRepository, or 0 on error."""
+def _db_trade_count() -> int | None:
+    """
+    Count of closed trades in the store, or **None** when it could not be read.
+
+    None is not 0: a read that failed must not be published as "no trades",
+    which is exactly the claim the landing page makes from this number. The
+    pre-fix version returned 0 for both, so an unreachable database and an
+    empty one were the same sentence.
+    """
+    pnls = _db_closed_trade_pnls()
+    return None if pnls is None else len(pnls)
+
+
+def _db_closed_trade_pnls() -> list[float] | None:
+    """
+    Realised P&L of every closed trade in the store, oldest first.
+
+    Returns None when the store could not be read at all (no pool, no
+    connection, repository error) — deliberately distinct from `[]`, which
+    means the store answered and holds no closed trades. The rest of this
+    module already reads trades this way (`_load_equity_curve` branch 2), so
+    the published count and the account's own trade list come from one source.
+    """
     try:
         import asyncio as _asyncio3
 
-        async def _count():
+        async def _fetch():
             from database.async_connection import _default_pool as _async_pool
             from database.repositories.trade_repository import TradeRepository as _TR
 
             if _async_pool is None:
                 raise RuntimeError("Async DB pool not initialised")
             async with _async_pool.session() as _db:
-                repo = _TR()
-                return await repo.count_by_status(_db, status="closed")
+                trades = await _TR().get_recent(_db, status="closed", limit=50000)
+            return [float(getattr(t, "realized_pnl", 0) or 0.0) for t in trades]
 
         try:
-            try:
-                _asyncio3.get_running_loop()
-                _loop_running3 = True
-            except RuntimeError:
-                _loop_running3 = False
-            if _loop_running3:
-                import concurrent.futures as _cf
+            _asyncio3.get_running_loop()
+            _loop_running3 = True
+        except RuntimeError:
+            _loop_running3 = False
+        if _loop_running3:
+            import concurrent.futures as _cf
 
-                with _cf.ThreadPoolExecutor(max_workers=1) as _ex:
-                    return _ex.submit(_asyncio3.run, _count()).result(timeout=5)
-            else:
-                return _asyncio3.run(_count())
-        except Exception:
-            return _asyncio3.run(_count())
+            with _cf.ThreadPoolExecutor(max_workers=1) as _ex:
+                return _ex.submit(_asyncio3.run, _fetch()).result(timeout=10)
+        return _asyncio3.run(_fetch())
     except Exception as exc:
-        logger.debug("DB trade count failed: %s", exc)
-    return 0
+        logger.debug("DB closed-trade read failed: %s", exc)
+        return None
 
 
-def _compute_public_stats(curve: list[EquityPoint]) -> PublicPerformance:
-    """Compute honest public stats from the equity curve."""
+_UNSET = object()  # distinguishes "caller injected nothing" from "store unreadable"
+
+
+def _compute_public_stats(
+    curve: list[EquityPoint],
+    closed_trade_pnls: list[float] | None | object = _UNSET,
+) -> PublicPerformance:
+    """
+    The published track record, computed from two separate quantities.
+
+    * trades — read from the closed-trade store, never from the curve's length.
+      The curve is one point per closed trade *in one of its four branches*; in
+      the others it is a broker snapshot or the flat starting-balance baseline,
+      so `len(curve) - 1` was reporting equity intervals as trades. The measured
+      case (F-45): the endpoint published 138 trades while the store held 0.
+    * samples — `equity_samples`, the intervals the curve contributed. Useful,
+      and now named as what it is instead of masquerading as a trade count.
+
+    `closed_trade_pnls` is injectable so a caller that already holds the rows
+    (or a test) does not read the store twice; omitting it reads the store.
+    None means the store could not be read, which is published as absent, not
+    as zero.
+    """
+    if closed_trade_pnls is _UNSET:
+        closed_trade_pnls = _db_closed_trade_pnls()
+
+    if closed_trade_pnls is None:
+        total_trades: int | None = None
+        win_rate = None
+        trades_note = "The closed-trade store could not be read, so the record is not measured."
+    else:
+        total_trades = len(closed_trade_pnls)
+        win_rate = (
+            round(sum(1 for pnl in closed_trade_pnls if pnl > 0) / total_trades * 100, 1)
+            if total_trades
+            else None
+        )
+        if total_trades:
+            trades_note = f"{total_trades} closed trades on record."
+        else:
+            trades_note = "No closed trades on record, so the win rate is not measured (blank, not 0%)."
+
     if not curve:
-        db_count = _db_trade_count()
+        if closed_trade_pnls is None:
+            head = "Engine not running. The closed-trade store could not be read."
+        elif total_trades:
+            head = f"Engine not running. {total_trades} closed trades in DB."
+        else:
+            head = "Engine not running. Paper trading not yet started; no closed trades in DB."
         return PublicPerformance(
-            total_trades=db_count,
-            win_rate=None,
+            total_trades=total_trades,
+            equity_samples=0,
+            win_rate=win_rate,
             avg_return_pct=None,
             sharpe=None,
-            max_drawdown_pct=0.0,
+            max_drawdown_pct=None,
             start_date="—",
-            note=(
-                f"Engine not running. {db_count} closed trades in DB."
-                if db_count > 0
-                else "Paper trading not yet started. Deploy and run for 30+ days."
-            ),
+            note=f"{head} No equity measurements, so return, drawdown and Sharpe are absent.",
         )
 
     values = [p.equity for p in curve]
@@ -376,7 +480,7 @@ def _compute_public_stats(curve: list[EquityPoint]) -> PublicPerformance:
     # Max drawdown — use pre-computed drawdown field if available
     max_dd = abs(min((p.drawdown for p in curve), default=0.0))
 
-    # Returns
+    # Returns — period-over-period equity intervals, i.e. samples, not trades
     returns = []
     for i in range(1, len(values)):
         if values[i - 1] > 0:
@@ -393,17 +497,23 @@ def _compute_public_stats(curve: list[EquityPoint]) -> PublicPerformance:
         if std_r > 0:
             sharpe = round((mean_r / std_r) * math.sqrt(252), 3)
 
-    start_date = curve[0].timestamp[:10]  # ISO date portion
+    start_date = curve[0].timestamp[:10]  # ISO date portion; first measurement, not first trade
 
     note = (
-        "Live paper trading results. Sharpe shown only after 50+ data points."
-        if len(returns) >= 50
-        else f"Accumulating data ({len(returns)}/50 points for Sharpe)."
+        f"{trades_note} Equity curve contributes {len(returns)} measured intervals "
+        "(equity_samples), which are not trades. start_date is the first equity "
+        "measurement, not the first trade. "
+        + (
+            "Sharpe shown only after 50+ data points."
+            if len(returns) >= 50
+            else f"Accumulating data ({len(returns)}/50 points for Sharpe)."
+        )
     )
 
     return PublicPerformance(
-        total_trades=len(returns),
-        win_rate=(round(sum(1 for r in returns if r > 0) / len(returns) * 100, 1) if returns else None),
+        total_trades=total_trades,
+        equity_samples=len(returns),
+        win_rate=win_rate,
         avg_return_pct=round(avg_ret, 4) if avg_ret is not None else None,
         sharpe=sharpe,
         max_drawdown_pct=round(max_dd * 100, 3),
