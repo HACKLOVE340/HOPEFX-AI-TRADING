@@ -194,17 +194,21 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   # not needed: the suite builds its own ledgers under tmp_path.
   .venv/bin/python -m pytest tests/unit/test_step_up_authorization_is_bound_per_action.py -q
   .venv/bin/python audit-2026-10/inject_step_up_defects.py
-  # F-33's repair: readiness must follow the auth store (the state that refuses
-  # every authenticated request has to fail the probe that traffic routing reads),
-  # the store's own probe must answer from a live round trip, and the 503 must name
-  # the dependency. Its own control suite and deliberate-defect round, including
-  # the failure mode that matters most — the check failing *open*.
-  .venv/bin/python -m pytest tests/unit/test_readiness_follows_the_auth_store.py -q
+  # F-33's repair, both halves: readiness must follow the auth store (the state that
+  # refuses every authenticated request has to fail the probe that traffic routing
+  # reads), the store's own probe must answer from a live round trip, the 503 must name
+  # the dependency, and the revocation store must open the Redis the deployment
+  # actually configured — failing closed rather than silently using another server.
+  # One deliberate-defect round covers both suites, including the two failure modes
+  # that matter most: the check failing *open*, and a broken REDIS_URL becoming a
+  # second store. The injector refuses to read an aborted run as "not caught".
+  .venv/bin/python -m pytest tests/unit/test_readiness_follows_the_auth_store.py \
+    tests/unit/test_the_revocation_store_uses_the_deployments_redis.py -q
   .venv/bin/python audit-2026-10/inject_f33_defects.py
   # The two-instance live check needs running servers, so it is not part of this
-  # offline sweep. With one instance on a reachable store and one with
-  # REDIS_HOST/REDIS_PORT pointed at a port nothing listens on:
-  #   .venv/bin/python audit-2026-10/f33_live_check.py --store-up URL --store-down URL
+  # offline sweep. Start the pair so each instance can only pass through one half of
+  # the repair: REDIS_URL reachable + REDIS_HOST/PORT dead, and the reverse.
+  #   .venv/bin/python audit-2026-10/f33_live_check.py --url-live URL --url-dead URL
   # F-81: the live WS broadcasters must stop when the application stops. Boots the
   # real lifespan and asserts nothing is left running after the context exits, so
   # removing the call from app.py fails here.

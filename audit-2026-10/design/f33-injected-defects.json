@@ -1,9 +1,12 @@
 {
   "harness": "audit-2026-10/inject_f33_defects.py",
-  "suite": "tests/unit/test_readiness_follows_the_auth_store.py",
-  "at": "2026-10-13T17:09:30.797352+00:00",
+  "suites": [
+    "tests/unit/test_readiness_follows_the_auth_store.py",
+    "tests/unit/test_the_revocation_store_uses_the_deployments_redis.py"
+  ],
+  "at": "2026-10-13T17:28:31.340187+00:00",
   "worktree": "/tmp/f33-injection-worktree",
-  "injected": 7,
+  "injected": 12,
   "survived": [],
   "bad": 0,
   "verdict": "PASS",
@@ -56,7 +59,8 @@
       ],
       "result": "CAUGHT",
       "failed_tests": [
-        "test_status_reports_false_when_the_store_cannot_be_reached"
+        "test_status_reports_false_when_the_store_cannot_be_reached",
+        "test_an_unusable_url_fails_closed_and_does_not_try_another_server"
       ]
     },
     {
@@ -88,6 +92,63 @@
       "failed_tests": [
         "test_the_503_a_client_receives_names_the_dependency",
         "test_the_denied_state_and_the_readiness_state_are_the_same_state"
+      ]
+    },
+    {
+      "label": "the blacklist goes back to ignoring REDIS_URL",
+      "expected": [
+        "test_a_configured_redis_url_is_what_the_blacklist_opens",
+        "test_the_url_not_the_ambient_host_decides",
+        "test_the_password_is_injected_into_a_url_that_lacks_one"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_configured_redis_url_is_what_the_blacklist_opens",
+        "test_the_url_not_the_ambient_host_decides",
+        "test_the_password_is_injected_into_a_url_that_lacks_one",
+        "test_a_url_that_already_carries_a_credential_is_not_rewritten",
+        "test_an_unusable_url_fails_closed_and_does_not_try_another_server"
+      ]
+    },
+    {
+      "label": "a broken REDIS_URL silently falls back to another server",
+      "expected": [
+        "test_an_unusable_url_fails_closed_and_does_not_try_another_server"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_an_unusable_url_fails_closed_and_does_not_try_another_server"
+      ]
+    },
+    {
+      "label": "the password is no longer injected into a URL that lacks one",
+      "expected": [
+        "test_the_password_is_injected_into_a_url_that_lacks_one"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_password_is_injected_into_a_url_that_lacks_one"
+      ]
+    },
+    {
+      "label": "the credential is logged in full",
+      "expected": [
+        "test_a_password_never_reaches_a_log_line"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_password_never_reaches_a_log_line"
+      ]
+    },
+    {
+      "label": "an empty REDIS_URL is treated as a configured one",
+      "expected": [
+        "test_an_empty_url_is_not_a_url"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_without_a_url_the_host_and_port_path_still_works",
+        "test_an_empty_url_is_not_a_url"
       ]
     }
   ]

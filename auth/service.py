@@ -79,6 +79,55 @@ class _TokenBlacklist:
         self._mem: set = set()
         self._last_attempt: float = 0.0  # epoch of last connection attempt
 
+    @staticmethod
+    def _redacted(target: str) -> str:
+        """*target* with any credential in it replaced, for logs and errors.
+
+        A Redis URL may carry the password (`redis://:secret@host:6379/0`) or an
+        ACL user's, and this string reaches log lines and readiness messages.
+        """
+        password = os.getenv("REDIS_PASSWORD")
+        if password:
+            target = target.replace(f":{password}@", ":***@")
+        if "://" in target and "@" in target.split("://", 1)[1]:
+            scheme, _, rest = target.partition("://")
+            creds, _, host = rest.rpartition("@")
+            user = creds.split(":", 1)[0]
+            target = f"{scheme}://{user}:***@{host}"
+        return target
+
+    @staticmethod
+    def _connection_target() -> tuple[str, str | None]:
+        """Where the revocation store is, and the URL to open it with.
+
+        Returns ``(kind, url)``: ``("url", <url>)`` when ``REDIS_URL`` is set, or
+        ``("host", None)`` when it is not.
+
+        **Why the URL wins.** This class used to build its client from
+        ``REDIS_HOST``/``REDIS_PORT``/``REDIS_PASSWORD`` alone and ignored
+        ``REDIS_URL`` — the variable the rest of the platform reads (53 modules)
+        and the only place a password is ever injected
+        (``cache.redis_client.inject_redis_password``). On a deployment that sets
+        ``REDIS_URL`` and not ``REDIS_HOST`` — a managed instance, a ``rediss://``
+        TLS endpoint, a non-default database — the *authentication* path silently
+        connected to ``localhost:6379``: a different Redis from every other
+        component, or none at all, while the blacklist logged that it was
+        connected.
+
+        A URL that is set but unusable is an error, never a cue to try somewhere
+        else: two pods must not disagree about which store holds revocations,
+        because a revoked token seen by one and not the other is a token that
+        still works (F-33).
+        """
+        raw_url = (os.getenv("REDIS_URL") or "").strip()
+        if not raw_url:
+            return "host", None
+        # The URL may already carry a credential; if it does not, this is the one
+        # implementation that adds one (and it does not raise on a schemeless URL).
+        from cache.redis_client import inject_redis_password
+
+        return "url", inject_redis_password(raw_url, os.getenv("REDIS_PASSWORD") or None)
+
     def _try_connect(self, force: bool = False):
         now = time.monotonic()
         if self._redis is not None:
@@ -89,29 +138,56 @@ class _TokenBlacklist:
         elif now - self._last_attempt < self._RETRY_INTERVAL_S:
             return  # back-off: don't hammer a down Redis
         self._last_attempt = now
+        # Initialised before the `try` so the failure branch can always name the
+        # target it failed at: an exception raised while *resolving* the target
+        # (an import error, an unreadable URL) used to leave `where` unbound and
+        # turn the connect failure into an UnboundLocalError — an operator would
+        # have been shown a NameError instead of "Redis is unreachable".
+        where = "<no target resolved>"
         try:
             import redis as _redis_lib
 
-            host = os.getenv("REDIS_HOST", "localhost")
-            port = int(os.getenv("REDIS_PORT", "6379"))
+            kind, url = self._connection_target()
+            where = self._redacted(url) if url else "<REDIS_URL unset>"
             password = os.getenv("REDIS_PASSWORD") or None
-            client = _redis_lib.Redis(
-                host=host,
-                port=port,
-                password=password,
-                socket_connect_timeout=0.5,
-                socket_timeout=1.0,  # cap ping/op time, not just TCP handshake
-                decode_responses=True,
-                retry_on_error=[],
-                retry=None,
-            )
+            if kind == "url":
+                if not url:
+                    raise ValueError("REDIS_URL is set but empty after whitespace")
+                client = _redis_lib.Redis.from_url(
+                    url,
+                    password=None,  # already in the URL, or absent by configuration
+                    socket_connect_timeout=0.5,
+                    socket_timeout=1.0,  # cap ping/op time, not just TCP handshake
+                    decode_responses=True,
+                    retry_on_error=[],
+                    retry=None,
+                )
+                where = self._redacted(url)
+            else:
+                host = os.getenv("REDIS_HOST", "localhost")
+                port = int(os.getenv("REDIS_PORT", "6379"))
+                client = _redis_lib.Redis(
+                    host=host,
+                    port=port,
+                    password=password,
+                    socket_connect_timeout=0.5,
+                    socket_timeout=1.0,  # cap ping/op time, not just TCP handshake
+                    decode_responses=True,
+                    retry_on_error=[],
+                    retry=None,
+                )
+                where = f"{host}:{port}"
             client.ping()
             self._redis = client
-            logger.info("Token blacklist: Redis connected at %s:%s", host, port)
+            logger.info(
+                "Token blacklist: Redis connected at %s (%s)",
+                where,
+                "REDIS_URL" if kind == "url" else "REDIS_HOST/REDIS_PORT",
+            )
         except Exception as exc:
             # Log the error detail at DEBUG — the traceback adds no actionable
             # information beyond the exception message itself.
-            logger.debug("Token blacklist: Redis connect failed: %s", exc)
+            logger.debug("Token blacklist: Redis connect failed at %s: %s", where, exc)
             # Emit the WARNING once per retry window (i.e. only when we actually
             # attempted a connection, not when we skipped due to back-off).
             logger.warning(

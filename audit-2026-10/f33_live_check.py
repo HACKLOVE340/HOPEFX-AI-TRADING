@@ -1,24 +1,36 @@
 #!/usr/bin/env python3
-"""Live check for F-33: readiness and the request path must agree about the store.
+"""Live check for F-33: the revocation store is the deployment's Redis, or nothing.
 
-  python audit-2026-10/f33_live_check.py --store-up http://127.0.0.1:8100 \\
-                                         --store-down http://127.0.0.1:8101 \\
+  python audit-2026-10/f33_live_check.py --url-live http://127.0.0.1:8100 \
+                                         --url-dead http://127.0.0.1:8101 \
                                          --out audit-2026-10/design/f33-readiness-live.json
 
-Two *running* instances of the application are probed, one whose token-revocation
-store answers and one whose store is unreachable, and both are asked the same four
-questions:
+Two *running* instances are probed, and the pair is chosen so that each half of
+the repair is the only explanation for its result:
 
-  * `GET /api/health/ready` — the probe an operator or a load balancer reads;
-  * `POST /api/v1/auth/login` — the call that still succeeds while the store is
-    down, which is what makes the failure confusing in the first place;
-  * `GET /api/v1/auth/me` — an authenticated call, i.e. the one that is refused;
-  * the detail text of the refusal, which must name the dependency.
+``--url-live``
+    ``REDIS_URL`` points at a reachable store; ``REDIS_HOST``/``REDIS_PORT``
+    point at a port nothing listens on. Before the repair the blacklist read only
+    the host and port, so this instance refused every authenticated request. Now
+    it must be ready and `/auth/me` must be 200 — the URL is what is opened.
 
-The point of the two instances is that the *other* component must stay green: on
-the failing instance `redis` still answers PONG (the sandbox's stand-in is up), so
-the run reproduces F-33 exactly — a platform that reports a healthy Redis, answers
-login, and refuses every authenticated request.
+``--url-dead``
+    The reverse: ``REDIS_URL`` points at the dead port while
+    ``REDIS_HOST``/``REDIS_PORT`` point at the reachable store. A fallback would
+    make this instance *work* (silently using a different Redis from every other
+    component), so `/auth/me` returning 200 here would mean the repair leaked. It
+    must refuse, name the dependency, and still answer login.
+
+Both instances are asked the same four questions: ``GET /api/health/ready`` (what
+a load balancer reads), ``POST /api/v1/auth/login`` (the call that still succeeds
+while the store is down, which is what makes the failure confusing in the first
+place), ``GET /api/v1/auth/me`` (the call that is refused), and the *text* of the
+refusal, which must name the dependency.
+
+The harness also checks its own premise: in ``--url-dead`` the `redis` readiness
+component must not be healthy, because it reads the same variable. If it is
+healthy, the instances were not started the way this docstring says and the run
+is reported inconclusive rather than passed.
 
 Nothing here mints, prints or stores a credential: the password is read from the
 environment (or `.env`) and only its presence is reported.
@@ -83,7 +95,10 @@ def probe(base: str, email: str, password: str | None) -> dict:
     result: dict = {"base": base}
 
     status, ready = _call(opener, "GET", f"{base}/api/health/ready")
-    components = {c["name"]: {"status": c["status"], "critical": c["critical"], "detail": c["detail"]} for c in ready.get("components", [])}
+    components = {
+        c["name"]: {"status": c["status"], "critical": c["critical"], "detail": c["detail"]}
+        for c in ready.get("components", [])
+    }
     result["readiness"] = {
         "http": status,
         "ready": ready.get("ready"),
@@ -118,21 +133,18 @@ def probe(base: str, email: str, password: str | None) -> dict:
     return result
 
 
-def wait_until_ready(base: str, timeout_s: int = 150) -> tuple[bool, dict]:
-    """Wait for an instance to finish starting, and say what it said meanwhile.
+def wait_until_answering(base: str, timeout_s: int = 150) -> tuple[bool, dict]:
+    """Wait until an instance answers readiness *with a component list*.
 
-    A booting instance is *supposed* to answer 503 — readiness is the probe that
-    keeps traffic away from a process that is not up yet, and `db_pool` reports
-    "down" until `set_default_pool()` has run during startup. Probing inside that
-    window measures the boot, not the store, so the harness waits; if the instance
-    never becomes ready it returns the last body so the caller can name the
-    component instead of blaming the store.
+    The url-dead instance is meant never to be ready, so "wait for 200" would wait
+    for something that must not happen. What it must do is answer — with a body
+    that names components — and that is what this waits for.
     """
     deadline = time.time() + timeout_s
     last: dict = {}
     while True:
-        _status, last = _call(_opener(), "GET", f"{base}/api/health/ready")
-        if _status == HTTP_OK:
+        status, last = _call(_opener(), "GET", f"{base}/api/health/ready")
+        if status in (HTTP_OK, HTTP_UNAVAILABLE) and last.get("components"):
             return True, last
         if time.time() >= deadline:
             return False, last
@@ -141,19 +153,19 @@ def wait_until_ready(base: str, timeout_s: int = 150) -> tuple[bool, dict]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--store-up", required=True, help="base URL of an instance whose revocation store answers")
-    parser.add_argument("--store-down", required=True, help="base URL of an instance whose revocation store is unreachable")
+    parser.add_argument("--url-live", required=True, help="base URL of an instance whose REDIS_URL is reachable")
+    parser.add_argument("--url-dead", required=True, help="base URL of an instance whose REDIS_URL is a dead port")
     parser.add_argument("--email", default=DEFAULT_EMAIL)
     parser.add_argument("--out", default="audit-2026-10/design/f33-readiness-live.json")
     args = parser.parse_args()
 
-    if args.store_up.rstrip("/") == args.store_down.rstrip("/"):
+    if args.url_live.rstrip("/") == args.url_dead.rstrip("/"):
         # A single instance cannot be both. Left unchecked, this run "fails" with
         # a confusing verdict (the store-down half simply repeats the store-up
         # half) and overwrites the previous PASS evidence with it. Refuse instead:
         # an evidence file that records a check nobody could have distinguished
         # is worse than no file.
-        print("--store-up and --store-down are the same instance — the two halves cannot be told apart")
+        print("--url-live and --url-dead are the same instance — the two halves cannot be told apart")
         return 2
 
     password = _read_env("BOOTSTRAP_SUPERADMIN_PASSWORD")
@@ -162,72 +174,91 @@ def main() -> int:
         return 2
 
     started = time.time()
-    store_up_base = args.store_up.rstrip("/")
-    store_down_base = args.store_down.rstrip("/")
+    live_base = args.url_live.rstrip("/")
+    dead_base = args.url_dead.rstrip("/")
 
-    ready, last = wait_until_ready(store_up_base)
-    if not ready:
+    answering, last = wait_until_answering(dead_base)
+    if not answering:
         payload = {
             "harness": "audit-2026-10/f33_live_check.py",
             "at": datetime.now(UTC).isoformat(),
             "inconclusive": True,
-            "reason": "the store-up instance never became ready, so this run could not distinguish "
-            "the store's state from the instance's: failed_critical="
-            f"{last.get('failed_critical')}",
+            "reason": "the url-dead instance never answered readiness, so this run could not read the "
+            "store's state from it.",
             "passed": False,
         }
-        out = ROOT / args.out
-        out.write_text(json.dumps(payload, indent=2))
+        (ROOT / args.out).write_text(json.dumps(payload, indent=2))
         print(f"INCONCLUSIVE — {payload['reason']}")
         return 3
 
-    up = probe(store_up_base, args.email, password)
-    down = probe(store_down_base, args.email, password)
+    live = probe(live_base, args.email, password)
+    dead = probe(dead_base, args.email, password)
+
+    # The premise: both the revocation store and the `redis` component read
+    # REDIS_URL now, so a genuinely dead URL must show up in both. If `redis`
+    # answers healthy on the url-dead instance, the instance was not configured
+    # as this harness says, and no verdict about the store would mean anything.
+    premise_holds = (dead["readiness"]["redis"] or {}).get("status") != "healthy"
 
     verdict = {
-        "store_up": {
-            "readiness_is_200": up["readiness"]["http"] == HTTP_OK and up["readiness"]["ready"] is True,
-            "token_revocation_healthy": (up["readiness"]["token_revocation"] or {}).get("status") == "healthy",
-            "me_is_ok": up["me"]["http"] == HTTP_OK,
+        "url_live": {
+            "readiness_is_200": live["readiness"]["http"] == HTTP_OK and live["readiness"]["ready"] is True,
+            "token_revocation_healthy": (live["readiness"]["token_revocation"] or {}).get("status") == "healthy",
+            "login_succeeds": live["login"]["http"] == HTTP_OK and live["login"]["issued_access_token"],
+            "me_is_ok": live["me"]["http"] == HTTP_OK,
         },
-        "store_down": {
-            "readiness_is_503": down["readiness"]["http"] == HTTP_UNAVAILABLE,
-            "token_revocation_in_failed_critical": "token_revocation" in (down["readiness"]["failed_critical"] or []),
-            "redis_still_reports_healthy": (down["readiness"]["redis"] or {}).get("status") == "healthy",
-            "login_still_succeeds": down["login"]["http"] == HTTP_OK and down["login"]["issued_access_token"],
-            "me_is_503": down["me"]["http"] == HTTP_UNAVAILABLE,
-            "refusal_names_the_store": down["refusal_names_the_store"] is True,
+        "url_dead": {
+            "harness_premise_holds": premise_holds,
+            "readiness_is_503": dead["readiness"]["http"] == HTTP_UNAVAILABLE,
+            "token_revocation_in_failed_critical": "token_revocation" in (dead["readiness"]["failed_critical"] or []),
+            "login_still_succeeds": dead["login"]["http"] == HTTP_OK and dead["login"]["issued_access_token"],
+            "me_is_503": dead["me"]["http"] == HTTP_UNAVAILABLE,
+            "refusal_names_the_store": dead["refusal_names_the_store"] is True,
+            "no_fallback_to_the_reachable_host_port": dead["me"]["http"] != HTTP_OK,
         },
     }
-    passed = all(verdict["store_up"].values()) and all(verdict["store_down"].values())
+    passed = all(verdict["url_live"].values()) and all(verdict["url_dead"].values())
 
     payload = {
         "harness": "audit-2026-10/f33_live_check.py",
         "at": datetime.now(UTC).isoformat(),
         "duration_s": round(time.time() - started, 1),
         "environment": {
-            "note": "both instances: STARTUP_GATE=false APP_ENV=development RATE_LIMIT_DEFAULT_ENABLED=false; "
-            "the store-down instance keeps REDIS_URL pointed at the reachable store and moves REDIS_HOST/REDIS_PORT "
-            "to a port nothing listens on, so `redis` stays green while `token_revocation` is down — F-33's exact shape",
-            "emulated_redis_stand_in": "audit-2026-10/redis_protocol_standin.py (labelled; nothing in the app imports it)",
+            "instances": {
+                "--url-live": "REDIS_URL → the reachable store; REDIS_HOST/REDIS_PORT → a port nothing listens on",
+                "--url-dead": "REDIS_URL → the same dead port; REDIS_HOST/REDIS_PORT → the reachable store",
+            },
+            "why_this_pair": "each instance can only produce its result through the half of the repair it "
+            "exercises: url-live is ready only if the URL is opened, url-dead refuses only if the "
+            "host/port pair is ignored",
+            "both_instances": "STARTUP_GATE=false APP_ENV=development RATE_LIMIT_DEFAULT_ENABLED=false SQLite",
+            "emulated_redis_stand_in": "audit-2026-10/redis_protocol_standin.py (labelled; nothing in the app "
+            "imports it)",
             "limits": [
-                "single process, SQLite; the store-down instance also reports db_pool down, which is unrelated to this finding",
+                "single process; the url-dead instance also reports other REDIS_URL consumers down, which is "
+                "the premise check `harness_premise_holds`, not a second finding",
                 "the stand-in answers the Redis protocol but has no INFO command",
                 "no credential is recorded here — only whether one was accepted",
             ],
         },
-        "store_up": up,
-        "store_down": down,
+        "url_live": live,
+        "url_dead": dead,
         "verdict": verdict,
         "passed": passed,
     }
     out = ROOT / args.out
     out.write_text(json.dumps(payload, indent=2))
-    print(f"store-up:   readiness {up['readiness']['http']} ready={up['readiness']['ready']} "
-          f"token_revocation={(up['readiness']['token_revocation'] or {}).get('status')} me={up['me']['http']}")
-    print(f"store-down: readiness {down['readiness']['http']} failed={down['readiness']['failed_critical']} "
-          f"redis={(down['readiness']['redis'] or {}).get('status')} login={down['login']['http']} me={down['me']['http']}")
-    print(f"refusal names the store: {down.get('refusal_names_the_store')}")
+    print(
+        f"url-live:  readiness {live['readiness']['http']} ready={live['readiness']['ready']} "
+        f"token_revocation={(live['readiness']['token_revocation'] or {}).get('status')} login={live['login']['http']} "
+        f"me={live['me']['http']}"
+    )
+    print(
+        f"url-dead:  readiness {dead['readiness']['http']} failed={dead['readiness']['failed_critical']} "
+        f"redis={(dead['readiness']['redis'] or {}).get('status')} login={dead['login']['http']} "
+        f"me={dead['me']['http']}"
+    )
+    print(f"refusal names the store: {dead.get('refusal_names_the_store')} | premise holds: {premise_holds}")
     print(f"{'PASS' if passed else 'FAIL'} — evidence: {args.out}")
     return 0 if passed else 1
 

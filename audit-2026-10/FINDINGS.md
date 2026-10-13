@@ -29,7 +29,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | # | Finding | Class | Why it ranks here |
 |---|---|---|---|
 | 1 | **F-43** fixed Tailwind slate palette | confirmed | At 1.10–1.25:1 the page title and the account balance are **invisible** for any user whose OS is in light mode — the default state for most desktops. Nothing else on this list is unreadable. Now measured on pixels as well as computed styles: 1 016 confirmed below-floor elements, 113 of them under 2:1, across 93 of 96 routes. |
-| 2 | **F-33** Redis down ⇒ every authenticated request rejected while `ready:true` | **PART-FIXED 2026-10-13** · readiness + message + probe done; config half (53 sites) open | A dependency outage presents as a working system that refuses all users, with a health check that says it is healthy. |
+| 2 | **F-33** Redis down ⇒ every authenticated request rejected while `ready:true` | **PART-FIXED 2026-10-13** · readiness + message + probe + **the revocation store's own Redis** done; the remaining `REDIS_URL` sweep (55 sites) open | A dependency outage presents as a working system that refuses all users, with a health check that says it is healthy. |
 | 3 | **F-46** the session is killed mid-use by a refresh-token race | confirmed (server behaviour reproduced; the racing pair inferred) | The user loses the page they were operating and is returned to a login screen that says they were signed in. Found by being logged out during the click sweep. |
 | 4 | **F-42** profile fields + unvalidated follow | confirmed | A rendered link to `/profile/undefined`, two counters showing `undefined`, and an endpoint that reports success for a trader that does not exist while mutating the caller's own counter. |
 | 5 | **F-44** no page drills into a record (0 of 96) | confirmed | The platform has a detail page and no way to reach it: every list is a dead end. This is the mechanism behind the brief's first criterion. |
@@ -222,6 +222,11 @@ sandbox) · **Blocked by:** a Docker-capable runner to execute the `deployments/
   41 files**, of which only **9** mention `inject_redis_password` at all (11 files in the repository
   do). This section previously said 72; that figure was not reproducible with any single pattern on
   today's tree and is superseded by the measured one.
+  *Superseded again on the same day:* the same command on `9e159a7`'s tree reads **54 call sites in
+  42 files** **before** this repair and **55 in 42 files** with it — the register's 53/41 was already
+  one behind a code change that landed in between, and the repair itself adds exactly one read, in the
+  blacklist, which is the point of it. A count that moves with the tree is quoted with its command and
+  its commit, never as a standing property.
 - **Impact:** an operator sees green health, and every page renders its signed-out/permission state
   or a stall; the product is 100% unusable for authenticated users while monitoring says ready.
   Also affects incident diagnosis: the 503 body ("temporarily unavailable") does not name Redis.
@@ -268,9 +273,52 @@ sandbox) · **Blocked by:** a Docker-capable runner to execute the `deployments/
   reports healthy**, login still **200**, `/auth/me` **503** naming the revocation store
   (`audit-2026-10/design/f33-readiness-live.json`; the Redis stand-in used for the run is labelled
   emulated evidence).
-  **Still open (the other half):** the config split — 53 call sites in 41 files read `REDIS_URL`
-  with their own default and their own (absent) password handling. Readiness cannot fix that; only
-  the modules can.
+- **Fix applied 2026-10-13 (storage half — the revocation store's own Redis).** The blacklist built
+  its client from `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD` and ignored `REDIS_URL` — the variable
+  every other component reads and the one place a password is ever injected
+  (`cache.redis_client.inject_redis_password`). On a deployment that sets `REDIS_URL` and not
+  `REDIS_HOST` — a managed instance, a `rediss://` endpoint, a non-default database — the
+  **authentication** path connected to `localhost:6379`: a different Redis from the one the rest of
+  the platform used, or none at all, while the blacklist logged that it was connected. A non-default
+  database could not be expressed at all.
+  `_TokenBlacklist._connection_target()` now returns the deployment's `REDIS_URL` (password injected
+  through the shared helper, empty values treated as unset) and the client is opened from that URL, so
+  its host, port, TLS scheme and database number are all honoured; with no URL set the host/port path
+  is unchanged. A URL that is **set but unusable fails closed and is not retried anywhere else**:
+  two pods disagreeing about which store holds revocations is two pods where a revoked token still
+  works in one of them. The connect log names the address and which variable it came from, and the
+  address is redacted — a Redis URL may carry the password, and the log line and the readiness
+  detail are both operator-visible. One real defect surfaced while writing the controls: an exception
+  raised while *resolving* the target left the failure branch's `where` unbound, so the operator
+  would have been shown an `UnboundLocalError` instead of "Redis is unreachable".
+  **Controls:** `tests/unit/test_the_revocation_store_uses_the_deployments_redis.py` (**8**, asserting
+  what the client was told to dial — the URL's host, port and database as `redis-py` itself parses
+  them — that a stale `REDIS_HOST` cannot override a set URL, that the credential is injected exactly
+  once and never logged, and that an unusable URL attempts one address and no other).
+  `audit-2026-10/inject_f33_defects.py` now covers both halves: **12 injected · 12 caught ·
+  0 survived** (`audit-2026-10/design/f33-injected-defects.json`), including the pre-repair behaviour
+  restored verbatim, a silent fallback to another server, the credential logged in full, and an empty
+  `REDIS_URL` treated as configured.
+  **Live evidence:** `audit-2026-10/f33_live_check.py` was rebuilt around the pair that can only
+  produce its result through this repair, and it **passes**: an instance whose `REDIS_URL` is
+  reachable while its `REDIS_HOST`/`REDIS_PORT` point at a dead port is ready (**200**) with
+  `token_revocation: healthy` and `/auth/me` **200** (pre-repair it could not have reached its store),
+  and the reverse instance — dead `REDIS_URL`, reachable host/port — **refuses** (readiness **503**
+  with `token_revocation` in `failed_critical`, `/auth/me` **503** naming the store) instead of
+  silently using the other store. `audit-2026-10/design/f33-readiness-live.json` (request path) and
+  `audit-2026-10/design/f33-store-live-evidence.json` (each instance's **own** log line, so a tail
+  collected from a runner cannot be mistaken for the other instance speaking):
+  `Token blacklist: Redis connected at redis://127.0.0.1:6379/0 (REDIS_URL)` on one, and
+  `Token blacklist: Redis connect failed at redis://127.0.0.1:6399/0: … Connection refused.` on the
+  other. Redis stand-in labelled emulated.
+  **Also fixed in the harness:** a deliberately injected defect whose edit produced a `SyntaxError`
+  was reported as *survived* — pytest reports a collection error, not `FAILED` lines, so "no control
+  failed" and "nothing ran" looked identical. The injector now compiles every injected file and
+  reports an aborted run as `ABORTED`/`INVALID`, counted as bad. An aborted run is not a result.
+  **Still open (the other half):** the config split — **55** `getenv("REDIS_URL")` call sites in 42
+  files (54/42 before this repair) read `REDIS_URL` with their own default and their own (absent)
+  password handling. Readiness cannot fix that; only the modules can, one at a time, and the
+  blacklist was the first because it is the one on the authentication path.
 - **Correction for the config half (proposed, not applied):** make the revocation-store check a **critical** readiness
   component (or add a distinct `auth_ready` field and surface it in `/api/health/ready`) so readiness
   goes 503 when auth cannot be checked; log the dependency name in the 503 detail; and route **all**
