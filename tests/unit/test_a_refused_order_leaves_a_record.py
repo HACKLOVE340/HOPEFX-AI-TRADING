@@ -601,3 +601,45 @@ def test_a_decision_id_lookup_says_503_when_the_ledger_cannot_be_read(ledger, mo
     response = client.get("/api/trading/risk-decisions/rd_whatever")
     assert response.status_code == 503
     assert response.json()["detail"]["error"] == "risk_decision_ledger_unavailable"
+
+
+def test_the_two_reads_are_reachable_in_the_assembled_app(monkeypatch):
+    """Reachability, not resolution (X19, added by the verification pass).
+
+    The tests above mount ``trading.router`` on a bare ``FastAPI()``, which is the
+    right shape for the contract but proves nothing about whether a request
+    reaches it in the app that ships: the SPA catch-all is mounted **last** and
+    answers its own ``404 {"error": "no_route"}`` for anything that got past it,
+    and ``core/router_registry.iter_api_routes`` lists routes whether or not a
+    request can get to them. Landing WP-12 was bitten by exactly this — the path
+    resolved in the table and a live ``GET`` answered the catch-all's 404.
+
+    So this asserts what an **unauthenticated** request receives from the
+    assembled app: ``401`` from the auth dependency, which is only possible if
+    the request reached the route. The last assertion is the control for the
+    control — a path no route claims must still come back as the catch-all's
+    answer, otherwise the 401s above would prove nothing about reachability.
+    """
+    monkeypatch.setenv("STARTUP_GATE", "false")  # the startup gate answers 503 before auth runs
+
+    from app import app  # imported here: assembling the app is the point of this test
+
+    paths = (
+        "/api/trading/orders/o-8843/risk-decision",
+        "/api/trading/risk-decisions/rd_0000000000000000",
+        "/api/v1/trading/orders/o-8843/risk-decision",
+        "/api/v1/trading/risk-decisions/rd_0000000000000000",
+    )
+    with TestClient(app) as client:
+        for path in paths:
+            response = client.get(path)
+            body = response.text[:200]
+            assert response.status_code == 401, (
+                f"{path} answered {response.status_code}, not the auth dependency's 401 — "
+                f"the route is shadowed by whatever is mounted after it: {body}"
+            )
+        # the control: an unclaimed path answers the catch-all, so a 401 above
+        # cannot be the app answering 401 to everything
+        unclaimed = client.get("/api/trading/no-such-route-4f2a")
+        assert unclaimed.status_code in (404, 405), unclaimed.text[:200]
+        assert unclaimed.status_code != 401

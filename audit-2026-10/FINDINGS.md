@@ -59,7 +59,7 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 
 | 26 | **WP-10 (backend + review surface)** saved views, and the counts-match-the-scope rule | **LANDED 2026-10-13** · surface built and traversed (**61/61**, 15 injected defects all caught) · UI half AWAITS YOUR VERDICT | `persistence/saved_view_store.py` + `api/saved_views.py` (new): per-user views, revision-checked, validated at write time, 404 for another account's id. `GET /api/trading/orders` filters in one scope and echoes `applied_filters`/`scope`/`total_unfiltered`. 19 tests, **9 injected defects, 9 failures**. |
 
-| 27 | **F-77** the pre-trade gate's decision is not retrievable for the order it permitted or refused | **FIXED 2026-10-13** | `_apply_risk_checks()` ran the gates inline, wrote `logger.debug` on a pass, answered 403 on a breach, and left no readable record either way. Now every gate appends what it decided to a run that is written to an append-only ledger before the broker is asked, and two reads answer for it: `GET /api/trading/orders/{order_id}/risk-decision` and `GET /api/trading/risk-decisions/{decision_id}` (the id travels on the refusal's `X-Risk-Decision` header, because a refused order has no order id). **26 controls**, **15 injected defects, 15 failures**. |
+| 27 | **F-77** the pre-trade gate's decision is not retrievable for the order it permitted or refused | **FIXED 2026-10-13** | `_apply_risk_checks()` ran the gates inline, wrote `logger.debug` on a pass, answered 403 on a breach, and left no readable record either way. Now every gate appends what it decided to a run that is written to an append-only ledger before the broker is asked, and two reads answer for it: `GET /api/trading/orders/{order_id}/risk-decision` and `GET /api/trading/risk-decisions/{decision_id}` (the id travels on the refusal's `X-Risk-Decision` header, because a refused order has no order id). **30 controls**, **16 injected defects, 16 failures** — the reachability assertion was added by the verification pass, together with its injection. |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -2450,14 +2450,34 @@ refused — left the same shape of record.
   claimed to cover the inputs that mattered would be worse than none. The statement is stored beside the
   value so the claim travels with the record.
 
-**Controls.** `tests/unit/test_a_refused_order_leaves_a_record.py` — **29 tests** across three layers: the
+**Controls.** `tests/unit/test_a_refused_order_leaves_a_record.py` — **30 tests** across three layers: the
 store's own contract (durability, the closed decision set, attribution required on a refusal, the
 insert-once link, scope, an unwritable path reporting itself); the gate run (every gate's name, order and
 own words; a breach recording the refusing gate with the caller's exact detail; the sequence stopping at
 the refusal); and the reads over a live `TestClient` (recorded / not-recorded / 503 / 404 for an order,
-for a decision, and for another account's). Baseline green, then **15 defects injected one at a time in a
-disposable `git worktree` → 15 failures, `bad: 0`**
+for a decision, and for another account's). Baseline green, then **16 defects injected one at a time in a
+disposable `git worktree` → 16 failures, `bad: 0`**
 (`audit-2026-10/inject_f77_defects.py`, evidence `audit-2026-10/design/f77-injected-defects.json`).
+
+**The verification pass, 2026-10-13 (same day, after the commit was pushed).** The landing was re-run
+from a recycled sandbox rather than trusted: environment rebuilt with `bootstrap.sh`, **30/30 tests**,
+**16/16 injections caught**, `gate_a_auth_coverage` 141 files, `gate_e`, `gate_j`, `test_core_router_registry`
+12/12, `doc_metrics` 0 drifted, `docs_freshness` 0 blocking, `gate_evidence` 42/42,
+`api_documentation_generator --check` up to date, and the F-75/F-76/WP-10 neighbours **50 passed**. Two
+things it corrected:
+
+* **A count that disagreed with its own section.** The findings index row said **26 controls** while this
+  section and the backlog row said 29 and the file collects 29. A number in a summary that no measurement
+  produces is the defect this audit exists to catch, in miniature; the row now says 30 because the count
+  was not merely corrected but *tested* by the addition below.
+* **The reads had no reachability control.** Every test mounted `trading.router` on a bare `FastAPI()`,
+  which proves the contract and nothing about the shipping app: the SPA catch-all is mounted last and
+  answers its own 404, which is how WP-12's routes were landed and found unreachable (X19). The new test
+  asserts what an **unauthenticated** request receives from the **assembled** app — **401** from the auth
+  dependency on both reads and their `/api/v1/` aliases — and then asserts the control for the control: a
+  path no route claims still answers the catch-all (404/405), so the 401s cannot be the app answering 401
+  to everything. Its injection moves one read a segment out of reach; the route still resolves in the
+  table and **5 tests fail**.
 
 **What the injection round caught in my own controls** — recorded because it is the pattern this audit
 keeps finding: three mutants initially **survived**. `_run_gate` and `_run_gate_async` were never driven

@@ -1,9 +1,9 @@
 {
   "harness": "audit-2026-10/inject_f77_defects.py",
   "suite": "tests/unit/test_a_refused_order_leaves_a_record.py",
-  "at": "2026-10-13T14:13:50.661196+00:00",
+  "at": "2026-10-13T14:40:32.382169+00:00",
   "worktree": "/tmp/f77-injection-worktree",
-  "injected": 15,
+  "injected": 16,
   "survived": [],
   "bad": 0,
   "verdict": "PASS",
@@ -163,6 +163,20 @@
       "result": "CAUGHT",
       "failed_tests": [
         "test_the_async_recorder_records_then_propagates"
+      ]
+    },
+    {
+      "label": "a read is moved one segment out of reach",
+      "expected": [
+        "test_the_two_reads_are_reachable_in_the_assembled_app"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_read_returns_the_decision_linked_to_the_order",
+        "test_an_order_with_no_linked_decision_is_not_a_404_and_not_a_claim",
+        "test_another_accounts_order_is_404_on_the_decision_read",
+        "test_an_unreadable_ledger_is_503_and_never_a_404",
+        "test_the_two_reads_are_reachable_in_the_assembled_app"
       ]
     }
   ]

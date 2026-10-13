@@ -244,6 +244,16 @@ INJECTIONS: list[tuple[str, str, str, str, list[str]]] = [
         return None""",
         ["test_the_async_recorder_records_then_propagates", "test_the_account_check_records_its_own_refusal"],
     ),
+    (
+        # Reachability, not resolution (X19): the path still exists, still
+        # resolves in the route table, and no longer answers. Only an HTTP
+        # assertion against the assembled app notices.
+        "a read is moved one segment out of reach",
+        "api/trading.py",
+        '@router.get("/orders/{order_id}/risk-decision", summary="Why this order was permitted or refused")',
+        '@router.get("/orders/{order_id}/risk-decision-v2", summary="Why this order was permitted or refused")',
+        ["test_the_two_reads_are_reachable_in_the_assembled_app"],
+    ),
 ]
 
 
