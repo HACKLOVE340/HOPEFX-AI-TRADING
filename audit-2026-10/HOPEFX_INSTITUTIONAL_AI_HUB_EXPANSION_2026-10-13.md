@@ -17,9 +17,9 @@ The product must let an operator perceive, investigate, understand, reason, plan
 The output of this specification is an expanded implementation mandate with:
 - All 233 existing declarations retained in the source inventory in Appendix A.
 - The 18 current display kinds examined for actual depth and missing connections.
-- 80 numbered extension requirements in Appendix B, including both deeper existing behavior and candidate new capability families.
+- 120 numbered extension requirements in Appendices B and D, including both deeper existing behavior and candidate new capability families.
 - Shared contracts, representative flows, acceptance criteria, verification requirements, dependencies, and phased delivery.
-- No assertion that 80 requirements are 80 net-new registry capabilities. Reconciliation against existing IDs is mandatory before any total changes.
+- No assertion that 120 requirements are 120 net-new registry capabilities. Reconciliation against existing IDs is mandatory before any total changes.
 
 A capability is useful when its user-facing outcome works. Observing, subscribing, inspecting, comparing, explaining, scheduling, creating, and invoking are different operations. Presentation, accessibility, architecture, and policy entries need verifiable behavior; they do not need artificial Run buttons.
 
@@ -778,8 +778,169 @@ These 80 requirements extend beyond the baseline assessment. Their IDs identify 
 
 ## Appendix C — Document verification and handoff
 
-Source inventory: 233 unique IDs, extracted without importing/executing the capability module. Explicit consumer locators: 7. Extension requirements: 80 unique EXT IDs in 16 families. Current display kinds: 18. All extension rows remain proposals.
+Source inventory: 233 unique IDs, extracted without importing/executing the capability module. Explicit consumer locators: 7. Extension requirements: 120 unique EXT IDs: 80 broad requirements in 16 families and 40 focused subrequirements in Appendix D. Current display kinds: 18. All extension rows remain proposals.
 
 Validation for this document checks inventory equality and uniqueness, extension numbering, required sections, baseline revision, preservation of evidence boundaries, and formatting. It is a documentation check, not an application test or deployment.
 
 Before implementation, rerun current backlog/readiness reports in the full repository environment, inspect changes since the pinned baseline, reconcile extensions into the living backlog, and follow flow-prototype review for major interaction changes. Preserve all existing completed work.
+
+## 17. Focused depth review — added 2026-10-13
+
+This revision retains all earlier content and adds concrete subrequirements following the owner's request for broader institutional capability and public CCTV access. It does not change the 233-entry baseline or register new production capabilities.
+
+### 17.1 What the additional source trace establishes
+
+| Domain | Additional inspected source | Finding and required correction to the gap description |
+|---|---|---|
+| Job durability | `ai/jobs/store.py`, `ai/jobs/runner.py` | Storage and restart recovery already exist; `require_durable` controls refusal when persistence is unavailable. Expand caller integration, acknowledged-state displays and recovery proof rather than claiming no durability implementation. |
+| Restart semantics | Same job modules | Recovered running/queued work is represented as interrupted. Interruption reporting is not automatic resumable execution; checkpoint/replan semantics must be individually implemented. |
+| Evaluation | `ai/evals/runner.py`, `ai/evals/gate.py` | Suites, publication and promotion refusal logic already exist. Missing report, stale report, critical failed cases and threshold failure are distinct gate conditions. Expand workflow evaluation and UI evidence, preserving those controls. |
+| Result provenance | `ai/capabilities/results.py` | Typed provider observation/result envelopes exist. Integrate these with panel content rather than introducing a second provenance contract. |
+| Sensor consent | `ai/privacy/consent.py` | Consent is separate from action authorization; missing/unreadable/revoked/expired records are refused. A third-party public stream is not local device capture and must not cause unnecessary local camera/mic prompts. |
+| Public streaming | MDN streaming/WebRTC documentation | Web playback depends on protocol, codec and player path. A public page/IP is not necessarily a compatible live stream. Supported public feeds should open directly without inventing an account requirement. |
+| CCTV/recorders | ONVIF Profile T and G descriptions | Streaming/events and recording/retrieval are distinct capabilities; device/client support must be checked. These references do not prove HOPEFX has an ONVIF adapter. |
+
+No new runtime tests or external camera connections were performed. None of these readings proves deployment conformance or institutional readiness.
+
+### 17.2 Public CCTV access policy and user flow
+
+The owner wants the Hub to display legitimately public CCTV feeds directly. Support provider-published public feeds or embeds with no login where the provider actually offers that access. Do not require a local webcam permission for a third-party public stream. User selection of a feed still determines which content opens; it does not grant device control, recording, redistribution, or unrelated background collection.
+
+A public camera source descriptor includes:
+`camera_id, provider_id, publication_page, stream_or_embed_reference, source_class, access_class, supported_transport, codec_if_measured, is_live, source_time, measured_delay_or_unknown, health, available_operations, playback_policy, recording_policy, retention_policy`.
+
+Proposed opening flow:
+1. Resolve the chosen published feed and its source identity through an approved connector.
+2. Determine public vs authenticated access and which operations are offered.
+3. Select direct browser playback, provider embed, or an approved protocol gateway.
+4. Show connecting, live/delayed/snapshot/historical, degraded, blocked or unavailable states with camera identity.
+5. Permit stop, compatible playback controls and supported observation commands.
+6. Offer recording, camera control or detection only when separately implemented and permitted.
+7. Preserve source timestamps and explain reconnect gaps. A frozen last frame must not masquerade as a healthy live feed.
+
+For owned/authorized cameras or recorders, credentials remain server-side references. ONVIF/vendor support is negotiated for each device rather than assumed from its name. Do not assume viewing implies PTZ or recording access. Source discovery is restricted to registered/provider-published sources and scoped authorized networks; this proposal does not require scanning arbitrary exposed cameras.
+
+Streams may need a gateway. Native browser playback, HLS/DASH player support, WebRTC session setup, provider embedding and device/recorder protocols are distinct integration paths. Test the selected browser/device/protocol combination before claiming support. Graceful fallback reports what changed, including latency or snapshot-only mode.
+
+### 17.3 Capability count and the “500-plus” question
+
+There is no 500-capability admission criterion established by the institutional/AI frameworks inspected for this assessment. NIST AI RMF addresses governance, context mapping, measurement and management; BIS operational resilience addresses critical operations, dependencies, disruption and recovery. These are outcome disciplines, not certification by feature count.
+
+This revision adds 40 focused subrequirements to the original 80 broad extensions, for 120 proposal requirements. It does not assert 353 unique capabilities (233+120), because requirements can deepen or compose existing entries. The final net-new capability count must come from reconciliation, ownership and admission.
+
+Each added requirement in Appendix D names its parent broad extensions and related baseline families. A requirement is NEW only when a distinct missing user outcome needs a new canonical contract. Otherwise mark DEEPEN, CONNECT, VERIFY or COMPOSE. Unverified source coverage cannot be turned into “missing everywhere.”
+
+### 17.4 Additional primary references
+
+Accessed 2026-10-13:
+- NIST AI RMF Core: https://airc.nist.gov/airmf-resources/airmf/5-sec-core/
+- NIST AI RMF Playbook: https://www.nist.gov/itl/ai-risk-management-framework/nist-ai-rmf-playbook
+- MDN streaming: https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Streaming
+- MDN WebRTC: https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API
+- MDN media delivery: https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Audio_and_video_delivery
+- ONVIF Profile T: https://www.onvif.org/profiles/profile-t/
+- ONVIF Profile G: https://www.onvif.org/profiles/profile-g/
+
+## Appendix D — Focused additional requirements EXT-081–EXT-120
+
+All rows are PROPOSED. NEW/DEEPEN/CONNECT/VERIFY/COMPOSE classification remains to be established from the implementation trace. References below link related requirements; they are not proof that an adapter or workflow is implemented.
+
+### Public camera feeds
+
+**Related requirements and baseline families:** EXT-041, EXT-046; viz.media_panels, vision.source_selection.
+
+| ID and proposed outcome | Required behavior | Acceptance evidence |
+|---|---|---|
+| EXT-081 — Public feed catalogue | Record provider-published feed/page/embed, camera identity, location metadata where published, source terms and supported access path. | Source identifies the actual provider and publication context; public viewing and recording rights are distinct. |
+| EXT-082 — Direct public playback | Open compatible public streams without requesting an account or local camera permission. | A supported public stream plays from its verified source; no fabricated feed and no unnecessary getUserMedia prompt. |
+| EXT-083 — Provider embed integration | Use a supported provider embed/player where a raw feed is not offered. | Embedding restriction is surfaced; provider identity retained; iframe/redirect handling does not widen application authority. |
+| EXT-084 — Live versus snapshot classification | Identify live stream, periodically updated image, delayed stream, archive or unavailable feed. | Displayed freshness/delay measured where possible; unknown delay explicit; snapshot is never labeled continuous live video. |
+| EXT-085 — Public feed transport adaptation | Select native/adaptive/WebRTC playback or a reviewed gateway based on actual format. | Codec/protocol incompatibility is named; fallback is tested; visible IP/page does not imply playable stream. |
+
+### CCTV device and recorder integration
+
+**Related requirements and baseline families:** EXT-041, EXT-044, EXT-045; vision.source_selection, viz.media_panels.
+
+| ID and proposed outcome | Required behavior | Acceptance evidence |
+|---|---|---|
+| EXT-086 — Camera/recorder adapter lifecycle | Register approved camera/NVR/VMS adapters with declared operations, versions and credential references. | Unavailable adapter is not discovered-and-ready; secrets do not appear in URLs, panels or logs. |
+| EXT-087 — Device capability negotiation | Probe actual supported stream, recording, event and control operations. | ONVIF/profile/vendor support is checked per device/version; unsupported optional function stays unavailable. |
+| EXT-088 — Multi-camera live workspace | Select cameras, arrange live tiles and show per-camera identity/health. | Per-feed limits measured; failed tile explicit; selecting one stream cannot accidentally open another camera. |
+| EXT-089 — PTZ and device controls | Offer pan/tilt/zoom or presets only for supported cameras and authorized operators. | View permission does not grant control; commands bind camera/operation/scope; conflicting control attempts have defined behavior. |
+| EXT-090 — Recording search and playback | Search supported recorder timelines and play identified intervals. | Missing recordings distinguished from unreadable store; timezone/source-clock alignment measured; playback visibly historical. |
+
+### Video events, retention and recovery
+
+**Related requirements and baseline families:** EXT-036..040, EXT-045, EXT-049; monitor.user_watches, monitor.health_watchers.
+
+| ID and proposed outcome | Required behavior | Acceptance evidence |
+|---|---|---|
+| EXT-091 — Camera health and reconnect | Track connection, frame freshness, throughput and stream restarts. | Disconnected/frozen feed cannot read healthy; retries bounded; restored playback does not invent missing frames. |
+| EXT-092 — Motion/tamper event ingestion | Show supported device events or separately versioned detection results. | Device observation and model inference labeled separately; duplicate event does not double-alert. |
+| EXT-093 — Object/event tracking sessions | Track permitted non-identifying objects/events with temporal IDs and explicit limits. | Dropped tracks and uncertainty visible; no inferred identity or unsupported persistent cross-camera identity claim. |
+| EXT-094 — Clip export and recording policy | Export permitted intervals with retention, ownership, provenance and recording permission. | Public playback does not automatically enable recording; deletion/expiry semantics tested; source interval preserved. |
+| EXT-095 — Video clock and evidence alignment | Align feed events, frames, clips and alerts to source clocks. | Clock skew and unknown timing explicit; export retains original and normalized time; replay cannot mutate live event history. |
+
+### Durable missions and workflows
+
+**Related requirements and baseline families:** EXT-026..030, EXT-071..075; parallel.event_triggered, stack.agent_runtime.
+
+| ID and proposed outcome | Required behavior | Acceptance evidence |
+|---|---|---|
+| EXT-096 — Checkpoint/restart policy | Declare whether a mission resumes from checkpoints or returns interrupted. | Use existing store/recover semantics; no queued/running record is blindly replayed into duplicate side effects. |
+| EXT-097 — Durability acknowledgement view | Show configured persistence, last acknowledged revision and failure reason. | Store failure visible; in-memory substitute cannot count as restart durability; failed persistence does not claim success. |
+| EXT-098 — Resource leases and worker ownership | Bind running work to worker/lease and recover orphaned work safely. | Expired lease is not completed work; concurrent recoverers cannot dispatch the same consequential step twice. |
+| EXT-099 — Partial-output checkpoint lineage | Retain partial artifacts and task provenance across supported recovery. | Partial output cannot substitute for final deliverable; resumed result names checkpoint/version and lost work. |
+| EXT-100 — Long-running mission intervention | Offer actually supported deadline/budget/cancel/replan operations. | Stop-request/worker-stop/remote-stop distinguished; replanning preserves completed evidence and original authority. |
+
+### Model and agent quality evaluation
+
+**Related requirements and baseline families:** EXT-020, EXT-080; existing ai/evals and serving owners.
+
+| ID and proposed outcome | Required behavior | Acceptance evidence |
+|---|---|---|
+| EXT-101 — Workflow-specific evaluation suites | Evaluate retrieval, reasoning summaries, tool choices, arguments and task outcomes separately. | Use existing eval runner/gate; each suite has versioned cases and actual caller rather than only a score file. |
+| EXT-102 — Mandatory-case and subgroup reporting | Expose critical failures and performance across meaningful task/data groups. | Critical failure cannot be averaged away; insufficient group samples marked unmeasured; model/prompts/tool versions linked. |
+| EXT-103 — Baseline/candidate comparison | Compare candidates against the same pinned inputs and evaluation conditions. | Candidate remains unpromoted; changed data/provider conditions are disclosed; comparison reproducible. |
+| EXT-104 — Drift and quality-change investigation | Relate output/data drift to evidence, affected workflows and evaluation reruns. | Threshold/model/data version explicit; diagnostic inference is not proven cause; approval controls remain intact. |
+| EXT-105 — Evaluation incident and rollback evidence | Show failed evaluation, serving impact, approval history and supported rollback outcomes. | Existing stale/missing-report gates preserved; rollback availability tested; a selected version is not proof serving changed. |
+
+### Enterprise scope and collaboration
+
+**Related requirements and baseline families:** EXT-065, EXT-076..079; ToolBus, privacy and artifact owners.
+
+| ID and proposed outcome | Required behavior | Acceptance evidence |
+|---|---|---|
+| EXT-106 — Resource-level entitlements | Scope views, actions, streams, jobs, artifacts and exports to resources and operators. | Wrong resource/account denied at server and subscriptions; client filtering is not the authority boundary. |
+| EXT-107 — Delegation and approval expiry | Delegate exact operations for bounded scope/time without self-escalation. | Expiry/revocation stops future dispatch; changed parameters/requester/resource invalidate approval; existing policy owns decision. |
+| EXT-108 — Investigation handoff | Share an evidence workspace with recipient-visible scope and provenance. | Shared layout does not share credentials or action authority; recipient cannot resolve private referenced artifacts. |
+| EXT-109 — Session/device access inventory | Show active authorized sessions/devices and supported revocation. | Revoked session cannot keep receiving private streams; metadata bounded and no sensitive tokens rendered. |
+| EXT-110 — Audit review and export ownership | Search decisions/invocations by actor, resource, time and outcome. | Attempt, authorization, dispatch and actual outcome distinct; audit retrieval/export honors role and retention. |
+
+### External tracking and connector lifecycle
+
+**Related requirements and baseline families:** EXT-036..040, EXT-041..045; monitor.user_watches, reviewed adapters.
+
+| ID and proposed outcome | Required behavior | Acceptance evidence |
+|---|---|---|
+| EXT-111 — Declarative tracking targets | Define permitted entities, data sources, change fields, cadence and expiry. | Unsupported target/operation rejected before polling; target owner and connector scope explicit. |
+| EXT-112 — Connector schema/version migration | Handle provider schema changes without silently misreading data. | Breaking shape produces visible degradation; parser version retained; stored results preserve original schema/provenance. |
+| EXT-113 — Source outage and resumption | Recover subscriptions with cursor/snapshot consistency and bounded polling. | Gap/duplicate/out-of-order behavior tested; missed interval remains visible; quota limits maintained. |
+| EXT-114 — Cross-source agreement policy | Compare compatible observations with freshness and coverage rules. | Incompatible symbols/units/time windows cannot become consensus; missing source is not a agreeing vote. |
+| EXT-115 — Connector removal and data expiry | Stop observations and dispose of scoped retained state according to policy. | Removal stops subscriptions/jobs; shared artifacts handled explicitly; expiry/failed deletion is reported. |
+
+### Data rights, analytical integrity and boundaries
+
+**Related requirements and baseline families:** EXT-041..045, EXT-077..080; capability results, source/accounting owners.
+
+| ID and proposed outcome | Required behavior | Acceptance evidence |
+|---|---|---|
+| EXT-116 — Data entitlement and usage metadata | Carry provider rights for viewing, retention, analysis and redistribution. | Playback/export/recording policies are distinct; public URL alone does not grant all uses. |
+| EXT-117 — Result lineage and transformation trace | Link original observation, normalization, model/tool transformations and displayed result. | Model commentary cannot overwrite original measured data; unit/source/time conversion reproducible. |
+| EXT-118 — Coverage/sample disclosure | Show supported universe, instruments, time coverage and sample size. | Narrow gold data cannot read universal multi-asset analytics; absent coverage and extrapolation identified. |
+| EXT-119 — Critical dependency concentration view | Expose reliance on providers, services, storage and worker pools. | Configured and observed topology labeled separately; outage tests show actual affected workflows and recovery limits. |
+| EXT-120 — Capability count reconciliation report | Count canonical capabilities, requirement extensions, operations and workflow proof separately. | All 233 preserved; overlapping requirements reference existing IDs; no 500-minimum or invented completed-total assertion. |
+
+### Revision validation
+
+All 233 baseline IDs and EXT-001–EXT-080 are retained. EXT-081–EXT-120 add detail with parent references and acceptance evidence. No feature is marked completed by this document revision. Added source checks are static and no runtime/external camera access was performed.
