@@ -46,6 +46,8 @@ disagreed. Each resolution is stated with what was actually checked.
 | X6 | **Research C01/C03/C04 (workspaces, layout lock, dock/resize)** vs this audit's DISPLAY-PLAN, which also proposes workspace-level composition. | **Do not duplicate.** `frontend/src/hub/workspace.ts`, `workspaceStore.ts`, `panelSchema.ts`, `layoutStrategy.ts` already exist and are covered by their own tests. The audit's DISPLAY-PLAN panels are therefore expressed as *content* to add to the existing engine, not as a new engine; any package that would build a second workspace is rejected. | Research §3 (baseline table, source-verified); `frontend/src/hub/*` |
 | X7 | **Research C17/density** vs this audit's "depth is too low" verdict. | **Compatible, and the distinction matters.** The audit measured *content depth* (chars, panels, drill-downs); the research measured *capacity* (panels per viewport) and explicitly warns that a large backend does not establish browser capacity. Both hold: add content **and** keep the existing comfortable/promax/ultra names and the data-route ultra floor. No density-token rename. | Research §7; audit `spec/SCORECARD.md`, F-41 |
 | X8 | **Research "0 signed-in competitor sessions… no human usability trials"** vs any temptation to claim parity. | **No parity claim is made anywhere in this backlog.** Where a package selects a pattern, it is a *pattern* selected from cited evidence, and the package says which part of it this platform can actually feed (F-36/MC-12: 472 of 1 100 API paths have no caller, so several panels have data already and several do not). | Research §2; `api-uncalled.json` |
+| X9 | **WP-05's remedy vs `tests/integration/test_auth_flow.py::TestTokenRefresh::test_refresh_token_cannot_be_reused`**, which asserted that a rotated refresh token is refused unconditionally. | **Both are kept, with the contract made explicit — this is a deliberate change to auth behaviour, not a test bent to fit.** Rotation still refuses a consumed token *outside* the grace window and *without* the rotation's own cookie. Measured at `dc2efab` with the remedy in place, the test as written returned **200**: the first rotation had also set `hopefx_refresh_token` on the same client and the router's healing retry used it. The test now pins the strict contract with `REFRESH_ROTATION_GRACE_SECONDS=0` **and** an empty cookie jar, and two new tests assert the window's other half — the same pair inside it, a 401 after 50 ms. Documented in `.env.example` and `docs/API_REFERENCE.md`; the switch is read per call, so an operator can turn the window off without a reload. | `auth/service.py::_rotation_grace_seconds`, the retry branch in `auth/router.py`, `tests/integration/test_auth_flow.py` (45 tests), `/tmp/wp05_live.py` sections 1–5 |
+| X10 | **`frontend/src/test/auth_flow_controls_have_names.test.tsx` was red at `dc2efab`** — WP-03 changed the profile payload and this neighbour kept the old fixture — while the package's own row claimed its gates were green. | **A gate-coverage gap, recorded rather than quietly fixed.** `frontend/package.json` has `vitest run` (231 files), but no ratchet or gate in `scripts/` runs the frontend unit suite, so a landed package can leave a file red and no gate notices. The fixture is repaired in `8d73170` (canonical `PublicProfile`) and the file is green; the missing suite gate is WP-09's to add. | `npx vitest run src/test/auth_flow_controls_have_names.test.tsx` at `dc2efab` → **1 failed / 2 passed**; after the repair → **3/3**; `ls frontend/src/test/*.test.*` → 231 files |
 
 ---
 
@@ -303,7 +305,57 @@ and this assertion must fail). Client side:
 `frontend/src/test/only_one_refresh_per_page_load.test.tsx` — a fresh document with a mounted WebSocket
 issues exactly **one** `POST /auth/refresh`.
 
-**Status: READY** — specified; see the note on rotation grace in the change list.
+**What was implemented (`8d73170`).**
+
+1. **Server, refuse-safe (as specified).** The refresh route resolves the body token and the cookie
+   separately; when the body token is refused and the two differ, it retries **once** with the cookie and
+   logs the healed session. One direction only — a refused cookie never makes a body token acceptable.
+2. **Server, rotation grace (as specified, with a switch).** Rotation records the pair it issued under the
+   hash of the token it consumed; a replay inside the window returns the **same** pair. The window is
+   `REFRESH_ROTATION_GRACE_SECONDS` — **read per call**, default 30 s, `0` restores strict single-use —
+   and it is bounded: expired entries are evicted on write, the table is capped at 2 048 entries,
+   `logout` pops the presented hash and purges the user, `logout_all` purges. A replayer therefore
+   receives a pair that already exists; no new credential is minted for it.
+3. **Client, one refresher (as specified).** `hooks/useWebSocket.ts` calls `authApi.restoreSession()`
+   instead of its own `fetch('/api/auth/refresh')`, so the store is updated by the path that owns
+   rotation.
+
+**Evidence — and the two places the injected defect changed the work.**
+
+- `tests/unit/test_refresh_rotation_is_idempotent.py` — **13/13**. The in-memory engine is
+  `StaticPool` + `check_same_thread=False`; a plain `:memory:` engine hands the `asyncio.to_thread`
+  worker its own empty schema and the test measures the fixture instead of the code.
+- **Three injected defects, three distinct failure sets** (each restored and re-verified by
+  `sha256sum -c`): remove `is_revoked=False` from the lookup → **10 failed / 3 passed** (all of
+  `TestRevocationIsNotWeakened` among them); make the window never expire → **1 failed**
+  (`test_a_replay_after_the_window_is_refused` — the bound this package added); make
+  `_rotation_grace_purge` a no-op → **2 failed**. *The first draft of the suite passed with a dead purge*:
+  `logout` was covered by its explicit hash pop and `logout_all` was tested on a token that had never
+  rotated, so nothing exercised the purge. The two tests that now fail under Defect 3 were written
+  because of that measurement.
+- **Revert controls:** the whole `auth/service.py` back at `dc2efab` → 13 errors (the implementation is
+  absent, which proves the tests bind to it, not that it is secure); the whole `auth/router.py` back at
+  `dc2efab` → **1 failed** (the cookie-healing test).
+- **Client control:** `frontend/src/test/only_one_refresh_per_page_load.test.tsx` — 3/3 with the fix,
+  **3 failed** with the pre-fix hook, reporting `refresh requests on the transport(s): axios: 1, fetch: 1:
+  expected 2 to be 1` and an auth frame carrying `tok-fe…` instead of `tok-new`. The test holds the axios
+  refresh open so the socket handshake lands *while* the REST rotation is in flight — the only instant a
+  second refresher does damage. (The first version of this test also gated nothing: by the time the
+  mocked socket delivered `connected`, the rotation had settled and it passed pre-fix.)
+- **Live workflow check** (`/tmp/wp05_live.py`, against the restarted dev stack on `:8000`): **13/13
+  PASS** — two racing refreshes both 200 with the same pair and that access token works; the
+  rotated-into token rotates again; a replay after 35 s is refused 401; a stale body token with a valid
+  cookie is healed 200; logout is accepted and the token is then refused 401 (logout is CSRF-protected,
+  so the probe authenticates with the bearer token — the middleware's documented exemption); a garbage
+  token and no token are both 401.
+- **Regression:** every `tests/unit/test_auth_*.py`, the new suite, the doc suites and
+  `tests/integration/test_auth_flow.py` → **367 passed / 11 skipped**; the touched frontend suites →
+  97 passed; `npx tsc --noEmit` clean; `npm run build` ok; `doc_metrics --check` → 13 documents / 39
+  figures / **0 drifted**; the generated endpoint doc is unchanged (no route or schema change).
+- **Collateral repair, X10:** `auth_flow_controls_have_names.test.tsx` was red at `dc2efab` (WP-03's
+  payload change left the old fixture); repaired to the canonical `PublicProfile`, 3/3.
+
+**Status: LANDED** — commit `8d73170`, pushed. The rotation-reuse contract change is stated in X9.
 
 ---
 
@@ -518,6 +570,7 @@ real money.
 | WP-01 | `hooks/useApi.ts` `send()` takes `signal` + `hubContext` and puts `hub_context` in the body; `components/ai/AIChat.tsx` non-stream branch owns an `AbortController` (`streamAbortRef`, `setCanCancel(true)`) | `frontend/src/test/chat_send_carries_context_and_abort.test.ts` — 4/4 pass; **injected defect:** both source files reverted to `b26ec0a` → 2 failed / 2 passed, then restored and verified by `sha256sum -c`. `npx tsc --noEmit` clean; `npm run build` completes (it fails at `b26ec0a` with TS2345 at `AIChat.tsx:344-345`). Commit `b0345e7`, pushed. | **LANDED** |
 | WP-03 | `database/models.py` `Follow` + migration `e7f8a9b0c1d2`; `social/profiles.py` `ProfileStore` / `FollowStore`; `api/profiles.py` one `PublicProfile` builder, persistent `PUT /me`, relation-backed counters, 404/503 refusals; `pages/Profile.tsx` canonical names, sub-collection fetches, absent-not-zero stats | `tests/unit/test_profile_contract_and_follows.py` 16/16; **negative control** with `api/profiles.py` reverted to `b26ec0a` → 1 failed / 14 errors, and a live pre-fix client: follow of a ghost id `200 {"followed": true}`, two follows counted 3, real account id → 404. Frontend `profile_reads_the_contract_it_is_sent.test.tsx` 11/11; **negative control** (pre-fix page + pre-fix payload) rendered `a[href="/profile/undefined"]` and `Invalid Date`. Live dev-stack walk: `is_following` false→true→false, anonymous `null`, PUT /me read back from SQLite, ghost follow 404 with no counter change, `country: ""` → 422. Also `test_profile_avatar_upload` 3/3, `test_api_endpoint_doc_is_generated` 10/10 after regenerating the doc, `pages_register_profile_watchlist` 58/58, `tsc` clean, `npm run build` ok, `doc_metrics --check` 0 drifted. Commit `c29c5de`, pushed. | **LANDED** |
 | WP-04 | `api/performance.py`: `PublicPerformance` gains `equity_samples`, `total_trades`/`win_rate`/`max_drawdown_pct` become `int\|None`/`float\|None`; new `_db_closed_trade_pnls()` (None = store unreadable, `[]` = readable and empty); `_db_trade_count()` inherits it; `_compute_public_stats(curve, closed_trade_pnls=_UNSET)`; `GET /api/performance/account` counts the same merged rows `/api/trading/trades` lists. `pages/LandingPage.tsx`: `Closed trades` + `Equity samples` columns, `Live data` badge requires a measured sample, `title` carries the payload note | `tests/unit/test_public_stats_count_trades_not_samples.py` (10) + `test_account_performance_counts_the_same_trades.py` (7) + revised `test_public_performance_counts_closed_trades.py` (9) → **26 pass**. **Negative control:** `api/performance.py` reverted to `5ccfe49` → 16 failed / 1 passed, restored and verified with `sha256sum -c`. Live workflow check `/tmp/wp04_live2.py` (trader login, 3 synthetic closed trades written **through the ORM**, dev `hopefx.db`): pre-fix-style flat baseline published `1 trade/win_rate 0.0` → now `0/None`; with trades `total_trades == 3 == len(/api/trading/trades?status=closed)` and `win_rate 66.7`, agreeing with an independent `SELECT COUNT(*) WHERE status='CLOSED'`; `/api/performance/account` agrees (3); rows removed, all counts back to 0. Store-unreadable path measured live (`total_trades: null` + "could not be read", not 0). Frontend `landing_stats_name_their_units.test.tsx` 5/5; **negative control** rendering the pre-fix page with the pre-fix payload printed `bar row = "Total trades138" | 'Live data' badges = 1 | 'Equity samples' labels = 0`. Related suites 230 passed / 1 skipped; `docs/API_ENDPOINTS.md` regenerated (1 row); `tsc` clean; `npm run build` ok; `doc_metrics --check` 0 drifted. Commit `53bdd6d`, pushed. | **LANDED** |
+| WP-05 | `auth/service.py`: rotation grace window (`_rotation_grace` + lock; `_rotation_grace_seconds()` reads `REFRESH_ROTATION_GRACE_SECONDS` per call, `0` = strict single-use; expired entries evicted on write; capped at 2 048; `get` returns a copy; `logout` pops the presented hash and purges the user, `logout_all` purges) and the replay branch that answers a just-rotated token with the same pair. `auth/router.py`: the refresh route resolves body and cookie separately and retries **once** with the cookie when the *body* token is refused — one direction only. `frontend/src/hooks/useWebSocket.ts`: the handshake calls `authApi.restoreSession()` instead of its own `fetch`. `.env.example` + `docs/API_REFERENCE.md` document the contract. | `tests/unit/test_refresh_rotation_is_idempotent.py` **13/13** (StaticPool in-memory engine — the route runs the service in `asyncio.to_thread`). **Three injected defects, three distinct failure sets:** drop `is_revoked=False` → **10 failed / 3 passed**; window never expires → **1 failed**; `_rotation_grace_purge` a no-op → **2 failed** — and *the first draft of the suite passed with a dead purge*, which is why those two tests exist. **Revert controls:** whole `auth/service.py` at `dc2efab` → 13 errors (implementation absent); whole `auth/router.py` → **1 failed** (cookie healing). Client: `only_one_refresh_per_page_load.test.tsx` 3/3 with the fix, **3 failed** pre-fix with `axios: 1, fetch: 1: expected 2 to be 1`, the axios refresh held open so the handshake lands mid-rotation. Live `/tmp/wp05_live.py` on the restarted dev stack: **13/13 PASS** (racing refreshes 200/200 same pair; rotate-again 200; replay refused 401 after 35 s; stale body + valid cookie 200; logout 200 then 401; garbage 401). Regression: all `tests/unit/test_auth_*.py` + `tests/integration/test_auth_flow.py` + doc suites → **367 passed / 11 skipped**; touched frontend suites 97 passed; `tsc` clean; `npm run build` ok; `doc_metrics --check` 0 drifted; generated endpoint doc unchanged. Contract change recorded as X9; the WP-03-stale a11y fixture repaired (X10). Commit `8d73170`, pushed. | **LANDED** |
 | WP-02 | `pages/Portfolio.tsx` tri-state figures (`measured()`, `StatTile.measured`, `data-measured`, "Not measured" title), percent fields formatted in the endpoint's own units, CVaR signed as a loss; `components/charts/EquityCurveChart.tsx` header stops defaulting Return/Max DD to `0`, drops range-blind precedence and the two hard-coded hexes | `frontend/src/test/portfolio_shows_absent_not_zero.test.tsx` — 6 tests, 6/6 pass. **Injected defect:** both source files reverted to `b26ec0a` → **6 failed / 0 passed**, restored and verified by `sha256sum -c`, then 6/6 again. Neighbouring suites re-run green: `pages_portfolio_performance` 36/36, `metric_drilldown` 11/11. `python scripts/doc_metrics.py --check` → 13 documents · 39 figures · **0 drifted**. Commit `ba3b0cf`, pushed. | **LANDED** |
 
 ---
