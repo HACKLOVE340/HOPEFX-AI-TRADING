@@ -21,7 +21,7 @@
  * this file would be a colour nobody measured.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import { CATEGORY, GRID, INK, OTHER, categoryColour, intensityStep } from './vizPalette';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
@@ -379,17 +379,26 @@ export const TimelineTable: React.FC<{ events: Event[] }> = ({ events }) => (
  * is not a thing this workspace has: every panel exists because something asked
  * for it, and a panel nobody can describe is one nobody can read aloud.
  */
-export const Media: React.FC<{ media: { src: string; alt: string; kind: 'image' | 'video' } }> = ({ media }) =>
-  media.kind === 'video' ? (
+export const Media: React.FC<{ media: { src: string; alt: string; kind: 'image' | 'video' } }> = ({ media }) => {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [media.src, media.kind]);
+  if (failed) return <p role="alert" style={{ color: INK.secondary, fontSize: 'var(--fs-body)', lineHeight: 1.6 }}>
+    {media.kind === 'video' ? 'This video source could not be played. Check the source, access, and browser format support.' : 'This image source could not be loaded. Check the source and access.'}
+  </p>;
+  return media.kind === 'video' ? (
     <video
       src={media.src}
       controls
+      playsInline
+      preload="metadata"
+      onError={() => setFailed(true)}
       aria-label={media.alt}
       style={{ width: '100%', borderRadius: 6, background: '#000', maxHeight: 180 }}
     />
   ) : (
-    <img src={media.src} alt={media.alt} style={{ width: '100%', borderRadius: 6, maxHeight: 180, objectFit: 'contain' }} />
+    <img src={media.src} alt={media.alt} onError={() => setFailed(true)} style={{ width: '100%', borderRadius: 6, maxHeight: 180, objectFit: 'contain' }} />
   );
+};
 
 export const OTHER_CATEGORY_COLOUR = OTHER;
 

@@ -780,3 +780,10 @@ kind = "runtime_guard"
 runs = "ml/leakage_safe_evaluation.py:detect_contamination; ml/leakage_safe_evaluation.py:calibration_report; ml/leakage_safe_evaluation.py:compare_candidate_champion"
 evidence = "tests/unit/test_leakage_safe_evaluation.py::test_contamination_defect_injection_rejects_overlap_and_missing_purge_gap; tests/unit/test_leakage_safe_evaluation.py::test_calibration_floor_refuses_small_or_overconfident_evidence; tests/unit/test_leakage_safe_evaluation.py::test_quarantined_candidate_is_never_comparable_for_promotion"
 injected = "Inject overlapping row identities/timestamps, a missing purge gap, a future_return feature, insufficient or overconfident calibration evidence, a quarantined candidate, and a candidate that does not beat the champion. Each case refuses; the positive synthetic fixture records a byte hash and always returns promotion_decision=not_promoted."
+
+[[gate]]
+id = "hub_browser_media_source"
+kind = "runtime_guard"
+runs = "frontend/src/hub/mediaSource.ts:mediaSource"
+evidence = "frontend/src/test/hub_media_workflow.test.tsx"
+injected = "Supply javascript:, data:, protocol-relative and embedded-userinfo URLs through the real command parser; each must refuse locally without opening a panel. Tests also inject malformed media and distribution values. Fail-first execution before wiring reproduced 13 missing behaviors."

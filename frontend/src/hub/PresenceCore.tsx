@@ -32,7 +32,8 @@
  *   inner   the presence  breathes at rest, pulses while it works
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import libraryGoldHead from '../assets/ai-core/library-gold-head.png';
 import type { Presence, PresenceState, PresenceTone } from './presence';
 import {
   gazeToward,
@@ -128,6 +129,8 @@ function readHoloPalette(el: Element): void {
 
 export interface PresenceCoreProps {
   presence: Presence;
+  /** Owner-approved Library artwork. The source PNG is preserved byte-for-byte. */
+  artwork?: 'procedural' | 'library-gold';
   /** Overrides the media query. The review surface and tests set it directly. */
   reducedMotion?: boolean;
   size?: number;
@@ -551,12 +554,28 @@ function drawMesh(
 }
 
 export const PresenceCore: React.FC<PresenceCoreProps> = ({
-  presence, reducedMotion, size = 300,
+  presence, reducedMotion, size = 300, artwork = 'procedural',
   utterance = '', speechProgress = null, speaking = false, targetRect = null,
   representation = 'core',
   forceMode, micOpen = false, visionLive = false, refused = false, headScale = 1,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const artworkFrameRef = useRef<HTMLDivElement>(null);
+  const [artworkOffset, setArtworkOffset] = useState({ x: 0, y: 0 });
+  const artworkStill = reducedMotion === true || presence.state === 'offline';
+  useEffect(() => {
+    if (artwork !== 'library-gold') return;
+    const measure = () => {
+      const frame = artworkFrameRef.current?.getBoundingClientRect();
+      const rect = frame && frame.width > 0 ? { x: frame.x, y: frame.y, width: size, height: size } : null;
+      const validTarget = targetRect && Object.values(targetRect).every(Number.isFinite) ? targetRect : null;
+      const offset = headOffset(gazeToward(rect, validTarget), size, artworkStill);
+      setArtworkOffset((previous) => previous.x === offset.x && previous.y === offset.y ? previous : offset);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [artwork, size, targetRect, artworkStill]);
   // Read every frame without re-running the animation effect.
   const voice = useRef({
     utterance, speechProgress, speaking, targetRect, representation,
@@ -830,7 +849,7 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
 
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [reducedMotion]);
+  }, [reducedMotion, artwork]);
 
   const riskHeadroom = presence.riskHeadroom;
   const headroom = riskHeadroom !== null ? `${Math.round(riskHeadroom * 100)}%` : '—';
@@ -843,18 +862,27 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
       aria-label="Presence core"
       style={{ display: 'grid', justifyItems: 'center', gap: 16, minWidth: 0 }}
     >
-      <div style={{ position: 'relative', width: size, height: size }}>
-        <canvas
+      <div ref={artworkFrameRef} style={{ position: 'relative', width: size, height: artwork === 'library-gold' ? undefined : size }}>
+        {artwork === 'library-gold' ? (
+          <img
+            src={libraryGoldHead}
+            alt=""
+            aria-hidden="true"
+            style={{ width: size, height: size, objectFit: 'contain', display: 'block', pointerEvents: 'none', filter: 'drop-shadow(0 0 28px var(--ai-head-reference-glow))',
+              transform: `translate(${artworkStill ? 0 : artworkOffset.x}px, ${artworkStill ? 0 : artworkOffset.y}px)`,
+              transition: artworkStill ? 'none' : 'transform 200ms ease' }}
+          />
+        ) : <canvas
           ref={canvasRef}
           width={size * 2}
           height={size * 2}
           aria-hidden="true"
           style={{ width: size, height: size, display: 'block' }}
-        />
+        />}
         <div
           style={{
-            position: 'absolute',
-            inset: 0,
+            position: artwork === 'library-gold' ? 'relative' : 'absolute',
+            inset: artwork === 'library-gold' ? undefined : 0,
             display: 'grid',
             // The lower band, not the middle.
             //

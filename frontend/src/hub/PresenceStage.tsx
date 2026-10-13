@@ -94,6 +94,7 @@ export interface PresenceStageProps {
   listening: boolean;
   muted: boolean;
   sttSupported: boolean;
+  microphoneStatus?: string;
   transcript: readonly { who: 'ai' | 'user'; text: string; at: number; interrupted?: boolean }[];
   /**
    * How the plane is arranged (§8). The stage does not choose it — the panel
@@ -165,7 +166,7 @@ export interface PresenceStageProps {
 }
 
 export const PresenceStage: React.FC<PresenceStageProps> = ({
-  presence, surfaces, focusedId, listening, muted, sttSupported, transcript, layout, spokenAbout = [],
+  presence, surfaces, focusedId, listening, muted, sttSupported, microphoneStatus, transcript, layout, spokenAbout = [],
   trail = [], onBreadcrumb, onPositions, modeName, accent, presentationForm = 'robot', onPresentationForm,
   utterance = '', speechProgress = null, speaking = false, onScene,
   projections, representation = 'core',
@@ -174,6 +175,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
   const [typed, setTyped] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const planeRef = useRef<HTMLDivElement>(null);
+  const [attentionTarget, setAttentionTarget] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
 
   // Escape leaves. A full-screen surface with no way out is a trap, and the
   // keyboard route matters more than the button for anyone not using a mouse.
@@ -235,6 +237,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
    * selected while outlining the one they had just swiped to.
    */
   const shownFocus = gestureFocus ?? focusedId;
+  const attentionId = spokenAbout[0] ?? shownFocus;
 
   const placements = useMemo(() => {
     const placed = place(surfaces, {
@@ -632,6 +635,13 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         measurements.push({ id, rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height } });
       }
       sceneRef.current = sceneFrom(measurements);
+      const target = measurements.find((item) => item.id === attentionId)?.rect ?? null;
+      setAttentionTarget((previous) => {
+        if (!target) return previous === null ? previous : null;
+        if (previous && previous.x === target.x && previous.y === target.y &&
+            previous.width === target.width && previous.height === target.height) return previous;
+        return { x: target.x, y: target.y, width: target.width, height: target.height };
+      });
       onPositions?.(found);
       // No containment is declared: these are grid siblings. `sceneFrom`
       // refuses to infer it, and this is the caller that would have been
@@ -640,11 +650,13 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
     };
     const frame = requestAnimationFrame(measure);
     window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
     };
-  }, [onPositions, onScene, surfaces, layout, width]);
+  }, [onPositions, onScene, surfaces, layout, width, attentionId]);
 
   return (
     <div
@@ -802,6 +814,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         >
           <PresenceCore
             presence={presence}
+            artwork="library-gold"
             // §26. The heaviest thing on this screen is the animated canvas, so
             // it is the first thing the frame budget takes away. Anything below
             // full fidelity stops it — the presence still draws, it stops
@@ -817,12 +830,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             // §7: the head turns toward the panel being discussed. Measured
             // here, from the DOM, so an unlaid-out panel yields null and the
             // head faces forward rather than pointing at the origin.
-            targetRect={(() => {
-              const id = spokenAbout[0];
-              if (!id || !planeRef.current) return null;
-              const el = planeRef.current.querySelector(`[data-surface-id="${id}"]`);
-              return el ? el.getBoundingClientRect() : null;
-            })()}
+            targetRect={attentionTarget}
           />
           {lastFew.length > 0 && (
             <ol
@@ -1100,9 +1108,9 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         >
           <Monitor size="1em" aria-hidden /> {screenOn ? 'Screen on' : 'Screen'}
         </button>
-        {(screenReason || displayReason) && (
+        {(screenReason || displayReason || microphoneStatus) && (
           <span role="status" style={{ color: C.quiet, fontSize: 'var(--fs-label)' }}>
-            {[screenReason, displayReason].filter(Boolean).join(' · ')}
+            {[screenReason, displayReason, microphoneStatus].filter(Boolean).join(' · ')}
           </span>
         )}
       </form>

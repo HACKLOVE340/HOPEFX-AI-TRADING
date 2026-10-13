@@ -22,8 +22,11 @@
  */
 
 import type { SurfaceRequest } from './contracts.shared';
+import { mediaSource } from './mediaSource';
 
 export interface Intent {
+  /** A recognized request refused before opening or model dispatch. */
+  refusal?: string;
   /** Surfaces to open, in the order they should appear. */
   open: SurfaceRequest[];
   /** Wipe the plane first — "simplify this", "clear". */
@@ -112,6 +115,19 @@ const EVERYTHING = /\beverything\b|\ball of it\b|\bwhole picture\b/i;
 export function readIntent(phrase: string): Intent {
   const text = (phrase ?? '').trim();
   if (!text) return { ...EMPTY, unhandled: false };
+
+  // Parse the whole media command before subject/clear keywords: words inside
+  // a source URL are data, never instructions to rearrange the workspace.
+  const media = /^(?:show|open|play)(?:\s+me)?\s+(image|video|(?:public\s+)?(?:cctv|camera)\s+feed)\s+(\S+)\s*$/i.exec(text);
+  if (media) {
+    const src = mediaSource(media[2]);
+    if (!src) return { ...EMPTY, unhandled: false, refusal: 'Use an HTTP(S) media source or an app asset path, without embedded credentials.' };
+    const kind = media[1]?.toLowerCase() === 'image' ? 'image' : 'video';
+    const meaning = /feed/i.test(media[1] ?? '') ? 'Camera feed (source supplied)' : `Supplied ${kind}`;
+    return { clear: false, focus: null, unhandled: false,
+      open: [{ kind, intent: meaning, priority: 'primary', key: `media:${kind}:${src}`,
+        data: { media: { kind, src, alt: meaning } } }] };
+  }
 
   const clear = CLEAR.test(text);
   const focusMatch = FOCUS.exec(text);

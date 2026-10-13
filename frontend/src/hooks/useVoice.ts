@@ -1,7 +1,8 @@
 /**
  * useVoice — browser-native speech-to-text (dictation) and text-to-speech
  * (read-out) via the Web Speech API. No external service, no API key, no money
- * path: STT runs in the browser, TTS uses the OS voice.
+ * path: STT is browser-managed (its vendor may process audio remotely), and
+ * TTS falls back to the OS voice. This hook adds no external STT provider call.
  *
  * Degrades gracefully: on browsers without the API (or in tests/SSR) `supported`
  * is false and every method is a safe no-op, so callers never need to guard.
@@ -43,7 +44,7 @@ interface SpeechRecognitionLike {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
-  start(): void;
+  start(audioTrack?: MediaStreamTrack): void;
   stop(): void;
   abort(): void;
   onresult: ((e: SpeechRecognitionEventLike) => void) | null;
@@ -75,7 +76,9 @@ export interface UseVoice {
   transcript: string;
   /** Begin dictation. `onFinal` fires with the final transcript when the user stops. */
   startListening: (onFinal?: (text: string) => void) => void;
-  stopListening: () => void;
+  stopListening: (discard?: boolean) => void;
+  /** Actual capture settings, or an explicit browser-managed/unsupported state. */
+  microphoneStatus?: string;
   /** Speak `text` aloud (cancels any in-progress utterance). */
   speak: (text: string) => void;
   cancelSpeak: () => void;
@@ -162,7 +165,8 @@ export function speechText(markdown: string): string {
 }
 
 
-export function useVoice(lang = 'en-US'): UseVoice {
+export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = {}): UseVoice {
+  const filteredInput = options.filteredInput === true;
   const sttSupported = getRecognitionCtor() !== null;
   const ttsSupported = ttsAvailable();
   const [listening, setListening] = useState(false);
@@ -172,15 +176,30 @@ export function useVoice(lang = 'en-US'): UseVoice {
   const [speechProgress, setSpeechProgress] = useState<number | null>(null);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const microphoneRef = useRef<MediaStream | null>(null);
+  const [microphoneStatus, setMicrophoneStatus] = useState<string>();
 
-  const stopListening = useCallback(() => {
-    try { recRef.current?.stop(); } catch { /* ignore */ }
-    setListening(false);
+  const releaseMicrophone = useCallback(() => {
+    microphoneRef.current?.getTracks().forEach((track) => track.stop());
+    microphoneRef.current = null;
   }, []);
+
+  const stopListening = useCallback((discard = false) => {
+    const recognition = recRef.current;
+    if (discard) recRef.current = null;
+    try { if (discard) recognition?.abort(); else recognition?.stop(); } catch { /* ignore */ }
+    releaseMicrophone();
+    setListening(false);
+    if (filteredInput) setMicrophoneStatus('Microphone stopped.');
+  }, [releaseMicrophone, filteredInput]);
 
   const startListening = useCallback((onFinal?: (text: string) => void) => {
     const Ctor = getRecognitionCtor();
     if (!Ctor) return; // unsupported → no-op
+    const previous = recRef.current;
+    recRef.current = null;
+    try { previous?.abort(); } catch { /* already ended */ }
+    releaseMicrophone();
     setTranscript('');
     const rec = new Ctor();
     let lastHeard = '';
@@ -213,14 +232,20 @@ export function useVoice(lang = 'en-US'): UseVoice {
       setTranscript(heard);
       if (finalText) deliver(finalText);
     };
-    rec.onerror = () => {
+    rec.onerror = (event) => {
       if (recRef.current !== rec) return;
       errored = true;
+      releaseMicrophone();
+      if (filteredInput) setMicrophoneStatus(event.error === 'not-allowed'
+        ? 'Microphone access denied. Allow access or use typed input.'
+        : 'Speech recognition failed. Retry or use typed input.');
       setListening(false);
     };
     rec.onend = () => {
       if (recRef.current !== rec) return;
+      releaseMicrophone();
       setListening(false);
+      if (filteredInput && !errored) setMicrophoneStatus('Microphone stopped.');
       // Safari/WebKit and some OS speech engines occasionally end a session
       // after producing only an interim hypothesis. Once the recognizer has
       // ended normally there is no later revision coming, so that last heard
@@ -228,11 +253,55 @@ export function useVoice(lang = 'en-US'): UseVoice {
       if (!errored && !delivered && lastHeard) deliver(lastHeard);
     };
     recRef.current = rec;
-    try { rec.start(); setListening(true); } catch {
-      if (recRef.current === rec) recRef.current = null;
-      setListening(false);
+    const start = (track?: MediaStreamTrack) => {
+      if (recRef.current !== rec) return;
+      try { rec.start(track); setListening(true); } catch {
+        if (recRef.current === rec) recRef.current = null;
+        releaseMicrophone();
+        setListening(false);
+        if (filteredInput) setMicrophoneStatus('Speech input could not start. Retry or use typed input.');
+      }
+    };
+    // Chrome 135 introduced start(audioTrack). Do not acquire an extra stream
+    // on browsers that may silently ignore that argument (notably iOS WebKit).
+    // https://developer.chrome.com/release-notes/135
+    const chromium = typeof navigator === 'undefined' ? null : /(?:Chrome|Chromium)\/(\d+)/.exec(navigator.userAgent);
+    const trackInput = filteredInput && Number(chromium?.[1] ?? 0) >= 135
+      && typeof navigator.mediaDevices?.getUserMedia === 'function';
+    if (!trackInput) {
+      if (filteredInput) setMicrophoneStatus('Browser-managed microphone; noise filtering is not verified.');
+      start();
+      return;
     }
-  }, [lang]);
+    setMicrophoneStatus('Requesting microphone with noise suppression and echo cancellation.');
+    void navigator.mediaDevices.getUserMedia({ audio: {
+      noiseSuppression: true, echoCancellation: true, autoGainControl: true,
+    } }).then((stream) => {
+      if (recRef.current !== rec) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      microphoneRef.current = stream;
+      const track = stream.getAudioTracks()[0];
+      if (!track || track.readyState !== 'live') {
+        releaseMicrophone();
+        recRef.current = null;
+        setMicrophoneStatus('No live microphone track. Retry or use typed input.');
+        return;
+      }
+      const settings = track.getSettings();
+      const setting = (value: boolean | undefined) => value === true ? 'on' : value === false ? 'off' : 'unmeasured';
+      setMicrophoneStatus(`Microphone: noise suppression ${setting(settings.noiseSuppression)}, echo cancellation ${setting(settings.echoCancellation)}, automatic gain ${setting(settings.autoGainControl)}.`);
+      start(track);
+    }).catch((error: unknown) => {
+      if (recRef.current !== rec) return;
+      recRef.current = null;
+      setListening(false);
+      setMicrophoneStatus((error as { name?: string }).name === 'NotAllowedError'
+        ? 'Microphone access denied. Allow access or use typed input.'
+        : 'Microphone unavailable. Retry or use typed input.');
+    });
+  }, [lang, filteredInput, releaseMicrophone]);
 
   const stopCloudAudio = useCallback(() => {
     const a = audioRef.current;
@@ -353,11 +422,14 @@ export function useVoice(lang = 'en-US'): UseVoice {
 
   // Cancel any in-flight speech/recognition on unmount.
   useEffect(() => () => {
-    try { recRef.current?.abort(); } catch { /* ignore */ }
+    const recognition = recRef.current;
+    recRef.current = null;
+    try { recognition?.abort(); } catch { /* ignore */ }
+    releaseMicrophone();
     const a = audioRef.current;
     if (a) { try { a.pause(); if (a.src) URL.revokeObjectURL(a.src); } catch { /* ignore */ } }
     if (ttsAvailable()) { try { window.speechSynthesis.cancel(); } catch { /* ignore */ } }
-  }, []);
+  }, [releaseMicrophone]);
 
   return {
     supported: sttSupported || ttsSupported,
@@ -372,6 +444,7 @@ export function useVoice(lang = 'en-US'): UseVoice {
     cancelSpeak,
     spokenText,
     speechProgress,
+    microphoneStatus,
   };
 }
 
