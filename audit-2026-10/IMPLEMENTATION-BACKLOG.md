@@ -643,7 +643,31 @@ that only exists in the browser cannot be shared or deep-linked), column templat
 "counts match the scope" rule — with the research's explicit warning implemented as a test: the row count
 the user sees must equal the count the server filtered, and the same scope must drive any total.
 
-**Status: NEEDS-DESIGN-APPROVAL** (specified in `spec/DISPLAY-PLAN.md`; not built).
+**Status: BACKEND LANDED 2026-10-13** (commit `c6e0b64`), **UI half still needs its own review
+surface** — the owner approved WP-10 on 2026-10-13 on the same terms as WP-12, and the flow-prototype
+artefact plus the frontend page are the next step. What is in production now:
+
+* `persistence/saved_view_store.py` (new) — per-user views in SQLite (refuses `:memory:`), validation
+  on write (resource, filter keys **and values**, columns in canonical order, sort fields), a
+  **revision** for optimistic concurrency (a stale write is a named 409, not a lost edit), and exactly
+  one `default` per (owner, resource) cleared in the same transaction on both the create and update
+  paths.
+* `api/saved_views.py` (new, `/api/saved-views`) — list/create/read/patch/delete, all scoped to
+  `user.sub`; another account's id is **404 not 403**; a write returns the record read back.
+* `GET /api/trading/orders` — one scope drives the page, the count and the total. New: `symbol`,
+  `side` and `view=` parameters, `total_unfiltered`, `applied_filters`, and
+  `scope{resource,user,view_id,view_name,counted_from}`. Explicit filters beat the view's; a view for
+  another resource is refused rather than reinterpreted; another account's view is 404.
+
+**Verified:** `tests/unit/test_saved_views_are_scoped_and_counted.py` **19/19**, with **nine injected
+defects producing nine failures** (view readable by another owner; unhonoured filters stored; revision
+ignored; default not cleared on create; default not demoted on promote; total measured before
+filtering; filters not echoed; another resource's view applied; explicit filter losing to the view's).
+The counts-match-the-scope assertion checks the response's **own rows** against its **own echoed
+filters** — a browser-side filter cannot make that claim, which is why the scope is echoed at all. One
+harness mistake was caught and fixed: an injection aimed at the update path while the test exercised
+only the create path proved nothing, so the test now covers both. `gate_a_auth_coverage` 141 files
+PASSED, `gate_e`, `gate_j`, `test_core_router_registry` 12/12, ruff clean.
 
 ---
 

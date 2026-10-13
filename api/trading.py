@@ -1366,6 +1366,13 @@ async def get_orders(
     status_filter: str | None = Query(
         None, alias="status", description="Filter by order status (open, filled, cancelled)"
     ),
+    symbol: str | None = Query(None, max_length=20, description="Filter to one symbol"),
+    side: str | None = Query(None, max_length=8, description="Filter by side: buy | sell"),
+    view: str | None = Query(
+        None,
+        max_length=64,
+        description="Apply a saved view by id; explicit query filters win over the view's",
+    ),
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ):
@@ -1380,14 +1387,96 @@ async def get_orders(
       limit   — max rows (1–500, default 50)
       offset  — pagination offset
     """
-    orders = await _collect_orders(user, status_filter)
+    # WP-10: one scope drives the page, the count and the total.
+    #
+    # The collection is gathered unfiltered and every filter is applied here, in
+    # one place, so `count <= total <= total_unfiltered` is a property of the
+    # response rather than a coincidence of three separate queries. The applied
+    # filters are echoed back: a saved view is only meaningful if the caller can
+    # see that the server filtered by what the view said, and a UI that renders a
+    # number beside a table can prove the two share a scope instead of trusting
+    # that they do.
+    saved_view: dict | None = None
+    applied: dict[str, object] = {}
+    if status_filter:
+        applied["status"] = status_filter.lower()
+    if symbol:
+        applied["symbol"] = symbol.upper()
+    if side:
+        normalised_side = side.lower()
+        if normalised_side not in {"buy", "sell"}:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"side must be 'buy' or 'sell', got {side!r}",
+            )
+        applied["side"] = normalised_side
+
+    if view:
+        from api.saved_views import saved_view_store
+        from persistence.saved_view_store import (
+            SavedViewInvalid,
+            SavedViewStorageUnavailable,
+        )
+
+        try:
+            saved_view = saved_view_store().get(user.sub, view)
+        except SavedViewStorageUnavailable as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=f"saved_view_store_unavailable: {exc}; this is not a claim the view is missing",
+            ) from exc
+        if saved_view is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"no saved view {view!r} belongs to this account",
+            )
+        if saved_view["resource"] != "orders":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"that saved view describes {saved_view['resource']!r}, not orders; "
+                    "applying it here would answer a different question than it asks"
+                ),
+            )
+        try:
+            from persistence.saved_view_store import validate_filters
+
+            merged = {**validate_filters("orders", saved_view["filters"]), **applied}
+        except SavedViewInvalid as exc:  # pragma: no cover - stored views are validated on write
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        applied = merged
+
+    all_orders = await _collect_orders(user, None)
+    total_unfiltered = len(all_orders)
+
+    def _matches(order: dict) -> bool:
+        for key, wanted in applied.items():
+            if key == "symbol":
+                if str(order.get("symbol", "")).upper() != wanted:
+                    return False
+            elif key == "quantity":
+                continue
+            elif str(order.get(key, "")).lower() != str(wanted).lower():
+                return False
+        return True
+
+    orders = [order for order in all_orders if _matches(order)]
     page = orders[offset : offset + limit]
     return {
         "orders": page,
         "count": len(page),
         "total": len(orders),
+        "total_unfiltered": total_unfiltered,
         "offset": offset,
         "limit": limit,
+        "applied_filters": applied,
+        "scope": {
+            "resource": "orders",
+            "user": user.sub,
+            "view_id": saved_view["view_id"] if saved_view else None,
+            "view_name": saved_view["name"] if saved_view else None,
+            "counted_from": "the same filtered collection this page was sliced from",
+        },
     }
 
 

@@ -57,6 +57,8 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 
 | 25 | **F-76** the AI Hub's tool surface reported a denial as a success | **FIXED 2026-10-13** | A refused tool call returned `200` + `allowed: false` with the exception's class name as the reason. Now 403 with the registry's codes, a separate 503 gate for an allowlist/bus disagreement, and a discoverable catalog saying what is offered, what is withheld and why. |
 
+| 26 | **WP-10 (backend)** saved views, and the counts-match-the-scope rule | **LANDED 2026-10-13** · UI half NEEDS ITS REVIEW SURFACE | `persistence/saved_view_store.py` + `api/saved_views.py` (new): per-user views, revision-checked, validated at write time, 404 for another account's id. `GET /api/trading/orders` filters in one scope and echoes `applied_filters`/`scope`/`total_unfiltered`. 19 tests, **9 injected defects, 9 failures**. |
+
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
 themes, a probe that settled too early, a scroll-reveal capture artifact) and what was retracted or
@@ -2397,6 +2399,63 @@ callable; withheld tools silently omitted.
 
 **Not claimed:** the surface is still read-only — an approval-gated invocation from the Hub is not
 built, and the catalog says so per tool rather than implying the capability exists.
+
+## WP-10 (backend) — Saved views, and the rule that makes them trustworthy
+
+**Landed 2026-10-13.** The flow is *operator → filter a blotter, save the view, come back to it*. The
+design item was `NEEDS-DESIGN-APPROVAL` and the owner approved WP-10 on 2026-10-13 ("may proceed the
+same way"); the UI half still owes its own review surface, and **nothing in `frontend/src/` has
+changed** for it yet. What is landed is the half that must exist before a UI can be real, because the
+alternative is a filter that lives in the browser and a total that disagrees with the table beside it.
+
+**Research C05 is a warning as much as a recommendation** — column templates, filter groups and saved
+views, *with* "filtering must be server-scoped and totals must use the same scope". That sentence is
+implemented as a test rather than as a comment.
+
+**`persistence/saved_view_store.py` (new).** Per-user views in SQLite: refuses `:memory:`, one file per
+deployment (`HOPEFX_SAVED_VIEWS`, default `data/saved_views.sqlite3`), validation on write, and:
+
+* **A revision counter, unlike the journals in this package.** A view is configuration a person edits;
+  append-only would make "rename my view" a two-row dance. What replaces it is optimistic concurrency:
+  a writer holding revision *n* cannot overwrite *n+1*, and a stale write is a named 409 rather than a
+  silently lost edit. *(The design surfaced a real consequence during testing: creating a second
+  default **demotes** the first, the demotion bumps that row's revision, and a client holding the old
+  value correctly gets a conflict. The test now re-reads it — the control was right and the test was
+  wrong.)*
+* **`default` is a property of (owner, resource)**, cleared in the same transaction that sets the new
+  one, on both the create and the update path.
+* **Validation before storage**: resource from a closed set, filter keys and values against a
+  per-resource whitelist, columns against the resource's real columns **stored in canonical order**,
+  sort against real fields. A saved view is a query the platform runs later, unattended, on somebody's
+  behalf; free-form JSON would defer that validation to the moment nobody is watching.
+
+**`api/saved_views.py` (new, mounted at `/api/saved-views`).** List / create / read / patch / delete,
+every one scoped to `user.sub`. Another account's id is **404, never 403** — 403 would confirm the
+view exists and the id is useless to the caller either way (the F-48 convention). The response to a
+write is the record **read back**, not the request echoed.
+
+**`GET /api/trading/orders` now filters in one scope and says so.** The collection is gathered once
+(unfiltered), every filter is applied in one place, and the response adds `total_unfiltered`,
+`applied_filters` and `scope{resource,user,view_id,view_name,counted_from}`. A `view=` parameter
+applies a saved view; **explicit query filters win over the view's** (a click on a header must not be
+silently overridden); a view describing another resource is refused rather than reinterpreted (it
+would answer a different question than it asks); another account's view is 404. `count <= total <=
+total_unfiltered` is a property of the response, and the test asserts it **against the response's own
+rows and its own echoed filters** — a scope asserted only in prose cannot be checked at all.
+
+**Controls** (`tests/unit/test_saved_views_are_scoped_and_counted.py`, 19 tests). **Nine injected
+defects, nine failures**, one at a time in a disposable worktree: another user's view readable;
+unhonoured filters stored instead of refused; the revision ignored; creating a default without
+clearing the old one; promoting a default without demoting the other; the total measured before
+filtering; the applied filters not echoed; another resource's view applied anyway; an explicit filter
+losing to the view's. One anchoring mistake was caught by the harness itself — an injection aimed at
+the *update* path while the test only exercised the *create* path proved nothing, so the test was
+extended to cover both and both injections now fail it.
+
+**Not claimed:** the UI half is not built and no column template has been rendered. The store covers
+`orders` and `positions` filters and their columns; a new resource must be added to
+`RESOURCE_FILTERS`/`RESOURCE_COLUMNS` or its views will be refused at write time, which is the
+intended failure.
 
 ## Coverage / limits of this register
 

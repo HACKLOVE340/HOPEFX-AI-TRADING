@@ -598,6 +598,15 @@ def register_routers(
     except Exception as _pnl_err:
         logger.warning("P&L dashboard router not registered: %s", _pnl_err)
 
+    # ── Saved views (/api/saved-views) ────────────────────────────────────────
+    try:
+        from api.saved_views import router as saved_views_router
+
+        _include_router_deduped(app, saved_views_router)
+        logger.info("Saved views router registered (/api/saved-views)")
+    except Exception as _sv_err:
+        logger.warning("Saved views router not registered: %s", _sv_err)
+
     # ── Risk Calculator (/api/risk/live-price, /api/risk/calculator) ──────────
     try:
         from api.risk_calculator import router as risk_calc_router
