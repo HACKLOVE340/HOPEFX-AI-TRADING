@@ -106,13 +106,33 @@ Verification commands this environment now supports (see IMPLEMENTATION-BACKLOG.
   .venv/bin/python -m pytest tests/unit/test_no_module_uses_an_undefined_name.py \
                                tests/unit/test_a_verified_stamp_is_read_not_guessed.py -q
   .venv/bin/python -m pytest tests/unit/test_migrations_run_over_a_create_all_database.py -q
-  # The store's event-loop contract (F-58), the audit-side binding (F-59) and the
-  # one declaration of the sidecar digest (F-60):
+  # The store's event-loop contract (F-58), the audit-side binding (F-59), the one
+  # declaration of the sidecar digest (F-60) and the bare-run candidate gate (F-61):
   .venv/bin/python -m pytest tests/unit/test_the_state_store_follows_the_event_loop.py \
                                tests/unit/test_capability_broker_audit.py \
                                tests/unit/test_the_sidecar_digest_is_read_by_name_not_by_habit.py \
                                tests/unit/test_gate_d_model_accuracy_injections.py \
+                               tests/unit/test_candidate_model_gate.py \
                                tests/unit/test_tool_authorization_binding.py -q
+  # Two gates refuse by design when invoked bare: Gate D has no live ledger to
+  # verify, the candidate gate has no candidate. Both must refuse *with a reason* —
+  # the exit status alone cannot tell a refusal from a traceback, which is exactly
+  # the defect F-60/F-61 were. Written without a pipe: under `set -o pipefail` a
+  # `| grep -q` can report success because the producer died of SIGPIPE.
+  _d_log="$(mktemp)"
+  if .venv/bin/python scripts/ci/gate_d_model_accuracy.py >"$_d_log" 2>&1; then
+    echo "Gate D passed bare — this tree ships no live ledger, so a pass here means the gate is not checking"
+    exit 1
+  fi
+  grep -q "trade evidence unavailable" "$_d_log" \
+    || { echo "Gate D refused bare without naming the missing ledger:"; tail -3 "$_d_log"; exit 1; }
+  if .venv/bin/python scripts/ci/gate_candidate_model.py --candidate-dir /nonexistent-candidate >"$_d_log" 2>&1; then
+    echo "the candidate gate passed with no candidate"
+    exit 1
+  fi
+  grep -q "candidate artifact missing or empty" "$_d_log" \
+    || { echo "the candidate gate refused without naming the candidate:"; tail -3 "$_d_log"; exit 1; }
+  rm -f "$_d_log"
   .venv/bin/python scripts/doc_metrics.py --check
   .venv/bin/python scripts/docs_freshness.py
   .venv/bin/python scripts/gate_evidence.py --check

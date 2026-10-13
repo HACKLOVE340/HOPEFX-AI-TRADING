@@ -11,6 +11,9 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
+import subprocess  # nosec B404 — runs the gate under test, fixed argument list
+import sys
 from pathlib import Path
 
 import pytest
@@ -18,6 +21,33 @@ import pytest
 from scripts.ci.gate_candidate_model import evaluate_candidate
 
 pytestmark = [pytest.mark.unit]
+
+GATE = Path(__file__).resolve().parents[2] / "scripts" / "ci" / "gate_candidate_model.py"
+
+
+def test_the_gate_refuses_a_candidate_without_a_pythonpath_helper(tmp_path):
+    """CI's `PYTHONPATH: .` is a convenience, not a precondition for refusing.
+
+    Measured 2026-10-13: run bare from `scripts/ci/`, this gate died at the
+    `from ml.oos_skill import …` line with `ModuleNotFoundError: No module named
+    'ml'` — a traceback wearing the shape of a refusal — while every sibling gate
+    that imports project code inserts the repository root first. The refusal must
+    name the candidate, not the import.
+    """
+    env = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
+    result = subprocess.run(  # nosec B603 — fixed argument list, no shell
+        [sys.executable, str(GATE), "--candidate-dir", str(tmp_path / "empty")],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+        cwd=tmp_path,
+    )
+
+    assert "ModuleNotFoundError" not in result.stderr, result.stderr
+    assert result.returncode != 0, "a gate that cannot find its candidate must refuse"
+    assert "BLOCKED" in result.stdout
+    assert "candidate artifact missing or empty" in result.stdout
 
 
 def _write_candidate(root: Path, **overrides) -> Path:

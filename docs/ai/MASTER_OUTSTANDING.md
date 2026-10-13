@@ -303,6 +303,8 @@ lower bound at or below 0.5, or a failed trade-level Sharpe gate. Gate M remains
 a separate regression test of the general ML pipeline and is no longer treated
 as proof that a newly trained candidate itself has edge.
 
+The gate now inserts the repository root on `sys.path` itself, so running it bare — the way a developer runs every gate in `scripts/ci/` — reports the candidate it could not find instead of `ModuleNotFoundError: No module named 'ml'` (2026-10-13; F-61 in `audit-2026-10/FINDINGS.md`).
+
 Evidence: `tests/unit/test_candidate_model_gate.py`. GitHub-hosted retrain jobs
 observed on 2026-10-04 still show zero executed steps before the training jobs
 are reached; that runner/account execution condition remains external runtime

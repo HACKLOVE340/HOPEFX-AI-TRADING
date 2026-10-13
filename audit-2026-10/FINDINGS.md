@@ -1647,6 +1647,53 @@ observation was right and the conclusion was wrong: the gate does fail bare, and
 failed for. Both halves are now recorded — the CI invocation was always fine, and the bare refusal was a real
 lookup defect.
 
+## F-61 — A gate that could not be run the way CI runs it, and could not say why it refused
+
+**Class:** confirmed defect (a gate whose bare invocation fails for a reason that is not its subject) ·
+**Confidence:** high — reproduced bare and with CI's `PYTHONPATH`, before and after · **Fixed:** yes, in this
+session · **Found:** 2026-10-13, in the same all-gates sweep that produced F-60
+
+`scripts/ci/gate_candidate_model.py` imports project code at module level:
+
+```python
+from ml.oos_skill import skill_over_base_rate_check
+```
+
+Both retrain workflows invoke it with `PYTHONPATH: .`, so CI is fine. Run bare — which is how a developer runs
+`scripts/ci/gate_*.py`, one file at a time — it died before reaching the question it exists to answer:
+
+```
+ModuleNotFoundError: No module named 'ml'
+```
+
+The gate's whole purpose is to fail **closed and legibly** on the exact candidate a retrain produced. A traceback
+naming the import path fails closed and says nothing about the candidate, and a gate that cannot be run locally
+is a gate whose red state gets explained away. Every sibling gate that imports project code inserts the
+repository root first — `scripts/ci/gate_e_dead_files.py` does it in three lines — and this one did not.
+
+`docs/audit/2026-10-08-full-repo-verification.md` §7 had recorded this as *"Not a defect"*, on the grounds that
+CI sets `PYTHONPATH` and the gate then fails correctly closed. Both halves of that observation are true, and the
+conclusion does not follow: failing closed is right, failing closed with a traceback instead of a reason is not.
+That entry is corrected in place.
+
+**The fix.** The gate derives the repository root from `__file__` and inserts it on `sys.path` before the import,
+so the fix does not depend on the working directory it is run from.
+
+| invocation | before | after |
+|---|---|---|
+| bare, from the repository root | `ModuleNotFoundError: No module named 'ml'`, exit 1 | `Candidate promotion-readiness gate BLOCKED — candidate artifact missing or empty: advanced_oos.pkl`, exit 1 |
+| bare, from an unrelated directory | `ModuleNotFoundError`, exit 1 | same refusal, exit 1 |
+| `PYTHONPATH=.` (how the retrain workflows call it) | same refusal, exit 1 | unchanged |
+
+Nothing about the gate's *verdicts* changes: it refused every candidate before and refuses every candidate now.
+What changed is that a bare run reaches the candidate check instead of the import.
+
+**Evidence:** `tests/unit/test_candidate_model_gate.py::test_the_gate_refuses_a_candidate_without_a_pythonpath_helper`
+— a real subprocess with `PYTHONPATH` removed from the environment and `cwd` outside the repository, asserting the
+exit code, the refusal text and the absence of a `ModuleNotFoundError`. 8 passed in the file; the injected defect
+(the `sys.path` block removed in a disposable copy) fails exactly that one test and leaves the other seven green.
+`docs/GATE_EVIDENCE.toml` row 71 now carries that injection alongside the candidate-data ones.
+
 ## Coverage / limits of this register
 
 Denominators are stated per instrument, because "coverage" means different things for an inventory,

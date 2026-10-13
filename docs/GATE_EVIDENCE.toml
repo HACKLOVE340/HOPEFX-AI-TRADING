@@ -72,7 +72,7 @@ id = "gate_candidate_model"
 kind = "ci_gate"
 runs = "scripts/ci/gate_candidate_model.py"
 evidence = "tests/unit/test_candidate_model_gate.py"
-injected = "Create isolated candidate artifacts; inject a majority-baseline tie, AUC lower bound of 0.5, failed Sharpe gate, stale training data, and absent artifact/metadata. Each is refused; measured-skill fixture opens the gate. No production artifact or promotion threshold changes."
+injected = "Create isolated candidate artifacts; inject a majority-baseline tie, AUC lower bound of 0.5, failed Sharpe gate, stale training data, and absent artifact/metadata. Each is refused; measured-skill fixture opens the gate. No production artifact or promotion threshold changes. and run the gate with PYTHONPATH removed, where the import path rather than the candidate was the failure"
 
 [[gate]]
 id = "gate_capability_execution_boundary"
