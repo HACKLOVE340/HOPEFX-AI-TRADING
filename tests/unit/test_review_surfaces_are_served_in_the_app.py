@@ -204,6 +204,118 @@ def test_the_evidence_json_is_served_parsable(client):
         json.loads(response.text)  # a raw link that cannot be parsed is not evidence
 
 
+# ── Every value the page renders is text, whatever the artifact states ──────
+
+
+def test_a_verdict_stated_as_a_mapping_is_served_as_readable_text(client):
+    """The defect this control exists for, found live on 2026-10-13.
+
+    `audit-2026-10/design/f33-readiness-live.json` states
+    ``verdict: {"url_live": {...}, "url_dead": {...}}``. Read as if it were a
+    string, that mapping reached two readers: the server-rendered table printed
+    it as one 2 216 px unbroken word (sideways scroll at 1440), and the React
+    page replaced the whole register with its error boundary —
+    ``Minified React error #31 … object with keys {url_live, url_dead}``.
+
+    So the assertion is on the **file that caused it**, not on a fixture: the
+    artifact is on disk, the reader must have normalised it.
+    """
+    payload = json.loads(client.get("/review/summary.json").text)
+    row = next((r for r in payload["runs"] if r["name"] == "f33-readiness-live.json"), None)
+    assert row is not None, "the artifact this control was written for is no longer read"
+
+    assert isinstance(row["verdict"], str) and row["verdict"]
+    # The normalisation must keep what the file states, not discard it.
+    assert "url_live" in row["verdict"] and "url_dead" in row["verdict"]
+    assert row["verdict_state"] in {"pass", "fail", "mixed", "unstated"}
+
+
+def test_no_value_the_page_renders_is_a_mapping(client):
+    """The structural rule, so the next unusual artifact cannot do this either.
+
+    Every field the template or the React page puts on screen — subject, kind,
+    measurement, verdict, the register's own columns — must be a scalar. A dict
+    or a list there is a render crash waiting for the artifact that produces it,
+    and the page cannot tell a reader which artifact it was.
+    """
+    payload = json.loads(client.get("/review/summary.json").text)
+    offenders: list[str] = []
+
+    def walk(node, path):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                walk(value, f"{path}.{key}")
+        elif isinstance(node, list):
+            for index, value in enumerate(node):
+                walk(value, f"{path}[{index}]")
+        elif node is not None and not isinstance(node, (str, int, float, bool)):
+            offenders.append(f"{path} ({type(node).__name__})")
+
+    for section in ("findings", "awaiting", "surfaces", "harnesses", "runs", "frames", "evidence"):
+        walk(payload[section], section)
+
+    assert not offenders, f"the page would receive a non-scalar in: {offenders[:5]}"
+    assert payload["runs"], "no runs are read at all — this control would pass vacuously"
+
+
+def test_an_unstated_verdict_is_never_a_pass():
+    """A mapping that states no check is unstated, not a pass.
+
+    The rule the whole register runs on: an unmeasured value is absent, never
+    zero — and a pill that reads "pass" for a file that judged nothing is the
+    same mistake in a colour.
+    """
+    from core.review_surfaces import _verdict_state, _verdict_text
+
+    assert _verdict_state({"url_live": {"note": "ok"}}) == "unstated"
+    assert _verdict_state({}) == "unstated"
+    assert _verdict_state(None) == "unstated"
+    # A word the file did not state is not a verdict: the pill summarises its
+    # wording, and "unknown" is a file saying it has none. Case is not meaning —
+    # "pass" is what "PASS" says — so the test that matters is the unknown word.
+    assert _verdict_state("unknown") == "unstated"
+    assert _verdict_state("pass") == "pass"
+
+    assert _verdict_state({"a": {"ok": True, "b": True}, "c": {"ok": True}}) == "pass"
+    assert _verdict_state({"a": {"ok": True}, "b": {"ok": False}}) == "mixed"
+    assert _verdict_state({"a": {"ok": False}}) == "fail"
+
+    # And the text stays a short, wrappable line rather than a dumped object.
+    text = _verdict_text({"url_live": {"a": True, "b": True}})
+    assert text == "url_live: 2/2 stated checks true"
+    assert "{" not in text and "}" not in text
+
+
+def test_a_short_line_is_what_the_table_needs():
+    """The overflow half of the same defect, as a property of the text.
+
+    A single unbroken token wider than the column is what produced the sideways
+    scroll; the normalised line has to be several words so the table can wrap it.
+    """
+    from core.review_surfaces import _verdict_text
+
+    artifact = {
+        "url_live": {
+            "readiness_is_200": True,
+            "token_revocation_healthy": True,
+            "login_succeeds": True,
+            "me_is_ok": True,
+        },
+        "url_dead": {
+            "harness_premise_holds": True,
+            "readiness_is_503": True,
+            "token_revocation_in_failed_critical": True,
+            "login_still_succeeds": True,
+            "me_is_503": True,
+            "refusal_names_the_dependency": True,
+        },
+    }
+    text = _verdict_text(artifact)
+    longest = max(len(token) for token in text.split(" "))
+    assert longest < 40, f"one unbreakable token of {longest} chars is what overflowed the column"
+    assert "url_live: 4/4" in text and "url_dead: 6/6" in text
+
+
 # ── The guard, and the headers ───────────────────────────────────────────────
 
 

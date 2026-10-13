@@ -213,6 +213,89 @@ def _surfaces(root: Path) -> list[dict[str, Any]]:
     return found
 
 
+def _verdict_text(value: Any) -> str:
+    """Whatever an artifact states as its verdict, as one short readable line.
+
+    The artifacts are not uniform: most state ``verdict: "PASS"``, and the F-33
+    live check states ``verdict: {"url_live": {...}, "url_dead": {...}}`` — a
+    mapping of per-instance checks. Reading that shape as if it were a string
+    put a Python dict where the page expects text, and it reached a reader twice:
+    the server-rendered table printed it as one 2 216 px unbroken word (sideways
+    scroll at 1440), and the React page crashed the whole route (`Minified React
+    error #31 … object with keys {url_live, url_dead}`) — the page's own error
+    boundary replaced the register with an error card, which is precisely the
+    "it doesn't show anything" complaint this surface exists to answer.
+
+    So the normalisation happens here, once, where every reader gets the same
+    string, and it is *derived from what the file says* rather than re-judged:
+    nested mappings are summarised by counting the checks each one states.
+    """
+    if value is None or value == "":
+        return ""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bool):
+        return "PASS" if value else "FAIL"
+    if isinstance(value, dict):
+        parts: list[str] = []
+        for key, sub in value.items():
+            if isinstance(sub, dict):
+                leaves = [v for v in sub.values() if isinstance(v, bool)]
+                parts.append(
+                    f"{key}: {sum(leaves)}/{len(leaves)} stated checks true"
+                    if leaves
+                    else f"{key}: no boolean check stated"
+                )
+            elif isinstance(sub, bool):
+                parts.append(f"{key}: {'true' if sub else 'false'}")
+            elif sub is None:
+                parts.append(f"{key}: not stated")
+            else:
+                parts.append(f"{key}: {sub}")
+        return " · ".join(parts) if parts else "an empty mapping"
+    if isinstance(value, (list, tuple)):
+        return " · ".join(_verdict_text(item) for item in value) if value else "an empty list"
+    return str(value)
+
+
+def _verdict_state(value: Any) -> str:
+    """Which pill the verdict earns: pass / fail / mixed / unstated.
+
+    Separate from the text because the text is the file's own wording and must
+    stay that way, while the pill is the page's summary of it. A mapping of
+    checks counts as a pass only when every boolean it states is true; a mapping
+    that states none is *unstated*, never a pass — an unmeasured value is absent.
+    """
+    if value is None or value == "":
+        return "unstated"
+    if isinstance(value, bool):
+        return "pass" if value else "fail"
+    if isinstance(value, str):
+        upper = value.strip().upper()
+        if upper == "PASS":
+            return "pass"
+        if upper == "FAIL":
+            return "fail"
+        return "unstated"
+    leaves = _boolean_leaves(value)
+    if not leaves:
+        return "unstated"
+    if all(leaves):
+        return "pass"
+    return "fail" if not any(leaves) else "mixed"
+
+
+def _boolean_leaves(value: Any) -> list[bool]:
+    """Every boolean stated anywhere in a nested structure, in order."""
+    if isinstance(value, bool):
+        return [value]
+    if isinstance(value, dict):
+        return [leaf for sub in value.values() for leaf in _boolean_leaves(sub)]
+    if isinstance(value, (list, tuple)):
+        return [leaf for sub in value for leaf in _boolean_leaves(sub)]
+    return []
+
+
 def _harnesses(root: Path) -> list[dict[str, Any]]:
     """Every deliberate-defect harness, with the numbers its own evidence states."""
     directory = root / EVIDENCE_DIR
@@ -232,7 +315,8 @@ def _harnesses(root: Path) -> list[dict[str, Any]]:
                 "injected": payload.get("injected"),
                 "survived": len(payload.get("survived") or []),
                 "bad": payload.get("bad"),
-                "verdict": payload.get("verdict"),
+                "verdict": _verdict_text(payload.get("verdict")),
+                "verdict_state": _verdict_state(payload.get("verdict")),
                 "at": payload.get("at", ""),
                 "href": f"/review/evidence/{path.name}",
             }
@@ -269,7 +353,8 @@ def _runs(root: Path) -> list[dict[str, Any]]:
             "subject": Path(subject).name,
             "at": payload.get("at", ""),
             "href": f"/review/evidence/{path.name}",
-            "verdict": payload.get("verdict"),
+            "verdict": _verdict_text(payload.get("verdict")),
+            "verdict_state": _verdict_state(payload.get("verdict")),
             "injected": payload.get("injected"),
         }
         scenes = payload.get("scenes")
@@ -569,7 +654,9 @@ footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);paddin
     )
     for row in harnesses:
         verdict = row.get("verdict", "")
-        pill = "done" if verdict == "PASS" else "open"
+        pill = {"pass": "done", "fail": "open", "mixed": "open", "unstated": "other"}[
+            row.get("verdict_state") or "unstated"
+        ]
         add(
             "<tr><td class='title'>"
             + esc(row.get("name", ""))
@@ -593,7 +680,9 @@ footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);paddin
     add("<tr><th>run</th><th>subject</th><th>kind</th><th>what the file states</th><th>verdict</th><th>raw</th></tr>")
     for row in runs:
         verdict = row.get("verdict") or "—"
-        pill = "done" if verdict == "PASS" else ("other" if verdict == "—" else "open")
+        pill = {"pass": "done", "fail": "open", "mixed": "open", "unstated": "other"}[
+            row.get("verdict_state") or "unstated"
+        ]
         add(
             "<tr><td class='id'>"
             + _inline_md(row["name"])

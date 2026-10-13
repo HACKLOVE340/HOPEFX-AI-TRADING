@@ -32,6 +32,7 @@ import json
 import shutil
 import subprocess
 import sys
+import os
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -46,6 +47,15 @@ PAGES = "core/page_routes.py"
 MIDDLEWARE = "core/middleware.py"
 
 NEW_FILES = [SURFACES, PAGES, MIDDLEWARE, TEST_FILE]
+
+# The page's own guard is a frontend control, so its injection round has to run
+# vitest — a backend-only harness cannot prove a React page survives a shape it
+# did not expect, and that defect (the register replaced by an error boundary) is
+# exactly what this file now guards against.
+PAGE_TSX = "frontend/src/pages/AuditProgress.tsx"
+PAGE_TEST = "frontend/src/test/audit_progress_shows_the_artifacts.test.tsx"
+FRONTEND_FILES = [PAGE_TSX, PAGE_TEST]
+FRONTEND_TEST_NAME = "survives a run whose verdict arrives as an object"
 
 EARLY_MOUNT = """    try:
         from core.review_surfaces import mount as _mount_review_surfaces
@@ -106,6 +116,46 @@ INJECTIONS: list[tuple[str, list[tuple[str, str, str]], list[str]]] = [
             ),
         ],
         ["test_the_numbers_follow_the_artifact"],
+    ),
+    (
+        "a verdict the file states as a mapping is passed through unnormalised",
+        [
+            # Both readers, with an anchor that is unique to each: the same line
+            # appears in `_harnesses` and in `_runs`, and normalising only one of
+            # them would leave the other reaching a renderer — the defect stayed
+            # reachable through whichever call site was missed.
+            (
+                SURFACES,
+                '                "bad": payload.get("bad"),\n'
+                '                "verdict": _verdict_text(payload.get("verdict")),',
+                '                "bad": payload.get("bad"),\n'
+                '                "verdict": payload.get("verdict"),',
+            ),
+            (
+                SURFACES,
+                '            "verdict": _verdict_text(payload.get("verdict")),\n'
+                '            "verdict_state": _verdict_state(payload.get("verdict")),\n'
+                '            "injected": payload.get("injected"),',
+                '            "verdict": payload.get("verdict"),\n'
+                '            "verdict_state": _verdict_state(payload.get("verdict")),\n'
+                '            "injected": payload.get("injected"),',
+            ),
+        ],
+        [
+            "test_no_value_the_page_renders_is_a_mapping",
+            "test_a_verdict_stated_as_a_mapping_is_served_as_readable_text",
+        ],
+    ),
+    (
+        "a verdict that states no check is called a pass",
+        [
+            (
+                SURFACES,
+                '    leaves = _boolean_leaves(value)\n    if not leaves:\n        return "unstated"',
+                '    leaves = _boolean_leaves(value)\n    if not leaves:\n        return "pass"',
+            ),
+        ],
+        ["test_an_unstated_verdict_is_never_a_pass"],
     ),
     (
         "the review policy leaks onto every other path",
@@ -207,10 +257,16 @@ def build_worktree() -> None:
     # with the suite.
     git("worktree", "prune")
     git("worktree", "add", "--detach", str(WORKTREE), "HEAD")
-    for rel in NEW_FILES:
+    for rel in NEW_FILES + FRONTEND_FILES:
         target = WORKTREE / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / rel, target)
+    # vitest needs the installed dependencies; linking them keeps the worktree
+    # disposable and avoids a second `npm ci` per run.
+    modules = WORKTREE / "frontend" / "node_modules"
+    source = ROOT / "frontend" / "node_modules"
+    if source.is_dir() and not modules.exists():
+        modules.symlink_to(source)
     _make_worktree_runnable()
 
 
@@ -227,6 +283,63 @@ def run_tests() -> tuple[int, list[str]]:
         line.split("::")[-1].split(" ")[0].strip() for line in proc.stdout.splitlines() if line.startswith("FAILED ")
     ]
     return proc.returncode, failed
+
+
+def run_vitest() -> tuple[int, list[str], str]:
+    """Run the page's own control file, reporting which tests fail *by name*.
+
+    The exit code alone cannot say whether the injected defect was caught by the
+    control written for it or by some unrelated breakage, and grepping the human
+    output is ambiguous — vitest prints a passing test's name too. So the machine
+    report is what is read: a test counts as failed only when the JSON says so.
+    """
+    report = Path(tempfile.gettempdir()) / "review-surface-vitest.json"
+    if report.exists():
+        report.unlink()
+    proc = subprocess.run(
+        [
+            "npx",
+            "vitest",
+            "run",
+            "src/test/audit_progress_shows_the_artifacts.test.tsx",
+            "--reporter=default",
+            "--reporter=json",
+            f"--outputFile={report}",
+        ],
+        cwd=WORKTREE / "frontend",
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=900,
+        env={**os.environ, "CI": "true"},
+    )
+    failed: list[str] = []
+    try:
+        payload = json.loads(report.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        payload = {}
+    for file_result in payload.get("testResults", []) or []:
+        for case in file_result.get("assertionResults", []) or []:
+            if case.get("status") == "failed":
+                failed.append(str(case.get("title", "")))
+    return proc.returncode, failed, proc.stdout + proc.stderr
+
+
+FRONTEND_INJECTIONS: list[tuple[str, str, str]] = [
+    (
+        "the page's guard is removed, so an object verdict reaches React",
+        """  const raw =
+    typeof text === 'string'
+      ? text
+      : text === null || text === undefined
+        ? ''
+        : typeof text === 'object'
+          ? JSON.stringify(text)
+          : String(text);
+  return raw.replace(/\\*\\*/g, '').replace(/`/g, '');""",
+        "  return String(text).replace(/\\*\\*/g, '').replace(/`/g, '');",
+    ),
+]
 
 
 def main() -> int:
@@ -284,12 +397,42 @@ def main() -> int:
             for rel in {rel for rel, _old, _new in edits}:
                 (WORKTREE / rel).write_text(originals[rel])
 
+        # ── The page's own guard, which only vitest can prove ──────────────
+        frontend_results = []
+        originals_tsx = {rel: (WORKTREE / rel).read_text() for rel in FRONTEND_FILES}
+        for label, old_src, new_src in FRONTEND_INJECTIONS:
+            path = WORKTREE / PAGE_TSX
+            source = path.read_text()
+            if source.count(old_src) != 1:
+                print(f"[FE ] ANCHOR MISS ({source.count(old_src)}x)  {label}")
+                survived.append(label)
+                frontend_results.append({"label": label, "result": "ANCHOR MISS"})
+                continue
+            path.write_text(source.replace(old_src, new_src, 1))
+            code, failed_frontend, _output = run_vitest()
+            caught = any(FRONTEND_TEST_NAME in name for name in failed_frontend)
+            frontend_results.append(
+                {
+                    "label": label,
+                    "result": "CAUGHT" if caught else "SURVIVED",
+                    "expected": FRONTEND_TEST_NAME,
+                    "failed_tests": failed_frontend,
+                    "exit_code": code,
+                }
+            )
+            print(f"[FE ] {'CAUGHT' if caught else 'SURVIVED':7}  {label}")
+            if not caught:
+                survived.append(label)
+            for rel, content in originals_tsx.items():
+                (WORKTREE / rel).write_text(content)
+
         payload = {
             "harness": "audit-2026-10/inject_review_surface_defects.py",
+            "frontend_injections": frontend_results,
             "suite": TEST_FILE,
             "at": datetime.now(UTC).isoformat(),
             "worktree": str(WORKTREE),
-            "injected": len(INJECTIONS),
+            "injected": len(INJECTIONS) + len(FRONTEND_INJECTIONS),
             "survived": survived,
             "bad": len(survived),
             "verdict": "PASS" if not survived else "FAIL",
@@ -297,7 +440,11 @@ def main() -> int:
         }
         evidence = ROOT / "audit-2026-10" / "design" / "review-surface-injected-defects.json"
         evidence.write_text(json.dumps(payload, indent=2))
-        print(f"\ninjected {len(INJECTIONS)} defects, survived {len(survived)}, bad: {len(survived)}")
+        print(
+            f"\ninjected {len(INJECTIONS) + len(FRONTEND_INJECTIONS)} defects "
+            f"({len(INJECTIONS)} backend, {len(FRONTEND_INJECTIONS)} frontend), "
+            f"survived {len(survived)}, bad: {len(survived)}"
+        )
         print(f"evidence: {evidence.relative_to(ROOT)}")
         return 1 if survived else 0
     finally:

@@ -62,11 +62,12 @@ Every row links to the entry below; severity is the audit's judgement and the ba
 | 27 | **F-77** the pre-trade gate's decision is not retrievable for the order it permitted or refused | **FIXED 2026-10-13** | `_apply_risk_checks()` ran the gates inline, wrote `logger.debug` on a pass, answered 403 on a breach, and left no readable record either way. Now every gate appends what it decided to a run that is written to an append-only ledger before the broker is asked, and two reads answer for it: `GET /api/trading/orders/{order_id}/risk-decision` and `GET /api/trading/risk-decisions/{decision_id}` (the id travels on the refusal's `X-Risk-Decision` header, because a refused order has no order id). **30 controls**, **16 injected defects, 16 failures** — the reachability assertion was added by the verification pass, together with its injection. |
 | 29 | **F-79** 181 write routes have no call site anywhere in the front end, and the number had never been measured | **MEASURED 2026-10-13** · workstream open | The audit had been quoting a count ("~155 write routes with no screen reference") that nothing in the tree produced. `audit-2026-10/write_route_reachability.py` now derives it from the **assembled app** (every POST/PUT/PATCH/DELETE, deduplicated by method+path) and the front-end sources: **519 write routes · 326 called from the front end · 8 mentioned only (a comment is not a call) · 4 headless by a named rule · 181 unreferenced anywhere**. Among them, `/auth/2fa/setup`, `/auth/2fa/confirm` and `/auth/2fa/disable` have **no caller and no screen** — an operator cannot enrol the second factor that F-78's step-up requires. 9 controls, self-test, and 7 injected defects → 7 caught, `bad: 0`. |
 | 28 | **F-78** the highest-risk superadmin actions could only be authorized by a session that was already 2FA-verified at login | **FIXED 2026-10-13** | A session is stealable and a request is replayable: `require_superadmin_2fa` proves *someone* completed TOTP at some point, not that the operator is present now, nor that the submitted action is the one that was authorized. Now an action can be authorized by a **fresh, single-use proof bound to the session and to the exact operation** — face plus the account's own TOTP, re-proved at the action — with the dual-control approval retained as the other path. `HOPEFX_STEP_UP=off\|either\|enforce` (default `either`); an unreadable value fails closed to `enforce`. **49 controls**, **30 injected defects, 30 failures**; the emulated matcher's false-accept behaviour is *measured and labelled emulated*, and the runbook documents every named refusal. |
-| 30 | **F-80** the audit's own work was invisible in the platform it audits | **FIXED 2026-10-13** | The owner's complaint, verbatim: *"it shows the same work exactly the same thing … it doesn't show all the progress"*. Every review surface, captured frame and evidence file lived under `docs/` and `audit-2026-10/` with nothing in the running app linking to any of it, so the platform looked identical whichever way the audit had gone. Now the application serves them: `/review/` (no session needed), `/audit-progress` inside the app, and an item on the Operations hub — **29 findings, 3 review surfaces, 10 frames, 3 harnesses and 7 measured runs**, read from the artifacts rather than retyped. 17 controls, 8 injected defects → 8 caught. |
+| 30 | **F-80** the audit's own work was invisible in the platform it audits | **FIXED 2026-10-13** | The owner's complaint, verbatim: *"it shows the same work exactly the same thing … it doesn't show all the progress"*. Every review surface, captured frame and evidence file lived under `docs/` and `audit-2026-10/` with nothing in the running app linking to any of it, so the platform looked identical whichever way the audit had gone. Now the application serves them: `/review/` (no session needed), `/audit-progress` inside the app, and an item on the Operations hub — **29 findings, 3 review surfaces, 10 frames, 3 harnesses and 7 measured runs**, read from the artifacts rather than retyped. **21 backend controls, 6 page controls, 11 injected defects → 11 caught, 19/19 browser checks** (the rounds grew when F-85 was found through this page — see row 35). |
 | 31 | **F-81** the live WS broadcasters were never stopped, and restarted during shutdown | **FIXED 2026-10-13** | `start_broadcasters()` had no counterpart and `_broadcaster_done_callback` restarted anything that ended *un-cancelled* — including during shutdown, where a task created after the loop's cancellation snapshot is a task nobody cancels. The visible cost was a `TestClient` teardown that sat for **120 s** instead of returning, and a deployment whose `SIGTERM` grace is spent waiting for tasks that will not stop. Found while repairing F-33; the repair is `stop_broadcasters()`, wired into the app's own shutdown. |
 | 32 | **F-82** the default rate limit metered static files, so browsing throttled the operator | **FIXED 2026-10-13** | `GLOBAL_DEFAULT_RATE` is 120 requests/minute **per caller** and the middleware applied it to every path: the SPA's JavaScript chunks, stylesheets, fonts and every image a screen renders. The audit's own browser checks had been working around it (`RATE_LIMIT_DEFAULT_ENABLED=false`) — a product defect recorded as a testing note. Now a file served from disk does not spend the budget; an API route that *produces* an image still does. |
 | 33 | **F-83** every shutdown logged a "trading engine stop error" that never happened | **FIXED 2026-10-13** | Two classes named `HOPEFXBrain` exist; only one exposes `stats`. The engine read `self._brain.stats` unguarded in `stop()`'s last line and in its status snapshot, so a deployment running the other brain logged `Trading engine stop error: 'HOPEFXBrain' object has no attribute 'stats'` on every shutdown — a stop that had **succeeded**, reported as a failure, burying the message that would have reported a real one. |
 | 34 | **F-84** the operator cannot step up from the platform: the biometric authorization has no front end | **OPEN 2026-10-13 — fix in progress on this branch** | The mechanism that replaces 2FA-plus-approval for the highest-risk actions exists, is wired to an action, and had zero references in any front end — so the proof could not be minted, and the operator could not authorize the action by face in the running app. |
+| 35 | **F-85** one artifact's verdict shape took the whole register page down | **FIXED 2026-10-13** | `f33-readiness-live.json` states `verdict` as a *mapping* of per-instance checks. Read as if it were a string it reached two readers at once: the server-rendered table printed it as one 2 216 px unbroken word (sideways scroll at 1440) and the React page replaced the whole register with its error boundary (`Minified React error #31 … object with keys {url_live, url_dead}`) — the "it doesn't show anything" complaint one level down, found by re-running the browser check in a rebuilt sandbox. Now every verdict is normalised where it is read, the pill is derived from what the file states, and a structural control forbids *any* non-scalar reaching a rendered field. 21 backend controls + 6 frontend, 11 injected defects → 11 caught. |
 
 Methodology corrections `MC-1`…`MC-14` are grouped at the end and are **not** defects: they record where
 this audit's own instruments were wrong (whole-document counts, a parser that read one palette for three
@@ -3035,10 +3036,12 @@ the person it affects · **Fixed 2026-10-13.**
   own prose said *"Fixed here (derived, not re-listed)"*; the page shows the class verbatim, which is
   what surfaced the contradiction. The class now reads `FIXED 2026-10-13`, which is what the row itself
   claims and measures.
-- **Evidence.** 17 controls (`tests/unit/test_review_surfaces_are_served_in_the_app.py`); the
-  deliberate-defect round `audit-2026-10/inject_review_surface_defects.py` — **8 injected, 8 caught, 0
-  survived** (`audit-2026-10/design/review-surface-injected-defects.json`); 5 frontend controls
-  (`frontend/src/test/audit_progress_shows_the_artifacts.test.tsx`); and a browser pass over both
+- **Evidence, as of 2026-10-13 (the rounds grew when F-85 was found through this page; the earlier
+  readings were 17 controls / 8 injections / 5 page controls, and are left stated rather than quietly
+  replaced).** 21 controls (`tests/unit/test_review_surfaces_are_served_in_the_app.py`); the
+  deliberate-defect round `audit-2026-10/inject_review_surface_defects.py` — **11 injected (10 backend,
+  1 frontend), 11 caught, 0 survived** (`audit-2026-10/design/review-surface-injected-defects.json`); 6
+  page controls (`frontend/src/test/audit_progress_shows_the_artifacts.test.tsx`); and a browser pass over both
   surfaces (`audit-2026-10/browser/audit-progress-render.mjs`, **19/19**) that walked the operator
   journey — sign in as superadmin, Operations hub, click the item — and measured what one such page load
   costs the API. The figure is counted from **responses** and printed as its own list, because a bare
@@ -3172,6 +3175,52 @@ live log · **Fixed 2026-10-13.**
 - **Not claimed:** the two same-named classes are **not** merged — that is a larger change than this
   finding, and both are used. What is fixed is the engine's assumption about which one it holds.
   Collapsing them is on the open workstream list.
+
+## F-85 — One artifact's verdict shape took the whole register page down
+
+**Class:** confirmed defect (found live, in the surface built to make the audit visible) ·
+**Confidence:** high, reproduced and fixed the same session · **Fixed 2026-10-13.**
+
+- **How it was found.** Not by reading code: the sandbox was recycled, the environment rebuilt from
+  `audit-2026-10/bootstrap.sh`, the platform restarted, and the browser check re-run — and the app half
+  of the check went from 18/19 to **11/19**. That is the value of re-running evidence in a rebuilt
+  environment rather than trusting the artifact that recorded the last run.
+- **What happened.** `audit-2026-10/design/f33-readiness-live.json` (the F-33 live check) states
+  `verdict` as a **mapping**: `{"url_live": {...}, "url_dead": {...}}` — per-instance booleans, which is
+  a better artifact than a bare string. `core/review_surfaces.py` passed it through, and it reached two
+  readers:
+  1. the server-rendered table, where the dump became a single **2 216 px unbroken word** — measured, not
+     guessed: `scrollWidth` 2927 at a 1440 viewport, first offender `table` (the runs table), which is
+     the "no sideways scroll at 1440" check going red;
+  2. the React page, where an object is not a valid child: `Minified React error #31 … object with keys
+     {url_live, url_dead}` — the route's error boundary replaced the **entire register** with an error
+     card. The page built to answer *"it doesn't show all the progress, doesn't even show"* was, for one
+     artifact's sake, showing nothing at all.
+- **Why it is a defect and not a cosmetic bug.** The page's claim is that its numbers are read from the
+  artifacts. An artifact whose shape the reader did not anticipate turned into a blank page with no
+  indication of which file did it — the reader cannot tell "nothing found" from "the page broke".
+- **The fix, in three layers.** (1) `core/review_surfaces.py` normalises whatever a file states:
+  `_verdict_text()` renders a mapping as `url_live: 4/4 stated checks true · url_dead: 6/6 stated checks
+  true` — derived from the file, spaced so a table can wrap it, and never a dumped object. (2)
+  `_verdict_state()` derives the pill's colour from the same value: **`unstated`** for a mapping that
+  states no boolean, so an unmeasured verdict cannot render as a pass. (3) `AuditProgress.tsx`'s `plain()`
+  accepts `unknown` and stringifies anything that is not already text, so a page served by an older
+  backend still renders instead of throwing.
+- **Evidence.** `tests/unit/test_review_surfaces_are_served_in_the_app.py` — **21 controls**, four of them
+  new and one of them structural: *no value the page renders is a mapping*, walked over every section of
+  `/review/summary.json`, with the artifact that caused this on disk rather than a fixture. The
+  deliberate-defect round (`audit-2026-10/inject_review_surface_defects.py`) now runs **11 injections —
+  10 backend, 1 frontend** — all caught, 0 survived: passing a mapping verdict through unnormalised,
+  calling an unstated verdict a pass, and removing the page's own guard (the frontend round runs vitest
+  and reads its **JSON report** — a test counts as failed only when the machine report names it, because
+  an exit code cannot tell the control that was written for the defect from unrelated breakage).
+  `frontend/src/test/audit_progress_shows_the_artifacts.test.tsx` — **6 controls**, including one that
+  feeds the page the exact shape that broke it and asserts the register still renders and the object is
+  shown as text. Browser check: **19/19**, including "no sideways scroll at 1440" and "no console errors
+  beyond the unreachable font host".
+- **Not claimed:** the normalisation describes the *shape* of a verdict, not its correctness — a file
+  that states all checks true still gets `pass` because that is what it said. The artifacts are read, not
+  judged.
 
 ## F-84 — The biometric authorization cannot be used from the platform
 

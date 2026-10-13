@@ -45,7 +45,9 @@ interface Run {
   subject: string;
   kind: string;
   measurement: string;
-  verdict: string | null;
+  /** Normalised to a string by `/review/summary.json`; `unknown` tolerates a
+   *  server that has not been redeployed yet rather than crashing the page. */
+  verdict: unknown;
   injected: number | null;
   href: string;
 }
@@ -113,7 +115,24 @@ interface Summary {
  * markup. The server-rendered page at `/review/` converts bold and code instead,
  * because there the markup is built from escaped text in one place.
  */
-const plain = (text: string): string => text.replace(/\*\*/g, '').replace(/`/g, '');
+const plain = (text: unknown): string => {
+  // The summary normalises every artifact's verdict to a string, so this is a
+  // second line of defence rather than the first — and it exists because the
+  // first line's absence was expensive: `verdict: {url_live: …, url_dead: …}`
+  // reached the renderer and React replaced the whole register with its error
+  // boundary (minified error #31, "objects are not valid as a React child").
+  // A page whose entire job is showing what the audit did must not be able to
+  // lose it to a field it did not expect.
+  const raw =
+    typeof text === 'string'
+      ? text
+      : text === null || text === undefined
+        ? ''
+        : typeof text === 'object'
+          ? JSON.stringify(text)
+          : String(text);
+  return raw.replace(/\*\*/g, '').replace(/`/g, '');
+};
 
 const KIND_VARIANT: Record<Finding['kind'], BadgeVariant> = {
   done: 'success',
@@ -316,7 +335,7 @@ export const AuditProgress: React.FC = () => {
                   <td style={{ ...styles.td, ...styles.why }}>{plain(r.measurement)}</td>
                   <td style={styles.td}>
                     {r.verdict
-                      ? <Badge variant={r.verdict === 'PASS' ? 'success' : 'danger'}>{r.verdict}</Badge>
+                      ? <Badge variant={r.verdict === 'PASS' ? 'success' : 'danger'}>{plain(r.verdict)}</Badge>
                       : <span style={{ color: 'var(--text-muted)' }}>—</span>}
                   </td>
                   <td style={styles.td}>

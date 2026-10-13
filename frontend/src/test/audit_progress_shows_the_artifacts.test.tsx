@@ -129,6 +129,38 @@ describe('the audit progress page shows the artifacts', () => {
     expect(screen.getByText('PASS')).toBeTruthy();
   });
 
+  it('survives a run whose verdict arrives as an object, and still shows it', async () => {
+    // Found live on 2026-10-13: `f33-readiness-live.json` states its verdict as a
+    // mapping of per-instance checks, and handed raw to the renderer it took the
+    // entire page down (React error #31, "objects are not valid as a React
+    // child") — the register replaced by an error card, which is the original
+    // "it doesn't show anything" complaint one level down. The backend
+    // normalises; this asserts the page cannot be broken by a server that has
+    // not been redeployed yet.
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ...summary,
+        runs: [
+          {
+            ...summary.runs[0],
+            name: 'f33-readiness-live.json',
+            verdict: { url_live: { me_is_ok: true }, url_dead: { me_is_503: true } },
+          },
+        ],
+      }),
+    });
+    renderPage();
+
+    // The page rendered: a register row is on screen rather than an error card.
+    expect(await screen.findByText(/F-48/)).toBeTruthy();
+    // And the object is shown as text — neither "[object Object]" nor a crash.
+    const shown = screen.getByText(/url_live/);
+    expect(shown.textContent).toContain('url_dead');
+    expect(document.body.textContent).not.toContain('[object Object]');
+  });
+
   it('counts a row the register classes confirmed as confirmed, never as closed', async () => {
     fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => summary });
     renderPage();
