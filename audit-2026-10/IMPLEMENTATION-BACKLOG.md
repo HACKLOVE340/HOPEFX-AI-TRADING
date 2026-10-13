@@ -643,7 +643,7 @@ that only exists in the browser cannot be shared or deep-linked), column templat
 "counts match the scope" rule — with the research's explicit warning implemented as a test: the row count
 the user sees must equal the count the server filtered, and the same scope must drive any total.
 
-**Status: BACKEND LANDED 2026-10-13** (commit `c6e0b64`), **UI half still needs its own review
+**Status: BACKEND LANDED 2026-10-13** (commit `daf6eb5`), **UI half still needs its own review
 surface** — the owner approved WP-10 on 2026-10-13 on the same terms as WP-12, and the flow-prototype
 artefact plus the frontend page are the next step. What is in production now:
 
