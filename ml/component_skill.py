@@ -56,7 +56,7 @@ import json
 import logging
 import math
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -249,7 +249,23 @@ def active_model_weight() -> ComponentWeight:
         registry = get_registry()
         entry = registry.active_version()
         if not entry:
-            return ComponentWeight(name="model", weight=0.0, passed=False, reason="no registered model")
+            # "Not serving" is not "not registered". A manifest can name an
+            # identity whose state forbids serving (a quarantined incumbent)
+            # while its recorded metrics — and the evidence it lacks — are
+            # exactly what an operator needs named. Report that verdict, with
+            # the state that keeps it out of service, and keep the weight at 0:
+            # a quarantined model is never skill, whatever its AUC once was.
+            declared = registry.declared_identity()
+            if declared is None:
+                return ComponentWeight(name="model", weight=0.0, passed=False, reason="no registered model")
+            declared_name, _declared_path, declared_entry = declared
+            reported = registry_model_weight(declared_entry, name=declared_name)
+            return replace(
+                reported,
+                weight=0.0,
+                passed=False,
+                reason=f"not serving (state={declared_entry.get('state')!r}): {reported.reason}",
+            )
 
         integrity_ok, integrity_reason = registry.verify_active()
         if not integrity_ok:

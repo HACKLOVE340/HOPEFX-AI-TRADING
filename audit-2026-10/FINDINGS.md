@@ -1854,6 +1854,63 @@ matters — renaming a listed key so a live `Float` table loses its listing → 
 fails, i.e. the set→mapping change did not defang it. No production file changed, no threshold was weakened,
 nothing was removed from either list.
 
+## F-65 — "No serving model" was reported as "no model", on three surfaces at once
+
+The registry's pointer names `xgb_horizon5_v3`, and that entry's state is `quarantined` — deliberately: A0 fix #2
+quarantined the incumbent (0.5734 accuracy against a 0.5516 always-up base rate on the same OOS window), and
+`tests/unit/test_incumbent_accuracy_is_not_a_bar.py`'s `_PROTECTED` pins the four incumbent entries to exactly that
+state. `ModelRegistry.active_version()` therefore refuses the pointer and returns `None`, which is the *serving*
+gate working as designed.
+
+Three surfaces read that `None` as "nothing is registered", and lost evidence that is on the record:
+
+| surface | before | after |
+|---|---|---|
+| `api/superadmin/ml_ai.py::get_ml_status` | `accuracy_baseline: None` while the sibling `/ml/models` row for the same entry read 57.34 / 55.16 | reads the manifest's declared identity; the tile carries `accuracy_baseline`, `accuracy_baseline_source` and `accuracy_baseline_state` |
+| `ml/component_skill.py::active_model_weight` | `weight=0.0, reason="no registered model"` | `weight=0.0` with the real reason — `not serving (state='quarantined'): oos_auc_ci_low is missing or not a finite number (None) …` — and the entry's `sha256` as identity |
+| `ml/live_inference.py::_verify_model_integrity` | with no active version it returned `True` in any non-production environment *before hashing anything* | if the bytes are the tracked artifact, the tracked digest is enforced in every environment; only untracked paths keep the dev allowance |
+
+The seam is one new accessor, `ModelRegistry.declared_identity()`: name, resolved artifact path and entry, state
+intact, never implying the record may serve. `active_version()` is untouched — a quarantined model still cannot
+serve, and the status now says *which* record and *why* instead of going blank. `list_ml_models` no longer reaches
+into `registry._load()`.
+
+**Evidence.** 51 passed across the three files (was 3 failing nodes). Two new controls: the skill report must name
+the state and the missing evidence key, and the status must name the record its baseline came from. Six injected
+defects in a disposable copy, each in a different place the fix could be wrong: the fallback removed; the fallback
+skipping its digest check; the status back on the serving pointer; the skill report collapsing the record to
+"no registered model"; the accessor made state-gated (all three contracts fail); and the reason losing its state
+prefix (only the new state-naming control fails).
+
+## F-66 — A test that passed only while the shipped sidecar was damaged
+
+`tests/unit/test_registry_rollback_restores_pointer.py::test_verify_model_passes_on_the_shipped_registry_unchanged`
+asserted `any("model_sha256" in refusal for refusal in verify_model.verify())` — that live validation of the
+committed bundle refuses *with that string in it*. Measured on the committed tree, the only live refusal is
+`trade evidence unavailable or invalid at …/trade_evidence.json` (the bundle ships without an artifact-bound
+ledger, by design — gate D's bare refusal depends on it), so the assertion fails. Measured with the shipped
+sidecar's digest field removed, the same assertion passes. The test was green only while
+`ml/saved_models/advanced_oos_meta.json` was damaged, and it reads the shipped directory rather than a copy — so in
+a full-suite run it passed on whatever a mid-run artifact write had left there. Both full-suite runs show it green;
+it is red on the committed tree with the pre-fix production files, which is how it was found (an F-65 regression
+sweep, not the suite).
+
+The repaired test asserts the committed bundle's actual shape, and every assertion is one the old form could not
+make:
+
+* the sidecar records its artifact digest under a canonical name (`ml.artifact_provenance.sidecar_digest`);
+* no trade ledger is committed beside it — named explicitly, because a stray ledger changes what live validation
+  refuses, so the test says so instead of silently measuring a file another test left behind;
+* CI quarantine accepts the shipped identity (`verify(ci_quarantine=True) == []`);
+* live validation still refuses, and the refusal names the missing ledger.
+
+**Evidence.** 14 passed (was 13 passed and this node failing standalone). Four injected defects in a disposable
+copy, each producing a failure: the sidecar digest removed → the digest assertion; a ledger left in the shipped
+directory → the hygiene assertion; live validation made to accept (`verify_live_evidence` returning `True`) → the
+"accepted a bundle" assertion; quarantine mode made to refuse unconditionally → the quarantine assertion. No
+production file changed. A harness that had captured its "pristine" file *after* a leaked mutation of its own made
+a control look vacuous; it was caught, and the copy is now restored from the source repository for every case.
+
 ## Coverage / limits of this register
 
 Denominators are stated per instrument, because "coverage" means different things for an inventory,
