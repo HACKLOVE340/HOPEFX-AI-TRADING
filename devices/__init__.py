@@ -99,6 +99,43 @@ from .geospatial import (
     request_imagery,
     search_places,
 )
+from .location import (
+    FixSource,
+    FollowSession,
+    FollowState,
+    LocationFix,
+    LocationRefusal,
+    LocationShare,
+    LocationWatch,
+    PermissionState,
+    PlaceCandidate,
+    PlaceContext,
+    RelativePositioning,
+    Trajectory,
+    TrajectoryGap,
+    disambiguate,
+    export_map_evidence,
+    indoor_positioning,
+    normalize_fix,
+    request_fix,
+    reverse_geocode,
+)
+from .maplayers import (
+    Attribution,
+    CatalogueProduct,
+    ImageryState,
+    LayerKind,
+    LayerState,
+    MapLayer,
+    check_layer_budget,
+    compare_scenes,
+    default_layers,
+    inspect_product,
+    layer_set,
+    live_overlay,
+    query_catalogue,
+    terrain_and_3d,
+)
 from .manifest import (
     AspirationalWorkflow,
     Authority,
@@ -121,7 +158,7 @@ from .motion import (
     vehicle_retrieval_workflow,
 )
 from .motion import refusal_for as motion_refusal_for
-from .registry import PlatformRegistry, empty_registry
+from .registry import ConnectorLifecycle, ConnectorStatus, PlatformRegistry, empty_registry
 from .telemetry import Delivery, Freshness, Measurement, Reading, TelemetryStore
 
 __all__ = [
@@ -150,6 +187,15 @@ __all__ = [
     # motion
     "VEHICLE_SEND_DESTINATION", "MotionEnvelope", "default_aspirations",
     "vehicle_retrieval_workflow", "motion_refusal_for",
+    # location and map layers
+    "Attribution", "CatalogueProduct", "ImageryState", "LayerKind", "LayerState", "MapLayer",
+    "check_layer_budget", "compare_scenes", "default_layers", "inspect_product", "layer_set",
+    "live_overlay", "query_catalogue", "terrain_and_3d",
+    "FixSource", "FollowSession", "FollowState", "LocationFix", "LocationRefusal", "LocationShare",
+    "LocationWatch", "PermissionState", "PlaceCandidate", "PlaceContext", "RelativePositioning",
+    "Trajectory", "TrajectoryGap", "disambiguate", "export_map_evidence", "indoor_positioning",
+    "normalize_fix", "request_fix", "reverse_geocode",
+    "ConnectorLifecycle", "ConnectorStatus",
     # geospatial
     "AccessClass", "EnvironmentItem", "Geofence", "GeospatialError", "ImageryResult",
     "ImageryState", "NearbyVehicle", "NotConfiguredImageryProvider",

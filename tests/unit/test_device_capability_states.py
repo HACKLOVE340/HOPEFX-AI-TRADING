@@ -51,7 +51,7 @@ from devices.catalog_defaults import (
 from devices.authority import Enrollment, Grant, default_expiry
 from devices.manifest import Authority, CapabilityState, Certification, DeviceClass, RegionError
 from devices.registry import PlatformRegistry
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 
 NOW = datetime(2026, 10, 13, 12, 0, tzinfo=timezone.utc)
@@ -272,3 +272,80 @@ def test_discovery_excludes_other_owners_and_says_how_many() -> None:
     assert ids == ["alice:light"]
     assert found["excluded_outside_scope"] == 1
     assert "bob:light" not in str(found["matches"])
+
+
+# ── 6. Connector lifecycle (EXT-160) ─────────────────────────────────────────
+
+
+@pytest.mark.unit
+def test_a_retired_adapter_refuses_and_names_its_replacement() -> None:
+    """Retirement is a state with a reason, not a silent deletion."""
+    from devices.registry import ConnectorLifecycle, ConnectorStatus
+
+    registry = default_registry()
+    registry.set_lifecycle(
+        ConnectorLifecycle(
+            adapter_id="matter.plug.metered",
+            version="0.0.1-spec",
+            status=ConnectorStatus.RETIRED,
+            since=NOW - timedelta(days=900),
+            maintainer="platform",
+            replacement_adapter_id="matter.plug.v2",
+        )
+    )
+    state = registry.connector_state("matter.plug.metered", now=NOW)
+    assert state["dispatches"] is False
+    assert "is retired" in state["reason"]
+    assert "matter.plug.v2" in state["reason"], "an operator needs somewhere to go"
+    inventory = registry.connector_inventory(now=NOW)
+    assert "matter.plug.metered" in [r["adapter_id"] for r in inventory["retired"]]
+
+
+@pytest.mark.unit
+def test_a_deprecated_adapter_still_dispatches_and_says_so() -> None:
+    from devices.registry import ConnectorLifecycle, ConnectorStatus
+
+    registry = default_registry()
+    registry.set_lifecycle(
+        ConnectorLifecycle(
+            adapter_id="matter.light.dimmable",
+            version="0.0.1-spec",
+            status=ConnectorStatus.DEPRECATED,
+            since=NOW - timedelta(days=300),
+            maintainer="platform",
+            replacement_adapter_id="matter.light.v2",
+            retirement_at=NOW + timedelta(days=60),
+        )
+    )
+    state = registry.connector_state("matter.light.dimmable", now=NOW)
+    assert state["dispatches"] is True
+    assert "deprecated and still works" in state["reason"]
+    assert "matter.light.dimmable" in [r["adapter_id"] for r in registry.connector_inventory(now=NOW)["retiring_soon"]]
+
+
+@pytest.mark.unit
+def test_a_retirement_date_that_has_passed_stops_dispatch_even_while_active() -> None:
+    from devices.registry import ConnectorLifecycle, ConnectorStatus
+
+    registry = default_registry()
+    registry.set_lifecycle(
+        ConnectorLifecycle(
+            adapter_id="onvif.camera.readonly",
+            version="0.0.1-spec",
+            status=ConnectorStatus.ACTIVE,
+            since=NOW - timedelta(days=400),
+            maintainer="platform",
+            retirement_at=NOW - timedelta(days=1),
+        )
+    )
+    state = registry.connector_state("onvif.camera.readonly", now=NOW)
+    assert state["dispatches"] is False
+    assert "reached its retirement date" in state["reason"]
+
+
+@pytest.mark.unit
+def test_an_unregistered_adapter_is_used_as_is_and_says_it_predates_tracking() -> None:
+    registry = default_registry()
+    state = registry.connector_state("tesla.fleet.vehicle", now=NOW)
+    assert state["status"] == "unregistered"
+    assert "predates lifecycle tracking" in state["reason"]

@@ -843,3 +843,17 @@ kind = "runtime_guard"
 runs = "devices/geospatial.py:search_places; devices/geospatial.py:find_public_views; devices/geospatial.py:request_imagery; devices/geospatial.py:nearby_vehicles; devices/geospatial.py:record_breach"
 evidence = "tests/unit/test_geospatial_contracts.py"
 injected = "With nothing configured every surface must answer provider_not_configured and return zero results. A fixture provider must be usable and labelled a fixture, and must never be counted as live. A live imagery request is refused rather than quietly served from an archive. Imagery metadata the provider did not state must read not stated by provider rather than a default. An arbitrary private-car lookup must have no enum member to reach, so the refusal comes from the absence of a code path. A revoked or expired fence must record nothing; a fence must cover only the devices it names."
+
+[[gate]]
+id = "location_contracts_ext121_144"
+kind = "runtime_guard"
+runs = "devices/location.py:normalize_fix; devices/location.py:FollowSession; devices/location.py:LocationShare; devices/location.py:LocationWatch"
+evidence = "tests/unit/test_location_and_map_contracts.py"
+injected = "Four permission states each produce their own refusal and remedy, and a granted permission is asserted not to produce a fix by itself. Coordinates are asserted refused rather than repaired: text, booleans, NaN, out-of-range, and 0,0 (which is what a defaulted missing fix looks like). A follow session is asserted to stop itself at its window and at its fix budget, and to stop in the same call that sees permission withdrawn. A trajectory is asserted not to accept an out-of-order fix, and to report its gaps rather than drawing across them. A share is asserted to refuse another recipient, to distinguish revocation from expiry, and to apply reduced precision to the fix itself. A watch is asserted not to back-fill a window it slept through, and to report the fix time rather than the alert time."
+
+[[gate]]
+id = "map_layer_contracts_ext131_142"
+kind = "runtime_guard"
+runs = "devices/maplayers.py:MapLayer.check; devices/maplayers.py:check_layer_budget; devices/maplayers.py:query_catalogue; devices/maplayers.py:compare_scenes"
+evidence = "tests/unit/test_location_and_map_contracts.py"
+injected = "A layer with no attribution, no terms, no provider or no credential is asserted not to render, each with its own state and reason; the default layer set is asserted to render zero of four and to explain all four. A live-layer projection over budget is asserted refused before the subscription opens, with the layer named, and an unmeasured cost is asserted to stay unmeasured rather than rendering as 0.0. A live catalogue query is asserted refused; an unconfigured catalogue is asserted to invent nothing; an empty window is asserted to say the archive has nothing rather than that the area is empty. Band inspection is asserted to compute no index, and a scene comparison is asserted to report metadata differences and explicitly decline pixel interpretation. Ages are asserted computed against the caller's clock so two identical calls cannot disagree."

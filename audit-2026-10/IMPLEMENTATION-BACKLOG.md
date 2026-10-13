@@ -813,9 +813,17 @@ Implements the owner's `97811d4` spec (20 DEV + 8 GEO contracts) as a library: 1
 `devices/`, **126 executed tests in 7 files**, 7 gate rows in `docs/GATE_EVIDENCE.toml`. Full report:
 `audit-2026-10/DEVICE_GEO_FRAMEWORK_2026-10-13.md`.
 
+**Extended** for the owner's `cc1befe` (EXT-121–160): `devices/location.py` and
+`devices/maplayers.py` add the map/location cluster — permission states, validated coordinates,
+bounded follow, trajectories with gaps, scoped location shares, watches that do not back-fill,
+layer attribution/terms enforcement, live-layer budgets, imagery catalogue queries, band
+inspection, scene comparison, and connector lifecycle with retirement that names its replacement.
+Framework total: **177 tests across 8 files**, all passing. Report §5.
+
 **Not yet done, and tracked here so it is not mistaken for finished:** no API sub-router, no UI
-surface, no persistence, no live adapter (catalog is 5 `spec_only` + 2 `simulator_verified`, **0
-`hardware_verified`**), and the trading/administrative action gaps above remain unfixed.
+surface (the entire map surface is unimplemented), no persistence, no live adapter or provider
+(catalog is 5 `spec_only` + 2 `simulator_verified`, **0 `hardware_verified`**), and the
+trading/administrative action gaps above remain unfixed.
 
 ## 4. Deliberately not in the backlog
 

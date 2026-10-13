@@ -1,7 +1,8 @@
 # Device and geospatial framework — first vertical slice
 
 **Date:** 2026-10-13 · **Commit under work:** `97811d4` (owner spec, 20 DEV + 8 GEO contracts)
-**Status:** framework implemented and executed; **no adapter, no API surface, no UI yet** — see *What is not done*.
+**Status:** framework implemented and executed (177 tests, 8 files); **no adapter, no API surface, no UI yet** — see *What is not done*.
+**Extended 2026-10-13** by the owner's `cc1befe` (40 further contracts, EXT-121–160, with an explicit DEV/GEO crosswalk).
 
 ---
 
@@ -156,3 +157,52 @@ about any physical device, any vendor's live service, any satellite provider, or
 ability to drive anything. The speculative parts of the owner's request — unattended vehicle
 retrieval, unattended robot work, live satellite awareness — are recorded as **unsupported** with
 their missing dependencies, and the refusal is the deliverable for each of them.
+
+
+---
+
+## 5. The EXT-121–160 cluster (owner commit `cc1befe`)
+
+The owner's follow-up adds 40 detailed contracts and an explicit crosswalk telling implementers to
+*implement shared behavior once while retaining every acceptance criterion*. That crosswalk maps
+DEV-001–020 and GEO-001–008 onto the new rows, so the framework already built covers the device
+half. What was genuinely new is the **map and location** cluster, now implemented at the framework
+level in two further modules.
+
+### 5.1 New coverage
+
+| Contracts | Module | What it holds |
+|---|---|---|
+| EXT-122, 123, 125, 126, 127, 130, 140, 141, 143, 144 | `devices/location.py` | Permission states with four distinct refusals; coordinates validated and never repaired (`0,0` refused *because* it is what a defaulted fix looks like); bounded, self-stopping follow sessions that end when permission is withdrawn; trajectories that carry their gaps rather than drawing across them; disambiguation as a question; shares scoped to a recipient, with revocation ≠ expiry and reduced precision applied to the fix itself; durable watches that do not back-fill slept-through windows; indoor positioning answered as unsupported with what it would require |
+| EXT-131, 132, 133, 134, 135, 138, 142 | `devices/maplayers.py` | No layer renders without attribution *and* terms *and* a configured provider; live-layer budget checked before the subscription opens, with unmeasured cost staying unmeasured; catalogue queries against a stated area and window with acquisition time, cloud, resolution and rights on every scene, never labelled live; band inspection that computes no index; scene comparison that reports metadata differences and explicitly declines to interpret pixels; terrain/3D answered as unconfigured rather than faked |
+| EXT-145, 146, 154–160 | existing modules | Already covered by the adapter registry, scoped enrollment, typed dispatch, receipts, stop, expiry/replay and simulation contracts — plus **EXT-160 connector lifecycle** added to `registry.py`: retirement refuses with the replacement named rather than deleting the adapter silently |
+
+### 5.2 Executed evidence
+
+`tests/unit/test_location_and_map_contracts.py` — **47 tests**, plus 4 lifecycle tests added to the
+capability suite. The framework total is now **177 tests across 8 files**, all passing, and
+`gate_evidence.py --check` reports 42/42/0 with two further rows recording how these gates fail.
+
+### 5.3 Defects found by writing these tests
+
+Three, all fixed in the same commit:
+
+1. **The catalogue computed ages against the wall clock.** Two identical queries could return
+   different ages for the same scene. `query_catalogue` now takes the caller's clock and threads it
+   into every product, so a reviewer re-running the call gets the same number.
+2. **A fixture provider was refused along with "not configured".** That made the reference path
+   dead code — untestable and useless to an operator with a supplied data set. Only
+   `not_configured` refuses now; a fixture answers with its state attached to the response, and a
+   test asserts fixtures are never counted as live providers.
+3. **A contradicting observation failed a command immediately.** A device that has not applied a
+   command yet is indistinguishable from one that never will, and an early *failed* invites an
+   operator to re-send a command that is about to succeed. Contradiction is now recorded as
+   evidence and the deadline rules on it, producing three distinct outcomes instead of two.
+
+### 5.4 Still not done, restated for the EXT cluster
+
+The whole **map surface is unimplemented**: there is no 2D map, no layer rendering, no basemap, no
+3D, no camera-map catalogue, no trajectory replay UI, no workspace restore. Everything above is the
+type system and the refusal set beneath that surface, built so that when the map is drawn it cannot
+draw a layer it has no right to show or a position it never measured. The UI slice is next, and the
+provider configuration it needs does not exist yet either.

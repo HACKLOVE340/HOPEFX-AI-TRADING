@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from enum import Enum
 from datetime import datetime, timezone
 from typing import Any, Iterable
 
@@ -40,6 +41,65 @@ from .manifest import (
 logger = logging.getLogger(__name__)
 
 
+class ConnectorStatus(str, Enum):
+    """An adapter's life stage. Retirement is a state, not a deletion (EXT-160)."""
+
+    ACTIVE = "active"
+    DEPRECATED = "deprecated"  # still works, still tells you it is going away
+    RETIRED = "retired"  # refuses, and names what replaced it
+
+
+@dataclass(frozen=True)
+class ConnectorLifecycle:
+    """Who maintains an adapter, since when, and until when.
+
+    A retired connector is refused rather than removed: an operator who has one
+    configured needs to be *told* it is retired and what to move to, and a
+    platform that silently drops it leaves them with a device that stops
+    answering and no reason why.
+    """
+
+    adapter_id: str
+    version: str
+    status: ConnectorStatus
+    since: datetime
+    maintainer: str
+    replacement_adapter_id: str = ""
+    retirement_at: datetime | None = None
+    notes: str = ""
+
+    def accepts(self, *, now: datetime) -> tuple[bool, str]:
+        if self.status is ConnectorStatus.RETIRED:
+            move = f" Use {self.replacement_adapter_id!r} instead." if self.replacement_adapter_id else ""
+            return False, f"adapter {self.adapter_id!r} v{self.version} is retired.{move}".rstrip()
+        if self.retirement_at is not None and now >= self.retirement_at:
+            return False, (
+                f"adapter {self.adapter_id!r} v{self.version} reached its retirement date "
+                f"({self.retirement_at.date().isoformat()}) and no longer dispatches"
+            )
+        if self.status is ConnectorStatus.DEPRECATED:
+            return True, (
+                f"adapter {self.adapter_id!r} v{self.version} is deprecated and still works; "
+                "plan the move before its retirement date"
+            )
+        return True, "active"
+
+    def as_dict(self, *, now: datetime) -> dict[str, Any]:
+        ok, why = self.accepts(now=now)
+        return {
+            "adapter_id": self.adapter_id,
+            "version": self.version,
+            "status": self.status.value,
+            "since": self.since.isoformat(),
+            "maintainer": self.maintainer,
+            "replacement_adapter_id": self.replacement_adapter_id or None,
+            "retirement_at": self.retirement_at.isoformat() if self.retirement_at else None,
+            "dispatches": ok,
+            "reason": why,
+            "notes": self.notes,
+        }
+
+
 @dataclass
 class PlatformRegistry:
     """An in-memory registry. Persistence is the caller's business, not the contract's."""
@@ -52,6 +112,7 @@ class PlatformRegistry:
     # device_id -> gateway_id currently authorized to carry its traffic
     gateway_for: dict[str, str] = field(default_factory=dict)
     name_index: dict[str, list[str]] = field(default_factory=dict)
+    lifecycles: dict[str, ConnectorLifecycle] = field(default_factory=dict)
 
     # ── Registration ──────────────────────────────────────────────────────────
 
@@ -86,8 +147,41 @@ class PlatformRegistry:
 
     # ── Lookup and discovery ──────────────────────────────────────────────────
 
+    def set_lifecycle(self, lifecycle: ConnectorLifecycle) -> None:
+        self.lifecycles[lifecycle.adapter_id] = lifecycle
+
     def device_class(self, adapter_id: str) -> DeviceClass | None:
         return self.classes.get(adapter_id)
+
+    def connector_state(self, adapter_id: str, *, now: datetime | None = None) -> dict[str, Any]:
+        """Whether an adapter may still be used, and — if not — what to move to."""
+        now = now or datetime.now(timezone.utc)
+        lifecycle = self.lifecycles.get(adapter_id)
+        if lifecycle is None:
+            return {
+                "adapter_id": adapter_id,
+                "status": "unregistered",
+                "dispatches": adapter_id in self.classes,
+                "reason": "no lifecycle record: this adapter predates lifecycle tracking and is used as-is",
+            }
+        return lifecycle.as_dict(now=now)
+
+    def connector_inventory(self, *, now: datetime | None = None) -> dict[str, Any]:
+        """Every adapter with its life stage — the operator view of what is ending."""
+        now = now or datetime.now(timezone.utc)
+        rows = [self.connector_state(a, now=now) for a in sorted(self.classes)]
+        return {
+            "as_of": now.isoformat(),
+            "connectors": rows,
+            "retiring_soon": [
+                r for r in rows if r.get("retirement_at") and r["status"] != ConnectorStatus.RETIRED.value
+            ],
+            "retired": [r for r in rows if r["status"] == ConnectorStatus.RETIRED.value],
+            "statement": (
+                "A retired adapter is refused with its replacement named, never removed silently: an operator "
+                "whose device stops answering deserves the reason."
+            ),
+        }
 
     def discover(self, query: str, *, owner: str, grants: Iterable[Grant] | None = None) -> dict[str, Any]:
         """Find devices by name or model **within the caller's authorized scope**.
